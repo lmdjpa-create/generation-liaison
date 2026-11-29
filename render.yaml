@@ -25,6 +25,15 @@ services:
       - key: ADMIN_EMAILS
         sync: false
 
+      - key: ADMIN_READONLY_EMAILS
+        sync: false
+
+      - key: ADMIN_ACCOUNTS_EMAILS
+        sync: false
+
+      - key: ADMIN_TABLETS_EMAILS
+        sync: false
+
       - key: ADMIN_ACCESS_CODE
         sync: false
 

@@ -226,15 +226,22 @@
     .global-info .notice { margin: 0 12px 12px; }
     .account-status-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
     .account-status-card.tablet { border-color: #7354a1; background: #f4effb; }
-    .tablet-commerce-counters { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
-    .tablet-commerce-counters strong { display: block; }
+    .account-status-card.sale { grid-column: span 2; border-color: #287a88; background: #edf8fa; }
+    .account-status-card.rental { grid-column: span 2; border-color: #80622a; background: #fff8e9; }
     .account-status-card.closures { grid-column: 1 / -1; border-color: #a85a40; background: #fff2ed; }
     .closure-month-controls { display: flex; align-items: end; gap: 16px; flex-wrap: wrap; margin-top: 12px; }
+    .closure-month-controls label { display: grid; gap: 6px; }
     .account-status-card { padding: 14px 16px; border-radius: 12px; border-left: 5px solid #147d5b; background: #edf8f1; }
     .account-status-card.subscription { border-color: #3565a6; background: #eef4fc; }
     .account-status-card.pending { border-color: #966315; background: #fff7e7; }
     .account-status-card span { display: block; font-weight: 600; }
     .account-status-card strong { display: block; margin-top: 4px; font-size: 1.7rem; }
+    .account-status-card small { display: block; margin-top: 8px; color: var(--muted); }
+    .closure-month-heading { margin: 16px 0 8px; font-size: .95rem; }
+    .closure-month-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+    .closure-month-list button { min-height: 44px; padding: 10px 12px; border: 1px solid #d9bdb1; border-radius: 9px; background: #fff; color: #70412f; text-align: left; font-weight: 600; cursor: pointer; }
+    .closure-month-list button[aria-pressed="true"] { border-color: #a85a40; background: #ffe2d7; }
+    .closure-month-list button:focus-visible { outline: 3px solid #163b72; outline-offset: 2px; }
     .account-identity { min-width: 170px; }
     .account-information { margin-top: 10px; font-weight: 400; }
     .account-information > summary { min-height: 44px; padding: 9px 12px; border-radius: 8px; background: #eef4fc; color: #3565a6; font-weight: 700; cursor: pointer; }
@@ -252,6 +259,27 @@
     .account-name:focus-visible { outline: 3px solid #163b72; outline-offset: 3px; }
     .account-filters { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0 16px; }
     .account-filters label { display: grid; gap: 4px; font-weight: 600; }
+    .external-pro-filters label { flex: 1 1 180px; min-width: 0; }
+    .external-pro-filters input, .external-pro-filters select { width: 100%; min-width: 0; }
+    .external-pro-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .external-pro-fields label { display: grid; gap: 4px; min-width: 0; }
+    .external-pro-fields input { width: 100%; min-width: 0; }
+    .external-pro-fields button { align-self: end; justify-self: start; }
+    .external-pro-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .external-pro-consent { display: flex; align-items: start; gap: 8px; margin: 12px 0; }
+    .external-pro-consent input { width: auto; margin-top: 5px; }
+    .external-pro-disclosure { margin: 14px 0; }
+    .external-pro-disclosure > summary { min-height: 44px; padding: 10px; border-radius: 8px; background: var(--mint); font-weight: 700; cursor: pointer; }
+    .account-status-card > button { display: block; width: 100%; min-height: 44px; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+    .account-status-card > button:focus-visible { outline: 3px solid #163b72; outline-offset: 3px; }
+    .admin-priority { margin: 16px 0; padding: 16px; border: 1px solid #e2bd88; border-radius: 12px; background: #fff8ec; }
+    .admin-priority h3 { margin-top: 0; }
+    .admin-priority details { margin: 8px 0; }
+    .admin-priority ul { padding-left: 20px; }
+    .admin-monthly { margin: 16px 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; }
+    .admin-monthly .monthly-comparison { display: flex; flex-wrap: wrap; gap: 12px; margin: 14px 0; }
+    .monthly-comparison > div { flex: 1 1 180px; padding: 12px; border-radius: 10px; background: #eef4fc; }
+    .monthly-comparison strong { display: block; font-size: 1.4rem; }
     .account-dialog { width: min(960px, calc(100% - 24px)); max-height: 90vh; padding: 24px; border: 1px solid var(--line); border-radius: 18px; color: var(--ink); }
     .account-dialog::backdrop { background: rgba(18, 41, 34, .55); }
     .account-dialog-header { display: flex; justify-content: space-between; gap: 16px; align-items: start; }
@@ -265,12 +293,19 @@
     .account-record-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 16px; border-radius: 12px; background: #edf8f1; }
     .account-record-form label { display: grid; gap: 4px; }
     .account-record-form .button { justify-self: start; }
+    @media (max-width: 900px) {
+      .account-status-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .account-status-card.sale, .account-status-card.rental { grid-column: auto; }
+    }
     @media (max-width: 700px) {
+      .external-pro-fields { grid-template-columns: 1fr; }
       .admin-content th, .admin-content td { padding: 11px 12px; }
       .panel-head { flex-wrap: wrap; }
       .panel-icon { flex-basis: 34px; width: 34px; height: 34px; }
-      .account-status-summary { grid-template-columns: 1fr; }
       .account-profile-fields, .account-record-form { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 420px) {
+      .account-status-summary { grid-template-columns: 1fr; }
     }
 
   </style>
@@ -463,12 +498,36 @@
           <div class="panel-head">
             <div><h2>Comptes</h2><p id="account-limit">Les nouveaux intervenants restent en attente jusqu’à la vérification de leur pièce d’identité et de leur Kbis. Les justificatifs sont privés et réservés à l’administration.</p></div>
           </div>
-          <div id="account-status-summary" class="account-status-summary" aria-label="État des comptes affichés"></div>
+          <div id="account-status-summary" class="account-status-summary" aria-label="Comptes, tablettes et désinscriptions"></div>
+          <div id="admin-priority" class="admin-priority"></div>
+          <details class="admin-monthly">
+            <summary>Statistiques mensuelles et export</summary>
+            <div class="account-filters">
+              <label>Mois du rapport <input id="admin-report-month" type="month"></label>
+              <label>Exporter depuis <input id="admin-export-from" type="month"></label>
+              <label>Exporter jusqu’à <input id="admin-export-to" type="month"></label>
+              <button id="admin-export-monthly" type="button" class="button secondary">Exporter les statistiques CSV</button>
+            </div>
+            <p id="admin-export-status" role="status"></p>
+            <div id="admin-monthly-comparison" class="monthly-comparison"></div>
+            <div class="table-wrap"><table>
+              <thead><tr><th>Mois</th><th>Inscriptions de comptes</th><th>Ventes de tablettes</th><th>Désinscriptions enregistrées</th></tr></thead>
+              <tbody id="admin-monthly-body"></tbody>
+            </table></div>
+            <p>Historique agrégé, tous pays. Les locations en cours restent un état actuel, pas un événement mensuel. Les anciennes données effacées ne peuvent pas être reconstituées.</p>
+          </details>
           <div class="account-filters">
+            <label>Rechercher un nom ou un e-mail <input id="admin-account-search" type="search" maxlength="254"></label>
             <label>Pays <select id="admin-account-country"><option value="">Tous les pays</option><option value="unknown">Pays non renseigné</option></select></label>
+            <label>Afficher <select id="admin-account-state">
+              <option value="">Tous les états</option><option value="active">Comptes autorisés</option>
+              <option value="subscription">Abonnements personnels actifs</option><option value="pending">Vérifications en attente</option>
+              <option value="delivered">Tablettes reçues</option><option value="ordered">Commandes non expédiées</option>
+              <option value="shipped">Réceptions à confirmer</option><option value="email">E-mails à vérifier</option>
+            </select></label>
             <label>Trier par <select id="admin-account-sort"><option value="country">Pays</option><option value="name">Nom</option></select></label>
           </div>
-          <details>
+          <details data-admin-scope="accounts">
             <summary>Créer un compte</summary>
             <p class="hint">Avec l’accord de la personne, créez un nouveau compte. Elle reçoit un e-mail pour choisir elle-même son mot de passe et accepter les conditions. Cette création ne donne pas accès à ses contenus privés.</p>
             <form id="admin-create-account-form" class="admin-form">
@@ -486,7 +545,7 @@
             </form>
             <p id="admin-create-account-status" role="status" aria-live="polite"></p>
           </details>
-          <form id="account-invitation-form" class="control-group">
+          <form id="account-invitation-form" class="control-group" data-admin-scope="accounts">
             <label for="account-invitation-email">Inviter à créer un compte</label>
             <input id="account-invitation-email" type="email" maxlength="254" required>
             <button type="submit" class="button secondary">Envoyer l’invitation</button>
@@ -497,7 +556,7 @@
             <tbody id="accounts-body"></tbody>
           </table></div>
         </section>
-        <section class="panel" data-section="accounts">
+        <section class="panel" data-section="accounts" data-admin-scope="tablets">
           <details id="admin-tablet-interests">
             <summary>Intérêts pour les tablettes</summary>
             <p>Ces choix ne sont ni des commandes ni des paiements. Les options payantes ne sont pas encore disponibles.</p>
@@ -522,26 +581,50 @@
             <tbody id="account-closure-requests-body"></tbody>
           </table></div>
         </section>
-        <section class="panel" data-section="accounts">
+        <section class="panel" data-section="accounts" data-admin-scope="full" id="external-pro-panel">
           <div class="panel-head">
             <div><h2>Intervenants extérieurs</h2><p>Annuaire de professionnels non inscrits : leurs coordonnées sont visibles, mais ils restent « non vérifiés » et ne peuvent pas être réservés. Ne saisissez que des coordonnées professionnelles que la personne a accepté de rendre publiques.</p></div>
           </div>
-          <form id="external-pro-form" class="form-grid" autocomplete="off">
-            <input id="ext-siret" placeholder="SIRET (14 chiffres)" maxlength="17" inputmode="numeric">
-            <button type="button" id="ext-siret-button">Remplir depuis le SIRET</button>
-            <input id="ext-name" placeholder="Nom" maxlength="120" required>
-            <input id="ext-activity" placeholder="Activité (ex. infirmière)" maxlength="160" required>
-            <input id="ext-phone" placeholder="Téléphone" maxlength="32">
-            <input id="ext-email" type="email" placeholder="E-mail" maxlength="254">
-            <input id="ext-address" placeholder="Adresse" maxlength="200">
-            <input id="ext-postal" placeholder="Code postal" maxlength="10">
-            <input id="ext-city" placeholder="Ville" maxlength="80">
-            <button type="submit">Ajouter</button>
-          </form>
-          <form id="external-pro-import" autocomplete="off">
-            <textarea id="ext-import" rows="4" placeholder="Import en masse : une ligne par intervenant, séparée par des points-virgules : nom;activité;téléphone;e-mail;adresse;code postal;ville (500 lignes max)"></textarea>
-            <button type="submit">Importer</button>
-          </form>
+          <div class="account-filters external-pro-filters">
+            <label>Rechercher un intervenant <input id="ext-search" type="search" maxlength="254" placeholder="Nom, activité, téléphone, e-mail ou lieu"></label>
+            <label>Activité <select id="ext-activity-filter"><option value="">Toutes les activités</option></select></label>
+            <label>Ville <select id="ext-city-filter"><option value="">Toutes les villes</option></select></label>
+          </div>
+          <p id="external-pro-count" role="status" aria-live="polite"></p>
+          <p id="external-pro-status" role="status" aria-live="polite"></p>
+          <details id="external-pro-editor" class="external-pro-disclosure">
+            <summary id="external-pro-editor-title">Ajouter un intervenant</summary>
+            <form id="external-pro-form" autocomplete="off">
+              <div class="form-grid external-pro-fields">
+                <label>SIRET (facultatif, 14 chiffres)<input id="ext-siret" maxlength="17" inputmode="numeric"></label>
+                <button type="button" class="button secondary" id="ext-siret-button">Remplir depuis le SIRET</button>
+                <label>Nom<input id="ext-name" maxlength="120" minlength="2" required></label>
+                <label>Activité (ex. infirmière)<input id="ext-activity" maxlength="160" required></label>
+                <label>Téléphone<input id="ext-phone" type="tel" maxlength="32"></label>
+                <label>E-mail<input id="ext-email" type="email" maxlength="254"></label>
+                <label>Adresse<input id="ext-address" maxlength="200"></label>
+                <label>Code postal<input id="ext-postal" maxlength="10"></label>
+                <label>Ville<input id="ext-city" maxlength="80"></label>
+              </div>
+              <p class="hint">Un téléphone ou un e-mail est nécessaire. L’ajout est possible sans SIRET ; ce numéro aide à remplir l’adresse, mais ne vérifie pas le professionnel.</p>
+              <label class="external-pro-consent"><input id="ext-public-consent" type="checkbox" required>Je confirme l’accord de la personne pour publier ces coordonnées professionnelles.</label>
+              <div class="external-pro-actions">
+                <button type="submit" class="button" id="external-pro-save">Ajouter</button>
+                <button type="button" id="external-pro-cancel" class="button secondary">Annuler</button>
+              </div>
+            </form>
+          </details>
+          <details class="external-pro-disclosure">
+            <summary>Importer des intervenants</summary>
+            <form id="external-pro-import" autocomplete="off">
+              <label for="ext-import">Une ligne par intervenant : nom;activité;téléphone;e-mail;adresse;code postal;ville</label>
+              <textarea id="ext-import" rows="4" maxlength="500000" placeholder="Import en masse : une ligne par intervenant, séparée par des points-virgules : nom;activité;téléphone;e-mail;adresse;code postal;ville (500 lignes max)"></textarea>
+              <p class="hint">500 lignes maximum. Les lignes refusées restent dans le champ pour correction ; les lignes acceptées en sont retirées après import.</p>
+              <label class="external-pro-consent"><input type="checkbox" required>Je confirme l’accord de la personne pour publier ces coordonnées professionnelles.</label>
+              <button type="submit" class="button" id="external-pro-import-button">Importer</button>
+              <ul id="external-pro-import-errors" aria-live="polite"></ul>
+            </form>
+          </details>
           <div class="table-wrap"><table>
             <thead><tr><th>Nom</th><th>Activité</th><th>Contact</th><th>Localisation</th><th>Action</th></tr></thead>
             <tbody id="external-pros-body"></tbody>
@@ -660,7 +743,7 @@
       return data;
     }
 
-    async function adminRequest(url, options = {}) {
+    async function adminFetch(url, options = {}) {
       const headers = { ...authHeaders() };
       const adminCode = sessionStorage.getItem(ADMIN_CODE_KEY);
       if (adminCode) headers['X-Admin-Access-Code'] = adminCode;
@@ -669,7 +752,11 @@
         headers['Content-Type'] = 'application/json';
         init.body = JSON.stringify(options.body);
       }
-      return readResponse(await fetch(url, init));
+      return fetch(url, init);
+    }
+
+    async function adminRequest(url, options = {}) {
+      return readResponse(await adminFetch(url, options));
     }
 
     let tabletInterestsRevision = 0;
@@ -748,13 +835,37 @@
       document.getElementById('login-error').textContent = translate ? window.generationLiaisonTranslate(message) : message;
     }
 
+    let adminPermissions = { read: false, accounts: false, tablets: false, full: false };
+    let showAdminSection = () => {};
+    function adminCan(scope) { return adminPermissions.full || adminPermissions[scope] === true; }
+
+    function applyAdminPermissions() {
+      document.querySelectorAll('.panel[data-section]').forEach(panel => {
+        if (!panel.dataset.adminScope) {
+          const main = panel.querySelector('#accounts-body') || panel.dataset.section === 'establishments';
+          panel.dataset.adminScope = ['accounts', 'establishments'].includes(panel.dataset.section) ? (main ? 'read' : 'accounts') : 'full';
+        }
+      });
+      document.querySelectorAll('[data-admin-scope]:not(.panel)').forEach(element => {
+        element.hidden = !adminCan(element.dataset.adminScope);
+      });
+      document.querySelectorAll('#admin-nav .nav-item').forEach(item => {
+        item.hidden = !adminCan(['overview', 'accounts', 'establishments'].includes(item.dataset.target) ? 'read' : 'full');
+      });
+      showAdminSection(document.querySelector('#admin-nav .active')?.dataset.target || 'overview');
+    }
+
     function setAdminView(user) {
       if (!user || user.isAdmin !== true) {
         throw new Error('Ce compte n’est pas autorisé à accéder à l’administration.');
       }
       loginView.hidden = true;
       adminView.hidden = false;
-      document.getElementById('admin-name').textContent = `${user.name} · ${window.generationLiaisonTranslate('Administrateur')}`;
+      adminPermissions = user.adminPermissions || { read: true, accounts: false, tablets: false, full: false };
+      const role = adminCan('full') ? 'Administration complète' : adminCan('accounts') && adminCan('tablets') ? 'Comptes et tablettes' :
+        adminCan('accounts') ? 'Gestion des comptes' : adminCan('tablets') ? 'Suivi des tablettes' : 'Consultation seule';
+      document.getElementById('admin-name').textContent = `${user.name} · ${window.generationLiaisonTranslate(role)}`;
+      applyAdminPermissions();
       const louisGreeting = document.getElementById('admin-louis-greeting');
       if (louisGreeting) {
         const firstName = String(user.name || '').trim().split(/\s+/)[0];
@@ -1474,6 +1585,66 @@
     let adminClosureStatsCache = { total: 0, months: [] };
     let adminClosureMonth = null;
     let adminLimitsCache = {};
+    let adminMonthlyCache = [];
+
+    function disableAdminControls(container, scope) {
+      if (!adminCan(scope)) container.querySelectorAll('button,input,select,textarea').forEach(input => { input.disabled = true; });
+    }
+
+    function adminSearchKey(value) {
+      return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    }
+
+    function adminMatchesState(account, state) {
+      switch (state) {
+        case 'active': return account.active;
+        case 'subscription': return !['establishment', 'staff'].includes(account.role) && account.premiumActive;
+        case 'pending': return (account.role === 'pro' && account.verificationStatus === 'pending') ||
+          (account.role === 'aidant' && account.isLegalGuardian && account.guardianVerificationStatus === 'pending');
+        case 'delivered': case 'ordered': case 'shipped': return account.tabletStatus === state;
+        case 'email': return account.tabletEmailUnconfirmed;
+        default: return true;
+      }
+    }
+
+    function selectAdminState(state) {
+      document.getElementById('admin-account-state').value = state;
+      renderAccounts(adminAccountsCache, adminLimitsCache);
+      document.getElementById('accounts-body').closest('.table-wrap').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+
+    function renderAdminPriority(accounts) {
+      const container = document.getElementById('admin-priority');
+      if (!container) return;
+      container.replaceChildren();
+      const title = document.createElement('h3');
+      title.textContent = window.generationLiaisonTranslate('À traiter');
+      container.append(title);
+      let total = 0;
+      for (const [state, label] of [['pending', 'Vérifications en attente'], ['ordered', 'Commandes non expédiées'],
+        ['shipped', 'Réceptions à confirmer'], ['email', 'E-mails à vérifier']]) {
+        const people = accounts.filter(account => adminMatchesState(account, state));
+        if (!people.length) continue;
+        total += people.length;
+        const details = document.createElement('details');
+        const summary = document.createElement('summary');
+        summary.textContent = `${window.generationLiaisonTranslate(label)} (${people.length})`;
+        const list = document.createElement('ul');
+        for (const account of people) {
+          const item = document.createElement('li');
+          const button = document.createElement('button');
+          button.type = 'button'; button.className = 'account-name'; button.textContent = account.name;
+          button.addEventListener('click', () => ouvrirFicheCompteAdmin(account.id));
+          item.append(button); list.append(item);
+        }
+        details.append(summary, list); container.append(details);
+      }
+      const note = document.createElement('p');
+      note.textContent = window.generationLiaisonTranslate(total
+        ? 'Selon la recherche et le pays. Un e-mail non confirmé peut déjà avoir été transmis : vérifiez avant de réessayer.'
+        : 'Aucun dossier à traiter dans cette sélection.');
+      container.append(note);
+    }
 
     function adminCountryKey(country) {
       return typeof country === 'string' && country.trim()
@@ -1604,7 +1775,7 @@
           }
         } else { input.type = type; input.maxLength = 120; }
         input.value = value || '';
-        input.disabled = !account.active;
+        input.disabled = !account.active || !adminCan('tablets');
         inputs[name] = input;
         labelNode.append(input);
         form.append(labelNode);
@@ -1641,6 +1812,7 @@
         }
       });
       body.append(form);
+      disableAdminControls(form, 'tablets');
       const mail = document.createElement('form');
       mail.className = 'control-group';
       const confirmation = document.createElement('label');
@@ -1677,6 +1849,7 @@
         }
       });
       body.append(mail);
+      disableAdminControls(mail, 'tablets');
       const emailed = document.createElement('p');
       emailed.textContent = `${window.generationLiaisonTranslate('Dernier e-mail transmis')} : ${
         tablet.emailSentAt ? formatDate(tablet.emailSentAt) : window.generationLiaisonTranslate('Non enregistrée')
@@ -1735,6 +1908,7 @@
         }
       });
       body.append(commerceForm);
+      disableAdminControls(commerceForm, 'tablets');
       for (const transaction of data.tabletTransactions || []) {
         const entry = document.createElement('form');
         entry.className = 'control-group';
@@ -1783,6 +1957,7 @@
           entry.append(cancel);
         }
         body.append(entry);
+        disableAdminControls(entry, 'tablets');
       }
       const heading = document.createElement('h3');
       heading.textContent = `${window.generationLiaisonTranslate('Personnes rattachées')} (${data.peopleCount})`;
@@ -1869,17 +2044,23 @@
         countryFilter.append(option);
       }
       countryFilter.value = countries.has(previousCountry) ? previousCountry : '';
-      const regularAccounts = filterAdminAccounts(accounts, countryFilter.value, document.getElementById('admin-account-sort').value);
+      const search = adminSearchKey(document.getElementById('admin-account-search')?.value).trim();
+      const scopedAccounts = filterAdminAccounts(accounts, countryFilter.value, document.getElementById('admin-account-sort').value)
+        .filter(account => !search || adminSearchKey(`${account.name || ''} ${account.email || ''}`).includes(search));
+      const regularAccounts = scopedAccounts.filter(account => adminMatchesState(account, document.getElementById('admin-account-state')?.value));
+      renderAdminPriority(scopedAccounts);
       const statusSummary = document.getElementById('account-status-summary');
       statusSummary.replaceChildren();
       for (const [label, count, style] of [
-        ['Comptes actifs', regularAccounts.filter(account => account.active).length, ''],
-        ['Abonnements personnels actifs', regularAccounts.filter(account =>
+        ['Comptes autorisés', scopedAccounts.filter(account => account.active).length, ''],
+        ['Abonnements personnels actifs', scopedAccounts.filter(account =>
           !['establishment', 'staff'].includes(account.role) && account.premiumActive).length, 'subscription'],
-        ['Vérifications en attente', regularAccounts.filter(account =>
+        ['Vérifications en attente', scopedAccounts.filter(account =>
           (account.role === 'pro' && account.verificationStatus === 'pending') ||
           (account.role === 'aidant' && account.isLegalGuardian && account.guardianVerificationStatus === 'pending')).length, 'pending'],
-        ['Tablettes', regularAccounts.filter(account => account.tabletStatus === 'delivered').length, 'tablet']
+        ['Tablettes', scopedAccounts.filter(account => account.tabletStatus === 'delivered').length, 'tablet'],
+        ['Ventes confirmées', adminTabletCountersCache.sales, 'sale'],
+        ['Locations en cours', adminTabletCountersCache.rentals, 'rental']
       ]) {
         const card = document.createElement('div');
         card.className = `account-status-card ${style}`;
@@ -1888,26 +2069,23 @@
         const value = document.createElement('strong');
         value.textContent = String(count);
         card.append(title, value);
+        if (!['sale', 'rental'].includes(style)) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.setAttribute('aria-label', `${window.generationLiaisonTranslate('Afficher les comptes concernés')} : ${window.generationLiaisonTranslate(label)}`);
+          button.append(title, value);
+          button.addEventListener('click', () => selectAdminState(style === 'tablet' ? 'delivered' : style === '' ? 'active' : style));
+          card.replaceChildren(button);
+        }
         if (style === 'tablet') {
           const detail = document.createElement('small');
           detail.textContent = `${window.generationLiaisonTranslate('Comptes avec réception confirmée')} · ${
             window.generationLiaisonTranslate('Commande en cours')
-          } : ${regularAccounts.filter(account => account.tabletStatus === 'ordered').length} · ${
+          } : ${scopedAccounts.filter(account => account.tabletStatus === 'ordered').length} · ${
             window.generationLiaisonTranslate('Envoi validé')
-          } : ${regularAccounts.filter(account => account.tabletStatus === 'shipped').length}`;
+          } : ${scopedAccounts.filter(account => account.tabletStatus === 'shipped').length}`;
           card.append(detail);
-          const commerce = document.createElement('div');
-          commerce.className = 'tablet-commerce-counters';
-          for (const [text, count] of [['Ventes confirmées', adminTabletCountersCache.sales], ['Locations en cours', adminTabletCountersCache.rentals]]) {
-            const item = document.createElement('span');
-            const label = document.createElement('span');
-            label.textContent = window.generationLiaisonTranslate(text);
-            const number = document.createElement('strong');
-            number.textContent = String(count);
-            item.append(label, number);
-            commerce.append(item);
-          }
-          card.append(commerce);
+         } else if (style === 'sale' || style === 'rental') {
           const scope = document.createElement('small');
           scope.textContent = window.generationLiaisonTranslate('Ventes et locations : tous les dossiers conservés, hors simples demandes.');
           card.append(scope);
@@ -1934,18 +2112,47 @@
       month.value = adminClosureMonth === null ? month.max : adminClosureMonth;
       monthLabel.append(month);
       const monthResult = document.createElement('span');
+      monthResult.setAttribute('role', 'status');
+      monthResult.setAttribute('aria-atomic', 'true');
+      const monthButtons = [];
       const updateMonth = () => {
         const entry = adminClosureStatsCache.months.find(entry => entry.month === month.value);
         monthResult.textContent = month.value
           ? `${window.generationLiaisonTranslate('Désinscriptions pour ce mois')} : ${entry?.count || 0}`
           : window.generationLiaisonTranslate('Choisir un mois');
+        monthButtons.forEach(button => button.setAttribute('aria-pressed', String(button.value === month.value)));
       };
-      month.addEventListener('change', () => { adminClosureMonth = month.value; updateMonth(); });
-      updateMonth();
+      const selectMonth = () => { adminClosureMonth = month.value; updateMonth(); };
+      month.addEventListener('change', selectMonth);
       monthControls.append(monthLabel, monthResult);
+      const monthHeading = document.createElement('h3');
+      monthHeading.className = 'closure-month-heading';
+      monthHeading.textContent = window.generationLiaisonTranslate('Derniers mois enregistrés');
+      const monthList = document.createElement('div');
+      monthList.className = 'closure-month-list';
+      monthList.setAttribute('role', 'group');
+      monthList.setAttribute('aria-label', window.generationLiaisonTranslate('Derniers mois enregistrés'));
+      const monthFormatter = new Intl.DateTimeFormat(window.generationLiaisonLocale(), {
+        timeZone: 'Europe/Paris', month: 'long', year: 'numeric'
+      });
+      for (const entry of [...adminClosureStatsCache.months].sort((a, b) => b.month.localeCompare(a.month)).slice(0, 12)) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.value = entry.month;
+        button.textContent = `${monthFormatter.format(new Date(`${entry.month}-01T12:00:00Z`))} · ${entry.count}`;
+        button.addEventListener('click', () => { month.value = entry.month; selectMonth(); });
+        monthButtons.push(button);
+        monthList.append(button);
+      }
+      if (!monthButtons.length) {
+        const empty = document.createElement('p');
+        empty.textContent = window.generationLiaisonTranslate('Aucun mois enregistré.');
+        monthList.append(empty);
+      }
+      updateMonth();
       const closureNote = document.createElement('p');
       closureNote.textContent = window.generationLiaisonTranslate('Tous les comptes, hors simples suspensions. Mois de Paris. Les anciennes dates effacées ne peuvent pas être reconstituées.');
-      byMonth.append(monthSummary, monthControls, closureNote);
+      byMonth.append(monthSummary, monthControls, monthHeading, monthList, closureNote);
       closures.append(closureTitle, closureTotal, byMonth);
       statusSummary.append(closures);
       if (!regularAccounts.length) return renderEmpty(tbody, 4, 'Aucun compte.');
@@ -2197,6 +2404,8 @@
           action.append(hint);
         }
         row.append(action);
+        disableAdminControls(verification, 'accounts');
+        disableAdminControls(action, 'accounts');
         tbody.append(row);
       });
       document.getElementById('account-limit').textContent =
@@ -2204,10 +2413,7 @@
     }
 
     async function downloadGuardianDocument(accountId, documentType) {
-      const response = await fetch(
-        `/api/admin/accounts/${encodeURIComponent(accountId)}/guardian-documents/${encodeURIComponent(documentType)}`,
-        { headers: authHeaders() }
-      );
+      const response = await adminFetch(`/api/admin/accounts/${encodeURIComponent(accountId)}/guardian-documents/${encodeURIComponent(documentType)}`);
       if (!response.ok) {
         const result = await response.json();
         throw new Error(result.error || 'Téléchargement impossible.');
@@ -2524,24 +2730,117 @@
       }
     }
 
+    function adminParisMonth() {
+      const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit' }).formatToParts(new Date());
+      return `${parts.find(part => part.type === 'year').value}-${parts.find(part => part.type === 'month').value}`;
+    }
+
+    function renderAdminMonthlyStatistics(months) {
+      adminMonthlyCache = months;
+      const currentMonth = adminParisMonth();
+      const picker = document.getElementById('admin-report-month');
+      picker.max = currentMonth;
+      if (!picker.value) picker.value = currentMonth;
+      for (const [id, value] of [['admin-export-from', months.at(-1)?.month || currentMonth], ['admin-export-to', currentMonth]]) {
+        const input = document.getElementById(id);
+        input.max = currentMonth;
+        if (!input.value) input.value = value;
+      }
+      const body = document.getElementById('admin-monthly-body');
+      body.replaceChildren();
+      for (const month of months) {
+        const row = document.createElement('tr');
+        for (const value of [month.month, month.registrations, month.sales, month.closures]) addCell(row, String(value));
+        body.append(row);
+      }
+      if (!months.length) renderEmpty(body, 4, 'Aucun mois enregistré.');
+      renderAdminMonthComparison();
+    }
+
+    function renderAdminMonthComparison() {
+      const month = document.getElementById('admin-report-month').value;
+      const container = document.getElementById('admin-monthly-comparison');
+      container.replaceChildren();
+      if (!month) {
+        const prompt = document.createElement('p');
+        prompt.textContent = window.generationLiaisonTranslate('Choisir un mois');
+        container.append(prompt);
+        return;
+      }
+      const [year, number] = month.split('-').map(Number);
+      const previousMonth = number === 1 ? `${String(year - 1).padStart(4, '0')}-12` : `${year}-${String(number - 1).padStart(2, '0')}`;
+      const current = adminMonthlyCache.find(row => row.month === month);
+      const previous = adminMonthlyCache.find(row => row.month === previousMonth);
+      for (const [key, label] of [['registrations', 'Inscriptions de comptes'], ['sales', 'Ventes de tablettes'], ['closures', 'Désinscriptions enregistrées']]) {
+        const card = document.createElement('div');
+        const title = document.createElement('span');
+        title.textContent = window.generationLiaisonTranslate(label);
+        const value = document.createElement('strong');
+        const count = current?.[key] || 0;
+        const prior = previous?.[key] || 0;
+        value.textContent = String(count);
+        const detail = document.createElement('small');
+        detail.textContent = `${window.generationLiaisonTranslate('Mois précédent')} (${previousMonth}) : ${prior} · ${
+          window.generationLiaisonTranslate('Écart')} : ${count >= prior ? '+' : ''}${count - prior}`;
+        card.append(title, value, detail); container.append(card);
+      }
+    }
+
+    document.getElementById('admin-report-month').addEventListener('change', renderAdminMonthComparison);
+    document.getElementById('admin-export-monthly').addEventListener('click', async event => {
+      const from = document.getElementById('admin-export-from').value;
+      const to = document.getElementById('admin-export-to').value;
+      const status = document.getElementById('admin-export-status');
+      const button = event.currentTarget;
+      if (!from || !to || from > to) {
+        status.textContent = window.generationLiaisonTranslate('Choisissez une période mensuelle valide.');
+        return;
+      }
+      button.disabled = true;
+      try {
+        const response = await adminFetch(`/api/admin/monthly-statistics/export?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, {
+          signal: AbortSignal.timeout(15000)
+        });
+        if (!response.ok) await readResponse(response);
+        const url = URL.createObjectURL(await response.blob());
+        const link = document.createElement('a');
+        link.href = url; link.download = `statistiques-${from}-${to}.csv`;
+        document.body.append(link); link.click(); link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        status.textContent = window.generationLiaisonTranslate('Export prêt : statistiques agrégées sans noms ni e-mails.');
+      } catch (error) {
+        status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’exporter les statistiques mensuelles.');
+      } finally { button.disabled = false; }
+    });
+
     async function loadOverview() {
       setStatus('Chargement du tableau de bord…');
       try {
         const result = await adminRequest('/api/admin/overview');
+        adminPermissions = result.permissions;
         renderStats(result.summary);
-        renderPartners(result.partners);
-        renderBookings(result.bookings);
-        renderCareSelectors(result);
-        renderVisits(result.careVisits);
-        renderRedEvaluations(result.redEvaluations || []);
+        if (adminCan('full')) {
+          renderPartners(result.partners);
+          renderBookings(result.bookings);
+          renderCareSelectors(result);
+          renderVisits(result.careVisits);
+          renderRedEvaluations(result.redEvaluations || []);
+        }
         renderAccounts(result.accounts, result.limits, { sales: result.summary.tabletSales, rentals: result.summary.tabletRentals }, result.summary.accountClosures);
-        await loadSiteMonitor();
-        await loadSeniorLinkRequests();
-        await loadSeniorLinkRemovals();
-        await loadAccountClosureRequests();
-        await loadAssistantHandoffs();
-        await loadExternalPros();
+        renderAdminMonthlyStatistics(result.monthlyStatistics);
+        if (adminCan('full')) {
+          await loadSiteMonitor();
+          await loadAssistantHandoffs();
+          await loadExternalPros();
+        }
+        if (adminCan('accounts')) {
+          await loadSeniorLinkRequests();
+          await loadSeniorLinkRemovals();
+          await loadAccountClosureRequests();
+        }
         await loadEstablishments();
+        document.querySelectorAll('#establishments-body tr').forEach(row => disableAdminControls(row.lastElementChild, 'accounts'));
+        applyAdminPermissions();
         setStatus(`${window.generationLiaisonTranslate('Données actualisées à')} ${new Date().toLocaleTimeString(window.generationLiaisonLocale(), { hour: '2-digit', minute: '2-digit' })}.`);
       } catch (error) {
         setStatus(window.generationLiaisonTranslateError(error.message, 'Impossible de charger le tableau de bord.'), true, false);
@@ -2761,82 +3060,207 @@
       }));
     }
 
-    async function loadExternalPros() {
+    let externalProfessionals = [];
+    let externalProfessionalEditingId = null;
+    let externalProfessionalSaving = false;
+    const externalProfessionalInputs = {
+      name: 'ext-name', activity: 'ext-activity', phone: 'ext-phone', email: 'ext-email',
+      address: 'ext-address', postalCode: 'ext-postal', city: 'ext-city'
+    };
+
+    function setExternalProStatus(message, error = false, translate = true) {
+      const status = document.getElementById('external-pro-status');
+      status.textContent = translate ? window.generationLiaisonTranslate(message) : message;
+      status.style.color = error ? 'var(--danger)' : 'var(--green)';
+    }
+
+    function resetExternalProEditor() {
+      externalProfessionalEditingId = null;
+      document.getElementById('external-pro-form').reset();
+      document.getElementById('external-pro-editor-title').textContent = window.generationLiaisonTranslate('Ajouter un intervenant');
+      document.getElementById('external-pro-save').textContent = window.generationLiaisonTranslate('Ajouter');
+      document.getElementById('external-pro-editor').open = false;
+    }
+
+    function editExternalProfessional(pro) {
+      if (externalProfessionalSaving) return setExternalProStatus('Enregistrement en cours. Patientez.');
+      resetExternalProEditor();
+      externalProfessionalEditingId = pro.id;
+      for (const [field, id] of Object.entries(externalProfessionalInputs)) document.getElementById(id).value = pro[field] || '';
+      document.getElementById('external-pro-editor-title').textContent = window.generationLiaisonTranslate('Modifier un intervenant');
+      document.getElementById('external-pro-save').textContent = window.generationLiaisonTranslate('Enregistrer les modifications');
+      const editor = document.getElementById('external-pro-editor');
+      editor.open = true;
+      editor.scrollIntoView({ block: 'nearest' });
+      document.getElementById('ext-name').focus();
+    }
+
+    function renderExternalPros() {
       const body = document.getElementById('external-pros-body');
-      const { professionals } = await adminRequest('/api/admin/external-professionals');
-      if (!professionals.length) return renderEmpty(body, 5, 'Aucun intervenant extérieur.');
+      const filters = [['ext-activity-filter', 'activity', 'Toutes les activités'], ['ext-city-filter', 'city', 'Toutes les villes']];
+      for (const [id, field, label] of filters) {
+        const select = document.getElementById(id);
+        const selected = select.value;
+        const all = document.createElement('option');
+        all.value = '';
+        all.textContent = window.generationLiaisonTranslate(label);
+        const values = [...new Set(externalProfessionals.map(pro => pro[field]).filter(Boolean))]
+          .sort((a, b) => a.localeCompare(b, window.generationLiaisonLocale()));
+        select.replaceChildren(all, ...values.map(value => {
+          const option = document.createElement('option');
+          option.value = value;
+          option.textContent = value;
+          return option;
+        }));
+        select.value = values.includes(selected) ? selected : '';
+      }
+      const search = adminSearchKey(document.getElementById('ext-search').value).trim();
+      const activity = document.getElementById('ext-activity-filter').value;
+      const city = document.getElementById('ext-city-filter').value;
+      const professionals = externalProfessionals.filter(pro =>
+        (!activity || pro.activity === activity) && (!city || pro.city === city) &&
+        (!search || adminSearchKey(Object.keys(externalProfessionalInputs).map(field => pro[field] || '').join(' ')).includes(search)));
+      document.getElementById('external-pro-count').textContent = window.generationLiaisonTranslate('Intervenants affichés : {visible} / {total}')
+        .replace('{visible}', String(professionals.length)).replace('{total}', String(externalProfessionals.length));
+      if (!professionals.length) return renderEmpty(body, 5, externalProfessionals.length ? 'Aucun intervenant ne correspond aux filtres.' : 'Aucun intervenant extérieur.');
       body.replaceChildren(...professionals.map(pro => {
         const row = document.createElement('tr');
-        addCell(row, pro.name);
+        const identity = addCell(row, pro.name);
+        const verification = document.createElement('small');
+        verification.textContent = window.generationLiaisonTranslate('Non vérifié');
+        identity.append(verification);
         addCell(row, pro.activity);
         addContactCell(row, pro.phone, pro.email);
         addCell(row, [pro.postalCode, pro.city].filter(Boolean).join(' '), pro.address);
         const cell = document.createElement('td');
+        const actions = document.createElement('div');
+        actions.className = 'external-pro-actions';
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.textContent = window.generationLiaisonTranslate('Modifier');
+        edit.disabled = externalProfessionalSaving;
+        edit.addEventListener('click', () => editExternalProfessional(pro));
         const button = document.createElement('button');
         button.type = 'button';
-        button.textContent = 'Supprimer';
+        button.textContent = window.generationLiaisonTranslate('Supprimer');
+        button.disabled = externalProfessionalSaving;
         button.addEventListener('click', async () => {
-          if (!confirm('Supprimer cet intervenant ?')) return;
+          if (!window.confirm(window.generationLiaisonTranslate('Supprimer cet intervenant ?'))) return;
+          button.disabled = true;
           try {
             await adminRequest(`/api/admin/external-professionals/${pro.id}`, { method: 'DELETE' });
+            if (externalProfessionalEditingId === pro.id) resetExternalProEditor();
             await loadExternalPros();
+            setExternalProStatus('Intervenant retiré de l’annuaire.');
           } catch (error) {
-            setStatus(window.generationLiaisonTranslateError(error.message), true, false);
-          }
+            setExternalProStatus(window.generationLiaisonTranslateError(error.message), true, false);
+          } finally { button.disabled = false; }
         });
-        cell.append(button);
+        actions.append(edit, button);
+        cell.append(actions);
         row.append(cell);
         return row;
       }));
     }
 
+    async function loadExternalPros() {
+      const { professionals } = await adminRequest('/api/admin/external-professionals');
+      externalProfessionals = professionals;
+      renderExternalPros();
+    }
+
+    function parseExternalProfessionalImport(text) {
+      const lines = text.split(/\r?\n/).map((text, index) => ({ text: text.trim(), line: index + 1 })).filter(item => item.text);
+      if (!lines.length) throw new Error(window.generationLiaisonTranslate('Saisissez au moins une ligne à importer.'));
+      if (lines.length > 500) throw new Error(window.generationLiaisonTranslate('L’import est limité à 500 lignes. Aucune ligne n’a été ajoutée.'));
+      const items = lines.map(item => {
+        const parts = item.text.split(';');
+        if (parts.length > 7) throw new Error(window.generationLiaisonTranslate('La ligne {line} contient trop de champs (7 maximum).').replace('{line}', String(item.line)));
+        return Object.fromEntries(Object.keys(externalProfessionalInputs).map((field, index) => [field, (parts[index] || '').trim()]));
+      });
+      return { lines, items };
+    }
+
+    for (const id of ['ext-search', 'ext-activity-filter', 'ext-city-filter']) {
+      document.getElementById(id).addEventListener(id === 'ext-search' ? 'input' : 'change', renderExternalPros);
+    }
+    document.getElementById('external-pro-cancel').addEventListener('click', resetExternalProEditor);
     document.getElementById('external-pro-form').addEventListener('submit', async event => {
       event.preventDefault();
-      const value = id => document.getElementById(id).value;
+      const form = event.currentTarget;
+      if (externalProfessionalSaving || !form.reportValidity()) return;
+      const id = externalProfessionalEditingId;
+      const body = Object.fromEntries(Object.entries(externalProfessionalInputs).map(([field, input]) => [field, document.getElementById(input).value]));
+      externalProfessionalSaving = true;
+      const controls = form.querySelectorAll('button,input');
+      controls.forEach(control => { control.disabled = true; });
+      setExternalProStatus('Enregistrement en cours. Patientez.');
       try {
-        await adminRequest('/api/admin/external-professionals', {
-          method: 'POST',
-          body: {
-            name: value('ext-name'), activity: value('ext-activity'), phone: value('ext-phone'),
-            email: value('ext-email'), address: value('ext-address'),
-            postalCode: value('ext-postal'), city: value('ext-city')
-          }
-        });
-        event.currentTarget.reset();
+        await adminRequest(id ? `/api/admin/external-professionals/${id}` : '/api/admin/external-professionals', { method: id ? 'PATCH' : 'POST', body });
+        resetExternalProEditor();
         await loadExternalPros();
+        setExternalProStatus(id ? 'Coordonnées de l’intervenant modifiées.' : 'Intervenant ajouté à l’annuaire.');
       } catch (error) {
-        setStatus(window.generationLiaisonTranslateError(error.message), true, false);
+        setExternalProStatus(window.generationLiaisonTranslateError(error.message), true, false);
+      } finally {
+        externalProfessionalSaving = false;
+        controls.forEach(control => { control.disabled = false; });
+        renderExternalPros();
       }
     });
 
     document.getElementById('external-pro-import').addEventListener('submit', async event => {
       event.preventDefault();
-      const fields = ['name', 'activity', 'phone', 'email', 'address', 'postalCode', 'city'];
-      const items = document.getElementById('ext-import').value.split('\n')
-        .map(line => line.trim()).filter(Boolean).slice(0, 500)
-        .map(line => Object.fromEntries(line.split(';').map((part, index) => [fields[index], part.trim()]).filter(([key]) => key)));
+      const button = document.getElementById('external-pro-import-button');
+      if (button.disabled || !event.currentTarget.reportValidity()) return;
+      const input = document.getElementById('ext-import');
+      const errors = document.getElementById('external-pro-import-errors');
+      let unconfirmedSubmission = false;
+      button.disabled = true;
+      input.disabled = true;
+      errors.replaceChildren();
       try {
+        const { lines, items } = parseExternalProfessionalImport(input.value);
+        unconfirmedSubmission = true;
         const result = await adminRequest('/api/admin/external-professionals/import', { method: 'POST', body: { items } });
-        document.getElementById('ext-import').value = '';
-        setStatus(`${result.imported} intervenant(s) importé(s), ${result.rejected} ligne(s) refusée(s).`);
+        unconfirmedSubmission = false;
+        input.value = result.rejectedLines.map(rejection => lines[rejection.line - 1].text).join('\n');
+        errors.replaceChildren(...result.rejectedLines.map(rejection => {
+          const item = document.createElement('li');
+          item.textContent = window.generationLiaisonTranslate('Ligne {line} : {reason}')
+            .replace('{line}', String(lines[rejection.line - 1].line))
+            .replace('{reason}', window.generationLiaisonTranslateError(rejection.error));
+          return item;
+        }));
+        setExternalProStatus(window.generationLiaisonTranslate('Import terminé : {imported} ajouté(s), {rejected} ligne(s) refusée(s).')
+          .replace('{imported}', String(result.imported)).replace('{rejected}', String(result.rejected)), result.rejected > 0, false);
         await loadExternalPros();
       } catch (error) {
-        setStatus(window.generationLiaisonTranslateError(error.message), true, false);
-      }
+        const reason = window.generationLiaisonTranslateError(error.message);
+        setExternalProStatus(unconfirmedSubmission
+          ? window.generationLiaisonTranslate('Import non confirmé : {reason}. Vérifiez l’annuaire avant de réessayer.').replace('{reason}', reason)
+          : reason, true, false);
+      } finally { button.disabled = false; input.disabled = false; }
     });
 
     document.getElementById('ext-siret-button').addEventListener('click', async () => {
       const siret = document.getElementById('ext-siret').value.replace(/\s/g, '');
+      const editingId = externalProfessionalEditingId;
+      const button = document.getElementById('ext-siret-button');
+      button.disabled = true;
       try {
         const found = await adminRequest(`/api/admin/external-professionals/lookup/${encodeURIComponent(siret)}`);
+        if (editingId !== externalProfessionalEditingId || document.getElementById('ext-siret').value.replace(/\s/g, '') !== siret) {
+          return setExternalProStatus('Le formulaire a changé. Relancez la recherche SIRET.', true);
+        }
         document.getElementById('ext-name').value = found.name || '';
         document.getElementById('ext-address').value = found.address;
         document.getElementById('ext-postal').value = found.postalCode;
         document.getElementById('ext-city').value = found.city;
-        setStatus(found.active ? 'Entreprise trouvée : complétez l’activité et le contact.' : 'Attention : cet établissement est fermé.', !found.active);
+        setExternalProStatus(found.active ? 'Entreprise trouvée : complétez l’activité et le contact.' : 'Attention : cet établissement est fermé.', !found.active);
       } catch (error) {
-        setStatus(window.generationLiaisonTranslateError(error.message), true, false);
-      }
+        setExternalProStatus(window.generationLiaisonTranslateError(error.message), true, false);
+      } finally { button.disabled = externalProfessionalSaving; }
     });
 
     function setStatus(message, isError = false, translate = true) {
@@ -2936,6 +3360,8 @@
 
     document.getElementById('admin-account-country').addEventListener('change', () => renderAccounts(adminAccountsCache, adminLimitsCache));
     document.getElementById('admin-account-sort').addEventListener('change', () => renderAccounts(adminAccountsCache, adminLimitsCache));
+    document.getElementById('admin-account-search').addEventListener('input', () => renderAccounts(adminAccountsCache, adminLimitsCache));
+    document.getElementById('admin-account-state').addEventListener('change', () => renderAccounts(adminAccountsCache, adminLimitsCache));
     document.getElementById('admin-account-details-close').addEventListener('click', () => document.getElementById('admin-account-details').close());
     document.getElementById('admin-account-details').addEventListener('close', () => {
       accountDetailsController?.abort();
@@ -2951,7 +3377,7 @@
       const panels = Array.from(document.querySelectorAll('.panel[data-section]'));
       const stats = document.getElementById('stats');
       function show(target) {
-        panels.forEach(panel => { panel.hidden = ![panel.dataset.section, panel.dataset.also].includes(target); });
+        panels.forEach(panel => { panel.hidden = !adminCan(panel.dataset.adminScope || 'read') || ![panel.dataset.section, panel.dataset.also].includes(target); });
         stats.hidden = target !== 'overview';
         nav.querySelectorAll('.nav-item').forEach(item => {
           const active = item.dataset.target === target;
@@ -2964,6 +3390,7 @@
         const item = event.target.closest('.nav-item');
         if (item) show(item.dataset.target);
       });
+      showAdminSection = show;
       show('overview');
     })();
   </script>

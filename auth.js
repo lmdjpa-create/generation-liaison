@@ -613,6 +613,67 @@ function createAuthService(pool) {
           SELECT date_trunc('month', requested_at AT TIME ZONE 'Europe/Paris')::date, COUNT(*) FROM counted
           GROUP BY 1 ON CONFLICT (month) DO UPDATE
             SET account_count = app_account_closure_monthly_counts.account_count + EXCLUDED.account_count;
+        CREATE TABLE IF NOT EXISTS app_admin_monthly_metrics (
+          month DATE PRIMARY KEY CHECK (EXTRACT(DAY FROM month) = 1),
+          registrations BIGINT NOT NULL DEFAULT 0 CHECK (registrations >= 0),
+          tablet_sales BIGINT NOT NULL DEFAULT 0 CHECK (tablet_sales >= 0)
+        );
+        ALTER TABLE app_admin_monthly_metrics ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE app_users ADD COLUMN IF NOT EXISTS registration_counted BOOLEAN NOT NULL DEFAULT FALSE;
+        ALTER TABLE app_admin_tablet_transactions ADD COLUMN IF NOT EXISTS sales_counted BOOLEAN NOT NULL DEFAULT FALSE;
+        ALTER TABLE app_admin_account_metadata ADD COLUMN IF NOT EXISTS tablet_email_unconfirmed_at TIMESTAMPTZ;
+        CREATE OR REPLACE FUNCTION record_admin_registrations() RETURNS TRIGGER AS $$
+        BEGIN
+          WITH counted AS (
+            UPDATE app_users account SET registration_counted = TRUE FROM newly_registered_accounts added
+            WHERE account.id = added.id AND account.registration_counted = FALSE
+            RETURNING account.created_at
+          )
+          INSERT INTO app_admin_monthly_metrics (month, registrations)
+            SELECT date_trunc('month', created_at AT TIME ZONE 'Europe/Paris')::date, COUNT(*) FROM counted GROUP BY 1
+            ON CONFLICT (month) DO UPDATE SET registrations = app_admin_monthly_metrics.registrations + EXCLUDED.registrations;
+          RETURN NULL;
+        END;
+        $$ LANGUAGE plpgsql;
+        DROP TRIGGER IF EXISTS admin_registration_counter ON app_users;
+        CREATE TRIGGER admin_registration_counter AFTER INSERT ON app_users
+          REFERENCING NEW TABLE AS newly_registered_accounts FOR EACH STATEMENT EXECUTE FUNCTION record_admin_registrations();
+        WITH counted AS (
+          UPDATE app_users SET registration_counted = TRUE WHERE registration_counted = FALSE RETURNING created_at
+        )
+        INSERT INTO app_admin_monthly_metrics (month, registrations)
+          SELECT date_trunc('month', created_at AT TIME ZONE 'Europe/Paris')::date, COUNT(*) FROM counted GROUP BY 1
+          ON CONFLICT (month) DO UPDATE SET registrations = app_admin_monthly_metrics.registrations + EXCLUDED.registrations;
+        CREATE OR REPLACE FUNCTION mark_admin_sale_counted() RETURNS TRIGGER AS $$
+        BEGIN
+          NEW.sales_counted := TRUE;
+          RETURN NEW;
+        END;
+        $$ LANGUAGE plpgsql;
+        CREATE OR REPLACE FUNCTION record_admin_sales() RETURNS TRIGGER AS $$
+        BEGIN
+          IF TG_OP = 'UPDATE' THEN
+            IF OLD.sales_counted AND OLD.kind = 'sale' AND OLD.cancelled_at IS NULL THEN
+              UPDATE app_admin_monthly_metrics SET tablet_sales = tablet_sales - OLD.quantity
+                WHERE month = date_trunc('month', OLD.started_on)::date;
+              IF NOT FOUND THEN RAISE EXCEPTION 'Missing monthly sale aggregate'; END IF;
+            END IF;
+          END IF;
+          IF NEW.sales_counted AND NEW.kind = 'sale' AND NEW.cancelled_at IS NULL THEN
+            INSERT INTO app_admin_monthly_metrics (month, tablet_sales)
+              VALUES (date_trunc('month', NEW.started_on)::date, NEW.quantity)
+              ON CONFLICT (month) DO UPDATE SET tablet_sales = app_admin_monthly_metrics.tablet_sales + EXCLUDED.tablet_sales;
+          END IF;
+          RETURN NULL;
+        END;
+        $$ LANGUAGE plpgsql;
+        DROP TRIGGER IF EXISTS admin_sale_marker ON app_admin_tablet_transactions;
+        CREATE TRIGGER admin_sale_marker BEFORE INSERT ON app_admin_tablet_transactions
+          FOR EACH ROW EXECUTE FUNCTION mark_admin_sale_counted();
+        DROP TRIGGER IF EXISTS admin_sale_counter ON app_admin_tablet_transactions;
+        CREATE TRIGGER admin_sale_counter AFTER INSERT OR UPDATE ON app_admin_tablet_transactions
+          FOR EACH ROW EXECUTE FUNCTION record_admin_sales();
+        UPDATE app_admin_tablet_transactions SET sales_counted = TRUE WHERE sales_counted = FALSE;
         CREATE TABLE IF NOT EXISTS app_ai_conversations (
           id UUID PRIMARY KEY,
           user_id UUID NOT NULL UNIQUE REFERENCES app_users(id) ON DELETE CASCADE,
