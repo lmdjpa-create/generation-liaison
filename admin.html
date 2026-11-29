@@ -4,6 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Espace administrateur sécurisé de Génération Liaison.">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#17684f">
+  <link rel="apple-touch-icon" href="/logo-generation-liaison.jpg">
   <title>Administration — Génération Liaison</title>
   <script src="/language.js"></script>
   <style>
@@ -227,7 +230,7 @@
         <h1>Vue d’ensemble</h1>
         <p>Gérez les comptes et les services du quotidien depuis votre ordinateur.</p>
       </section>
-      <div class="notice"><strong>Données protégées :</strong> cet espace ne présente ni notes de soins, ni transmissions médicales, ni contacts d’urgence, ni adresses ou téléphones des clients. Les coordonnées des établissements sont visibles dans leur rubrique dédiée. Pour les demandes de clôture, l’IA reçoit uniquement le rôle, la catégorie de formule et des décomptes de dossiers ; elle donne un pré-jugement indicatif, jamais une décision. L’administration vérifie les dossiers réels et confirme seule la clôture.</div>
+      <div class="notice"><strong>Données protégées :</strong> cet espace ne présente ni notes de soins, ni transmissions médicales, ni contacts d’urgence, ni adresses ou téléphones des clients. Les coordonnées des établissements sont visibles dans leur rubrique dédiée. Pour les demandes de clôture, Louis reçoit uniquement le rôle, la catégorie de formule et des décomptes de dossiers ; il donne un pré-jugement indicatif, jamais une décision. L’administration vérifie les dossiers réels et confirme seule la clôture.</div>
       <div id="page-status" class="status" role="status" aria-live="polite"></div>
       <div class="admin-body">
         <nav class="side-nav" id="admin-nav" aria-label="Rubriques de l’administration">
@@ -237,8 +240,8 @@
           <button type="button" class="nav-item" data-target="establishments"><span aria-hidden="true">🏢</span> Entreprises / résidences</button>
           <button type="button" class="nav-item" data-target="services"><span aria-hidden="true">🧰</span> Services du quotidien</button>
           <button type="button" class="nav-item" data-target="care"><span aria-hidden="true">📅</span> Accompagnement</button>
-          <button type="button" class="nav-item" data-target="assist"><span aria-hidden="true">💬</span> Assistant et demandes</button>
-          <button type="button" class="nav-item" data-target="ai-chat"><span aria-hidden="true">🤖</span> Discussion avec l’IA</button>
+          <button type="button" class="nav-item" data-target="assist"><span aria-hidden="true">💬</span> Louis et demandes</button>
+          <button type="button" class="nav-item" data-target="ai-chat"><span aria-hidden="true">🤖</span> Discussion avec Louis</button>
         </nav>
         <div class="admin-content">
       <section id="stats" class="stats" aria-label="Indicateurs"></section>
@@ -286,15 +289,15 @@
         </section>
         <section class="panel" data-section="overview">
           <div class="panel-head">
-            <div><h2>Surveillance technique et aide IA</h2><p>Compteurs anonymes des requêtes API reçues par ce serveur pendant les 15 dernières minutes. Ils sont remis à zéro au redémarrage et ne détectent pas une panne complète du serveur.</p></div>
+            <div><h2>Surveillance technique et aide Louis</h2><p>Compteurs anonymes des requêtes API reçues par ce serveur pendant les 15 dernières minutes. Ils sont remis à zéro au redémarrage et ne détectent pas une panne complète du serveur.</p></div>
           </div>
           <p id="site-monitor-status" role="status" aria-live="polite">Chargement des compteurs…</p>
           <div id="site-monitor-areas" aria-live="polite"></div>
           <p class="hint">Les réponses 4xx peuvent correspondre à des refus ou saisies normales. Aucun message, nom, adresse, chemin ou contenu client n’est collecté. Les demandes d’aide des seniors restent dans la rubrique ci-dessous.</p>
           <p class="hint">À partir de trois erreurs serveur dans une rubrique en 15 minutes, une notification est créée pour les administrateurs actifs, au maximum une fois par rubrique toutes les 30 minutes. La réception externe dépend des réglages de notification.</p>
-          <button id="site-monitor-review" class="button secondary" type="button">Demander une analyse IA</button>
-          <p class="hint">Seuls ces compteurs sont transmis à OpenAI après confirmation. L’IA propose des vérifications ; l’équipe décide et intervient elle-même.</p>
-          <p class="hint">Si le quota météo journalier approche de sa limite, l’équipe devra rechercher un autre fournisseur. Cette surveillance ne mesure pas encore le quota météo et l’IA ne recherche pas de fournisseur sur Internet.</p>
+          <button id="site-monitor-review" class="button secondary" type="button">Demander une analyse à Louis</button>
+          <p class="hint">Seuls ces compteurs sont transmis au fournisseur IA configuré, actuellement OpenAI, après confirmation. Louis propose des vérifications ; l’équipe décide et intervient elle-même.</p>
+          <p class="hint">Si le quota météo journalier approche de sa limite, l’équipe devra rechercher un autre fournisseur. Cette surveillance ne mesure pas encore le quota météo et Louis ne recherche pas de fournisseur sur Internet.</p>
           <p id="site-monitor-review-status" role="status" aria-live="polite" style="white-space:pre-wrap"></p>
         </section>
         <section class="panel" data-section="services">
@@ -340,15 +343,15 @@
         </section>
         <section class="panel" data-section="assist">
           <div class="panel-head">
-            <div><h2>Assistant IA et demandes de contact</h2><p>La conversation IA avec les seniors est désactivée. Le réglage d’activation concerne encore la vérification de bien-être et l’aide à la rédaction. Seuls les administrateurs autorisés voient les demandes de contact humain.</p></div>
+            <div><h2>Louis et demandes de contact</h2><p>La conversation personnelle avec Louis reste payante et limitée aux comptes autorisés. Le réglage ci-dessous concerne encore la vérification de bien-être et l’aide à la rédaction. Seuls les administrateurs autorisés voient les demandes de contact humain.</p></div>
             <button id="assistant-toggle-button" class="button secondary" type="button" disabled>Chargement…</button>
           </div>
           <p id="assistant-config-status" class="hint" role="status" aria-live="polite"></p>
           <form id="assistant-settings-form" class="assistant-settings">
-            <label for="assistant-custom-instructions">Consignes personnalisées pour l’assistant</label>
-            <p class="hint">Décrivez son ton et les sujets à privilégier (2 000 caractères maximum). Les règles de sécurité restent prioritaires. La clé OpenAI reste privée sur le serveur ; l’assistant ne peut pas gérer les comptes ni agir dans l’administration.</p>
+            <label for="assistant-custom-instructions">Consignes personnalisées pour Louis</label>
+            <p class="hint">Décrivez son ton et les sujets à privilégier (2 000 caractères maximum). Les règles de sécurité restent prioritaires. La clé du fournisseur IA reste privée sur le serveur ; Louis ne peut pas gérer les comptes ni agir dans l’administration.</p>
             <textarea id="assistant-custom-instructions" maxlength="2000" rows="5" placeholder="Exemple : réponds avec des phrases courtes et explique simplement les services proposés."></textarea>
-            <button id="assistant-settings-save" class="button" type="submit">Enregistrer les réglages de l’IA</button>
+            <button id="assistant-settings-save" class="button" type="submit">Enregistrer les réglages de Louis</button>
             <p id="assistant-settings-status" class="status" role="status" aria-live="polite"></p>
           </form>
           <div id="assistant-handoffs" aria-live="polite">Chargement des demandes de contact…</div>
@@ -361,13 +364,13 @@
         </section>
         <section class="panel" data-section="ai-chat">
           <div class="panel-head">
-            <div><h2>Discussion avec l’IA</h2><p>Posez vos questions sur l’utilisation et le fonctionnement du site. L’IA ne consulte pas les données du site et ne peut pas modifier les comptes ou les réglages à votre place.</p></div>
+            <div><h2>Discussion avec Louis</h2><p>Posez vos questions sur l’utilisation et le fonctionnement du site. Louis ne consulte pas les données du site et ne peut pas modifier les comptes ou les réglages à votre place.</p></div>
           </div>
           <div id="admin-ai-thread" class="admin-ai-thread" aria-live="polite">
-            <div class="admin-ai-message assistant">Bonjour. Je peux vous aider à comprendre les rubriques et les fonctions de Génération Liaison. Je n’ai pas accès aux données du site et ne peux pas effectuer d’actions à votre place.</div>
+            <div class="admin-ai-message assistant">Bonjour. Je suis Louis. Je peux vous aider à comprendre les rubriques et les fonctions de Génération Liaison. Je n’ai pas accès aux données du site et ne peux pas effectuer d’actions à votre place.</div>
           </div>
           <form id="admin-ai-chat-form" class="admin-ai-form">
-            <textarea id="admin-ai-message" maxlength="1200" aria-label="Votre message à l’assistant IA" placeholder="Écrivez votre question…" required></textarea>
+            <textarea id="admin-ai-message" maxlength="1200" aria-label="Votre message à Louis" placeholder="Écrivez votre question…" required></textarea>
             <button id="admin-ai-send" class="button" type="submit">Envoyer</button>
           </form>
           <p id="admin-ai-status" class="status" role="status" aria-live="polite"></p>
@@ -426,7 +429,7 @@
             <div><h2>Demandes de clôture et d’effacement</h2><p>Le compte est désactivé dès la demande. Traitez chaque demande dans les 30 jours calendaires suivant sa réception. L’IA prépare un pré-jugement indicatif à partir d’un inventaire minimisé ; elle n’accède ni au contenu des notes et transmissions ni aux justificatifs professionnels. L’administration vérifie les données réelles, décide des suppressions ou conservations, puis confirme le traitement avec une note.</p></div>
           </div>
           <div class="table-wrap"><table>
-            <thead><tr><th>Demande reçue</th><th>Échéance (30 jours)</th><th>Compte</th><th>Rôle</th><th>État</th><th>Pré-jugement IA et inventaire</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Demande reçue</th><th>Échéance (30 jours)</th><th>Compte</th><th>Rôle</th><th>État</th><th>Pré-jugement Louis et inventaire</th><th>Actions</th></tr></thead>
             <tbody id="account-closure-requests-body"></tbody>
           </table></div>
         </section>
@@ -513,7 +516,7 @@
       visitEvents: window.generationLiaisonTranslate('Événements de visite'),
       visitEvaluations: window.generationLiaisonTranslate('Évaluations de visite'),
       planningAccessAudits: window.generationLiaisonTranslate('Traces d’accès au suivi'),
-      aiMessages: window.generationLiaisonTranslate('Messages assistant IA')
+      aiMessages: window.generationLiaisonTranslate('Messages Louis')
     };
 
     function authHeaders() {
@@ -717,7 +720,7 @@
     }
 
     document.getElementById('site-monitor-review').addEventListener('click', async event => {
-      if (!window.confirm(window.generationLiaisonTranslate('Envoyer uniquement les compteurs anonymes à OpenAI pour obtenir des pistes de vérification ?'))) return;
+      if (!window.confirm(window.generationLiaisonTranslate('Envoyer uniquement les compteurs anonymes à Louis pour obtenir des pistes de vérification ?'))) return;
       const status = document.getElementById('site-monitor-review-status');
       event.currentTarget.disabled = true;
       status.textContent = window.generationLiaisonTranslate('Analyse en cours…');
@@ -744,9 +747,9 @@
           body: { customInstructions: document.getElementById('assistant-custom-instructions').value }
         });
         document.getElementById('assistant-custom-instructions').value = result.customInstructions;
-        status.textContent = window.generationLiaisonTranslate('Réglages de l’IA enregistrés.');
+        status.textContent = window.generationLiaisonTranslate('Réglages de Louis enregistrés.');
       } catch (error) {
-        status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer les réglages de l’IA.');
+        status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer les réglages de Louis.');
       } finally {
         button.disabled = false;
       }
@@ -770,7 +773,7 @@
       appendMessage('user', message);
       input.value = '';
       button.disabled = true;
-      status.textContent = window.generationLiaisonTranslate('L’IA prépare une réponse…');
+      status.textContent = window.generationLiaisonTranslate('Louis prépare une réponse…');
       try {
         const result = await adminRequest('/api/admin/assistant/chat', {
           method: 'POST',
@@ -780,7 +783,7 @@
         appendMessage('assistant', result.reply);
         status.textContent = '';
       } catch (error) {
-        status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de joindre l’assistant IA.');
+        status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de joindre Louis.');
       } finally {
         button.disabled = false;
         input.focus();
@@ -797,12 +800,12 @@
         ]);
         const toggle = document.getElementById('assistant-toggle-button');
         toggle.dataset.enabled = String(settings.enabled);
-        toggle.textContent = window.generationLiaisonTranslate(settings.enabled ? 'Désactiver l’assistant IA' : 'Activer l’assistant IA');
+        toggle.textContent = window.generationLiaisonTranslate(settings.enabled ? 'Désactiver Louis' : 'Activer Louis');
         toggle.disabled = false;
         document.getElementById('assistant-custom-instructions').value = settings.customInstructions || '';
         document.getElementById('assistant-config-status').textContent = window.generationLiaisonTranslate(settings.configured
-          ? 'IA connectée à OpenAI. Les consignes ci-dessous personnalisent ses réponses sans remplacer ses règles de sécurité.'
-          : 'Clé OpenAI non configurée : l’assistant ne répondra pas tant que OPENAI_API_KEY n’est pas définie sur le serveur.');
+          ? 'Louis est disponible. Les consignes ci-dessous personnalisent ses réponses sans remplacer ses règles de sécurité.'
+          : 'Clé du fournisseur IA non configurée : Louis ne répondra pas tant qu’elle n’est pas définie sur le serveur.');
         const container = document.getElementById('assistant-handoffs');
         container.replaceChildren();
         if (!result.handoffs.length) {
@@ -821,7 +824,7 @@
             const item = document.createElement('div');
             item.className = 'assistant-thread-message';
             const role = document.createElement('strong');
-            role.textContent = `${message.role === 'user' ? handoff.seniorName : window.generationLiaisonTranslate(message.role === 'admin' ? 'Équipe' : 'Assistant IA')} : `;
+            role.textContent = `${message.role === 'user' ? handoff.seniorName : window.generationLiaisonTranslate(message.role === 'admin' ? 'Équipe' : 'Louis')} : `;
             item.append(role, document.createTextNode(message.content));
             thread.append(item);
           });
@@ -1642,7 +1645,7 @@
           const details = document.createElement('details');
           const heading = document.createElement('summary');
           heading.textContent = closureJudgmentLabels[request.aiReviewSummary.preliminaryJudgment] ||
-            'Pré-jugement IA disponible';
+            'Pré-jugement Louis disponible';
           const rationale = document.createElement('p');
           rationale.textContent = request.aiReviewSummary.rationale || '';
           const checks = document.createElement('ul');
@@ -1666,14 +1669,14 @@
           reviewedAt.textContent = `Analyse du ${formatDate(request.aiReviewedAt)}`;
           reviewCell.append(reviewedAt);
         } else {
-          reviewCell.textContent = 'Analyse IA à effectuer';
+          reviewCell.textContent = 'Analyse Louis à effectuer';
         }
         row.append(reviewCell);
         const actionCell = document.createElement('td');
         const reviewButton = document.createElement('button');
         reviewButton.className = 'button secondary';
         reviewButton.type = 'button';
-        reviewButton.textContent = request.aiReviewSummary ? 'Actualiser le pré-jugement IA' : 'Pré-jugement IA';
+        reviewButton.textContent = request.aiReviewSummary ? 'Actualiser le pré-jugement Louis' : 'Pré-jugement Louis';
         reviewButton.addEventListener('click', () => reviewAccountClosureRequest(request, reviewButton));
         actionCell.append(reviewButton);
         const button = document.createElement('button');
@@ -1689,7 +1692,7 @@
 
     async function reviewAccountClosureRequest(request, button) {
       button.disabled = true;
-      setStatus('Préparation du pré-jugement IA à partir des seuls décomptes…');
+      setStatus('Préparation du pré-jugement Louis à partir des seuls décomptes…');
       try {
         await adminRequest(
           `/api/admin/account-closure-requests/${encodeURIComponent(request.id)}/ai-review`,
@@ -1698,7 +1701,7 @@
         setStatus('Pré-jugement indicatif prêt. L’administration doit vérifier les données et décider.');
         await loadAccountClosureRequests();
       } catch (error) {
-        setStatus(window.generationLiaisonTranslateError(error.message, 'Impossible de préparer le pré-jugement IA.'), true, false);
+        setStatus(window.generationLiaisonTranslateError(error.message, 'Impossible de préparer le pré-jugement Louis.'), true, false);
         button.disabled = false;
       }
     }
@@ -1710,14 +1713,14 @@
         status = 'processing';
       } else {
         if (!request.aiReviewSummary) {
-          setStatus('Effectuez et examinez le pré-jugement IA avant de confirmer la clôture.', true);
+          setStatus('Effectuez et examinez le pré-jugement Louis avant de confirmer la clôture.', true);
           return;
         }
-        if (!window.confirm('Avez-vous vérifié le pré-jugement IA et les données réelles ? La décision finale vous appartient.')) {
+        if (!window.confirm('Avez-vous vérifié le pré-jugement Louis et les données réelles ? La décision finale vous appartient.')) {
           return;
         }
         const resolutionNote = window.prompt(
-          'Après vérification du pré-jugement IA et des données réelles, décrivez les données effacées et celles conservées avec leur motif (au moins 20 caractères).'
+          'Après vérification du pré-jugement Louis et des données réelles, décrivez les données effacées et celles conservées avec leur motif (au moins 20 caractères).'
         );
         if (resolutionNote === null) return;
         if (resolutionNote.trim().length < 20) {
@@ -2216,10 +2219,10 @@
           body: { enabled }
         });
         button.dataset.enabled = String(result.enabled);
-        button.textContent = result.enabled ? 'Désactiver l’assistant IA' : 'Activer l’assistant IA';
-        setStatus(result.enabled ? 'Assistant IA activé.' : 'Assistant IA désactivé.');
+        button.textContent = result.enabled ? 'Désactiver Louis' : 'Activer Louis';
+        setStatus(result.enabled ? 'Louis activé.' : 'Louis désactivé.');
       } catch (error) {
-        setStatus(window.generationLiaisonTranslateError(error.message, 'Impossible de modifier l’assistant IA.'), true, false);
+        setStatus(window.generationLiaisonTranslateError(error.message, 'Impossible de modifier Louis.'), true, false);
       } finally {
         button.disabled = false;
       }

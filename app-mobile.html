@@ -12,7 +12,9 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Génération Liaison">
-    <link rel="apple-touch-icon" href="https://flaticon.com">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#17684f">
+    <link rel="apple-touch-icon" href="/logo-generation-liaison.jpg">
     <meta name="mobile-web-app-capable" content="yes">
     <script defer src="/push-client.js"></script>
     <script src="https://unpkg.com/@daily-co/daily-js@0.72.0"></script>
@@ -36,6 +38,20 @@
             height: 100dvh;
             overflow: hidden;
         }
+        .skip-link {
+            position: fixed;
+            top: 8px;
+            left: 8px;
+            z-index: 10000;
+            transform: translateY(-160%);
+            padding: 12px 16px;
+            border-radius: 10px;
+            background: #163b72;
+            color: #fff;
+            font-weight: 800;
+            text-decoration: none;
+        }
+        .skip-link:focus { transform: translateY(0); }
         .screen-container {
             flex: 1;
             overflow-y: auto;
@@ -302,6 +318,39 @@
         }
         #message-loading-senior .message-placeholder:last-child { width: 68%; }
         #message-status-senior { font-size: 1rem; font-weight: 700; }
+        .message-emoji-bar { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 10px; }
+        .message-emoji-button {
+            flex: 0 0 52px;
+            min-width: 52px;
+            min-height: 52px;
+            padding: 0;
+            border: 2px solid #c9ddd3;
+            border-radius: 14px;
+            background: #f5faf7;
+            font-size: 28px;
+            line-height: 1;
+            cursor: pointer;
+        }
+        .message-emoji-button:focus-visible { outline: 3px solid #17684f; outline-offset: 2px; }
+        .message-character-count {
+            margin: -6px 0 10px;
+            text-align: right;
+            color: #52665c;
+            font-size: 0.9rem;
+            font-weight: 700;
+        }
+        .secondary-message-action {
+            width: 100%;
+            min-height: 48px;
+            margin: 0 0 10px;
+            border: 2px solid #b42318;
+            border-radius: 12px;
+            background: #fff;
+            color: #8f1d18;
+            font-size: 1rem;
+            font-weight: 800;
+            cursor: pointer;
+        }
         @media (prefers-reduced-motion: no-preference) {
             #messages-senior button { transition: transform .15s ease, box-shadow .15s ease; }
             #messages-senior button:not(:disabled):hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(20, 73, 52, .16); }
@@ -982,6 +1031,7 @@
     <link rel="stylesheet" href="/accessibility.css">
 </head>
 <body>
+<a class="skip-link" href="#main-content" onclick="allerAuContenu(event)">Aller au contenu principal</a>
 <div id="weekly-print-root"></div>
 
 <div id="toast">✅ Action enregistrée !</div>
@@ -1276,14 +1326,24 @@
         <button type="button" class="action-tile senior-action-tile senior-full-only" onclick="declencherVisio()"><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">📞</span>Appeler en vidéo</button>
         <section class="form-card" id="assistant-chat-panel">
           <details class="senior-disclosure" id="senior-assistant-details">
-            <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Contacter l’équipe</summary>
+            <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon Louis personnel</summary>
             <div class="assistant-chat">
-            <p class="helper-text" style="margin:0;">La conversation avec l’assistant IA est désactivée. Vous pouvez demander à l’équipe de vous répondre ici. Les conversations existantes sont supprimées après 30 jours d’inactivité.</p>
-            <div id="assistant-status" class="helper-text" role="status" aria-live="polite">Chargement de la conversation…</div>
-            <div id="assistant-messages" class="assistant-messages" aria-live="polite"></div>
-            <div class="assistant-chat-actions">
-                <button id="assistant-handoff-button" type="button">Parler à l’équipe</button>
-            </div>
+            <p class="helper-text" style="margin:0;">Louis peut vous aider au quotidien. La fonction personnelle est réservée à un abonnement payant actif. Louis ne surveille personne et ne contacte aucun proche ou secours automatiquement.</p>
+            <label class="notification-choice"><input id="senior-louis-consent" type="checkbox"> J’autorise Louis à utiliser mes préférences personnelles.</label>
+            <label for="senior-louis-language">Langue</label>
+            <select id="senior-louis-language"><option value="fr">Français</option><option value="en">English</option></select>
+            <label for="senior-louis-instructions">Préférences personnelles</label>
+            <textarea id="senior-louis-instructions" maxlength="2000" placeholder="Exemple : réponses courtes et simples"></textarea>
+            <button type="button" id="senior-louis-save">Enregistrer mon profil Louis</button>
+            <button type="button" id="senior-louis-today">Lire les rendez-vous d’aujourd’hui</button>
+            <div id="senior-louis-status" class="helper-text" role="status" aria-live="polite"></div>
+            <div id="senior-louis-messages" class="assistant-messages" aria-live="polite"></div>
+            <form id="senior-louis-form" class="assistant-chat-form">
+              <label for="senior-louis-message">Votre demande à Louis</label>
+              <textarea id="senior-louis-message" maxlength="1200" required></textarea>
+              <button type="submit" id="senior-louis-send">Envoyer à Louis</button>
+              <button type="button" id="assistant-handoff-button">Contacter l’équipe</button>
+            </form>
             </div>
           </details>
         </section>
@@ -1927,6 +1987,28 @@
             <label><input id="care-staff-nonmedical" type="checkbox" required> Je confirme que ce texte ne contient aucune donnée de santé.</label>
             <button type="submit">Envoyer</button>
         </form>
+        <section class="form-card" id="staff-louis-panel">
+            <details class="senior-tab-disclosure">
+                <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon Louis personnel</summary>
+                <p class="helper-text">Louis reste informatif et ne remplace aucun jugement clinique. Il ne modifie aucun dossier.</p>
+                <label class="notification-choice"><input id="staff-louis-consent" type="checkbox"> J’autorise Louis à utiliser mes préférences personnelles.</label>
+                <label for="staff-louis-language">Langue</label>
+                <select id="staff-louis-language"><option value="fr">Français</option><option value="en">English</option></select>
+                <label for="staff-louis-instructions">Préférences personnelles</label>
+                <textarea id="staff-louis-instructions" maxlength="2000"></textarea>
+                <button type="button" id="staff-louis-save">Enregistrer mon profil Louis</button>
+                <button type="button" id="staff-louis-today">Lire les rendez-vous et tâches d’aujourd’hui</button>
+                <p id="staff-louis-status" class="helper-text" role="status" aria-live="polite"></p>
+                <div class="assistant-chat">
+                    <div id="staff-louis-messages" class="assistant-messages" aria-live="polite"></div>
+                    <form id="staff-louis-form" class="assistant-chat-form">
+                        <label for="staff-louis-message">Votre demande à Louis</label>
+                        <textarea id="staff-louis-message" maxlength="1200" required></textarea>
+                        <button type="submit" id="staff-louis-send">Envoyer à Louis</button>
+                    </form>
+                </div>
+            </details>
+        </section>
         <button type="button" onclick="deconnecterUtilisateur()">Déconnexion</button>
         <details class="senior-disclosure">
             <summary>Réglages d’affichage</summary>
@@ -1984,6 +2066,7 @@
     <div id="aidant-shortcuts" class="action-tiles">
         <button type="button" id="aidant-notifications-tile" class="action-tile" onclick="ouvrirNotifications()"><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">💬</span>Messages</button>
         <button type="button" class="action-tile" onclick="ouvrirAgenda()"><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">📅</span>Agenda</button>
+        <button type="button" class="action-tile" onclick="switchScreen('settings'); ouvrirProfilLouisDepuisTableau('personal-louis-details')"><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Louis personnel</button>
     </div>
     <section class="form-card" id="aidant-respite">
       <details class="senior-disclosure">
@@ -2204,6 +2287,7 @@
       </details>
     </section>
     <button type="button" id="pro-notifications-tile" class="action-tile" onclick="ouvrirNotifications()"><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">💬</span>Messages</button>
+    <button type="button" class="action-tile" onclick="switchScreen('settings'); ouvrirProfilLouisDepuisTableau('personal-louis-details')"><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Louis personnel</button>
     <section class="form-card">
         <details class="senior-disclosure senior-tab-disclosure" id="pro-intervention-tasks-details">
             <summary><span class="tile-icon" aria-hidden="true" style="background:#fff1d8;">✅</span>Mes tâches confiées</summary>
@@ -2351,6 +2435,18 @@
             <form id="message-form-senior">
                 <label for="message-text-senior">Votre message</label>
                 <textarea id="message-text-senior" maxlength="2000" required></textarea>
+                <div class="message-emoji-bar" id="message-emojis-senior" aria-label="Ajouter un emoji">
+                    <button type="button" class="message-emoji-button" aria-label="Ajouter sourire" onclick="ajouterEmojiMessagerie('senior', '😊')">😊</button>
+                    <button type="button" class="message-emoji-button" aria-label="Ajouter rire" onclick="ajouterEmojiMessagerie('senior', '😂')">😂</button>
+                    <button type="button" class="message-emoji-button" aria-label="Ajouter cœur" onclick="ajouterEmojiMessagerie('senior', '❤️')">❤️</button>
+                    <button type="button" class="message-emoji-button" aria-label="Ajouter pouce en l’air" onclick="ajouterEmojiMessagerie('senior', '👍')">👍</button>
+                    <button type="button" class="message-emoji-button" aria-label="Ajouter bravo" onclick="ajouterEmojiMessagerie('senior', '👏')">👏</button>
+                    <button type="button" class="message-emoji-button" aria-label="Ajouter merci" onclick="ajouterEmojiMessagerie('senior', '🙏')">🙏</button>
+                    <button type="button" class="message-emoji-button" aria-label="Ajouter fleur" onclick="ajouterEmojiMessagerie('senior', '🌷')">🌷</button>
+                    <button type="button" class="message-emoji-button" aria-label="Ajouter soleil" onclick="ajouterEmojiMessagerie('senior', '☀️')">☀️</button>
+                </div>
+                <p class="message-character-count" id="message-count-senior" role="status" aria-live="polite">0 / 2 000</p>
+                <button type="button" class="secondary-message-action" onclick="effacerBrouillonMessage('senior')">Effacer mon texte</button>
                 <div id="senior-message-advanced">
                 <button id="message-dictation-senior" type="button">🎙️ Dicter mon message</button>
                 <p class="helper-text">La dictée dépend du navigateur : son fournisseur peut traiter votre voix. Vérifiez le texte avant de l’envoyer.</p>
@@ -2401,6 +2497,18 @@
             <form id="message-form-aidant">
                 <label for="message-text-aidant">Votre message</label>
                 <textarea id="message-text-aidant" maxlength="2000" required></textarea>
+                <div class="message-emoji-bar" id="message-emojis-aidant" aria-label="Ajouter un emoji">
+                    <button type="button" class="message-emoji-button" aria-label="Ajouter sourire" onclick="ajouterEmojiMessagerie('aidant', '😊')">😊</button>
+                    <button type="button" class="message-emoji-button" aria-label="Ajouter rire" onclick="ajouterEmojiMessagerie('aidant', '😂')">😂</button>
+                    <button type="button" class="message-emoji-button" aria-label="Ajouter cœur" onclick="ajouterEmojiMessagerie('aidant', '❤️')">❤️</button>
+                    <button type="button" class="message-emoji-button" aria-label="Ajouter pouce en l’air" onclick="ajouterEmojiMessagerie('aidant', '👍')">👍</button>
+                    <button type="button" class="message-emoji-button" aria-label="Ajouter bravo" onclick="ajouterEmojiMessagerie('aidant', '👏')">👏</button>
+                    <button type="button" class="message-emoji-button" aria-label="Ajouter merci" onclick="ajouterEmojiMessagerie('aidant', '🙏')">🙏</button>
+                    <button type="button" class="message-emoji-button" aria-label="Ajouter fleur" onclick="ajouterEmojiMessagerie('aidant', '🌷')">🌷</button>
+                    <button type="button" class="message-emoji-button" aria-label="Ajouter soleil" onclick="ajouterEmojiMessagerie('aidant', '☀️')">☀️</button>
+                </div>
+                <p class="message-character-count" id="message-count-aidant" role="status" aria-live="polite">0 / 2 000</p>
+                <button type="button" class="secondary-message-action" onclick="effacerBrouillonMessage('aidant')">Effacer mon texte</button>
                 <button type="submit">Envoyer</button>
             </form>
             <p id="message-status-aidant" class="helper-text" aria-live="polite"></p>
@@ -2426,6 +2534,18 @@
             <form id="message-form-pro">
                 <label for="message-text-pro">Votre message</label>
                 <textarea id="message-text-pro" maxlength="2000" required></textarea>
+                <div class="message-emoji-bar" id="message-emojis-pro" aria-label="Ajouter un emoji">
+                    <button type="button" class="message-emoji-button" aria-label="Ajouter sourire" onclick="ajouterEmojiMessagerie('pro', '😊')">😊</button>
+                    <button type="button" class="message-emoji-button" aria-label="Ajouter rire" onclick="ajouterEmojiMessagerie('pro', '😂')">😂</button>
+                    <button type="button" class="message-emoji-button" aria-label="Ajouter cœur" onclick="ajouterEmojiMessagerie('pro', '❤️')">❤️</button>
+                    <button type="button" class="message-emoji-button" aria-label="Ajouter pouce en l’air" onclick="ajouterEmojiMessagerie('pro', '👍')">👍</button>
+                    <button type="button" class="message-emoji-button" aria-label="Ajouter bravo" onclick="ajouterEmojiMessagerie('pro', '👏')">👏</button>
+                    <button type="button" class="message-emoji-button" aria-label="Ajouter merci" onclick="ajouterEmojiMessagerie('pro', '🙏')">🙏</button>
+                    <button type="button" class="message-emoji-button" aria-label="Ajouter fleur" onclick="ajouterEmojiMessagerie('pro', '🌷')">🌷</button>
+                    <button type="button" class="message-emoji-button" aria-label="Ajouter soleil" onclick="ajouterEmojiMessagerie('pro', '☀️')">☀️</button>
+                </div>
+                <p class="message-character-count" id="message-count-pro" role="status" aria-live="polite">0 / 2 000</p>
+                <button type="button" class="secondary-message-action" onclick="effacerBrouillonMessage('pro')">Effacer mon texte</button>
                 <button type="submit">Envoyer</button>
             </form>
             <p id="message-status-pro" class="helper-text" aria-live="polite"></p>
@@ -2437,6 +2557,28 @@
 <div id="screen-settings" class="screen-container">
     <h1>Réglages</h1>
     <button id="settings-logout" type="button" onclick="deconnecterUtilisateur()">Se déconnecter</button>
+    <section class="form-card" id="personal-louis-panel" hidden>
+      <details class="senior-tab-disclosure" id="personal-louis-details">
+        <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon Louis personnel</summary>
+        <p class="helper-text">Louis reste une intelligence artificielle. Il ne surveille personne, ne prend aucune décision administrative et ne remplace aucun professionnel. Vos préférences restent liées à ce compte.</p>
+        <label class="notification-choice"><input id="personal-louis-consent" type="checkbox"> J’autorise Louis à utiliser mes préférences personnelles pour répondre à mes demandes.</label>
+        <label for="personal-louis-language">Langue de Louis</label>
+        <select id="personal-louis-language"><option value="fr">Français</option><option value="en">English</option></select>
+        <label for="personal-louis-instructions">Préférences personnelles (2000 caractères maximum)</label>
+        <textarea id="personal-louis-instructions" maxlength="2000" placeholder="Exemple : réponses courtes, me tutoyer, rappeler mes tâches autorisées."></textarea>
+        <button type="button" id="personal-louis-save">Enregistrer mon profil Louis</button>
+        <button type="button" id="personal-louis-today">Lire les rendez-vous d’aujourd’hui</button>
+        <p id="personal-louis-status" class="helper-text" role="status" aria-live="polite"></p>
+        <div class="assistant-chat">
+          <div id="personal-louis-messages" class="assistant-messages" aria-live="polite"></div>
+          <form id="personal-louis-form" class="assistant-chat-form">
+            <label for="personal-louis-message">Votre demande à Louis</label>
+            <textarea id="personal-louis-message" maxlength="1200" required></textarea>
+            <button type="submit" id="personal-louis-send">Envoyer à Louis</button>
+          </form>
+        </div>
+      </details>
+    </section>
     <div id="account-tablet-settings"></div>
     <section class="form-card" id="settings-interests" hidden>
       <details class="senior-tab-disclosure">
@@ -2701,6 +2843,7 @@
         <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">ℹ️</span>Gratuité et partie médicale</summary>
         <p>La visio est gratuite, sous réserve de disponibilité du service.</p>
         <p>L’application est gratuite. Le futur carnet de soins Premium est envisagé à 9,90 € TTC par mois ; il n’est pas encore disponible. Aucun paiement n’est actuellement activé dans l’application.</p>
+        <p>Une option payante Louis pour les professionnels de santé est à l’étude, par exemple pour signaler une allergie médicamenteuse possible. Cette fonction n’existe pas encore ; sa faisabilité, sa sécurité et son statut réglementaire doivent être évalués avec des professionnels avant toute mise en service. Son prix n’est pas défini. Ne saisissez aucune donnée de patient.</p>
       </details>
     </section>
 <section class="form-card" id="settings-account-closure" style="display:none;">
@@ -3364,6 +3507,15 @@
         ouvrirSectionSenior('senior-journal-details', 'senior-journal-details');
     }
 
+    function allerAuContenu(event) {
+        if (event) event.preventDefault();
+        const activeScreen = document.querySelector('.screen-container.active');
+        if (!activeScreen) return;
+        if (!activeScreen.hasAttribute('tabindex')) activeScreen.setAttribute('tabindex', '-1');
+        activeScreen.focus();
+        activeScreen.scrollTop = 0;
+    }
+
     function switchScreen(screenName, skipContacts = false) {
         if (connectedUser && screenName === `informations-${connectedUser.role}` &&
             ['senior', 'aidant', 'pro'].includes(connectedUser.role)) {
@@ -3394,10 +3546,17 @@
             annulerPropositionMessage();
         }
         document.querySelectorAll('.screen-container').forEach(s => s.classList.remove('active'));
-        document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+        document.querySelectorAll('.nav-item').forEach(n => {
+            n.classList.remove('active');
+            if (typeof n.removeAttribute === 'function') n.removeAttribute('aria-current');
+        });
         const screenId = pendingGuardian && screenName === 'aidant' ? 'senior' : screenName;
         document.getElementById(`screen-${screenId}`).classList.add('active');
-        document.getElementById(`nav-${screenName === 'messages' ? 'notifications' : screenName === 'more' ? 'proche' : screenName === 'senior-pro' ? 'senior' : screenName}`)?.classList.add('active');
+        const activeNav = document.getElementById(`nav-${screenName === 'messages' ? 'notifications' : screenName === 'more' ? 'proche' : screenName === 'senior-pro' ? 'senior' : screenName}`);
+        activeNav?.classList.add('active');
+        if (activeNav && typeof activeNav.setAttribute === 'function') {
+            activeNav.setAttribute('aria-current', 'page');
+        }
         if (screenName === 'agenda' || screenName === 'directory') {
             const isAidant = connectedUser.role === 'aidant';
             const context = document.getElementById(`${screenName}-senior-context`);
@@ -3416,6 +3575,21 @@
 
         if (screenName === 'settings') {
             chargerPreferencesNotification();
+            const personalLouisPanel = document.getElementById('personal-louis-panel');
+            personalLouisPanel.hidden = !['senior', 'aidant', 'pro'].includes(connectedUser.role);
+            if (!personalLouisPanel.hidden) {
+                if (!connectedUser.isPremium) {
+                    document.getElementById('personal-louis-status').textContent =
+                        window.generationLiaisonTranslate('Louis personnel est disponible uniquement avec la version payante active.');
+                    document.getElementById('personal-louis-consent').disabled = true;
+                    document.getElementById('personal-louis-language').disabled = true;
+                    document.getElementById('personal-louis-instructions').disabled = true;
+                    document.getElementById('personal-louis-save').disabled = true;
+                    document.getElementById('personal-louis-send').disabled = true;
+                } else {
+                    void chargerProfilLouisPersonnel();
+                }
+            }
             document.getElementById('settings-aidant-consents').hidden =
                 pendingAccess || connectedUser.role !== 'aidant' || !activeSeniorProfileId;
             if (!pendingAccess && ['senior', 'aidant'].includes(connectedUser.role)) chargerGestionAssociations();
@@ -3436,6 +3610,17 @@
             document.getElementById('screen-messages').scrollTop = 0;
             if (!skipContacts) chargerCorrespondants(connectedUser.role);
             if (connectedUser.role === 'aidant') chargerMessagesSecurite();
+        }
+        if (screenName === 'senior' && connectedUser.role === 'senior') {
+            if (connectedUser.isPremium) void chargerProfilLouis('senior-louis');
+            else {
+                document.getElementById('senior-louis-status').textContent =
+                    window.generationLiaisonTranslate('Louis personnel est disponible uniquement avec la version payante active.');
+                ['senior-louis-consent', 'senior-louis-language', 'senior-louis-instructions',
+                 'senior-louis-save', 'senior-louis-send'].forEach(id => {
+                    document.getElementById(id).disabled = true;
+                });
+            }
         }
         if (screenName === 'aidant' && activeSeniorProfileId) {
             chargerSyntheseAidant();
@@ -4242,6 +4427,7 @@
             document.querySelectorAll('.screen-container').forEach(screen => screen.classList.remove('active'));
             document.getElementById('screen-staff').classList.add('active');
             await chargerResidentsSoignant();
+            if (typeof chargerProfilLouisSoignant === 'function') await chargerProfilLouisSoignant();
             window.handlePendingNotification?.();
             return;
         }
@@ -6027,10 +6213,173 @@
         }
     });
 
+    function ouvrirProfilLouisDepuisTableau(id) {
+        const details = document.getElementById(id);
+        if (!details) return;
+        details.open = true;
+        details.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    async function chargerProfilLouis(prefix) {
+        if (!connectedUser || !['senior', 'aidant', 'pro', 'staff'].includes(connectedUser.role)) return;
+        const status = document.getElementById(`${prefix}-status`);
+        const consent = document.getElementById(`${prefix}-consent`);
+        const language = document.getElementById(`${prefix}-language`);
+        const instructions = document.getElementById(`${prefix}-instructions`);
+        const send = document.getElementById(`${prefix}-send`);
+        const save = document.getElementById(`${prefix}-save`);
+        if (!connectedUser.isPremium) {
+            status.textContent = window.generationLiaisonTranslate('Louis personnel est disponible uniquement avec la version payante active.');
+            if (consent) consent.disabled = true;
+            if (language) language.disabled = true;
+            if (instructions) instructions.disabled = true;
+            if (save) save.disabled = true;
+            if (send) send.disabled = true;
+            return;
+        }
+        try {
+            const result = await planningRequest('/api/assistant/profile');
+            if (consent) consent.checked = result.consented;
+            if (language) language.value = result.language || 'fr';
+            if (instructions) instructions.value = result.customInstructions || '';
+            status.textContent = result.enabled
+                ? window.generationLiaisonTranslate('Votre profil Louis personnel est actif.')
+                : window.generationLiaisonTranslate('Confirmez votre consentement pour activer Louis.');
+            if (send) send.disabled = !result.enabled;
+            await chargerConversationLouis(prefix);
+        } catch (error) {
+            status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger votre profil Louis.');
+        }
+    }
+
+    async function enregistrerProfilLouis(prefix) {
+        if (!connectedUser || !connectedUser.isPremium) {
+            document.getElementById(`${prefix}-status`).textContent =
+                window.generationLiaisonTranslate('Louis personnel est disponible uniquement avec la version payante active.');
+            return;
+        }
+        const consent = document.getElementById(`${prefix}-consent`);
+        const language = document.getElementById(`${prefix}-language`);
+        const instructions = document.getElementById(`${prefix}-instructions`);
+        const status = document.getElementById(`${prefix}-status`);
+        const send = document.getElementById(`${prefix}-send`);
+        const save = document.getElementById(`${prefix}-save`);
+        if (save) save.disabled = true;
+        try {
+            const result = await planningRequest('/api/assistant/profile', {
+                method: 'PATCH',
+                body: {
+                    enabled: consent.checked,
+                    consent: consent.checked,
+                    language: language.value,
+                    customInstructions: instructions.value
+                }
+            });
+            status.textContent = result.enabled
+                ? window.generationLiaisonTranslate('Votre profil Louis personnel est actif.')
+                : window.generationLiaisonTranslate('Louis est désactivé. Vos préférences ont été retirées.');
+            if (send) send.disabled = !result.enabled;
+            await chargerConversationLouis(prefix);
+        } catch (error) {
+            status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer votre profil Louis.');
+        } finally {
+            if (save) save.disabled = false;
+        }
+    }
+
+    async function chargerConversationLouis(prefix) {
+        const messages = document.getElementById(`${prefix}-messages`);
+        const status = document.getElementById(`${prefix}-status`);
+        if (!messages) return;
+        try {
+            const result = await planningRequest('/api/assistant/conversation');
+            messages.replaceChildren();
+            result.messages.forEach(message => {
+                const item = document.createElement('div');
+                item.className = `assistant-message ${message.role}`;
+                item.append(makeTextElement('strong', `${window.generationLiaisonTranslate(message.role === 'user' ? 'Vous' : 'Louis')} : `), document.createTextNode(message.content));
+                messages.append(item);
+            });
+            if (result.status === 'human_requested') {
+                status.textContent = window.generationLiaisonTranslate('Votre demande a été transmise à l’équipe.');
+            }
+        } catch (error) {
+            if (error.status !== 402) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger la conversation.');
+        }
+    }
+
+    async function lireLouisAujourdhui(prefix) {
+        if (!connectedUser?.isPremium) {
+            document.getElementById(`${prefix}-status`).textContent =
+                window.generationLiaisonTranslate('Louis personnel est disponible uniquement avec la version payante active.');
+            return;
+        }
+        const status = document.getElementById(`${prefix}-status`);
+        const messages = document.getElementById(`${prefix}-messages`);
+        status.textContent = window.generationLiaisonTranslate('Préparation des informations du jour…');
+        try {
+            const languageSelect = document.getElementById(`${prefix}-language`);
+            const language = languageSelect?.value === 'en' ? 'en' : 'fr';
+            const result = await planningRequest(`/api/assistant/context/today?language=${encodeURIComponent(language)}`);
+            status.textContent = result.text;
+            if (messages) {
+                const item = document.createElement('div');
+                item.className = 'assistant-message assistant';
+                item.append(makeTextElement('strong', 'Louis : '), document.createTextNode(result.text));
+                messages.prepend(item);
+            }
+            if (window.speechSynthesis && typeof SpeechSynthesisUtterance !== 'undefined') {
+                window.speechSynthesis.cancel();
+                const utterance = new SpeechSynthesisUtterance(result.text);
+                utterance.lang = language === 'en' ? 'en-US' : 'fr-FR';
+                window.speechSynthesis.speak(utterance);
+            }
+        } catch (error) {
+            status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de lire les informations du jour.');
+        }
+    }
+
+    async function envoyerLouis(prefix) {
+        if (!connectedUser?.isPremium) return;
+        const input = document.getElementById(`${prefix}-message`);
+        const send = document.getElementById(`${prefix}-send`);
+        const status = document.getElementById(`${prefix}-status`);
+        const message = input.value.trim();
+        if (!message) {
+            status.textContent = window.generationLiaisonTranslate('Écrivez une question avant d’envoyer.');
+            return;
+        }
+        send.disabled = true;
+        try {
+            const result = await planningRequest('/api/assistant/message', { method: 'POST', body: { message } });
+            input.value = '';
+            status.textContent = window.generationLiaisonTranslate('Réponse de Louis reçue.');
+            await chargerConversationLouis(prefix);
+        } catch (error) {
+            status.textContent = window.generationLiaisonTranslateError(error.message, 'Louis n’a pas pu préparer de réponse.');
+        } finally {
+            send.disabled = false;
+        }
+    }
+
+    async function chargerProfilLouisPersonnel() {
+        await chargerProfilLouis('personal-louis');
+    }
+
+    async function chargerProfilLouisSoignant() {
+        if (!connectedUser?.isPremium) {
+            document.getElementById('staff-louis-status').textContent =
+                window.generationLiaisonTranslate('Louis personnel est disponible uniquement avec la version payante active.');
+            document.getElementById('staff-louis-send').disabled = true;
+            return;
+        }
+        await chargerProfilLouis('staff-louis');
+    }
+
     async function chargerAssistantConversation() {
         if (!connectedUser || connectedUser.role !== 'senior') return;
-        const status = document.getElementById('assistant-status');
-        const messages = document.getElementById('assistant-messages');
+        const status = document.getElementById('senior-louis-status');
+        const messages = document.getElementById('senior-louis-messages');
         const handoffButton = document.getElementById('assistant-handoff-button');
         try {
             const result = await planningRequest('/api/assistant/conversation');
@@ -6058,7 +6407,7 @@
 
     document.getElementById('assistant-handoff-button').addEventListener('click', async event => {
         const button = event.currentTarget;
-        const status = document.getElementById('assistant-status');
+        const status = document.getElementById('senior-louis-status');
         button.disabled = true;
         try {
             await planningRequest('/api/assistant/handoff', { method: 'POST', body: {} });
@@ -6427,6 +6776,18 @@
                 card.append(mailLine);
             }
             if (professional.address) card.append(makeTextElement('p', `📍 ${professional.address}`, 'helper-text'));
+            if (professional.source === 'google') {
+                card.append(makeTextElement('p', window.generationLiaisonTranslate('Source publique : Google Places. Ce résultat n’est pas vérifié par Génération Liaison.'), 'helper-text'));
+            }
+            if (professional.website) {
+                const websiteLink = makeTextElement('a', window.generationLiaisonTranslate('Voir le site de cette entreprise'));
+                websiteLink.href = professional.website;
+                websiteLink.target = '_blank';
+                websiteLink.rel = 'noopener';
+                const websiteLine = document.createElement('p');
+                websiteLine.append(websiteLink);
+                card.append(websiteLine);
+            }
             card.append(makeTextElement('p', window.generationLiaisonTranslate('Intervenant non vérifié par Génération Liaison : la réservation en ligne n’est pas disponible. Contactez-le directement.'), 'helper-text'));
             return card;
         }
@@ -7115,6 +7476,11 @@
     }
 
     function traduireMessageSecurite(body) {
+        if (body === 'Le senior n’a pas répondu à la question de sécurité après sa vérification de bien-être. Veuillez essayer de le joindre. L’application n’a pas appelé les secours et ne peut pas vérifier son état.') {
+            return window.generationLiaisonTranslate(
+                'Le senior n’a pas répondu à la question de sécurité après sa vérification de bien-être. Veuillez essayer de le joindre. L’application n’a pas appelé les secours et ne peut pas vérifier son état.'
+            );
+        }
         const match = /^(.+?) a confirmé une demande d’appel au (15|18|112) à (\d{2}\/\d{2}\/\d{4}\s+\d{2}:\d{2}:\d{2})(?: \(heure de Paris\))?\. L’application ne peut pas vérifier que l’appel a été passé ou abouti\.$/.exec(body);
         if (match) {
             const values = { name: match[1], number: match[2], time: match[3] };
@@ -7218,8 +7584,24 @@
                 const button = document.createElement('button');
                 button.type = 'button';
                 button.className = `today-inbox-item${!message.safety && message.unreadCount > 0 ? ' unread' : ''}`;
-                button.append(makeTextElement('strong', message.safety ? `${window.generationLiaisonTranslate('Message automatique pour')} ${message.seniorName}` : message.senderName));
-                button.append(makeTextElement('span', message.safety ? traduireMessageSecurite(message.body) : message.body));
+                const conversationName = message.safety
+                    ? `${window.generationLiaisonTranslate('Message automatique pour')} ${message.seniorName}`
+                    : message.senderName;
+                const previewText = typeof (message.safety ? traduireMessageSecurite(message.body) : message.body) === 'string'
+                    ? (message.safety ? traduireMessageSecurite(message.body) : message.body)
+                        .replace(/\s+/g, ' ')
+                        .trim()
+                    : '';
+                const knownSafetyText = !message.safety && previewText === 'Le senior n’a pas répondu à la question de sécurité après sa vérification de bien-être. Veuillez essayer de le joindre. L’application n’a pas appelé les secours et ne peut pas vérifier son état.';
+                if (message.safety) {
+                    var preview = previewText;
+                } else if (knownSafetyText) {
+                    var preview = previewText;
+                } else {
+                    var preview = previewText.length > 140 ? `${previewText.slice(0, 137)}…` : previewText;
+                }
+                button.append(makeTextElement('strong', conversationName));
+                button.append(makeTextElement('span', preview));
                 const timestamp = formatDateTime(message.createdAt);
                 const readStatus = message.safety ? '' : message.readAt
                     ? ` · ${window.generationLiaisonTranslate('Ouvert le')} ${formatDateTime(message.readAt)}`
@@ -7228,6 +7610,14 @@
                     ? ` · ${message.unreadCount} ${window.generationLiaisonTranslate(message.unreadCount > 1 ? 'messages non lus dans cette conversation' : 'message non lu dans cette conversation')}`
                     : '';
                 button.append(makeTextElement('small', `${timestamp}${readStatus}${unreadStatus}`));
+                if (typeof button.setAttribute === 'function') {
+                    button.setAttribute(
+                        'aria-label',
+                        `${conversationName}. ${preview}${message.unreadCount > 0
+                            ? `. ${message.unreadCount} ${window.generationLiaisonTranslate(message.unreadCount > 1 ? 'messages non lus' : 'message non lu')}`
+                            : ''}`
+                    );
+                }
                 button.addEventListener('click', () => ouvrirMessageDepuisBoite(role, message));
                 container.append(button);
             });
@@ -8320,6 +8710,132 @@
         }
     }
 
+    function ajouterEmojiMessagerie(role, emoji) {
+        if (!['senior', 'aidant', 'pro'].includes(role) || typeof emoji !== 'string') return;
+        const input = document.getElementById(`message-text-${role}`);
+        if (!input) return;
+        const texte = input.value || '';
+        const debut = typeof input.selectionStart === 'number' ? input.selectionStart : texte.length;
+        const fin = typeof input.selectionEnd === 'number' ? input.selectionEnd : debut;
+        const limite = typeof input.maxLength === 'number' && input.maxLength >= 0 ? input.maxLength : 2000;
+        if (texte.length - (fin - debut) + emoji.length > limite) {
+            const status = document.getElementById(`message-status-${role}`);
+            if (status) {
+                status.textContent = typeof window.generationLiaisonTranslate === 'function'
+                    ? window.generationLiaisonTranslate('Limite de 2 000 caractères atteinte.')
+                    : 'Limite de 2 000 caractères atteinte.';
+            }
+            return;
+        }
+        if (typeof input.setRangeText === 'function') {
+            input.setRangeText(emoji, debut, fin, 'end');
+        } else {
+            input.value = texte.slice(0, debut) + emoji + texte.slice(fin);
+            if (typeof input.setSelectionRange === 'function') {
+                input.setSelectionRange(debut + emoji.length, debut + emoji.length);
+            }
+        }
+        if (role === 'senior' && typeof annulerPropositionMessage === 'function') {
+            annulerPropositionMessage();
+        }
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.focus();
+        mettreAJourCompteurMessage(role);
+    }
+
+    function mettreAJourCompteurMessage(role) {
+        if (!['senior', 'aidant', 'pro'].includes(role)) return;
+        const input = document.getElementById(`message-text-${role}`);
+        const count = document.getElementById(`message-count-${role}`);
+        if (!input || !count) return;
+        count.textContent = `${(input.value || '').length} / 2 000`;
+        if (typeof input.maxLength === 'number' && input.maxLength >= 0) {
+            count.style.color = input.value.length >= input.maxLength ? '#b42318' : '#52665c';
+        }
+    }
+
+    function cleBrouillonMessage(role, contactId) {
+        if (!['senior', 'aidant', 'pro'].includes(role) || !contactId) return '';
+        return `generation-liaison:draft:${role}:${contactId}`;
+    }
+
+    function sauvegarderBrouillonMessage(role) {
+        if (!['senior', 'aidant', 'pro'].includes(role)) return;
+        const select = document.getElementById(`message-contact-${role}`);
+        const input = document.getElementById(`message-text-${role}`);
+        const key = cleBrouillonMessage(role, select?.value);
+        if (!key || typeof sessionStorage === 'undefined') return;
+        try {
+            if (input.value) sessionStorage.setItem(key, input.value);
+            else sessionStorage.removeItem(key);
+        } catch (error) {
+            // Le navigateur peut refuser le stockage local : le brouillon reste dans l’écran courant.
+        }
+    }
+
+    function restaurerBrouillonMessage(role) {
+        if (!['senior', 'aidant', 'pro'].includes(role)) return;
+        const select = document.getElementById(`message-contact-${role}`);
+        const input = document.getElementById(`message-text-${role}`);
+        const key = cleBrouillonMessage(role, select?.value);
+        if (!input || !key || typeof sessionStorage === 'undefined') return;
+        try {
+            input.value = sessionStorage.getItem(key) || '';
+            mettreAJourCompteurMessage(role);
+        } catch (error) {
+            input.value = '';
+        }
+    }
+
+    function retirerBrouillonMessage(role, contactId) {
+        const key = cleBrouillonMessage(role, contactId);
+        if (!key || typeof sessionStorage === 'undefined') return;
+        try {
+            sessionStorage.removeItem(key);
+        } catch (error) {}
+    }
+
+    function effacerBrouillonMessage(role) {
+        if (!['senior', 'aidant', 'pro'].includes(role)) return;
+        const input = document.getElementById(`message-text-${role}`);
+        const select = document.getElementById(`message-contact-${role}`);
+        const status = document.getElementById(`message-status-${role}`);
+        if (!input) return;
+        input.value = '';
+        retirerBrouillonMessage(role, select?.value);
+        mettreAJourCompteurMessage(role);
+        if (status) status.textContent = '';
+        if (role === 'senior') annulerPropositionMessage();
+        input.focus();
+    }
+
+    function effacerBrouillonsMessages() {
+        if (typeof sessionStorage === 'undefined') return;
+        try {
+            const keys = [];
+            for (let index = 0; index < sessionStorage.length; index++) {
+                const key = sessionStorage.key(index);
+                if (key && key.startsWith('generation-liaison:draft:')) keys.push(key);
+            }
+            keys.forEach(key => sessionStorage.removeItem(key));
+        } catch (error) {}
+    }
+
+    function configurerCompteursMessages() {
+        ['senior', 'aidant', 'pro'].forEach(role => {
+            const input = document.getElementById(`message-text-${role}`);
+            if (!input) return;
+            mettreAJourCompteurMessage(role);
+            restaurerBrouillonMessage(role);
+            input.addEventListener('input', () => {
+                mettreAJourCompteurMessage(role);
+                sauvegarderBrouillonMessage(role);
+                const status = document.getElementById(`message-status-${role}`);
+                if (status) status.textContent = '';
+            });
+        });
+    }
+
     function configurerDicteeMessagerie() {
         document.getElementById('message-dictation-senior').addEventListener('click', dicterMessageSenior);
         document.getElementById('message-rewrite-senior').addEventListener('click', proposerReformulationMessage);
@@ -8379,23 +8895,47 @@
         }
         const userId = connectedUser.id;
         button.disabled = true;
+        const originalSubmitText = button.textContent;
+        button.textContent = window.generationLiaisonTranslate('Envoi…');
         const quickButtons = role === 'senior'
             ? [document.getElementById('message-quick-received'), document.getElementById('message-quick-well')] : [];
         quickButtons.forEach(item => { item.disabled = true; });
-        if (role === 'senior') status.textContent = window.generationLiaisonTranslate('Envoi du message…');
+        status.textContent = window.generationLiaisonTranslate('Envoi du message…');
+        const abortController = typeof AbortController === 'function' ? new AbortController() : null;
+        const sendTimeout = abortController && typeof setTimeout === 'function'
+            ? setTimeout(() => abortController.abort(), 30000)
+            : null;
+        let envoiEchoue = false;
         try {
             if (selected.length) {
                 await seniorLinksRequest('/api/messages/multiple', {
-                    method: 'POST', body: { message, recipients: selected.map(input => input.value) }
+                    method: 'POST',
+                    body: { message, recipients: selected.map(input => input.value) },
+                    ...(abortController ? { signal: abortController.signal } : {})
                 });
             } else {
                 await seniorLinksRequest(`/api/messages/${encodeURIComponent(contactId)}`, {
-                    method: 'POST', body: { message }
+                    method: 'POST',
+                    body: { message },
+                    ...(abortController ? { signal: abortController.signal } : {})
                 });
             }
             if (connectedUser?.id !== userId || connectedUser?.role !== role) return;
-            if (text.value.trim() === message) text.value = '';
+            const brouillonEnvoye = text.value.trim() === message;
+            if (brouillonEnvoye) text.value = '';
             selected.forEach(input => { input.checked = false; });
+            if (brouillonEnvoye) {
+                if (selected.length) {
+                    if (typeof retirerBrouillonMessage === 'function') {
+                        selected.forEach(input => retirerBrouillonMessage(role, input.value));
+                    }
+                } else {
+                    if (typeof retirerBrouillonMessage === 'function') retirerBrouillonMessage(role, contactId);
+                }
+            } else {
+                if (typeof sauvegarderBrouillonMessage === 'function') sauvegarderBrouillonMessage(role);
+            }
+            if (typeof mettreAJourCompteurMessage === 'function') mettreAJourCompteurMessage(role);
             let refreshed = true;
             if (select.value === contactId && (!selected.length || selected.some(input => input.value === contactId))) {
                 refreshed = await ouvrirConversation(role);
@@ -8406,11 +8946,27 @@
                     : selected.length ? 'Messages envoyés séparément.' : 'Message envoyé.');
             }
         } catch (error) {
+            envoiEchoue = true;
             if (connectedUser?.id === userId && connectedUser?.role === role) {
-                status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’envoyer le message.');
+                if (error?.name === 'AbortError') {
+                    status.textContent =
+                        window.generationLiaisonTranslate('Délai d’envoi dépassé.')
+                        + ' ' + window.generationLiaisonTranslate('Votre brouillon est conservé. Vous pouvez réessayer.');
+                } else {
+                    const erreurEnvoi = typeof window.generationLiaisonTranslateError === 'function'
+                        ? window.generationLiaisonTranslateError(error.message, 'Impossible d’envoyer le message.')
+                        : window.generationLiaisonTranslate('Impossible d’envoyer le message.');
+                    status.textContent =
+                        erreurEnvoi + ' ' + window.generationLiaisonTranslate('Votre brouillon est conservé. Vous pouvez réessayer.');
+                }
             }
         } finally {
+            if (sendTimeout && typeof clearTimeout === 'function') clearTimeout(sendTimeout);
             button.disabled = false;
+            button.textContent = envoiEchoue
+                ? window.generationLiaisonTranslate('Réessayer')
+                : window.generationLiaisonTranslate('Envoyer');
+            if (typeof mettreAJourCompteurMessage === 'function') mettreAJourCompteurMessage(role);
             quickButtons.forEach(item => { item.disabled = false; });
         }
     }
@@ -8430,9 +8986,15 @@
         const buttons = [submit, document.getElementById('message-quick-received'), document.getElementById('message-quick-well')];
         buttons.forEach(button => { button.disabled = true; });
         status.textContent = window.generationLiaisonTranslate('Envoi du message…');
+        const abortController = typeof AbortController === 'function' ? new AbortController() : null;
+        const sendTimeout = abortController && typeof setTimeout === 'function'
+            ? setTimeout(() => abortController.abort(), 30000)
+            : null;
         try {
             await seniorLinksRequest(`/api/messages/${encodeURIComponent(contactId)}`, {
-                method: 'POST', body: { message: window.generationLiaisonTranslate(message) }
+                method: 'POST',
+                body: { message: window.generationLiaisonTranslate(message) },
+                ...(abortController ? { signal: abortController.signal } : {})
             });
             if (connectedUser?.id !== userId || connectedUser?.role !== 'senior') return;
             const refreshed = select.value !== contactId || await ouvrirConversation('senior');
@@ -8441,9 +9003,15 @@
             }
         } catch (error) {
             if (connectedUser?.id === userId && connectedUser?.role === 'senior') {
-                status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’envoyer le message.');
+                status.textContent = error?.name === 'AbortError'
+                    ? window.generationLiaisonTranslate('Délai d’envoi dépassé.') + ' ' +
+                      window.generationLiaisonTranslate('Votre brouillon est conservé. Vous pouvez réessayer.')
+                    : (typeof window.generationLiaisonTranslateError === 'function'
+                        ? window.generationLiaisonTranslateError(error.message, 'Impossible d’envoyer le message.')
+                        : window.generationLiaisonTranslate('Impossible d’envoyer le message.'));
             }
         } finally {
+            if (sendTimeout && typeof clearTimeout === 'function') clearTimeout(sendTimeout);
             buttons.forEach(button => { button.disabled = false; });
         }
     }
@@ -11631,6 +12199,7 @@
         successMessage = 'Déconnexion réussie'
     } = {}) {
         reinitialiserChoixTablette();
+        effacerBrouillonsMessages();
         const headers = authHeaders();
         let revocationFailed = false;
         const registeredPush = JSON.parse(localStorage.getItem(PUSH_TOKEN_KEY) || 'null');
@@ -12539,6 +13108,20 @@
         configurerTuilesAidant();
         configurerAlbumJournal();
         configurerDicteeMessagerie();
+        for (const prefix of ['personal-louis', 'senior-louis', 'staff-louis']) {
+            const save = document.getElementById(`${prefix}-save`);
+            const form = document.getElementById(`${prefix}-form`);
+            const today = document.getElementById(`${prefix}-today`);
+            if (save) save.addEventListener('click', () => enregistrerProfilLouis(prefix));
+            if (form) form.addEventListener('submit', event => {
+                event.preventDefault();
+                envoyerLouis(prefix);
+            });
+            if (today) today.addEventListener('click', () => lireLouisAujourdhui(prefix));
+        }
+        if (typeof configurerCompteursMessages === 'function') {
+            configurerCompteursMessages();
+        }
         configurerProfil();
         configurerFormulairesCoordination();
         configurerFormulairesInformationsPersonne();
@@ -12640,6 +13223,7 @@
         });
         ['senior', 'aidant', 'pro'].forEach(role => {
             document.getElementById(`message-contact-${role}`).addEventListener('change', () => {
+                restaurerBrouillonMessage(role);
                 if (role === 'senior') {
                     annulerDicteeMessage();
                     annulerPropositionMessage();

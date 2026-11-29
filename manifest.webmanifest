@@ -1,0 +1,19 @@
+{
+  "name": "Génération Liaison",
+  "short_name": "Génération Liaison",
+  "description": "Carnet de liaison pour seniors, proches, professionnels et soignants.",
+  "start_url": "/app-mobile.html",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8f9fa",
+  "theme_color": "#17684f",
+  "lang": "fr",
+  "icons": [
+    {
+      "src": "/logo-generation-liaison.jpg",
+      "sizes": "600x600",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}

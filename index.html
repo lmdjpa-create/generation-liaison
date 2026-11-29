@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="no-referrer" />
   <meta name="description" content="Un carnet de liaison gratuit pour les seniors et les personnes ayant besoin d'accompagnement, leurs proches et les intervenants." />
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#17684f">
+  <link rel="apple-touch-icon" href="/logo-generation-liaison.jpg">
   <link rel="canonical" href="https://generation-liaison.fr/" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Génération Liaison : carnet de liaison pour tous" />
@@ -28,6 +31,20 @@
     }
 
     * { box-sizing: border-box; }
+    .skip-link {
+      position: fixed;
+      top: 8px;
+      left: 8px;
+      z-index: 10000;
+      transform: translateY(-160%);
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: #163b72;
+      color: #fff;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .skip-link:focus { transform: translateY(0); }
     body {
       margin: 0;
       font-family: Arial, sans-serif;
@@ -1191,7 +1208,7 @@
       outline-offset: 3px;
     }
 
-    .audience-header, .audience-list, .landing-more, .audience-guide, .home-examples {
+    .audience-header, .audience-list, .landing-more, .audience-guide, .home-examples, .louis-personnel {
       width: min(100%, 960px);
     }
     .audience-header { text-align: center; }
@@ -1289,6 +1306,17 @@
       font-weight: 700;
       text-decoration: none;
     }
+    .louis-personnel {
+      box-sizing: border-box;
+      margin: 18px auto;
+      padding: 20px;
+      border: 2px solid #bfe3d2;
+      border-radius: 18px;
+      background: linear-gradient(135deg, #f3fbf7, #f8f2fc);
+      text-align: left;
+    }
+    .louis-personnel h2 { margin: 0 0 10px; text-align: center; }
+    .louis-personnel ul { margin: 12px 0; padding-left: 22px; line-height: 1.6; }
     .audience-guide-links a:focus-visible, .home-examples summary:focus-visible {
       outline: 3px solid #163b72;
       outline-offset: 3px;
@@ -1422,7 +1450,8 @@
   <link rel="stylesheet" href="/accessibility.css">
 </head>
 <body>
-  <main class="landing" id="accueil">
+  <a class="skip-link" href="#main-content">Aller au contenu principal</a>
+  <main class="landing" id="main-content" tabindex="-1">
     <header class="audience-header">
       <div class="landing-brand"><img src="/logo-generation-liaison.jpg" width="600" height="600" alt="" /><span>Génération<br>Liaison</span></div>
       <h1>Le lien au quotidien entre générations</h1>
@@ -1449,6 +1478,16 @@
         <a href="#espace-soignant">Soignants en établissement</a>
       </div>
     </nav>
+    <section class="louis-personnel" aria-labelledby="louis-personnel-title">
+      <h2 id="louis-personnel-title">Louis, votre aide personnelle pour le quotidien</h2>
+      <p>Louis adapte ses réponses aux seniors, aux proches aidants, aux professionnels et aux soignants. Il propose des explications simples, prépare les demandes et aide à organiser les tâches, sans remplacer un professionnel.</p>
+      <ul>
+        <li><strong>Senior :</strong> rédiger un message, comprendre une rubrique ou préparer une question.</li>
+        <li><strong>Aidant :</strong> retrouver une tâche autorisée, préparer une réponse ou suivre les informations visibles.</li>
+        <li><strong>Professionnel ou soignant :</strong> préparer une transmission ou relire une consigne, sans modifier les dossiers.</li>
+      </ul>
+      <p><strong>Louis personnel est réservé aux abonnements payants actifs.</strong> Les préférences restent liées au compte, séparées des autres utilisateurs, et peuvent être retirées à tout moment.</p>
+    </section>
     <details class="home-examples">
       <summary>Voir des exemples du quotidien</summary>
       <p>Ces exemples sont fictifs. Les informations visibles dépendent des autorisations de chacun.</p>
@@ -1568,6 +1607,7 @@
         <ul>
           <li>Les comptes senior et proches sont actuellement gratuits.</li>
           <li>Un futur carnet de soins Premium est envisagé à 9,90 € TTC par mois, mais n’est pas disponible. Ses fonctions et ses conditions restent à définir. Le carnet actuel ne doit pas contenir de données de santé.</li>
+          <li>Une option payante Louis pour les professionnels de santé est à l’étude, par exemple pour signaler une allergie médicamenteuse possible. Cette fonction n’existe pas encore ; sa faisabilité, sa sécurité et son statut réglementaire doivent être évalués avec des professionnels avant toute mise en service. Son prix n’est pas défini. Ne saisissez aucune donnée de patient.</li>
           <li>Les options de tablette sont indicatives : exprimer son intérêt ne crée ni commande ni paiement. Le prix et la disponibilité restent à confirmer par devis.</li>
           <li>Les prestations à domicile sont réalisées par les intervenants ; leurs tarifs et modalités restent à préciser. Aucun paiement n’est prélevé par l’application.</li>
         </ul>

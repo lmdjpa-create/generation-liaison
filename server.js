@@ -13,9 +13,11 @@ const { assertLegacyBookingsSafeForLink, assertScheduleAvailable, lockSchedulePa
 const { startTaskReminderWorker } = require('./task-reminders');
 const { startBirthdayReminderWorker } = require('./birthday-reminders');
 const { createPlanningGoogleSync } = require('./planning-google-sync');
+const { searchGooglePlaces, mergeExternalProfessionals } = require('./google-directory');
 const {
   generateAdminReply,
   generateWellbeingAssessment,
+  generatePersonalReply,
   suggestMessageRewrite,
   reviewSiteMetrics
 } = require('./ai-assistant');
@@ -235,8 +237,9 @@ function requireAuth(req, res, next) {
       }
       if (user.role === 'staff' && !(
         canAccessAnnouncements(req) ||
-        (req.method === 'GET' && ['/api/auth/me', '/api/care/residents', '/api/care/entries'].includes(req.path)) ||
-        (req.method === 'POST' && ['/api/auth/logout', '/api/auth/change-resident-password', '/api/care/entries'].includes(req.path))
+        (req.method === 'GET' && ['/api/auth/me', '/api/care/residents', '/api/care/entries', '/api/assistant/context/today', '/api/assistant/profile', '/api/assistant/conversation'].includes(req.path)) ||
+        (req.method === 'POST' && ['/api/auth/logout', '/api/auth/change-resident-password', '/api/care/entries', '/api/assistant/profile', '/api/assistant/message', '/api/assistant/handoff'].includes(req.path)) ||
+        (req.method === 'PATCH' && req.path === '/api/assistant/profile')
       )) return res.status(403).json({ error: 'Cette fonction n’est pas disponible dans l’espace soignant.' });
       if (user.role === 'aidant' && user.isLegalGuardian &&
           user.guardianVerificationStatus !== 'approved' && !canPendingLegalGuardianAccess(req) && !canAccessAnnouncements(req)) {
@@ -873,9 +876,85 @@ app.post('/api/messages/rewrite', requireAuth, async (req, res) => {
   }
 });
 
+app.get('/api/assistant/profile', requireAuth, async (req, res) => {
+  if (!['senior', 'aidant', 'pro', 'staff'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Le profil personnel de Louis n’est pas disponible pour ce type de compte.' });
+  }
+  if (!hasActivePremium(req.authUser)) {
+    return res.status(402).json({ error: 'Louis personnel est disponible uniquement avec la version payante active.' });
+  }
+  try {
+    const { rows } = await pool.query(
+      `SELECT enabled, consented_at, language, custom_instructions
+       FROM app_ai_profiles WHERE user_id = $1`,
+      [req.authUser.id]
+    );
+    const profile = rows[0];
+    res.set('Cache-Control', 'private, no-store');
+    res.json({
+      enabled: profile?.enabled === true && Boolean(profile.consented_at),
+      consented: Boolean(profile?.consented_at),
+      language: profile?.language || 'fr',
+      customInstructions: profile?.custom_instructions || ''
+    });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de charger le profil personnel de Louis.');
+  }
+});
+
+app.patch('/api/assistant/profile', requireAuth, async (req, res) => {
+  if (!['senior', 'aidant', 'pro', 'staff'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Le profil personnel de Louis n’est pas disponible pour ce type de compte.' });
+  }
+  if (!hasActivePremium(req.authUser)) {
+    return res.status(402).json({ error: 'Louis personnel est disponible uniquement avec la version payante active.' });
+  }
+  const enabled = req.body?.enabled;
+  const consent = req.body?.consent;
+  const language = req.body?.language;
+  const customInstructions = req.body?.customInstructions;
+  if (typeof enabled !== 'boolean' || typeof consent !== 'boolean' ||
+      (language !== 'fr' && language !== 'en') ||
+      (customInstructions !== undefined && (typeof customInstructions !== 'string' || customInstructions.length > 2000))) {
+    return res.status(400).json({ error: 'Vérifiez le consentement, la langue et les préférences personnelles.' });
+  }
+  if (enabled && !consent) {
+    return res.status(400).json({ error: 'Confirmez explicitement le profil personnel avant de l’activer.' });
+  }
+  try {
+    const consentedAt = consent ? new Date().toISOString() : null;
+    const effectiveInstructions = consent ? (customInstructions ?? '') : '';
+    const { rows } = await pool.query(
+      `INSERT INTO app_ai_profiles (user_id, enabled, consented_at, language, custom_instructions)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (user_id) DO UPDATE SET
+         enabled = EXCLUDED.enabled,
+         consented_at = EXCLUDED.consented_at,
+         language = EXCLUDED.language,
+         custom_instructions = EXCLUDED.custom_instructions,
+         updated_at = CURRENT_TIMESTAMP
+       RETURNING enabled, consented_at, language, custom_instructions`,
+      [req.authUser.id, enabled && consent, consentedAt, language, effectiveInstructions]
+    );
+    const profile = rows[0];
+    res.set('Cache-Control', 'private, no-store');
+    res.json({
+      enabled: profile.enabled && Boolean(profile.consented_at),
+      consented: Boolean(profile.consented_at),
+      language: profile.language,
+      customInstructions: profile.custom_instructions
+    });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible d’enregistrer le profil personnel de Louis.');
+  }
+});
+
 app.get('/api/assistant/conversation', requireAuth, async (req, res) => {
-  if (req.authUser.role !== 'senior') {
-    return res.status(403).json({ error: 'Cette conversation est réservée au compte senior.' });
+  if (!['senior', 'aidant', 'pro', 'staff'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Cette conversation est réservée aux comptes senior, aidant, professionnel ou soignant.' });
+  }
+  if (!hasActivePremium(req.authUser)) {
+    return res.status(402).json({ error: 'Louis personnel est disponible uniquement avec la version payante active.' });
   }
   try {
     await pool.query(`DELETE FROM app_ai_conversations WHERE expires_at <= CURRENT_TIMESTAMP`);
@@ -895,8 +974,17 @@ app.get('/api/assistant/conversation', requireAuth, async (req, res) => {
         [req.authUser.id]
       );
     const conversation = rows[0];
+    const { rows: profileRows } = await pool.query(
+      `SELECT enabled, consented_at, language, custom_instructions
+       FROM app_ai_profiles WHERE user_id = $1`,
+      [req.authUser.id]
+    );
+    const profile = profileRows[0];
     res.json({
-      assistantEnabled: false,
+      assistantEnabled: profile?.enabled === true && Boolean(profile.consented_at),
+      personalConsent: Boolean(profile?.consented_at),
+      language: profile?.language || 'fr',
+      customInstructions: profile?.custom_instructions || '',
       assistantConfigured: Boolean(process.env.OPENAI_API_KEY),
       status: conversation?.status || null,
       expiresAt: conversation?.expires_at || null,
@@ -911,16 +999,202 @@ app.get('/api/assistant/conversation', requireAuth, async (req, res) => {
   }
 });
 
-app.post('/api/assistant/message', requireAuth, (req, res) => {
-  if (req.authUser.role !== 'senior') {
-    return res.status(403).json({ error: 'Cette conversation est réservée au compte senior.' });
+async function buildAssistantTodayContext(user, language = 'fr') {
+  const today = dateInTimeZone(new Date(), 'Europe/Paris');
+  const tomorrow = new Date(`${today}T12:00:00Z`);
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+  const appointments = [];
+  const tasks = [];
+
+  if (user.role === 'senior') {
+    const agenda = await loadPersonalAgenda(user, today, tomorrow.toISOString().slice(0, 10), [], false);
+    appointments.push(...agenda.filter(item => dateInTimeZone(new Date(item.scheduledAt), 'Europe/Paris') === today)
+      .map(item => ({ title: item.title, scheduledAt: item.scheduledAt, person: item.person || null })));
+  } else if (user.role === 'aidant' && user.seniorId) {
+    const seniorResult = await pool.query(
+      `SELECT id, senior_id, name FROM app_users WHERE id = $1 AND role = 'senior' AND is_active = TRUE LIMIT 1`,
+      [user.seniorId]
+    );
+    const senior = seniorResult.rows[0];
+    if (senior) {
+      const agenda = await loadPersonalAgenda(senior, today, tomorrow.toISOString().slice(0, 10), [], false);
+      appointments.push(...agenda.filter(item => dateInTimeZone(new Date(item.scheduledAt), 'Europe/Paris') === today)
+        .map(item => ({ title: item.title, scheduledAt: item.scheduledAt, person: senior.name })));
+      const taskResult = await pool.query(
+        `SELECT title, due_date FROM app_shared_tasks
+         WHERE senior_id = $1 AND completed = FALSE
+           AND (due_date IS NULL OR due_date <= $2::date)
+         ORDER BY due_date ASC NULLS LAST, created_at DESC LIMIT 20`,
+        [senior.senior_id, today]
+      );
+      tasks.push(...taskResult.rows.map(row => ({ title: row.title, person: senior.name, dueDate: row.due_date })));
+    }
+  } else if (user.role === 'pro') {
+    const visitResult = await pool.query(
+      `SELECT visit.id, visit.scheduled_at, visit.status, recipient.name AS recipient_name
+       FROM planning_visits visit
+       JOIN planning_recipients recipient ON recipient.id = visit.recipient_id
+       WHERE visit.assigned_user_id = $1
+         AND visit.acceptance_status = 'accepted'
+         AND visit.scheduled_at >= ($2::date::timestamp AT TIME ZONE 'Europe/Paris')
+         AND visit.scheduled_at < (($2::date + 1)::timestamp AT TIME ZONE 'Europe/Paris')
+       ORDER BY visit.scheduled_at`,
+      [user.id, today]
+    );
+    appointments.push(...visitResult.rows.map(row => ({
+      title: `Intervention chez ${row.recipient_name}`,
+      scheduledAt: row.scheduled_at,
+      status: row.status
+    })));
+  } else if (user.role === 'staff') {
+    const residentResult = await pool.query(
+      `SELECT resident.id, resident.name, resident.senior_id
+       FROM establishment_resident_accounts staff_link
+       JOIN app_users staff ON staff.id = staff_link.resident_user_id AND staff.role = 'staff' AND staff.is_active
+       JOIN app_users owner ON owner.id = staff_link.establishment_user_id AND owner.role = 'establishment'
+         AND owner.is_active AND owner.establishment_subscription_active
+       JOIN establishment_resident_accounts resident_link ON resident_link.establishment_user_id = owner.id
+       JOIN app_users resident ON resident.id = resident_link.resident_user_id AND resident.role = 'senior' AND resident.is_active
+       JOIN establishment_care_consent consent ON consent.resident_user_id = resident.id
+         AND consent.establishment_user_id = owner.id AND consent.consented_at IS NOT NULL AND consent.revoked_at IS NULL
+       WHERE staff.id = $1 ORDER BY resident.name, resident.id`,
+      [user.id]
+    );
+    for (const resident of residentResult.rows) {
+      if (!resident.senior_id) continue;
+      const taskResult = await pool.query(
+        `SELECT title, to_char(due_date, 'YYYY-MM-DD') AS due_date
+         FROM app_shared_tasks
+         WHERE senior_id = $1 AND completed = FALSE
+           AND (due_date IS NULL OR due_date <= $2::date)
+         ORDER BY due_date ASC NULLS LAST, created_at DESC LIMIT 20`,
+        [resident.senior_id, today]
+      );
+      tasks.push(...taskResult.rows.map(row => ({ title: row.title, dueDate: row.due_date, person: resident.name })));
+    }
   }
-  return res.status(503).json({ error: 'La conversation avec l’assistant IA est désactivée. Vous pouvez contacter l’équipe.' });
+
+  const notifications = await pool.query(
+    `SELECT count(*)::integer AS count FROM app_notifications WHERE user_id = $1 AND read_at IS NULL`,
+    [user.id]
+  );
+  const inbox = await pool.query(
+    `SELECT count(*)::integer AS count ${accessibleIncomingMessages} AND message.read_at IS NULL`,
+    [user.id]
+  );
+  const english = language === 'en';
+  const lines = [
+    english ? `Authorized context for today, ${today}.` : `Contexte autorisé pour Aujourd’hui, ${today}.`,
+    english
+      ? `${notifications.rows[0].count} unread notification(s).`
+      : `${notifications.rows[0].count} notification(s) non lue(s).`,
+    english
+      ? `${inbox.rows[0].count} unread message(s).`
+      : `${inbox.rows[0].count} message(s) non lu(s).`
+  ];
+  if (appointments.length) {
+    lines.push(english ? 'Appointments or interventions today:' : 'Rendez-vous ou interventions aujourd’hui :');
+    appointments.forEach(item => {
+      const time = item.scheduledAt
+        ? new Intl.DateTimeFormat(english ? 'en-US' : 'fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).format(new Date(item.scheduledAt))
+        : '';
+      lines.push(`- ${time ? `${time} — ` : ''}${item.title}${item.person ? ` — ${item.person}` : ''}`);
+    });
+  } else lines.push(english ? 'No appointment or intervention found for today.' : 'Aucun rendez-vous ou intervention trouvé pour aujourd’hui.');
+  if (tasks.length) {
+    lines.push(english ? 'Tasks to complete:' : 'Tâches à réaliser :');
+    tasks.forEach(item => lines.push(`- ${item.person ? `${item.person} — ` : ''}${item.title}`));
+  }
+  return lines.join('\n');
+}
+
+app.post('/api/assistant/message', requireAuth, async (req, res) => {
+  if (!['senior', 'aidant', 'pro', 'staff'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Cette conversation n’est pas disponible pour ce type de compte.' });
+  }
+  if (!hasActivePremium(req.authUser)) {
+    return res.status(402).json({ error: 'Louis personnel est disponible uniquement avec la version payante active.' });
+  }
+  const content = validateAssistantMessage(req.body?.message);
+  if (!content) return res.status(400).json({ error: 'Écrivez une question de 1 à 1 200 caractères.' });
+  if (!limitAssistantMessages(req.authUser.id)) {
+    return res.status(429).json({ error: 'Vous avez fait plusieurs demandes. Réessayez dans une minute.' });
+  }
+  try {
+    const { rows: settings } = await pool.query('SELECT enabled FROM app_ai_settings WHERE id = 1');
+    if (settings[0]?.enabled !== true) {
+      return res.status(503).json({ error: 'Louis est actuellement désactivé par l’équipe.' });
+    }
+    const { rows: profiles } = await pool.query(
+      `SELECT enabled, consented_at, language, custom_instructions
+       FROM app_ai_profiles WHERE user_id = $1`,
+      [req.authUser.id]
+    );
+    const profile = profiles[0];
+    if (!profile?.enabled || !profile.consented_at) {
+      return res.status(403).json({ error: 'Activez d’abord votre profil personnel Louis et confirmez votre consentement.' });
+    }
+    if (!process.env.OPENAI_API_KEY) {
+      return res.status(503).json({ error: 'Louis n’est pas encore configuré par l’équipe.' });
+    }
+    const asksDailyContext = /\b(rendez-vous|agenda|planning|aujourd'hui|aujourdhui|taches?|notifications?|messages?\s+non lus?|messages?)\b/i.test(content);
+    let prompt = content;
+    if (asksDailyContext) {
+      const context = await buildAssistantTodayContext(req.authUser, profile.language);
+      prompt = `${context}\n\nDemande de l’utilisateur : ${content}`;
+    }
+    const reply = await generatePersonalReply({
+      role: req.authUser.role,
+      name: req.authUser.name,
+      messages: [{ role: 'user', content: prompt }],
+      language: profile.language,
+      customInstructions: profile.custom_instructions,
+      apiKey: process.env.OPENAI_API_KEY,
+      model: process.env.OPENAI_MODEL || 'gpt-4.1-mini'
+    });
+    let client;
+    try {
+      client = await pool.connect();
+      await client.query('BEGIN');
+      await client.query(`DELETE FROM app_ai_conversations WHERE expires_at <= CURRENT_TIMESTAMP`);
+      const { rows: conversations } = await client.query(
+        `INSERT INTO app_ai_conversations (id, user_id, status, expires_at)
+         VALUES ($1, $2, 'open', CURRENT_TIMESTAMP + INTERVAL '30 days')
+         ON CONFLICT (user_id) DO UPDATE SET
+           status = CASE WHEN app_ai_conversations.status = 'human_requested'
+             THEN app_ai_conversations.status ELSE 'open' END,
+           expires_at = GREATEST(app_ai_conversations.expires_at, CURRENT_TIMESTAMP + INTERVAL '30 days'),
+           updated_at = CURRENT_TIMESTAMP
+         RETURNING id`,
+        [randomUUID(), req.authUser.id]
+      );
+      const conversationId = conversations[0].id;
+      await client.query(
+        `INSERT INTO app_ai_messages (conversation_id, role, content)
+         VALUES ($1, 'user', $2), ($1, 'assistant', $3)`,
+        [conversationId, content, reply]
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      if (client) await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client?.release();
+    }
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ reply });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    sendApiError(res, error, 'Louis n’a pas pu préparer de réponse.');
+  }
 });
 
 app.post('/api/assistant/handoff', requireAuth, async (req, res) => {
-  if (req.authUser.role !== 'senior') {
-    return res.status(403).json({ error: 'Cette conversation est réservée au compte senior.' });
+  if (!['senior', 'aidant', 'pro', 'staff'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Cette demande est réservée aux comptes senior, aidant, professionnel ou soignant.' });
+  }
+  if (!hasActivePremium(req.authUser)) {
+    return res.status(402).json({ error: 'Louis personnel est disponible uniquement avec la version payante active.' });
   }
   let client;
   try {
@@ -4511,6 +4785,24 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
         console.warn('Recherche dans l’annuaire public indisponible.');
       }
     }
+    if (offset === 0 && query && process.env.GOOGLE_PLACES_API_KEY) {
+      try {
+        const googleResults = await searchGooglePlaces({
+          apiKey: process.env.GOOGLE_PLACES_API_KEY,
+          query,
+          city: searchCity,
+          postalCode: searchPostalCode,
+          latitude,
+          longitude,
+          radiusKm: radiusKm || 30
+        });
+        externalProfessionals = mergeExternalProfessionals([externalProfessionals, googleResults]);
+        publicDirectoryStatus = 'available';
+      } catch (error) {
+        if (publicDirectoryStatus !== 'available') publicDirectoryStatus = 'unavailable';
+        console.warn('Recherche Google Places indisponible.');
+      }
+    }
     res.set('Cache-Control', 'private, no-store');
     res.json({
       professionals: [...rows.slice(0, limit).map(row => ({
@@ -5502,6 +5794,23 @@ const accessibleIncomingMessages = `
                 (senior.id = sender.id AND aidant.id = $1))
            )
          )`;
+
+app.get('/api/assistant/context/today', requireAuth, async (req, res) => {
+  if (!['senior', 'aidant', 'pro', 'staff'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Ce contexte quotidien n’est pas disponible pour ce type de compte.' });
+  }
+  if (!hasActivePremium(req.authUser)) {
+    return res.status(402).json({ error: 'Louis personnel est disponible uniquement avec la version payante active.' });
+  }
+  try {
+    const language = req.query.language === 'en' ? 'en' : 'fr';
+    const text = await buildAssistantTodayContext(req.authUser, language);
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ text });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de préparer le résumé Louis du jour.');
+  }
+});
 
 app.get('/api/messages/unread-count', requireAuth, async (req, res) => {
   try {

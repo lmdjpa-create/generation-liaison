@@ -560,6 +560,15 @@ function createAuthService(pool) {
         INSERT INTO app_ai_settings (id, enabled)
         VALUES (1, TRUE)
         ON CONFLICT (id) DO NOTHING;
+        CREATE TABLE IF NOT EXISTS app_ai_profiles (
+          user_id UUID PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+          enabled BOOLEAN NOT NULL DEFAULT FALSE,
+          consented_at TIMESTAMPTZ,
+          language VARCHAR(2) NOT NULL DEFAULT 'fr'
+            CHECK (language IN ('fr', 'en')),
+          custom_instructions VARCHAR(2000) NOT NULL DEFAULT '',
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
         CREATE TABLE IF NOT EXISTS app_logs (
           id BIGSERIAL PRIMARY KEY,
           senior_id UUID NOT NULL REFERENCES senior_profiles(id) ON DELETE CASCADE,

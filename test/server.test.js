@@ -19,8 +19,9 @@ before(async () => {
   androidFixture = fs.mkdtempSync(path.join(projectRoot, 'node_modules', '.android-test-'));
   for (const entry of [
     'index.html', 'aidant.html', 'pro.html', 'app-mobile.html', 'aide-installation-android.html', 'reset-password.html',
+    'simulation-louis-autonome.html',
     'presentation-senior.html', 'presentation-proches.html', 'presentation-intervenants.html', 'presentation-residences.html', 'presentation.css',
-    'admin.html', 'privacy-policy.html', 'cgu.html', 'cgv.html', 'language.js',
+    'admin.html', 'privacy-policy.html', 'cgu.html', 'cgv.html',     'language.js', 'manifest.webmanifest',
     'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'help-bubbles.js', 'push-service-worker.js', 'homepage-images', 'riddle-images', 'downloads', 'scripts'
   ]) {
     fs.cpSync(path.join(projectRoot, entry), path.join(androidFixture, entry), { recursive: true });
@@ -291,7 +292,7 @@ test('account closure has a tracked 30-day deadline and data-minimization policy
   assert.match(terms, /dans les 30 jours calendaires suivant sa réception/);
   assert.match(policy, /les autres données personnelles sont supprimées après examen/);
   assert.match(serverSource, /AND \(\$2 != 'completed' OR ai_reviewed_at IS NOT NULL\)/);
-  assert.match(admin, /Avez-vous vérifié le pré-jugement IA et les données réelles/);
+  assert.match(admin, /Avez-vous vérifié le pré-jugement Louis et les données réelles/);
 });
 
 test('homepage exposes public downloads and legal links without developer tools', async () => {
@@ -1238,7 +1239,7 @@ test('admin can personalize the site assistant while its safety rules remain fix
   assert.match(auth, /custom_instructions VARCHAR\(2000\) NOT NULL DEFAULT ''/);
   assert.match(assistant, /compatibles avec les règles ci-dessous/);
   assert.match(admin, /id="assistant-custom-instructions" maxlength="2000"/);
-  assert.match(admin, /la clé OpenAI reste privée sur le serveur/i);
+  assert.match(admin, /la clé du fournisseur IA reste privée sur le serveur/i);
   assert.match(admin, /data-target="ai-chat"/);
   assert.match(admin, /\/api\/admin\/assistant\/chat/);
 });

@@ -61,6 +61,12 @@ function setup() {
   return { context, elements, results };
 }
 
+test('Google Places source is labelled and linked separately', () => {
+  assert.match(source, /professional\.source === 'google'/);
+  assert.match(source, /Source publique : Google Places/);
+  assert.match(source, /Voir le site de cette entreprise/);
+});
+
 test('search separates unverified results, preserves them across pages, and reports public failure', async () => {
   const { context, elements, results } = setup();
   const calls = [];

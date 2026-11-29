@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const {
   generateAdminReply,
+  generatePersonalReply,
   generateReply,
   generateWellbeingAssessment,
   generateWellbeingReply,
@@ -13,6 +14,47 @@ test('requires an OpenAI API key configured on the server', async () => {
   await assert.rejects(
     generateReply({ name: 'Jeanne', messages: [], apiKey: '' }),
     error => error.status === 503
+  );
+});
+
+test('personal Louis uses role-specific, non-medical instructions', async () => {
+  const originalFetch = global.fetch;
+  let payload;
+  global.fetch = async (url, options) => {
+    payload = JSON.parse(options.body);
+    return new Response(JSON.stringify({ output_text: 'Je peux vous aider à préparer votre demande.' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  };
+  try {
+    await generatePersonalReply({
+      role: 'staff',
+      name: 'Nora',
+      messages: [{ role: 'user', content: 'Comment préparer une transmission ?' }],
+      apiKey: 'test-key',
+      customInstructions: 'Réponds avec trois points.',
+      language: 'fr'
+    });
+    assert.match(payload.instructions, /tu aides un soignant/i);
+    assert.match(payload.instructions, /ne peux modifier aucun compte, document ou dossier/i);
+    assert.match(payload.instructions, /Bonjour Nora/);
+    assert.match(payload.instructions, /Réponds avec trois points/);
+    assert.equal(payload.store, false);
+    await generatePersonalReply({
+      role: 'senior',
+      name: 'Alice',
+      messages: [{ role: 'user', content: 'Hello' }],
+      apiKey: 'test-key',
+      language: 'en'
+    });
+    assert.match(payload.instructions, /Hello Alice/);
+  } finally {
+    global.fetch = originalFetch;
+  }
+  await assert.rejects(
+    generatePersonalReply({ role: 'admin', name: 'Test', messages: [], apiKey: 'test-key' }),
+    TypeError
   );
 });
 
@@ -140,8 +182,12 @@ test('admin chat uses only submitted messages and has no site or action access',
     assert.equal(reply, 'Je peux vous expliquer les rubriques.');
     assert.equal(payload.store, false);
     assert.deepEqual(payload.input, messages);
-    assert.match(payload.instructions, /Tu n’as accès ni au site/);
+    assert.match(payload.instructions, /Tu es Louis, l’assistant personnel de l’administrateur/);
+    assert.match(payload.instructions, /n’as pas accès aux données réelles du site/);
     assert.match(payload.instructions, /Tu ne peux exécuter aucune action administrative/);
+    assert.match(payload.instructions, /proposition en étapes/);
+    assert.match(payload.instructions, /Louis/);
+    assert.match(payload.instructions, /proposition en étapes/);
   } finally {
     global.fetch = originalFetch;
   }
