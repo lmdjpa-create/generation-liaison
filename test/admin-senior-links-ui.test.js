@@ -141,7 +141,7 @@ function makeAccountsContext() {
   return { context, tbody, summary, country, sort, search, state, priority, monthlyNodes, calls };
 }
 
-test('external directory search and filters preserve an editing draft; saving sends an update without SIRET', async () => {
+function makeExternalContext(professionals) {
   const { context } = makeAccountsContext();
   const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
   const start = source.indexOf('    let externalProfessionals =');
@@ -150,22 +150,21 @@ test('external directory search and filters preserve an editing draft; saving se
     'external-pro-editor-title', 'external-pro-save', 'external-pro-cancel', 'external-pro-import',
     'external-pro-import-button', 'external-pro-import-errors', 'ext-import', 'ext-search', 'ext-city-filter',
     'ext-activity-filter', 'ext-siret', 'ext-siret-button', 'ext-name', 'ext-activity', 'ext-phone', 'ext-email',
-    'ext-address', 'ext-postal', 'ext-city', 'ext-public-consent'];
+    'ext-address', 'ext-postal', 'ext-city', 'ext-public-consent', 'ext-sort', 'ext-reset-filters',
+    'ext-review-filter', 'ext-missing-city', 'ext-shared-contact', 'ext-missing-city-count', 'ext-shared-contact-count'];
   const nodes = Object.fromEntries(ids.map(id => [id, context.document.createElement('div')]));
   for (const node of Object.values(nodes)) { node.focus = () => {}; node.scrollIntoView = () => {}; }
   nodes['external-pro-form'].reset = () => {
-    for (const id of ids.filter(id => id.startsWith('ext-') && !id.endsWith('filter') && id !== 'ext-search')) nodes[id].value = '';
+    for (const id of ['ext-name', 'ext-activity', 'ext-phone', 'ext-email', 'ext-address', 'ext-postal', 'ext-city', 'ext-siret']) nodes[id].value = '';
   };
   nodes['external-pro-form'].reportValidity = () => true;
   context.document.getElementById = id => nodes[id];
-  context.addContactCell = (row, phone, email) => context.addCell(row, `${phone || ''} ${email || ''}`);
+  const contactStart = source.indexOf('    function addContactCell(');
+  const contactEnd = source.indexOf('    function renderEmpty(', contactStart);
+  vm.runInNewContext(source.slice(contactStart, contactEnd), context);
   context.renderEmpty = body => body.replaceChildren();
   context.window.generationLiaisonTranslateError = text => text;
   context.window.confirm = () => true;
-  const professionals = [
-    { id: 'one', name: 'André Exemple', activity: 'Coiffure', phone: '0123456789', city: 'Lyon' },
-    { id: 'two', name: 'Autre', activity: 'Transport', email: 'contact@example.test', city: 'Paris' }
-  ];
   const calls = [];
   let resolveSave;
   context.adminRequest = async (url, options) => {
@@ -175,8 +174,25 @@ test('external directory search and filters preserve an editing draft; saving se
     }
     return { professionals };
   };
-  vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.loadExternal = loadExternalPros; globalThis.parseImport = parseExternalProfessionalImport;`, context);
+  vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.loadExternal = loadExternalPros; globalThis.parseImport = parseExternalProfessionalImport; globalThis.phoneNode = externalPhoneNode;`, context);
+  return { context, nodes, calls, finishSave: value => resolveSave(value) };
+}
+
+test('external directory search and filters preserve an editing draft; saving sends an update without SIRET', async () => {
+  const professionals = [
+    { id: 'one', name: 'André Exemple', activity: 'Coiffure', phone: '0123456789', city: 'Paris' },
+    { id: 'two', name: 'Autre', activity: 'Transport', email: 'contact@example.test', city: 'Lyon' }
+  ];
+  const { context, nodes, calls, finishSave } = makeExternalContext(professionals);
   await context.loadExternal();
+  assert.equal(context.phoneNode('+33 (0)1 23 45 67 89').href, 'tel:+33123456789');
+  const invalidPhone = context.phoneNode('javascript:alert(1)');
+  assert.equal(invalidPhone.href, undefined);
+  assert.equal(invalidPhone.textContent, 'javascript:alert(1)');
+  assert.equal(nodes['external-pros-body'].children[1].children[2].children[1].children[0].href, 'mailto:contact%40example.test');
+  nodes['ext-sort'].value = 'city';
+  nodes['ext-sort'].handlers.change();
+  assert.equal(nodes['external-pros-body'].children[0].children[0].textContent, 'Autre');
   nodes['ext-search'].value = 'ANDRE';
   nodes['ext-search'].handlers.input();
   assert.equal(nodes['external-pros-body'].children.length, 1);
@@ -187,17 +203,32 @@ test('external directory search and filters preserve an editing draft; saving se
   await context.loadExternal();
   assert.equal(nodes['ext-name'].value, 'Draft name');
   assert.equal(nodes['external-pro-editor'].open, true);
+  context.window.confirm = () => false;
+  nodes['external-pro-cancel'].handlers.click();
+  assert.equal(nodes['ext-name'].value, 'Draft name');
+  assert.equal(nodes['external-pro-editor'].open, true);
+  nodes['ext-search'].value = '';
+  nodes['ext-search'].handlers.input();
+  nodes['external-pros-body'].children[0].querySelector('button').handlers.click();
+  assert.equal(nodes['ext-name'].value, 'Draft name');
+  context.window.confirm = () => true;
+  nodes['ext-city-filter'].value = 'Lyon';
+  nodes['ext-reset-filters'].handlers.click();
+  assert.equal(nodes['ext-city-filter'].value, '');
+  assert.equal(nodes['ext-sort'].value, 'name');
+  assert.equal(nodes['external-pros-body'].children.length, 2);
+  assert.equal(nodes['ext-name'].value, 'Draft name');
   const event = { preventDefault() {}, currentTarget: nodes['external-pro-form'] };
   const saving = nodes['external-pro-form'].handlers.submit(event);
   event.currentTarget = null;
-  resolveSave({});
+  finishSave({});
   await saving;
   assert.equal(calls[0].url, '/api/admin/external-professionals/one');
   assert.equal(calls[0].options.method, 'PATCH');
   assert.equal(calls[0].options.body.name, 'Draft name');
   assert.equal(Object.hasOwn(calls[0].options.body, 'siret'), false);
   nodes['ext-search'].value = '';
-  nodes['ext-city-filter'].value = 'Paris';
+  nodes['ext-city-filter'].value = 'Lyon';
   nodes['ext-city-filter'].handlers.change();
   assert.equal(nodes['external-pros-body'].children[0].children[0].textContent, 'Autre');
   const parsed = context.parseImport('\n André;Coiffure;0123456789;;Rue;69001;Lyon\n\nAutre;Transport;;contact@example.test');
@@ -214,6 +245,40 @@ test('external directory search and filters preserve an editing draft; saving se
   assert.match(nodes['external-pro-import-errors'].children[0].textContent, /^Ligne 3 :/);
   assert.throws(() => context.parseImport(Array(501).fill('Name;Service;0123456789').join('\n')), /500/);
   assert.throws(() => context.parseImport('Name;Service;Phone;email;address;postal;city;extra'), /7 maximum/);
+});
+
+test('directory review flags shared contacts across filters without conflating placeholders or changing records', async () => {
+  const professionals = [
+    { id: 'one', name: 'Equipe A', activity: 'Transport', email: ' Shared@EXAMPLE.test ', phone: '+1 202 555 0100', city: 'Paris' },
+    { id: 'two', name: 'Equipe B', activity: 'Transport', email: 'shared@example.test', phone: '+1 (202) 555-0100', city: '' },
+    { id: 'three', name: 'Independent', activity: 'Coiffure', email: 'other@example.test', phone: 'Non renseigné', city: 'Lyon' },
+    { id: 'four', name: 'Sans ville', activity: 'Coiffure', email: 'four@example.test', phone: 'Non renseigné', city: null }
+  ];
+  const { context, nodes, calls } = makeExternalContext(professionals);
+  await context.loadExternal();
+  assert.equal(nodes['ext-missing-city-count'].textContent, '2');
+  assert.equal(nodes['ext-shared-contact-count'].textContent, '2');
+  nodes['ext-search'].value = 'Equipe A';
+  nodes['ext-search'].handlers.input();
+  assert.equal(nodes['ext-shared-contact-count'].textContent, '1');
+  nodes['ext-shared-contact'].handlers.click();
+  assert.equal(nodes['ext-review-filter'].value, 'shared-contact');
+  assert.equal(nodes['external-pros-body'].children.length, 1);
+  assert.equal(nodes['ext-shared-contact'].attributes['aria-pressed'], 'true');
+  nodes['ext-reset-filters'].handlers.click();
+  assert.equal(nodes['ext-review-filter'].value, '');
+  nodes['ext-missing-city'].handlers.click();
+  assert.deepEqual(nodes['external-pros-body'].children.map(row => row.children[0].textContent), ['Equipe B', 'Sans ville']);
+  assert.equal(nodes['ext-shared-contact-count'].textContent, '2');
+  nodes['ext-shared-contact'].handlers.click();
+  professionals[1].email = 'new@example.test';
+  professionals[1].phone = '+44 20 7946 0100';
+  professionals[3].city = 'Marseille';
+  await context.loadExternal();
+  assert.equal(nodes['ext-shared-contact-count'].textContent, '0');
+  assert.equal(nodes['ext-missing-city-count'].textContent, '1');
+  assert.equal(nodes['external-pros-body'].children.length, 0);
+  assert.equal(calls.length, 0);
 });
 
 test('administrative dates distinguish profile creation from registration and include guardian review', () => {

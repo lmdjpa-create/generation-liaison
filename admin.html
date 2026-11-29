@@ -64,7 +64,7 @@
     th { color: var(--muted); font-size: .76rem; letter-spacing: .04em; text-transform: uppercase; }
     td { min-width: 110px; }
     td small { display: block; color: var(--muted); }
-    .email-link { color: #0e5c43; text-decoration: underline; overflow-wrap: anywhere; }
+    .email-link, .phone-link { color: #0e5c43; text-decoration: underline; overflow-wrap: anywhere; }
     .table-empty { padding: 18px 12px; color: var(--muted); }
     .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; background: var(--mint); color: var(--green); font-size: .8rem; font-weight: 700; }
     .badge.off { background: #f1f2f2; color: #68716d; }
@@ -261,13 +261,20 @@
     .account-filters label { display: grid; gap: 4px; font-weight: 600; }
     .external-pro-filters label { flex: 1 1 180px; min-width: 0; }
     .external-pro-filters input, .external-pro-filters select { width: 100%; min-width: 0; }
+    .external-pro-filters > button { align-self: end; }
+    .external-review-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
+    .external-review-summary > button { display: grid; gap: 4px; text-align: left; min-width: 0; white-space: normal; }
+    .external-review-summary strong { font-size: 1.4rem; }
+    .external-review-summary > button[aria-pressed="true"] { border-color: var(--accent); background: var(--tint); }
+    .external-review-note { display: block; width: fit-content; margin-top: 6px; }
     .external-pro-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     .external-pro-fields label { display: grid; gap: 4px; min-width: 0; }
     .external-pro-fields input { width: 100%; min-width: 0; }
     .external-pro-fields button { align-self: end; justify-self: start; }
     .external-pro-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-    .external-pro-consent { display: flex; align-items: start; gap: 8px; margin: 12px 0; }
-    .external-pro-consent input { width: auto; margin-top: 5px; }
+    .external-pro-consent { display: flex; flex-wrap: nowrap; align-items: start; gap: 8px; margin: 12px 0; }
+    .external-pro-consent input { width: auto; margin-top: 5px; flex: 0 0 auto; order: 0; }
+    .external-pro-consent > span { flex: 1; min-width: 0; order: 1; }
     .external-pro-disclosure { margin: 14px 0; }
     .external-pro-disclosure > summary { min-height: 44px; padding: 10px; border-radius: 8px; background: var(--mint); font-weight: 700; cursor: pointer; }
     .account-status-card > button { display: block; width: 100%; min-height: 44px; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
@@ -589,7 +596,15 @@
             <label>Rechercher un intervenant <input id="ext-search" type="search" maxlength="254" placeholder="Nom, activité, téléphone, e-mail ou lieu"></label>
             <label>Activité <select id="ext-activity-filter"><option value="">Toutes les activités</option></select></label>
             <label>Ville <select id="ext-city-filter"><option value="">Toutes les villes</option></select></label>
+            <label>Trier par <select id="ext-sort"><option value="name">Nom</option><option value="activity">Activité</option><option value="city">Ville</option></select></label>
+            <label>Repères <select id="ext-review-filter"><option value="">Toutes les fiches</option><option value="missing-city">Ville à compléter</option><option value="shared-contact">Fiches avec contact partagé</option></select></label>
+            <button id="ext-reset-filters" type="button" class="button secondary">Réinitialiser les filtres</button>
           </div>
+          <div class="external-review-summary">
+            <button id="ext-missing-city" type="button" class="button secondary" aria-pressed="false"><span>Ville à compléter</span><strong id="ext-missing-city-count">0</strong></button>
+            <button id="ext-shared-contact" type="button" class="button secondary" aria-pressed="false"><span>Fiches avec contact partagé</span><strong id="ext-shared-contact-count">0</strong></button>
+          </div>
+          <p id="ext-review-help" class="hint">Les compteurs suivent la recherche, l’activité et la ville. Un contact partagé peut se trouver sur une fiche masquée par les filtres : ce n’est pas une preuve de doublon. Aucune fusion ni suppression automatique.</p>
           <p id="external-pro-count" role="status" aria-live="polite"></p>
           <p id="external-pro-status" role="status" aria-live="polite"></p>
           <details id="external-pro-editor" class="external-pro-disclosure">
@@ -607,7 +622,7 @@
                 <label>Ville<input id="ext-city" maxlength="80"></label>
               </div>
               <p class="hint">Un téléphone ou un e-mail est nécessaire. L’ajout est possible sans SIRET ; ce numéro aide à remplir l’adresse, mais ne vérifie pas le professionnel.</p>
-              <label class="external-pro-consent"><input id="ext-public-consent" type="checkbox" required>Je confirme l’accord de la personne pour publier ces coordonnées professionnelles.</label>
+              <label class="external-pro-consent"><input id="ext-public-consent" type="checkbox" required><span>Je confirme l’accord de la personne pour publier ces coordonnées professionnelles.</span></label>
               <div class="external-pro-actions">
                 <button type="submit" class="button" id="external-pro-save">Ajouter</button>
                 <button type="button" id="external-pro-cancel" class="button secondary">Annuler</button>
@@ -620,7 +635,7 @@
               <label for="ext-import">Une ligne par intervenant : nom;activité;téléphone;e-mail;adresse;code postal;ville</label>
               <textarea id="ext-import" rows="4" maxlength="500000" placeholder="Import en masse : une ligne par intervenant, séparée par des points-virgules : nom;activité;téléphone;e-mail;adresse;code postal;ville (500 lignes max)"></textarea>
               <p class="hint">500 lignes maximum. Les lignes refusées restent dans le champ pour correction ; les lignes acceptées en sont retirées après import.</p>
-              <label class="external-pro-consent"><input type="checkbox" required>Je confirme l’accord de la personne pour publier ces coordonnées professionnelles.</label>
+              <label class="external-pro-consent"><input type="checkbox" required><span>Je confirme l’accord de la personne pour publier ces coordonnées professionnelles.</span></label>
               <button type="submit" class="button" id="external-pro-import-button">Importer</button>
               <ul id="external-pro-import-errors" aria-live="polite"></ul>
             </form>
@@ -3063,10 +3078,53 @@
     let externalProfessionals = [];
     let externalProfessionalEditingId = null;
     let externalProfessionalSaving = false;
+    let externalProfessionalOriginal = {};
     const externalProfessionalInputs = {
       name: 'ext-name', activity: 'ext-activity', phone: 'ext-phone', email: 'ext-email',
       address: 'ext-address', postalCode: 'ext-postal', city: 'ext-city'
     };
+
+    function externalPhoneNumber(value) {
+      const text = typeof value === 'string' ? value.trim() : '';
+      if (!/^\+?[\d\s().-]+$/.test(text)) return null;
+      const number = (text.startsWith('+') ? text.replace(/\(0\)/g, '') : text).replace(/[\s().-]/g, '');
+      return /^\+?\d{3,15}$/.test(number) ? number : null;
+    }
+
+    function externalPhoneNode(value) {
+      const text = typeof value === 'string' ? value.trim() : '';
+      const number = externalPhoneNumber(value);
+      if (!number) return document.createTextNode(text || '—');
+      const link = document.createElement('a');
+      link.className = 'phone-link';
+      link.href = `tel:${number}`;
+      link.textContent = text;
+      link.setAttribute('aria-label', window.generationLiaisonTranslate('Appeler {number}').replace('{number}', text));
+      return link;
+    }
+
+    function externalSharedContacts(professionals) {
+      const keys = pro => {
+        const email = typeof pro.email === 'string' ? pro.email.trim().toLowerCase() : '';
+        const phone = externalPhoneNumber(pro.phone);
+        return [email ? `email:${email}` : null, phone ? `phone:${phone}` : null].filter(Boolean);
+      };
+      const counts = new Map();
+      for (const pro of professionals) {
+        for (const key of keys(pro)) counts.set(key, (counts.get(key) || 0) + 1);
+      }
+      return new Set(professionals.filter(pro => keys(pro).some(key => counts.get(key) > 1)).map(pro => pro.id));
+    }
+
+    function canReplaceExternalDraft() {
+      if (externalProfessionalSaving) {
+        setExternalProStatus('Enregistrement en cours. Patientez.');
+        return false;
+      }
+      const changed = Object.entries(externalProfessionalInputs).some(([field, id]) =>
+        document.getElementById(id).value !== (externalProfessionalOriginal[field] || ''));
+      return !changed || window.confirm(window.generationLiaisonTranslate('Abandonner les modifications non enregistrées de cet intervenant ?'));
+    }
 
     function setExternalProStatus(message, error = false, translate = true) {
       const status = document.getElementById('external-pro-status');
@@ -3077,16 +3135,18 @@
     function resetExternalProEditor() {
       externalProfessionalEditingId = null;
       document.getElementById('external-pro-form').reset();
+      externalProfessionalOriginal = {};
       document.getElementById('external-pro-editor-title').textContent = window.generationLiaisonTranslate('Ajouter un intervenant');
       document.getElementById('external-pro-save').textContent = window.generationLiaisonTranslate('Ajouter');
       document.getElementById('external-pro-editor').open = false;
     }
 
     function editExternalProfessional(pro) {
-      if (externalProfessionalSaving) return setExternalProStatus('Enregistrement en cours. Patientez.');
+      if (!canReplaceExternalDraft()) return;
       resetExternalProEditor();
       externalProfessionalEditingId = pro.id;
       for (const [field, id] of Object.entries(externalProfessionalInputs)) document.getElementById(id).value = pro[field] || '';
+      externalProfessionalOriginal = Object.fromEntries(Object.entries(externalProfessionalInputs).map(([field, id]) => [field, document.getElementById(id).value]));
       document.getElementById('external-pro-editor-title').textContent = window.generationLiaisonTranslate('Modifier un intervenant');
       document.getElementById('external-pro-save').textContent = window.generationLiaisonTranslate('Enregistrer les modifications');
       const editor = document.getElementById('external-pro-editor');
@@ -3117,9 +3177,22 @@
       const search = adminSearchKey(document.getElementById('ext-search').value).trim();
       const activity = document.getElementById('ext-activity-filter').value;
       const city = document.getElementById('ext-city-filter').value;
-      const professionals = externalProfessionals.filter(pro =>
+      const sort = document.getElementById('ext-sort').value;
+      const field = ['activity', 'city'].includes(sort) ? sort : 'name';
+      const compare = (a, b) => String(a || '').localeCompare(String(b || ''), window.generationLiaisonLocale(), { sensitivity: 'base' });
+      const sharedContacts = externalSharedContacts(externalProfessionals);
+      const missingCity = pro => !String(pro.city || '').trim();
+      const scopedProfessionals = externalProfessionals.filter(pro =>
         (!activity || pro.activity === activity) && (!city || pro.city === city) &&
         (!search || adminSearchKey(Object.keys(externalProfessionalInputs).map(field => pro[field] || '').join(' ')).includes(search)));
+      const review = document.getElementById('ext-review-filter').value;
+      document.getElementById('ext-missing-city-count').textContent = String(scopedProfessionals.filter(missingCity).length);
+      document.getElementById('ext-shared-contact-count').textContent = String(scopedProfessionals.filter(pro => sharedContacts.has(pro.id)).length);
+      document.getElementById('ext-missing-city').setAttribute('aria-pressed', String(review === 'missing-city'));
+      document.getElementById('ext-shared-contact').setAttribute('aria-pressed', String(review === 'shared-contact'));
+      const professionals = scopedProfessionals.filter(pro =>
+        review === 'missing-city' ? missingCity(pro) : review === 'shared-contact' ? sharedContacts.has(pro.id) : true)
+        .sort((a, b) => compare(a[field], b[field]) || compare(a.name, b.name) || a.id.localeCompare(b.id));
       document.getElementById('external-pro-count').textContent = window.generationLiaisonTranslate('Intervenants affichés : {visible} / {total}')
         .replace('{visible}', String(professionals.length)).replace('{total}', String(externalProfessionals.length));
       if (!professionals.length) return renderEmpty(body, 5, externalProfessionals.length ? 'Aucun intervenant ne correspond aux filtres.' : 'Aucun intervenant extérieur.');
@@ -3130,8 +3203,17 @@
         verification.textContent = window.generationLiaisonTranslate('Non vérifié');
         identity.append(verification);
         addCell(row, pro.activity);
-        addContactCell(row, pro.phone, pro.email);
-        addCell(row, [pro.postalCode, pro.city].filter(Boolean).join(' '), pro.address);
+        const contact = addContactCell(row, pro.phone, pro.email);
+        contact.replaceChildren(externalPhoneNode(pro.phone), ...contact.children);
+        const note = (cell, text) => {
+          const badge = document.createElement('small');
+          badge.className = 'badge pending external-review-note';
+          badge.textContent = window.generationLiaisonTranslate(text);
+          cell.append(badge);
+        };
+        if (sharedContacts.has(pro.id)) note(contact, 'Contact partagé');
+        const location = addCell(row, [pro.postalCode, pro.city].filter(Boolean).join(' '), pro.address);
+        if (missingCity(pro)) note(location, 'Ville à compléter');
         const cell = document.createElement('td');
         const actions = document.createElement('div');
         actions.className = 'external-pro-actions';
@@ -3181,10 +3263,23 @@
       return { lines, items };
     }
 
-    for (const id of ['ext-search', 'ext-activity-filter', 'ext-city-filter']) {
+    for (const id of ['ext-search', 'ext-activity-filter', 'ext-city-filter', 'ext-sort', 'ext-review-filter']) {
       document.getElementById(id).addEventListener(id === 'ext-search' ? 'input' : 'change', renderExternalPros);
     }
-    document.getElementById('external-pro-cancel').addEventListener('click', resetExternalProEditor);
+    document.getElementById('ext-reset-filters').addEventListener('click', () => {
+      for (const id of ['ext-search', 'ext-activity-filter', 'ext-city-filter', 'ext-review-filter']) document.getElementById(id).value = '';
+      document.getElementById('ext-sort').value = 'name';
+      renderExternalPros();
+    });
+    for (const [id, review] of [['ext-missing-city', 'missing-city'], ['ext-shared-contact', 'shared-contact']]) {
+      document.getElementById(id).addEventListener('click', () => {
+        document.getElementById('ext-review-filter').value = review;
+        renderExternalPros();
+      });
+    }
+    document.getElementById('external-pro-cancel').addEventListener('click', () => {
+      if (canReplaceExternalDraft()) resetExternalProEditor();
+    });
     document.getElementById('external-pro-form').addEventListener('submit', async event => {
       event.preventDefault();
       const form = event.currentTarget;
