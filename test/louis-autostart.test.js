@@ -98,7 +98,10 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
         start() { this.started = true; }
         stop() { this.onend?.(); }
         abort() { this.aborted = true; this.onend?.(); }
-        respond(text) { this.onresult({ results: [[{ transcript: text }]] }); }
+        respond(text) {
+          this.onresult({ results: [[{ transcript: text }]] });
+          this.onend?.();
+        }
       }
     },
     SpeechSynthesisUtterance: function (text) { this.text = text; },
@@ -305,6 +308,40 @@ test('voice answers are saved once before asking for reading consent; oui, d’a
     view.utterances[2].onend();
     assert.equal(view.utterances[3].text, 'Rendez-vous. À midi .');
     assert.equal(view.requests.some(request => request.options.method === 'PATCH'), false);
+    assert.equal(view.utterances.every(utterance => utterance.rate === 1.15), true);
+  }
+});
+
+test('wellbeing dictation waits for the whole answer instead of stopping at its first fragment', async () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  view.utterances[0].onend();
+  const recognition = view.recognitions[0];
+  recognition.onresult({ results: [[{ transcript: 'Bien' }]] });
+  assert.equal(view.requests.length, 0);
+  recognition.onresult({ results: [[{ transcript: 'Bien' }], [{ transcript: 'merci' }]] });
+  recognition.onend();
+  await flush();
+  assert.equal(view.requests.filter(request => request.options.method === 'POST').length, 1);
+  assert.equal(view.requests[0].options.body.message, 'Bien merci');
+  assert.equal(view.requests.some(request => request.path.includes('/messages')), false);
+});
+
+test('short wellbeing replies remain understandable in subsequent spoken and typed turns, without reading consent', () => {
+  for (const answer of ['Bien, merci.', 'Je vais très bien merci Louis.', 'Ça va merci.', 'Pas très bien.', 'Fine, thanks.']) {
+    const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+    view.element('senior-louis-command').value = 'Merci Louis.';
+    view.context.askLouis('senior-louis');
+    view.utterances[0].onend();
+    view.recognitions[0].respond(answer);
+    assert.match(view.utterances.at(-1).text, /Merci pour votre réponse/);
+    view.element('senior-louis-command').value = answer;
+    view.context.askLouis('senior-louis');
+    assert.match(view.utterances.at(-1).text, /Merci pour votre réponse/);
+    assert.equal(view.requests.length, 0);
+    assert.deepEqual(view.screens, []);
+    assert.equal(view.context.readingAgreement(answer), false);
   }
 });
 

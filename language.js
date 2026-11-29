@@ -448,6 +448,7 @@
     'Impossible de préparer votre lecture. Réessayez.': 'Unable to prepare your reading. Try again.',
     'Je peux vous aider avec votre carnet et vos messages.': 'I can help with your journal and messages.',
     'Avec plaisir. Que souhaitez-vous faire maintenant ?': 'You are welcome. What would you like to do now?',
+    'Merci pour votre réponse. Que souhaitez-vous faire maintenant ?': 'Thank you for your answer. What would you like to do now?',
     'Si vous le souhaitez, vous pouvez joindre un proche. Voulez-vous que j’ouvre vos contacts ?': 'If you wish, you can contact someone close to you. Would you like me to open your contacts?',
     'Je suis Louis, un assistant numérique. Je peux vous aider à retrouver vos nouvelles et vos rendez-vous. Et vous, comment allez-vous ?': 'I am Louis, a digital assistant. I can help you find your news and appointments. How are you?',
     'Je peux vous guider dans l’application. Voulez-vous consulter votre carnet, vos messages ou vos rendez-vous ?': 'I can guide you through the app. Would you like to view your journal, messages or appointments?',
