@@ -287,6 +287,24 @@ test('senior and caregiver presentations distinguish access removal from contact
   }
 });
 
+test('residence presentation distinguishes contact records from accounts, access and actual use', () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'presentation-residences.html'), 'utf8');
+  const disclosure = page.match(/<details data-close-on-mouse-leave>\s*<summary>Gérer les accès<\/summary>([\s\S]*?)<\/details>/);
+  assert.ok(disclosure, 'Contact explanations must remain optional and initially closed');
+  const paragraphs = [...disclosure[1].matchAll(/<p>([^<]+)<\/p>/g)].map(match => match[1]);
+  assert.equal(paragraphs.length, 3);
+  assert.match(paragraphs[0], /Avec leur accord[\s\S]*comptes individuels[\s\S]*sans e-mail/);
+  assert.match(paragraphs[1], /ne crée pas de compte[\s\S]*n’accorde aucun accès au carnet ni aux messages/);
+  assert.match(paragraphs[2], /même personne[\s\S]*compte et comme contact[\s\S]*ne mesurent pas l’utilisation réelle/);
+  const window = { localStorage: { getItem: () => 'en' } };
+  const document = { documentElement: {}, addEventListener() {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8'), { window, document });
+  const translated = paragraphs.map(text => window.generationLiaisonTranslate(text));
+  assert.match(translated[0], /With their consent[\s\S]*individual accounts/);
+  assert.match(translated[1], /does not create an account or grant access to the journal or messages/);
+  assert.match(translated[2], /same person[\s\S]*account and a contact[\s\S]*do not measure actual use/);
+});
+
 test('homepage proposals are individually collapsed and retain their descriptions', () => {
   for (const title of [
     'Pour les personnes accompagnées', 'Pour les proches et aidants', 'Pour les professionnels', 'Pour les entreprises et résidences',
