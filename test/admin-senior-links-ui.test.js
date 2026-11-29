@@ -148,12 +148,13 @@ function makeExternalContext(professionals) {
   const end = source.indexOf('    function setStatus(', start);
   const ids = ['external-pros-body', 'external-pro-count', 'external-pro-status', 'external-pro-form', 'external-pro-editor',
     'external-pro-editor-title', 'external-pro-save', 'external-pro-cancel', 'external-pro-import',
-    'external-pro-import-button', 'external-pro-import-errors', 'ext-import', 'ext-search', 'ext-city-filter',
+    'external-pro-import-button', 'external-pro-import-errors', 'ext-import', 'ext-import-format', 'ext-import-header', 'ext-search', 'ext-city-filter',
     'external-pro-preview-button', 'external-pro-preview-status', 'external-pro-import-preview',
     'ext-activity-filter', 'ext-siret', 'ext-siret-button', 'ext-name', 'ext-activity', 'ext-phone', 'ext-email',
     'ext-address', 'ext-postal', 'ext-city', 'ext-public-consent', 'ext-sort', 'ext-reset-filters',
     'ext-review-filter', 'ext-missing-city', 'ext-shared-contact', 'ext-missing-city-count', 'ext-shared-contact-count'];
   const nodes = Object.fromEntries(ids.map(id => [id, context.document.createElement('div')]));
+  nodes['ext-import-format'].value = 'semicolon';
   for (const node of Object.values(nodes)) { node.focus = () => {}; node.scrollIntoView = () => {}; }
   nodes['external-pro-form'].reset = () => {
     for (const id of ['ext-name', 'ext-activity', 'ext-phone', 'ext-email', 'ext-address', 'ext-postal', 'ext-city', 'ext-siret']) nodes[id].value = '';
@@ -304,7 +305,7 @@ test('import preview ignores an outdated response and surfaces request failures 
   finishSave({ ready: 1, rejected: 0, rows: [{ line: 1, professional: { name: 'Old', activity: 'Transport', email: 'old@example.test' }, error: null }] });
   await previewing;
   assert.equal(nodes['external-pro-import-preview'].children.length, 0);
-  assert.match(nodes['external-pro-preview-status'].textContent, /Le texte a changé/);
+  assert.match(nodes['external-pro-preview-status'].textContent, /Le texte ou les options ont changé/);
   assert.equal(calls[0].url, '/api/admin/external-professionals/import-preview');
   context.adminRequest = async () => { throw new Error('Preview connection failed'); };
   await nodes['external-pro-preview-button'].handlers.click();
@@ -532,6 +533,157 @@ test('a maximum-size shared-contact preview creates navigation links only for ex
   details[0].handlers.toggle();
   assert.equal(details[0].querySelectorAll('a').length, 0);
   assert.equal(calls.length, 1);
+});
+
+test('tab-separated parsing preserves empty columns and rejects unsupported table syntax without guessing', () => {
+  const { context } = makeExternalContext([]);
+  const parsed = context.parseImport('\nLina\tCoiffure\t\tlina@example.test\tRue; de la Gare\t01000\tLyon\n\tTransport\t0123456789\t\t\t\t', 'tab');
+  assert.equal(parsed.lines[0].line, 2);
+  assert.equal(parsed.items[0].phone, '');
+  assert.equal(parsed.items[0].address, 'Rue; de la Gare');
+  assert.equal(parsed.items[0].postalCode, '01000');
+  assert.equal(parsed.items[1].name, '');
+  assert.equal(parsed.items[1].activity, 'Transport');
+  assert.equal(parsed.items[1].phone, '0123456789');
+  assert.equal(parsed.lines[1].text, '\tTransport\t0123456789\t\t\t\t');
+  assert.throws(() => context.parseImport('Lina\tCoiffure\t\tlina@example.test'), /contient des tabulations/);
+  assert.throws(() => context.parseImport('"Name"\tService\tPhone', 'tab'), /guillemets/);
+  assert.throws(() => context.parseImport('Name\tService\tPhone\tmail\taddress\tpostal\tcity\textra', 'tab'), /7 maximum/);
+  assert.throws(() => context.parseImport(Array(501).fill('Name\tService\tPhone').join('\n'), 'tab'), /500/);
+  assert.throws(() => context.parseImport('Name;Service;Phone', 'unknown'), /Format d’import invalide/);
+});
+
+test('changing the import format ignores pending previews and reports unsupported formats before a request', async () => {
+  const { nodes, calls, finishSave } = makeExternalContext([]);
+  nodes['ext-import-format'].value = 'tab';
+  nodes['ext-import'].value = 'Lina\tCoiffure\t\tlina@example.test';
+  const previewing = nodes['external-pro-preview-button'].handlers.click();
+  nodes['ext-import-format'].value = 'semicolon';
+  nodes['ext-import-format'].handlers.change();
+  finishSave({ ready: 1, rejected: 0, rows: [{ line: 1, professional: { name: 'Lina', activity: 'Coiffure', email: 'lina@example.test' }, error: null }] });
+  await previewing;
+  assert.equal(nodes['external-pro-import-preview'].children.length, 0);
+  assert.match(nodes['external-pro-preview-status'].textContent, /Le texte ou les options ont changé/);
+  await nodes['external-pro-preview-button'].handlers.click();
+  assert.match(nodes['external-pro-preview-status'].textContent, /contient des tabulations/);
+  assert.equal(calls.length, 1);
+  nodes['ext-import-format'].value = 'unknown';
+  await nodes['external-pro-preview-button'].handlers.click();
+  assert.equal(nodes['external-pro-preview-status'].textContent, 'Format d’import invalide.');
+  assert.equal(calls.length, 1);
+  assert.equal(nodes['external-pro-import-button'].disabled, false);
+});
+
+test('actual tab-separated imports send empty columns faithfully and retain rejected rows in that format', async () => {
+  const { context, nodes, calls, finishSave } = makeExternalContext([]);
+  const rejected = '\tTransport\t0123456789\t\t\t\t';
+  nodes['ext-import-format'].value = 'tab';
+  nodes['ext-import'].value = `\nLina\tCoiffure\t\tlina@example.test\tRue; de la Gare\t01000\tLyon\n${rejected}`;
+  nodes['external-pro-import'].reportValidity = () => true;
+  const importing = nodes['external-pro-import'].handlers.submit({ preventDefault() {}, currentTarget: nodes['external-pro-import'] });
+  assert.equal(nodes['ext-import-format'].disabled, true);
+  assert.equal(calls[0].url, '/api/admin/external-professionals/import');
+  assert.equal(calls[0].options.body.items[0].address, 'Rue; de la Gare');
+  assert.equal(calls[0].options.body.items[0].phone, '');
+  assert.equal(calls[0].options.body.items[0].postalCode, '01000');
+  assert.equal(calls[0].options.body.items[1].name, '');
+  assert.equal(calls[0].options.body.items[1].activity, 'Transport');
+  finishSave({ imported: 1, rejected: 1, rejectedLines: [{ line: 2, error: 'Nom obligatoire.' }] });
+  await importing;
+  assert.equal(nodes['ext-import'].value, rejected);
+  assert.equal(context.parseImport(nodes['ext-import'].value, 'tab').items[0].name, '');
+  assert.equal(nodes['ext-import-format'].value, 'tab');
+  assert.equal(nodes['ext-import-format'].disabled, false);
+});
+
+test('explicit header exclusion preserves original numbering and the 500-professional limit in either format', () => {
+  const { context } = makeExternalContext([]);
+  for (const format of ['semicolon', 'tab']) {
+    const separator = format === 'tab' ? '\t' : ';';
+    const header = ['Nom', 'Activité', 'Téléphone', 'E-mail', 'Adresse', 'Code postal', 'Ville'].join(separator);
+    const row = ['Lina', 'Coiffure', '', 'lina@example.test', '', '01000', 'Lyon'].join(separator);
+    const text = `\n${header}\n\n${row}`;
+    assert.equal(context.parseImport(text, format).items[0].name, 'Nom');
+    const parsed = context.parseImport(text, format, true);
+    assert.equal(parsed.headerLine, 2);
+    assert.equal(parsed.lines[0].line, 4);
+    assert.equal(parsed.items.length, 1);
+    assert.equal(parsed.items[0].name, 'Lina');
+    assert.equal(parsed.items[0].postalCode, '01000');
+    assert.equal(context.parseImport([header, ...Array(500).fill(row)].join('\n'), format, true).items.length, 500);
+    assert.throws(() => context.parseImport([header, ...Array(501).fill(row)].join('\n'), format, true), /500/);
+    assert.throws(() => context.parseImport(header, format, true), /après l’en-tête/);
+  }
+  assert.throws(() => context.parseImport('"Nom"\tActivité\nLina\tCoiffure\t0123456789', 'tab', true), /guillemets/);
+});
+
+test('header previews exclude headings, show original line numbers and ignore responses after an option change', async () => {
+  const { nodes, calls, finishSave } = makeExternalContext([]);
+  nodes['ext-import-header'].checked = true;
+  nodes['ext-import'].value = '\nNom;Activité;Téléphone;E-mail;Adresse;Code postal;Ville\n\nLina;Coiffure;;lina@example.test\n;Transport;0123456789';
+  const result = { ready: 1, rejected: 1, rows: [
+    { line: 1, professional: { name: 'Lina', activity: 'Coiffure', email: 'lina@example.test' }, error: null },
+    { line: 2, professional: null, error: 'Nom obligatoire.' }
+  ] };
+  const previewing = nodes['external-pro-preview-button'].handlers.click();
+  assert.equal(Boolean(nodes['ext-import-header'].disabled), false);
+  assert.equal(calls[0].options.body.items.length, 2);
+  assert.equal(calls[0].options.body.items[0].name, 'Lina');
+  finishSave(result);
+  await previewing;
+  const rows = nodes['external-pro-import-preview'].querySelector('tbody').children;
+  assert.deepEqual(rows.map(row => row.children[0].textContent), ['4', '5']);
+  assert.match(nodes['external-pro-preview-status'].textContent, /Ligne d’en-tête ignorée : 2/);
+  nodes['ext-import-header'].checked = false;
+  nodes['ext-import-header'].handlers.change();
+  assert.equal(nodes['external-pro-import-preview'].children.length, 0);
+  const pending = nodes['external-pro-preview-button'].handlers.click();
+  nodes['ext-import-header'].checked = true;
+  nodes['ext-import-header'].handlers.change();
+  finishSave(result);
+  await pending;
+  assert.equal(nodes['external-pro-import-preview'].children.length, 0);
+  assert.match(nodes['external-pro-preview-status'].textContent, /Le texte ou les options ont changé/);
+});
+
+test('acknowledged partial imports reset the header option so rejected rows are not skipped on retry', async () => {
+  const { nodes, calls, finishSave } = makeExternalContext([]);
+  const rejected = '\tTransport\t0123456789\t\t\t\t';
+  nodes['ext-import-format'].value = 'tab';
+  nodes['ext-import-header'].checked = true;
+  nodes['ext-import'].value = `Nom\tActivité\tTéléphone\tE-mail\tAdresse\tCode postal\tVille\nLina\tCoiffure\t\tlina@example.test\n${rejected}`;
+  nodes['external-pro-import'].reportValidity = () => true;
+  const submit = () => nodes['external-pro-import'].handlers.submit({ preventDefault() {}, currentTarget: nodes['external-pro-import'] });
+  const importing = submit();
+  assert.equal(nodes['ext-import-header'].disabled, true);
+  assert.equal(calls[0].options.body.items.length, 2);
+  assert.equal(calls[0].options.body.items[0].name, 'Lina');
+  finishSave({ imported: 1, rejected: 1, rejectedLines: [{ line: 2, error: 'Nom obligatoire.' }] });
+  await importing;
+  assert.equal(nodes['ext-import-header'].checked, false);
+  assert.equal(nodes['ext-import-header'].disabled, false);
+  assert.equal(nodes['ext-import'].value, rejected);
+  const retrying = submit();
+  assert.equal(calls[1].options.body.items.length, 1);
+  assert.equal(calls[1].options.body.items[0].name, '');
+  assert.equal(calls[1].options.body.items[0].activity, 'Transport');
+  finishSave({ imported: 0, rejected: 1, rejectedLines: [{ line: 1, error: 'Nom obligatoire.' }] });
+  await retrying;
+  assert.equal(nodes['ext-import'].value, rejected);
+});
+
+test('unconfirmed imports preserve the header option and original text rather than discarding rows', async () => {
+  const { context, nodes } = makeExternalContext([]);
+  const text = 'Nom;Activité;Téléphone\nLina;Coiffure;0123456789';
+  nodes['ext-import-header'].checked = true;
+  nodes['ext-import'].value = text;
+  nodes['external-pro-import'].reportValidity = () => true;
+  context.adminRequest = async () => { throw new Error('Connection failed'); };
+  await nodes['external-pro-import'].handlers.submit({ preventDefault() {}, currentTarget: nodes['external-pro-import'] });
+  assert.equal(nodes['ext-import-header'].checked, true);
+  assert.equal(nodes['ext-import-header'].disabled, false);
+  assert.equal(nodes['ext-import'].value, text);
+  assert.match(nodes['external-pro-status'].textContent, /Import non confirmé/);
 });
 
 test('directory review flags shared contacts across filters without conflating placeholders or changing records', async () => {
