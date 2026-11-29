@@ -9,7 +9,13 @@ The mobile app now uses server-side accounts. The API stores users, individual s
 3. Deploy or restart the web service. Without `DATABASE_URL`, sign-in and registration return an explicit configuration error.
 4. Open `/app-mobile.html` to register or sign in. Each account owns a separate senior profile and can only read or write that profile's activity log.
 
+Database connection acquisition is limited to 10 seconds. If PostgreSQL is unreachable or the connection pool is exhausted, requests fail explicitly rather than waiting indefinitely; check the server logs and the database provider's availability. `/api/status` only confirms that the web server is running, not that PostgreSQL or sign-in is available.
+
+Schema initialization limits each lock wait to 5 seconds and each SQL statement to 30 seconds. These limits apply only to the initialization batch's implicit transaction, not subsequent account operations. On failure, PostgreSQL rolls back the batch and the next request can retry initialization; the error is logged and returned without treating an existing session as expired. A lock timeout does not close the transaction holding the lock: identify that transaction before taking any recovery action.
+
 Registration supports senior, family caregiver, professional and establishment roles. Passwords must be at least 12 characters. Sessions expire after 30 days and are revoked when the user signs out.
+
+Louis's optional personal profile loads independently of sign-in completion, including in the staff workspace. A slow or unavailable assistant profile must not delay the sign-in confirmation or pending notification navigation; profile loading errors remain visible in the Louis panel.
 
 Simplified display is enabled by default for each account on each device. Senior accounts use the simplified senior shortcuts; other roles retain their functions with larger interface elements. Each user can switch back to the full or standard display; the preference is stored locally per account and is not synchronized between devices. Existing explicit senior display preferences are preserved.
 

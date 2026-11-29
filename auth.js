@@ -69,6 +69,8 @@ function createAuthService(pool) {
 
     if (!schemaInitialization) {
       schemaInitialization = pool.query(`
+        SET LOCAL lock_timeout = '5s';
+        SET LOCAL statement_timeout = '30s';
         CREATE TABLE IF NOT EXISTS senior_profiles (
           id UUID PRIMARY KEY,
           name VARCHAR(120) NOT NULL,

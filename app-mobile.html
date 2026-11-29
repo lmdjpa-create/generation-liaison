@@ -4433,7 +4433,7 @@
             document.querySelectorAll('.screen-container').forEach(screen => screen.classList.remove('active'));
             document.getElementById('screen-staff').classList.add('active');
             await chargerResidentsSoignant();
-            if (typeof chargerProfilLouisSoignant === 'function') await chargerProfilLouisSoignant();
+            if (typeof chargerProfilLouisSoignant === 'function') void chargerProfilLouisSoignant();
             if (openingAccountSession) ouvrirLouisAuDemarrage(user);
             window.handlePendingNotification?.();
             return;
