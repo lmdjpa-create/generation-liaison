@@ -149,6 +149,7 @@ function makeExternalContext(professionals) {
   const ids = ['external-pros-body', 'external-pro-count', 'external-pro-status', 'external-pro-form', 'external-pro-editor',
     'external-pro-editor-title', 'external-pro-save', 'external-pro-cancel', 'external-pro-import',
     'external-pro-import-button', 'external-pro-import-errors', 'ext-import', 'ext-search', 'ext-city-filter',
+    'external-pro-preview-button', 'external-pro-preview-status', 'external-pro-import-preview',
     'ext-activity-filter', 'ext-siret', 'ext-siret-button', 'ext-name', 'ext-activity', 'ext-phone', 'ext-email',
     'ext-address', 'ext-postal', 'ext-city', 'ext-public-consent', 'ext-sort', 'ext-reset-filters',
     'ext-review-filter', 'ext-missing-city', 'ext-shared-contact', 'ext-missing-city-count', 'ext-shared-contact-count'];
@@ -159,9 +160,9 @@ function makeExternalContext(professionals) {
   };
   nodes['external-pro-form'].reportValidity = () => true;
   context.document.getElementById = id => nodes[id];
-  const contactStart = source.indexOf('    function addContactCell(');
-  const contactEnd = source.indexOf('    function renderEmpty(', contactStart);
-  vm.runInNewContext(source.slice(contactStart, contactEnd), context);
+  const cellStart = source.indexOf('    function addCell(');
+  const contactEnd = source.indexOf('    function renderEmpty(', cellStart);
+  vm.runInNewContext(source.slice(cellStart, contactEnd), context);
   context.renderEmpty = body => body.replaceChildren();
   context.window.generationLiaisonTranslateError = text => text;
   context.window.confirm = () => true;
@@ -240,11 +241,67 @@ test('external directory search and filters preserve an editing draft; saving se
     : { professionals };
   nodes['external-pro-import'].reportValidity = () => true;
   nodes['ext-import'].value = '\nValid;Transport;0123456789\nInvalid;Transport\n';
+  nodes['external-pro-preview-status'].textContent = 'Old preview';
+  nodes['external-pro-import-preview'].append(context.document.createElement('table'));
   await nodes['external-pro-import'].handlers.submit({ preventDefault() {}, currentTarget: nodes['external-pro-import'] });
   assert.equal(nodes['ext-import'].value, 'Invalid;Transport');
   assert.match(nodes['external-pro-import-errors'].children[0].textContent, /^Ligne 3 :/);
+  assert.equal(nodes['external-pro-preview-status'].textContent, '');
+  assert.equal(nodes['external-pro-import-preview'].children.length, 0);
   assert.throws(() => context.parseImport(Array(501).fill('Name;Service;0123456789').join('\n')), /500/);
   assert.throws(() => context.parseImport('Name;Service;Phone;email;address;postal;city;extra'), /7 maximum/);
+});
+
+test('import preview does not submit an import and keeps original line numbers without requiring publication consent', async () => {
+  const { context, nodes, calls, finishSave } = makeExternalContext([]);
+  nodes['external-pro-import'].reportValidity = () => false;
+  const text = '\n<script>Example</script>;Transport;;contact@example.test\n\nInvalid;Transport';
+  nodes['ext-import'].value = text;
+  const previewing = nodes['external-pro-preview-button'].handlers.click();
+  assert.equal(nodes['external-pro-import-button'].disabled, true);
+  assert.equal(nodes['ext-import'].disabled, undefined);
+  finishSave({
+    ready: 1, rejected: 1, rows: [
+      { line: 1, professional: { name: '<script>Example</script>', activity: 'Transport', email: 'contact@example.test' }, error: null },
+      { line: 2, professional: null, error: 'Indiquez au moins un téléphone ou un e-mail.' }
+    ]
+  });
+  await previewing;
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, '/api/admin/external-professionals/import-preview');
+  assert.equal(calls[0].options.method, 'POST');
+  assert.equal(nodes['ext-import'].value, text);
+  const rows = nodes['external-pro-import-preview'].children[0].children[0].children[1].children;
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].children[0].textContent, '2');
+  assert.equal(rows[0].children[1].textContent, '<script>Example</script>');
+  assert.equal(rows[1].children[0].textContent, '4');
+  assert.equal(rows[1].children[5].children[0].textContent, 'Indiquez au moins un téléphone ou un e-mail.');
+  assert.match(nodes['external-pro-preview-status'].textContent, /Aucune fiche ajoutée/);
+  nodes['ext-import'].value = 'Edited;Transport;;edited@example.test';
+  nodes['ext-import'].handlers.input();
+  assert.equal(nodes['external-pro-import-preview'].children.length, 0);
+  assert.equal(nodes['external-pro-preview-status'].textContent, '');
+  assert.equal(nodes['external-pro-import-button'].disabled, false);
+});
+
+test('import preview ignores an outdated response and surfaces request failures without submitting an import', async () => {
+  const { context, nodes, calls, finishSave } = makeExternalContext([]);
+  nodes['ext-import'].value = 'Old;Transport;;old@example.test';
+  const previewing = nodes['external-pro-preview-button'].handlers.click();
+  nodes['ext-import'].value = 'New;Transport;;new@example.test';
+  nodes['ext-import'].handlers.input();
+  finishSave({ ready: 1, rejected: 0, rows: [{ line: 1, professional: { name: 'Old', activity: 'Transport', email: 'old@example.test' }, error: null }] });
+  await previewing;
+  assert.equal(nodes['external-pro-import-preview'].children.length, 0);
+  assert.match(nodes['external-pro-preview-status'].textContent, /Le texte a changé/);
+  assert.equal(calls[0].url, '/api/admin/external-professionals/import-preview');
+  context.adminRequest = async () => { throw new Error('Preview connection failed'); };
+  await nodes['external-pro-preview-button'].handlers.click();
+  assert.equal(nodes['external-pro-preview-status'].textContent, 'Preview connection failed');
+  assert.equal(nodes['external-pro-import-preview'].children.length, 0);
+  assert.equal(nodes['external-pro-preview-button'].disabled, false);
+  assert.equal(nodes['external-pro-import-button'].disabled, false);
 });
 
 test('directory review flags shared contacts across filters without conflating placeholders or changing records', async () => {

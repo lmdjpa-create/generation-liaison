@@ -272,6 +272,7 @@
     .external-pro-fields input { width: 100%; min-width: 0; }
     .external-pro-fields button { align-self: end; justify-self: start; }
     .external-pro-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    #ext-import { display: block; width: 100%; box-sizing: border-box; min-height: 120px; margin-top: 6px; padding: 10px; border: 1px solid #cbd8d0; border-radius: 8px; font: inherit; resize: vertical; }
     .external-pro-consent { display: flex; flex-wrap: nowrap; align-items: start; gap: 8px; margin: 12px 0; }
     .external-pro-consent input { width: auto; margin-top: 5px; flex: 0 0 auto; order: 0; }
     .external-pro-consent > span { flex: 1; min-width: 0; order: 1; }
@@ -635,8 +636,14 @@
               <label for="ext-import">Une ligne par intervenant : nom;activité;téléphone;e-mail;adresse;code postal;ville</label>
               <textarea id="ext-import" rows="4" maxlength="500000" placeholder="Import en masse : une ligne par intervenant, séparée par des points-virgules : nom;activité;téléphone;e-mail;adresse;code postal;ville (500 lignes max)"></textarea>
               <p class="hint">500 lignes maximum. Les lignes refusées restent dans le champ pour correction ; les lignes acceptées en sont retirées après import.</p>
+              <p class="hint">Prévisualiser contrôle les champs sans ajouter de fiche. Toute modification du texte annule l’aperçu.</p>
               <label class="external-pro-consent"><input type="checkbox" required><span>Je confirme l’accord de la personne pour publier ces coordonnées professionnelles.</span></label>
-              <button type="submit" class="button" id="external-pro-import-button">Importer</button>
+              <div class="external-pro-actions">
+                <button type="button" class="button secondary" id="external-pro-preview-button">Prévisualiser l’import</button>
+                <button type="submit" class="button" id="external-pro-import-button">Importer</button>
+              </div>
+              <p id="external-pro-preview-status" role="status" aria-live="polite"></p>
+              <div id="external-pro-import-preview"></div>
               <ul id="external-pro-import-errors" aria-live="polite"></ul>
             </form>
           </details>
@@ -3304,6 +3311,67 @@
       }
     });
 
+    function clearExternalImportPreview() {
+      document.getElementById('external-pro-preview-status').textContent = '';
+      document.getElementById('external-pro-import-preview').replaceChildren();
+    }
+
+    document.getElementById('ext-import').addEventListener('input', clearExternalImportPreview);
+    document.getElementById('external-pro-preview-button').addEventListener('click', async () => {
+      const button = document.getElementById('external-pro-preview-button');
+      const importButton = document.getElementById('external-pro-import-button');
+      if (button.disabled || importButton.disabled) return;
+      const input = document.getElementById('ext-import');
+      const text = input.value;
+      const status = document.getElementById('external-pro-preview-status');
+      button.disabled = true;
+      importButton.disabled = true;
+      clearExternalImportPreview();
+      status.textContent = window.generationLiaisonTranslate('Prévisualisation en cours…');
+      status.style.color = 'var(--muted)';
+      try {
+        const { lines, items } = parseExternalProfessionalImport(text);
+        const result = await adminRequest('/api/admin/external-professionals/import-preview', { method: 'POST', body: { items } });
+        if (input.value !== text) {
+          status.textContent = window.generationLiaisonTranslate('Le texte a changé. Prévisualisez à nouveau l’import.');
+          return;
+        }
+        const table = document.createElement('table');
+        const head = document.createElement('thead');
+        const titles = document.createElement('tr');
+        for (const title of ['Ligne', 'Nom', 'Activité', 'Contact', 'Localisation', 'Résultat']) {
+          const cell = document.createElement('th');
+          cell.textContent = window.generationLiaisonTranslate(title);
+          titles.append(cell);
+        }
+        head.append(titles);
+        const body = document.createElement('tbody');
+        body.append(...result.rows.map(item => {
+          const professional = item.professional || items[item.line - 1];
+          const row = document.createElement('tr');
+          addCell(row, String(lines[item.line - 1].line));
+          addCell(row, professional.name);
+          addCell(row, professional.activity);
+          addContactCell(row, professional.phone, professional.email);
+          addCell(row, [professional.postalCode, professional.city].filter(Boolean).join(' '), professional.address);
+          addCell(row, window.generationLiaisonTranslate(item.error ? 'À corriger' : 'Champs acceptés'),
+            item.error ? window.generationLiaisonTranslateError(item.error) : '');
+          return row;
+        }));
+        table.append(head, body);
+        const wrapper = document.createElement('div');
+        wrapper.className = 'table-wrap';
+        wrapper.append(table);
+        document.getElementById('external-pro-import-preview').replaceChildren(wrapper);
+        status.textContent = window.generationLiaisonTranslate('Aperçu : {ready} ligne(s) avec champs acceptés, {rejected} ligne(s) à corriger. Aucune fiche ajoutée.')
+          .replace('{ready}', String(result.ready)).replace('{rejected}', String(result.rejected));
+        status.style.color = result.rejected ? 'var(--danger)' : 'var(--green)';
+      } catch (error) {
+        status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de prévisualiser l’import.');
+        status.style.color = 'var(--danger)';
+      } finally { button.disabled = false; importButton.disabled = false; }
+    });
+
     document.getElementById('external-pro-import').addEventListener('submit', async event => {
       event.preventDefault();
       const button = document.getElementById('external-pro-import-button');
@@ -3311,6 +3379,8 @@
       const input = document.getElementById('ext-import');
       const errors = document.getElementById('external-pro-import-errors');
       let unconfirmedSubmission = false;
+      const previewButton = document.getElementById('external-pro-preview-button');
+      previewButton.disabled = true;
       button.disabled = true;
       input.disabled = true;
       errors.replaceChildren();
@@ -3319,6 +3389,7 @@
         unconfirmedSubmission = true;
         const result = await adminRequest('/api/admin/external-professionals/import', { method: 'POST', body: { items } });
         unconfirmedSubmission = false;
+        clearExternalImportPreview();
         input.value = result.rejectedLines.map(rejection => lines[rejection.line - 1].text).join('\n');
         errors.replaceChildren(...result.rejectedLines.map(rejection => {
           const item = document.createElement('li');
@@ -3335,7 +3406,7 @@
         setExternalProStatus(unconfirmedSubmission
           ? window.generationLiaisonTranslate('Import non confirmé : {reason}. Vérifiez l’annuaire avant de réessayer.').replace('{reason}', reason)
           : reason, true, false);
-      } finally { button.disabled = false; input.disabled = false; }
+      } finally { button.disabled = false; input.disabled = false; previewButton.disabled = false; }
     });
 
     document.getElementById('ext-siret-button').addEventListener('click', async () => {

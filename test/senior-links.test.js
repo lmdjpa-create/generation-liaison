@@ -135,11 +135,37 @@ test('external directory edits need full admin access, not a SIRET, and imports 
   const updated = (await request(endpoint, { user: admin, admin: true })).data.professionals.find(item => item.id === pro.id);
   assert.equal(updated.name, changed.name);
   assert.equal(updated.email, null);
+  const previewItems = [{ ...record, name: `  ${record.name}  ` }, { name: 'No contact', activity: 'Test' }, changed];
+  const previewPath = `${endpoint}/import-preview`;
+  const beforePreview = (await db.query('SELECT COUNT(*)::int AS count FROM app_external_professionals')).rows[0].count;
+  assert.equal((await request(previewPath, { body: { items: previewItems } })).status, 401);
+  assert.equal((await request(previewPath, { user: reader, admin: true, body: { items: previewItems } })).status, 403);
+  assert.equal((await request(previewPath, { user: admin, body: { items: previewItems } })).status, 403);
+  const previewResponse = await fetch(`${baseUrl}${previewPath}`, {
+    method: 'POST', headers: { Authorization: `Bearer ${admin.token}`, 'X-Admin-Access-Code': adminCode, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ items: previewItems })
+  });
+  assert.equal(previewResponse.status, 200);
+  assert.equal(previewResponse.headers.get('cache-control'), 'private, no-store');
+  const preview = await previewResponse.json();
+  assert.equal(preview.ready, 2);
+  assert.equal(preview.rejected, 1);
+  assert.equal(preview.rows[0].professional.name, record.name);
+  assert.equal(preview.rows[2].professional.email, null);
+  assert.deepEqual(preview.rows[1], { line: 2, professional: null, error: 'Indiquez au moins un téléphone ou un e-mail.' });
+  assert.equal((await request(previewPath, { user: admin, admin: true, body: { items: [] } })).status, 400);
+  const maximumPreview = await request(previewPath, { user: admin, admin: true, body: { items: Array(500).fill(record) } });
+  assert.equal(maximumPreview.status, 200);
+  assert.equal(maximumPreview.data.rows.length, 500);
+  assert.equal(maximumPreview.data.ready, 500);
+  assert.equal((await request(previewPath, { user: admin, admin: true, body: { items: Array(501).fill(record) } })).status, 400);
+  assert.equal((await db.query('SELECT COUNT(*)::int AS count FROM app_external_professionals')).rows[0].count, beforePreview);
   const imported = await request(`${endpoint}/import`, { user: admin, admin: true, body: { items: [record, { name: 'No contact', activity: 'Test' }, changed] } });
   assert.equal(imported.status, 201, JSON.stringify(imported.data));
   assert.equal(imported.data.imported, 2);
   assert.equal(imported.data.rejected, 1);
   assert.deepEqual(imported.data.rejectedLines, [{ line: 2, error: 'Indiquez au moins un téléphone ou un e-mail.' }]);
+  assert.deepEqual(imported.data.rejectedLines, preview.rows.filter(row => row.error).map(({ line, error }) => ({ line, error })));
   const count = (await db.query('SELECT COUNT(*)::int AS count FROM app_external_professionals')).rows[0].count;
   assert.equal((await request(`${endpoint}/import`, { user: admin, admin: true, body: { items: Array(501).fill(record) } })).status, 400);
   assert.equal((await db.query('SELECT COUNT(*)::int AS count FROM app_external_professionals')).rows[0].count, count);
@@ -216,6 +242,11 @@ test('administrative roles enforce scopes on the server without allowing public 
   assert.equal((await request('/api/admin/site-monitor', { user: reader, admin: true })).status, 403);
   assert.equal((await request('/api/admin/overview', { user: reader })).status, 403);
   assert.equal((await request('/api/admin/overview', { user: pending, admin: true })).status, 403);
+  for (const user of [reader, accounts, tablets, ordinary, pending]) {
+    assert.equal((await request('/api/admin/external-professionals/import-preview', {
+      user, admin: true, body: { items: [{ name: 'Test preview', activity: 'Transport', email: 'preview@example.test' }] }
+    })).status, 403);
+  }
   for (const user of [reader, tablets, ordinary]) {
     assert.equal((await request(base, { user, admin: true, method: 'PATCH',
       body: { active: false, adminPermissions: { full: true } } })).status, 403);
