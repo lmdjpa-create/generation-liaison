@@ -635,10 +635,18 @@
           <details class="external-pro-disclosure">
             <summary>Importer des intervenants</summary>
             <form id="external-pro-import" autocomplete="off">
-              <label for="ext-import">Une ligne par intervenant : nom;activité;téléphone;e-mail;adresse;code postal;ville</label>
-              <textarea id="ext-import" rows="4" maxlength="500000" placeholder="Import en masse : une ligne par intervenant, séparée par des points-virgules : nom;activité;téléphone;e-mail;adresse;code postal;ville (500 lignes max)"></textarea>
-              <p class="hint">500 lignes maximum. Les lignes refusées restent dans le champ pour correction ; les lignes acceptées en sont retirées après import.</p>
-              <p class="hint">Prévisualiser contrôle les champs sans ajouter de fiche. Toute modification du texte annule l’aperçu.</p>
+              <div class="account-filters external-pro-filters">
+                <label for="ext-import-format">Format du texte<select id="ext-import-format">
+                  <option value="semicolon">Points-virgules</option>
+                  <option value="tab">Tabulations (tableau copié)</option>
+                </select></label>
+              </div>
+              <label class="external-pro-consent"><input id="ext-import-header" type="checkbox"><span>Ignorer la première ligne non vide (intitulés des colonnes)</span></label>
+              <label for="ext-import">Colonnes dans cet ordre : nom, activité, téléphone, e-mail, adresse, code postal, ville</label>
+              <textarea id="ext-import" rows="4" maxlength="500000" placeholder="Collez ici les lignes à importer (500 intervenants maximum)."></textarea>
+              <p class="hint">500 intervenants maximum, hors en-tête. Les lignes refusées restent dans le champ pour correction ; les lignes acceptées en sont retirées après import.</p>
+              <p class="hint">Prévisualiser contrôle les champs sans ajouter de fiche. Toute modification du texte ou des options annule l’aperçu.</p>
+              <p class="hint">Pour les tabulations : un intervenant par ligne, sans cellule entre guillemets.</p>
               <label class="external-pro-consent"><input type="checkbox" required><span>Je confirme l’accord de la personne pour publier ces coordonnées professionnelles.</span></label>
               <div class="external-pro-actions">
                 <button type="button" class="button secondary" id="external-pro-preview-button">Prévisualiser l’import</button>
@@ -3271,16 +3279,29 @@
       clearExternalImportPreview();
     }
 
-    function parseExternalProfessionalImport(text) {
-      const lines = text.split(/\r?\n/).map((text, index) => ({ text: text.trim(), line: index + 1 })).filter(item => item.text);
-      if (!lines.length) throw new Error(window.generationLiaisonTranslate('Saisissez au moins une ligne à importer.'));
+    function parseExternalProfessionalImport(text, format = 'semicolon', skipHeader = false) {
+      if (!['semicolon', 'tab'].includes(format)) throw new Error(window.generationLiaisonTranslate('Format d’import invalide.'));
+      const separator = format === 'tab' ? '\t' : ';';
+      const sourceLines = text.split(/\r?\n/).map((text, index) =>
+        ({ text: format === 'tab' ? text : text.trim(), line: index + 1 })).filter(item => item.text.trim());
+      if (!sourceLines.length) throw new Error(window.generationLiaisonTranslate('Saisissez au moins une ligne à importer.'));
+      const lines = skipHeader ? sourceLines.slice(1) : sourceLines;
+      if (!lines.length) throw new Error(window.generationLiaisonTranslate('Ajoutez au moins une ligne d’intervenant après l’en-tête.'));
       if (lines.length > 500) throw new Error(window.generationLiaisonTranslate('L’import est limité à 500 lignes. Aucune ligne n’a été ajoutée.'));
-      const items = lines.map(item => {
-        const parts = item.text.split(';');
+      const items = sourceLines.map(item => {
+        if (format === 'semicolon' && item.text.includes('\t')) {
+          throw new Error(window.generationLiaisonTranslate('La ligne {line} contient des tabulations. Choisissez le format « Tabulations » ou remplacez-les par des espaces.')
+            .replace('{line}', String(item.line)));
+        }
+        const parts = item.text.split(separator);
+        if (format === 'tab' && parts.some(part => part.trimStart().startsWith('"'))) {
+          throw new Error(window.generationLiaisonTranslate('La ligne {line} contient une cellule entre guillemets. Collez un tableau simple, sans cellules multilignes.')
+            .replace('{line}', String(item.line)));
+        }
         if (parts.length > 7) throw new Error(window.generationLiaisonTranslate('La ligne {line} contient trop de champs (7 maximum).').replace('{line}', String(item.line)));
         return Object.fromEntries(Object.keys(externalProfessionalInputs).map((field, index) => [field, (parts[index] || '').trim()]));
       });
-      return { lines, items };
+      return { lines, items: skipHeader ? items.slice(1) : items, headerLine: skipHeader ? sourceLines[0].line : null };
     }
 
     for (const id of ['ext-search', 'ext-activity-filter', 'ext-city-filter', 'ext-sort', 'ext-review-filter']) {
@@ -3330,12 +3351,18 @@
     }
 
     document.getElementById('ext-import').addEventListener('input', clearExternalImportPreview);
+    document.getElementById('ext-import-format').addEventListener('change', clearExternalImportPreview);
+    document.getElementById('ext-import-header').addEventListener('change', clearExternalImportPreview);
     document.getElementById('external-pro-preview-button').addEventListener('click', async () => {
       const button = document.getElementById('external-pro-preview-button');
       const importButton = document.getElementById('external-pro-import-button');
       if (button.disabled || importButton.disabled) return;
       const input = document.getElementById('ext-import');
       const text = input.value;
+      const formatInput = document.getElementById('ext-import-format');
+      const format = formatInput.value;
+      const headerInput = document.getElementById('ext-import-header');
+      const skipHeader = headerInput.checked;
       const status = document.getElementById('external-pro-preview-status');
       button.disabled = true;
       importButton.disabled = true;
@@ -3343,10 +3370,10 @@
       status.textContent = window.generationLiaisonTranslate('Prévisualisation en cours…');
       status.style.color = 'var(--muted)';
       try {
-        const { lines, items } = parseExternalProfessionalImport(text);
+        const { lines, items, headerLine } = parseExternalProfessionalImport(text, format, skipHeader);
         const result = await adminRequest('/api/admin/external-professionals/import-preview', { method: 'POST', body: { items } });
-        if (input.value !== text) {
-          status.textContent = window.generationLiaisonTranslate('Le texte a changé. Prévisualisez à nouveau l’import.');
+        if (input.value !== text || formatInput.value !== format || headerInput.checked !== skipHeader) {
+          status.textContent = window.generationLiaisonTranslate('Le texte ou les options ont changé. Prévisualisez à nouveau l’import.');
           return;
         }
         const acceptedRows = result.rows.filter(item => item.professional);
@@ -3458,7 +3485,7 @@
         controls.append(label, count);
         const scope = document.createElement('p');
         scope.className = 'hint';
-        scope.textContent = window.generationLiaisonTranslate('Les filtres modifient seulement l’affichage. L’import utilise toutes les lignes du champ.');
+        scope.textContent = window.generationLiaisonTranslate('Les filtres modifient seulement l’affichage. L’import utilise toutes les lignes du champ, sauf l’en-tête si l’option est cochée.');
         const empty = document.createElement('p');
         empty.id = 'external-pro-preview-empty';
         empty.className = 'hint';
@@ -3482,6 +3509,7 @@
         document.getElementById('external-pro-import-preview').replaceChildren(controls, scope, empty, wrapper);
         status.textContent = window.generationLiaisonTranslate('Aperçu : {ready} ligne(s) avec champs acceptés, {rejected} ligne(s) à corriger. Aucune fiche ajoutée.')
           .replace('{ready}', String(result.ready)).replace('{rejected}', String(result.rejected));
+        if (headerLine) status.textContent += ' ' + window.generationLiaisonTranslate('Ligne d’en-tête ignorée : {line}.').replace('{line}', String(headerLine));
         for (const [count, message] of [
           [existingLines.size, '{count} ligne(s) avec un contact déjà présent : vérifiez avant d’importer.'],
           [sharedLines.size, '{count} ligne(s) partagent un contact dans cet import.']
@@ -3506,20 +3534,25 @@
       const button = document.getElementById('external-pro-import-button');
       if (button.disabled || !event.currentTarget.reportValidity()) return;
       const input = document.getElementById('ext-import');
+      const formatInput = document.getElementById('ext-import-format');
+      const headerInput = document.getElementById('ext-import-header');
       const errors = document.getElementById('external-pro-import-errors');
       let unconfirmedSubmission = false;
       const previewButton = document.getElementById('external-pro-preview-button');
       previewButton.disabled = true;
       button.disabled = true;
       input.disabled = true;
+      formatInput.disabled = true;
+      headerInput.disabled = true;
       errors.replaceChildren();
       try {
-        const { lines, items } = parseExternalProfessionalImport(input.value);
+        const { lines, items } = parseExternalProfessionalImport(input.value, formatInput.value, headerInput.checked);
         unconfirmedSubmission = true;
         const result = await adminRequest('/api/admin/external-professionals/import', { method: 'POST', body: { items } });
         unconfirmedSubmission = false;
         clearExternalImportPreview();
         input.value = result.rejectedLines.map(rejection => lines[rejection.line - 1].text).join('\n');
+        headerInput.checked = false;
         errors.replaceChildren(...result.rejectedLines.map(rejection => {
           const item = document.createElement('li');
           item.textContent = window.generationLiaisonTranslate('Ligne {line} : {reason}')
@@ -3535,7 +3568,7 @@
         setExternalProStatus(unconfirmedSubmission
           ? window.generationLiaisonTranslate('Import non confirmé : {reason}. Vérifiez l’annuaire avant de réessayer.').replace('{reason}', reason)
           : reason, true, false);
-      } finally { button.disabled = false; input.disabled = false; previewButton.disabled = false; }
+      } finally { button.disabled = false; input.disabled = false; previewButton.disabled = false; formatInput.disabled = false; headerInput.disabled = false; }
     });
 
     document.getElementById('ext-siret-button').addEventListener('click', async () => {
