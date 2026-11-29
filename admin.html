@@ -640,11 +640,15 @@
                   <option value="semicolon">Points-virgules</option>
                   <option value="tab">Tabulations (tableau copié)</option>
                 </select></label>
+                <button id="external-pro-template-button" type="button" class="button secondary">Télécharger le modèle</button>
               </div>
+              <p id="external-pro-template-status" role="status" aria-live="polite"></p>
+              <p class="hint">Dans votre tableur, mettez les colonnes téléphone et code postal au format texte avant de les remplir.</p>
               <label class="external-pro-consent"><input id="ext-import-header" type="checkbox"><span>Ignorer la première ligne non vide (intitulés des colonnes)</span></label>
               <label for="ext-import">Colonnes dans cet ordre : nom, activité, téléphone, e-mail, adresse, code postal, ville</label>
               <textarea id="ext-import" rows="4" maxlength="500000" placeholder="Collez ici les lignes à importer (500 intervenants maximum)."></textarea>
               <p class="hint">500 intervenants maximum, hors en-tête. Les lignes refusées restent dans le champ pour correction ; les lignes acceptées en sont retirées après import.</p>
+              <p class="hint">Le texte d’import reste uniquement sur cette page. Le navigateur peut avertir avant une fermeture ou un rechargement.</p>
               <p class="hint">Prévisualiser contrôle les champs sans ajouter de fiche. Toute modification du texte ou des options annule l’aperçu.</p>
               <p class="hint">Pour les tabulations : un intervenant par ligne, sans cellule entre guillemets.</p>
               <label class="external-pro-consent"><input type="checkbox" required><span>Je confirme l’accord de la personne pour publier ces coordonnées professionnelles.</span></label>
@@ -1640,8 +1644,10 @@
     }
 
     function selectAdminState(state) {
-      document.getElementById('admin-account-state').value = state;
+      const filter = document.getElementById('admin-account-state');
+      filter.value = state;
       renderAccounts(adminAccountsCache, adminLimitsCache);
+      filter.focus({ preventScroll: true });
       document.getElementById('accounts-body').closest('.table-wrap').scrollIntoView({ block: 'start', behavior: 'smooth' });
     }
 
@@ -1661,6 +1667,12 @@
         const details = document.createElement('details');
         const summary = document.createElement('summary');
         summary.textContent = `${window.generationLiaisonTranslate(label)} (${people.length})`;
+        const shortcut = document.createElement('button');
+        shortcut.type = 'button';
+        shortcut.className = 'button secondary';
+        shortcut.textContent = window.generationLiaisonTranslate('Afficher dans la liste');
+        shortcut.setAttribute('aria-label', `${window.generationLiaisonTranslate('Afficher les comptes concernés')} : ${window.generationLiaisonTranslate(label)}`);
+        shortcut.addEventListener('click', () => selectAdminState(state));
         const list = document.createElement('ul');
         for (const account of people) {
           const item = document.createElement('li');
@@ -1669,7 +1681,7 @@
           button.addEventListener('click', () => ouvrirFicheCompteAdmin(account.id));
           item.append(button); list.append(item);
         }
-        details.append(summary, list); container.append(details);
+        details.append(summary, shortcut, list); container.append(details);
       }
       const note = document.createElement('p');
       note.textContent = window.generationLiaisonTranslate(total
@@ -3350,7 +3362,53 @@
       document.getElementById('external-pro-import-preview').replaceChildren();
     }
 
-    document.getElementById('ext-import').addEventListener('input', clearExternalImportPreview);
+    function warnBeforeLeavingExternalImport(event) {
+      if (!adminCan('full') || adminView.hidden || !authHeaders().Authorization ||
+          !document.getElementById('ext-import').value.trim()) return;
+      event.preventDefault();
+      event.returnValue = '';
+    }
+
+    function updateExternalImportLeaveGuard() {
+      if (document.getElementById('ext-import').value.trim()) {
+        window.addEventListener('beforeunload', warnBeforeLeavingExternalImport);
+      } else {
+        window.removeEventListener('beforeunload', warnBeforeLeavingExternalImport);
+      }
+    }
+
+    document.getElementById('external-pro-template-button').addEventListener('click', () => {
+      const status = document.getElementById('external-pro-template-status');
+      try {
+        const format = document.getElementById('ext-import-format').value;
+        if (!['semicolon', 'tab'].includes(format)) throw new Error(window.generationLiaisonTranslate('Format d’import invalide.'));
+        const columns = ['Nom', 'Activité', 'Téléphone', 'E-mail', 'Adresse', 'Code postal', 'Ville']
+          .map(column => window.generationLiaisonTranslate(column));
+        const blob = new Blob(['\ufeff', columns.join(format === 'tab' ? '\t' : ';'), '\r\n'],
+          { type: format === 'tab' ? 'text/tab-separated-values;charset=utf-8' : 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `modele-intervenants.${format === 'tab' ? 'tsv' : 'csv'}`;
+        try {
+          document.body.append(link);
+          link.click();
+        } finally {
+          link.remove();
+          window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+        status.textContent = window.generationLiaisonTranslate('Modèle prêt, sans coordonnées. Après remplissage, cochez l’option d’en-tête avant de coller le tableau.');
+        status.style.color = 'var(--muted)';
+      } catch (error) {
+        status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de préparer le modèle.');
+        status.style.color = 'var(--danger)';
+      }
+    });
+
+    document.getElementById('ext-import').addEventListener('input', () => {
+      clearExternalImportPreview();
+      updateExternalImportLeaveGuard();
+    });
     document.getElementById('ext-import-format').addEventListener('change', clearExternalImportPreview);
     document.getElementById('ext-import-header').addEventListener('change', clearExternalImportPreview);
     document.getElementById('external-pro-preview-button').addEventListener('click', async () => {
@@ -3544,6 +3602,7 @@
       input.disabled = true;
       formatInput.disabled = true;
       headerInput.disabled = true;
+      updateExternalImportLeaveGuard();
       errors.replaceChildren();
       try {
         const { lines, items } = parseExternalProfessionalImport(input.value, formatInput.value, headerInput.checked);
@@ -3552,6 +3611,7 @@
         unconfirmedSubmission = false;
         clearExternalImportPreview();
         input.value = result.rejectedLines.map(rejection => lines[rejection.line - 1].text).join('\n');
+        updateExternalImportLeaveGuard();
         headerInput.checked = false;
         errors.replaceChildren(...result.rejectedLines.map(rejection => {
           const item = document.createElement('li');
