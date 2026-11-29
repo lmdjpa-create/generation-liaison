@@ -1988,7 +1988,9 @@
             <button type="submit">Envoyer</button>
         </form>
         <section class="form-card" id="staff-louis-panel">
-            <details class="senior-tab-disclosure">
+            <label class="notification-choice"><input id="staff-louis-auto-open" data-louis-auto-open type="checkbox" onchange="reglerOuvertureLouis(this.checked)"> Ouvrir Louis automatiquement au démarrage sur cet appareil</label>
+            <p class="helper-text">Ce réglage ouvre seulement le panneau, sans envoyer de message ni activer votre consentement.</p>
+            <details class="senior-tab-disclosure" id="staff-louis-details">
                 <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon Louis personnel</summary>
                 <p class="helper-text">Louis reste informatif et ne remplace aucun jugement clinique. Il ne modifie aucun dossier.</p>
                 <label class="notification-choice"><input id="staff-louis-consent" type="checkbox"> J’autorise Louis à utiliser mes préférences personnelles.</label>
@@ -2558,6 +2560,8 @@
     <h1>Réglages</h1>
     <button id="settings-logout" type="button" onclick="deconnecterUtilisateur()">Se déconnecter</button>
     <section class="form-card" id="personal-louis-panel" hidden>
+      <label class="notification-choice"><input id="personal-louis-auto-open" data-louis-auto-open type="checkbox" onchange="reglerOuvertureLouis(this.checked)"> Ouvrir Louis automatiquement au démarrage sur cet appareil</label>
+      <p class="helper-text">Ce réglage ouvre seulement le panneau, sans envoyer de message ni activer votre consentement.</p>
       <details class="senior-tab-disclosure" id="personal-louis-details">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon Louis personnel</summary>
         <p class="helper-text">Louis reste une intelligence artificielle. Il ne surveille personne, ne prend aucune décision administrative et ne remplace aucun professionnel. Vos préférences restent liées à ce compte.</p>
@@ -4340,6 +4344,7 @@
     }
 
     async function setAuthenticatedView(user) {
+        const openingAccountSession = connectedUser?.id !== user.id || connectedUser?.role !== user.role;
         if (connectedUser?.id !== user.id || connectedUser?.role !== user.role ||
             connectedUser?.seniorId !== user.seniorId ||
             connectedUser?.guardianVerificationStatus !== user.guardianVerificationStatus) {
@@ -4399,6 +4404,7 @@
         }
         connectedUser = user;
         currentUser = user;
+        actualiserReglageOuvertureLouis(user);
         document.body.classList.toggle('senior-mode', user.role === 'senior');
         document.body.classList.toggle('soft-workspace', ['aidant', 'pro'].includes(user.role));
         initialiserVueSenior(user);
@@ -4428,6 +4434,7 @@
             document.getElementById('screen-staff').classList.add('active');
             await chargerResidentsSoignant();
             if (typeof chargerProfilLouisSoignant === 'function') await chargerProfilLouisSoignant();
+            if (openingAccountSession) ouvrirLouisAuDemarrage(user);
             window.handlePendingNotification?.();
             return;
         }
@@ -4560,6 +4567,7 @@
                 : 'Position du domicile non enregistrée : relevez-la depuis votre domicile.');
         }
         switchScreen(user.role);
+        if (openingAccountSession) ouvrirLouisAuDemarrage(user);
         window.handlePendingNotification?.();
         clearInterval(planningRefreshTimer);
         planningRefreshTimer = setInterval(() => {
@@ -6212,6 +6220,45 @@
             button.disabled = false;
         }
     });
+
+    const LOUIS_AUTO_OPEN_STORAGE_PREFIX = 'generation-liaison-louis-auto-open-';
+
+    function louisAutoOpenEnabled(user) {
+        return localStorage.getItem(`${LOUIS_AUTO_OPEN_STORAGE_PREFIX}${user.id}`) !== 'false';
+    }
+
+    function actualiserReglageOuvertureLouis(user) {
+        const enabled = louisAutoOpenEnabled(user);
+        document.querySelectorAll('[data-louis-auto-open]').forEach(input => {
+            input.checked = enabled;
+        });
+    }
+
+    function reglerOuvertureLouis(enabled) {
+        if (!connectedUser) return;
+        localStorage.setItem(`${LOUIS_AUTO_OPEN_STORAGE_PREFIX}${connectedUser.id}`, String(Boolean(enabled)));
+        actualiserReglageOuvertureLouis(connectedUser);
+    }
+
+    function ouvrirLouisAuDemarrage(user) {
+        if (!user || !louisAutoOpenEnabled(user)) return false;
+        const targets = {
+            senior: { detailsId: 'senior-assistant-details' },
+            aidant: { screen: 'settings', detailsId: 'personal-louis-details' },
+            pro: { screen: 'settings', detailsId: 'personal-louis-details' },
+            staff: { detailsId: 'staff-louis-details' }
+        };
+        const target = targets[user.role];
+        if (!target) return false;
+        if (target.screen) switchScreen(target.screen);
+        const details = document.getElementById(target.detailsId);
+        if (!details) return false;
+        details.open = true;
+        if (typeof details.scrollIntoView === 'function') {
+            details.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        return true;
+    }
 
     function ouvrirProfilLouisDepuisTableau(id) {
         const details = document.getElementById(id);

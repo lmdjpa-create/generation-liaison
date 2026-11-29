@@ -343,6 +343,8 @@
     'Effacer mon texte': 'Clear my text',
     'Louis personnel est disponible uniquement avec la version payante active.': 'Personal Louis is available only with an active paid version.',
     'Le profil personnel de Louis n’est pas disponible pour ce type de compte.': 'The personal Louis profile is not available for this account type.',
+    'Ouvrir Louis automatiquement au démarrage sur cet appareil': 'Open Louis automatically when this device starts the app',
+    'Ce réglage ouvre seulement le panneau, sans envoyer de message ni activer votre consentement.': 'This setting only opens the panel; it does not send a message or enable your consent.',
     'Confirmez explicitement le profil personnel avant de l’activer.': 'Confirm explicitly the personal profile before activating it.',
     'Vérifiez le consentement, la langue et les préférences personnelles.': 'Check the consent, language and personal preferences.',
     'Surveillance technique et aide Louis': 'Technical monitoring and Louis assistance',

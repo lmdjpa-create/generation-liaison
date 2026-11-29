@@ -908,6 +908,8 @@ function createView(response) {
     reinitialiserChoixTablette() {},
     chargerPhotoProfil() {},
     updatePlanningDateTitle() {},
+    actualiserReglageOuvertureLouis() {},
+    ouvrirLouisAuDemarrage() {},
     ...Object.fromEntries([
       'chargerNotifications', 'chargerMessagesAdministration', 'chargerPreferencesNotification', 'chargerCorrespondants', 'chargerMessagesSecurite', 'chargerBoiteReception', 'chargerLogs', 'chargerSyntheseAidant', 'chargerSyntheseSenior', 'chargerSynthesePro',
       'demanderNotificationsAutomatiquement',
