@@ -1556,6 +1556,8 @@
     'Pour les intervenants et services à domicile': 'For professionals and home services',
     'Coordonner ses interventions': 'Coordinate your visits',
     'Commencer en trois étapes': 'Get started in three steps',
+    'Besoin d’aide pour démarrer ?': 'Need help getting started?',
+    'N’envoyez pas de mot de passe, de document d’identité ni d’information de santé par e-mail.': 'Do not email passwords, identity documents or health information.',
     'Créez votre compte de personne accompagnée.': 'Create your account as a person receiving support.',
     'Acceptez seulement les demandes des proches avec qui vous souhaitez partager.': 'Only accept requests from relatives you wish to share with.',
     'Retrouvez les nouvelles et rendez-vous accessibles dans votre espace.': 'Find the updates and appointments available in your workspace.',
