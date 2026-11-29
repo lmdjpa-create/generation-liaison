@@ -41,6 +41,7 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
       if (name === 'data-louis-paid-action') paidButtons.add(this);
     }
     addEventListener(name, listener) { this.listeners[name] = listener; }
+    focus() { this.focused = true; }
     scrollIntoView() {}
   }
   const element = id => {
@@ -124,6 +125,8 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
     globalThis.setSpeechRate = reglerDebitVoixLouis;
     globalThis.refreshPreference = actualiserReglageOuvertureLouis;
     globalThis.authorizeMicrophone = reglerMicroLouis;
+    globalThis.authorizeAndTalk = autoriserEtParlerLouis;
+    globalThis.resumeListening = reprendreEcouteLouis;
     globalThis.quoteFreeText = texteVocalLouis;
     globalThis.readingAgreement = accordLectureLouis;
     globalThis.saveResponse = enregistrerReponseLouis;
@@ -132,6 +135,7 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
     globalThis.testPermission = testerAutorisationAppareil;
     globalThis.checkPhoto = verifierPhotoAppareil;
     globalThis.askLouis = demanderConversationLouis;
+    globalThis.reusePhrase = reprendrePhraseLouis;
     globalThis.prepareRegistrationDevice = preparerAppareilInscription;
     globalThis.applyRegistrationSettings = appliquerReglagesInscription;
   `, context);
@@ -163,11 +167,16 @@ test('Louis waits exactly five seconds after opening each supported Premium acco
     assert.equal(view.utterances.length, 0);
     view.tick(1);
     assert.equal(view.element(id).open, true);
-    assert.equal(view.utterances[0].text, 'Bonjour. Je suis Louis. Comment allez-vous aujourd’hui ?');
+    assert.equal(view.utterances[0].text, 'Bonjour. Je suis Louis. Pour parler avec moi, utilisez le bouton Autoriser le micro et parler.');
     assert.equal(view.utterances[0].lang, 'fr-FR');
     assert.equal(view.recognitions.length, 0);
     assert.deepEqual(view.screens, [], 'Automatic Louis must not navigate away from the current page');
     assert.equal(view.element('louis-automatic-panel').hidden, false);
+    const prefix = role === 'senior' ? 'senior-louis' : role === 'staff' ? 'staff-louis' : 'personal-louis';
+    const written = view.element(`${prefix}-written-controls`);
+    assert.equal(written.open, false);
+    assert.equal(view.element(`${prefix}-welcome-response`).parentElement, written);
+    assert.equal(view.element(`${prefix}-command`).parentElement, written);
   }
 });
 
@@ -343,13 +352,14 @@ test('microphone consent is required before listening; unsupported sound still l
   view.utterances[0].onend();
   assert.equal(view.recognitions.length, 0);
   assert.equal(view.requests.length, 0);
-  assert.match(view.element('senior-louis-welcome-status').textContent, /Plus → Réglages/);
+  assert.match(view.element('senior-louis-welcome-status').textContent, /Autoriser le micro et parler/);
   const unsupported = createContext();
   unsupported.context.window.speechSynthesis = null;
   unsupported.context.launchLouis(unsupported.context.connectedUser);
   unsupported.tick(5000);
   assert.equal(unsupported.element('senior-auto-louis-details').open, true);
   assert.match(unsupported.element('senior-louis-welcome-status').textContent, /écrire votre réponse/);
+  assert.equal(unsupported.element('senior-louis-written-controls').open, true);
 });
 
 test('voice answers are saved once before asking for reading consent; oui, d’accord and ok permit reading', async () => {
@@ -376,6 +386,196 @@ test('voice answers are saved once before asking for reading consent; oui, d’a
   }
 });
 
+test('each supported profile completes a spoken exchange and repeats reading consent without opening writing', async () => {
+  for (const role of ['senior', 'aidant', 'pro', 'staff', 'establishment']) {
+    const user = { id: role, role, verificationStatus: 'approved', isPremium: true };
+    const prefix = role === 'senior' ? 'senior-louis' : role === 'staff' ? 'staff-louis' : 'personal-louis';
+    const view = createContext(user, { [`generation-liaison-louis-micro-${role}`]: 'true' });
+    view.context.launchLouis(user);
+    view.tick(5000);
+    view.utterances[0].onend();
+    view.recognitions[0].respond('Bien, merci.');
+    await flush();
+    view.utterances[1].onend();
+    view.recognitions[1].respond('Répète la question.');
+    assert.equal(view.utterances[2].text, view.utterances[1].text);
+    assert.equal(view.requests.some(request => request.path.includes('/messages')), false);
+    view.utterances[2].onend();
+    view.recognitions[2].respond('Oui.');
+    await flush();
+    view.utterances[3].onend();
+    view.utterances[4].onend();
+    view.utterances[5].onend();
+    view.recognitions[3].respond('Arrêter Louis.');
+    assert.equal(view.element(`${prefix}-written-controls`).open, false);
+    assert.equal(view.element(`${prefix}-command`).value, '');
+    assert.equal(view.requests.filter(request => request.options.method === 'POST').length, 1);
+    assert.match(view.element(`${prefix}-welcome-status`).textContent, /Louis est arrêté/);
+  }
+});
+
+test('microphone activation is explicit, starts one greeting after access and opens text only if access fails', async () => {
+  const view = createContext();
+  assert.equal(view.stoppedTracks(), 0);
+  assert.equal(await view.context.authorizeAndTalk('senior-louis'), true);
+  assert.equal(view.stoppedTracks(), 1);
+  assert.equal(view.utterances.length, 1);
+  assert.equal(view.element('senior-louis-enable-microphone').hidden, true);
+  assert.equal(view.element('senior-louis-written-controls').open, false);
+  view.tick(5000);
+  assert.equal(view.utterances.length, 1);
+  const denied = createContext();
+  denied.context.navigator.mediaDevices.getUserMedia = async () => { throw new Error('Microphone refusé'); };
+  assert.equal(await denied.context.authorizeAndTalk('senior-louis'), false);
+  assert.equal(denied.utterances.length, 0);
+  assert.equal(denied.element('senior-louis-written-controls').open, true);
+  assert.equal(denied.values.get('generation-liaison-louis-micro-senior-1'), 'false');
+});
+
+test('late microphone permissions and free accounts cannot start a vocal dialogue', async () => {
+  const view = createContext();
+  let resolve;
+  let stopped = false;
+  view.context.navigator.mediaDevices.getUserMedia = () => new Promise(done => { resolve = done; });
+  const pending = view.context.authorizeAndTalk('senior-louis');
+  view.context.connectedUser = { id: 'another', role: 'aidant', isPremium: true };
+  view.context.refreshPreference(view.context.connectedUser);
+  resolve({ getTracks: () => [{ stop() { stopped = true; } }] });
+  assert.equal(await pending, false);
+  assert.equal(stopped, true);
+  assert.equal(view.utterances.length, 0);
+  assert.equal(view.element('personal-louis-written-controls').open, false);
+  const free = createContext({ id: 'free', role: 'senior', isPremium: false });
+  assert.equal(await free.context.authorizeAndTalk('senior-louis'), false);
+  assert.equal(free.stoppedTracks(), 0);
+  assert.equal(free.utterances.length, 0);
+});
+
+test('resuming after silence preserves the question, and resuming during consent speech ignores its late end', async () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  view.utterances[0].onend();
+  view.recognitions[0].onend();
+  view.tick(45000);
+  assert.equal(view.recognitions.length, 1);
+  assert.equal(view.context.resumeListening('senior-louis'), true);
+  view.recognitions[1].respond('Bien.');
+  await flush();
+  const consentSpeech = view.utterances[1];
+  assert.equal(view.context.resumeListening('senior-louis'), true);
+  assert.equal(view.recognitions.length, 3);
+  consentSpeech.onend();
+  assert.equal(view.recognitions.length, 3);
+  view.recognitions[2].respond('Oui.');
+  await flush();
+  assert.equal(view.requests.filter(request => request.options.method === 'POST').length, 1);
+  assert.equal(view.requests.some(request => request.path === '/api/messages/inbox'), true);
+  assert.equal(view.element('senior-louis-written-controls').open, false);
+});
+
+test('resuming cannot interrupt a journal save or create a second saved answer', async () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  const request = view.context.planningRequest;
+  let resolve;
+  view.context.planningRequest = (path, options) => {
+    if (options?.method !== 'POST') return request(path, options);
+    view.requests.push({ path, options });
+    return new Promise(done => { resolve = done; });
+  };
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  view.utterances[0].onend();
+  view.recognitions[0].respond('Bien.');
+  assert.equal(view.context.resumeListening('senior-louis'), false);
+  assert.equal(view.recognitions.length, 1);
+  assert.match(view.element('senior-louis-welcome-status').textContent, /en cours d’enregistrement/);
+  resolve({ entry: { response: 'Bien.' } });
+  await flush();
+  assert.equal(view.context.resumeListening('senior-louis'), true);
+  assert.equal(view.requests.filter(entry => entry.options.method === 'POST').length, 1);
+});
+
+test('repeating and resuming a spoken contacts question preserve pending agreement instead of repeating an older reading', async () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  view.utterances[0].onend();
+  view.recognitions[0].respond('Lis mes messages.');
+  await flush();
+  view.utterances[1].onend();
+  view.utterances[2].onend();
+  view.utterances[3].onend();
+  view.recognitions[1].respond('Je me sens seule.');
+  view.utterances[4].onend();
+  view.recognitions[2].respond('Répéter.');
+  assert.equal(view.utterances[5].text, view.utterances[4].text);
+  assert.deepEqual(view.screens, []);
+  assert.equal(view.context.resumeListening('senior-louis'), true);
+  view.recognitions[3].respond('Oui.');
+  assert.deepEqual(view.screens, ['contacts']);
+  assert.equal(view.requests.some(request => request.options.method === 'POST'), false);
+  assert.equal(view.element('senior-louis-written-controls').open, false);
+});
+
+test('unsupported dictation and recognition errors expose the optional writing fallback', () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.context.window.SpeechRecognition = null;
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  view.utterances[0].onend();
+  assert.equal(view.element('senior-louis-written-controls').open, true);
+  assert.equal(view.requests.length, 0);
+  const denied = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  denied.context.launchLouis(denied.context.connectedUser);
+  denied.tick(5000);
+  denied.utterances[0].onend();
+  denied.recognitions[0].onerror({ error: 'not-allowed' });
+  assert.equal(denied.element('senior-louis-written-controls').open, true);
+  assert.equal(denied.element('senior-louis-enable-microphone').hidden, false);
+});
+
+test('oversized spoken replies can be shortened orally without a save or writing requirement', async () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  view.utterances[0].onend();
+  view.recognitions[0].respond('a'.repeat(1201));
+  assert.match(view.utterances[1].text, /Répondez en quelques phrases/);
+  assert.equal(view.requests.length, 0);
+  view.utterances[1].onend();
+  view.recognitions[1].respond('Bien, merci.');
+  await flush();
+  assert.equal(view.requests[0].options.body.message, 'Bien, merci.');
+  assert.equal(view.element('senior-louis-written-controls').open, false);
+});
+
+test('a failed spoken save offers a spoken retry and preserves the draft without reading messages', async () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  const request = view.context.planningRequest;
+  view.context.planningRequest = async (path, options) => {
+    if (options?.method !== 'POST') return request(path, options);
+    view.requests.push({ path, options });
+    throw new Error('Erreur technique non destinée à être prononcée');
+  };
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  view.utterances[0].onend();
+  view.recognitions[0].respond('Bien, merci.');
+  await flush();
+  assert.equal(view.element('senior-louis-welcome-response').value, 'Bien, merci.');
+  assert.match(view.utterances[1].text, /Je n’ai pas pu enregistrer/);
+  assert.doesNotMatch(view.utterances[1].text, /Erreur technique/);
+  view.utterances[1].onend();
+  assert.equal(view.requests.length, 1);
+  view.context.planningRequest = request;
+  view.recognitions[1].respond('Je vais bien.');
+  await flush();
+  assert.equal(view.requests.filter(entry => entry.options.method === 'POST').length, 2);
+  assert.equal(view.requests.some(entry => entry.path.includes('/messages')), false);
+  assert.equal(view.element('senior-louis-written-controls').open, false);
+});
+
 test('wellbeing dictation waits for the whole answer instead of stopping at its first fragment', async () => {
   const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
   view.context.launchLouis(view.context.connectedUser);
@@ -390,6 +590,110 @@ test('wellbeing dictation waits for the whole answer instead of stopping at its 
   assert.equal(view.requests.filter(request => request.options.method === 'POST').length, 1);
   assert.equal(view.requests[0].options.body.message, 'Bien merci');
   assert.equal(view.requests.some(request => request.path.includes('/messages')), false);
+});
+
+test('each profile displays recognized text verbatim after saving, without extra persistence or reading consent', async () => {
+  const answer = 'Bien, merci «mot personnel». <img src=x>';
+  for (const role of ['senior', 'aidant', 'pro', 'staff', 'establishment']) {
+    const user = { id: role, role, verificationStatus: 'approved', isPremium: true };
+    const prefix = role === 'senior' ? 'senior-louis' : role === 'staff' ? 'staff-louis' : 'personal-louis';
+    const view = createContext(user, { [`generation-liaison-louis-micro-${role}`]: 'true' });
+    assert.equal(view.element(`${prefix}-last-heard-panel`).hidden, true);
+    view.context.launchLouis(user);
+    view.tick(5000);
+    view.utterances[0].onend();
+    view.recognitions[0].respond(answer);
+    await flush();
+    assert.equal(view.element(`${prefix}-last-heard`).value, answer);
+    assert.equal(view.element(`${prefix}-last-heard`).readOnly, true);
+    assert.equal(view.element(`${prefix}-last-heard-panel`).hidden, false);
+    assert.equal(view.element(`${prefix}-welcome-response`).value, '');
+    assert.equal(view.requests.filter(request => request.options.method === 'POST').length, 1);
+    assert.equal(view.requests[0].options.body.message, answer);
+    assert.equal(view.requests.some(request => request.path.includes('/messages')), false);
+    assert.equal([...view.values.values()].some(value => value.includes('mot personnel')), false);
+    const requestsBeforeCopy = view.requests.length;
+    const copyButton = view.element(`${prefix}-last-heard-panel`).children
+      .find(child => child.textContent === 'Reprendre dans une demande écrite');
+    copyButton.listeners.click();
+    assert.equal(view.element(`${prefix}-command`).value, answer);
+    assert.equal(view.element(`${prefix}-command`).focused, true);
+    assert.equal(view.requests.length, requestsBeforeCopy);
+    assert.equal(view.element(`${prefix}-welcome-response`).value, '');
+    view.element(`${prefix}-command`).value = 'Merci Louis.';
+    view.context.askLouis(prefix);
+    assert.equal(view.requests.length, requestsBeforeCopy);
+    assert.match(view.utterances.at(-1).text, /Avec plaisir/);
+  }
+});
+
+test('copying a reading request requires an explicit Ask Louis action before fetching private messages', async () => {
+  const view = createContext();
+  view.element('senior-louis-last-heard').value = 'Lis mes messages.';
+  view.context.reusePhrase('senior-louis');
+  assert.equal(view.element('senior-louis-command').value, 'Lis mes messages.');
+  assert.equal(view.requests.length, 0);
+  assert.equal(view.utterances.length, 0);
+  assert.match(view.element('senior-louis-welcome-status').textContent, /Cette copie n’envoie rien/);
+  view.context.askLouis('senior-louis');
+  await flush();
+  assert.equal(view.requests.some(request => request.path === '/api/messages/inbox'), true);
+  assert.equal(view.requests.some(request => request.options.method === 'POST'), false);
+});
+
+test('reusing a phrase keeps existing drafts and rejects empty or oversized text without truncating it', () => {
+  const view = createContext();
+  view.element('senior-louis-last-heard').value = 'Bien, merci.';
+  view.element('senior-louis-command').value = 'Mon brouillon personnel.';
+  view.context.reusePhrase('senior-louis');
+  assert.equal(view.element('senior-louis-command').value, 'Mon brouillon personnel.');
+  assert.match(view.element('senior-louis-welcome-status').textContent, /Elle est conservée/);
+  view.element('senior-louis-command').value = '';
+  for (const phrase of ['', 'a'.repeat(1201)]) {
+    view.element('senior-louis-last-heard').value = phrase;
+    view.context.reusePhrase('senior-louis');
+    assert.equal(view.element('senior-louis-command').value, '');
+    assert.match(view.element('senior-louis-welcome-status').textContent, /1 à 1 200 caractères/);
+  }
+  view.element('senior-louis-last-heard').value = 'a'.repeat(1200);
+  view.context.reusePhrase('senior-louis');
+  assert.equal(view.element('senior-louis-command').value.length, 1200);
+  assert.equal(view.requests.length, 0);
+});
+
+test('failed and stopped recognition cannot display tentative text, and closing or changing accounts clears the last phrase', async () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.context.refreshPreference(view.context.connectedUser);
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  view.utterances[0].onend();
+  view.recognitions[0].onresult({ results: [[{ transcript: 'Fragment provisoire' }]] });
+  assert.equal(view.element('senior-louis-last-heard-panel').hidden, true);
+  view.recognitions[0].onerror({ error: 'network' });
+  view.recognitions[0].onend();
+  assert.equal(view.element('senior-louis-last-heard').value, '');
+  assert.equal(view.requests.length, 0);
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  view.utterances.at(-1).onend();
+  view.recognitions.at(-1).respond('Bien, merci.');
+  await flush();
+  assert.equal(view.element('senior-louis-last-heard-panel').hidden, false);
+  view.context.fermerAccueilLouis();
+  assert.equal(view.element('senior-louis-last-heard').value, '');
+  assert.equal(view.element('senior-louis-last-heard-panel').hidden, true);
+  view.recognitions.at(-1).respond('Réponse tardive');
+  assert.equal(view.element('senior-louis-last-heard').value, '');
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  view.utterances.at(-1).onend();
+  view.recognitions.at(-1).respond('Bien.');
+  await flush();
+  assert.equal(view.element('senior-louis-last-heard').value, 'Bien.');
+  view.context.connectedUser = { id: 'another-account', role: 'aidant', isPremium: true };
+  view.context.refreshPreference(view.context.connectedUser);
+  assert.equal(view.element('senior-louis-last-heard').value, '');
+  assert.equal(view.element('senior-louis-last-heard-panel').hidden, true);
 });
 
 test('short wellbeing replies remain understandable in subsequent spoken and typed turns, without reading consent', () => {
@@ -577,6 +881,9 @@ test('free accounts cannot start the paid dialogue, save a journal reply or requ
   await view.context.saveResponse('senior-louis');
   view.element('senior-louis-command').value = 'Lis mes messages.';
   view.context.askLouis('senior-louis');
+  view.element('senior-louis-last-heard').value = 'Nouvelle demande.';
+  view.context.reusePhrase('senior-louis');
+  assert.equal(view.element('senior-louis-command').value, 'Lis mes messages.');
   assert.equal(view.requests.length, 0);
   assert.equal(view.utterances.length, 0);
   assert.match(view.element('senior-louis-welcome-status').textContent, /version payante active/);
