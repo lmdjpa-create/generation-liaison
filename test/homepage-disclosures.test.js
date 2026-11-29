@@ -222,10 +222,13 @@ test('homepage speaks to families and uses practical family FAQs', () => {
   assert.doesNotMatch(faq, /réponses de l’assistant|demande de service doit être acceptée/);
 });
 
-test('senior AI chat is disabled while contact with the team remains available', () => {
-  assert.doesNotMatch(mobileSource, /id="assistant-chat-form"|id="assistant-message"/);
-  assert.match(mobileSource, /La conversation avec l’assistant IA est désactivée/);
-  assert.match(mobileSource, /id="assistant-handoff-button"/);
+test('personal Louis is presented for every role and gated by paid access', () => {
+  assert.match(mobileSource, /Louis personnel est disponible uniquement avec la version payante active/);
+  assert.match(mobileSource, /id="personal-louis-panel"/);
+  assert.match(mobileSource, /id="senior-louis-save"/);
+  assert.match(mobileSource, /id="staff-louis-save"/);
+  assert.match(source, /Louis, votre aide personnelle pour le quotidien/);
+  assert.match(source, /Senior :|Aidant :|Professionnel ou soignant/);
   const faq = source.slice(source.indexOf('aria-labelledby="questions-title"'), source.indexOf('id="connexion"'));
   assert.doesNotMatch(faq, /Les réponses de l’assistant/);
 });

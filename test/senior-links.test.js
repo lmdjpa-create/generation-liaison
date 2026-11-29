@@ -237,18 +237,33 @@ test('announcements are authorized, role-targeted and confined to the director�
   assert.equal(staffOnly.data.recipients, 1);
 });
 
-test('senior AI chat stays disabled while human handoff and existing messages remain available', async () => {
+test('personal Louis requires paid access and explicit consent before human handoff', async () => {
   const senior = await register('disabled-chat-senior@example.test', 'senior');
   const aidant = await register('disabled-chat-aidant@example.test', 'aidant');
   const admin = await register('chat-admin@example.test', 'aidant');
   await db.query('UPDATE app_ai_settings SET enabled = TRUE WHERE id = 1');
   assert.equal((await request('/api/assistant/message', { body: { message: 'Bonjour' } })).status, 401);
-  assert.equal((await request('/api/assistant/message', { user: aidant, body: { message: 'Bonjour' } })).status, 403);
+  assert.equal((await request('/api/assistant/message', { user: aidant, body: { message: 'Bonjour' } })).status, 402);
   const disabled = await request('/api/assistant/message', { user: senior, body: { message: 'Bonjour' } });
-  assert.equal(disabled.status, 503);
+  assert.equal(disabled.status, 402);
   const before = await request('/api/assistant/conversation', { user: senior });
-  assert.equal(before.data.assistantEnabled, false);
-  assert.deepEqual(before.data.messages, []);
+  assert.equal(before.status, 402);
+  assert.equal((await request('/api/assistant/handoff', { user: senior, body: {} })).status, 402);
+
+  await db.query("UPDATE app_users SET premium_status = 'active', premium_until = NULL WHERE id = $1", [senior.user.id]);
+  senior.user.premiumStatus = 'active';
+  senior.user.premiumUntil = null;
+  senior.user.isPremium = true;
+  const noConsent = await request('/api/assistant/message', { user: senior, body: { message: 'Bonjour' } });
+  assert.equal(noConsent.status, 403);
+  const profile = await request('/api/assistant/profile', {
+    user: senior,
+    method: 'PATCH',
+    body: { enabled: true, consent: true, language: 'fr', customInstructions: 'Réponds brièvement.' }
+  });
+  assert.equal(profile.status, 200);
+  assert.equal(profile.data.enabled, true);
+  assert.equal(profile.data.consented, true);
   const rows = await db.query('SELECT id FROM app_ai_conversations WHERE user_id = $1', [senior.user.id]);
   assert.equal(rows.rows.length, 0);
 
@@ -260,7 +275,7 @@ test('senior AI chat stays disabled while human handoff and existing messages re
     user: admin, admin: true, body: { message: 'Nous sommes là.' }
   })).status, 200);
   const after = await request('/api/assistant/conversation', { user: senior });
-  assert.equal(after.data.assistantEnabled, false);
+  assert.equal(after.data.assistantEnabled, true);
   assert.ok(after.data.messages.some(message => message.role === 'team' && message.content === 'Nous sommes là.'));
   assert.equal((await request('/api/assistant/message', { user: senior, body: { message: 'Encore' } })).status, 503);
   const retained = await request('/api/assistant/conversation', { user: senior });
