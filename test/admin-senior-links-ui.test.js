@@ -84,17 +84,28 @@ function makeAccountsContext() {
   const end = source.indexOf('    async function ', start);
   assert.ok(start >= 0 && end > start);
   const node = tag => ({
-    tag, children: [], style: {}, handlers: {}, open: false, value: '',
+    tag, children: [], style: {}, handlers: {}, attributes: {}, open: false, value: '',
     append(...items) { this.children.push(...items); },
     replaceChildren(...items) { this.children = items; },
-    setAttribute() {},
-    addEventListener(event, callback) { this.handlers[event] = callback; }
+    setAttribute(name, value) { this.attributes[name] = value; },
+    addEventListener(event, callback) { this.handlers[event] = callback; },
+    querySelectorAll(selector) {
+      const children = this.children.flatMap(child => [child, ...(child.querySelectorAll?.('*') || [])]);
+      return selector === '*' ? children : children.filter(child => selector.split(',').includes(child.tag));
+    },
+    querySelector(selector) { return this.querySelectorAll(selector)[0] || null; },
+    closest() { return { scrollIntoView() {} }; }
   });
   const tbody = node('tbody');
   const limit = node('p');
   const summary = node('div');
   const country = node('select');
   const sort = node('select');
+  const search = node('input');
+  const state = node('select');
+  const priority = node('div');
+  const monthlyNodes = Object.fromEntries(['admin-report-month', 'admin-export-from', 'admin-export-to',
+    'admin-export-monthly', 'admin-monthly-body', 'admin-monthly-comparison', 'admin-export-status'].map(id => [id, node('div')]));
   sort.value = 'name';
   const calls = [];
   const context = {
@@ -102,10 +113,13 @@ function makeAccountsContext() {
       createElement: node,
       createTextNode: text => ({ ...node('#text'), textContent: text }),
       getElementById: id => id === 'accounts-body' ? tbody : id === 'account-status-summary' ? summary :
-        id === 'admin-account-country' ? country : id === 'admin-account-sort' ? sort : limit
+        id === 'admin-account-country' ? country : id === 'admin-account-sort' ? sort :
+        id === 'admin-account-search' ? search : id === 'admin-account-state' ? state :
+        id === 'admin-priority' ? priority : monthlyNodes[id] || limit
     },
     window: { generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
     roleLabels: {},
+    adminCan: () => true,
     addCell: (row, value) => {
       const cell = node('td');
       cell.textContent = value;
@@ -124,8 +138,83 @@ function makeAccountsContext() {
   const emailEnd = source.indexOf('    function addContactCell(', emailStart);
   const helpers = source.slice(source.indexOf('    let adminAccountsCache'), source.indexOf('    let accountDetailsController'));
   vm.runInNewContext(`${helpers}\n${source.slice(emailStart, emailEnd)}\n${source.slice(start, end)}\nglobalThis.render = renderAccounts;`, context);
-  return { context, tbody, summary, country, sort, calls };
+  return { context, tbody, summary, country, sort, search, state, priority, monthlyNodes, calls };
 }
+
+test('external directory search and filters preserve an editing draft; saving sends an update without SIRET', async () => {
+  const { context } = makeAccountsContext();
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('    let externalProfessionals =');
+  const end = source.indexOf('    function setStatus(', start);
+  const ids = ['external-pros-body', 'external-pro-count', 'external-pro-status', 'external-pro-form', 'external-pro-editor',
+    'external-pro-editor-title', 'external-pro-save', 'external-pro-cancel', 'external-pro-import',
+    'external-pro-import-button', 'external-pro-import-errors', 'ext-import', 'ext-search', 'ext-city-filter',
+    'ext-activity-filter', 'ext-siret', 'ext-siret-button', 'ext-name', 'ext-activity', 'ext-phone', 'ext-email',
+    'ext-address', 'ext-postal', 'ext-city', 'ext-public-consent'];
+  const nodes = Object.fromEntries(ids.map(id => [id, context.document.createElement('div')]));
+  for (const node of Object.values(nodes)) { node.focus = () => {}; node.scrollIntoView = () => {}; }
+  nodes['external-pro-form'].reset = () => {
+    for (const id of ids.filter(id => id.startsWith('ext-') && !id.endsWith('filter') && id !== 'ext-search')) nodes[id].value = '';
+  };
+  nodes['external-pro-form'].reportValidity = () => true;
+  context.document.getElementById = id => nodes[id];
+  context.addContactCell = (row, phone, email) => context.addCell(row, `${phone || ''} ${email || ''}`);
+  context.renderEmpty = body => body.replaceChildren();
+  context.window.generationLiaisonTranslateError = text => text;
+  context.window.confirm = () => true;
+  const professionals = [
+    { id: 'one', name: 'André Exemple', activity: 'Coiffure', phone: '0123456789', city: 'Lyon' },
+    { id: 'two', name: 'Autre', activity: 'Transport', email: 'contact@example.test', city: 'Paris' }
+  ];
+  const calls = [];
+  let resolveSave;
+  context.adminRequest = async (url, options) => {
+    if (options) {
+      calls.push({ url, options });
+      return new Promise(resolve => { resolveSave = resolve; });
+    }
+    return { professionals };
+  };
+  vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.loadExternal = loadExternalPros; globalThis.parseImport = parseExternalProfessionalImport;`, context);
+  await context.loadExternal();
+  nodes['ext-search'].value = 'ANDRE';
+  nodes['ext-search'].handlers.input();
+  assert.equal(nodes['external-pros-body'].children.length, 1);
+  assert.equal(nodes['external-pro-count'].textContent, 'Intervenants affichés : 1 / 2');
+  nodes['external-pros-body'].querySelector('button').handlers.click();
+  assert.equal(nodes['ext-name'].value, 'André Exemple');
+  nodes['ext-name'].value = 'Draft name';
+  await context.loadExternal();
+  assert.equal(nodes['ext-name'].value, 'Draft name');
+  assert.equal(nodes['external-pro-editor'].open, true);
+  const event = { preventDefault() {}, currentTarget: nodes['external-pro-form'] };
+  const saving = nodes['external-pro-form'].handlers.submit(event);
+  event.currentTarget = null;
+  resolveSave({});
+  await saving;
+  assert.equal(calls[0].url, '/api/admin/external-professionals/one');
+  assert.equal(calls[0].options.method, 'PATCH');
+  assert.equal(calls[0].options.body.name, 'Draft name');
+  assert.equal(Object.hasOwn(calls[0].options.body, 'siret'), false);
+  nodes['ext-search'].value = '';
+  nodes['ext-city-filter'].value = 'Paris';
+  nodes['ext-city-filter'].handlers.change();
+  assert.equal(nodes['external-pros-body'].children[0].children[0].textContent, 'Autre');
+  const parsed = context.parseImport('\n André;Coiffure;0123456789;;Rue;69001;Lyon\n\nAutre;Transport;;contact@example.test');
+  assert.equal(parsed.lines[0].line, 2);
+  assert.equal(parsed.items[0].postalCode, '69001');
+  assert.equal(parsed.items[0].city, 'Lyon');
+  context.adminRequest = async (url, options) => options
+    ? { imported: 1, rejected: 1, rejectedLines: [{ line: 2, error: 'Indiquez au moins un téléphone ou un e-mail.' }] }
+    : { professionals };
+  nodes['external-pro-import'].reportValidity = () => true;
+  nodes['ext-import'].value = '\nValid;Transport;0123456789\nInvalid;Transport\n';
+  await nodes['external-pro-import'].handlers.submit({ preventDefault() {}, currentTarget: nodes['external-pro-import'] });
+  assert.equal(nodes['ext-import'].value, 'Invalid;Transport');
+  assert.match(nodes['external-pro-import-errors'].children[0].textContent, /^Ligne 3 :/);
+  assert.throws(() => context.parseImport(Array(501).fill('Name;Service;0123456789').join('\n')), /500/);
+  assert.throws(() => context.parseImport('Name;Service;Phone;email;address;postal;city;extra'), /7 maximum/);
+});
 
 test('administrative dates distinguish profile creation from registration and include guardian review', () => {
   const { context } = makeAccountsContext();
@@ -192,7 +281,7 @@ test('pending verifications and inactive subscriptions are highlighted without c
     { id: 'guardian', role: 'aidant', active: true, premiumActive: false, premiumStatus: 'active',
       premiumUntil: '2020-01-01', isLegalGuardian: true, guardianVerificationStatus: 'pending', createdAt: '2026-01-01' }
   ], {});
-  assert.deepEqual(summary.children.map(card => card.children[1].textContent), ['2', '1', '2', '0', '0']);
+  assert.deepEqual(summary.children.map(card => card.querySelector('strong').textContent), ['2', '1', '2', '0', '0', '0', '0']);
   const professionalStates = tbody.children[1].children[1].children;
   assert.equal(professionalStates[0].children[1].textContent, 'Suspendu');
   assert.match(professionalStates[0].children[1].className, /inactive/);
@@ -219,19 +308,21 @@ test('tablet card follows pending verifications, counts statuses and preserves r
   ];
   context.render(accounts, {}, { sales: 7, rentals: 3 });
   const card = summary.children[3];
-  assert.equal(summary.children[2].children[0].textContent, 'Vérifications en attente');
-  assert.equal(card.children[0].textContent, 'Tablettes');
-  assert.equal(card.children[1].textContent, '1');
-  assert.match(card.children[2].textContent, /Commande en cours : 1.*Envoi validé : 1/);
-  assert.deepEqual(card.children[3].children.map(counter => counter.children[1].textContent), ['7', '3']);
+  assert.equal(summary.children[2].querySelector('span').textContent, 'Vérifications en attente');
+  assert.equal(card.querySelector('span').textContent, 'Tablettes');
+  assert.equal(card.querySelector('strong').textContent, '1');
+  assert.match(card.querySelector('small').textContent, /Commande en cours : 1.*Envoi validé : 1/);
+  assert.equal(summary.children[4].children[0].textContent, 'Ventes confirmées');
+  assert.equal(summary.children[5].children[0].textContent, 'Locations en cours');
+  assert.deepEqual(summary.children.slice(4, 6).map(counter => counter.children[1].textContent), ['7', '3']);
   assert.equal(tbody.children[2].children[1].children[1].children[1].textContent, 'Abonnement actif');
   tbody.children[0].children[0].children[0].handlers.click();
   assert.deepEqual(calls, [['details', 'received']]);
   country.value = 'country:belgique';
   context.render(accounts, {});
   assert.equal(tbody.children.length, 2);
-  assert.equal(summary.children[3].children[1].textContent, '0');
-  assert.deepEqual(summary.children[3].children[3].children.map(counter => counter.children[1].textContent), ['7', '3']);
+  assert.equal(summary.children[3].querySelector('strong').textContent, '0');
+  assert.deepEqual(summary.children.slice(4, 6).map(counter => counter.children[1].textContent), ['7', '3']);
 });
 
 test('recorded closures show a global total and a selectable monthly count without retaining names', () => {
@@ -240,23 +331,108 @@ test('recorded closures show a global total and a selectable monthly count witho
   context.render(accounts, {}, { sales: 0, rentals: 0 }, { total: 5, months: [
     { month: '2020-04', count: 3 }, { month: '2020-03', count: 2 }
   ] });
-  const card = summary.children[4];
+  const card = summary.children.find(card => card.className.includes('closures'));
   assert.equal(card.children[0].textContent, 'Désinscriptions enregistrées');
   assert.equal(card.children[1].textContent, '5');
   const detail = card.children[2];
   assert.equal(detail.open, false);
   const controls = detail.children[1];
   const month = controls.children[0].children[1];
+  const buttons = detail.children.find(child => child.className === 'closure-month-list').children;
+  assert.deepEqual(buttons.map(button => button.value), ['2020-04', '2020-03']);
+  buttons[1].handlers.click();
+  assert.equal(month.value, '2020-03');
+  assert.equal(controls.children[1].textContent, 'Désinscriptions pour ce mois : 2');
+  assert.equal(buttons[1].attributes['aria-pressed'], 'true');
+  assert.equal(controls.children[1].attributes.role, 'status');
   month.value = '2020-04';
   month.handlers.change();
   assert.equal(controls.children[1].textContent, 'Désinscriptions pour ce mois : 3');
+  assert.equal(buttons[0].attributes['aria-pressed'], 'true');
+  assert.equal(buttons[1].attributes['aria-pressed'], 'false');
   month.value = '2020-02';
   month.handlers.change();
   assert.equal(controls.children[1].textContent, 'Désinscriptions pour ce mois : 0');
   country.value = 'unknown';
   context.render(accounts, {});
-  assert.equal(summary.children[4].children[1].textContent, '5');
-  assert.equal(summary.children[4].children[2].children[1].children[0].children[1].value, '2020-02');
+  const refreshed = summary.children.find(card => card.className.includes('closures'));
+  assert.equal(refreshed.children[1].textContent, '5');
+  assert.equal(refreshed.children[2].children[1].children[0].children[1].value, '2020-02');
+});
+
+test('monthly shortcuts are limited to the latest twelve records without hiding older calendar counts', () => {
+  const { context, summary } = makeAccountsContext();
+  const months = Array.from({ length: 15 }, (_, index) => ({
+    month: new Date(Date.UTC(2020, index, 1)).toISOString().slice(0, 7), count: index + 1
+  }));
+  context.render([], {}, { sales: 0, rentals: 0 }, { total: 120, months });
+  const detail = summary.children.find(card => card.className.includes('closures')).children[2];
+  const list = detail.children.find(child => child.className === 'closure-month-list');
+  assert.equal(list.children.length, 12);
+  assert.equal(list.children[0].value, '2021-03');
+  const controls = detail.children[1];
+  controls.children[0].children[1].value = '2020-01';
+  controls.children[0].children[1].handlers.change();
+  assert.equal(controls.children[1].textContent, 'Désinscriptions pour ce mois : 1');
+  context.render([], {}, { sales: 0, rentals: 0 }, { total: 0, months: [] });
+  const empty = summary.children.find(card => card.className.includes('closures')).children[2]
+    .children.find(child => child.className === 'closure-month-list');
+  assert.equal(empty.children[0].textContent, 'Aucun mois enregistré.');
+});
+
+test('search, clickable counters and priority records share the same account filters', () => {
+  const { context, tbody, summary, search, state, priority, calls } = makeAccountsContext();
+  const accounts = [
+    { id: 'one', name: 'André Martin', email: 'andre@example.test', role: 'senior', active: true, tabletStatus: 'ordered' },
+    { id: 'two', name: 'Intervenant', email: 'PRO@example.test', role: 'pro', active: true, verificationStatus: 'pending' },
+    { id: 'three', name: 'Résidence', email: 'residence@example.test', role: 'establishment', active: true, tabletStatus: 'shipped', tabletEmailUnconfirmed: true }
+  ];
+  search.value = 'ANDRE';
+  context.render(accounts, {});
+  assert.equal(tbody.children.length, 1);
+  priority.querySelector('button').handlers.click();
+  assert.deepEqual(calls, [['details', 'one']]);
+  search.value = 'pro@EXAMPLE';
+  context.render(accounts, {});
+  assert.equal(tbody.children[0].children[0].children[0].textContent, 'Intervenant');
+  search.value = '';
+  context.render(accounts, {});
+  summary.children[2].querySelector('button').handlers.click();
+  assert.equal(state.value, 'pending');
+  assert.equal(tbody.children.length, 1);
+  assert.equal(tbody.children[0].children[0].children[0].textContent, 'Intervenant');
+  assert.equal(summary.children[0].querySelector('strong').textContent, '3');
+  assert.equal(summary.children.find(card => card.className.includes('closures')).querySelector('button'), null);
+});
+
+test('read-only administrative views keep records accessible while disabling account modifications', () => {
+  const { context, tbody } = makeAccountsContext();
+  context.adminCan = scope => scope === 'read';
+  context.render([{ id: 'one', name: 'Professional', role: 'pro', active: true, verificationStatus: 'pending' }], {});
+  const row = tbody.children[0];
+  assert.notEqual(row.children[0].querySelector('button').disabled, true);
+  const approve = row.children[2].querySelectorAll('button').find(button => button.textContent === 'Valider');
+  assert.equal(approve.disabled, true);
+  const controls = row.children[3].querySelectorAll('button,select');
+  assert.ok(controls.length > 0);
+  assert.ok(controls.every(control => control.disabled));
+});
+
+test('monthly comparison separates registrations and sales from current rentals and handles a zero previous month', () => {
+  const { context, monthlyNodes } = makeAccountsContext();
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('    function adminParisMonth()');
+  const end = source.indexOf('    async function loadOverview()', start);
+  assert.ok(start >= 0 && end > start);
+  vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.monthly = renderAdminMonthlyStatistics;`, context);
+  monthlyNodes['admin-report-month'].value = '2020-01';
+  context.monthly([{ month: '2020-01', registrations: 2, sales: 4, closures: 1 },
+    { month: '2019-12', registrations: 0, sales: 3, closures: 2 }]);
+  const cards = monthlyNodes['admin-monthly-comparison'].children;
+  assert.deepEqual(cards.map(card => card.children[1].textContent), ['2', '4', '1']);
+  assert.match(cards[0].children[2].textContent, /2019-12.*0.*\+2/);
+  assert.match(cards[2].children[2].textContent, /-1$/);
+  assert.equal(monthlyNodes['admin-monthly-body'].children[0].children.length, 4);
 });
 
 test('admin explanations collapse without hiding statuses, form help or changing existing controls', () => {

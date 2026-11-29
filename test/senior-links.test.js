@@ -49,6 +49,11 @@ before(async () => {
   process.env.DATABASE_URL = 'postgresql://isolated-test';
   process.env.ADMIN_EMAILS = 'admin@example.test,chat-admin@example.test,photo-admin@example.test,monitor-admin@example.test,establishment-admin@example.test,establishment-admin-2@example.test,care-admin@example.test,closure-admin@example.test,access-admin@example.test,provision-admin@example.test,overview-admin@example.test,broadcast-admin@example.test,tablet-admin@example.test,tablet-details-admin@example.test';
   process.env.ADMIN_ACCESS_CODE = adminCode;
+  process.env.ADMIN_READONLY_EMAILS = 'rights-read@example.test,rights-pending@example.test';
+  process.env.ADMIN_ACCOUNTS_EMAILS = 'rights-accounts@example.test';
+  process.env.ADMIN_TABLETS_EMAILS = 'rights-tablets@example.test';
+  process.env.ADMIN_EMAILS += ',external-directory-admin@example.test';
+  process.env.ADMIN_READONLY_EMAILS += ',external-directory-read@example.test';
   process.env.PLANNING_COORDINATOR_EMAILS = 'paris-coordinator@example.test';
   process.env.VISUAL_CROSSING_API_KEY = '';
   delivery.isConfigured = () => ({ email: emailConfigured });
@@ -108,6 +113,55 @@ async function register(email, role, isLegalGuardian = false) {
   return result.data;
 }
 
+test('external directory edits need full admin access, not a SIRET, and imports report rejected rows without truncation', async () => {
+  const admin = await register('external-directory-admin@example.test', 'senior');
+  const reader = await register('external-directory-read@example.test', 'senior');
+  const endpoint = '/api/admin/external-professionals';
+  const record = { name: 'External Example', activity: 'Test extérieur', email: 'external-contact@example.test', city: 'Ville test' };
+  assert.equal((await request(endpoint, { user: reader, admin: true })).status, 403);
+  assert.equal((await request(endpoint, { body: record })).status, 401);
+  assert.equal((await request(endpoint, { user: reader, admin: true, body: record })).status, 403);
+  assert.equal((await request(endpoint, { user: admin, body: record })).status, 403);
+  assert.equal((await request(endpoint, { user: admin, admin: true, body: record })).status, 201);
+  const listing = await request(endpoint, { user: admin, admin: true });
+  const pro = listing.data.professionals.find(item => item.email === record.email);
+  assert.ok(pro);
+  const changed = { ...record, name: 'External Updated', phone: '+32 123456789', email: '' };
+  assert.equal((await request(`${endpoint}/${pro.id}`, { user: reader, admin: true, method: 'PATCH', body: changed })).status, 403);
+  assert.equal((await request(`${endpoint}/invalid`, { user: admin, admin: true, method: 'PATCH', body: changed })).status, 400);
+  assert.equal((await request(`${endpoint}/${randomUUID()}`, { user: admin, admin: true, method: 'PATCH', body: changed })).status, 404);
+  assert.equal((await request(`${endpoint}/${pro.id}`, { user: admin, admin: true, method: 'PATCH', body: { ...changed, phone: '' } })).status, 400);
+  assert.equal((await request(`${endpoint}/${pro.id}`, { user: admin, admin: true, method: 'PATCH', body: changed })).status, 200);
+  const updated = (await request(endpoint, { user: admin, admin: true })).data.professionals.find(item => item.id === pro.id);
+  assert.equal(updated.name, changed.name);
+  assert.equal(updated.email, null);
+  const imported = await request(`${endpoint}/import`, { user: admin, admin: true, body: { items: [record, { name: 'No contact', activity: 'Test' }, changed] } });
+  assert.equal(imported.status, 201, JSON.stringify(imported.data));
+  assert.equal(imported.data.imported, 2);
+  assert.equal(imported.data.rejected, 1);
+  assert.deepEqual(imported.data.rejectedLines, [{ line: 2, error: 'Indiquez au moins un téléphone ou un e-mail.' }]);
+  const count = (await db.query('SELECT COUNT(*)::int AS count FROM app_external_professionals')).rows[0].count;
+  assert.equal((await request(`${endpoint}/import`, { user: admin, admin: true, body: { items: Array(501).fill(record) } })).status, 400);
+  assert.equal((await db.query('SELECT COUNT(*)::int AS count FROM app_external_professionals')).rows[0].count, count);
+  await db.exec("ALTER TABLE app_external_professionals ADD CONSTRAINT test_external_import_failure CHECK (name != 'Failure fixture')");
+  try {
+    const failed = await request(`${endpoint}/import`, { user: admin, admin: true, body: { items: [record, { ...record, name: 'Failure fixture' }] } });
+    assert.equal(failed.status, 500);
+    assert.equal((await db.query('SELECT COUNT(*)::int AS count FROM app_external_professionals')).rows[0].count, count);
+  } finally {
+    await db.exec('ALTER TABLE app_external_professionals DROP CONSTRAINT test_external_import_failure');
+  }
+  await db.exec(`INSERT INTO app_external_professionals(id,name,activity,email)
+    SELECT md5('external-list-fixture-' || entry)::uuid, 'List fixture ' || entry,
+      'Complete list fixture', 'fixture@example.test' FROM generate_series(1,501) entry`);
+  try {
+    const complete = await request(endpoint, { user: admin, admin: true });
+    assert.equal(complete.data.professionals.filter(item => item.activity === 'Complete list fixture').length, 501);
+  } finally {
+    await db.exec("DELETE FROM app_external_professionals WHERE activity = 'Complete list fixture'");
+  }
+});
+
     test('administrative account details include establishment residents, staff and their caregivers without private content', async () => {
       const admin = await register('tablet-details-admin@example.test', 'senior');
       const owner = await register('tablet-details-owner@example.test', 'establishment');
@@ -145,6 +199,69 @@ async function register(email, role, isLegalGuardian = false) {
       assert.doesNotMatch(JSON.stringify(result.data), /password|token|care_entries|file_data/);
     });
 
+test('administrative roles enforce scopes on the server without allowing public privilege escalation', async () => {
+  const reader = await register('rights-read@example.test', 'senior');
+  const accounts = await register('rights-accounts@example.test', 'senior');
+  const tablets = await register('rights-tablets@example.test', 'senior');
+  const ordinary = await register('rights-ordinary@example.test', 'senior');
+  const pending = await register('rights-pending@example.test', 'pro');
+  const person = await register('rights-person@example.test', 'senior');
+  const base = `/api/admin/accounts/${person.user.id}`;
+  const read = await request('/api/admin/overview', { user: reader, admin: true });
+  assert.equal(read.status, 200);
+  assert.deepEqual(read.data.permissions, { read: true, accounts: false, tablets: false, full: false });
+  assert.deepEqual(read.data.careVisits, []);
+  assert.deepEqual(read.data.redEvaluations, []);
+  assert.equal((await request(`${base}/details`, { user: reader, admin: true })).status, 200);
+  assert.equal((await request('/api/admin/site-monitor', { user: reader, admin: true })).status, 403);
+  assert.equal((await request('/api/admin/overview', { user: reader })).status, 403);
+  assert.equal((await request('/api/admin/overview', { user: pending, admin: true })).status, 403);
+  for (const user of [reader, tablets, ordinary]) {
+    assert.equal((await request(base, { user, admin: true, method: 'PATCH',
+      body: { active: false, adminPermissions: { full: true } } })).status, 403);
+  }
+  const metadata = { country: 'France', tabletStatus: 'ordered', tabletOrderedOn: '2020-01-01',
+    tabletShippedOn: null, tabletReceivedOn: null, tabletReturnedOn: null, tabletModel: 'Test', tabletReference: 'REF' };
+  assert.equal((await request(`${base}/administrative`, { user: accounts, admin: true, method: 'PATCH', body: metadata })).status, 403);
+  assert.equal((await request(`${base}/administrative`, { user: tablets, admin: true, method: 'PATCH', body: metadata })).status, 200);
+  assert.equal((await request(base, { user: accounts, admin: true, method: 'PATCH', body: { active: false } })).status, 200);
+});
+
+test('monthly registrations and net confirmed sales survive erasure and schema refresh with anonymous CSV export', async () => {
+  const admin = (await request('/api/auth/login', { body: { email: 'tablet-details-admin@example.test', password: 'a-test-password-123' } })).data;
+  const overview = async () => (await request('/api/admin/overview', { user: admin, admin: true })).data;
+  const before = await overview();
+  const person = await register('monthly-history-person@example.test', 'senior');
+  const registeredMonth = (await db.query("SELECT to_char(created_at AT TIME ZONE 'Europe/Paris', 'YYYY-MM') AS month FROM app_users WHERE id = $1", [person.user.id])).rows[0].month;
+  const count = (data, month, field) => data.monthlyStatistics.find(row => row.month === month)?.[field] || 0;
+  assert.equal(count(await overview(), registeredMonth, 'registrations'), count(before, registeredMonth, 'registrations') + 1);
+  const endpoint = `/api/admin/accounts/${person.user.id}/tablet-transactions`;
+  const first = { id: randomUUID(), kind: 'sale', quantity: 3, startedOn: '2011-03-31', confirmed: true };
+  assert.equal((await request(endpoint, { user: admin, admin: true, body: first })).status, 201);
+  assert.equal((await request(endpoint, { user: admin, admin: true, body: first })).status, 200);
+  assert.equal(count(await overview(), '2011-03', 'sales'), 3);
+  assert.equal((await request(`${endpoint}/${first.id}`, { user: admin, admin: true, method: 'PATCH', body: { action: 'cancel', confirmed: true } })).status, 200);
+  assert.equal(count(await overview(), '2011-03', 'sales'), 0);
+  assert.equal((await request(endpoint, { user: admin, admin: true, body: { ...first, id: randomUUID(), quantity: 4, startedOn: '2011-04-03' } })).status, 201);
+  assert.equal((await request('/api/account/closure-request', { user: person, body: { password: 'a-test-password-123' } })).status, 200);
+  await db.query('DELETE FROM app_users WHERE id = $1', [person.user.id]);
+  const preserved = await overview();
+  assert.equal(count(preserved, '2011-04', 'sales'), 4);
+  assert.equal(count(preserved, registeredMonth, 'registrations'), count(before, registeredMonth, 'registrations') + 1);
+  await db.exec(authSchemaSql);
+  assert.deepEqual((await overview()).monthlyStatistics, preserved.monthlyStatistics);
+  assert.doesNotMatch(JSON.stringify(preserved.monthlyStatistics), /user_id|email|name|monthly-history-person/);
+  const reader = (await request('/api/auth/login', { body: { email: 'rights-read@example.test', password: 'a-test-password-123' } })).data;
+  const url = `${baseUrl}/api/admin/monthly-statistics/export?from=2011-03&to=2011-04`;
+  const csv = await fetch(url, { headers: { Authorization: `Bearer ${reader.token}`, 'X-Admin-Access-Code': adminCode } });
+  assert.equal(csv.status, 200);
+  assert.match(csv.headers.get('content-type'), /text\/csv/);
+  const text = await csv.text();
+  assert.match(text, /2011-04;0;4;0/);
+  assert.doesNotMatch(text, /@|monthly-history-person|user_id/);
+  assert.equal((await request('/api/admin/monthly-statistics/export?from=2020-13&to=2020-12', { user: reader, admin: true })).status, 400);
+});
+
     test('tablet tracking validates real dates and sends only after confirmation with duplicate and failure protection', async () => {
       const login = await request('/api/auth/login', { body: { email: 'tablet-details-admin@example.test', password: 'a-test-password-123' } });
       const admin = login.data;
@@ -175,8 +292,12 @@ async function register(email, role, isLegalGuardian = false) {
       failTabletMail = true;
       try {
         assert.equal((await request(`${base}/tablet-mail`, { user: admin, admin: true, body: { confirmed: true } })).status, 500);
+        assert.equal((await request('/api/admin/overview', { user: admin, admin: true })).data.accounts
+          .find(account => account.id === person.user.id).tabletEmailUnconfirmed, true);
       } finally { failTabletMail = false; }
       assert.equal((await request(`${base}/tablet-mail`, { user: admin, admin: true, body: { confirmed: true } })).status, 200);
+      assert.equal((await request('/api/admin/overview', { user: admin, admin: true })).data.accounts
+        .find(account => account.id === person.user.id).tabletEmailUnconfirmed, false);
       const details = await request(`${base}/details`, { user: admin, admin: true });
       assert.equal(details.data.account.country, 'France');
       assert.equal(details.data.account.tablet.shippedOn, '2020-01-02');

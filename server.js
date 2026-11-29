@@ -50,12 +50,24 @@ const coordinatorEmails = new Set(
     .map(email => email.trim().toLowerCase())
     .filter(Boolean)
 );
-const adminEmails = new Set(
+const fullAdminEmails = new Set(
   (process.env.ADMIN_EMAILS || '')
     .split(',')
     .map(email => email.trim().toLowerCase())
     .filter(Boolean)
 );
+const adminRoleEmails = Object.fromEntries([
+  ['read', 'ADMIN_READONLY_EMAILS'], ['accounts', 'ADMIN_ACCOUNTS_EMAILS'], ['tablets', 'ADMIN_TABLETS_EMAILS']
+].map(([role, variable]) => [role, new Set((process.env[variable] || '').split(',').map(email => email.trim().toLowerCase()).filter(Boolean))]));
+const adminEmails = new Set([...fullAdminEmails, ...Object.values(adminRoleEmails).flatMap(emails => [...emails])]);
+
+function getAdminPermissions(email) {
+  const key = typeof email === 'string' ? email.toLowerCase() : '';
+  const full = fullAdminEmails.has(key);
+  const accounts = full || adminRoleEmails.accounts.has(key);
+  const tablets = full || adminRoleEmails.tablets.has(key);
+  return { read: adminEmails.has(key), accounts, tablets, full };
+}
 const adminAccessCode = process.env.ADMIN_ACCESS_CODE || '';
 const adminAccessCodeHash = adminAccessCode.length >= 32
   ? createHash('sha256').update(adminAccessCode).digest()
@@ -212,11 +224,7 @@ function requireAuth(req, res, next) {
         return res.status(401).json({ error: 'Votre session a expiré. Reconnectez-vous.' });
       }
 
-      req.authUser = {
-        ...user,
-        isCoordinator: user.role === 'pro' && coordinatorEmails.has(user.email.toLowerCase()),
-        isAdmin: typeof user.email === 'string' && adminEmails.has(user.email.toLowerCase())
-      };
+      req.authUser = addUserAccessFlags(user);
       req.authToken = match[1];
       if (user.passwordChangeRequired && !(
         (req.method === 'GET' && req.path === '/api/auth/me') ||
@@ -376,7 +384,8 @@ function addUserAccessFlags(user) {
   return {
     ...user,
     isCoordinator: user.role === 'pro' && coordinatorEmails.has(user.email.toLowerCase()),
-    isAdmin: typeof user.email === 'string' && adminEmails.has(user.email.toLowerCase())
+    isAdmin: typeof user.email === 'string' && adminEmails.has(user.email.toLowerCase()),
+    adminPermissions: getAdminPermissions(user.email)
   };
 }
 
@@ -391,6 +400,22 @@ function requireAdmin(req, res, next) {
   const providedHash = createHash('sha256').update(providedCode).digest();
   if (!timingSafeEqual(adminAccessCodeHash, providedHash)) {
     return res.status(403).json({ error: 'Code de sécurité administrateur incorrect.' });
+  }
+  const permissions = getAdminPermissions(req.authUser.email);
+  req.authUser.adminPermissions = permissions;
+  const accountPath = req.path === '/api/admin/accounts' ||
+    /^\/api\/admin\/accounts\/[^/]+(?:$|\/(?:closure|premium|verification|guardian-verification|verification-documents|guardian-documents|senior-links)(?:\/[^/]+)?$)/.test(req.path);
+  const tabletPath = /^\/api\/admin\/accounts\/[^/]+\/(?:administrative|tablet-mail|tablet-transactions)(?:\/|$)/.test(req.path);
+  const readable = req.method === 'GET' && (
+    ['/api/admin/overview', '/api/admin/monthly-statistics/export', '/api/admin/establishments'].includes(req.path) ||
+    /^\/api\/admin\/accounts\/[^/]+\/details$/.test(req.path)
+  );
+  const accountOperation = (accountPath && !tabletPath) ||
+    /^\/api\/admin\/(?:account-invitations|account-closure-requests|senior-link-requests|senior-link-removals|establishments)(?:\/|$)/.test(req.path);
+  const tabletOperation = tabletPath || req.path === '/api/admin/tablet-interests';
+  if (!permissions.full && !readable &&
+      !(permissions.accounts && accountOperation) && !(permissions.tablets && tabletOperation)) {
+    return res.status(403).json({ error: 'Vos droits administratifs ne permettent pas cette action.' });
   }
   return next();
 }
@@ -1902,8 +1927,38 @@ app.get('/api/status', (req, res) => {
   });
 });
 
+async function loadAdminMonthlyStatistics(from = null, to = null) {
+  const { rows } = await pool.query(
+    `SELECT to_char(month, 'YYYY-MM') AS month,
+            COALESCE(registrations, 0) AS registrations, COALESCE(tablet_sales, 0) AS sales,
+            COALESCE(account_count, 0) AS closures
+     FROM app_admin_monthly_metrics FULL JOIN app_account_closure_monthly_counts USING (month)
+     WHERE ($1::date IS NULL OR month >= $1::date) AND ($2::date IS NULL OR month <= $2::date)
+     ORDER BY month DESC`, [from ? `${from}-01` : null, to ? `${to}-01` : null]);
+  return rows.map(row => ({ month: row.month, registrations: Number(row.registrations), sales: Number(row.sales), closures: Number(row.closures) }));
+}
+
+app.get('/api/admin/monthly-statistics/export', requireAuth, requireAdmin, async (req, res) => {
+  const validMonth = value => typeof value === 'string' && /^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(value);
+  const { from, to } = req.query;
+  if (!validMonth(from) || !validMonth(to) || from > to) {
+    return res.status(400).json({ error: 'Choisissez une période mensuelle valide.' });
+  }
+  try {
+    const months = await loadAdminMonthlyStatistics(from, to);
+    const csv = '\uFEFFMois;Inscriptions de comptes;Ventes de tablettes;Désinscriptions enregistrées\r\n' +
+      months.map(row => `${row.month};${row.registrations};${row.sales};${row.closures}`).join('\r\n');
+    res.set('Cache-Control', 'private, no-store');
+    res.set('Content-Disposition', `attachment; filename="statistiques-${from}-${to}.csv"`);
+    res.type('text/csv').send(csv);
+  } catch (error) {
+    sendApiError(res, error, 'Impossible d’exporter les statistiques mensuelles.');
+  }
+});
+
 app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
   try {
+    const queryOperational = sql => req.authUser.adminPermissions.full ? pool.query(sql) : Promise.resolve({ rows: [] });
     const [
       summaryResult,
       usersResult,
@@ -1971,15 +2026,16 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
                  JOIN senior_profiles profile ON profile.id = link.senior_profile_id
                  WHERE link.aidant_user_id = user_account.id) AS linked_seniors,
                 user_account.created_at, senior.name AS profile_name, metadata.country, metadata.tablet_status,
+                metadata.tablet_email_unconfirmed_at,
                 COUNT(DISTINCT member.organization_id)::int AS team_count
          FROM app_users user_account
          JOIN senior_profiles senior ON senior.id = user_account.senior_id
          LEFT JOIN app_admin_account_metadata metadata ON metadata.user_id = user_account.id
          LEFT JOIN planning_org_members member ON member.user_id = user_account.id
-         GROUP BY user_account.id, senior.name, metadata.country, metadata.tablet_status
+         GROUP BY user_account.id, senior.name, metadata.country, metadata.tablet_status, metadata.tablet_email_unconfirmed_at
          ORDER BY user_account.created_at DESC`
       ),
-      pool.query(
+      queryOperational(
         `SELECT partner.id, partner.display_name, partner.service_type, partner.service_area,
                 partner.billing_model, partner.active, account.name AS account_name,
                 account.email, organization.name AS organization_name,
@@ -1992,7 +2048,7 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
          ORDER BY partner.active DESC, partner.display_name
          LIMIT 500`
       ),
-      pool.query(
+      queryOperational(
         `SELECT booking.id, booking.requested_at, booking.status,
                 partner.display_name AS partner_name, partner.service_type,
                 recipient.name AS recipient_name, organization.name AS organization_name
@@ -2008,7 +2064,7 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
          ORDER BY booking.requested_at DESC
          LIMIT 500`
       ),
-      pool.query(
+      queryOperational(
         `SELECT visit.id, visit.organization_id, visit.scheduled_at, visit.visit_type, visit.status,
                 visit.acceptance_status,
                 visit.assigned_user_id, visit.recipient_id,
@@ -2039,7 +2095,7 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
          ORDER BY visit.scheduled_at DESC
          LIMIT 500`
       ),
-      pool.query(
+      queryOperational(
         `SELECT recipient.id, recipient.name, recipient.organization_id,
                 organization.name AS organization_name
          FROM planning_recipients recipient
@@ -2048,7 +2104,7 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
          ORDER BY organization.name, recipient.name
          LIMIT 1000`
       ),
-      pool.query(
+      queryOperational(
         `SELECT member.organization_id, member.user_id, account.name, account.email,
                 organization.name AS organization_name
          FROM planning_org_members member
@@ -2059,7 +2115,7 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
          ORDER BY organization.name, account.name
          LIMIT 1000`
       ),
-      pool.query(
+      queryOperational(
         `SELECT evaluation.id, evaluation.comment, evaluation.created_at,
                 visit.scheduled_at, visit.visit_type,
                 recipient.name AS recipient_name,
@@ -2092,7 +2148,10 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
     }
 
     const summary = summaryResult.rows[0];
+    res.set('Cache-Control', 'private, no-store');
     res.json({
+      permissions: req.authUser.adminPermissions,
+      monthlyStatistics: await loadAdminMonthlyStatistics(),
       summary: {
         accounts: summary.account_count,
         organizations: summary.organization_count,
@@ -2130,6 +2189,7 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
         profileName: row.profile_name,
         country: row.country,
         tabletStatus: row.tablet_status ?? 'unknown',
+        tabletEmailUnconfirmed: Boolean(row.tablet_email_unconfirmed_at),
         establishmentSubscriptionActive: Boolean(row.managed_subscription_active),
         teamCount: row.team_count,
         createdAt: row.created_at
@@ -2255,7 +2315,7 @@ app.get('/api/admin/accounts/:accountId/details', requireAuth, requireAdmin, asy
          to_char(metadata.tablet_returned_on, 'YYYY-MM-DD') AS tablet_returned_on,
          to_char(metadata.tablet_ordered_on, 'YYYY-MM-DD') AS tablet_ordered_on,
          to_char(metadata.tablet_shipped_on, 'YYYY-MM-DD') AS tablet_shipped_on,
-         metadata.tablet_email_sent_at, metadata.tablet_email_status,
+         metadata.tablet_email_sent_at, metadata.tablet_email_status, metadata.tablet_email_unconfirmed_at,
          metadata.tablet_email_revision = metadata.updated_at AS tablet_email_current,
          metadata.tablet_model, metadata.tablet_reference, metadata.updated_at
        FROM app_users account ${administrativeAccountJoins}
@@ -2358,6 +2418,7 @@ app.get('/api/admin/accounts/:accountId/details', requireAuth, requireAdmin, asy
           returnedOn: row.tablet_returned_on, model: row.tablet_model, reference: row.tablet_reference,
           orderedOn: row.tablet_ordered_on, shippedOn: row.tablet_shipped_on,
           emailSentAt: row.tablet_email_sent_at, emailStatus: row.tablet_email_status,
+          emailUnconfirmedAt: row.tablet_email_unconfirmed_at,
           emailCurrent: Boolean(row.tablet_email_current),
           updatedAt: row.updated_at, purchaseInterest: row.tablet_purchase_interest,
           establishmentInterest: row.tablet_interest, quantityRequested: row.tablet_quantity
@@ -2416,7 +2477,7 @@ app.patch('/api/admin/accounts/:accountId/administrative', requireAuth, requireA
          tablet_received_on = EXCLUDED.tablet_received_on, tablet_returned_on = EXCLUDED.tablet_returned_on,
          tablet_model = EXCLUDED.tablet_model, tablet_reference = EXCLUDED.tablet_reference,
          tablet_ordered_on = EXCLUDED.tablet_ordered_on, tablet_shipped_on = EXCLUDED.tablet_shipped_on,
-         updated_at = CURRENT_TIMESTAMP, updated_by = EXCLUDED.updated_by
+         updated_at = CURRENT_TIMESTAMP, updated_by = EXCLUDED.updated_by, tablet_email_unconfirmed_at = NULL
        RETURNING user_id`,
       [req.params.accountId, country, body.tabletStatus, received, returned,
         ['unknown', 'none'].includes(body.tabletStatus) ? null : model,
@@ -2459,7 +2520,7 @@ app.post('/api/admin/accounts/:accountId/tablet-mail', requireAuth, requireAdmin
     });
     const recorded = await pool.query(
       `UPDATE app_admin_account_metadata SET tablet_email_sent_at = CURRENT_TIMESTAMP,
-         tablet_email_revision = $2, tablet_email_status = $3, tablet_email_pending_at = NULL
+         tablet_email_revision = $2, tablet_email_status = $3, tablet_email_pending_at = NULL, tablet_email_unconfirmed_at = NULL
        WHERE user_id = $1 AND tablet_email_pending_at = $4 RETURNING tablet_email_sent_at`,
       [claim.user_id, claim.updated_at, claim.tablet_status, claim.tablet_email_pending_at]);
     if (!recorded.rows.length) return res.status(409).json({ error: 'L’e-mail a été transmis mais la fiche a changé. Vérifiez le suivi avant de réessayer.' });
@@ -2468,8 +2529,9 @@ app.post('/api/admin/accounts/:accountId/tablet-mail', requireAuth, requireAdmin
   } catch (error) {
     if (claim) {
       try {
-        await pool.query(`UPDATE app_admin_account_metadata SET tablet_email_pending_at = NULL
-          WHERE user_id = $1 AND tablet_email_pending_at = $2`, [claim.user_id, claim.tablet_email_pending_at]);
+        await pool.query(`UPDATE app_admin_account_metadata SET tablet_email_pending_at = NULL,
+          tablet_email_unconfirmed_at = CASE WHEN updated_at = $3 THEN CURRENT_TIMESTAMP ELSE tablet_email_unconfirmed_at END
+          WHERE user_id = $1 AND tablet_email_pending_at = $2`, [claim.user_id, claim.tablet_email_pending_at, claim.updated_at]);
       } catch (cleanupError) { console.error('Validation e-mail tablette non libérée :', cleanupError); }
     }
     sendApiError(res, error, 'Impossible d’envoyer ou de confirmer le suivi. Un e-mail a pu être transmis ; vérifiez avant de réessayer.');
@@ -4874,7 +4936,7 @@ app.get('/api/admin/external-professionals', requireAuth, requireAdmin, async (r
   try {
     const { rows } = await pool.query(
       `SELECT id, name, activity, phone, email, address, city, postal_code
-       FROM app_external_professionals ORDER BY name ASC LIMIT 500`
+       FROM app_external_professionals ORDER BY name ASC, id ASC`
     );
     res.set('Cache-Control', 'private, no-store');
     res.json({
@@ -4906,24 +4968,48 @@ app.post('/api/admin/external-professionals', requireAuth, requireAdmin, async (
 
 app.post('/api/admin/external-professionals/import', requireAuth, requireAdmin, async (req, res) => {
   try {
-    const items = Array.isArray(req.body?.items) ? req.body.items.slice(0, 500) : null;
-    if (!items) throw new AuthError(400, 'Liste invalide.');
-    let imported = 0;
-    for (const item of items) {
-      let value;
-      try { value = normalizeExternalProfessional(item); } catch { continue; }
+    const items = req.body?.items;
+    if (!Array.isArray(items) || !items.length) throw new AuthError(400, 'Liste invalide.');
+    if (items.length > 500) throw new AuthError(400, 'L’import est limité à 500 lignes. Aucune ligne n’a été ajoutée.');
+    const records = [];
+    const rejectedLines = [];
+    items.forEach((item, index) => {
+      try {
+        const value = normalizeExternalProfessional(item);
+        records.push([randomUUID(), value.name, value.activity, value.phone, value.email,
+          value.address, value.city, value.postalCode]);
+      } catch (error) {
+        if (!(error instanceof AuthError)) throw error;
+        rejectedLines.push({ line: index + 1, error: error.message });
+      }
+    });
+    if (records.length) {
+      const placeholders = records.map((record, index) => `(${record.map((_, column) => `$${index * record.length + column + 1}`).join(',')})`);
       await pool.query(
         `INSERT INTO app_external_professionals
            (id, name, activity, phone, email, address, city, postal_code)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-        [randomUUID(), value.name, value.activity, value.phone, value.email,
-          value.address, value.city, value.postalCode]
+         VALUES ${placeholders.join(',')}`,
+        records.flat()
       );
-      imported += 1;
     }
-    res.status(201).json({ imported, rejected: items.length - imported });
+    res.status(201).json({ imported: records.length, rejected: rejectedLines.length, rejectedLines });
   } catch (error) {
     sendApiError(res, error, 'Impossible d’importer la liste.');
+  }
+});
+
+app.patch('/api/admin/external-professionals/:id', requireAuth, requireAdmin, async (req, res) => {
+  if (!isValidUuid(req.params.id)) return res.status(400).json({ error: 'Identifiant invalide.' });
+  try {
+    const value = normalizeExternalProfessional(req.body);
+    const { rowCount } = await pool.query(
+      `UPDATE app_external_professionals SET name = $2, activity = $3, phone = $4, email = $5,
+         address = $6, city = $7, postal_code = $8 WHERE id = $1`,
+      [req.params.id, value.name, value.activity, value.phone, value.email, value.address, value.city, value.postalCode]);
+    if (!rowCount) return res.status(404).json({ error: 'Intervenant introuvable.' });
+    res.json({ updated: true });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de modifier cet intervenant.');
   }
 });
 
@@ -9547,7 +9633,7 @@ if (require.main === module) {
       notificationDelivery.startDeliveryWorker(pool);
       startTaskReminderWorker(pool, insertAppNotification);
       startBirthdayReminderWorker(pool, insertAppNotification);
-      startSiteAlertWorker(pool, siteMonitor, adminEmails, insertAppNotification);
+      startSiteAlertWorker(pool, siteMonitor, fullAdminEmails, insertAppNotification);
       startDirectoryBookingCleanup();
       startPlanningGoogleSync();
       startAssistantConversationCleanup();
