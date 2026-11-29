@@ -262,6 +262,31 @@ test('presentations distinguish free coordination, conditional personal Louis an
   assert.equal(window.generationLiaisonTranslate('Fonctions et options'), 'Features and options');
 });
 
+test('senior and caregiver presentations distinguish access removal from contacts and previously displayed information', () => {
+  const window = { localStorage: { getItem: () => 'en' } };
+  const document = { documentElement: {}, addEventListener() {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8'), { window, document });
+  for (const [audience, title] of [['senior', 'Choisir les personnes autorisées'], ['proches', 'Respecter le choix de votre proche']]) {
+    const page = fs.readFileSync(path.join(__dirname, '..', `presentation-${audience}.html`), 'utf8');
+    const disclosure = page.match(new RegExp(`<details data-close-on-mouse-leave>\\s*<summary>${title}</summary>([\\s\\S]*?)</details>`));
+    assert.ok(disclosure, `Missing optional access explanation for ${audience}`);
+    const paragraphs = [...disclosure[1].matchAll(/<p>([^<]+)<\/p>/g)].map(match => match[1]);
+    assert.equal(paragraphs.length, 4);
+    const translated = paragraphs.map(text => window.generationLiaisonTranslate(text));
+    if (audience === 'senior') {
+      assert.match(paragraphs[1], /Demander le retrait[\s\S]*suspend[\s\S]*confirmation[\s\S]*code envoyé par e-mail/);
+      assert.match(translated[1], /Request removal[\s\S]*suspends[\s\S]*confirmation[\s\S]*code sent by email/);
+    } else {
+      assert.match(paragraphs[1], /Demander le retrait[\s\S]*administration[\s\S]*ne supprime ni votre compte ni celui/);
+      assert.match(translated[1], /Request removal[\s\S]*administration[\s\S]*does not delete your account or your relative’s account/);
+    }
+    assert.match(paragraphs[2], /ne supprime pas les contacts[\s\S]*alertes d’urgence[\s\S]*messagerie entre contacts mutuels/);
+    assert.match(translated[2], /does not remove separately saved contacts[\s\S]*Emergency alerts[\s\S]*messaging between mutual contacts/);
+    assert.match(paragraphs[3], /déjà affichées[\s\S]*peuvent rester visibles[\s\S]*rafraîchissement/);
+    assert.match(translated[3], /already displayed[\s\S]*may remain visible[\s\S]*screen is refreshed/);
+  }
+});
+
 test('homepage proposals are individually collapsed and retain their descriptions', () => {
   for (const title of [
     'Pour les personnes accompagnées', 'Pour les proches et aidants', 'Pour les professionnels', 'Pour les entreprises et résidences',
