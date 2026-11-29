@@ -264,6 +264,10 @@ test('personal Louis requires paid access and explicit consent before human hand
   assert.equal(profile.status, 200);
   assert.equal(profile.data.enabled, true);
   assert.equal(profile.data.consented, true);
+  const context = await request('/api/assistant/context/today', { user: senior });
+  assert.equal(context.status, 200);
+  assert.match(context.data.text, /Aujourd’hui/);
+  assert.match(context.data.text, /Aucun rendez-vous|rendez-vous/i);
   const rows = await db.query('SELECT id FROM app_ai_conversations WHERE user_id = $1', [senior.user.id]);
   assert.equal(rows.rows.length, 0);
 
@@ -280,6 +284,15 @@ test('personal Louis requires paid access and explicit consent before human hand
   assert.equal((await request('/api/assistant/message', { user: senior, body: { message: 'Encore' } })).status, 503);
   const retained = await request('/api/assistant/conversation', { user: senior });
   assert.deepEqual(retained.data.messages, after.data.messages);
+  const withdrawn = await request('/api/assistant/profile', {
+    user: senior,
+    method: 'PATCH',
+    body: { enabled: false, consent: false, language: 'fr', customInstructions: 'Préférence à supprimer' }
+  });
+  assert.equal(withdrawn.status, 200);
+  assert.equal(withdrawn.data.enabled, false);
+  assert.equal(withdrawn.data.consented, false);
+  assert.equal(withdrawn.data.customInstructions, '');
 });
 
 test('security alerts create private automatic messages only for active caregiver contacts', async () => {

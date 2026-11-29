@@ -237,8 +237,9 @@ function requireAuth(req, res, next) {
       }
       if (user.role === 'staff' && !(
         canAccessAnnouncements(req) ||
-        (req.method === 'GET' && ['/api/auth/me', '/api/care/residents', '/api/care/entries'].includes(req.path)) ||
-        (req.method === 'POST' && ['/api/auth/logout', '/api/auth/change-resident-password', '/api/care/entries'].includes(req.path))
+        (req.method === 'GET' && ['/api/auth/me', '/api/care/residents', '/api/care/entries', '/api/assistant/context/today', '/api/assistant/profile', '/api/assistant/conversation'].includes(req.path)) ||
+        (req.method === 'POST' && ['/api/auth/logout', '/api/auth/change-resident-password', '/api/care/entries', '/api/assistant/profile', '/api/assistant/message', '/api/assistant/handoff'].includes(req.path)) ||
+        (req.method === 'PATCH' && req.path === '/api/assistant/profile')
       )) return res.status(403).json({ error: 'Cette fonction n’est pas disponible dans l’espace soignant.' });
       if (user.role === 'aidant' && user.isLegalGuardian &&
           user.guardianVerificationStatus !== 'approved' && !canPendingLegalGuardianAccess(req) && !canAccessAnnouncements(req)) {
@@ -998,6 +999,106 @@ app.get('/api/assistant/conversation', requireAuth, async (req, res) => {
   }
 });
 
+async function buildAssistantTodayContext(user) {
+  const today = dateInTimeZone(new Date(), 'Europe/Paris');
+  const tomorrow = new Date(`${today}T12:00:00Z`);
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+  const appointments = [];
+  const tasks = [];
+
+  if (user.role === 'senior') {
+    const agenda = await loadPersonalAgenda(user, today, tomorrow.toISOString().slice(0, 10), [], false);
+    appointments.push(...agenda.filter(item => dateInTimeZone(new Date(item.scheduledAt), 'Europe/Paris') === today)
+      .map(item => ({ title: item.title, scheduledAt: item.scheduledAt, person: item.person || null })));
+  } else if (user.role === 'aidant' && user.seniorId) {
+    const seniorResult = await pool.query(
+      `SELECT id, senior_id, name FROM app_users WHERE id = $1 AND role = 'senior' AND is_active = TRUE LIMIT 1`,
+      [user.seniorId]
+    );
+    const senior = seniorResult.rows[0];
+    if (senior) {
+      const agenda = await loadPersonalAgenda(senior, today, tomorrow.toISOString().slice(0, 10), [], false);
+      appointments.push(...agenda.filter(item => dateInTimeZone(new Date(item.scheduledAt), 'Europe/Paris') === today)
+        .map(item => ({ title: item.title, scheduledAt: item.scheduledAt, person: senior.name })));
+      const taskResult = await pool.query(
+        `SELECT title, due_date FROM app_shared_tasks
+         WHERE senior_id = $1 AND completed = FALSE
+           AND (due_date IS NULL OR due_date <= $2::date)
+         ORDER BY due_date ASC NULLS LAST, created_at DESC LIMIT 20`,
+        [senior.senior_id, today]
+      );
+      tasks.push(...taskResult.rows.map(row => ({ title: row.title, person: senior.name, dueDate: row.due_date })));
+    }
+  } else if (user.role === 'pro') {
+    const visitResult = await pool.query(
+      `SELECT visit.id, visit.scheduled_at, visit.status, recipient.name AS recipient_name
+       FROM planning_visits visit
+       JOIN planning_recipients recipient ON recipient.id = visit.recipient_id
+       WHERE visit.assigned_user_id = $1
+         AND visit.acceptance_status = 'accepted'
+         AND visit.scheduled_at >= ($2::date::timestamp AT TIME ZONE 'Europe/Paris')
+         AND visit.scheduled_at < (($2::date + 1)::timestamp AT TIME ZONE 'Europe/Paris')
+       ORDER BY visit.scheduled_at`,
+      [user.id, today]
+    );
+    appointments.push(...visitResult.rows.map(row => ({
+      title: `Intervention chez ${row.recipient_name}`,
+      scheduledAt: row.scheduled_at,
+      status: row.status
+    })));
+  } else if (user.role === 'staff') {
+    const residentResult = await pool.query(
+      `SELECT resident.id, resident.name, resident.senior_id
+       FROM establishment_resident_accounts staff_link
+       JOIN app_users staff ON staff.id = staff_link.resident_user_id AND staff.role = 'staff' AND staff.is_active
+       JOIN app_users owner ON owner.id = staff_link.establishment_user_id AND owner.role = 'establishment'
+         AND owner.is_active AND owner.establishment_subscription_active
+       JOIN establishment_resident_accounts resident_link ON resident_link.establishment_user_id = owner.id
+       JOIN app_users resident ON resident.id = resident_link.resident_user_id AND resident.role = 'senior' AND resident.is_active
+       JOIN establishment_care_consent consent ON consent.resident_user_id = resident.id
+         AND consent.establishment_user_id = owner.id AND consent.consented_at IS NOT NULL AND consent.revoked_at IS NULL
+       WHERE staff.id = $1 ORDER BY resident.name, resident.id`,
+      [user.id]
+    );
+    for (const resident of residentResult.rows) {
+      if (!resident.senior_id) continue;
+      const taskResult = await pool.query(
+        `SELECT title, to_char(due_date, 'YYYY-MM-DD') AS due_date
+         FROM app_shared_tasks
+         WHERE senior_id = $1 AND completed = FALSE
+           AND (due_date IS NULL OR due_date <= $2::date)
+         ORDER BY due_date ASC NULLS LAST, created_at DESC LIMIT 20`,
+        [resident.senior_id, today]
+      );
+      tasks.push(...taskResult.rows.map(row => ({ title: row.title, dueDate: row.due_date, person: resident.name })));
+    }
+  }
+
+  const notifications = await pool.query(
+    `SELECT count(*)::integer AS count FROM app_notifications WHERE user_id = $1 AND read_at IS NULL`,
+    [user.id]
+  );
+  const inbox = await pool.query(
+    `SELECT count(*)::integer AS count ${accessibleIncomingMessages} AND message.read_at IS NULL`,
+    [user.id]
+  );
+  const lines = [`Contexte autorisé du ${today}.`, `${notifications.rows[0].count} notification(s) non lue(s).`, `${inbox.rows[0].count} message(s) non lu(s).`];
+  if (appointments.length) {
+    lines.push('Rendez-vous ou interventions aujourd’hui :');
+    appointments.forEach(item => {
+      const time = item.scheduledAt
+        ? new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).format(new Date(item.scheduledAt))
+        : '';
+      lines.push(`- ${time ? `${time} — ` : ''}${item.title}${item.person ? ` — ${item.person}` : ''}`);
+    });
+  } else lines.push('Aucun rendez-vous ou intervention trouvé pour aujourd’hui.');
+  if (tasks.length) {
+    lines.push('Tâches à réaliser :');
+    tasks.forEach(item => lines.push(`- ${item.person ? `${item.person} — ` : ''}${item.title}`));
+  }
+  return lines.join('\n');
+}
+
 app.post('/api/assistant/message', requireAuth, async (req, res) => {
   if (!['senior', 'aidant', 'pro', 'staff'].includes(req.authUser.role)) {
     return res.status(403).json({ error: 'Cette conversation n’est pas disponible pour ce type de compte.' });
@@ -1027,10 +1128,16 @@ app.post('/api/assistant/message', requireAuth, async (req, res) => {
     if (!process.env.OPENAI_API_KEY) {
       return res.status(503).json({ error: 'Louis n’est pas encore configuré par l’équipe.' });
     }
+    const asksDailyContext = /\b(rendez-vous|agenda|planning|aujourd'hui|aujourdhui|taches?|notifications?|messages?\s+non lus?|messages?)\b/i.test(content);
+    let prompt = content;
+    if (asksDailyContext) {
+      const context = await buildAssistantTodayContext(req.authUser);
+      prompt = `${context}\n\nDemande de l’utilisateur : ${content}`;
+    }
     const reply = await generatePersonalReply({
       role: req.authUser.role,
       name: req.authUser.name,
-      messages: [{ role: 'user', content }],
+      messages: [{ role: 'user', content: prompt }],
       language: profile.language,
       customInstructions: profile.custom_instructions,
       apiKey: process.env.OPENAI_API_KEY,
@@ -5678,6 +5785,170 @@ const accessibleIncomingMessages = `
                 (senior.id = sender.id AND aidant.id = $1))
            )
          )`;
+
+app.get('/api/assistant/context/today', requireAuth, async (req, res) => {
+  if (!['senior', 'aidant', 'pro', 'staff'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Ce contexte quotidien n’est pas disponible pour ce type de compte.' });
+  }
+  if (!hasActivePremium(req.authUser)) {
+    return res.status(402).json({ error: 'Louis personnel est disponible uniquement avec la version payante active.' });
+  }
+  try {
+    const today = dateInTimeZone(new Date(), 'Europe/Paris');
+    const tomorrow = new Date(`${today}T12:00:00Z`);
+    tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+    const tomorrowDate = tomorrow.toISOString().slice(0, 10);
+    const appointments = [];
+    const tasks = [];
+
+    if (req.authUser.role === 'senior') {
+      const personal = await loadPersonalAgenda(req.authUser, today, tomorrowDate, [], false);
+      appointments.push(...personal.filter(item => {
+        const scheduled = new Date(item.scheduledAt);
+        return dateInTimeZone(scheduled, 'Europe/Paris') === today;
+      }).map(item => ({
+        title: item.title,
+        scheduledAt: item.scheduledAt,
+        durationMinutes: item.durationMinutes,
+        person: item.person || null
+      })));
+    } else if (req.authUser.role === 'aidant' && req.authUser.seniorId) {
+      const seniorResult = await pool.query(
+        `SELECT id, senior_id, name FROM app_users
+         WHERE role = 'senior' AND id = $1 AND is_active = TRUE
+         LIMIT 1`,
+        [req.authUser.seniorId]
+      );
+      const seniorAccount = seniorResult.rows[0];
+      if (seniorAccount) {
+        const personal = await loadPersonalAgenda(seniorAccount, today, tomorrowDate, [], false);
+        appointments.push(...personal.filter(item => dateInTimeZone(new Date(item.scheduledAt), 'Europe/Paris') === today)
+          .map(item => ({
+            title: item.title,
+            scheduledAt: item.scheduledAt,
+            durationMinutes: item.durationMinutes,
+            person: seniorAccount.name
+          })));
+        const taskResult = await pool.query(
+          `SELECT task.title, task.completed, to_char(task.due_date, 'YYYY-MM-DD') AS due_date
+           FROM app_shared_tasks task
+           WHERE task.senior_id = $1
+             AND task.completed = FALSE
+             AND (task.due_date IS NULL OR task.due_date <= $2::date)
+           ORDER BY task.due_date ASC NULLS LAST, task.created_at DESC
+           LIMIT 20`,
+          [seniorAccount.senior_id, today]
+        );
+        tasks.push(...taskResult.rows.map(row => ({
+          title: row.title,
+          dueDate: row.due_date,
+          person: seniorAccount.name
+        })));
+      }
+    } else if (req.authUser.role === 'pro') {
+      const visitResult = await pool.query(
+        `SELECT visit.id, visit.scheduled_at, visit.duration_minutes, visit.status,
+               recipient.name AS recipient_name
+         FROM planning_visits visit
+         JOIN planning_recipients recipient ON recipient.id = visit.recipient_id
+         WHERE visit.assigned_user_id = $1
+           AND visit.acceptance_status = 'accepted'
+           AND visit.scheduled_at >= ($2::date::timestamp AT TIME ZONE 'Europe/Paris')
+           AND visit.scheduled_at < (($2::date + 1)::timestamp AT TIME ZONE 'Europe/Paris')
+         ORDER BY visit.scheduled_at`,
+        [req.authUser.id, today]
+      );
+      appointments.push(...visitResult.rows.map(row => ({
+        title: `Intervention chez ${row.recipient_name}`,
+        scheduledAt: row.scheduled_at,
+        durationMinutes: row.duration_minutes,
+        status: row.status
+      })));
+    } else if (req.authUser.role === 'staff') {
+      const residentResult = await pool.query(
+        `SELECT resident.id, resident.name, resident.senior_id
+         FROM establishment_resident_accounts staff_link
+         JOIN app_users staff ON staff.id = staff_link.resident_user_id
+           AND staff.role = 'staff' AND staff.is_active
+         JOIN app_users owner ON owner.id = staff_link.establishment_user_id
+           AND owner.role = 'establishment' AND owner.is_active
+           AND owner.establishment_subscription_active
+         JOIN establishment_resident_accounts resident_link
+           ON resident_link.establishment_user_id = owner.id
+         JOIN app_users resident ON resident.id = resident_link.resident_user_id
+           AND resident.role = 'senior' AND resident.is_active
+         JOIN establishment_care_consent consent
+           ON consent.resident_user_id = resident.id
+           AND consent.establishment_user_id = owner.id
+           AND consent.consented_at IS NOT NULL AND consent.revoked_at IS NULL
+         WHERE staff.id = $1
+         ORDER BY resident.name, resident.id`,
+        [req.authUser.id]
+      );
+      for (const resident of residentResult.rows) {
+        const taskResult = resident.senior_id
+          ? await pool.query(
+             `SELECT title, completed, to_char(due_date, 'YYYY-MM-DD') AS due_date
+              FROM app_shared_tasks
+              WHERE senior_id = $1
+                AND completed = FALSE
+                AND (due_date IS NULL OR due_date <= $2::date)
+              ORDER BY due_date ASC NULLS LAST, created_at DESC
+              LIMIT 20`,
+             [resident.senior_id, today]
+            )
+          : { rows: [] };
+        tasks.push(...taskResult.rows.map(row => ({
+          title: row.title,
+          dueDate: row.due_date,
+          person: resident.name
+        })));
+      }
+    }
+
+    const unreadNotifications = await pool.query(
+      `SELECT count(*)::integer AS count
+       FROM app_notifications
+       WHERE user_id = $1 AND read_at IS NULL`,
+      [req.authUser.id]
+    );
+    const inbox = await pool.query(
+      `SELECT count(*)::integer AS count ${accessibleIncomingMessages} AND message.read_at IS NULL`,
+      [req.authUser.id]
+    );
+
+    const lines = [`Aujourd’hui, ${today}.`];
+    if (appointments.length) {
+      lines.push(`${appointments.length} rendez-vous ou intervention(s) aujourd’hui :`);
+      appointments.slice(0, 20).forEach(item => {
+        const time = item.scheduledAt
+          ? new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).format(new Date(item.scheduledAt))
+          : '';
+        lines.push(`${time ? `${time} — ` : ''}${item.title}${item.person ? ` — ${item.person}` : ''}`);
+      });
+    } else {
+      lines.push('Aucun rendez-vous ou intervention trouvé pour aujourd’hui.');
+    }
+    if (tasks.length) {
+      lines.push(`${tasks.length} tâche(s) à réaliser :`);
+      tasks.slice(0, 20).forEach(item => lines.push(`${item.person ? `${item.person} — ` : ''}${item.title}`));
+    }
+    lines.push(`${inbox.rows[0].count} message(s) non lu(s).`);
+    lines.push(`${unreadNotifications.rows[0].count} notification(s) non lue(s).`);
+
+    res.set('Cache-Control', 'private, no-store');
+    res.json({
+      date: today,
+      appointments,
+      tasks,
+      unreadMessages: inbox.rows[0].count,
+      unreadNotifications: unreadNotifications.rows[0].count,
+      text: lines.join('\n')
+    });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de préparer le résumé Louis du jour.');
+  }
+});
 
 app.get('/api/messages/unread-count', requireAuth, async (req, res) => {
   try {

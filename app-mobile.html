@@ -1333,6 +1333,7 @@
             <label for="senior-louis-instructions">Préférences personnelles</label>
             <textarea id="senior-louis-instructions" maxlength="2000" placeholder="Exemple : réponses courtes et simples"></textarea>
             <button type="button" id="senior-louis-save">Enregistrer mon profil Louis</button>
+            <button type="button" id="senior-louis-today">Lire les rendez-vous d’aujourd’hui</button>
             <div id="senior-louis-status" class="helper-text" role="status" aria-live="polite"></div>
             <div id="senior-louis-messages" class="assistant-messages" aria-live="polite"></div>
             <form id="senior-louis-form" class="assistant-chat-form">
@@ -1994,6 +1995,7 @@
                 <label for="staff-louis-instructions">Préférences personnelles</label>
                 <textarea id="staff-louis-instructions" maxlength="2000"></textarea>
                 <button type="button" id="staff-louis-save">Enregistrer mon profil Louis</button>
+                <button type="button" id="staff-louis-today">Lire les rendez-vous et tâches d’aujourd’hui</button>
                 <p id="staff-louis-status" class="helper-text" role="status" aria-live="polite"></p>
                 <div class="assistant-chat">
                     <div id="staff-louis-messages" class="assistant-messages" aria-live="polite"></div>
@@ -2563,6 +2565,7 @@
         <label for="personal-louis-instructions">Préférences personnelles (2000 caractères maximum)</label>
         <textarea id="personal-louis-instructions" maxlength="2000" placeholder="Exemple : réponses courtes, me tutoyer, rappeler mes tâches autorisées."></textarea>
         <button type="button" id="personal-louis-save">Enregistrer mon profil Louis</button>
+        <button type="button" id="personal-louis-today">Lire les rendez-vous d’aujourd’hui</button>
         <p id="personal-louis-status" class="helper-text" role="status" aria-live="polite"></p>
         <div class="assistant-chat">
           <div id="personal-louis-messages" class="assistant-messages" aria-live="polite"></div>
@@ -6303,6 +6306,35 @@
         }
     }
 
+    async function lireLouisAujourdhui(prefix) {
+        if (!connectedUser?.isPremium) {
+            document.getElementById(`${prefix}-status`).textContent =
+                window.generationLiaisonTranslate('Louis personnel est disponible uniquement avec la version payante active.');
+            return;
+        }
+        const status = document.getElementById(`${prefix}-status`);
+        const messages = document.getElementById(`${prefix}-messages`);
+        status.textContent = window.generationLiaisonTranslate('Préparation des informations du jour…');
+        try {
+            const result = await planningRequest('/api/assistant/context/today');
+            status.textContent = result.text;
+            if (messages) {
+                const item = document.createElement('div');
+                item.className = 'assistant-message assistant';
+                item.append(makeTextElement('strong', 'Louis : '), document.createTextNode(result.text));
+                messages.prepend(item);
+            }
+            if (window.speechSynthesis && typeof SpeechSynthesisUtterance !== 'undefined') {
+                window.speechSynthesis.cancel();
+                const utterance = new SpeechSynthesisUtterance(result.text);
+                utterance.lang = window.generationLiaisonLocale();
+                window.speechSynthesis.speak(utterance);
+            }
+        } catch (error) {
+            status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de lire les informations du jour.');
+        }
+    }
+
     async function envoyerLouis(prefix) {
         if (!connectedUser?.isPremium) return;
         const input = document.getElementById(`${prefix}-message`);
@@ -7440,6 +7472,11 @@
     }
 
     function traduireMessageSecurite(body) {
+        if (body === 'Le senior n’a pas répondu à la question de sécurité après sa vérification de bien-être. Veuillez essayer de le joindre. L’application n’a pas appelé les secours et ne peut pas vérifier son état.') {
+            return window.generationLiaisonTranslate(
+                'Le senior n’a pas répondu à la question de sécurité après sa vérification de bien-être. Veuillez essayer de le joindre. L’application n’a pas appelé les secours et ne peut pas vérifier son état.'
+            );
+        }
         const match = /^(.+?) a confirmé une demande d’appel au (15|18|112) à (\d{2}\/\d{2}\/\d{4}\s+\d{2}:\d{2}:\d{2})(?: \(heure de Paris\))?\. L’application ne peut pas vérifier que l’appel a été passé ou abouti\.$/.exec(body);
         if (match) {
             const values = { name: match[1], number: match[2], time: match[3] };
@@ -7551,7 +7588,14 @@
                         .replace(/\s+/g, ' ')
                         .trim()
                     : '';
-                const preview = previewText.length > 140 ? `${previewText.slice(0, 137)}…` : previewText;
+                const knownSafetyText = !message.safety && previewText === 'Le senior n’a pas répondu à la question de sécurité après sa vérification de bien-être. Veuillez essayer de le joindre. L’application n’a pas appelé les secours et ne peut pas vérifier son état.';
+                if (message.safety) {
+                    var preview = previewText;
+                } else if (knownSafetyText) {
+                    var preview = previewText;
+                } else {
+                    var preview = previewText.length > 140 ? `${previewText.slice(0, 137)}…` : previewText;
+                }
                 button.append(makeTextElement('strong', conversationName));
                 button.append(makeTextElement('span', preview));
                 const timestamp = formatDateTime(message.createdAt);
@@ -13063,11 +13107,13 @@
         for (const prefix of ['personal-louis', 'senior-louis', 'staff-louis']) {
             const save = document.getElementById(`${prefix}-save`);
             const form = document.getElementById(`${prefix}-form`);
+            const today = document.getElementById(`${prefix}-today`);
             if (save) save.addEventListener('click', () => enregistrerProfilLouis(prefix));
             if (form) form.addEventListener('submit', event => {
                 event.preventDefault();
                 envoyerLouis(prefix);
             });
+            if (today) today.addEventListener('click', () => lireLouisAujourdhui(prefix));
         }
         if (typeof configurerCompteursMessages === 'function') {
             configurerCompteursMessages();

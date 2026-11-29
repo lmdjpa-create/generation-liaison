@@ -227,6 +227,12 @@ test('personal Louis is presented for every role and gated by paid access', () =
   assert.match(mobileSource, /id="personal-louis-panel"/);
   assert.match(mobileSource, /id="senior-louis-save"/);
   assert.match(mobileSource, /id="staff-louis-save"/);
+  assert.match(mobileSource, /id="personal-louis-today"/);
+  assert.match(mobileSource, /id="senior-louis-today"/);
+  assert.match(mobileSource, /id="staff-louis-today"/);
+  assert.match(mobileSource, /id="senior-louis-today"/);
+  assert.match(mobileSource, /id="personal-louis-today"/);
+  assert.match(mobileSource, /id="staff-louis-today"/);
   assert.match(source, /Louis, votre aide personnelle pour le quotidien/);
   assert.match(source, /Senior :|Aidant :|Professionnel ou soignant/);
   const faq = source.slice(source.indexOf('aria-labelledby="questions-title"'), source.indexOf('id="connexion"'));
