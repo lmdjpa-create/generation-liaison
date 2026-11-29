@@ -1242,4 +1242,6 @@ test('admin can personalize the site assistant while its safety rules remain fix
   assert.match(admin, /la clé du fournisseur IA reste privée sur le serveur/i);
   assert.match(admin, /data-target="ai-chat"/);
   assert.match(admin, /\/api\/admin\/assistant\/chat/);
+  assert.match(admin, /Je suis Louis/);
+  assert.match(server, /generateAdminReply\(\{[\s\S]*name: req\.authUser\.name/);
 });

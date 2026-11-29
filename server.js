@@ -1314,6 +1314,8 @@ app.post('/api/admin/assistant/chat', requireAuth, requireAdmin, async (req, res
   try {
     const reply = await generateAdminReply({
       messages,
+      name: req.authUser.name,
+      language: req.body?.language === 'en' ? 'en' : 'fr',
       apiKey: process.env.OPENAI_API_KEY,
       model: process.env.OPENAI_MODEL || 'gpt-4.1-mini'
     });

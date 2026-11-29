@@ -169,6 +169,48 @@ test('adds administrator instructions without replacing the assistant safety rul
   }
 });
 
+test('Louis admin greets an administrator by name in the selected language', async () => {
+  const originalFetch = global.fetch;
+  let payload;
+  global.fetch = async (url, options) => {
+    payload = JSON.parse(options.body);
+    return new Response(JSON.stringify({ output_text: 'Hello Alice.' }), { status: 200 });
+  };
+  try {
+    await generateAdminReply({
+      name: 'Alice',
+      language: 'en',
+      messages: [{ role: 'user', content: 'How do I manage accounts?' }],
+      apiKey: 'test-key'
+    });
+    assert.match(payload.instructions, /Hello Alice/);
+    assert.match(payload.instructions, /Reply in English/);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test('Louis admin greets by name and follows the selected language', async () => {
+  const originalFetch = global.fetch;
+  let payload;
+  global.fetch = async (url, options) => {
+    payload = JSON.parse(options.body);
+    return new Response(JSON.stringify({ output_text: 'Hello Alice.' }), { status: 200 });
+  };
+  try {
+    await generateAdminReply({
+      name: 'Alice',
+      language: 'en',
+      messages: [{ role: 'user', content: 'How does this work?' }],
+      apiKey: 'test-key'
+    });
+    assert.match(payload.instructions, /Hello Alice/);
+    assert.match(payload.instructions, /Reply in English/);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
 test('admin chat uses only submitted messages and has no site or action access', async () => {
   const originalFetch = global.fetch;
   let payload;
