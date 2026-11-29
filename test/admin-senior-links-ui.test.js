@@ -89,6 +89,7 @@ function makeAccountsContext() {
     replaceChildren(...items) { this.children = items; },
     setAttribute(name, value) { this.attributes[name] = value; },
     addEventListener(event, callback) { this.handlers[event] = callback; },
+    focus() {},
     querySelectorAll(selector) {
       const children = this.children.flatMap(child => [child, ...(child.querySelectorAll?.('*') || [])]);
       return selector === '*' ? children : children.filter(child => selector.split(',').includes(child.tag));
@@ -150,11 +151,19 @@ function makeExternalContext(professionals) {
     'external-pro-editor-title', 'external-pro-save', 'external-pro-cancel', 'external-pro-import',
     'external-pro-import-button', 'external-pro-import-errors', 'ext-import', 'ext-import-format', 'ext-import-header', 'ext-search', 'ext-city-filter',
     'external-pro-preview-button', 'external-pro-preview-status', 'external-pro-import-preview',
+    'external-pro-template-button', 'external-pro-template-status',
     'ext-activity-filter', 'ext-siret', 'ext-siret-button', 'ext-name', 'ext-activity', 'ext-phone', 'ext-email',
     'ext-address', 'ext-postal', 'ext-city', 'ext-public-consent', 'ext-sort', 'ext-reset-filters',
     'ext-review-filter', 'ext-missing-city', 'ext-shared-contact', 'ext-missing-city-count', 'ext-shared-contact-count'];
   const nodes = Object.fromEntries(ids.map(id => [id, context.document.createElement('div')]));
   nodes['ext-import-format'].value = 'semicolon';
+  const windowEvents = new Map();
+  context.window.addEventListener = (name, handler) => windowEvents.set(name, handler);
+  context.window.removeEventListener = (name, handler) => {
+    if (windowEvents.get(name) === handler) windowEvents.delete(name);
+  };
+  context.adminView = { hidden: false };
+  context.authHeaders = () => ({ Authorization: 'Bearer test-only' });
   for (const node of Object.values(nodes)) { node.focus = () => {}; node.scrollIntoView = () => {}; }
   nodes['external-pro-form'].reset = () => {
     for (const id of ['ext-name', 'ext-activity', 'ext-phone', 'ext-email', 'ext-address', 'ext-postal', 'ext-city', 'ext-siret']) nodes[id].value = '';
@@ -177,7 +186,7 @@ function makeExternalContext(professionals) {
     return { professionals };
   };
   vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.loadExternal = loadExternalPros; globalThis.parseImport = parseExternalProfessionalImport; globalThis.phoneNode = externalPhoneNode;`, context);
-  return { context, nodes, calls, finishSave: value => resolveSave(value) };
+  return { context, nodes, calls, windowEvents, finishSave: value => resolveSave(value) };
 }
 
 test('external directory search and filters preserve an editing draft; saving sends an update without SIRET', async () => {
@@ -686,6 +695,139 @@ test('unconfirmed imports preserve the header option and original text rather th
   assert.match(nodes['external-pro-status'].textContent, /Import non confirmé/);
 });
 
+function importUnloadEvent(windowEvents) {
+  const event = { prevented: false, preventDefault() { this.prevented = true; } };
+  windowEvents.get('beforeunload')?.(event);
+  return event;
+}
+
+test('nonblank import drafts warn before leaving only while the full administrative session is present', () => {
+  const { context, nodes, windowEvents } = makeExternalContext([]);
+  assert.equal(windowEvents.has('beforeunload'), false);
+  nodes['ext-import'].value = ' \t\n';
+  nodes['ext-import'].handlers.input();
+  assert.equal(windowEvents.has('beforeunload'), false);
+  nodes['ext-import'].value = 'Lina;Coiffure;;lina@example.test';
+  nodes['ext-import'].handlers.input();
+  const warning = importUnloadEvent(windowEvents);
+  assert.equal(warning.prevented, true);
+  assert.equal(warning.returnValue, '');
+  context.adminCan = () => false;
+  assert.equal(importUnloadEvent(windowEvents).prevented, false);
+  context.adminCan = () => true;
+  context.adminView.hidden = true;
+  assert.equal(importUnloadEvent(windowEvents).prevented, false);
+  context.adminView.hidden = false;
+  context.authHeaders = () => ({});
+  assert.equal(importUnloadEvent(windowEvents).prevented, false);
+  nodes['ext-import'].value = '';
+  nodes['ext-import'].handlers.input();
+  assert.equal(windowEvents.has('beforeunload'), false);
+});
+
+test('pending, rejected and unconfirmed imports retain the leave warning; a fully acknowledged import clears it', async () => {
+  const { context, nodes, finishSave, windowEvents } = makeExternalContext([]);
+  const draft = 'Lina;Coiffure;;lina@example.test';
+  nodes['ext-import'].value = draft;
+  nodes['external-pro-import'].reportValidity = () => true;
+  const submit = () => nodes['external-pro-import'].handlers.submit({ preventDefault() {}, currentTarget: nodes['external-pro-import'] });
+  const pending = submit();
+  assert.equal(importUnloadEvent(windowEvents).prevented, true);
+  finishSave({ imported: 0, rejected: 1, rejectedLines: [{ line: 1, error: 'À corriger.' }] });
+  await pending;
+  assert.equal(nodes['ext-import'].value, draft);
+  assert.equal(importUnloadEvent(windowEvents).prevented, true);
+  const confirmed = submit();
+  finishSave({ imported: 1, rejected: 0, rejectedLines: [] });
+  await confirmed;
+  assert.equal(nodes['ext-import'].value, '');
+  assert.equal(windowEvents.has('beforeunload'), false);
+  context.adminRequest = async () => { throw new Error('Connection failed'); };
+  nodes['ext-import'].value = draft;
+  await submit();
+  assert.equal(nodes['ext-import'].value, draft);
+  assert.equal(importUnloadEvent(windowEvents).prevented, true);
+  assert.match(nodes['external-pro-status'].textContent, /Import non confirmé/);
+});
+
+function mockTemplateDownload(context, failClick = false) {
+  const createElement = context.document.createElement;
+  const downloads = [];
+  const blobs = [];
+  const revoked = [];
+  const timers = [];
+  context.Blob = Blob;
+  context.URL = {
+    createObjectURL(blob) { blobs.push(blob); return `blob:template-${blobs.length}`; },
+    revokeObjectURL(url) { revoked.push(url); }
+  };
+  context.window.setTimeout = callback => timers.push(callback);
+  context.document.body = createElement('body');
+  context.document.createElement = tag => {
+    const element = createElement(tag);
+    if (tag === 'a') {
+      element.click = () => {
+        if (failClick) throw new Error('Download failed');
+        downloads.push({ name: element.download, url: element.href });
+      };
+      element.remove = () => {
+        context.document.body.children = context.document.body.children.filter(child => child !== element);
+      };
+    }
+    return element;
+  };
+  return { downloads, blobs, revoked, timers };
+}
+
+test('templates contain only the translated header in the selected format and leave drafts and previews intact', async () => {
+  for (const format of ['semicolon', 'tab']) {
+    const { context, nodes, calls } = makeExternalContext([{ name: 'Private Example', activity: 'Transport', email: 'private@example.test' }]);
+    await context.loadExternal();
+    const { downloads, blobs, revoked, timers } = mockTemplateDownload(context);
+    context.window.generationLiaisonTranslate = text => format === 'tab' && text === 'Nom' ? 'Name' : text;
+    nodes['ext-import-format'].value = format;
+    nodes['ext-import-header'].checked = true;
+    nodes['ext-import'].value = 'Keep this draft';
+    nodes['external-pro-import-preview'].append('Keep this preview');
+    nodes['external-pro-template-button'].handlers.click();
+    const extension = format === 'tab' ? 'tsv' : 'csv';
+    assert.equal(downloads[0].name, `modele-intervenants.${extension}`);
+    assert.equal(blobs[0].type, format === 'tab' ? 'text/tab-separated-values;charset=utf-8' : 'text/csv;charset=utf-8');
+    const content = Buffer.from(await blobs[0].arrayBuffer()).toString('utf8');
+    const separator = format === 'tab' ? '\t' : ';';
+    assert.equal(content, '\ufeff' + [format === 'tab' ? 'Name' : 'Nom', 'Activité', 'Téléphone', 'E-mail', 'Adresse', 'Code postal', 'Ville'].join(separator) + '\r\n');
+    const filled = content + ['Lina', 'Coiffure', '', 'lina@example.test', '', '01000', 'Lyon'].join(separator);
+    const parsed = context.parseImport(filled, format, true);
+    assert.equal(parsed.items.length, 1);
+    assert.equal(parsed.items[0].postalCode, '01000');
+    assert.equal(nodes['ext-import'].value, 'Keep this draft');
+    assert.equal(nodes['ext-import-header'].checked, true);
+    assert.deepEqual(nodes['external-pro-import-preview'].children, ['Keep this preview']);
+    assert.equal(calls.length, 0);
+    assert.equal(context.document.body.children.length, 0);
+    timers.forEach(callback => callback());
+    assert.deepEqual(revoked, [downloads[0].url]);
+  }
+});
+
+test('template preparation errors are visible and failed downloads still release temporary resources', () => {
+  const { context, nodes, calls } = makeExternalContext([]);
+  const { downloads, blobs, revoked, timers } = mockTemplateDownload(context, true);
+  nodes['ext-import-format'].value = 'unknown';
+  nodes['external-pro-template-button'].handlers.click();
+  assert.equal(nodes['external-pro-template-status'].textContent, 'Format d’import invalide.');
+  assert.equal(blobs.length, 0);
+  nodes['ext-import-format'].value = 'semicolon';
+  nodes['external-pro-template-button'].handlers.click();
+  assert.equal(nodes['external-pro-template-status'].textContent, 'Download failed');
+  assert.equal(nodes['external-pro-template-status'].style.color, 'var(--danger)');
+  assert.equal(downloads.length, 0);
+  assert.equal(calls.length, 0);
+  assert.equal(context.document.body.children.length, 0);
+  timers.forEach(callback => callback());
+  assert.deepEqual(revoked, ['blob:template-1']);
+});
+
 test('directory review flags shared contacts across filters without conflating placeholders or changing records', async () => {
   const professionals = [
     { id: 'one', name: 'Equipe A', activity: 'Transport', email: ' Shared@EXAMPLE.test ', phone: '+1 202 555 0100', city: 'Paris' },
@@ -894,7 +1036,7 @@ test('search, clickable counters and priority records share the same account fil
   search.value = 'ANDRE';
   context.render(accounts, {});
   assert.equal(tbody.children.length, 1);
-  priority.querySelector('button').handlers.click();
+  priority.querySelector('ul').querySelector('button').handlers.click();
   assert.deepEqual(calls, [['details', 'one']]);
   search.value = 'pro@EXAMPLE';
   context.render(accounts, {});
@@ -907,6 +1049,50 @@ test('search, clickable counters and priority records share the same account fil
   assert.equal(tbody.children[0].children[0].children[0].textContent, 'Intervenant');
   assert.equal(summary.children[0].querySelector('strong').textContent, '3');
   assert.equal(summary.children.find(card => card.className.includes('closures')).querySelector('button'), null);
+});
+
+test('priority shortcuts select each category while preserving search, country, sort and read-only permissions', () => {
+  const { context, tbody, search, state, priority, country, sort, calls } = makeAccountsContext();
+  context.adminCan = scope => scope === 'read';
+  const accounts = [
+    { id: 'pending', name: 'Équipe Vérification', email: 'pending@example.test', country: 'France', role: 'pro', active: true, verificationStatus: 'pending' },
+    { id: 'ordered', name: 'Équipe Commande', email: 'order@example.test', country: 'France', role: 'senior', active: true, tabletStatus: 'ordered' },
+    { id: 'shipped', name: 'Équipe Réception', email: 'receipt@example.test', country: 'France', role: 'establishment', active: true, tabletStatus: 'shipped' },
+    { id: 'email', name: 'Équipe E-mail', email: 'email@example.test', country: 'France', role: 'senior', active: true, tabletEmailUnconfirmed: true },
+    { id: 'abroad', name: 'Équipe Belgique', email: 'abroad@example.test', country: 'Belgique', role: 'pro', active: true, verificationStatus: 'pending' },
+    { id: 'other', name: 'Autre', email: 'other@example.test', country: 'France', role: 'pro', active: true, verificationStatus: 'pending' }
+  ];
+  const snapshot = JSON.stringify(accounts);
+  const focuses = [];
+  const scrolls = [];
+  state.focus = options => focuses.push(options);
+  tbody.closest = () => ({ scrollIntoView: options => scrolls.push(options) });
+  search.value = 'EQUIPE';
+  country.value = 'country:france';
+  sort.value = 'name';
+  context.render(accounts, {});
+  for (const [category, label, name] of [
+    ['pending', 'Vérifications en attente', 'Équipe Vérification'],
+    ['ordered', 'Commandes non expédiées', 'Équipe Commande'],
+    ['shipped', 'Réceptions à confirmer', 'Équipe Réception'],
+    ['email', 'E-mails à vérifier', 'Équipe E-mail']
+  ]) {
+    const group = priority.children.find(child => child.tag === 'details' && child.children[0].textContent.startsWith(label));
+    const shortcut = group.children.find(child => child.tag === 'button');
+    assert.notEqual(shortcut.disabled, true);
+    assert.ok(shortcut.attributes['aria-label'].includes(label));
+    shortcut.handlers.click();
+    assert.equal(state.value, category);
+    assert.equal(search.value, 'EQUIPE');
+    assert.equal(country.value, 'country:france');
+    assert.equal(sort.value, 'name');
+    assert.equal(tbody.children.length, 1);
+    assert.equal(tbody.children[0].children[0].children[0].textContent, name);
+    assert.equal(focuses.at(-1).preventScroll, true);
+    assert.equal(scrolls.at(-1).block, 'start');
+  }
+  assert.equal(calls.length, 0);
+  assert.equal(JSON.stringify(accounts), snapshot);
 });
 
 test('read-only administrative views keep records accessible while disabling account modifications', () => {
