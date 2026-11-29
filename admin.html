@@ -273,6 +273,8 @@
     .external-pro-fields button { align-self: end; justify-self: start; }
     .external-pro-actions { display: flex; flex-wrap: wrap; gap: 8px; }
     #ext-import { display: block; width: 100%; box-sizing: border-box; min-height: 120px; margin-top: 6px; padding: 10px; border: 1px solid #cbd8d0; border-radius: 8px; font: inherit; resize: vertical; }
+    .external-import-line-link { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 4px 6px; border: 1px solid #cbd8d0; border-radius: 8px; font-weight: 700; }
+    #external-pro-import-preview tr:focus { outline: 3px solid var(--accent); outline-offset: -3px; }
     .external-pro-consent { display: flex; flex-wrap: nowrap; align-items: start; gap: 8px; margin: 12px 0; }
     .external-pro-consent input { width: auto; margin-top: 5px; flex: 0 0 auto; order: 0; }
     .external-pro-consent > span { flex: 1; min-width: 0; order: 1; }
@@ -3116,16 +3118,20 @@
       return [email ? `email:${email}` : null, phone ? `phone:${phone}` : null].filter(Boolean);
     }
 
-    function externalSharedContactKeys(professionals) {
-      const counts = new Map();
-      for (const pro of professionals) {
-        for (const key of externalContactKeys(pro)) counts.set(key, (counts.get(key) || 0) + 1);
-      }
-      return new Set([...counts].filter(([, count]) => count > 1).map(([key]) => key));
+    function externalContactGroups(professionals) {
+      const groups = new Map();
+      professionals.forEach((pro, index) => {
+        for (const key of externalContactKeys(pro)) {
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(index);
+        }
+      });
+      return groups;
     }
 
     function externalSharedContacts(professionals) {
-      const sharedKeys = externalSharedContactKeys(professionals);
+      const sharedKeys = new Set([...externalContactGroups(professionals)]
+        .filter(([, entries]) => entries.length > 1).map(([key]) => key));
       return new Set(professionals.filter(pro => externalContactKeys(pro).some(key => sharedKeys.has(key))).map(pro => pro.id));
     }
 
@@ -3347,9 +3353,14 @@
         const existingContacts = new Set(externalProfessionals.flatMap(externalContactKeys));
         const existingLines = new Set(acceptedRows.filter(item =>
           externalContactKeys(item.professional).some(key => existingContacts.has(key))).map(item => item.line));
-        const sharedContacts = externalSharedContactKeys(acceptedRows.map(item => item.professional));
-        const sharedLines = new Set(acceptedRows.filter(item =>
-          externalContactKeys(item.professional).some(key => sharedContacts.has(key))).map(item => item.line));
+        const contactGroups = externalContactGroups(acceptedRows.map(item => item.professional));
+        const sharedLines = new Map();
+        acceptedRows.forEach((item, index) => {
+          const peers = new Set(externalContactKeys(item.professional).flatMap(key => contactGroups.get(key)));
+          peers.delete(index);
+          if (peers.size) sharedLines.set(item.line, [...peers]
+            .map(peer => lines[acceptedRows[peer].line - 1].line).sort((left, right) => left - right));
+        });
         const table = document.createElement('table');
         const head = document.createElement('thead');
         const titles = document.createElement('tr');
@@ -3360,9 +3371,11 @@
         }
         head.append(titles);
         const body = document.createElement('tbody');
-        body.append(...result.rows.map(item => {
+        const rows = result.rows.map(item => {
           const professional = item.professional || items[item.line - 1];
           const row = document.createElement('tr');
+          row.id = `external-pro-preview-line-${lines[item.line - 1].line}`;
+          row.tabIndex = -1;
           addCell(row, String(lines[item.line - 1].line));
           addCell(row, professional.name);
           addCell(row, professional.activity);
@@ -3377,13 +3390,96 @@
             note.textContent = window.generationLiaisonTranslate(label);
             outcome.append(note);
           }
+          if (sharedLines.has(item.line)) {
+            const peers = sharedLines.get(item.line);
+            const comparison = document.createElement('details');
+            comparison.className = 'admin-info';
+            const heading = document.createElement('summary');
+            heading.textContent = window.generationLiaisonTranslate('Autres lignes ({count})')
+              .replace('{count}', String(peers.length));
+            const numbers = document.createElement('p');
+            const restoreNumbers = () => {
+              numbers.replaceChildren();
+              numbers.textContent = window.generationLiaisonTranslate('Lignes : {lines}')
+                .replace('{lines}', peers.join(', '));
+            };
+            restoreNumbers();
+            comparison.addEventListener('toggle', () => {
+              if (!comparison.open) { restoreNumbers(); return; }
+              numbers.replaceChildren(document.createTextNode(window.generationLiaisonTranslate('Lignes :') + ' '));
+              peers.forEach((line, index) => {
+                if (index) numbers.append(document.createTextNode(', '));
+                const targetId = `external-pro-preview-line-${line}`;
+                const link = document.createElement('a');
+                link.className = 'external-import-line-link';
+                link.href = `#${targetId}`;
+                link.textContent = String(line);
+                link.setAttribute('aria-label', window.generationLiaisonTranslate('Voir la ligne {line}').replace('{line}', String(line)));
+                link.addEventListener('click', event => {
+                  event.preventDefault();
+                  const target = rows.find(candidate => candidate.id === targetId);
+                  if (target.hidden) { filter.value = 'all'; applyFilter(); }
+                  target.scrollIntoView({ block: 'center', inline: 'start' });
+                  target.focus({ preventScroll: true });
+                });
+                numbers.append(link);
+              });
+            });
+            comparison.append(heading, numbers);
+            outcome.append(comparison);
+          }
           return row;
-        }));
+        });
+        body.append(...rows);
         table.append(head, body);
         const wrapper = document.createElement('div');
         wrapper.className = 'table-wrap';
         wrapper.append(table);
-        document.getElementById('external-pro-import-preview').replaceChildren(wrapper);
+        const controls = document.createElement('div');
+        controls.className = 'account-filters external-pro-filters';
+        const label = document.createElement('label');
+        label.textContent = window.generationLiaisonTranslate('Afficher les lignes de l’aperçu');
+        const filter = document.createElement('select');
+        filter.id = 'external-pro-preview-filter';
+        label.htmlFor = filter.id;
+        for (const [value, text] of [['all', 'Toutes les lignes'], ['errors', 'À corriger'], ['contacts', 'Contacts à vérifier']]) {
+          const option = document.createElement('option');
+          option.value = value;
+          option.textContent = window.generationLiaisonTranslate(text);
+          filter.append(option);
+        }
+        filter.value = 'all';
+        label.append(filter);
+        const count = document.createElement('p');
+        count.id = 'external-pro-preview-count';
+        count.className = 'hint';
+        count.setAttribute('role', 'status');
+        count.setAttribute('aria-live', 'polite');
+        controls.append(label, count);
+        const scope = document.createElement('p');
+        scope.className = 'hint';
+        scope.textContent = window.generationLiaisonTranslate('Les filtres modifient seulement l’affichage. L’import utilise toutes les lignes du champ.');
+        const empty = document.createElement('p');
+        empty.id = 'external-pro-preview-empty';
+        empty.className = 'hint';
+        empty.textContent = window.generationLiaisonTranslate('Aucune ligne pour ce filtre.');
+        const applyFilter = () => {
+          let visible = 0;
+          rows.forEach((row, index) => {
+            const item = result.rows[index];
+            const show = filter.value === 'errors' ? Boolean(item.error)
+              : filter.value === 'contacts' ? existingLines.has(item.line) || sharedLines.has(item.line) : true;
+            row.hidden = !show;
+            if (show) visible++;
+          });
+          count.textContent = window.generationLiaisonTranslate('Lignes affichées : {visible} / {total}')
+            .replace('{visible}', String(visible)).replace('{total}', String(rows.length));
+          empty.hidden = visible > 0;
+          wrapper.hidden = visible === 0;
+        };
+        filter.addEventListener('change', applyFilter);
+        applyFilter();
+        document.getElementById('external-pro-import-preview').replaceChildren(controls, scope, empty, wrapper);
         status.textContent = window.generationLiaisonTranslate('Aperçu : {ready} ligne(s) avec champs acceptés, {rejected} ligne(s) à corriger. Aucune fiche ajoutée.')
           .replace('{ready}', String(result.ready)).replace('{rejected}', String(result.rejected));
         for (const [count, message] of [

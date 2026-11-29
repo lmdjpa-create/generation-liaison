@@ -271,13 +271,23 @@ test('import preview does not submit an import and keeps original line numbers w
   assert.equal(calls[0].url, '/api/admin/external-professionals/import-preview');
   assert.equal(calls[0].options.method, 'POST');
   assert.equal(nodes['ext-import'].value, text);
-  const rows = nodes['external-pro-import-preview'].children[0].children[0].children[1].children;
+  const rows = nodes['external-pro-import-preview'].querySelector('tbody').children;
   assert.equal(rows.length, 2);
   assert.equal(rows[0].children[0].textContent, '2');
   assert.equal(rows[0].children[1].textContent, '<script>Example</script>');
   assert.equal(rows[1].children[0].textContent, '4');
   assert.equal(rows[1].children[5].children[0].textContent, 'Indiquez au moins un téléphone ou un e-mail.');
   assert.match(nodes['external-pro-preview-status'].textContent, /Aucune fiche ajoutée/);
+  const filter = nodes['external-pro-import-preview'].querySelector('select');
+  filter.value = 'contacts';
+  filter.handlers.change();
+  assert.ok(rows.every(row => row.hidden));
+  const empty = nodes['external-pro-import-preview'].querySelectorAll('p').find(node => node.id === 'external-pro-preview-empty');
+  assert.equal(empty.hidden, false);
+  assert.equal(empty.textContent, 'Aucune ligne pour ce filtre.');
+  filter.value = 'all';
+  filter.handlers.change();
+  assert.ok(rows.every(row => !row.hidden));
   nodes['ext-import'].value = 'Edited;Transport;;edited@example.test';
   nodes['ext-import'].handlers.input();
   assert.equal(nodes['external-pro-import-preview'].children.length, 0);
@@ -330,7 +340,7 @@ test('import flags contacts in the complete directory once per accepted row with
     line: index + 1, professional: index === 5 ? null : professional, error: index === 5 ? 'Activité obligatoire.' : null
   })) });
   await previewing;
-  const rows = nodes['external-pro-import-preview'].children[0].children[0].children[1].children;
+  const rows = nodes['external-pro-import-preview'].querySelector('tbody').children;
   const notes = rows.map(row => row.children[5].querySelector('span')?.textContent);
   assert.deepEqual(notes, ['Contact déjà dans l’annuaire', 'Contact déjà dans l’annuaire', undefined, undefined, undefined, undefined]);
   assert.deepEqual(rows[0].children[5].querySelectorAll('span').map(note => note.textContent),
@@ -367,7 +377,7 @@ test('preview flags shared batch contacts once per accepted line, excluding reje
     line: index + 1, professional: index === 3 ? null : professional, error: index === 3 ? 'Activité obligatoire.' : null
   })) });
   await previewing;
-  const rows = nodes['external-pro-import-preview'].children[0].children[0].children[1].children;
+  const rows = nodes['external-pro-import-preview'].querySelector('tbody').children;
   assert.equal(rows[0].children[0].textContent, '2');
   assert.equal(rows[1].children[0].textContent, '4');
   assert.deepEqual(rows.map(row => row.children[5].querySelector('span')?.textContent),
@@ -381,6 +391,147 @@ test('preview flags shared batch contacts once per accepted line, excluding reje
   nodes['ext-import'].value = lines[2];
   nodes['ext-import'].handlers.input();
   assert.equal(nodes['external-pro-import-preview'].children.length, 0);
+});
+
+test('preview filters preserve line numbers and submit every text line even when only errors are displayed', async () => {
+  const { context, nodes, calls, finishSave } = makeExternalContext([
+    { id: 'existing', name: 'Existing', activity: 'Transport', email: 'shared@example.test' }
+  ]);
+  await context.loadExternal();
+  const text = '\nAvec repère;Transport;;shared@example.test\n\nIndépendant;Aide;;new@example.test\nRefusé;Transport';
+  nodes['ext-import'].value = text;
+  const previewing = nodes['external-pro-preview-button'].handlers.click();
+  finishSave({ ready: 2, rejected: 1, rows: [
+    { line: 1, professional: { name: 'Avec repère', activity: 'Transport', email: 'shared@example.test' }, error: null },
+    { line: 2, professional: { name: 'Indépendant', activity: 'Aide', email: 'new@example.test' }, error: null },
+    { line: 3, professional: null, error: 'Indiquez au moins un téléphone ou un e-mail.' }
+  ] });
+  await previewing;
+  const container = nodes['external-pro-import-preview'];
+  const filter = container.querySelector('select');
+  const count = container.querySelectorAll('p').find(node => node.id === 'external-pro-preview-count');
+  const rows = container.querySelector('tbody').children;
+  assert.equal(count.textContent, 'Lignes affichées : 3 / 3');
+  filter.value = 'contacts';
+  filter.handlers.change();
+  assert.deepEqual(rows.map(row => row.hidden), [false, true, true]);
+  assert.equal(rows[0].children[0].textContent, '2');
+  assert.equal(count.textContent, 'Lignes affichées : 1 / 3');
+  filter.value = 'all';
+  filter.handlers.change();
+  assert.ok(rows.every(row => !row.hidden));
+  filter.value = 'errors';
+  filter.handlers.change();
+  assert.deepEqual(rows.map(row => row.hidden), [true, true, false]);
+  assert.equal(rows[2].children[0].textContent, '5');
+  assert.equal(count.textContent, 'Lignes affichées : 1 / 3');
+  assert.equal(calls.length, 1);
+  assert.equal(nodes['ext-import'].value, text);
+  nodes['external-pro-import'].reportValidity = () => true;
+  const importing = nodes['external-pro-import'].handlers.submit({ preventDefault() {}, currentTarget: nodes['external-pro-import'] });
+  assert.equal(calls[1].url, '/api/admin/external-professionals/import');
+  assert.deepEqual(Array.from(calls[1].options.body.items, item => item.name), ['Avec repère', 'Indépendant', 'Refusé']);
+  finishSave({ imported: 2, rejected: 1, rejectedLines: [{ line: 3, error: 'Indiquez au moins un téléphone ou un e-mail.' }] });
+  await importing;
+  assert.equal(nodes['ext-import'].value, 'Refusé;Transport');
+  assert.equal(container.children.length, 0);
+});
+
+test('comparison details show only direct matching original lines, deduplicated across contact channels', async () => {
+  const { context, nodes, calls, finishSave } = makeExternalContext([]);
+  const items = [
+    { name: 'Equipe A', activity: 'Transport', email: 'joint@example.test', phone: '+1 202 555 0100' },
+    { name: 'Equipe B', activity: 'Transport', email: 'second@example.test', phone: '+1 (202) 555-0100' },
+    { name: 'Equipe C', activity: 'Transport', email: 'second@example.test', phone: '+1 202 555 0199' },
+    { name: 'Equipe D', activity: 'Transport', email: 'JOINT@example.test', phone: '+1 202.555.0100' },
+    { name: 'Refusé', activity: '', email: 'second@example.test', phone: '+1 202 555 0100' },
+    { name: 'Indépendant', activity: 'Aide', phone: 'Non renseigné' }
+  ];
+  const lines = items.map(item => [item.name, item.activity, item.phone, item.email || ''].join(';'));
+  const text = `\n${lines[0]}\n\n${lines.slice(1).join('\n')}`;
+  nodes['ext-import'].value = text;
+  const previewing = nodes['external-pro-preview-button'].handlers.click();
+  finishSave({ ready: 5, rejected: 1, rows: items.map((professional, index) => ({
+    line: index + 1, professional: index === 4 ? null : professional, error: index === 4 ? 'Activité obligatoire.' : null
+  })) });
+  await previewing;
+  const container = nodes['external-pro-import-preview'];
+  const rows = container.querySelector('tbody').children;
+  const details = rows.map(row => row.children[5].querySelector('details'));
+  assert.deepEqual(details.map(detail => detail?.children[1].textContent), [
+    'Lignes : 4, 6',
+    'Lignes : 2, 5, 6',
+    'Lignes : 4',
+    'Lignes : 2, 4',
+    undefined,
+    undefined
+  ]);
+  assert.equal(details[0].children[0].textContent, 'Autres lignes (2)');
+  assert.equal(details[0].open, false);
+  assert.equal(details[0].querySelectorAll('a').length, 0);
+  details[0].open = true;
+  details[0].handlers.toggle();
+  const links = details[0].querySelectorAll('a');
+  assert.deepEqual(links.map(link => link.textContent), ['4', '6']);
+  assert.equal(links[0].href, '#external-pro-preview-line-4');
+  assert.equal(links[0].attributes['aria-label'], 'Voir la ligne 4');
+  assert.equal(calls.length, 1);
+  assert.equal(nodes['ext-import'].value, text);
+  const filter = container.querySelector('select');
+  filter.value = 'contacts';
+  filter.handlers.change();
+  assert.equal(rows.filter(row => !row.hidden).length, 4);
+  let focused;
+  let scrolled;
+  let prevented = false;
+  for (const index of [1, 3]) {
+    rows[index].focus = () => { focused = rows[index].id; };
+    rows[index].scrollIntoView = options => { scrolled = options; };
+  }
+  links[0].handlers.click({ preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(focused, 'external-pro-preview-line-4');
+  assert.equal(scrolled.block, 'center');
+  assert.equal(filter.value, 'contacts');
+  filter.value = 'errors';
+  filter.handlers.change();
+  assert.equal(rows[3].hidden, true);
+  links[1].handlers.click({ preventDefault() {} });
+  assert.equal(filter.value, 'all');
+  assert.equal(rows[3].hidden, false);
+  assert.equal(focused, 'external-pro-preview-line-6');
+  assert.equal(calls.length, 1);
+  assert.equal(nodes['ext-import'].value, text);
+  details[0].open = false;
+  details[0].handlers.toggle();
+  assert.equal(details[0].querySelectorAll('a').length, 0);
+  assert.equal(details[0].children[1].textContent, 'Lignes : 4, 6');
+  assert.equal(nodes['external-pro-import-button'].disabled, false);
+});
+
+test('a maximum-size shared-contact preview creates navigation links only for expanded details', async () => {
+  const { nodes, calls, finishSave } = makeExternalContext([]);
+  const items = Array.from({ length: 500 }, (_, index) => ({
+    name: `Equipe ${index}`, activity: 'Transport', email: 'shared@example.test'
+  }));
+  nodes['ext-import'].value = '\n' + items.map(item => `${item.name};${item.activity};;${item.email}`).join('\n');
+  const previewing = nodes['external-pro-preview-button'].handlers.click();
+  finishSave({ ready: 500, rejected: 0, rows: items.map((professional, index) => ({ line: index + 1, professional, error: null })) });
+  await previewing;
+  const details = nodes['external-pro-import-preview'].querySelectorAll('details');
+  assert.equal(details.length, 500);
+  assert.ok(details.every(detail => detail.querySelectorAll('a').length === 0));
+  details[0].open = true;
+  details[0].handlers.toggle();
+  const links = details[0].querySelectorAll('a');
+  assert.equal(links.length, 499);
+  assert.equal(links[0].textContent, '3');
+  assert.equal(links[498].textContent, '501');
+  assert.equal(details[1].querySelectorAll('a').length, 0);
+  details[0].open = false;
+  details[0].handlers.toggle();
+  assert.equal(details[0].querySelectorAll('a').length, 0);
+  assert.equal(calls.length, 1);
 });
 
 test('directory review flags shared contacts across filters without conflating placeholders or changing records', async () => {
