@@ -6316,7 +6316,9 @@
         const messages = document.getElementById(`${prefix}-messages`);
         status.textContent = window.generationLiaisonTranslate('Préparation des informations du jour…');
         try {
-            const result = await planningRequest('/api/assistant/context/today');
+            const languageSelect = document.getElementById(`${prefix}-language`);
+            const language = languageSelect?.value === 'en' ? 'en' : 'fr';
+            const result = await planningRequest(`/api/assistant/context/today?language=${encodeURIComponent(language)}`);
             status.textContent = result.text;
             if (messages) {
                 const item = document.createElement('div');
@@ -6327,7 +6329,7 @@
             if (window.speechSynthesis && typeof SpeechSynthesisUtterance !== 'undefined') {
                 window.speechSynthesis.cancel();
                 const utterance = new SpeechSynthesisUtterance(result.text);
-                utterance.lang = window.generationLiaisonLocale();
+                utterance.lang = language === 'en' ? 'en-US' : 'fr-FR';
                 window.speechSynthesis.speak(utterance);
             }
         } catch (error) {
