@@ -1988,8 +1988,8 @@
             <button type="submit">Envoyer</button>
         </form>
         <section class="form-card" id="staff-louis-panel">
-            <label class="notification-choice"><input id="staff-louis-auto-open" data-louis-auto-open type="checkbox" onchange="reglerOuvertureLouis(this.checked)"> Ouvrir Louis automatiquement au démarrage sur cet appareil</label>
-            <p class="helper-text">Ce réglage ouvre seulement le panneau, sans envoyer de message ni activer votre consentement.</p>
+            <label class="notification-choice"><input id="staff-louis-auto-open" data-louis-auto-open type="checkbox" onchange="reglerOuvertureLouis(this.checked)"> Ouvrir Louis et faire entendre son accueil au démarrage sur cet appareil</label>
+            <p class="helper-text">Louis prononce un accueil générique sur cet appareil. Aucun message n’est envoyé, le microphone reste fermé et votre consentement à Louis n’est pas activé.</p>
             <details class="senior-tab-disclosure" id="staff-louis-details">
                 <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon Louis personnel</summary>
                 <p class="helper-text">Louis reste informatif et ne remplace aucun jugement clinique. Il ne modifie aucun dossier.</p>
@@ -2560,8 +2560,8 @@
     <h1>Réglages</h1>
     <button id="settings-logout" type="button" onclick="deconnecterUtilisateur()">Se déconnecter</button>
     <section class="form-card" id="personal-louis-panel" hidden>
-      <label class="notification-choice"><input id="personal-louis-auto-open" data-louis-auto-open type="checkbox" onchange="reglerOuvertureLouis(this.checked)"> Ouvrir Louis automatiquement au démarrage sur cet appareil</label>
-      <p class="helper-text">Ce réglage ouvre seulement le panneau, sans envoyer de message ni activer votre consentement.</p>
+      <label class="notification-choice"><input id="personal-louis-auto-open" data-louis-auto-open type="checkbox" onchange="reglerOuvertureLouis(this.checked)"> Ouvrir Louis et faire entendre son accueil au démarrage sur cet appareil</label>
+      <p class="helper-text">Louis prononce un accueil générique sur cet appareil. Aucun message n’est envoyé, le microphone reste fermé et votre consentement à Louis n’est pas activé.</p>
       <details class="senior-tab-disclosure" id="personal-louis-details">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon Louis personnel</summary>
         <p class="helper-text">Louis reste une intelligence artificielle. Il ne surveille personne, ne prend aucune décision administrative et ne remplace aucun professionnel. Vos préférences restent liées à ce compte.</p>
@@ -6240,6 +6240,43 @@
         actualiserReglageOuvertureLouis(connectedUser);
     }
 
+    function parlerAccueilLouis(user) {
+        if (!user?.isPremium) return false;
+        const statusId = {
+            senior: 'senior-louis-status',
+            aidant: 'personal-louis-status',
+            pro: 'personal-louis-status',
+            staff: 'staff-louis-status'
+        }[user.role];
+        const status = statusId ? document.getElementById(statusId) : null;
+        const voiceUnavailable = () => {
+            if (status) {
+                status.textContent = window.generationLiaisonTranslate(
+                    'Louis est ouvert, mais l’accueil vocal n’est pas disponible sur cet appareil.'
+                );
+            }
+        };
+        if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
+            voiceUnavailable();
+            return false;
+        }
+        try {
+            const utterance = new SpeechSynthesisUtterance(
+                window.generationLiaisonTranslate('Bonjour. Je suis Louis. Je suis prêt à vous aider.')
+            );
+            utterance.lang = window.generationLiaisonLocale();
+            utterance.onerror = event => {
+                if (!['canceled', 'interrupted'].includes(event.error)) voiceUnavailable();
+            };
+            window.speechSynthesis.speak(utterance);
+            return true;
+        } catch (error) {
+            console.error('Accueil vocal de Louis impossible :', error);
+            voiceUnavailable();
+            return false;
+        }
+    }
+
     function ouvrirLouisAuDemarrage(user) {
         if (!user || !louisAutoOpenEnabled(user)) return false;
         const targets = {
@@ -6257,6 +6294,7 @@
         if (typeof details.scrollIntoView === 'function') {
             details.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
+        parlerAccueilLouis(user);
         return true;
     }
 
