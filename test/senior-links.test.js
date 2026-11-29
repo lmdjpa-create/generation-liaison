@@ -158,6 +158,10 @@ test('Louis daily journal is private for seniors, caregivers, professionals and 
   await db.query("UPDATE app_users SET role = 'staff' WHERE id = $1", [staff.user.id]);
   const endpoint = '/api/assistant/daily-journal';
   assert.equal((await request(endpoint)).status, 401);
+  assert.equal((await request(endpoint, { user: senior })).status, 402);
+  assert.equal((await request(endpoint, { user: senior, body: { message: 'Bien.' } })).status, 402);
+  await db.query("UPDATE app_users SET premium_status = 'active' WHERE id = ANY($1::uuid[])",
+    [[senior.user.id, aidant.user.id, pro.user.id, staff.user.id]]);
   for (const account of [senior, aidant, pro, staff]) {
     assert.deepEqual((await request(endpoint, { user: account })).data.entries, []);
     const result = await request(endpoint, { user: account, body: { message: 'Je vais bien. "Texte conservé".', userId: senior.user.id } });
@@ -174,6 +178,9 @@ test('Louis daily journal is private for seniors, caregivers, professionals and 
   assert.equal((await request(endpoint, { user: senior, body: { message: 'x'.repeat(1201) } })).status, 400);
   await db.query("UPDATE app_louis_daily_entries SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE user_id = $1", [senior.user.id]);
   assert.deepEqual((await request(endpoint, { user: senior })).data.entries, []);
+  await db.query("UPDATE app_users SET premium_until = CURRENT_TIMESTAMP - INTERVAL '1 day' WHERE id = $1", [senior.user.id]);
+  assert.equal((await request(endpoint, { user: senior })).status, 402);
+  assert.equal((await request(endpoint, { user: senior, body: { message: 'Bien.' } })).status, 402);
   assert.equal((await request('/api/account/closure-request', {
     user: aidant, body: { password: 'a-test-password-123' }
   })).status, 200);

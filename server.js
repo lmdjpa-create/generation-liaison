@@ -5806,6 +5806,9 @@ app.get('/api/assistant/daily-journal', requireAuth, async (req, res) => {
   if (!['senior', 'aidant', 'pro', 'staff'].includes(req.authUser.role)) {
     return res.status(403).json({ error: 'Ce carnet personnel n’est pas disponible pour ce compte.' });
   }
+  if (!hasActivePremium(req.authUser)) {
+    return res.status(402).json({ error: 'Louis personnel est disponible uniquement avec la version payante active.' });
+  }
   try {
     const { rows } = await pool.query(
       `SELECT id, response, created_at AS "createdAt"
@@ -5824,6 +5827,9 @@ app.get('/api/assistant/daily-journal', requireAuth, async (req, res) => {
 app.post('/api/assistant/daily-journal', requireAuth, async (req, res) => {
   if (!['senior', 'aidant', 'pro', 'staff'].includes(req.authUser.role)) {
     return res.status(403).json({ error: 'Ce carnet personnel n’est pas disponible pour ce compte.' });
+  }
+  if (!hasActivePremium(req.authUser)) {
+    return res.status(402).json({ error: 'Louis personnel est disponible uniquement avec la version payante active.' });
   }
   const message = validateAssistantMessage(req.body?.message);
   if (!message) return res.status(400).json({ error: 'Écrivez une réponse de 1 à 1 200 caractères.' });

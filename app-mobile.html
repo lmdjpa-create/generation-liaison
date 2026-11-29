@@ -1338,7 +1338,7 @@
         <button type="button" class="action-tile senior-action-tile senior-full-only" onclick="declencherVisio()"><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">📞</span>Appeler en vidéo</button>
         <section class="form-card" id="assistant-chat-panel">
           <details class="senior-disclosure" id="senior-assistant-details">
-            <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon Louis personnel</summary>
+            <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon Louis personnel (version payante)</summary>
             <div data-louis-welcome="senior-louis"></div>
             <div class="assistant-chat">
             <details class="senior-disclosure">
@@ -2006,7 +2006,7 @@
         </form>
         <section class="form-card" id="staff-louis-panel">
             <details class="senior-tab-disclosure" id="staff-louis-details">
-                <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon Louis personnel</summary>
+                <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon Louis personnel (version payante)</summary>
                 <div data-louis-welcome="staff-louis"></div>
                 <p class="helper-text">Louis reste informatif et ne remplace aucun jugement clinique. Il ne modifie aucun dossier.</p>
                 <label class="notification-choice"><input id="staff-louis-consent" type="checkbox"> J’autorise Louis à utiliser mes préférences personnelles.</label>
@@ -2595,7 +2595,7 @@
     </section>
     <section class="form-card" id="personal-louis-panel" hidden>
       <details class="senior-tab-disclosure" id="personal-louis-details">
-        <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon Louis personnel</summary>
+        <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon Louis personnel (version payante)</summary>
         <div data-louis-welcome="personal-louis"></div>
         <p class="helper-text">Louis reste une intelligence artificielle. Il ne surveille personne, ne prend aucune décision administrative et ne remplace aucun professionnel. Vos préférences restent liées à ce compte.</p>
         <label class="notification-choice"><input id="personal-louis-consent" type="checkbox"> J’autorise Louis à utiliser mes préférences personnelles pour répondre à mes demandes.</label>
@@ -6302,7 +6302,14 @@
 
     function accueilLouisActif(cycle) {
         return louisAccueil === cycle && connectedUser?.id === cycle.user.id &&
-            connectedUser?.role === cycle.user.role && !document.hidden;
+            connectedUser?.role === cycle.user.role && connectedUser?.isPremium && !document.hidden;
+    }
+
+    function verifierAccesLouis(prefix) {
+        if (connectedUser?.isPremium) return true;
+        arreterAccueilLouis();
+        statutAccueilLouis(prefix, 'Louis personnel est disponible uniquement avec la version payante active.');
+        return false;
     }
 
     function statutAccueilLouis(prefix, text) {
@@ -6332,9 +6339,13 @@
     }
 
     function actualiserReglageOuvertureLouis(user) {
+        if (!user.isPremium) arreterAccueilLouis();
         const enabled = louisAutoOpenEnabled(user);
         document.querySelectorAll('[data-louis-auto-open]').forEach(input => {
             input.checked = enabled;
+        });
+        document.querySelectorAll('[data-louis-paid-action]').forEach(button => {
+            button.disabled = !user.isPremium;
         });
         const microphone = document.getElementById('louis-microphone-enabled');
         if (microphone) microphone.checked = localStorage.getItem(`${LOUIS_MICRO_STORAGE_PREFIX}${user.id}`) === 'true';
@@ -6568,6 +6579,7 @@
             (user.role === 'pro' && user.verificationStatus !== 'approved') ||
             (user.role === 'aidant' && user.isLegalGuardian && user.guardianVerificationStatus !== 'approved') ||
             document.querySelector('.screen-container.active')?.id === 'screen-care-onboarding') return false;
+        if (!verifierAccesLouis(louisTargets[user.role]?.prefix)) return false;
         const target = louisTargets[user.role];
         if (!target) return false;
         if (target.screen) switchScreen(target.screen);
@@ -6584,7 +6596,7 @@
 
     function ouvrirLouisAuDemarrage(user) {
         arreterAccueilLouis();
-        if (!user || !louisTargets[user.role] || !louisAutoOpenEnabled(user)) return false;
+        if (!user?.isPremium || !louisTargets[user.role] || !louisAutoOpenEnabled(user)) return false;
         louisOpeningTimer = window.setTimeout(() => {
             louisOpeningTimer = null;
             if (louisAutoOpenEnabled(user)) commencerAccueilLouis(user);
@@ -6594,6 +6606,7 @@
 
     async function chargerCarnetLouis(prefix) {
         if (!connectedUser || !louisTargets[connectedUser.role]) return;
+        if (!verifierAccesLouis(prefix)) return;
         const userId = connectedUser.id;
         const container = document.getElementById(`${prefix}-journal-list`);
         try {
@@ -6613,6 +6626,7 @@
 
     async function enregistrerReponseLouis(prefix) {
         if (!connectedUser || !louisTargets[connectedUser.role]) return;
+        if (!verifierAccesLouis(prefix)) return;
         const input = document.getElementById(`${prefix}-welcome-response`);
         const message = input.value.trim();
         if (!message || message.length > 1200) {
@@ -6643,6 +6657,7 @@
 
     async function lireMessagesLouis(prefix) {
         if (!connectedUser || !louisTargets[connectedUser.role]) return;
+        if (!verifierAccesLouis(prefix)) return;
         arreterAccueilLouis();
         const cycle = { user: connectedUser, prefix, controller: new AbortController() };
         louisAccueil = cycle;
@@ -6811,6 +6826,7 @@
 
     function demanderConversationLouis(prefix) {
         if (!connectedUser || !louisTargets[connectedUser.role]) return;
+        if (!verifierAccesLouis(prefix)) return;
         const input = document.getElementById(`${prefix}-command`);
         if (!input.value.trim() || input.value.length > 1200) {
             statutAccueilLouis(prefix, 'Écrivez une demande de 1 à 1 200 caractères.');
@@ -6832,6 +6848,10 @@
             const button = (text, action) => {
                 const element = makeTextElement('button', window.generationLiaisonTranslate(text));
                 element.type = 'button';
+                if (text !== 'Arrêter Louis') {
+                    element.setAttribute('data-louis-paid-action', '');
+                    element.disabled = !connectedUser?.isPremium;
+                }
                 element.addEventListener('click', action);
                 return element;
             };
@@ -6856,7 +6876,8 @@
             command.maxLength = 1200;
             const commandLabel = makeTextElement('label', window.generationLiaisonTranslate('Une demande à Louis'));
             commandLabel.htmlFor = command.id;
-            container.append(button('Parler avec Louis', () => commencerAccueilLouis()),
+            container.append(makeTextElement('p', window.generationLiaisonTranslate('Louis personnel est disponible uniquement avec la version payante active.'), 'helper-text'),
+                button('Parler avec Louis', () => commencerAccueilLouis()),
                 button('Arrêter Louis', arreterAccueilLouis), status, label, response,
                 button('Enregistrer ma réponse dans mon carnet', () => { void enregistrerReponseLouis(prefix); }),
                 button('Lire mes messages et notifications', () => { void lireMessagesLouis(prefix); }), journal,

@@ -367,6 +367,7 @@
     'Autoriser la localisation': 'Allow location access',
     'Autoriser l’accès à une photo': 'Allow access to a photo',
     'Options IA personnelles (Premium)': 'Personal AI options (Premium)',
+    'Mon Louis personnel (version payante)': 'My personal Louis (paid version)',
     'Le microphone de Louis est désactivé.': 'The Louis microphone is disabled.',
     'L’accès au microphone n’est pas disponible sur cet appareil.': 'Microphone access is unavailable on this device.',
     'Microphone autorisé pour Louis. Votre réponse dictée sera enregistrée dans votre carnet personnel.': 'Microphone enabled for Louis. Your dictated answer will be saved in your private journal.',

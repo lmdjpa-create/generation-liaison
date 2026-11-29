@@ -10,7 +10,7 @@ const end = source.indexOf('    function ouvrirProfilLouisDepuisTableau', start)
 const helpers = source.slice(start, end);
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
-function createContext(user = { id: 'senior-1', role: 'senior' }, preferences = {}) {
+function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true }, preferences = {}) {
   const values = new Map(Object.entries(preferences));
   const elements = new Map();
   const utterances = [];
@@ -18,6 +18,7 @@ function createContext(user = { id: 'senior-1', role: 'senior' }, preferences = 
   const requests = [];
   const timers = new Map();
   const screens = [];
+  const paidButtons = new Set();
   const documentListeners = {};
   let clock = 0;
   let nextTimer = 0;
@@ -36,7 +37,9 @@ function createContext(user = { id: 'senior-1', role: 'senior' }, preferences = 
       children.forEach(child => { child.parentElement = this; this.children.push(child); });
     }
     replaceChildren() { this.children = []; this.textContent = ''; }
-    setAttribute() {}
+    setAttribute(name) {
+      if (name === 'data-louis-paid-action') paidButtons.add(this);
+    }
     addEventListener(name, listener) { this.listeners[name] = listener; }
     scrollIntoView() {}
   }
@@ -67,7 +70,8 @@ function createContext(user = { id: 'senior-1', role: 'senior' }, preferences = 
       getElementById: element,
       createElement: () => new Element(),
       querySelectorAll: selector => selector === '[data-louis-auto-open]' ? inputs
-        : selector === '[data-louis-welcome]' ? containers : [],
+        : selector === '[data-louis-welcome]' ? containers
+        : selector === '[data-louis-paid-action]' ? [...paidButtons] : [],
       querySelector: () => ({ id: `screen-${user.role}` }),
       addEventListener: (name, listener) => { documentListeners[name] = listener; }
     },
@@ -140,12 +144,12 @@ function createContext(user = { id: 'senior-1', role: 'senior' }, preferences = 
     stoppedTracks: () => stoppedTracks };
 }
 
-test('Louis waits exactly five seconds after opening each supported account, without requiring Premium', () => {
+test('Louis waits exactly five seconds after opening each supported Premium account', () => {
   for (const [role, id] of [
     ['senior', 'senior-assistant-details'], ['aidant', 'personal-louis-details'],
     ['pro', 'personal-louis-details'], ['staff', 'staff-louis-details']
   ]) {
-    const view = createContext({ id: role, role, verificationStatus: 'approved' });
+    const view = createContext({ id: role, role, verificationStatus: 'approved', isPremium: true });
     assert.equal(view.context.launchLouis(view.context.connectedUser), true);
     view.tick(4999);
     assert.equal(view.element(id).open, false);
@@ -268,9 +272,9 @@ test('silence stops listening, and an unverified account or another account cann
   assert.equal(view.recognitions[0].aborted, true);
   assert.equal(view.requests.length, 0);
   for (const user of [
-    { id: 'temporary', role: 'staff', passwordChangeRequired: true },
-    { id: 'pending', role: 'pro', verificationStatus: 'pending' },
-    { id: 'pending-guardian', role: 'aidant', isLegalGuardian: true, guardianVerificationStatus: 'pending' }
+    { id: 'temporary', role: 'staff', passwordChangeRequired: true, isPremium: true },
+    { id: 'pending', role: 'pro', verificationStatus: 'pending', isPremium: true },
+    { id: 'pending-guardian', role: 'aidant', isLegalGuardian: true, guardianVerificationStatus: 'pending', isPremium: true }
   ]) {
     const pending = createContext(user);
     pending.context.launchLouis(user);
@@ -362,10 +366,46 @@ test('stopped reads are discarded, staff cannot read the general calendar and ac
   view.context.connectedUser = { id: 'another', role: 'senior' };
   view.context.refreshPreference(view.context.connectedUser);
   assert.equal(view.element('senior-louis-command').value, '');
-  const staff = createContext({ id: 'staff', role: 'staff' });
+  const staff = createContext({ id: 'staff', role: 'staff', isPremium: true });
   staff.element('staff-louis-command').value = 'Lis mes rendez-vous.';
   staff.context.askLouis('staff-louis');
   assert.equal(staff.requests.length, 0);
+});
+
+test('free accounts cannot start the paid dialogue, save a journal reply or request a reading', async () => {
+  const view = createContext({ id: 'free', role: 'senior', isPremium: false });
+  assert.equal(view.context.launchLouis(view.context.connectedUser), false);
+  view.tick(5000);
+  assert.equal(view.utterances.length, 0);
+  view.element('senior-louis-welcome-response').value = 'Bien.';
+  await view.context.saveResponse('senior-louis');
+  view.element('senior-louis-command').value = 'Lis mes messages.';
+  view.context.askLouis('senior-louis');
+  assert.equal(view.requests.length, 0);
+  assert.equal(view.utterances.length, 0);
+  assert.match(view.element('senior-louis-welcome-status').textContent, /version payante active/);
+});
+
+test('paid controls update across all personal panels and loss of Premium stops listening', () => {
+  const view = createContext({ id: 'senior', role: 'senior', isPremium: false });
+  const paidControls = view.context.document.querySelectorAll('[data-louis-paid-action]');
+  assert.ok(paidControls.length > 0);
+  assert.ok(paidControls.every(button => button.disabled));
+  for (const id of ['senior-assistant-details', 'personal-louis-details', 'staff-louis-details']) {
+    assert.match(view.element(id).children[0].children[0].textContent, /version payante active/);
+  }
+  view.context.connectedUser.isPremium = true;
+  view.context.refreshPreference(view.context.connectedUser);
+  assert.ok(paidControls.every(button => !button.disabled));
+  view.values.set('generation-liaison-louis-micro-senior', 'true');
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  view.utterances.at(-1).onend();
+  assert.equal(view.recognitions[0].started, true);
+  view.context.connectedUser.isPremium = false;
+  view.context.refreshPreference(view.context.connectedUser);
+  assert.equal(view.recognitions[0].aborted, true);
+  assert.ok(paidControls.every(button => button.disabled));
 });
 
 test('stopping, hiding, closing Louis or changing account prevents delayed speech and stale listening results', () => {
