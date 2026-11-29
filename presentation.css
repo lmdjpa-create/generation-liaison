@@ -15,6 +15,7 @@ h2 { font-size: 1.3rem; }
 .presentation-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .presentation-button { display: inline-flex; align-items: center; background: #126b4d; color: white; text-decoration: none; border: 1px solid transparent; }
 .presentation-button.secondary { background: white; color: #126b4d; border: 1px solid #126b4d; }
+.presentation-help .presentation-button { max-width: 100%; overflow-wrap: anywhere; }
 details { border: 1px solid #d6e8dd; border-radius: 12px; margin: 10px 0; padding: 0 15px; }
 summary { cursor: pointer; margin: 0 -15px; }
 details p, details ul, details ol { margin: 4px 0 16px; }

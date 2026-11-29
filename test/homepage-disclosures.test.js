@@ -192,6 +192,25 @@ test('professional presentation explains review limits and access permissions in
   assert.match(translated[2], /does not certify professional skills[\s\S]*does not automatically grant access[\s\S]*authorized people/);
 });
 
+test('public presentations offer visible email help with sensitive-information warnings in both languages', () => {
+  const window = { localStorage: { getItem: () => 'en' } };
+  const document = { documentElement: {}, addEventListener() {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8'), { window, document });
+  for (const audience of ['senior', 'proches', 'intervenants', 'residences']) {
+    const page = fs.readFileSync(path.join(__dirname, '..', `presentation-${audience}.html`), 'utf8');
+    const help = page.match(/<section class="presentation-content presentation-help" aria-labelledby="presentation-help-title">([\s\S]*?)<\/section>/);
+    assert.ok(help, `Missing public help for ${audience}`);
+    assert.match(help[1], /<h2 id="presentation-help-title">Besoin d’aide pour démarrer \?<\/h2>/);
+    assert.match(help[1], /<a class="presentation-button secondary" href="mailto:mail@generation-liaison\.fr">mail@generation-liaison\.fr<\/a>/);
+    assert.doesNotMatch(help[1], /<(?:details|form)\b/);
+    const warning = help[1].match(/<p>([^<]+)<\/p>/);
+    assert.ok(warning);
+    assert.match(warning[1], /mot de passe[\s\S]*document d’identité[\s\S]*information de santé/);
+    assert.equal(window.generationLiaisonTranslate(warning[1]), 'Do not email passwords, identity documents or health information.');
+  }
+  assert.equal(window.generationLiaisonTranslate('Besoin d’aide pour démarrer ?'), 'Need help getting started?');
+});
+
 test('homepage proposals are individually collapsed and retain their descriptions', () => {
   for (const title of [
     'Pour les personnes accompagnées', 'Pour les proches et aidants', 'Pour les professionnels', 'Pour les entreprises et résidences',
