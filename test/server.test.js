@@ -3,6 +3,8 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const net = require('node:net');
+const { Pool } = require('pg');
 const { after, before, test } = require('node:test');
 const app = require('../server');
 const { createAuthService, hashPassword, verifyPassword } = require('../auth');
@@ -76,6 +78,34 @@ test('reports server status', async () => {
   const response = await fetch(`${baseUrl}/api/status`);
   assert.equal(response.status, 200);
   assert.equal((await response.json()).status, 'En ligne');
+});
+
+test('database pool fails within a bounded wait when PostgreSQL never responds', async () => {
+  const sockets = new Set();
+  const stalledDatabase = net.createServer(socket => {
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
+  });
+  await new Promise(resolve => stalledDatabase.listen(0, '127.0.0.1', resolve));
+  let pool;
+  try {
+    const source = fs.readFileSync(path.join(projectRoot, 'server.js'), 'utf8');
+    const declaration = source.slice(source.indexOf('const pool ='), source.indexOf('const authService ='));
+    pool = vm.runInNewContext(`${declaration}\npool;`, {
+      Pool,
+      process: { env: {
+        DATABASE_URL: `postgresql://test:test@127.0.0.1:${stalledDatabase.address().port}/test`
+      } }
+    });
+    const started = Date.now();
+    await assert.rejects(pool.connect(), /timeout/i);
+    assert.ok(Date.now() - started < 15_000, 'Database connection wait must not remain unbounded');
+    assert.equal(pool.totalCount, 0);
+  } finally {
+    if (pool) await pool.end();
+    for (const socket of sockets) socket.destroy();
+    await new Promise(resolve => stalledDatabase.close(resolve));
+  }
 });
 
 test('calendar periods cover complete Monday-to-Sunday weeks and use Paris dates', () => {
@@ -1242,4 +1272,6 @@ test('admin can personalize the site assistant while its safety rules remain fix
   assert.match(admin, /la clé du fournisseur IA reste privée sur le serveur/i);
   assert.match(admin, /data-target="ai-chat"/);
   assert.match(admin, /\/api\/admin\/assistant\/chat/);
+  assert.match(admin, /Je suis Louis/);
+  assert.match(server, /generateAdminReply\(\{[\s\S]*name: req\.authUser\.name/);
 });

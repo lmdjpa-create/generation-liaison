@@ -132,12 +132,53 @@ async function fixture(t, kind = 'visit') {
   return { db, query, sync, ids, original, professional, family, events, notices, getMapping, moveRemote };
 }
 
-test('the synchronization schema migration can run repeatedly', async t => {
+test('schema initialization uses local timeouts and can run repeatedly without changing later queries', async t => {
   const db = new PGlite();
   t.after(() => db.close());
-  const pool = { query: sql => db.exec(sql) };
+  await db.exec("SET lock_timeout = '1s'; SET statement_timeout = '45s';");
+  const observedTimeouts = [];
+  const pool = {
+    async query(sql) {
+      const results = await db.exec(sql.replace(
+        'CREATE TABLE IF NOT EXISTS senior_profiles',
+        `SELECT current_setting('lock_timeout') AS lock_timeout,
+                current_setting('statement_timeout') AS statement_timeout;
+         CREATE TABLE IF NOT EXISTS senior_profiles`
+      ));
+      observedTimeouts.push(results.find(result => result.rows[0]?.lock_timeout).rows[0]);
+      return results;
+    }
+  };
   await createAuthService(pool).ensureSchema();
   await createAuthService(pool).ensureSchema();
+  assert.deepEqual(observedTimeouts, [
+    { lock_timeout: '5s', statement_timeout: '30s' },
+    { lock_timeout: '5s', statement_timeout: '30s' }
+  ]);
+  const { rows } = await db.query(`SELECT current_setting('lock_timeout') AS lock_timeout,
+                                        current_setting('statement_timeout') AS statement_timeout`);
+  assert.deepEqual(rows, [{ lock_timeout: '1s', statement_timeout: '45s' }]);
+});
+
+test('failed schema initialization rolls back its tables and timeouts and can retry', async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec("SET lock_timeout = '1s'; SET statement_timeout = '45s';");
+  let fail = true;
+  const pool = {
+    query: sql => db.exec(fail
+      ? sql.replace('CREATE TABLE IF NOT EXISTS app_users', 'SELECT 1 / 0; CREATE TABLE IF NOT EXISTS app_users')
+      : sql)
+  };
+  const auth = createAuthService(pool);
+  await assert.rejects(auth.ensureSchema(), error => error.code === '22012');
+  const { rows } = await db.query(`SELECT to_regclass('senior_profiles') AS senior_profiles,
+                                        current_setting('lock_timeout') AS lock_timeout,
+                                        current_setting('statement_timeout') AS statement_timeout`);
+  assert.deepEqual(rows, [{ senior_profiles: null, lock_timeout: '1s', statement_timeout: '45s' }]);
+  fail = false;
+  await auth.ensureSchema();
+  assert.equal((await db.query("SELECT to_regclass('app_users') AS users")).rows[0].users, 'app_users');
 });
 
 test('a Google move changes the shared visit only after both participants approve', async t => {

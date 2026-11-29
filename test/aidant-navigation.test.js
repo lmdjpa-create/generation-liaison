@@ -908,6 +908,10 @@ function createView(response) {
     reinitialiserChoixTablette() {},
     chargerPhotoProfil() {},
     updatePlanningDateTitle() {},
+    actualiserReglageOuvertureLouis() {},
+    arreterAccueilLouis() {},
+    proposerAutorisationsAppareil() {},
+    ouvrirLouisAuDemarrage() {},
     ...Object.fromEntries([
       'chargerNotifications', 'chargerMessagesAdministration', 'chargerPreferencesNotification', 'chargerCorrespondants', 'chargerMessagesSecurite', 'chargerBoiteReception', 'chargerLogs', 'chargerSyntheseAidant', 'chargerSyntheseSenior', 'chargerSynthesePro',
       'demanderNotificationsAutomatiquement',
@@ -980,6 +984,44 @@ test('establishment staff open their restricted workspace', async () => {
   assert.ok(calls.includes('chargerResidentsSoignant'));
   assert.ok(calls.includes('initialiserVueSenior'));
   assert.ok(!calls.includes('chargerNotifications'));
+});
+
+test('staff sign-in completes and opens Louis while its optional profile is still loading', async () => {
+  const user = { id: 'staff', role: 'staff', isPremium: true };
+  const { context, element, calls } = createView({ token: 'session-token', user });
+  const storage = new Map([['old-user', 'previous account']]);
+  context.SESSION_KEY = 'session';
+  context.USER_KEY = 'old-user';
+  context.localStorage = {
+    setItem: (key, value) => storage.set(key, value),
+    removeItem: key => storage.delete(key)
+  };
+  let finishLouisProfile;
+  context.chargerProfilLouisSoignant = () => new Promise(resolve => {
+    calls.push('chargerProfilLouisSoignant');
+    finishLouisProfile = resolve;
+  });
+  context.ouvrirLouisAuDemarrage = () => calls.push('ouvrirLouisAuDemarrage');
+  context.window.handlePendingNotification = () => calls.push('handlePendingNotification');
+  const start = source.indexOf('    async function requestSession(');
+  const end = source.indexOf('    async function deconnecterUtilisateur(', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  let completed = false;
+  const signIn = context.requestSession('/api/auth/login', { email: 'staff@example.test', password: 'test-password' });
+  signIn.then(() => { completed = true; }, () => {});
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(completed, true, 'an optional Louis request must not hold up sign-in');
+    assert.equal(storage.get('session'), 'session-token');
+    assert.equal(storage.has('old-user'), false);
+    assert.ok(element('screen-staff').classList.contains('active'));
+    assert.ok(calls.includes('chargerProfilLouisSoignant'));
+    assert.ok(calls.includes('ouvrirLouisAuDemarrage'));
+    assert.ok(calls.includes('handlePendingNotification'));
+  } finally {
+    finishLouisProfile?.();
+    await signIn;
+  }
 });
 
 test('sections start closed, preserve user choices while navigating and keep settings separate', async () => {

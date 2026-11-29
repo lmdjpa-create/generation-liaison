@@ -367,7 +367,7 @@
             <div><h2>Discussion avec Louis</h2><p>Posez vos questions sur l’utilisation et le fonctionnement du site. Louis ne consulte pas les données du site et ne peut pas modifier les comptes ou les réglages à votre place.</p></div>
           </div>
           <div id="admin-ai-thread" class="admin-ai-thread" aria-live="polite">
-            <div class="admin-ai-message assistant">Bonjour. Je suis Louis. Je peux vous aider à comprendre les rubriques et les fonctions de Génération Liaison. Je n’ai pas accès aux données du site et ne peux pas effectuer d’actions à votre place.</div>
+            <div class="admin-ai-message assistant" id="admin-louis-greeting">Bonjour. Je suis Louis. Je peux vous aider à comprendre les rubriques et les fonctions de Génération Liaison. Je n’ai pas accès aux données du site et ne peux pas effectuer d’actions à votre place.</div>
           </div>
           <form id="admin-ai-chat-form" class="admin-ai-form">
             <textarea id="admin-ai-message" maxlength="1200" aria-label="Votre message à Louis" placeholder="Écrivez votre question…" required></textarea>
@@ -625,6 +625,14 @@
       loginView.hidden = true;
       adminView.hidden = false;
       document.getElementById('admin-name').textContent = `${user.name} · ${window.generationLiaisonTranslate('Administrateur')}`;
+      const louisGreeting = document.getElementById('admin-louis-greeting');
+      if (louisGreeting) {
+        const firstName = String(user.name || '').trim().split(/\s+/)[0];
+        const english = window.generationLiaisonLocale?.().startsWith('en');
+        louisGreeting.textContent = english
+          ? `Hello${firstName ? ` ${firstName}` : ''}. I am Louis. I can help you understand the sections and functions of Génération Liaison. I cannot access site data or perform actions for you.`
+          : `Bonjour${firstName ? ` ${firstName}` : ''}. Je suis Louis. Je peux vous aider à comprendre les rubriques et les fonctions de Génération Liaison. Je n’ai pas accès aux données du site et ne peux pas effectuer d’actions à votre place.`;
+      }
       clearInterval(overviewRefreshTimer);
       overviewRefreshTimer = setInterval(() => {
         if (!document.hidden) loadOverview();
@@ -777,7 +785,7 @@
       try {
         const result = await adminRequest('/api/admin/assistant/chat', {
           method: 'POST',
-          body: { messages: adminAiMessages.slice(-10) }
+          body: { messages: adminAiMessages.slice(-10), language: window.generationLiaisonLocale?.().startsWith('en') ? 'en' : 'fr' }
         });
         adminAiMessages.push({ role: 'assistant', content: result.reply });
         appendMessage('assistant', result.reply);

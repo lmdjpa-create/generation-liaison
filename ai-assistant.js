@@ -170,9 +170,13 @@ async function generatePersonalReply({
   });
 }
 
-async function generateAdminReply({ messages, apiKey, model = 'gpt-4.1-mini' }) {
+async function generateAdminReply({ name = '', messages, apiKey, model = 'gpt-4.1-mini', language = 'fr' }) {
+  if (language !== 'fr' && language !== 'en') throw new TypeError('Unsupported Louis admin language.');
+  const greeting = name
+    ? (language === 'en' ? `Hello ${name}.` : `Bonjour ${name}.`)
+    : (language === 'en' ? 'Hello.' : 'Bonjour.');
   return requestReply({
-    instructions: ADMIN_ASSISTANT_INSTRUCTIONS,
+    instructions: `${ADMIN_ASSISTANT_INSTRUCTIONS}\n${language === 'en' ? 'Reply in English.' : 'Réponds en français.'}\nCommence la nouvelle conversation par « ${greeting} ».`,
     messages,
     apiKey,
     model,

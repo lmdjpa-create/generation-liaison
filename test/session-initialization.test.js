@@ -52,6 +52,7 @@ function createApp(response) {
     showToast: (message, success) => calls.push({ message, success }),
     configurerFormulairesCoordination() {},
     configurerAlbumJournal() {},
+    configurerAccueilLouis() {},
     configurerDicteeMessagerie() {},
     configurerLectureSenior() {},
     configurerProfil() {},
@@ -165,6 +166,7 @@ test('registration link opens the form only for visitors without a session', asy
 test('startup removes an expired session but retains it on a temporary failure', async () => {
   for (const [response, retained] of [
     [{ ok: false, json: async () => ({ error: 'Votre session a expiré. Reconnectez-vous.' }) }, false],
+    [{ ok: false, status: 500, json: async () => ({ error: 'Impossible de vérifier la session.' }) }, true],
     [new Error('Serveur inaccessible'), true]
   ]) {
     const app = createApp(response);
