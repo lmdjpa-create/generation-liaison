@@ -3110,17 +3110,23 @@
       return link;
     }
 
-    function externalSharedContacts(professionals) {
-      const keys = pro => {
-        const email = typeof pro.email === 'string' ? pro.email.trim().toLowerCase() : '';
-        const phone = externalPhoneNumber(pro.phone);
-        return [email ? `email:${email}` : null, phone ? `phone:${phone}` : null].filter(Boolean);
-      };
+    function externalContactKeys(pro) {
+      const email = typeof pro.email === 'string' ? pro.email.trim().toLowerCase() : '';
+      const phone = externalPhoneNumber(pro.phone);
+      return [email ? `email:${email}` : null, phone ? `phone:${phone}` : null].filter(Boolean);
+    }
+
+    function externalSharedContactKeys(professionals) {
       const counts = new Map();
       for (const pro of professionals) {
-        for (const key of keys(pro)) counts.set(key, (counts.get(key) || 0) + 1);
+        for (const key of externalContactKeys(pro)) counts.set(key, (counts.get(key) || 0) + 1);
       }
-      return new Set(professionals.filter(pro => keys(pro).some(key => counts.get(key) > 1)).map(pro => pro.id));
+      return new Set([...counts].filter(([, count]) => count > 1).map(([key]) => key));
+    }
+
+    function externalSharedContacts(professionals) {
+      const sharedKeys = externalSharedContactKeys(professionals);
+      return new Set(professionals.filter(pro => externalContactKeys(pro).some(key => sharedKeys.has(key))).map(pro => pro.id));
     }
 
     function canReplaceExternalDraft() {
@@ -3256,6 +3262,7 @@
       const { professionals } = await adminRequest('/api/admin/external-professionals');
       externalProfessionals = professionals;
       renderExternalPros();
+      clearExternalImportPreview();
     }
 
     function parseExternalProfessionalImport(text) {
@@ -3336,6 +3343,13 @@
           status.textContent = window.generationLiaisonTranslate('Le texte a changé. Prévisualisez à nouveau l’import.');
           return;
         }
+        const acceptedRows = result.rows.filter(item => item.professional);
+        const existingContacts = new Set(externalProfessionals.flatMap(externalContactKeys));
+        const existingLines = new Set(acceptedRows.filter(item =>
+          externalContactKeys(item.professional).some(key => existingContacts.has(key))).map(item => item.line));
+        const sharedContacts = externalSharedContactKeys(acceptedRows.map(item => item.professional));
+        const sharedLines = new Set(acceptedRows.filter(item =>
+          externalContactKeys(item.professional).some(key => sharedContacts.has(key))).map(item => item.line));
         const table = document.createElement('table');
         const head = document.createElement('thead');
         const titles = document.createElement('tr');
@@ -3354,8 +3368,15 @@
           addCell(row, professional.activity);
           addContactCell(row, professional.phone, professional.email);
           addCell(row, [professional.postalCode, professional.city].filter(Boolean).join(' '), professional.address);
-          addCell(row, window.generationLiaisonTranslate(item.error ? 'À corriger' : 'Champs acceptés'),
+          const outcome = addCell(row, window.generationLiaisonTranslate(item.error ? 'À corriger' : 'Champs acceptés'),
             item.error ? window.generationLiaisonTranslateError(item.error) : '');
+          for (const [markedLines, label] of [[existingLines, 'Contact déjà dans l’annuaire'], [sharedLines, 'Contact partagé entre lignes']]) {
+            if (!markedLines.has(item.line)) continue;
+            const note = document.createElement('span');
+            note.className = 'badge inactive external-review-note';
+            note.textContent = window.generationLiaisonTranslate(label);
+            outcome.append(note);
+          }
           return row;
         }));
         table.append(head, body);
@@ -3365,7 +3386,19 @@
         document.getElementById('external-pro-import-preview').replaceChildren(wrapper);
         status.textContent = window.generationLiaisonTranslate('Aperçu : {ready} ligne(s) avec champs acceptés, {rejected} ligne(s) à corriger. Aucune fiche ajoutée.')
           .replace('{ready}', String(result.ready)).replace('{rejected}', String(result.rejected));
-        status.style.color = result.rejected ? 'var(--danger)' : 'var(--green)';
+        for (const [count, message] of [
+          [existingLines.size, '{count} ligne(s) avec un contact déjà présent : vérifiez avant d’importer.'],
+          [sharedLines.size, '{count} ligne(s) partagent un contact dans cet import.']
+        ]) {
+          if (count) status.textContent += ' ' + window.generationLiaisonTranslate(message).replace('{count}', String(count));
+        }
+        if (existingLines.size || sharedLines.size) {
+          const explanation = document.createElement('p');
+          explanation.className = 'hint';
+          explanation.textContent = window.generationLiaisonTranslate('Repères calculés entre les lignes acceptées et avec l’annuaire chargé, y compris les fiches masquées par les filtres. Un contact partagé n’est pas une preuve de doublon : aucune fusion ni suppression automatique.');
+          document.getElementById('external-pro-import-preview').append(explanation);
+        }
+        status.style.color = result.rejected ? 'var(--danger)' : existingLines.size || sharedLines.size ? 'var(--muted)' : 'var(--green)';
       } catch (error) {
         status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de prévisualiser l’import.');
         status.style.color = 'var(--danger)';

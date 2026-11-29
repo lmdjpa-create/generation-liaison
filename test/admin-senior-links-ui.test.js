@@ -304,6 +304,85 @@ test('import preview ignores an outdated response and surfaces request failures 
   assert.equal(nodes['external-pro-import-button'].disabled, false);
 });
 
+test('import flags contacts in the complete directory once per accepted row without blocking or inferring country codes', async () => {
+  const professionals = [
+    { id: 'hidden', name: 'Equipe masquée', activity: 'Transport', email: 'Shared@EXAMPLE.test', phone: '+1 202 555 0100', city: 'Paris' },
+    { id: 'visible', name: 'Visible', activity: 'Aide', phone: 'Non renseigné', city: 'Lyon' },
+    { id: 'international', name: 'International', activity: 'Aide', phone: '+33 (0)1 23 45 67 89', city: 'Paris' }
+  ];
+  const { context, nodes, calls, finishSave } = makeExternalContext(professionals);
+  await context.loadExternal();
+  nodes['ext-search'].value = 'Visible';
+  nodes['ext-search'].handlers.input();
+  assert.equal(nodes['external-pros-body'].children.length, 1);
+  const items = [
+    { name: 'Deux contacts', activity: 'Transport', email: ' shared@example.test ', phone: '+1 (202) 555-0100' },
+    { name: 'Telephone', activity: 'Transport', phone: '+1 202.555.0100' },
+    { name: 'Placeholder', activity: 'Aide', phone: 'Non renseigné' },
+    { name: 'National', activity: 'Aide', phone: '01 23 45 67 89' },
+    { name: 'Nouveau', activity: 'Aide', email: 'new@example.test' },
+    { name: 'Refusé', activity: '', email: 'shared@example.test' }
+  ];
+  const text = items.map(item => [item.name, item.activity, item.phone || '', item.email || ''].join(';')).join('\n');
+  nodes['ext-import'].value = text;
+  const previewing = nodes['external-pro-preview-button'].handlers.click();
+  finishSave({ ready: 5, rejected: 1, rows: items.map((professional, index) => ({
+    line: index + 1, professional: index === 5 ? null : professional, error: index === 5 ? 'Activité obligatoire.' : null
+  })) });
+  await previewing;
+  const rows = nodes['external-pro-import-preview'].children[0].children[0].children[1].children;
+  const notes = rows.map(row => row.children[5].querySelector('span')?.textContent);
+  assert.deepEqual(notes, ['Contact déjà dans l’annuaire', 'Contact déjà dans l’annuaire', undefined, undefined, undefined, undefined]);
+  assert.deepEqual(rows[0].children[5].querySelectorAll('span').map(note => note.textContent),
+    ['Contact déjà dans l’annuaire', 'Contact partagé entre lignes']);
+  assert.match(nodes['external-pro-preview-status'].textContent, /2 ligne\(s\) avec un contact déjà présent/);
+  assert.match(nodes['external-pro-preview-status'].textContent, /2 ligne\(s\) partagent un contact dans cet import/);
+  assert.equal(nodes['external-pro-import-button'].disabled, false);
+  assert.equal(nodes['ext-import'].value, text);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, '/api/admin/external-professionals/import-preview');
+  await context.loadExternal();
+  assert.equal(nodes['external-pro-import-preview'].children.length, 0);
+  assert.equal(nodes['external-pro-preview-status'].textContent, '');
+  assert.equal(nodes['ext-import'].value, text);
+});
+
+test('preview flags shared batch contacts once per accepted line, excluding rejected rows and non-telephone placeholders', async () => {
+  const { context, nodes, calls, finishSave } = makeExternalContext([]);
+  const items = [
+    { name: 'Equipe A', activity: 'Transport', email: ' Shared@EXAMPLE.test ', phone: '+1 202 555 0100' },
+    { name: 'Equipe B', activity: 'Transport', email: 'shared@example.test', phone: '+1 (202) 555-0100' },
+    { name: 'Indépendant', activity: 'Aide', email: 'solo@example.test' },
+    { name: 'Refusé', activity: '', email: 'solo@example.test' },
+    { name: 'Sans téléphone A', activity: 'Aide', phone: 'Non renseigné' },
+    { name: 'Sans téléphone B', activity: 'Aide', phone: 'Non renseigné' },
+    { name: 'National', activity: 'Aide', phone: '01 23 45 67 89' },
+    { name: 'International', activity: 'Aide', phone: '+33 (0)1 23 45 67 89' }
+  ];
+  const lines = items.map(item => [item.name, item.activity, item.phone || '', item.email || ''].join(';'));
+  const text = `\n${lines[0]}\n\n${lines.slice(1).join('\n')}`;
+  nodes['ext-import'].value = text;
+  const previewing = nodes['external-pro-preview-button'].handlers.click();
+  finishSave({ ready: 7, rejected: 1, rows: items.map((professional, index) => ({
+    line: index + 1, professional: index === 3 ? null : professional, error: index === 3 ? 'Activité obligatoire.' : null
+  })) });
+  await previewing;
+  const rows = nodes['external-pro-import-preview'].children[0].children[0].children[1].children;
+  assert.equal(rows[0].children[0].textContent, '2');
+  assert.equal(rows[1].children[0].textContent, '4');
+  assert.deepEqual(rows.map(row => row.children[5].querySelector('span')?.textContent),
+    ['Contact partagé entre lignes', 'Contact partagé entre lignes', undefined, undefined, undefined, undefined, undefined, undefined]);
+  assert.match(nodes['external-pro-preview-status'].textContent, /2 ligne\(s\) partagent un contact dans cet import/);
+  assert.doesNotMatch(nodes['external-pro-preview-status'].textContent, /contact déjà présent/);
+  assert.equal(nodes['external-pro-import-button'].disabled, false);
+  assert.equal(nodes['ext-import'].value, text);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, '/api/admin/external-professionals/import-preview');
+  nodes['ext-import'].value = lines[2];
+  nodes['ext-import'].handlers.input();
+  assert.equal(nodes['external-pro-import-preview'].children.length, 0);
+});
+
 test('directory review flags shared contacts across filters without conflating placeholders or changing records', async () => {
   const professionals = [
     { id: 'one', name: 'Equipe A', activity: 'Transport', email: ' Shared@EXAMPLE.test ', phone: '+1 202 555 0100', city: 'Paris' },
