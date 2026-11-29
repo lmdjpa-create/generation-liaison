@@ -6705,7 +6705,8 @@
         const cycle = {
             user: connectedUser, prefix, controller: new AbortController(),
             stage: previous.stage || 'commands', pendingAction: previous.pendingAction,
-            lastSpokenText: previous.lastSpokenText, lastReadText: previous.lastReadText
+            lastSpokenText: previous.lastSpokenText, lastReadText: previous.lastReadText,
+            proposerAgenda: previous.proposerAgenda
         };
         louisAccueil = cycle;
         ecouterAccueilLouis(cycle, cycle.stage);
@@ -6948,7 +6949,7 @@
         if (!connectedUser || !louisTargets[connectedUser.role]) return;
         if (!verifierAccesLouis(prefix)) return;
         arreterAccueilLouis();
-        const cycle = { user: connectedUser, prefix, controller: new AbortController() };
+        const cycle = { user: connectedUser, prefix, controller: new AbortController(), proposerAgenda };
         louisAccueil = cycle;
         statutAccueilLouis(prefix, 'Chargement de vos messages et notifications…');
         try {
@@ -6967,9 +6968,10 @@
                     .map(entry => `${entry.author_name} : ${entry.content}`) : [])
             ];
             if (!texts.length) texts.push(window.generationLiaisonTranslate('Aucun nouveau message ni notification.'));
+            cycle.proposerAgenda = false;
             lireListeLouis(cycle, texts, () => proposerAgenda ? proposerRendezVousLouis(cycle) : proposerSuiteLouis(cycle));
         } catch (error) {
-            if (accueilLouisActif(cycle)) statutAccueilLouis(prefix, window.generationLiaisonTranslateError(error.message, 'Impossible de lire vos messages et notifications.'));
+            signalerEchecLectureLouis(cycle, error, 'messages');
         }
     }
 
@@ -7012,6 +7014,22 @@
         cycle.stage = stage;
         statutAccueilLouis(cycle.prefix, text);
         parlerAccueilLouis(cycle, text, () => ecouterAccueilLouis(cycle, stage));
+    }
+
+    function signalerEchecLectureLouis(cycle, error, kind) {
+        if (!accueilLouisActif(cycle)) return;
+        cycle.lastReadText = '';
+        const text = kind === 'messages'
+            ? 'Je n’ai pas pu lire vos messages et notifications. Dites lire mes messages pour réessayer, ou arrêter Louis.'
+            : kind === 'journal'
+                ? 'Je n’ai pas pu lire votre carnet. Dites lire mon carnet pour réessayer, ou arrêter Louis.'
+                : 'Je n’ai pas pu lire vos rendez-vous. Dites lire mes rendez-vous pour réessayer, ou arrêter Louis.';
+        const detail = window.generationLiaisonTranslateError(error.message, kind === 'messages'
+            ? 'Impossible de lire vos messages et notifications.'
+            : 'Impossible de préparer votre lecture. Réessayez.');
+        repondreConversationLouis(cycle, text);
+        const status = document.getElementById(`${cycle.prefix}-welcome-status`).textContent;
+        statutAccueilLouis(cycle.prefix, `${detail} ${status}`);
     }
 
     function comprendreCommandeLouis(transcript) {
@@ -7075,7 +7093,7 @@
             }
             if (accueilLouisActif(cycle)) lireListeLouis(cycle, texts);
         } catch (error) {
-            if (accueilLouisActif(cycle)) statutAccueilLouis(cycle.prefix, window.generationLiaisonTranslateError(error.message, 'Impossible de préparer votre lecture. Réessayez.'));
+            signalerEchecLectureLouis(cycle, error, kind);
         }
     }
 
@@ -7107,10 +7125,11 @@
             return;
         }
         if (action !== 'repeat') cycle.pendingAction = null;
+        if (action && !['messages', 'repeat'].includes(action)) cycle.proposerAgenda = false;
         if (action === 'stop') {
             arreterAccueilLouis();
         } else if (action === 'messages') {
-            void lireMessagesLouis(cycle.prefix);
+            void lireMessagesLouis(cycle.prefix, { proposerAgenda: cycle.proposerAgenda === true });
         } else if (action === 'read-journal') {
             void lireInformationsLouis(cycle, 'journal');
         } else if (action === 'journal') {
@@ -7153,6 +7172,7 @@
                 ? 'Vous pouvez me demander de lire votre carnet, lire les rendez-vous d’aujourd’hui, lire vos messages, ouvrir vos contacts, répéter ou arrêter Louis.'
                 : 'Vous pouvez me demander de lire votre carnet, lire vos messages, répéter ou arrêter Louis.');
         } else if (action === 'refuse' || /^(non|non merci|no|no thanks)$/.test(normaliserCommandeLouis(transcript))) {
+            cycle.proposerAgenda = false;
             repondreConversationLouis(cycle, 'D’accord. Rien n’a été ouvert ni envoyé. Vous pouvez me demander autre chose, ou dire arrêter Louis.');
         } else {
             repondreConversationLouis(cycle, 'Je n’ai pas compris cette demande. Vous pouvez dire lire mon carnet, lire mes messages, répéter ou arrêter Louis.');
@@ -7169,7 +7189,8 @@
         }
         const previous = louisAccueil?.prefix === prefix && accueilLouisActif(louisAccueil)
             ? { pendingAction: louisAccueil.pendingAction, lastSpokenText: louisAccueil.lastSpokenText,
-                lastReadText: louisAccueil.lastReadText, stage: louisAccueil.stage }
+                lastReadText: louisAccueil.lastReadText, stage: louisAccueil.stage,
+                proposerAgenda: louisAccueil.proposerAgenda }
             : {};
         arreterAccueilLouis();
         const cycle = { ...previous, user: connectedUser, prefix, controller: new AbortController() };
