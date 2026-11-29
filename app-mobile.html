@@ -6450,6 +6450,13 @@
             .toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
     }
 
+    function classerReponseBienEtreLouis(text) {
+        const reply = normaliserCommandeLouis(text).replace(/ (merci(?: beaucoup)?(?: louis)?|thanks|thank you)$/, '');
+        if (/^(?:(oui|yes) )?(?:(je vais|je me sens) (?:tres |plutot )?(bien|mieux)|ca va(?: (?:tres )?bien)?|tout va bien|(?:tres )?bien|(?:(i am|i m|i feel) )?(?:very )?(fine|well|good))$/.test(reply)) return 'positive';
+        if (/^(?:(non|no) )?(?:ca(?: ne)? va pas(?: (?:tres )?bien)?|je(?: ne)? vais pas(?: tres)? bien|je(?: ne)? me sens pas(?: tres)? bien|je vais(?: tres)? mal|pas(?: tres)? bien|(?:tres )?mal|(?:(i am|i m|i feel) )?not(?: very)? (well|fine|good))$/.test(reply)) return 'negative';
+        return '';
+    }
+
     function accueilLouisActif(cycle) {
         return louisAccueil === cycle && connectedUser?.id === cycle.user.id &&
             connectedUser?.role === cycle.user.role && connectedUser?.isPremium && !document.hidden;
@@ -6805,7 +6812,7 @@
                     statutAccueilLouis(cycle.prefix, 'Aucune réponse reconnue. Vous pouvez continuer avec les boutons.');
                 } else if (action === 'stop') {
                     arreterAccueilLouis();
-                } else if (stage === 'reading' && action === 'repeat') {
+                } else if (['reading', 'agenda-reading'].includes(stage)) {
                     executerCommandeLouis(cycle, transcript);
                 } else if (stage === 'wellbeing' && ['messages', 'read-journal', 'read-agenda', 'journal', 'agenda', 'contacts', 'greeting', 'repeat', 'help', 'identity', 'thanks', 'chat'].includes(action)) {
                     executerCommandeLouis(cycle, transcript);
@@ -6814,11 +6821,6 @@
                     void enregistrerReponseLouis(cycle.prefix, { vocal: true });
                 } else if (stage === 'commands') {
                     executerCommandeLouis(cycle, transcript);
-                } else if (accordLectureLouis(transcript)) {
-                    void lireMessagesLouis(cycle.prefix);
-                } else {
-                    statutAccueilLouis(cycle.prefix, 'Aucun message ni notification n’a été lu. Utilisez le bouton si vous souhaitez les écouter.');
-                    proposerSuiteLouis(cycle);
                 }
             };
             (window.generationLiaisonListenings ||= new Set()).add(recognition);
@@ -6922,10 +6924,14 @@
             });
             if (!accueilLouisActif(cycle)) return;
             input.value = '';
-            cycle.stage = 'reading';
-            statutAccueilLouis(prefix, 'Réponse enregistrée dans votre carnet personnel. Souhaitez-vous écouter vos messages et notifications ? Dites oui, d’accord ou ok.');
             void chargerCarnetLouis(prefix);
-            parlerAccueilLouis(cycle, 'Merci. Votre réponse est enregistrée. Souhaitez-vous écouter vos messages et notifications ? Dites oui, d’accord ou ok.', () => ecouterAccueilLouis(cycle, 'reading'));
+            const wellbeing = classerReponseBienEtreLouis(message);
+            const reply = wellbeing === 'positive'
+                ? 'C’est une bonne nouvelle. Votre réponse est enregistrée dans votre carnet personnel.'
+                : wellbeing === 'negative'
+                    ? 'Je suis désolé que cela n’aille pas. Votre réponse est enregistrée dans votre carnet personnel.'
+                    : 'Merci. Votre réponse est enregistrée dans votre carnet personnel.';
+            proposerLectureLouis(cycle, 'reading', reply);
         } catch (error) {
             if (accueilLouisActif(cycle)) {
                 statutAccueilLouis(prefix, window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer votre réponse. Votre texte est conservé ; réessayez.'));
@@ -6938,7 +6944,7 @@
         }
     }
 
-    async function lireMessagesLouis(prefix) {
+    async function lireMessagesLouis(prefix, { proposerAgenda = false } = {}) {
         if (!connectedUser || !louisTargets[connectedUser.role]) return;
         if (!verifierAccesLouis(prefix)) return;
         arreterAccueilLouis();
@@ -6961,7 +6967,7 @@
                     .map(entry => `${entry.author_name} : ${entry.content}`) : [])
             ];
             if (!texts.length) texts.push(window.generationLiaisonTranslate('Aucun nouveau message ni notification.'));
-            lireListeLouis(cycle, texts);
+            lireListeLouis(cycle, texts, () => proposerAgenda ? proposerRendezVousLouis(cycle) : proposerSuiteLouis(cycle));
         } catch (error) {
             if (accueilLouisActif(cycle)) statutAccueilLouis(prefix, window.generationLiaisonTranslateError(error.message, 'Impossible de lire vos messages et notifications.'));
         }
@@ -6982,10 +6988,24 @@
 
     function proposerSuiteLouis(cycle) {
         if (!accueilLouisActif(cycle)) return;
-        const text = cycle.user.role === 'staff'
-            ? 'Que souhaitez-vous faire ? Dites carnet, messages, répéter ou arrêter Louis.'
-            : 'Que souhaitez-vous faire ? Dites carnet, messages, rendez-vous, contacts, répéter ou arrêter Louis.';
+        const text = ['senior', 'aidant', 'pro'].includes(cycle.user.role)
+            ? 'Que souhaitez-vous faire ? Dites carnet, messages, rendez-vous, contacts, répéter ou arrêter Louis.'
+            : 'Que souhaitez-vous faire ? Dites carnet, messages, répéter ou arrêter Louis.';
         repondreConversationLouis(cycle, text);
+    }
+
+    function proposerLectureLouis(cycle, stage, acknowledgment = '') {
+        const question = stage === 'agenda-reading'
+            ? 'Voulez-vous que je vous lise vos rendez-vous du jour ? Dites oui ou non.'
+            : 'Voulez-vous que je vous lise vos messages et notifications ? Dites oui ou non.';
+        const text = [acknowledgment, question].filter(Boolean)
+            .map(part => window.generationLiaisonTranslate(part)).join(' ');
+        repondreConversationLouis(cycle, text, stage);
+    }
+
+    function proposerRendezVousLouis(cycle) {
+        if (['senior', 'aidant', 'pro'].includes(cycle.user.role)) proposerLectureLouis(cycle, 'agenda-reading');
+        else proposerSuiteLouis(cycle);
     }
 
     function repondreConversationLouis(cycle, text, stage = 'commands') {
@@ -7010,6 +7030,8 @@
         if (action) return refused ? 'refuse' : action;
         if (/^(bonjour|bonsoir|hello|hi)( louis)?$/.test(command)) return 'greeting';
         if (/^(merci|merci louis|merci beaucoup|thank you|thanks)$/.test(command)) return 'thanks';
+        const wellbeing = classerReponseBienEtreLouis(transcript);
+        if (wellbeing) return `wellbeing-${wellbeing}`;
         if (/^(?:(?:je vais|je me sens|i am|i m) )?(?:(?:tres|plutot|very) )?(bien|mieux|mal|fatiguee?|good|well|fine|tired)(?: (merci(?: louis)?|thanks|thank you))?$/.test(command) ||
             /^(ca va(?: bien)?|tout va bien|pas (?:tres )?bien|comme ci comme ca)(?: merci(?: louis)?)?$/.test(command)) return 'wellbeing';
         if (!refused && /\b(triste|seul|seule|ennuie|lonely|sad|bored)\b/.test(command)) return 'companionship';
@@ -7019,13 +7041,13 @@
         return '';
     }
 
-    function lireListeLouis(cycle, texts) {
+    function lireListeLouis(cycle, texts, finished = () => proposerSuiteLouis(cycle)) {
         const readNext = () => {
             if (!accueilLouisActif(cycle)) return;
             if (texts.length) {
                 cycle.lastReadText = texts.shift();
                 parlerAccueilLouis(cycle, cycle.lastReadText, readNext);
-            } else proposerSuiteLouis(cycle);
+            } else finished();
         };
         readNext();
     }
@@ -7060,6 +7082,24 @@
     function executerCommandeLouis(cycle, transcript) {
         if (!accueilLouisActif(cycle)) return;
         const action = comprendreCommandeLouis(transcript);
+        if (['reading', 'agenda-reading'].includes(cycle.stage) && !['repeat', 'stop'].includes(action)) {
+            const stage = cycle.stage;
+            if (['wellbeing-positive', 'wellbeing-negative'].includes(action)) {
+                proposerLectureLouis(cycle, stage, action === 'wellbeing-positive'
+                    ? 'C’est une bonne nouvelle. Merci pour votre réponse.'
+                    : 'Je suis désolé que cela n’aille pas. Merci pour votre réponse.');
+            } else if (accordLectureLouis(transcript)) {
+                cycle.stage = 'commands';
+                if (stage === 'reading') void lireMessagesLouis(cycle.prefix, { proposerAgenda: true });
+                else void lireInformationsLouis(cycle, 'agenda');
+            } else if (action === 'refuse' || /^(non|non merci|no|no thanks|no thank you|pas maintenant|not now)$/.test(normaliserCommandeLouis(transcript))) {
+                if (stage === 'reading') proposerRendezVousLouis(cycle);
+                else proposerSuiteLouis(cycle);
+            } else {
+                proposerLectureLouis(cycle, stage, 'Je n’ai pas compris votre réponse.');
+            }
+            return;
+        }
         if (cycle.pendingAction && accordLectureLouis(transcript)) {
             const pending = cycle.pendingAction;
             cycle.pendingAction = null;
@@ -7079,14 +7119,15 @@
             journal.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
             void chargerCarnetLouis(cycle.prefix);
             proposerSuiteLouis(cycle);
-        } else if (action === 'read-agenda' && cycle.user.role !== 'staff') {
-            void lireInformationsLouis(cycle, 'agenda');
-        } else if (action === 'agenda' && cycle.user.role !== 'staff') {
-            switchScreen('agenda');
+        } else if (['read-agenda', 'agenda'].includes(action)) {
+            if (!['senior', 'aidant', 'pro'].includes(cycle.user.role)) {
+                repondreConversationLouis(cycle, 'Les rendez-vous ne sont pas disponibles dans cet espace. Vous pouvez me demander votre carnet ou vos messages.');
+            } else if (action === 'read-agenda') void lireInformationsLouis(cycle, 'agenda');
+            else switchScreen('agenda');
         } else if (action === 'contacts' && cycle.user.role !== 'staff') {
             switchScreen('contacts');
         } else if (action === 'repeat') {
-            const repeatingQuestion = Boolean(cycle.pendingAction) || ['wellbeing', 'reading'].includes(cycle.stage);
+            const repeatingQuestion = Boolean(cycle.pendingAction) || ['wellbeing', 'reading', 'agenda-reading'].includes(cycle.stage);
             const text = repeatingQuestion ? cycle.lastSpokenText : cycle.lastReadText || cycle.lastSpokenText;
             repondreConversationLouis(cycle, text || 'Je peux vous aider avec votre carnet et vos messages.',
                 repeatingQuestion ? cycle.stage || 'commands' : 'commands');
@@ -7094,6 +7135,10 @@
             repondreConversationLouis(cycle, 'Bonjour. Comment allez-vous aujourd’hui ?', 'wellbeing');
         } else if (action === 'thanks') {
             repondreConversationLouis(cycle, 'Avec plaisir. Que souhaitez-vous faire maintenant ?');
+        } else if (action === 'wellbeing-positive') {
+            repondreConversationLouis(cycle, 'C’est une bonne nouvelle. Merci pour votre réponse. Que souhaitez-vous faire maintenant ?');
+        } else if (action === 'wellbeing-negative') {
+            repondreConversationLouis(cycle, 'Je suis désolé que cela n’aille pas. Merci pour votre réponse. Que souhaitez-vous faire maintenant ?');
         } else if (action === 'wellbeing') {
             repondreConversationLouis(cycle, 'Merci pour votre réponse. Que souhaitez-vous faire maintenant ?');
         } else if (action === 'companionship' && cycle.user.role !== 'staff') {
@@ -7104,9 +7149,9 @@
         } else if (action === 'chat') {
             repondreConversationLouis(cycle, 'Je peux vous guider dans l’application. Voulez-vous consulter votre carnet, vos messages ou vos rendez-vous ?');
         } else if (action === 'help') {
-            repondreConversationLouis(cycle, cycle.user.role === 'staff'
-                ? 'Vous pouvez me demander de lire votre carnet, lire vos messages, répéter ou arrêter Louis.'
-                : 'Vous pouvez me demander de lire votre carnet, lire les rendez-vous d’aujourd’hui, lire vos messages, ouvrir vos contacts, répéter ou arrêter Louis.');
+            repondreConversationLouis(cycle, ['senior', 'aidant', 'pro'].includes(cycle.user.role)
+                ? 'Vous pouvez me demander de lire votre carnet, lire les rendez-vous d’aujourd’hui, lire vos messages, ouvrir vos contacts, répéter ou arrêter Louis.'
+                : 'Vous pouvez me demander de lire votre carnet, lire vos messages, répéter ou arrêter Louis.');
         } else if (action === 'refuse' || /^(non|non merci|no|no thanks)$/.test(normaliserCommandeLouis(transcript))) {
             repondreConversationLouis(cycle, 'D’accord. Rien n’a été ouvert ni envoyé. Vous pouvez me demander autre chose, ou dire arrêter Louis.');
         } else {
