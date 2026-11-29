@@ -182,8 +182,12 @@ test('admin chat uses only submitted messages and has no site or action access',
     assert.equal(reply, 'Je peux vous expliquer les rubriques.');
     assert.equal(payload.store, false);
     assert.deepEqual(payload.input, messages);
-    assert.match(payload.instructions, /Tu n’as accès ni au site/);
+    assert.match(payload.instructions, /Tu es Louis, l’assistant personnel de l’administrateur/);
+    assert.match(payload.instructions, /n’as pas accès aux données réelles du site/);
     assert.match(payload.instructions, /Tu ne peux exécuter aucune action administrative/);
+    assert.match(payload.instructions, /proposition en étapes/);
+    assert.match(payload.instructions, /Louis/);
+    assert.match(payload.instructions, /proposition en étapes/);
   } finally {
     global.fetch = originalFetch;
   }
