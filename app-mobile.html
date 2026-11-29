@@ -6528,6 +6528,18 @@
                 card.append(mailLine);
             }
             if (professional.address) card.append(makeTextElement('p', `📍 ${professional.address}`, 'helper-text'));
+            if (professional.source === 'google') {
+                card.append(makeTextElement('p', window.generationLiaisonTranslate('Source publique : Google Places. Ce résultat n’est pas vérifié par Génération Liaison.'), 'helper-text'));
+            }
+            if (professional.website) {
+                const websiteLink = makeTextElement('a', window.generationLiaisonTranslate('Voir le site de cette entreprise'));
+                websiteLink.href = professional.website;
+                websiteLink.target = '_blank';
+                websiteLink.rel = 'noopener';
+                const websiteLine = document.createElement('p');
+                websiteLine.append(websiteLink);
+                card.append(websiteLine);
+            }
             card.append(makeTextElement('p', window.generationLiaisonTranslate('Intervenant non vérifié par Génération Liaison : la réservation en ligne n’est pas disponible. Contactez-le directement.'), 'helper-text'));
             return card;
         }

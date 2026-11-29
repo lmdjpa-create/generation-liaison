@@ -341,6 +341,8 @@
     'Délai d’envoi dépassé.': 'Sending time exceeded.',
     'Réessayer': 'Try again',
     'Effacer mon texte': 'Clear my text',
+    'Source publique : Google Places. Ce résultat n’est pas vérifié par Génération Liaison.': 'Public source: Google Places. This result is not verified by Génération Liaison.',
+    'Voir le site de cette entreprise': 'Visit this company website',
     'Vous avez fait plusieurs demandes. Réessayez dans une minute.': 'You have made several requests. Try again in one minute.',
     'L’assistant IA est actuellement désactivé par l’équipe.': 'The AI assistant is currently disabled by the team.',
     'Cette conversation est réservée au compte senior.': 'This conversation is restricted to the senior account.',

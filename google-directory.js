@@ -1,0 +1,73 @@
+const GOOGLE_PLACES_API = 'https://places.googleapis.com/v1/places:searchText';
+
+function normalizeText(value) {
+  return typeof value === 'string'
+    ? value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+function searchQuery(query, city = '', postalCode = '') {
+  return [query, city, postalCode].filter(Boolean).join(' ').trim();
+}
+
+async function searchGooglePlaces({ apiKey, query, city = '', postalCode = '', latitude = null, longitude = null, radiusKm = null, fetchImpl = fetch }) {
+  if (!apiKey) return [];
+  const textQuery = searchQuery(query, city, postalCode);
+  if (!textQuery) return [];
+  const body = { textQuery, pageSize: 15 };
+  if (latitude !== null && longitude !== null) {
+    body.locationBias = {
+      circle: {
+        center: { latitude, longitude },
+        radius: Math.min(500000, Math.max(1000, (radiusKm || 30) * 1000))
+      }
+    };
+  }
+  const response = await fetchImpl(GOOGLE_PLACES_API, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Goog-Api-Key': apiKey,
+      'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.internationalPhoneNumber,places.websiteUri'
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(4000)
+  });
+  if (!response.ok) throw new Error('Recherche Google Places indisponible');
+  const data = await response.json();
+  if (!Array.isArray(data?.places)) throw new Error('Réponse Google Places invalide');
+  return data.places
+    .filter(place => typeof place?.displayName?.text === 'string')
+    .map(place => ({
+      id: `google-${place.id || normalizeText(place.displayName.text).replace(/[^a-z0-9]+/g, '-').slice(0, 80)}`,
+      name: place.displayName.text,
+      activity: query,
+      description: null,
+      photoUrl: null,
+      serviceRadiusKm: null,
+      verified: false,
+      external: true,
+      source: 'google',
+      phone: place.nationalPhoneNumber || place.internationalPhoneNumber || null,
+      email: null,
+      address: place.formattedAddress || null,
+      website: place.websiteUri || null,
+      distanceKm: null
+    }));
+}
+
+function mergeExternalProfessionals(groups) {
+  const result = [];
+  const seen = new Set();
+  for (const group of groups) {
+    for (const item of group) {
+      const key = `${normalizeText(item.name)}|${normalizeText(item.address)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      result.push(item);
+    }
+  }
+  return result;
+}
+
+module.exports = { searchGooglePlaces, mergeExternalProfessionals, normalizeText };

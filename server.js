@@ -13,6 +13,7 @@ const { assertLegacyBookingsSafeForLink, assertScheduleAvailable, lockSchedulePa
 const { startTaskReminderWorker } = require('./task-reminders');
 const { startBirthdayReminderWorker } = require('./birthday-reminders');
 const { createPlanningGoogleSync } = require('./planning-google-sync');
+const { searchGooglePlaces, mergeExternalProfessionals } = require('./google-directory');
 const {
   generateAdminReply,
   generateWellbeingAssessment,
@@ -4509,6 +4510,24 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
       } catch (error) {
         publicDirectoryStatus = 'unavailable';
         console.warn('Recherche dans l’annuaire public indisponible.');
+      }
+    }
+    if (offset === 0 && query && process.env.GOOGLE_PLACES_API_KEY) {
+      try {
+        const googleResults = await searchGooglePlaces({
+          apiKey: process.env.GOOGLE_PLACES_API_KEY,
+          query,
+          city: searchCity,
+          postalCode: searchPostalCode,
+          latitude,
+          longitude,
+          radiusKm: radiusKm || 30
+        });
+        externalProfessionals = mergeExternalProfessionals([externalProfessionals, googleResults]);
+        publicDirectoryStatus = 'available';
+      } catch (error) {
+        if (publicDirectoryStatus !== 'available') publicDirectoryStatus = 'unavailable';
+        console.warn('Recherche Google Places indisponible.');
       }
     }
     res.set('Cache-Control', 'private, no-store');

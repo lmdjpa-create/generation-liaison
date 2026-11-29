@@ -79,6 +79,9 @@ services:
       - key: GOOGLE_CALENDAR_REDIRECT_URI
         value: https://generation-liaison.onrender.com/api/calendar/google/callback
 
+      - key: GOOGLE_PLACES_API_KEY
+        sync: false
+
       - key: DAILY_API_KEY
         sync: false
 
