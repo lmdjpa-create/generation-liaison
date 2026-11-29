@@ -113,6 +113,11 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
         { title: 'Rendez-vous', message: 'À midi "secret".', read: true },
         { title: 'Message privé', message: 'Duplicata', entityType: 'private_message' }
       ] };
+      if (path === '/api/planning/calendar?start=2026-11-29&end=2026-11-30') return { events: [
+        { title: 'Promenade', status: 'confirmed' },
+        { title: 'Visite annulée', status: 'cancelled' },
+        { title: 'Visite refusée', status: 'declined' }
+      ] };
       return path === '/api/assistant/daily-journal' && options.method === 'POST'
         ? { entry: { id: '1', response: options.body.message } } : { entries: [] };
     }
@@ -373,7 +378,7 @@ test('voice answers are saved once before asking for reading consent; oui, d’a
     await flush();
     assert.equal(view.requests.filter(request => request.options.method === 'POST').length, 1);
     assert.equal(view.requests[0].options.body.message, 'Je vais bien.');
-    assert.match(view.utterances[1].text, /Souhaitez-vous écouter/);
+    assert.match(view.utterances[1].text, /Voulez-vous que je vous lise vos messages/);
     assert.equal(view.requests.some(request => request.path.includes('/messages')), false);
     view.utterances[1].onend();
     view.recognitions[1].respond(answer);
@@ -411,6 +416,162 @@ test('each supported profile completes a spoken exchange and repeats reading con
     assert.equal(view.element(`${prefix}-command`).value, '');
     assert.equal(view.requests.filter(request => request.options.method === 'POST').length, 1);
     assert.match(view.element(`${prefix}-welcome-status`).textContent, /Louis est arrêté/);
+  }
+});
+
+test('positive and negative wellbeing replies get distinct spoken acknowledgments and only save their original private text', async () => {
+  for (const role of ['senior', 'aidant', 'pro', 'staff', 'establishment']) {
+    for (const [answer, acknowledgment] of [
+      ['Oui, je vais bien.', /C’est une bonne nouvelle/],
+      ['Non, ça ne va pas.', /Je suis désolé que cela n’aille pas/]
+    ]) {
+      const user = { id: role, role, verificationStatus: 'approved', isPremium: true };
+      const view = createContext(user, { [`generation-liaison-louis-micro-${role}`]: 'true' });
+      const prefix = role === 'senior' ? 'senior-louis' : role === 'staff' ? 'staff-louis' : 'personal-louis';
+      view.context.launchLouis(user);
+      view.tick(5000);
+      view.utterances[0].onend();
+      view.recognitions[0].respond(answer);
+      await flush();
+      assert.match(view.utterances[1].text, acknowledgment);
+      assert.equal(view.requests[0].options.body.message, answer);
+      assert.equal(view.requests.filter(request => request.options.method === 'POST').length, 1);
+      assert.equal(view.requests.every(request => request.path === '/api/assistant/daily-journal'), true);
+      assert.deepEqual(view.screens, []);
+      assert.equal(view.element(`${prefix}-written-controls`).open, false);
+    }
+  }
+});
+
+test('wellbeing answers never authorize message reading or contacts and do not save again in later turns', async () => {
+  for (const [answer, acknowledgment] of [
+    ['oui je vais bien', /C’est une bonne nouvelle/],
+    ['non ca ne va pas', /Je suis désolé que cela n’aille pas/],
+    ['Yes, I am fine.', /C’est une bonne nouvelle/],
+    ['No, I’m not well.', /Je suis désolé que cela n’aille pas/]
+  ]) {
+    const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+    view.element('senior-louis-welcome-response').value = 'Je suis là.';
+    await view.context.saveResponse('senior-louis');
+    view.utterances[0].onend();
+    view.recognitions[0].respond(answer);
+    assert.match(view.utterances.at(-1).text, acknowledgment);
+    assert.equal(view.requests.filter(request => request.options.method === 'POST').length, 1);
+    assert.equal(view.requests.every(request => request.path === '/api/assistant/daily-journal'), true);
+    const contacts = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+    contacts.element('senior-louis-command').value = 'Je me sens seule.';
+    contacts.context.askLouis('senior-louis');
+    contacts.utterances[0].onend();
+    contacts.recognitions[0].respond(answer);
+    assert.match(contacts.utterances.at(-1).text, acknowledgment);
+    assert.deepEqual(contacts.screens, []);
+    assert.equal(contacts.requests.length, 0);
+  }
+});
+
+test('mixed wellbeing replies remain uncategorized and never become an authorization', async () => {
+  for (const answer of ['Oui, ça ne va pas.', 'Non, je vais bien.', 'Oui je vais bien mais pas toujours.']) {
+    const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+    view.context.launchLouis(view.context.connectedUser);
+    view.tick(5000);
+    view.utterances[0].onend();
+    view.recognitions[0].respond(answer);
+    await flush();
+    assert.match(view.utterances[1].text, /^Merci\./);
+    assert.equal(view.requests[0].options.body.message, answer);
+    assert.equal(view.requests.every(request => request.path === '/api/assistant/daily-journal'), true);
+    assert.deepEqual(view.screens, []);
+  }
+});
+
+test('messages and today’s appointments each require their own agreement for authorized profiles', async () => {
+  for (const role of ['senior', 'aidant', 'pro']) {
+    for (const [messages, agenda] of [[true, true], [true, false], [false, true], [false, false]]) {
+      const user = { id: role, role, verificationStatus: 'approved', isPremium: true };
+      const prefix = role === 'senior' ? 'senior-louis' : 'personal-louis';
+      const view = createContext(user, { [`generation-liaison-louis-micro-${role}`]: 'true' });
+      view.context.launchLouis(user);
+      view.tick(5000);
+      view.utterances[0].onend();
+      view.recognitions[0].respond('Oui je vais bien.');
+      await flush();
+      assert.equal(view.requests.every(request => request.path === '/api/assistant/daily-journal'), true);
+      view.utterances[1].onend();
+      view.recognitions[1].respond(messages ? 'oui' : 'non');
+      await flush();
+      if (messages) {
+        view.utterances[2].onend();
+        view.utterances[3].onend();
+      }
+      assert.match(view.utterances.at(-1).text, /Voulez-vous que je vous lise vos rendez-vous du jour/);
+      assert.equal(view.requests.some(request => request.path.includes('/planning/calendar')), false);
+      assert.equal(view.requests.some(request => request.path === '/api/messages/inbox'), messages);
+      view.utterances.at(-1).onend();
+      view.recognitions.at(-1).respond(agenda ? 'oui' : 'non merci');
+      await flush();
+      const calendar = view.requests.filter(request => request.path.includes('/planning/calendar'));
+      assert.equal(calendar.length, agenda ? 1 : 0);
+      if (agenda) {
+        assert.equal(calendar[0].path, '/api/planning/calendar?start=2026-11-29&end=2026-11-30');
+        assert.equal(calendar[0].options.includeSenior, false);
+        view.utterances.at(-1).onend();
+        assert.match(view.utterances.at(-1).text, /Promenade/);
+        view.utterances.at(-1).onend();
+      }
+      assert.match(view.utterances.at(-1).text, /Que souhaitez-vous faire/);
+      assert.equal(view.utterances.some(utterance => /Visite annulée|Visite refusée/.test(utterance.text)), false);
+      assert.equal(view.requests.filter(request => request.options.method === 'POST').length, 1);
+      assert.deepEqual(view.screens, []);
+      assert.equal(view.element(`${prefix}-written-controls`).open, false);
+    }
+  }
+});
+
+test('wellbeing, unclear replies, repetition and listening resume preserve the separate appointment question', async () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.element('senior-louis-welcome-response').value = 'Non ça ne va pas.';
+  await view.context.saveResponse('senior-louis');
+  view.utterances[0].onend();
+  view.recognitions[0].respond('non');
+  for (const answer of ['oui je vais bien', 'non ca ne va pas', 'oui mais pas maintenant', 'non je vais bien', 'Répète la question.']) {
+    view.utterances.at(-1).onend();
+    view.recognitions.at(-1).respond(answer);
+    assert.match(view.utterances.at(-1).text, /rendez-vous du jour/);
+    assert.equal(view.requests.every(request => request.path === '/api/assistant/daily-journal'), true);
+  }
+  assert.equal(view.context.resumeListening('senior-louis'), true);
+  view.recognitions.at(-1).respond('oui');
+  await flush();
+  assert.equal(view.requests.filter(request => request.path.includes('/planning/calendar')).length, 1);
+  assert.equal(view.requests.some(request => request.path.includes('/messages')), false);
+  assert.equal(view.requests.filter(request => request.options.method === 'POST').length, 1);
+});
+
+test('typed consent respects both questions and restricted workspaces never request the general calendar', async () => {
+  const view = createContext();
+  view.element('senior-louis-welcome-response').value = 'Bien merci.';
+  await view.context.saveResponse('senior-louis');
+  view.element('senior-louis-command').value = 'non';
+  view.context.askLouis('senior-louis');
+  assert.match(view.utterances.at(-1).text, /rendez-vous du jour/);
+  view.element('senior-louis-command').value = 'oui';
+  view.context.askLouis('senior-louis');
+  await flush();
+  assert.equal(view.requests.some(request => request.path.includes('/planning/calendar')), true);
+  assert.equal(view.requests.some(request => request.path.includes('/messages')), false);
+  for (const role of ['staff', 'establishment']) {
+    const restricted = createContext({ id: role, role, isPremium: true }, { [`generation-liaison-louis-micro-${role}`]: 'true' });
+    const prefix = role === 'staff' ? 'staff-louis' : 'personal-louis';
+    restricted.element(`${prefix}-welcome-response`).value = 'Bien.';
+    await restricted.context.saveResponse(prefix);
+    restricted.utterances[0].onend();
+    restricted.recognitions[0].respond('non');
+    assert.match(restricted.utterances.at(-1).text, /Que souhaitez-vous faire/);
+    assert.doesNotMatch(restricted.utterances.at(-1).text, /rendez-vous/);
+    restricted.element(`${prefix}-command`).value = 'Lis mes rendez-vous.';
+    restricted.context.askLouis(prefix);
+    assert.match(restricted.utterances.at(-1).text, /pas disponibles dans cet espace/);
+    assert.equal(restricted.requests.every(request => request.path === '/api/assistant/daily-journal'), true);
   }
 });
 
@@ -714,7 +875,10 @@ test('short wellbeing replies remain understandable in subsequent spoken and typ
 });
 
 test('refusals, ambiguous answers, permission denial and silence never trigger message reading', async () => {
-  for (const answer of ['non', 'pas maintenant', 'oui mais non', 'je ne suis pas d’accord']) {
+  for (const answer of ['non', 'pas maintenant', 'oui mais non', 'je ne suis pas d’accord',
+    'oui je veux bien mais pas maintenant', 'oui avec plaisir si tu attends',
+    'vas-y mais ne lis pas mes messages', 'bien sûr sauf les messages privés',
+    'yes go ahead but not now', 'sure if I agree later']) {
     const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
     view.element('senior-louis-welcome-response').value = 'Bien.';
     await view.context.saveResponse('senior-louis');
@@ -748,9 +912,12 @@ test('the senior can continue the conversation with journal, agenda and contact 
     await view.context.saveResponse('senior-louis');
     view.utterances[0].onend();
     view.recognitions[0].respond('non');
-    assert.match(view.utterances[1].text, /Que souhaitez-vous faire/);
+    assert.match(view.utterances[1].text, /rendez-vous du jour/);
     view.utterances[1].onend();
-    view.recognitions[1].respond(command);
+    view.recognitions[1].respond('non');
+    assert.match(view.utterances[2].text, /Que souhaitez-vous faire/);
+    view.utterances[2].onend();
+    view.recognitions[2].respond(command);
     if (screen) assert.equal(view.screens.at(-1), screen);
     else assert.equal(view.element('senior-louis-daily-journal').open, true);
   }
