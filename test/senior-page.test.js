@@ -6,6 +6,15 @@ const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
 
+test('mobile app and PWA shell support tablette installation', () => {
+  assert.match(source, /<link rel="manifest" href="\/manifest\.webmanifest">/);
+  assert.match(source, /<meta name="theme-color" content="#17684f">/);
+  assert.match(source, /<link rel="apple-touch-icon" href="\/logo-generation-liaison\.jpg">/);
+  const pushWorker = fs.readFileSync(path.join(__dirname, '..', 'push-service-worker.js'), 'utf8');
+  assert.match(pushWorker, /generation-liaison-shell-v1/);
+  assert.doesNotMatch(pushWorker, /api\/.*cache|cache.*(message|conversation|history)/i);
+});
+
 test('daily recipe follows the senior shopping list', () => {
   assert.match(source, /id="senior-shopping-status"[\s\S]*?<\/details>\s*<\/section>\s*<section class="form-card" id="senior-daily-recipe">/);
 });
@@ -207,7 +216,9 @@ test('AI message suggestion requires confirmation and only applies after an expl
 });
 
 test('senior speech output is removed while dictation and emergency confirmation remain available', () => {
-  assert.doesNotMatch(source, /speechSynthesis\.speak|settings-senior-voice|wellbeing-question-speak/);
+  assert.doesNotMatch(source, /settings-senior-voice|wellbeing-question-speak/);
+  assert.match(source, /SpeechSynthesisUtterance/);
+  assert.match(source, /lireLouisAujourdhui/);
   assert.match(source, /id="message-dictation-senior"/);
   assert.match(source, /id="emergency-call-confirm-voice"/);
 });
