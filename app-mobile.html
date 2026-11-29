@@ -1031,7 +1031,7 @@
         #louis-automatic-panel {
             position: fixed; right: 12px; bottom: 80px; z-index: 900;
             width: min(380px, calc(100% - 24px)); max-height: 70vh;
-            overflow: auto; box-sizing: border-box; box-shadow: 0 4px 20px #0003;
+            overflow: auto; box-sizing: border-box; background: #fff; box-shadow: 0 4px 20px #0003;
         }
         #louis-automatic-panel :is(button, input, textarea) {
             width: 100%; min-height: 48px; box-sizing: border-box; font: inherit;
@@ -6517,6 +6517,16 @@
     function fermerAccueilLouis() {
         arreterAccueilLouis();
         document.getElementById('louis-automatic-panel').hidden = true;
+        document.querySelectorAll('[data-louis-welcome]').forEach(container => {
+            const prefix = container.dataset.louisWelcome;
+            const heard = document.getElementById(`${prefix}-last-heard`);
+            if (heard) {
+                heard.value = '';
+                document.getElementById(`${prefix}-last-heard-panel`).hidden = true;
+            }
+            const written = document.getElementById(`${prefix}-written-controls`);
+            if (written) written.open = false;
+        });
     }
 
     function actualiserReglageOuvertureLouis(user) {
@@ -6529,7 +6539,12 @@
             button.disabled = !user.isPremium;
         });
         const microphone = document.getElementById('louis-microphone-enabled');
-        if (microphone) microphone.checked = localStorage.getItem(`${LOUIS_MICRO_STORAGE_PREFIX}${user.id}`) === 'true';
+        const microphoneEnabled = localStorage.getItem(`${LOUIS_MICRO_STORAGE_PREFIX}${user.id}`) === 'true';
+        if (microphone) microphone.checked = microphoneEnabled;
+        document.querySelectorAll('[data-louis-welcome]').forEach(container => {
+            const button = document.getElementById(`${container.dataset.louisWelcome}-enable-microphone`);
+            if (button) button.hidden = microphoneEnabled;
+        });
         const speechRate = document.getElementById('louis-speech-rate');
         if (speechRate) speechRate.value = String(debitVoixLouis(user));
         if (louisRenderedAccount === `${user.id}:${user.role}`) return;
@@ -6542,6 +6557,13 @@
             if (input) input.value = '';
             const command = document.getElementById(`${container.dataset.louisWelcome}-command`);
             if (command) command.value = '';
+            const heard = document.getElementById(`${container.dataset.louisWelcome}-last-heard`);
+            if (heard) {
+                heard.value = '';
+                document.getElementById(`${container.dataset.louisWelcome}-last-heard-panel`).hidden = true;
+            }
+            const written = document.getElementById(`${container.dataset.louisWelcome}-written-controls`);
+            if (written) written.open = false;
             const journal = document.getElementById(`${container.dataset.louisWelcome}-journal-list`);
             journal?.replaceChildren();
             statutAccueilLouis(container.dataset.louisWelcome, '');
@@ -6640,11 +6662,55 @@
         input.value = '';
     }
 
+    function ouvrirEcritureLouis(prefix) {
+        const written = document.getElementById(`${prefix}-written-controls`);
+        if (written) written.open = true;
+    }
+
+    async function autoriserEtParlerLouis(prefix) {
+        const user = connectedUser;
+        if (!user || louisTargets[user.role]?.prefix !== prefix) return false;
+        if (!verifierAccesLouis(prefix)) return false;
+        if (localStorage.getItem(`${LOUIS_MICRO_STORAGE_PREFIX}${user.id}`) !== 'true') {
+            const permission = reglerMicroLouis(true);
+            const revision = louisPermissionRevision;
+            await permission;
+            if (revision !== louisPermissionRevision || connectedUser?.id !== user.id ||
+                connectedUser?.role !== user.role) return false;
+            if (localStorage.getItem(`${LOUIS_MICRO_STORAGE_PREFIX}${user.id}`) !== 'true') {
+                ouvrirEcritureLouis(prefix);
+                return false;
+            }
+        }
+        return commencerAccueilLouis(user);
+    }
+
+    function reprendreEcouteLouis(prefix) {
+        if (!connectedUser || louisTargets[connectedUser.role]?.prefix !== prefix) return false;
+        if (!verifierAccesLouis(prefix)) return false;
+        const previous = louisAccueil?.prefix === prefix && accueilLouisActif(louisAccueil) ? louisAccueil : null;
+        if (!previous) return commencerAccueilLouis();
+        if (previous.saving) {
+            statutAccueilLouis(prefix, 'Votre réponse est en cours d’enregistrement. Attendez un instant ou arrêtez Louis.');
+            return false;
+        }
+        arreterAccueilLouis();
+        const cycle = {
+            user: connectedUser, prefix, controller: new AbortController(),
+            stage: previous.stage || 'commands', pendingAction: previous.pendingAction,
+            lastSpokenText: previous.lastSpokenText, lastReadText: previous.lastReadText
+        };
+        louisAccueil = cycle;
+        ecouterAccueilLouis(cycle, cycle.stage);
+        return true;
+    }
+
     function parlerAccueilLouis(cycle, text, next = () => {}) {
         if (!accueilLouisActif(cycle)) return false;
         const spokenText = texteVocalLouis(window.generationLiaisonTranslate(text));
         if (!spokenText) { next(); return true; }
         if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
+            ouvrirEcritureLouis(cycle.prefix);
             statutAccueilLouis(cycle.prefix, 'La voix n’est pas disponible. Vous pouvez écrire votre réponse et utiliser les boutons.');
             return false;
         }
@@ -6663,11 +6729,15 @@
             utterance.onerror = event => {
                 if (!accueilLouisActif(cycle)) return;
                 arreterAccueilLouis();
-                if (!['canceled', 'interrupted'].includes(event.error)) statutAccueilLouis(cycle.prefix, 'Le son est bloqué ou indisponible. Vérifiez les réglages de cet appareil.');
+                if (!['canceled', 'interrupted'].includes(event.error)) {
+                    ouvrirEcritureLouis(cycle.prefix);
+                    statutAccueilLouis(cycle.prefix, 'Le son est bloqué ou indisponible. Vérifiez les réglages de cet appareil.');
+                }
             };
             cycle.timer = window.setTimeout(() => {
                 if (!accueilLouisActif(cycle)) return;
                 arreterAccueilLouis();
+                ouvrirEcritureLouis(cycle.prefix);
                 statutAccueilLouis(cycle.prefix, 'La voix n’a pas terminé. Appuyez sur Parler avec Louis pour réessayer.');
             }, Math.max(15000, spokenText.length * 150));
             window.speechSynthesis.speak(utterance);
@@ -6675,6 +6745,7 @@
         } catch (error) {
             console.error('Accueil vocal de Louis impossible :', error);
             arreterAccueilLouis();
+            ouvrirEcritureLouis(cycle.prefix);
             statutAccueilLouis(cycle.prefix, 'Le son est bloqué ou indisponible. Vérifiez les réglages de cet appareil.');
             return false;
         }
@@ -6684,11 +6755,12 @@
         if (!accueilLouisActif(cycle)) return;
         cycle.stage = stage;
         if (localStorage.getItem(`${LOUIS_MICRO_STORAGE_PREFIX}${cycle.user.id}`) !== 'true') {
-            statutAccueilLouis(cycle.prefix, 'Autorisez le microphone dans Plus → Réglages, ou utilisez le texte et les boutons.');
+            statutAccueilLouis(cycle.prefix, 'Utilisez Autoriser le micro et parler, ou les réglages, pour activer le dialogue vocal. L’écriture reste disponible en secours.');
             return;
         }
         const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!Recognition) {
+            ouvrirEcritureLouis(cycle.prefix);
             statutAccueilLouis(cycle.prefix, 'La dictée n’est pas disponible sur cet appareil. Vous pouvez écrire votre réponse.');
             return;
         }
@@ -6716,6 +6788,7 @@
                     actualiserReglageOuvertureLouis(cycle.user);
                 }
                 arreterAccueilLouis();
+                ouvrirEcritureLouis(cycle.prefix);
                 statutAccueilLouis(cycle.prefix, 'La dictée a échoué ou a été refusée. Vous pouvez continuer avec les boutons.');
             };
             recognition.onend = () => {
@@ -6723,15 +6796,22 @@
                 window.clearTimeout(cycle.timer);
                 cycle.recognition = null;
                 if (!accueilLouisActif(cycle) || failed) return;
+                const action = comprendreCommandeLouis(transcript);
+                if (transcript) {
+                    document.getElementById(`${cycle.prefix}-last-heard`).value = transcript;
+                    document.getElementById(`${cycle.prefix}-last-heard-panel`).hidden = false;
+                }
                 if (!transcript) {
                     statutAccueilLouis(cycle.prefix, 'Aucune réponse reconnue. Vous pouvez continuer avec les boutons.');
-                } else if (comprendreCommandeLouis(transcript) === 'stop') {
+                } else if (action === 'stop') {
                     arreterAccueilLouis();
-                } else if (stage === 'wellbeing' && ['messages', 'read-journal', 'read-agenda', 'journal', 'agenda', 'contacts', 'greeting', 'repeat', 'help', 'identity', 'thanks', 'chat'].includes(comprendreCommandeLouis(transcript))) {
+                } else if (stage === 'reading' && action === 'repeat') {
+                    executerCommandeLouis(cycle, transcript);
+                } else if (stage === 'wellbeing' && ['messages', 'read-journal', 'read-agenda', 'journal', 'agenda', 'contacts', 'greeting', 'repeat', 'help', 'identity', 'thanks', 'chat'].includes(action)) {
                     executerCommandeLouis(cycle, transcript);
                 } else if (stage === 'wellbeing') {
                     document.getElementById(`${cycle.prefix}-welcome-response`).value = transcript;
-                    void enregistrerReponseLouis(cycle.prefix);
+                    void enregistrerReponseLouis(cycle.prefix, { vocal: true });
                 } else if (stage === 'commands') {
                     executerCommandeLouis(cycle, transcript);
                 } else if (accordLectureLouis(transcript)) {
@@ -6752,6 +6832,7 @@
         } catch (error) {
             console.error('Dictée Louis impossible :', error);
             arreterAccueilLouis();
+            ouvrirEcritureLouis(cycle.prefix);
             statutAccueilLouis(cycle.prefix, 'La dictée a échoué ou a été refusée. Vous pouvez continuer avec les boutons.');
         }
     }
@@ -6775,10 +6856,14 @@
         details.hidden = false;
         details.open = true;
         details.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
-        const cycle = { user, prefix: target.prefix, controller: new AbortController() };
+        document.getElementById(`${target.prefix}-written-controls`).open = false;
+        const cycle = { user, prefix: target.prefix, controller: new AbortController(), stage: 'wellbeing' };
         louisAccueil = cycle;
-        statutAccueilLouis(cycle.prefix, 'Bonjour. Je suis Louis. Comment allez-vous aujourd’hui ?');
-        parlerAccueilLouis(cycle, 'Bonjour. Je suis Louis. Comment allez-vous aujourd’hui ?', () => ecouterAccueilLouis(cycle, 'wellbeing'));
+        const greeting = localStorage.getItem(`${LOUIS_MICRO_STORAGE_PREFIX}${user.id}`) === 'true'
+            ? 'Bonjour. Je suis Louis. Comment allez-vous aujourd’hui ?'
+            : 'Bonjour. Je suis Louis. Pour parler avec moi, utilisez le bouton Autoriser le micro et parler.';
+        statutAccueilLouis(cycle.prefix, greeting);
+        parlerAccueilLouis(cycle, greeting, () => ecouterAccueilLouis(cycle, 'wellbeing'));
         return true;
     }
 
@@ -6812,18 +6897,22 @@
         }
     }
 
-    async function enregistrerReponseLouis(prefix) {
+    async function enregistrerReponseLouis(prefix, { vocal = false } = {}) {
         if (!connectedUser || !louisTargets[connectedUser.role]) return;
         if (!verifierAccesLouis(prefix)) return;
         const input = document.getElementById(`${prefix}-welcome-response`);
         const message = input.value.trim();
         if (!message || message.length > 1200) {
-            statutAccueilLouis(prefix, 'Écrivez une réponse de 1 à 1 200 caractères.');
+            if (vocal && louisAccueil?.prefix === prefix && accueilLouisActif(louisAccueil)) {
+                repondreConversationLouis(louisAccueil, 'Votre réponse est trop longue. Répondez en quelques phrases, ou dites arrêter Louis.', 'wellbeing');
+            } else {
+                statutAccueilLouis(prefix, 'Écrivez une réponse de 1 à 1 200 caractères.');
+            }
             return;
         }
         if (louisAccueil?.saving) return;
         arreterAccueilLouis();
-        const cycle = { user: connectedUser, prefix, controller: new AbortController() };
+        const cycle = { user: connectedUser, prefix, controller: new AbortController(), stage: 'wellbeing' };
         louisAccueil = cycle;
         cycle.saving = true;
         statutAccueilLouis(prefix, 'Enregistrement dans votre carnet personnel…');
@@ -6833,11 +6922,17 @@
             });
             if (!accueilLouisActif(cycle)) return;
             input.value = '';
+            cycle.stage = 'reading';
             statutAccueilLouis(prefix, 'Réponse enregistrée dans votre carnet personnel. Souhaitez-vous écouter vos messages et notifications ? Dites oui, d’accord ou ok.');
             void chargerCarnetLouis(prefix);
             parlerAccueilLouis(cycle, 'Merci. Votre réponse est enregistrée. Souhaitez-vous écouter vos messages et notifications ? Dites oui, d’accord ou ok.', () => ecouterAccueilLouis(cycle, 'reading'));
         } catch (error) {
-            if (accueilLouisActif(cycle)) statutAccueilLouis(prefix, window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer votre réponse. Votre texte est conservé ; réessayez.'));
+            if (accueilLouisActif(cycle)) {
+                statutAccueilLouis(prefix, window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer votre réponse. Votre texte est conservé ; réessayez.'));
+                if (vocal) parlerAccueilLouis(cycle,
+                    'Je n’ai pas pu enregistrer votre réponse. Dites-la à nouveau pour réessayer, ou dites arrêter Louis.',
+                    () => ecouterAccueilLouis(cycle, 'wellbeing'));
+            }
         } finally {
             cycle.saving = false;
         }
@@ -6894,6 +6989,7 @@
     }
 
     function repondreConversationLouis(cycle, text, stage = 'commands') {
+        cycle.stage = stage;
         statutAccueilLouis(cycle.prefix, text);
         parlerAccueilLouis(cycle, text, () => ecouterAccueilLouis(cycle, stage));
     }
@@ -6970,7 +7066,7 @@
             if (pending === 'contacts' && cycle.user.role !== 'staff') switchScreen('contacts');
             return;
         }
-        cycle.pendingAction = null;
+        if (action !== 'repeat') cycle.pendingAction = null;
         if (action === 'stop') {
             arreterAccueilLouis();
         } else if (action === 'messages') {
@@ -6990,8 +7086,10 @@
         } else if (action === 'contacts' && cycle.user.role !== 'staff') {
             switchScreen('contacts');
         } else if (action === 'repeat') {
-            repondreConversationLouis(cycle, cycle.lastReadText || cycle.lastSpokenText || 'Je peux vous aider avec votre carnet et vos messages.',
-                cycle.stage === 'wellbeing' && !cycle.lastReadText ? 'wellbeing' : 'commands');
+            const repeatingQuestion = Boolean(cycle.pendingAction) || ['wellbeing', 'reading'].includes(cycle.stage);
+            const text = repeatingQuestion ? cycle.lastSpokenText : cycle.lastReadText || cycle.lastSpokenText;
+            repondreConversationLouis(cycle, text || 'Je peux vous aider avec votre carnet et vos messages.',
+                repeatingQuestion ? cycle.stage || 'commands' : 'commands');
         } else if (action === 'greeting') {
             repondreConversationLouis(cycle, 'Bonjour. Comment allez-vous aujourd’hui ?', 'wellbeing');
         } else if (action === 'thanks') {
@@ -7034,6 +7132,27 @@
         executerCommandeLouis(cycle, input.value.trim());
     }
 
+    function reprendrePhraseLouis(prefix) {
+        if (!connectedUser || louisTargets[connectedUser.role]?.prefix !== prefix) return;
+        if (!verifierAccesLouis(prefix)) return;
+        const text = document.getElementById(`${prefix}-last-heard`).value.trim();
+        if (!text || text.length > 1200) {
+            statutAccueilLouis(prefix, 'Écrivez une demande de 1 à 1 200 caractères.');
+            return;
+        }
+        arreterAccueilLouis();
+        ouvrirEcritureLouis(prefix);
+        const command = document.getElementById(`${prefix}-command`);
+        if (command.value.trim() && command.value !== text) {
+            statutAccueilLouis(prefix, 'Votre demande écrite contient déjà du texte. Elle est conservée ; effacez-la si vous souhaitez reprendre la phrase reconnue.');
+            command.focus();
+            return;
+        }
+        command.value = text;
+        command.focus();
+        statutAccueilLouis(prefix, 'Phrase reprise dans votre demande écrite. Modifiez-la, puis appuyez sur Demander à Louis. Cette copie n’envoie rien et ne modifie pas votre carnet.');
+    }
+
     function configurerAccueilLouis() {
         window.addEventListener('generationliaisonlanguagechange', afficherPreparationInscription);
         const settings = document.getElementById('screen-settings');
@@ -7061,6 +7180,18 @@
             status.id = `${prefix}-welcome-status`;
             status.setAttribute('role', 'status');
             status.setAttribute('aria-live', 'polite');
+            const heardPanel = document.createElement('div');
+            heardPanel.id = `${prefix}-last-heard-panel`;
+            heardPanel.hidden = true;
+            const heard = document.createElement('textarea');
+            heard.id = `${prefix}-last-heard`;
+            heard.readOnly = true;
+            heard.rows = 2;
+            const heardLabel = makeTextElement('label', window.generationLiaisonTranslate('Dernière phrase reconnue par Louis'));
+            heardLabel.htmlFor = heard.id;
+            heardPanel.append(heardLabel, heard,
+                makeTextElement('p', window.generationLiaisonTranslate('Ce texte est affiché pour vérification. Vous pouvez utiliser les champs ci-dessous pour écrire à Louis.'), 'helper-text'),
+                button('Reprendre dans une demande écrite', () => reprendrePhraseLouis(prefix)));
             const journal = document.createElement('details');
             journal.id = `${prefix}-daily-journal`;
             journal.append(makeTextElement('summary', window.generationLiaisonTranslate('Carnet journalier personnel')));
@@ -7073,12 +7204,23 @@
             command.maxLength = 1200;
             const commandLabel = makeTextElement('label', window.generationLiaisonTranslate('Une demande à Louis'));
             commandLabel.htmlFor = command.id;
-            container.append(makeTextElement('p', window.generationLiaisonTranslate('Louis personnel est disponible uniquement avec la version payante active.'), 'helper-text'),
-                button('Parler avec Louis', () => commencerAccueilLouis()),
-                button('Arrêter Louis', arreterAccueilLouis), status, label, response,
+            const written = document.createElement('details');
+            written.id = `${prefix}-written-controls`;
+            written.open = false;
+            written.append(makeTextElement('summary', window.generationLiaisonTranslate('Écrire ou vérifier le texte (optionnel)')),
+                heardPanel, label, response,
                 button('Enregistrer ma réponse dans mon carnet', () => { void enregistrerReponseLouis(prefix); }),
-                button('Lire mes messages et notifications', () => { void lireMessagesLouis(prefix); }), journal,
                 commandLabel, command, button('Demander à Louis', () => demanderConversationLouis(prefix)));
+            const microphoneButton = button('Autoriser le micro et parler', () => { void autoriserEtParlerLouis(prefix); });
+            microphoneButton.id = `${prefix}-enable-microphone`;
+            microphoneButton.hidden = Boolean(connectedUser && localStorage.getItem(`${LOUIS_MICRO_STORAGE_PREFIX}${connectedUser.id}`) === 'true');
+            container.append(makeTextElement('p', window.generationLiaisonTranslate('Louis personnel est disponible uniquement avec la version payante active.'), 'helper-text'),
+                makeTextElement('p', window.generationLiaisonTranslate('Louis pose sa question, puis vous écoute. Dites répéter ou arrêter Louis. Votre réponse dictée est enregistrée dans votre carnet personnel.'), 'helper-text'),
+                button('Parler avec Louis', () => commencerAccueilLouis()),
+                microphoneButton, button('Reprendre l’écoute', () => reprendreEcouteLouis(prefix)),
+                button('Arrêter Louis', arreterAccueilLouis), status,
+                button('Lire mes messages et notifications', () => { void lireMessagesLouis(prefix); }), journal,
+                written);
             container.parentElement.addEventListener('toggle', () => {
                 if (!container.parentElement.open && louisAccueil?.prefix === prefix) arreterAccueilLouis();
             });
