@@ -1026,7 +1026,16 @@
             #weekly-print-root img { display: block; max-width: 100%; max-height: 240px; object-fit: contain; }
             #weekly-print-root article { break-inside: avoid; margin: 12px 0; }
         }
-        body.staff-mode #screen-settings > section:not(#louis-startup-settings) { display: none; }
+        body.staff-mode #screen-settings > section:not(#louis-startup-settings):not(#staff-louis-panel) { display: none; }
+        body.establishment-mode #screen-settings > section:not(#louis-startup-settings) { display: none; }
+        #louis-automatic-panel {
+            position: fixed; right: 12px; bottom: 80px; z-index: 900;
+            width: min(380px, calc(100% - 24px)); max-height: 70vh;
+            overflow: auto; box-sizing: border-box; box-shadow: 0 4px 20px #0003;
+        }
+        #louis-automatic-panel :is(button, input, textarea) {
+            width: 100%; min-height: 48px; box-sizing: border-box; font: inherit;
+        }
     </style>
     <link rel="stylesheet" href="/accessibility.css">
 </head>
@@ -1047,6 +1056,13 @@
 <div id="weekly-print-root"></div>
 
 <div id="toast">✅ Action enregistrée !</div>
+
+<section id="louis-automatic-panel" class="form-card" hidden aria-label="Louis personnel">
+    <button type="button" onclick="fermerAccueilLouis()">Fermer Louis</button>
+    <details id="senior-auto-louis-details" class="senior-tab-disclosure" hidden><summary>Louis personnel</summary><div data-louis-welcome="senior-louis"></div></details>
+    <details id="personal-auto-louis-details" class="senior-tab-disclosure" hidden><summary>Louis personnel</summary><div data-louis-welcome="personal-louis"></div></details>
+    <details id="staff-auto-louis-details" class="senior-tab-disclosure" hidden><summary>Louis personnel</summary><div data-louis-welcome="staff-louis"></div></details>
+</section>
 
 <section id="admin-announcements" class="form-card" hidden aria-label="Messages de l’équipe et de l’établissement">
     <details id="admin-announcements-details">
@@ -1225,6 +1241,13 @@
             <p id="reg-summary"></p>
             <p id="reg-tablet-summary"></p>
             <p id="reg-postal-summary"></p>
+            <section class="form-card">
+                <h3>Préparer cet appareil</h3>
+                <label class="notification-choice"><input id="reg-device-settings-accepted" type="checkbox" onchange="preparerAppareilInscription(this.checked)"> J’autorise la préparation du microphone, de la caméra, de la localisation et du son, ainsi que le démarrage automatique de Louis lorsque mon compte est Premium.</label>
+                <p class="helper-text">Le téléphone ou le navigateur demande les autorisations nécessaires. Vous pouvez refuser chaque accès et modifier vos choix plus tard. Ces tests ne conservent aucune image, aucun son ni aucune position. Le volume reste à régler sur l’appareil.</p>
+                <p class="helper-text">Le microphone autorisé permet ensuite le dialogue vocal avec Louis : votre réponse peut être enregistrée dans votre carnet privé pendant 30 jours. Le fournisseur du navigateur peut traiter votre voix ; l’application ne conserve pas l’audio. Les personnes à proximité peuvent entendre le son.</p>
+                <p id="reg-device-settings-status" role="status" aria-live="polite">Aucun accès demandé.</p>
+            </section>
             <label class="terms-consent" for="reg-terms-accepted">
                 <input id="reg-terms-accepted" type="checkbox" required aria-describedby="reg-terms-error">
                 <span>J’accepte les <a href="/cgu.html" target="_blank" rel="noopener">conditions générales d’utilisation</a> et confirme en avoir pris connaissance. <a href="/privacy-policy.html" target="_blank" rel="noopener">Lire la politique de confidentialité</a>.</span>
@@ -1339,7 +1362,6 @@
         <section class="form-card" id="assistant-chat-panel">
           <details class="senior-disclosure" id="senior-assistant-details">
             <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon Louis personnel (version payante)</summary>
-            <div data-louis-welcome="senior-louis"></div>
             <div class="assistant-chat">
             <details class="senior-disclosure">
             <summary>Options IA personnelles (Premium)</summary>
@@ -1822,6 +1844,7 @@
         <h3>Actions</h3>
         <div class="establishment-actions-buttons">
         <button type="button" onclick="chargerTableauEtablissement()">Actualiser les tableaux</button>
+        <button type="button" onclick="switchScreen('settings')">Réglages</button>
         <button type="button" data-establishment-panel="establishment-profile-panel" aria-expanded="false" aria-controls="establishment-profile-panel" onclick="ouvrirActionEtablissement(this)">Fiche de l’établissement</button>
         <button type="button" data-establishment-panel="establishment-contacts-panel" aria-expanded="false" aria-controls="establishment-contacts-panel" onclick="ouvrirActionEtablissement(this)">Gérer les coordonnées</button>
         <button type="button" data-establishment-panel="establishment-residents-panel" aria-expanded="false" aria-controls="establishment-residents-panel" onclick="ouvrirActionEtablissement(this)">Gérer les accès résidents</button>
@@ -2007,7 +2030,6 @@
         <section class="form-card" id="staff-louis-panel">
             <details class="senior-tab-disclosure" id="staff-louis-details">
                 <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon Louis personnel (version payante)</summary>
-                <div data-louis-welcome="staff-louis"></div>
                 <p class="helper-text">Louis reste informatif et ne remplace aucun jugement clinique. Il ne modifie aucun dossier.</p>
                 <label class="notification-choice"><input id="staff-louis-consent" type="checkbox"> J’autorise Louis à utiliser mes préférences personnelles.</label>
                 <label for="staff-louis-language">Langue</label>
@@ -2084,7 +2106,6 @@
     <div id="aidant-shortcuts" class="action-tiles">
         <button type="button" id="aidant-notifications-tile" class="action-tile" onclick="ouvrirNotifications()"><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">💬</span>Messages</button>
         <button type="button" class="action-tile" onclick="ouvrirAgenda()"><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">📅</span>Agenda</button>
-        <button type="button" class="action-tile" onclick="switchScreen('settings'); ouvrirProfilLouisDepuisTableau('personal-louis-details')"><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Louis personnel</button>
     </div>
     <section class="form-card" id="aidant-respite">
       <details class="senior-disclosure">
@@ -2305,7 +2326,6 @@
       </details>
     </section>
     <button type="button" id="pro-notifications-tile" class="action-tile" onclick="ouvrirNotifications()"><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">💬</span>Messages</button>
-    <button type="button" class="action-tile" onclick="switchScreen('settings'); ouvrirProfilLouisDepuisTableau('personal-louis-details')"><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Louis personnel</button>
     <section class="form-card">
         <details class="senior-disclosure senior-tab-disclosure" id="pro-intervention-tasks-details">
             <summary><span class="tile-icon" aria-hidden="true" style="background:#fff1d8;">✅</span>Mes tâches confiées</summary>
@@ -2580,6 +2600,7 @@
       <details class="senior-tab-disclosure">
         <summary>Louis et autorisations de cet appareil</summary>
         <label class="notification-choice"><input id="louis-auto-open" data-louis-auto-open type="checkbox" onchange="reglerOuvertureLouis(this.checked)"> Ouvrir Louis automatiquement après 5 secondes</label>
+        <button type="button" onclick="commencerAccueilLouis()">Ouvrir Louis maintenant</button>
         <label class="notification-choice"><input id="louis-microphone-enabled" type="checkbox" onchange="reglerMicroLouis(this.checked)"> Autoriser le dialogue vocal avec Louis et l’enregistrement de ma réponse dans mon carnet personnel</label>
         <p class="helper-text">La reconnaissance vocale dépend du navigateur ou du téléphone ; son fournisseur peut traiter votre voix. L’application ne conserve pas l’audio et ne l’envoie pas à OpenAI. Le carnet est privé, conservé 30 jours et ne fait pas partie du carnet partagé avec l’établissement. Louis demande votre accord avant de lire les messages et notifications ; les passages entre guillemets ne sont pas prononcés. Les personnes à proximité peuvent entendre la lecture.</p>
         <button type="button" onclick="arreterAccueilLouis()">Arrêter Louis</button>
@@ -2596,7 +2617,6 @@
     <section class="form-card" id="personal-louis-panel" hidden>
       <details class="senior-tab-disclosure" id="personal-louis-details">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon Louis personnel (version payante)</summary>
-        <div data-louis-welcome="personal-louis"></div>
         <p class="helper-text">Louis reste une intelligence artificielle. Il ne surveille personne, ne prend aucune décision administrative et ne remplace aucun professionnel. Vos préférences restent liées à ce compte.</p>
         <label class="notification-choice"><input id="personal-louis-consent" type="checkbox"> J’autorise Louis à utiliser mes préférences personnelles pour répondre à mes demandes.</label>
         <label for="personal-louis-language">Langue de Louis</label>
@@ -3567,7 +3587,7 @@
         const contactsAllowed = screenName === 'contacts' &&
             ['senior', 'aidant', 'pro'].includes(connectedUser?.role);
         const settingsAllowed = screenName === 'settings' &&
-            ['senior', 'aidant', 'pro', 'staff'].includes(connectedUser?.role);
+            ['senior', 'aidant', 'pro', 'staff', 'establishment'].includes(connectedUser?.role);
         const agendaAllowed = screenName === 'agenda' &&
             ['senior', 'aidant', 'pro'].includes(connectedUser?.role);
         const messagesAllowed = screenName === 'messages' &&
@@ -3578,7 +3598,7 @@
             return;
         }
 
-        arreterAccueilLouis();
+        fermerAccueilLouis();
         if (screenName !== 'messages') {
             annulerDicteeMessage();
             annulerPropositionMessage();
@@ -3596,9 +3616,13 @@
             activeNav.setAttribute('aria-current', 'page');
         }
         if (connectedUser.role === 'staff') {
-            if (screenName === 'settings') document.getElementById('personal-louis-panel').hidden = true;
+            if (screenName === 'settings') {
+                document.getElementById('personal-louis-panel').hidden = true;
+                void chargerProfilLouisSoignant();
+            }
             return;
         }
+        if (connectedUser.role === 'establishment' && screenName === 'settings') return;
         if (screenName === 'agenda' || screenName === 'directory') {
             const isAidant = connectedUser.role === 'aidant';
             const context = document.getElementById(`${screenName}-senior-context`);
@@ -3618,7 +3642,8 @@
         if (screenName === 'settings') {
             chargerPreferencesNotification();
             const personalLouisPanel = document.getElementById('personal-louis-panel');
-            personalLouisPanel.hidden = !['senior', 'aidant', 'pro'].includes(connectedUser.role);
+            personalLouisPanel.hidden = !['aidant', 'pro'].includes(connectedUser.role);
+            if (connectedUser.role === 'senior') void chargerProfilLouis('senior-louis');
             if (!personalLouisPanel.hidden) {
                 if (!connectedUser.isPremium) {
                     document.getElementById('personal-louis-status').textContent =
@@ -3732,6 +3757,11 @@
     }
 
     function basculerFormulaire(estInscription) {
+        const preparation = document.getElementById('reg-device-settings-accepted');
+        if (!estInscription && preparation.checked) {
+            preparation.checked = false;
+            annulerPreparationInscription();
+        }
         const loginSection = document.getElementById('login-section');
         const registerSection = document.getElementById('register-section');
         loginSection.style.display = estInscription ? 'none' : 'block';
@@ -4383,6 +4413,7 @@
 
     async function setAuthenticatedView(user) {
         const openingAccountSession = connectedUser?.id !== user.id || connectedUser?.role !== user.role ||
+            (connectedUser && !connectedUser.isPremium && user.isPremium) ||
             (connectedUser?.passwordChangeRequired && !user.passwordChangeRequired) ||
             (connectedUser?.role === 'pro' && connectedUser.verificationStatus !== 'approved' && user.verificationStatus === 'approved') ||
             (connectedUser?.isLegalGuardian && connectedUser.guardianVerificationStatus !== 'approved' && user.guardianVerificationStatus === 'approved');
@@ -4450,6 +4481,7 @@
         if (openingAccountSession) proposerAutorisationsAppareil(user);
         document.body.classList.toggle('senior-mode', user.role === 'senior');
         document.body.classList.toggle('staff-mode', user.role === 'staff');
+        document.body.classList.toggle('establishment-mode', user.role === 'establishment');
         document.body.classList.toggle('soft-workspace', ['aidant', 'pro'].includes(user.role));
         initialiserVueSenior(user);
         if (user.passwordChangeRequired) {
@@ -4467,6 +4499,7 @@
             document.getElementById('nav-bar').style.display = 'none';
             document.querySelectorAll('.screen-container').forEach(screen => screen.classList.remove('active'));
             document.getElementById('screen-establishment').classList.add('active');
+            if (openingAccountSession) ouvrirLouisAuDemarrage(user);
             await chargerEtablissement();
             window.handlePendingNotification?.();
             return;
@@ -6268,16 +6301,122 @@
 
     const LOUIS_AUTO_OPEN_STORAGE_PREFIX = 'generation-liaison-louis-auto-open-';
     const LOUIS_MICRO_STORAGE_PREFIX = 'generation-liaison-louis-micro-';
+    let preparationInscription = null;
+    let terminerAttentePreparationInscription = null;
+    let preparationInscriptionRevision = 0;
+    let accesAppareilInscription = {};
     let louisOpeningTimer = null;
     let louisAccueil = null;
     let louisPermissionRevision = 0;
     let louisRenderedAccount = null;
     const louisTargets = {
-        senior: { screen: 'senior', detailsId: 'senior-assistant-details', prefix: 'senior-louis' },
-        aidant: { screen: 'settings', detailsId: 'personal-louis-details', prefix: 'personal-louis' },
-        pro: { screen: 'settings', detailsId: 'personal-louis-details', prefix: 'personal-louis' },
-        staff: { screen: 'staff', detailsId: 'staff-louis-details', prefix: 'staff-louis' }
+        senior: { detailsId: 'senior-auto-louis-details', prefix: 'senior-louis' },
+        aidant: { detailsId: 'personal-auto-louis-details', prefix: 'personal-louis' },
+        pro: { detailsId: 'personal-auto-louis-details', prefix: 'personal-louis' },
+        staff: { detailsId: 'staff-auto-louis-details', prefix: 'staff-louis' },
+        establishment: { detailsId: 'personal-auto-louis-details', prefix: 'personal-louis' }
     };
+
+    function demanderFluxAppareil(kind) {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error('La caméra ou le microphone n’est pas disponible sur cet appareil.');
+        return navigator.mediaDevices.getUserMedia(kind === 'microphone' ? { audio: true } : { video: true, audio: false });
+    }
+
+    function demanderLocalisationAppareil() {
+        if (!navigator.geolocation) throw new Error('La localisation n’est pas disponible sur cet appareil.');
+        return new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, {
+            enableHighAccuracy: false, timeout: 10000, maximumAge: 0
+        }));
+    }
+
+    function afficherPreparationInscription() {
+        const labels = { microphone: 'Microphone', camera: 'Caméra', localisation: 'Localisation', son: 'Son' };
+        const status = document.getElementById('reg-device-settings-status');
+        status.textContent = Object.entries(accesAppareilInscription).map(([kind, result]) =>
+            `${window.generationLiaisonTranslate(labels[kind])} : ${window.generationLiaisonTranslate(result.message)}`
+        ).join(' · ') || window.generationLiaisonTranslate('Aucun accès demandé.');
+    }
+
+    function annulerPreparationInscription() {
+        if (preparationInscription) window.speechSynthesis?.cancel();
+        preparationInscriptionRevision++;
+        terminerAttentePreparationInscription?.();
+        terminerAttentePreparationInscription = null;
+        preparationInscription = null;
+        accesAppareilInscription = {};
+        afficherPreparationInscription();
+    }
+
+    function preparerAppareilInscription(enabled) {
+        if (!enabled) {
+            annulerPreparationInscription();
+            return;
+        }
+        const revision = ++preparationInscriptionRevision;
+        accesAppareilInscription = Object.fromEntries(['microphone', 'camera', 'localisation', 'son'].map(kind =>
+            [kind, { granted: false, message: 'Autorisation en cours…' }]));
+        afficherPreparationInscription();
+        const update = (kind, granted, message) => {
+            if (revision !== preparationInscriptionRevision) return;
+            accesAppareilInscription[kind] = { granted, message };
+            afficherPreparationInscription();
+        };
+        const testAccess = async kind => {
+            let stream;
+            try {
+                if (kind === 'localisation') await demanderLocalisationAppareil();
+                else stream = await demanderFluxAppareil(kind);
+                update(kind, true, 'Accès autorisé. Aucun contenu conservé.');
+            } catch (error) {
+                console.error(`Préparation de l’appareil (${kind}) impossible :`, error);
+                update(kind, false, window.generationLiaisonTranslateError(error.message, 'Accès indisponible ou refusé.'));
+            } finally {
+                stream?.getTracks().forEach(track => track.stop());
+            }
+        };
+        const sound = new Promise(resolve => {
+            if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
+                update('son', false, 'Le son de Louis n’est pas disponible sur cet appareil.');
+                resolve();
+                return;
+            }
+            let finished = false;
+            let timer;
+            const finish = (granted, message) => {
+                if (finished) return;
+                finished = true;
+                window.clearTimeout(timer);
+                update('son', granted, message);
+                resolve();
+            };
+            timer = window.setTimeout(() => finish(false, 'Le test du son n’a pas été confirmé. Réessayez depuis les réglages.'), 10000);
+            try {
+                const utterance = new SpeechSynthesisUtterance(window.generationLiaisonTranslate('Bonjour. Je suis Louis.'));
+                utterance.lang = window.generationLiaisonLocale();
+                utterance.onend = () => finish(true, 'Test du son terminé. Vérifiez le volume sur l’appareil.');
+                utterance.onerror = () => finish(false, 'Le son est bloqué ou indisponible. Vérifiez les réglages de cet appareil.');
+                window.speechSynthesis.speak(utterance);
+            } catch (error) {
+                console.error('Test du son à l’inscription impossible :', error);
+                finish(false, 'Le son est bloqué ou indisponible. Vérifiez les réglages de cet appareil.');
+            }
+        });
+        const cancelled = new Promise(resolve => { terminerAttentePreparationInscription = resolve; });
+        preparationInscription = Promise.race([cancelled,
+            Promise.all([sound, ...['microphone', 'camera', 'localisation'].map(testAccess)])
+        ]);
+        return preparationInscription;
+    }
+
+    function appliquerReglagesInscription(user) {
+        const accepted = document.getElementById('reg-device-settings-accepted').checked;
+        localStorage.setItem(`${LOUIS_AUTO_OPEN_STORAGE_PREFIX}${user.id}`, String(accepted));
+        localStorage.setItem(`${LOUIS_MICRO_STORAGE_PREFIX}${user.id}`, String(accepted && accesAppareilInscription.microphone?.granted === true));
+        if (accepted && Object.keys(accesAppareilInscription).length === 4 &&
+            Object.values(accesAppareilInscription).every(result => result.granted)) {
+            localStorage.setItem(`generation-liaison-device-intro-${user.id}`, 'done');
+        }
+    }
 
     function texteVocalLouis(text) {
         const pairs = { '"': '"', '«': '»', '“': '”' };
@@ -6338,8 +6477,13 @@
         return localStorage.getItem(`${LOUIS_AUTO_OPEN_STORAGE_PREFIX}${user.id}`) !== 'false';
     }
 
+    function fermerAccueilLouis() {
+        arreterAccueilLouis();
+        document.getElementById('louis-automatic-panel').hidden = true;
+    }
+
     function actualiserReglageOuvertureLouis(user) {
-        if (!user.isPremium) arreterAccueilLouis();
+        if (!user.isPremium) fermerAccueilLouis();
         const enabled = louisAutoOpenEnabled(user);
         document.querySelectorAll('[data-louis-auto-open]').forEach(input => {
             input.checked = enabled;
@@ -6350,6 +6494,9 @@
         const microphone = document.getElementById('louis-microphone-enabled');
         if (microphone) microphone.checked = localStorage.getItem(`${LOUIS_MICRO_STORAGE_PREFIX}${user.id}`) === 'true';
         if (louisRenderedAccount === `${user.id}:${user.role}`) return;
+        document.getElementById('louis-automatic-panel').hidden = true;
+        document.getElementById('assistant-chat-panel').hidden = user.role !== 'senior';
+        document.getElementById('staff-louis-panel').hidden = user.role !== 'staff';
         louisRenderedAccount = `${user.id}:${user.role}`;
         document.querySelectorAll('[data-louis-welcome]').forEach(container => {
             const input = document.getElementById(`${container.dataset.louisWelcome}-welcome-response`);
@@ -6384,8 +6531,9 @@
     function reglerOuvertureLouis(enabled) {
         if (!connectedUser) return;
         localStorage.setItem(`${LOUIS_AUTO_OPEN_STORAGE_PREFIX}${connectedUser.id}`, String(Boolean(enabled)));
-        if (!enabled) arreterAccueilLouis();
+        if (!enabled) fermerAccueilLouis();
         actualiserReglageOuvertureLouis(connectedUser);
+        if (enabled) ouvrirLouisAuDemarrage(connectedUser);
     }
 
     async function reglerMicroLouis(enabled) {
@@ -6403,8 +6551,7 @@
         }
         let stream;
         try {
-            if (!navigator.mediaDevices?.getUserMedia) throw new Error('L’accès au microphone n’est pas disponible sur cet appareil.');
-            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            stream = await demanderFluxAppareil('microphone');
             if (revision !== louisPermissionRevision || connectedUser?.id !== userId) return;
             localStorage.setItem(key, 'true');
             actualiserReglageOuvertureLouis(connectedUser);
@@ -6424,13 +6571,9 @@
         let stream;
         try {
             if (kind === 'camera') {
-                if (!navigator.mediaDevices?.getUserMedia) throw new Error('La caméra n’est pas disponible sur cet appareil.');
-                stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                stream = await demanderFluxAppareil('camera');
             } else if (kind === 'localisation') {
-                if (!navigator.geolocation) throw new Error('La localisation n’est pas disponible sur cet appareil.');
-                await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, {
-                    enableHighAccuracy: false, timeout: 10000, maximumAge: 0
-                }));
+                await demanderLocalisationAppareil();
             } else if (kind === 'son') {
                 arreterAccueilLouis();
                 if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') throw new Error('Le son de Louis n’est pas disponible sur cet appareil.');
@@ -6582,9 +6725,13 @@
         if (!verifierAccesLouis(louisTargets[user.role]?.prefix)) return false;
         const target = louisTargets[user.role];
         if (!target) return false;
-        if (target.screen) switchScreen(target.screen);
         const details = document.getElementById(target.detailsId);
         if (!details) return false;
+        document.getElementById('louis-automatic-panel').hidden = false;
+        for (const id of ['senior-auto-louis-details', 'personal-auto-louis-details', 'staff-auto-louis-details']) {
+            document.getElementById(id).hidden = id !== target.detailsId;
+        }
+        details.hidden = false;
         details.open = true;
         details.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
         const cycle = { user, prefix: target.prefix, controller: new AbortController() };
@@ -6843,6 +6990,11 @@
     }
 
     function configurerAccueilLouis() {
+        window.addEventListener('generationliaisonlanguagechange', afficherPreparationInscription);
+        const settings = document.getElementById('screen-settings');
+        for (const id of ['assistant-chat-panel', 'staff-louis-panel']) {
+            settings.append(document.getElementById(id));
+        }
         for (const container of document.querySelectorAll('[data-louis-welcome]')) {
             const prefix = container.dataset.louisWelcome;
             const button = (text, action) => {
@@ -6913,6 +7065,9 @@
             if (save) save.disabled = true;
             if (send) send.disabled = true;
             return;
+        }
+        for (const input of [consent, language, instructions, save]) {
+            if (input) input.disabled = false;
         }
         try {
             const result = await planningRequest('/api/assistant/profile');
@@ -12867,6 +13022,7 @@
             body: JSON.stringify(credentials)
         });
         const result = await readResponse(response);
+        if (path === '/api/auth/register') appliquerReglagesInscription(result.user);
         localStorage.setItem(SESSION_KEY, result.token);
         localStorage.removeItem(USER_KEY);
         reinitialiserSuiviPartage();
@@ -12877,7 +13033,8 @@
         sessionAlreadyRevoked = false,
         successMessage = 'Déconnexion réussie'
     } = {}) {
-        arreterAccueilLouis();
+        fermerAccueilLouis();
+        annulerPreparationInscription();
         louisPermissionRevision++;
         document.getElementById('device-permission-intro').hidden = true;
         louisRenderedAccount = null;
@@ -13074,6 +13231,7 @@
         afficherEtapeInscription(1);
         document.querySelectorAll('[id^="close-account-password-"]').forEach(input => { input.value = ''; });
         document.getElementById('reg-terms-accepted').checked = false;
+        document.getElementById('reg-device-settings-accepted').checked = false;
         document.getElementById('reg-legal-guardian').checked = false;
         document.getElementById('reg-terms-error').hidden = true;
         document.getElementById('reg-notification-phone').value = '';
@@ -13171,6 +13329,9 @@
             return;
         }
         termsError.hidden = true;
+        if (document.getElementById('reg-device-settings-accepted').checked) {
+            await preparationInscription;
+        }
 
         const firstName = document.getElementById('reg-first-name').value.trim();
         const lastName = document.getElementById('reg-last-name').value.trim();

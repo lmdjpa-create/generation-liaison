@@ -232,6 +232,9 @@ function requireAuth(req, res, next) {
       )) return res.status(403).json({ error: 'Changez d’abord votre mot de passe provisoire.' });
       if (user.role === 'establishment' && !(
         canAccessAnnouncements(req) ||
+        (req.method === 'GET' && req.path === '/api/assistant/daily-journal') ||
+        (req.method === 'GET' && hasActivePremium(req.authUser) && ['/api/notifications', '/api/messages/inbox'].includes(req.path)) ||
+        (req.method === 'POST' && req.path === '/api/assistant/daily-journal') ||
         (['GET', 'PUT'].includes(req.method) && req.path === '/api/account/tablet-interest') ||
         (req.method === 'GET' && req.path === '/api/auth/me') ||
         (req.method === 'POST' && ['/api/auth/logout', '/api/account/closure-request'].includes(req.path)) ||
@@ -6248,7 +6251,7 @@ const accessibleIncomingMessages = `
          )`;
 
 app.get('/api/assistant/daily-journal', requireAuth, async (req, res) => {
-  if (!['senior', 'aidant', 'pro', 'staff'].includes(req.authUser.role)) {
+  if (!['senior', 'aidant', 'pro', 'staff', 'establishment'].includes(req.authUser.role)) {
     return res.status(403).json({ error: 'Ce carnet personnel n’est pas disponible pour ce compte.' });
   }
   if (!hasActivePremium(req.authUser)) {
@@ -6270,7 +6273,7 @@ app.get('/api/assistant/daily-journal', requireAuth, async (req, res) => {
 });
 
 app.post('/api/assistant/daily-journal', requireAuth, async (req, res) => {
-  if (!['senior', 'aidant', 'pro', 'staff'].includes(req.authUser.role)) {
+  if (!['senior', 'aidant', 'pro', 'staff', 'establishment'].includes(req.authUser.role)) {
     return res.status(403).json({ error: 'Ce carnet personnel n’est pas disponible pour ce compte.' });
   }
   if (!hasActivePremium(req.authUser)) {
