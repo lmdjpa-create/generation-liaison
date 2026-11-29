@@ -90,7 +90,9 @@ test('establishment pricing and subscription use closed controls and preserve th
   assert.ok(start >= 0 && end > start);
   const element = tag => ({
     tag, children: [], open: false, handlers: {}, value: '', disabled: false,
+    get childNodes() { return this.children; },
     append(...items) { this.children.push(...items); },
+    prepend(...items) { this.children.unshift(...items); },
     replaceChildren(...items) { this.children = items; },
     setAttribute() {},
     addEventListener(name, callback) { this.handlers[name] = callback; }
@@ -100,9 +102,11 @@ test('establishment pricing and subscription use closed controls and preserve th
   const item = { id: 'one', account_name: 'Résidence', account_active: true,
     name: 'Résidence', user_count: 12, active: false };
   const context = {
-    document: { createElement: element, getElementById: () => body },
-    addCell: row => row.append(element('td')),
-    addContactCell: row => row.append(element('td')),
+    document: { createElement: element, createTextNode: text => ({ textContent: text }), getElementById: () => body },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: text => text },
+    addCell: row => { const cell = element('td'); row.append(cell); return cell; },
+    addContactCell: row => { const cell = element('td'); row.append(cell); return cell; },
+    ouvrirFicheCompteAdmin() {},
     createEstablishmentAccountForm: () => element('details'),
     adminRequest: async (url, options) => {
       calls.push({ url, options });
@@ -114,26 +118,28 @@ test('establishment pricing and subscription use closed controls and preserve th
   };
   vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.load = loadEstablishments;`, context);
   await context.load();
-  const [pricing, subscription] = body.children[0].children.slice(6, 8);
-  assert.equal(pricing.children[0].textContent, '49 € HT / mois');
-  assert.equal(pricing.children[1].open, false);
-  assert.equal(pricing.children[1].children[0].textContent, 'Modifier le nombre de personnes');
-  const form = pricing.children[1].children[1];
+  assert.equal(body.children[0].children.length, 3);
+  assert.equal(body.children[0].children[0].children[1].open, false);
+  const pricing = body.children[0].children[1];
+  assert.equal(pricing.children[2].textContent, '49 € HT / mois');
+  assert.equal(pricing.children[3].open, false);
+  assert.equal(pricing.children[3].children[0].textContent, 'Modifier le nombre de personnes');
+  const form = pricing.children[3].children[1];
   form.children[0].value = '20';
   await form.handlers.submit({ preventDefault() {} });
   assert.equal(calls[1].url, '/api/admin/establishments/one/users');
   assert.equal(calls[1].options.body.count, 20);
-  assert.equal(subscription.children[0].textContent, 'Inactif');
-  assert.equal(subscription.children[1].open, false);
-  assert.equal(subscription.children[1].children[0].textContent, 'Gérer l’abonnement');
-  await subscription.children[1].children[1].handlers.click();
+  assert.equal(pricing.children[0].textContent, 'Sans abonnement');
+  assert.equal(pricing.children[1].open, false);
+  assert.equal(pricing.children[1].children[0].textContent, 'Gérer l’abonnement');
+  await pricing.children[1].children[1].handlers.click();
   assert.equal(calls[3].url, '/api/admin/establishments/one/subscription');
   assert.equal(calls[3].options.body.active, true);
   item.account_active = false;
   await context.load();
-  const [inactivePricing, inactiveSubscription] = body.children[0].children.slice(6, 8);
-  assert.equal(inactivePricing.children[1].children[1].children[0].disabled, true);
-  assert.equal(inactiveSubscription.children[1].children[1].disabled, true);
+  const inactivePricing = body.children[0].children[1];
+  assert.equal(inactivePricing.children[3].children[1].children[0].disabled, true);
+  assert.equal(inactivePricing.children[1].children[1].disabled, true);
 });
 
 test('director overview separates categories and distinguishes accounts from contacts', async () => {

@@ -283,6 +283,48 @@ function createAuthService(pool) {
           ADD COLUMN IF NOT EXISTS suspended_at TIMESTAMPTZ;
         CREATE INDEX IF NOT EXISTS app_aidant_senior_links_profile_idx
           ON app_aidant_senior_links (senior_profile_id, aidant_user_id);
+        CREATE TABLE IF NOT EXISTS app_admin_account_metadata (
+          user_id UUID PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+          country VARCHAR(120),
+          tablet_status VARCHAR(16) NOT NULL DEFAULT 'unknown'
+            CHECK (tablet_status IN ('unknown', 'none', 'ordered', 'shipped', 'delivered', 'returned')),
+          tablet_ordered_on DATE,
+          tablet_shipped_on DATE,
+          tablet_received_on DATE,
+          tablet_returned_on DATE,
+          tablet_model VARCHAR(120),
+          tablet_reference VARCHAR(120),
+          tablet_email_pending_at TIMESTAMPTZ,
+          tablet_email_sent_at TIMESTAMPTZ,
+          tablet_email_revision TIMESTAMPTZ,
+          tablet_email_status VARCHAR(16),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_by UUID REFERENCES app_users(id) ON DELETE SET NULL
+        );
+        ALTER TABLE app_admin_account_metadata
+          ADD COLUMN IF NOT EXISTS tablet_ordered_on DATE,
+          ADD COLUMN IF NOT EXISTS tablet_shipped_on DATE,
+          ADD COLUMN IF NOT EXISTS tablet_email_pending_at TIMESTAMPTZ,
+          ADD COLUMN IF NOT EXISTS tablet_email_sent_at TIMESTAMPTZ,
+          ADD COLUMN IF NOT EXISTS tablet_email_revision TIMESTAMPTZ,
+          ADD COLUMN IF NOT EXISTS tablet_email_status VARCHAR(16);
+        ALTER TABLE app_admin_account_metadata DROP CONSTRAINT IF EXISTS app_admin_account_metadata_tablet_status_check;
+        ALTER TABLE app_admin_account_metadata ADD CONSTRAINT app_admin_account_metadata_tablet_status_check
+          CHECK (tablet_status IN ('unknown', 'none', 'ordered', 'shipped', 'delivered', 'returned'));
+        ALTER TABLE app_admin_account_metadata ENABLE ROW LEVEL SECURITY;
+        CREATE TABLE IF NOT EXISTS app_admin_tablet_transactions (
+          id UUID PRIMARY KEY,
+          user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          kind VARCHAR(8) NOT NULL CHECK (kind IN ('sale', 'rental')),
+          quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 1000),
+          started_on DATE NOT NULL,
+          ended_on DATE CHECK (ended_on IS NULL OR (kind = 'rental' AND ended_on >= started_on)),
+          cancelled_at TIMESTAMPTZ,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          created_by UUID REFERENCES app_users(id) ON DELETE SET NULL
+        );
+        CREATE INDEX IF NOT EXISTS app_admin_tablet_transactions_user_idx ON app_admin_tablet_transactions (user_id);
+        ALTER TABLE app_admin_tablet_transactions ENABLE ROW LEVEL SECURITY;
         CREATE TABLE IF NOT EXISTS app_family_photos (
           id UUID PRIMARY KEY,
           senior_profile_id UUID NOT NULL REFERENCES senior_profiles(id) ON DELETE CASCADE,
@@ -532,6 +574,45 @@ function createAuthService(pool) {
           WHERE status IN ('pending', 'processing');
         CREATE INDEX IF NOT EXISTS app_account_closure_requests_status_date_idx
           ON app_account_closure_requests (status, requested_at);
+        CREATE INDEX IF NOT EXISTS app_account_closure_requests_user_date_idx
+          ON app_account_closure_requests (user_id, requested_at);
+        CREATE TABLE IF NOT EXISTS app_account_closure_monthly_counts (
+          month DATE PRIMARY KEY CHECK (EXTRACT(DAY FROM month) = 1),
+          account_count BIGINT NOT NULL CHECK (account_count >= 0)
+        );
+        ALTER TABLE app_users ADD COLUMN IF NOT EXISTS closure_counted BOOLEAN NOT NULL DEFAULT FALSE;
+        ALTER TABLE app_account_closure_monthly_counts ENABLE ROW LEVEL SECURITY;
+        CREATE OR REPLACE FUNCTION record_account_closure_month() RETURNS TRIGGER AS $$
+        BEGIN
+          WITH first_closures AS (
+            SELECT user_id, MIN(requested_at) AS requested_at FROM newly_closed_accounts GROUP BY user_id
+          ), counted AS (
+            UPDATE app_users account SET closure_counted = TRUE FROM first_closures first
+            WHERE account.id = first.user_id AND account.closure_counted = FALSE
+            RETURNING first.requested_at
+          )
+          INSERT INTO app_account_closure_monthly_counts (month, account_count)
+            SELECT date_trunc('month', requested_at AT TIME ZONE 'Europe/Paris')::date, COUNT(*) FROM counted
+            GROUP BY 1 ON CONFLICT (month) DO UPDATE
+              SET account_count = app_account_closure_monthly_counts.account_count + EXCLUDED.account_count;
+          RETURN NULL;
+        END;
+        $$ LANGUAGE plpgsql;
+        DROP TRIGGER IF EXISTS account_closure_month_counter ON app_account_closure_requests;
+        CREATE TRIGGER account_closure_month_counter AFTER INSERT ON app_account_closure_requests
+          REFERENCING NEW TABLE AS newly_closed_accounts
+          FOR EACH STATEMENT EXECUTE FUNCTION record_account_closure_month();
+        WITH legacy_closures AS (
+          SELECT user_id, MIN(requested_at) AS requested_at FROM app_account_closure_requests GROUP BY user_id
+        ), counted AS (
+          UPDATE app_users account SET closure_counted = TRUE FROM legacy_closures first
+          WHERE account.id = first.user_id AND account.closure_counted = FALSE
+          RETURNING first.requested_at
+        )
+        INSERT INTO app_account_closure_monthly_counts (month, account_count)
+          SELECT date_trunc('month', requested_at AT TIME ZONE 'Europe/Paris')::date, COUNT(*) FROM counted
+          GROUP BY 1 ON CONFLICT (month) DO UPDATE
+            SET account_count = app_account_closure_monthly_counts.account_count + EXCLUDED.account_count;
         CREATE TABLE IF NOT EXISTS app_ai_conversations (
           id UUID PRIMARY KEY,
           user_id UUID NOT NULL UNIQUE REFERENCES app_users(id) ON DELETE CASCADE,
@@ -1560,6 +1641,8 @@ function createAuthService(pool) {
       await client.query('UPDATE app_logs SET author_user_id = NULL WHERE author_user_id = $1', [userId]);
       await client.query('DELETE FROM app_shopping_lists WHERE user_id = $1', [userId]);
       await client.query('DELETE FROM app_louis_daily_entries WHERE user_id = $1', [userId]);
+      await client.query('DELETE FROM app_admin_account_metadata WHERE user_id = $1', [userId]);
+      await client.query('DELETE FROM app_admin_tablet_transactions WHERE user_id = $1', [userId]);
       await client.query(
         `DELETE FROM app_family_photos
          WHERE author_user_id = $1 OR senior_profile_id = (SELECT senior_id FROM app_users WHERE id = $1)`,

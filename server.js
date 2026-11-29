@@ -1928,12 +1928,24 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
             JOIN planning_recipients recipient ON recipient.id = booking.recipient_id
             WHERE booking.status = 'requested'
               AND recipient.consent_at IS NOT NULL
-              AND recipient.consent_revoked_at IS NULL) AS pending_bookings`
+              AND recipient.consent_revoked_at IS NULL) AS pending_bookings,
+           (SELECT COALESCE(SUM(quantity), 0)::int FROM app_admin_tablet_transactions
+            WHERE kind = 'sale' AND cancelled_at IS NULL) AS tablet_sales,
+           (SELECT COALESCE(SUM(quantity), 0)::int FROM app_admin_tablet_transactions
+            WHERE kind = 'rental' AND cancelled_at IS NULL AND ended_on IS NULL) AS tablet_rentals,
+           (SELECT COALESCE(SUM(account_count), 0)::bigint FROM app_account_closure_monthly_counts) AS closure_total,
+           (SELECT COALESCE(json_agg(json_build_object('month', to_char(month, 'YYYY-MM'), 'count', account_count)
+              ORDER BY month DESC), '[]'::json) FROM app_account_closure_monthly_counts) AS closure_months`
       ),
       pool.query(
         `SELECT user_account.id, user_account.name, user_account.email, user_account.role,
                 user_account.is_active, user_account.verification_status,
                 user_account.premium_status, user_account.premium_until,
+                CASE WHEN user_account.role = 'staff' THEN COALESCE((
+                  SELECT parent.establishment_subscription_active FROM establishment_resident_accounts membership
+                  JOIN app_users parent ON parent.id = membership.establishment_user_id
+                  WHERE membership.resident_user_id = user_account.id
+                ), FALSE) ELSE user_account.establishment_subscription_active END AS managed_subscription_active,
                 user_account.senior_id, user_account.is_legal_guardian,
                 user_account.guardian_verification_status,
                 (SELECT COUNT(*)::int
@@ -1958,12 +1970,13 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
                  FROM app_aidant_senior_links link
                  JOIN senior_profiles profile ON profile.id = link.senior_profile_id
                  WHERE link.aidant_user_id = user_account.id) AS linked_seniors,
-                user_account.created_at, senior.name AS profile_name,
+                user_account.created_at, senior.name AS profile_name, metadata.country, metadata.tablet_status,
                 COUNT(DISTINCT member.organization_id)::int AS team_count
          FROM app_users user_account
          JOIN senior_profiles senior ON senior.id = user_account.senior_id
+         LEFT JOIN app_admin_account_metadata metadata ON metadata.user_id = user_account.id
          LEFT JOIN planning_org_members member ON member.user_id = user_account.id
-         GROUP BY user_account.id, senior.name
+         GROUP BY user_account.id, senior.name, metadata.country, metadata.tablet_status
          ORDER BY user_account.created_at DESC`
       ),
       pool.query(
@@ -2086,7 +2099,10 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
         sharedProfiles: summary.shared_profiles,
         careVisits: summary.care_visits,
         activePartners: summary.active_partners,
-        pendingBookings: summary.pending_bookings
+        pendingBookings: summary.pending_bookings,
+        tabletSales: summary.tablet_sales,
+        tabletRentals: summary.tablet_rentals,
+        accountClosures: { total: Number(summary.closure_total), months: summary.closure_months }
       },
       accounts: usersResult.rows.map(row => ({
         id: row.id,
@@ -2112,6 +2128,9 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
         premiumActive: hasActivePremium(row),
         administrator: typeof row.email === 'string' && adminEmails.has(row.email.toLowerCase()),
         profileName: row.profile_name,
+        country: row.country,
+        tabletStatus: row.tablet_status ?? 'unknown',
+        establishmentSubscriptionActive: Boolean(row.managed_subscription_active),
         teamCount: row.team_count,
         createdAt: row.created_at
       })),
@@ -2176,6 +2195,333 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
     });
   } catch (error) {
     sendApiError(res, error, 'Impossible de charger le tableau de bord administrateur.');
+  }
+});
+
+const administrativeAccountColumns = `
+  account.id, account.name, account.email, account.role, account.is_active,
+  account.premium_status, account.premium_until, account.created_at,
+  account.verification_status, account.verification_reviewed_at,
+  account.is_legal_guardian, account.guardian_verification_status, account.guardian_reviewed_at,
+  account.establishment_subscription_active, profile.id AS profile_id, profile.name AS profile_name,
+  profile.created_at AS profile_created_at,
+  metadata.country, establishment.id AS establishment_id, establishment.name AS establishment_name,
+  establishment.establishment_subscription_active AS parent_subscription_active`;
+const administrativeAccountJoins = `
+  LEFT JOIN senior_profiles profile ON profile.id = account.senior_id
+  LEFT JOIN app_admin_account_metadata metadata ON metadata.user_id = account.id
+  LEFT JOIN establishment_resident_accounts membership ON membership.resident_user_id = account.id
+  LEFT JOIN app_users establishment ON establishment.id = membership.establishment_user_id`;
+
+function administrativeDay(value) {
+  if (value == null || value === '') return null;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value &&
+    value >= '0001-01-01' && value <= new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' }) ? value : undefined;
+}
+
+function administrativeAccount(row) {
+  return {
+    id: row.id, profileId: row.profile_id, registered: Boolean(row.id),
+    name: row.name ?? row.profile_name, email: row.email, role: row.role,
+    active: row.is_active, country: row.country, profileName: row.profile_name,
+    createdAt: row.created_at, profileCreatedAt: row.profile_created_at, premiumStatus: row.premium_status,
+    premiumActive: row.id ? hasActivePremium(row) : null,
+    premiumStartedAt: null, premiumUntil: row.premium_until,
+    verificationStatus: row.verification_status, verificationReviewedAt: row.verification_reviewed_at,
+    isLegalGuardian: row.is_legal_guardian, guardianVerificationStatus: row.guardian_verification_status,
+    guardianReviewedAt: row.guardian_reviewed_at,
+    establishmentSubscriptionActive: row.establishment_subscription_active,
+    establishment: row.establishment_id ? {
+      id: row.establishment_id, name: row.establishment_name, subscriptionActive: row.parent_subscription_active
+    } : null
+  };
+}
+
+app.get('/api/admin/accounts/:accountId/details', requireAuth, requireAdmin, async (req, res) => {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.accountId)) {
+    return res.status(400).json({ error: 'Identifiant de compte invalide.' });
+  }
+  res.set('Cache-Control', 'private, no-store');
+  try {
+    const { rows } = await pool.query(
+      `SELECT ${administrativeAccountColumns},
+         account.tablet_purchase_interest, company.tablet_interest, company.tablet_quantity,
+         company.name AS company_name, company.description AS company_description,
+         company.address AS company_address, company.phone AS company_phone, company.email AS company_email,
+         account.delivery_street, account.delivery_postal_code, account.delivery_city, account.delivery_country,
+         metadata.tablet_status, to_char(metadata.tablet_received_on, 'YYYY-MM-DD') AS tablet_received_on,
+         to_char(metadata.tablet_returned_on, 'YYYY-MM-DD') AS tablet_returned_on,
+         to_char(metadata.tablet_ordered_on, 'YYYY-MM-DD') AS tablet_ordered_on,
+         to_char(metadata.tablet_shipped_on, 'YYYY-MM-DD') AS tablet_shipped_on,
+         metadata.tablet_email_sent_at, metadata.tablet_email_status,
+         metadata.tablet_email_revision = metadata.updated_at AS tablet_email_current,
+         metadata.tablet_model, metadata.tablet_reference, metadata.updated_at
+       FROM app_users account ${administrativeAccountJoins}
+       LEFT JOIN establishment_profiles company ON company.user_id = account.id
+       WHERE account.id = $1`, [req.params.accountId]);
+    if (!rows.length) return res.status(404).json({ error: 'Compte introuvable.' });
+    const { rows: relationships } = await pool.query(
+      `WITH target AS (SELECT id, role, senior_id FROM app_users WHERE id = $1),
+       teams AS (
+         SELECT id FROM planning_organizations WHERE coordinator_user_id = $1
+         UNION SELECT organization_id FROM planning_org_members WHERE user_id = $1
+         UNION SELECT recipient.organization_id FROM planning_recipients recipient
+           JOIN target ON target.role = 'senior' AND target.senior_id = recipient.senior_id
+       ), links AS (
+         SELECT link.aidant_user_id AS user_id, NULL::uuid AS profile_id,
+           'caregiver' AS kind, link.linked_at, link.suspended_at, NULL::uuid AS organization_id,
+           'attachment' AS date_kind
+         FROM app_aidant_senior_links link JOIN target
+           ON target.role = 'senior' AND target.senior_id = link.senior_profile_id
+         UNION ALL
+         SELECT person.id, link.senior_profile_id, 'senior', link.linked_at, link.suspended_at, NULL, 'attachment'
+         FROM app_aidant_senior_links link
+           LEFT JOIN app_users person ON person.senior_id = link.senior_profile_id AND person.role = 'senior'
+         WHERE link.aidant_user_id = $1
+         UNION ALL
+         SELECT CASE WHEN membership.establishment_user_id = $1 THEN membership.resident_user_id
+           ELSE membership.establishment_user_id END, NULL, 'establishment', NULL::timestamptz,
+           NULL::timestamptz, NULL, 'attachment'
+         FROM establishment_resident_accounts membership
+         WHERE membership.establishment_user_id = $1 OR membership.resident_user_id = $1
+         UNION ALL
+         SELECT link.aidant_user_id, NULL, 'establishment_caregiver', link.linked_at, link.suspended_at, NULL, 'attachment'
+         FROM establishment_resident_accounts membership
+         JOIN app_users resident ON resident.id = membership.resident_user_id AND resident.role = 'senior'
+         JOIN app_aidant_senior_links link ON link.senior_profile_id = resident.senior_id
+         WHERE membership.establishment_user_id = $1
+         UNION ALL
+         SELECT member.user_id, NULL, 'team_member', member.created_at, NULL, member.organization_id, 'membership'
+         FROM planning_org_members member JOIN teams ON teams.id = member.organization_id
+         WHERE member.user_id <> $1
+         UNION ALL
+         SELECT organization.coordinator_user_id, NULL, 'team_member', organization.created_at,
+           NULL, organization.id, 'organization'
+         FROM planning_organizations organization JOIN teams ON teams.id = organization.id
+         WHERE organization.coordinator_user_id <> $1 AND NOT EXISTS (
+           SELECT 1 FROM planning_org_members member WHERE member.organization_id = organization.id
+             AND member.user_id = organization.coordinator_user_id)
+         UNION ALL
+         SELECT person.id, recipient.senior_id, 'team_recipient', recipient.created_at,
+           recipient.consent_revoked_at, recipient.organization_id, 'recipient'
+         FROM planning_recipients recipient JOIN teams ON teams.id = recipient.organization_id
+           CROSS JOIN target LEFT JOIN app_users person
+             ON person.senior_id = recipient.senior_id AND person.role = 'senior'
+         WHERE target.role <> 'senior' AND recipient.senior_id <> target.senior_id
+       )
+       SELECT ${administrativeAccountColumns}, links.kind, links.linked_at, links.suspended_at,
+         links.date_kind, organization.id AS organization_id, organization.name AS organization_name
+       FROM links LEFT JOIN app_users account ON account.id = links.user_id
+       LEFT JOIN senior_profiles profile ON profile.id = COALESCE(links.profile_id, account.senior_id)
+       LEFT JOIN app_admin_account_metadata metadata ON metadata.user_id = account.id
+       LEFT JOIN establishment_resident_accounts membership ON membership.resident_user_id = account.id
+       LEFT JOIN app_users establishment ON establishment.id = membership.establishment_user_id
+       LEFT JOIN planning_organizations organization ON organization.id = links.organization_id
+       WHERE account.id IS DISTINCT FROM $1 AND profile.id IS NOT NULL
+       ORDER BY COALESCE(account.name, profile.name), account.id, profile.id, links.kind`,
+      [req.params.accountId]);
+    const people = new Map();
+    const seen = new Map();
+    for (const row of relationships) {
+      const key = row.id ? `account:${row.id}` : `profile:${row.profile_id}`;
+      if (!people.has(key)) {
+        people.set(key, { ...administrativeAccount(row), relationships: [] });
+        seen.set(key, new Set());
+      }
+      const link = {
+        kind: row.kind, linkedAt: row.linked_at, suspendedAt: row.suspended_at,
+        dateKind: row.date_kind, organizationId: row.organization_id, organizationName: row.organization_name
+      };
+      const signature = JSON.stringify(link);
+      if (!seen.get(key).has(signature)) {
+        people.get(key).relationships.push(link);
+        seen.get(key).add(signature);
+      }
+    }
+    const { rows: tabletTransactions } = await pool.query(
+      `SELECT id, kind, quantity, to_char(started_on, 'YYYY-MM-DD') AS "startedOn",
+         to_char(ended_on, 'YYYY-MM-DD') AS "endedOn", cancelled_at AS "cancelledAt"
+       FROM app_admin_tablet_transactions WHERE user_id = $1 ORDER BY created_at DESC, id`,
+      [req.params.accountId]);
+    const row = rows[0];
+    res.json({
+      account: {
+        ...administrativeAccount(row),
+        company: row.role === 'establishment' ? {
+          name: row.company_name, description: row.company_description, address: row.company_address,
+          phone: row.company_phone, email: row.company_email
+        } : null,
+        tablet: {
+          status: row.tablet_status ?? 'unknown', receivedOn: row.tablet_received_on,
+          returnedOn: row.tablet_returned_on, model: row.tablet_model, reference: row.tablet_reference,
+          orderedOn: row.tablet_ordered_on, shippedOn: row.tablet_shipped_on,
+          emailSentAt: row.tablet_email_sent_at, emailStatus: row.tablet_email_status,
+          emailCurrent: Boolean(row.tablet_email_current),
+          updatedAt: row.updated_at, purchaseInterest: row.tablet_purchase_interest,
+          establishmentInterest: row.tablet_interest, quantityRequested: row.tablet_quantity
+        },
+        deliveryAddress: row.delivery_street ? {
+          street: row.delivery_street, postalCode: row.delivery_postal_code,
+          city: row.delivery_city, country: row.delivery_country
+        } : null
+      },
+      tabletTransactions,
+      peopleCount: people.size, people: [...people.values()]
+    });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de charger la fiche administrative.');
+  }
+});
+
+app.patch('/api/admin/accounts/:accountId/administrative', requireAuth, requireAdmin, async (req, res) => {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.accountId)) {
+    return res.status(400).json({ error: 'Identifiant de compte invalide.' });
+  }
+  const body = req.body;
+  const text = value => value === null || value === '' ? null :
+    typeof value === 'string' && value.trim().length <= 120 && !/[\u0000-\u001f\u007f]/.test(value) ? value.trim() || null : undefined;
+  const date = administrativeDay;
+  const country = text(body?.country);
+  const model = text(body?.tabletModel);
+  const reference = text(body?.tabletReference);
+  const received = date(body?.tabletReceivedOn);
+  const returned = date(body?.tabletReturnedOn);
+  const ordered = date(body?.tabletOrderedOn);
+  const shipped = date(body?.tabletShippedOn);
+  if ([country, model, reference, received, returned, ordered, shipped].includes(undefined) ||
+      !['unknown', 'none', 'ordered', 'shipped', 'delivered', 'returned'].includes(body?.tabletStatus) ||
+      (body.tabletStatus === 'ordered' && !ordered) ||
+      (body.tabletStatus === 'shipped' && !shipped) ||
+      (ordered && shipped && shipped < ordered) ||
+      (ordered && received && received < ordered) ||
+      (shipped && received && received < shipped) ||
+      (['delivered', 'returned'].includes(body.tabletStatus) && !received) ||
+      (body.tabletStatus === 'returned' && (!returned || returned < received)) ||
+      (body.tabletStatus !== 'returned' && returned) ||
+      (['unknown', 'none', 'ordered', 'shipped'].includes(body.tabletStatus) && received) ||
+      (['unknown', 'none', 'ordered'].includes(body.tabletStatus) && shipped) ||
+      (['unknown', 'none'].includes(body.tabletStatus) && ordered)) {
+    return res.status(400).json({ error: 'Vérifiez le pays, la tablette et les dates réelles de réception ou de retour.' });
+  }
+  res.set('Cache-Control', 'private, no-store');
+  try {
+    const result = await pool.query(
+      `INSERT INTO app_admin_account_metadata
+         (user_id, country, tablet_status, tablet_received_on, tablet_returned_on, tablet_model, tablet_reference, updated_by,
+          tablet_ordered_on, tablet_shipped_on)
+       SELECT id, $2, $3, $4, $5, $6, $7, $8, $9, $10 FROM app_users WHERE id = $1 AND is_active = TRUE
+       ON CONFLICT (user_id) DO UPDATE SET country = EXCLUDED.country, tablet_status = EXCLUDED.tablet_status,
+         tablet_received_on = EXCLUDED.tablet_received_on, tablet_returned_on = EXCLUDED.tablet_returned_on,
+         tablet_model = EXCLUDED.tablet_model, tablet_reference = EXCLUDED.tablet_reference,
+         tablet_ordered_on = EXCLUDED.tablet_ordered_on, tablet_shipped_on = EXCLUDED.tablet_shipped_on,
+         updated_at = CURRENT_TIMESTAMP, updated_by = EXCLUDED.updated_by
+       RETURNING user_id`,
+      [req.params.accountId, country, body.tabletStatus, received, returned,
+        ['unknown', 'none'].includes(body.tabletStatus) ? null : model,
+        ['unknown', 'none'].includes(body.tabletStatus) ? null : reference, req.authUser.id, ordered, shipped]);
+    if (!result.rows.length) return res.status(404).json({ error: 'Compte actif introuvable.' });
+    res.json({ success: true });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible d’enregistrer la fiche administrative.');
+  }
+});
+
+app.post('/api/admin/accounts/:accountId/tablet-mail', requireAuth, requireAdmin, async (req, res) => {
+  if (!isValidUuid(req.params.accountId) || req.body?.confirmed !== true) {
+    return res.status(400).json({ error: 'Confirmez l’envoi du suivi par e-mail.' });
+  }
+  if (!notificationDelivery.isConfigured().email) {
+    return res.status(503).json({ error: 'Le service d’envoi des e-mails n’est pas configuré.' });
+  }
+  let claim;
+  try {
+    const { rows } = await pool.query(
+      `UPDATE app_admin_account_metadata metadata SET tablet_email_pending_at = CURRENT_TIMESTAMP
+       FROM app_users account WHERE metadata.user_id = account.id AND account.id = $1 AND account.is_active = TRUE
+         AND account.email IS NOT NULL AND metadata.tablet_status IN ('ordered', 'shipped', 'delivered', 'returned')
+         AND (metadata.tablet_email_pending_at IS NULL OR metadata.tablet_email_pending_at < CURRENT_TIMESTAMP - INTERVAL '2 minutes')
+         AND metadata.tablet_email_revision IS DISTINCT FROM metadata.updated_at
+       RETURNING account.email, account.name, metadata.user_id, metadata.updated_at::text AS updated_at,
+         metadata.tablet_email_pending_at::text AS tablet_email_pending_at, metadata.tablet_status, metadata.tablet_model, metadata.tablet_reference,
+         to_char(metadata.tablet_ordered_on, 'YYYY-MM-DD') AS ordered_on,
+         to_char(metadata.tablet_shipped_on, 'YYYY-MM-DD') AS shipped_on,
+         to_char(metadata.tablet_received_on, 'YYYY-MM-DD') AS received_on,
+         to_char(metadata.tablet_returned_on, 'YYYY-MM-DD') AS returned_on`, [req.params.accountId]);
+    if (!rows.length) return res.status(409).json({ error: 'Vérifiez l’e-mail et le suivi : aucun envoi disponible, déjà envoyé ou en cours.' });
+    claim = rows[0];
+    await notificationDelivery.sendTabletStatusEmail(claim.email, {
+      name: claim.name, status: claim.tablet_status, model: claim.tablet_model,
+      reference: claim.tablet_reference, orderedOn: claim.ordered_on, shippedOn: claim.shipped_on,
+      receivedOn: claim.received_on, returnedOn: claim.returned_on,
+      idempotencyKey: `tablet-${claim.user_id}-${encodeURIComponent(claim.updated_at)}`
+    });
+    const recorded = await pool.query(
+      `UPDATE app_admin_account_metadata SET tablet_email_sent_at = CURRENT_TIMESTAMP,
+         tablet_email_revision = $2, tablet_email_status = $3, tablet_email_pending_at = NULL
+       WHERE user_id = $1 AND tablet_email_pending_at = $4 RETURNING tablet_email_sent_at`,
+      [claim.user_id, claim.updated_at, claim.tablet_status, claim.tablet_email_pending_at]);
+    if (!recorded.rows.length) return res.status(409).json({ error: 'L’e-mail a été transmis mais la fiche a changé. Vérifiez le suivi avant de réessayer.' });
+    res.json({ success: true, message: 'E-mail transmis au service d’envoi.',
+      sentAt: recorded.rows[0].tablet_email_sent_at, status: claim.tablet_status });
+  } catch (error) {
+    if (claim) {
+      try {
+        await pool.query(`UPDATE app_admin_account_metadata SET tablet_email_pending_at = NULL
+          WHERE user_id = $1 AND tablet_email_pending_at = $2`, [claim.user_id, claim.tablet_email_pending_at]);
+      } catch (cleanupError) { console.error('Validation e-mail tablette non libérée :', cleanupError); }
+    }
+    sendApiError(res, error, 'Impossible d’envoyer ou de confirmer le suivi. Un e-mail a pu être transmis ; vérifiez avant de réessayer.');
+  }
+});
+
+app.post('/api/admin/accounts/:accountId/tablet-transactions', requireAuth, requireAdmin, async (req, res) => {
+  const { id, kind, quantity, startedOn, confirmed } = req.body || {};
+  if (!isValidUuid(req.params.accountId) || !isValidUuid(id) || confirmed !== true ||
+      !['sale', 'rental'].includes(kind) || !Number.isInteger(quantity) || quantity < 1 || quantity > 1000 ||
+      !administrativeDay(startedOn)) {
+    return res.status(400).json({ error: 'Confirmez le type, la quantité et la date réelle de cette vente ou location.' });
+  }
+  try {
+    const { rows } = await pool.query(
+      `INSERT INTO app_admin_tablet_transactions (id, user_id, kind, quantity, started_on, created_by)
+       SELECT $2, id, $3, $4, $5, $6 FROM app_users WHERE id = $1 AND is_active = TRUE
+       ON CONFLICT (id) DO NOTHING RETURNING id`,
+      [req.params.accountId, id, kind, quantity, startedOn, req.authUser.id]);
+    if (!rows.length) {
+      const existing = await pool.query(
+        `SELECT id FROM app_admin_tablet_transactions WHERE id = $1 AND user_id = $2 AND kind = $3
+         AND quantity = $4 AND started_on = $5 AND cancelled_at IS NULL`,
+        [id, req.params.accountId, kind, quantity, startedOn]);
+      if (!existing.rows.length) return res.status(409).json({ error: 'Compte actif indisponible ou enregistrement déjà utilisé.' });
+    }
+    res.status(rows.length ? 201 : 200).json({ id });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible d’enregistrer cette vente ou location.');
+  }
+});
+
+app.patch('/api/admin/accounts/:accountId/tablet-transactions/:transactionId', requireAuth, requireAdmin, async (req, res) => {
+  const { action, endedOn, confirmed } = req.body || {};
+  if (!isValidUuid(req.params.accountId) || !isValidUuid(req.params.transactionId) || confirmed !== true ||
+      !['end', 'cancel'].includes(action) || (action === 'end' && !administrativeDay(endedOn))) {
+    return res.status(400).json({ error: 'Confirmez la correction ou la date réelle de fin de location.' });
+  }
+  try {
+    const { rows } = await pool.query(
+      `UPDATE app_admin_tablet_transactions transaction SET
+         ended_on = CASE WHEN $3 = 'end' THEN $4::date ELSE ended_on END,
+         cancelled_at = CASE WHEN $3 = 'cancel' THEN CURRENT_TIMESTAMP ELSE cancelled_at END
+       FROM app_users account WHERE transaction.id = $1 AND transaction.user_id = $2
+         AND account.id = transaction.user_id AND account.is_active = TRUE AND transaction.cancelled_at IS NULL
+         AND ($3 = 'cancel' OR (transaction.kind = 'rental' AND transaction.ended_on IS NULL AND $4::date >= transaction.started_on))
+       RETURNING transaction.id`,
+      [req.params.transactionId, req.params.accountId, action, action === 'end' ? endedOn : null]);
+    if (!rows.length) return res.status(409).json({ error: 'Enregistrement indisponible ou date de fin incohérente.' });
+    res.json({ success: true });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de corriger cette vente ou location.');
   }
 });
 

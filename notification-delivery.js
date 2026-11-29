@@ -108,6 +108,29 @@ function configureWebPush() {
   webPush.setVapidDetails(WEB_PUSH_SUBJECT, WEB_PUSH_PUBLIC_KEY, WEB_PUSH_PRIVATE_KEY);
 }
 
+async function sendTabletStatusEmail(email, details) {
+  const labels = { ordered: 'Commande en cours', shipped: 'Envoi validé',
+    delivered: 'Tablette reçue', returned: 'Tablette retournée' };
+  if (!labels[details.status]) throw new Error('Statut de tablette invalide pour l’e-mail.');
+  const text = [
+    `Bonjour ${details.name},`,
+    `L’administration a mis à jour votre suivi : ${labels[details.status]}.`,
+    details.orderedOn && `Commande enregistrée le : ${details.orderedOn}`,
+    details.shippedOn && `Envoi validé le : ${details.shippedOn}`,
+    details.receivedOn && `Réception confirmée le : ${details.receivedOn}`,
+    details.returnedOn && `Retour enregistré le : ${details.returnedOn}`,
+    details.model && `Modèle : ${details.model}`,
+    details.reference && `Référence : ${details.reference}`,
+    'Ce message concerne le suivi administratif renseigné par l’équipe, pas une preuve de paiement. En cas d’erreur, contactez l’administration.'
+  ].filter(Boolean).join('\n\n');
+  const result = await getResendClient().emails.send({
+    from: process.env.NOTIFICATIONS_FROM_EMAIL, to: email,
+    subject: `Génération Liaison — ${labels[details.status]}`, text
+  }, { idempotencyKey: details.idempotencyKey, signal: AbortSignal.timeout(30000) });
+  if (result.error) throw new Error(`Échec d’envoi e-mail Resend : ${result.error.message}`);
+  if (!result.data?.id) throw new Error('Le service e-mail n’a pas confirmé la prise en charge.');
+}
+
 function isConfigured() {
   const firebaseConfigured = Boolean(
     process.env.FIREBASE_SERVICE_ACCOUNT_JSON || process.env.GOOGLE_APPLICATION_CREDENTIALS
@@ -411,5 +434,6 @@ module.exports = {
   sendSeniorUnlinkCode,
   sendSeniorInvitation,
   sendRegistrationInvitation,
+  sendTabletStatusEmail,
   startDeliveryWorker
 };

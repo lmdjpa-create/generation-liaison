@@ -16,6 +16,7 @@ const { createSiteAlerts } = require('../site-monitor-alerts');
 
 const adminCode = 'test-administrator-code-at-least-32-characters';
 let db;
+let authSchemaSql;
 let server;
 let baseUrl;
 let sentCode;
@@ -27,6 +28,8 @@ let failAdministrativeActivation = false;
 const sentInvitations = [];
 const sentRegistrationInvitations = [];
 const sentAdministrativeActivations = [];
+const sentTabletMails = [];
+let failTabletMail = false;
 
 before(async () => {
   db = new PGlite();
@@ -34,6 +37,7 @@ before(async () => {
   pg.Pool = class {
     async query(sql, values) {
       if (sql.includes('CREATE TABLE IF NOT EXISTS senior_profiles')) {
+        authSchemaSql = sql;
         await db.exec(sql);
         return { rows: [] };
       }
@@ -43,7 +47,7 @@ before(async () => {
     async connect() { return { query: this.query.bind(this), release() {} }; }
   };
   process.env.DATABASE_URL = 'postgresql://isolated-test';
-  process.env.ADMIN_EMAILS = 'admin@example.test,chat-admin@example.test,photo-admin@example.test,monitor-admin@example.test,establishment-admin@example.test,establishment-admin-2@example.test,care-admin@example.test,closure-admin@example.test,access-admin@example.test,provision-admin@example.test,overview-admin@example.test,broadcast-admin@example.test,tablet-admin@example.test';
+  process.env.ADMIN_EMAILS = 'admin@example.test,chat-admin@example.test,photo-admin@example.test,monitor-admin@example.test,establishment-admin@example.test,establishment-admin-2@example.test,care-admin@example.test,closure-admin@example.test,access-admin@example.test,provision-admin@example.test,overview-admin@example.test,broadcast-admin@example.test,tablet-admin@example.test,tablet-details-admin@example.test';
   process.env.ADMIN_ACCESS_CODE = adminCode;
   process.env.PLANNING_COORDINATOR_EMAILS = 'paris-coordinator@example.test';
   process.env.VISUAL_CROSSING_API_KEY = '';
@@ -63,6 +67,10 @@ before(async () => {
   delivery.sendAdministrativeActivation = async (email, url) => {
     if (failAdministrativeActivation) throw new Error('test activation delivery failure');
     sentAdministrativeActivations.push({ email, url });
+  };
+  delivery.sendTabletStatusEmail = async (email, details) => {
+    if (failTabletMail) throw new Error('test tablet email failure');
+    sentTabletMails.push({ email, details });
   };
   const app = require('../server');
   server = app.listen(0);
@@ -99,6 +107,172 @@ async function register(email, role, isLegalGuardian = false) {
   assert.equal(result.status, 201, JSON.stringify(result.data));
   return result.data;
 }
+
+    test('administrative account details include establishment residents, staff and their caregivers without private content', async () => {
+      const admin = await register('tablet-details-admin@example.test', 'senior');
+      const owner = await register('tablet-details-owner@example.test', 'establishment');
+      const resident = await register('tablet-details-resident@example.test', 'senior');
+      const caregiver = await register('tablet-details-caregiver@example.test', 'aidant');
+      const staff = await register('tablet-details-staff@example.test', 'senior');
+      await db.query("UPDATE app_users SET role = 'staff' WHERE id = $1", [staff.user.id]);
+      await db.query('UPDATE app_users SET establishment_subscription_active = TRUE WHERE id = $1', [owner.user.id]);
+      await db.query(`INSERT INTO establishment_profiles (user_id, name, tablet_interest, tablet_quantity)
+        VALUES ($1, 'Residence test', 'purchase', 5)`, [owner.user.id]);
+      for (const person of [resident, staff]) {
+        await db.query(`INSERT INTO establishment_resident_accounts (resident_user_id, establishment_user_id, identifier, birth_date, password_change_required)
+          VALUES ($1, $2, $3, '2000-01-01', FALSE)`, [person.user.id, owner.user.id, randomUUID().replaceAll('-', '')]);
+      }
+      await db.query(`INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
+        VALUES ($1, $2, $3)`, [caregiver.user.id, resident.user.seniorId, admin.user.id]);
+      const endpoint = `/api/admin/accounts/${owner.user.id}/details`;
+      assert.equal((await request(endpoint)).status, 401);
+      assert.equal((await request(endpoint, { user: owner, admin: true })).status, 403);
+      assert.equal((await request(endpoint, { user: admin })).status, 403);
+      assert.equal((await request('/api/admin/accounts/not-a-uuid/details', { user: admin, admin: true })).status, 400);
+      assert.equal((await request(`/api/admin/accounts/${randomUUID()}/details`, { user: admin, admin: true })).status, 404);
+      const result = await request(endpoint, { user: admin, admin: true });
+      assert.equal(result.status, 200, JSON.stringify(result.data));
+      assert.equal(result.data.account.company.name, 'Residence test');
+      assert.equal(result.data.account.tablet.status, 'unknown');
+      assert.equal(result.data.account.tablet.quantityRequested, 5);
+      assert.equal(result.data.peopleCount, 3);
+      assert.deepEqual(result.data.people.map(person => person.id).sort(), [resident.user.id, staff.user.id, caregiver.user.id].sort());
+      assert.equal(result.data.people.find(person => person.id === caregiver.user.id).relationships[0].kind, 'establishment_caregiver');
+      assert.equal(result.data.account.premiumStartedAt, null);
+      const overview = (await request('/api/admin/overview', { user: admin, admin: true })).data;
+      assert.equal(overview.accounts.find(person => person.id === owner.user.id).establishmentSubscriptionActive, true);
+      assert.equal(overview.accounts.find(person => person.id === staff.user.id).establishmentSubscriptionActive, true);
+      assert.doesNotMatch(JSON.stringify(result.data), /password|token|care_entries|file_data/);
+    });
+
+    test('tablet tracking validates real dates and sends only after confirmation with duplicate and failure protection', async () => {
+      const login = await request('/api/auth/login', { body: { email: 'tablet-details-admin@example.test', password: 'a-test-password-123' } });
+      const admin = login.data;
+      assert.equal(login.status, 200);
+      const person = await register('tablet-tracking-person@example.test', 'senior');
+      const base = `/api/admin/accounts/${person.user.id}`;
+      const metadata = { country: 'France', tabletStatus: 'ordered', tabletOrderedOn: '2020-01-01',
+        tabletShippedOn: null, tabletReceivedOn: null, tabletReturnedOn: null, tabletModel: 'Modele test', tabletReference: 'REF-TEST' };
+      const save = body => request(`${base}/administrative`, { user: admin, admin: true, method: 'PATCH', body });
+      assert.equal((await save({ ...metadata, tabletOrderedOn: '2020-02-30' })).status, 400);
+      assert.equal((await save({ ...metadata, tabletOrderedOn: '2099-01-01' })).status, 400);
+      assert.equal((await save(metadata)).status, 200);
+      assert.equal((await request(`${base}/tablet-mail`, { user: admin, admin: true, body: {} })).status, 400);
+      assert.equal(sentTabletMails.length, 0);
+      emailConfigured = false;
+      try {
+        assert.equal((await request(`${base}/tablet-mail`, { user: admin, admin: true, body: { confirmed: true } })).status, 503);
+      } finally { emailConfigured = true; }
+      const mailed = await request(`${base}/tablet-mail`, { user: admin, admin: true, body: { confirmed: true, email: 'wrong@example.test' } });
+      assert.equal(mailed.status, 200, JSON.stringify(mailed.data));
+      assert.equal(sentTabletMails.length, 1);
+      assert.equal(sentTabletMails[0].email, 'tablet-tracking-person@example.test');
+      assert.equal(sentTabletMails[0].details.status, 'ordered');
+      assert.equal((await request(`${base}/tablet-mail`, { user: admin, admin: true, body: { confirmed: true } })).status, 409);
+      assert.equal(sentTabletMails.length, 1);
+      assert.equal((await save({ ...metadata, tabletStatus: 'shipped', tabletShippedOn: '2019-01-01' })).status, 400);
+      assert.equal((await save({ ...metadata, tabletStatus: 'shipped', tabletShippedOn: '2020-01-02' })).status, 200);
+      failTabletMail = true;
+      try {
+        assert.equal((await request(`${base}/tablet-mail`, { user: admin, admin: true, body: { confirmed: true } })).status, 500);
+      } finally { failTabletMail = false; }
+      assert.equal((await request(`${base}/tablet-mail`, { user: admin, admin: true, body: { confirmed: true } })).status, 200);
+      const details = await request(`${base}/details`, { user: admin, admin: true });
+      assert.equal(details.data.account.country, 'France');
+      assert.equal(details.data.account.tablet.shippedOn, '2020-01-02');
+      assert.equal(details.data.account.tablet.emailStatus, 'shipped');
+      assert.ok(details.data.account.tablet.emailSentAt);
+    });
+
+    test('tablet commerce counts confirmed quantities, excludes interests, and ends or cancels entries without duplicate sales', async () => {
+      const admin = (await request('/api/auth/login', { body: { email: 'tablet-details-admin@example.test', password: 'a-test-password-123' } })).data;
+      const person = await register('tablet-commerce-person@example.test', 'senior');
+      const base = `/api/admin/accounts/${person.user.id}/tablet-transactions`;
+      const overview = async () => (await request('/api/admin/overview', { user: admin, admin: true })).data;
+      await db.query("UPDATE app_users SET tablet_purchase_interest = 'purchase_premium' WHERE id = $1", [person.user.id]);
+      const before = (await overview()).summary;
+      const sale = { id: randomUUID(), kind: 'sale', quantity: 4, startedOn: '2020-01-01', confirmed: true };
+      const post = body => request(base, { user: admin, admin: true, body });
+      assert.equal((await request(base, { user: person, admin: true, body: sale })).status, 403);
+      assert.equal((await post({ ...sale, confirmed: false })).status, 400);
+      assert.equal((await post({ ...sale, quantity: 0 })).status, 400);
+      assert.equal((await post({ ...sale, quantity: 1.5 })).status, 400);
+      assert.equal((await post(sale)).status, 201);
+      assert.equal((await post(sale)).status, 200);
+      assert.equal((await post({ ...sale, quantity: 5 })).status, 409);
+      const rental = { ...sale, id: randomUUID(), kind: 'rental', quantity: 3 };
+      assert.equal((await post(rental)).status, 201);
+      let totals = (await overview()).summary;
+      assert.equal(totals.tabletSales, before.tabletSales + 4);
+      assert.equal(totals.tabletRentals, before.tabletRentals + 3);
+      const change = (id, body) => request(`${base}/${id}`, { user: admin, admin: true, method: 'PATCH', body });
+      assert.equal((await change(rental.id, { action: 'end', endedOn: '2019-12-31', confirmed: true })).status, 409);
+      assert.equal((await change(rental.id, { action: 'end', endedOn: '2020-01-02', confirmed: true })).status, 200);
+      assert.equal((await change(sale.id, { action: 'cancel', confirmed: true })).status, 200);
+      totals = (await overview()).summary;
+      assert.equal(totals.tabletSales, before.tabletSales);
+      assert.equal(totals.tabletRentals, before.tabletRentals);
+      assert.equal((await request(`/api/admin/accounts/${person.user.id}/details`, { user: admin, admin: true })).data.tabletTransactions.length, 2);
+      const closure = await request('/api/account/closure-request', {
+        user: person, body: { password: 'a-test-password-123', confirmed: true }
+      });
+      assert.equal(closure.status, 200, JSON.stringify(closure.data));
+      assert.equal((await db.query('SELECT id FROM app_admin_tablet_transactions WHERE user_id = $1', [person.user.id])).rows.length, 0);
+    });
+
+test('recorded closure counts exclude suspensions, group Paris months and survive erasure and schema refresh', async () => {
+  const admin = (await request('/api/auth/login', {
+    body: { email: 'tablet-details-admin@example.test', password: 'a-test-password-123' }
+  })).data;
+  const statistics = async () => (await request('/api/admin/overview', { user: admin, admin: true })).data.summary.accountClosures;
+  const before = await statistics();
+  const suspended = await register('monthly-suspended@example.test', 'senior');
+  const closed = await register('monthly-closed@example.test', 'senior');
+  assert.equal((await request(`/api/admin/accounts/${suspended.user.id}`, {
+    user: admin, admin: true, method: 'PATCH', body: { active: false }
+  })).status, 200);
+  assert.equal((await statistics()).total, before.total);
+  assert.equal((await request('/api/account/closure-request', {
+    user: closed, body: { password: 'a-test-password-123', confirmed: true }
+  })).status, 200);
+  const currentMonth = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' }).slice(0, 7);
+  let after = await statistics();
+  assert.equal(after.total, before.total + 1);
+  assert.equal(after.months.find(entry => entry.month === currentMonth).count,
+    (before.months.find(entry => entry.month === currentMonth)?.count || 0) + 1);
+  await db.query('DELETE FROM app_account_closure_requests WHERE user_id = $1', [closed.user.id]);
+  assert.equal((await statistics()).total, before.total + 1);
+  await db.query(`INSERT INTO app_account_closure_requests (id, user_id, status, requested_at)
+    VALUES ($1, $2, 'completed', '2020-09-01T12:00:00Z')`, [randomUUID(), closed.user.id]);
+  assert.equal((await statistics()).total, before.total + 1);
+  await db.query(`INSERT INTO app_account_closure_requests (id, user_id, status, requested_at)
+    VALUES ($1, $2, 'completed', '2020-03-31T22:30:00Z')`, [randomUUID(), suspended.user.id]);
+  await db.query(`INSERT INTO app_account_closure_requests (id, user_id, status, requested_at)
+    VALUES ($1, $2, 'completed', '2020-05-01T00:00:00Z')`, [randomUUID(), suspended.user.id]);
+  after = await statistics();
+  assert.equal(after.total, before.total + 2);
+  assert.equal(after.months.find(entry => entry.month === '2020-04').count, 1);
+  assert.equal(after.months.some(entry => entry.month === '2020-03' || entry.month === '2020-05'), false);
+  const bulk = await register('monthly-bulk@example.test', 'senior');
+  await db.query(`INSERT INTO app_account_closure_requests (id, user_id, status, requested_at)
+    VALUES ($1, $3, 'completed', '2020-06-01T12:00:00Z'), ($2, $3, 'completed', '2020-07-01T12:00:00Z')`,
+    [randomUUID(), randomUUID(), bulk.user.id]);
+  const ignoredId = randomUUID();
+  await db.query(`INSERT INTO app_account_closure_requests (id, user_id, status, requested_at)
+    VALUES ($1, $2, 'completed', '2020-08-01T12:00:00Z') ON CONFLICT (id) DO NOTHING`,
+    [ignoredId, bulk.user.id]);
+  const ignored = await register('monthly-ignored@example.test', 'senior');
+  await db.query(`INSERT INTO app_account_closure_requests (id, user_id, status, requested_at)
+    VALUES ($1, $2, 'completed', '2020-08-01T12:00:00Z') ON CONFLICT (id) DO NOTHING`,
+    [ignoredId, ignored.user.id]);
+  after = await statistics();
+  assert.equal(after.total, before.total + 3);
+  assert.equal(after.months.find(entry => entry.month === '2020-06').count, 1);
+  assert.equal(after.months.some(entry => entry.month === '2020-07' || entry.month === '2020-08'), false);
+  await db.exec(authSchemaSql);
+  assert.deepEqual(await statistics(), after);
+  assert.doesNotMatch(JSON.stringify(after), /monthly-closed|userId|email/);
+});
 
 test('coordinator visits interpret local input in Paris and preserve explicit offsets', async () => {
   const coordinator = await register('paris-coordinator@example.test', 'pro');
