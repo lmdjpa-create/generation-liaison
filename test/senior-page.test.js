@@ -2500,6 +2500,7 @@ test('opening an inbox message loads correspondents only once while regular navi
       annulerPropositionMessage() {},
       reinitialiserChargementConversationSenior() {},
       arreterAccueilLouis() {},
+      fermerAccueilLouis() {},
       chargerNotifications() {},
       chargerMessagesSecurite() {},
       chargerCorrespondants: async () => { contactLoads++; return true; },

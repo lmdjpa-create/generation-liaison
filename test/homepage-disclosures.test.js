@@ -166,6 +166,10 @@ test('presentation pages guide first use and offer a role-specific sign-in witho
     const steps = [...guide[1].matchAll(/<li>([^<]+)<\/li>/g)];
     assert.equal(steps.length, 3);
     for (const [, text] of steps) assert.notEqual(window.generationLiaisonTranslate(text), text, `Untranslated step: ${text}`);
+    const sharedDeviceAdvice = guide[1].match(/<p>(Chaque personne[^<]+)<\/p>/);
+    assert.ok(sharedDeviceAdvice, `Missing shared-device advice for ${audience}`);
+    assert.match(sharedDeviceAdvice[1], /propre compte[\s\S]*appareil partagé[\s\S]*déconnectez-vous après utilisation[\s\S]*Ne partagez pas votre mot de passe/);
+    assert.match(window.generationLiaisonTranslate(sharedDeviceAdvice[1]), /own account[\s\S]*shared device[\s\S]*sign out after use[\s\S]*Do not share your password/);
     assert.ok(page.includes(`href="/app-mobile.html?profil=${role}#inscription"`));
     assert.ok(page.includes(`href="/app-mobile.html?profil=${role}">Se connecter</a>`));
     const hint = page.match(/<p>(Pour un nouveau compte,[^<]+)<\/p>/);
@@ -314,8 +318,9 @@ test('presentation alert explanations keep external channels optional and distin
     const disclosure = page.match(new RegExp(`<details data-close-on-mouse-leave>\\s*<summary>${title}</summary>([\\s\\S]*?)</details>`));
     assert.ok(disclosure, `Missing optional alert explanation for ${audience}`);
     const paragraphs = [...disclosure[1].matchAll(/<p>([^<]+)<\/p>/g)].map(match => match[1]);
-    assert.equal(paragraphs.length, 2);
-    const text = paragraphs[1];
+    const alertParagraphs = paragraphs.filter(text => text.startsWith('Les alertes de rendez-vous et de messages'));
+    assert.equal(alertParagraphs.length, 1);
+    const text = alertParagraphs[0];
     assert.match(text, /^Les alertes de rendez-vous et de messages[\s\S]*sont facultatives/);
     assert.match(text, /canaux disponibles[\s\S]*réglages[\s\S]*autorisation[\s\S]*navigateur/);
     assert.match(text, /réception n’est pas garantie[\s\S]*consultez aussi votre espace dans l’application/);
@@ -324,6 +329,49 @@ test('presentation alert explanations keep external channels optional and distin
     assert.match(translated, /available channels[\s\S]*settings[\s\S]*require permission[\s\S]*browser/);
     assert.match(translated, /Delivery is not guaranteed[\s\S]*check your workspace in the app/);
     assert.match(page, /15 ou le 112/);
+  }
+});
+
+test('presentation directory requests remain provisional until timely professional acceptance', () => {
+  const window = { localStorage: { getItem: () => 'en' } };
+  const document = { documentElement: {}, addEventListener() {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8'), { window, document });
+  for (const [audience, title] of [['senior', 'Une interface simple'], ['proches', 'Organiser le quotidien'], ['intervenants', 'Rendez-vous et tâches']]) {
+    const page = fs.readFileSync(path.join(__dirname, '..', `presentation-${audience}.html`), 'utf8');
+    const disclosure = page.match(new RegExp(`<details data-close-on-mouse-leave>\\s*<summary>${title}</summary>([\\s\\S]*?)</details>`));
+    assert.ok(disclosure);
+    const explanation = disclosure[1].match(/<p>(Dans l’annuaire,[^<]+)<\/p>/);
+    assert.ok(explanation, `Missing directory confirmation explanation for ${audience}`);
+    assert.match(explanation[1], /provisoirement[\s\S]*15 minutes à partir de sa création/);
+    const translated = window.generationLiaisonTranslate(explanation[1]);
+    assert.match(translated, /In the directory[\s\S]*temporarily[\s\S]*15 minutes from its creation/);
+    if (audience === 'intervenants') {
+      assert.match(explanation[1], /Acceptez-la ou refusez-la[\s\S]*avant l’expiration[\s\S]*Seule une acceptation enregistrée/);
+      assert.match(translated, /Accept or refuse[\s\S]*before it expires[\s\S]*Only an acceptance recorded/);
+    } else {
+      assert.match(explanation[1], /n’est confirmé qu’après acceptation[\s\S]*Vérifiez le statut[\s\S]*refus ou d’expiration/);
+      assert.match(translated, /confirmed only after the professional accepts[\s\S]*Check your request status[\s\S]*refused or expires/);
+    }
+  }
+});
+
+test('public help separates email recovery from establishment accounts without email', () => {
+  const window = { localStorage: { getItem: () => 'en' } };
+  const document = { documentElement: {}, addEventListener() {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8'), { window, document });
+  for (const audience of ['senior', 'proches', 'intervenants', 'residences']) {
+    const page = fs.readFileSync(path.join(__dirname, '..', `presentation-${audience}.html`), 'utf8');
+    const help = page.match(/<section class="presentation-content presentation-help"[^>]*>([\s\S]*?)<\/section>/);
+    assert.ok(help);
+    const link = help[1].match(/href="\/reset-password\.html">([^<]+)<\/a>/);
+    assert.ok(link, `Missing recovery link for ${audience}`);
+    assert.match(link[1], /compte avec e-mail/);
+    assert.equal(window.generationLiaisonTranslate(link[1]), 'Forgot your password? (account with email)');
+    const instructions = help[1].match(/<p>(Pour les comptes sans e-mail[^<]+)<\/p>/);
+    assert.ok(instructions);
+    assert.match(instructions[1], /créés par un établissement[\s\S]*direction[\s\S]*mot de passe temporaire[\s\S]*être changé/);
+    assert.match(window.generationLiaisonTranslate(instructions[1]), /without email[\s\S]*management[\s\S]*temporary password must then be changed/);
+    assert.doesNotMatch(help[1], /<form\b/);
   }
 });
 

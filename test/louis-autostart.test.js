@@ -48,9 +48,9 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
     return elements.get(id);
   };
   const containers = [
-    ['senior-louis', 'senior-assistant-details'],
-    ['personal-louis', 'personal-louis-details'],
-    ['staff-louis', 'staff-louis-details']
+    ['senior-louis', 'senior-auto-louis-details'],
+    ['personal-louis', 'personal-auto-louis-details'],
+    ['staff-louis', 'staff-auto-louis-details']
   ].map(([prefix, detailsId]) => {
     const container = new Element();
     container.dataset = { louisWelcome: prefix };
@@ -128,6 +128,8 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
     globalThis.testPermission = testerAutorisationAppareil;
     globalThis.checkPhoto = verifierPhotoAppareil;
     globalThis.askLouis = demanderConversationLouis;
+    globalThis.prepareRegistrationDevice = preparerAppareilInscription;
+    globalThis.applyRegistrationSettings = appliquerReglagesInscription;
   `, context);
   function tick(milliseconds) {
     const target = clock + milliseconds;
@@ -146,8 +148,9 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
 
 test('Louis waits exactly five seconds after opening each supported Premium account', () => {
   for (const [role, id] of [
-    ['senior', 'senior-assistant-details'], ['aidant', 'personal-louis-details'],
-    ['pro', 'personal-louis-details'], ['staff', 'staff-louis-details']
+    ['senior', 'senior-auto-louis-details'], ['aidant', 'personal-auto-louis-details'],
+    ['pro', 'personal-auto-louis-details'], ['staff', 'staff-auto-louis-details'],
+    ['establishment', 'personal-auto-louis-details']
   ]) {
     const view = createContext({ id: role, role, verificationStatus: 'approved', isPremium: true });
     assert.equal(view.context.launchLouis(view.context.connectedUser), true);
@@ -159,6 +162,8 @@ test('Louis waits exactly five seconds after opening each supported Premium acco
     assert.equal(view.utterances[0].text, 'Bonjour. Je suis Louis. Comment allez-vous aujourd’hui ?');
     assert.equal(view.utterances[0].lang, 'fr-FR');
     assert.equal(view.recognitions.length, 0);
+    assert.deepEqual(view.screens, [], 'Automatic Louis must not navigate away from the current page');
+    assert.equal(view.element('louis-automatic-panel').hidden, false);
   }
 });
 
@@ -174,6 +179,96 @@ test('the default preference is per account, and disabling it cancels pending st
   assert.equal(view.context.launchLouis(view.context.connectedUser), false);
 });
 
+test('registration prepares all requested device accesses and applies confirmed choices before opening the account', async () => {
+  const view = createContext();
+  const accesses = [];
+  view.element('reg-device-settings-accepted').checked = true;
+  view.context.navigator.mediaDevices.getUserMedia = async options => {
+    accesses.push(options.audio ? 'microphone' : 'camera');
+    return { getTracks: () => [{ stop() { accesses.push('stopped'); } }] };
+  };
+  view.context.navigator.geolocation.getCurrentPosition = resolve => {
+    accesses.push('localisation');
+    resolve({ coords: { latitude: 1, longitude: 2 } });
+  };
+  const preparation = view.context.prepareRegistrationDevice(true);
+  assert.deepEqual(accesses, ['microphone', 'camera', 'localisation']);
+  assert.equal(view.utterances[0].text, 'Bonjour. Je suis Louis.');
+  view.utterances[0].onend();
+  await preparation;
+  assert.equal(accesses.filter(access => access === 'stopped').length, 2);
+  assert.match(view.element('reg-device-settings-status').textContent, /Microphone : Accès autorisé/);
+  assert.match(view.element('reg-device-settings-status').textContent, /Son : Test du son terminé/);
+  const created = { id: 'new-account', role: 'senior', isPremium: true };
+  view.context.SESSION_KEY = 'session';
+  view.context.USER_KEY = 'user';
+  view.context.SERVER_URL = '';
+  view.context.fetch = async () => ({ user: created, token: 'test-session' });
+  view.context.readResponse = async response => response;
+  view.context.localStorage.removeItem = key => view.values.delete(key);
+  view.context.reinitialiserSuiviPartage = () => {};
+  let opened = false;
+  view.context.setAuthenticatedView = async user => {
+    assert.equal(user.id, created.id);
+    assert.equal(view.values.get('generation-liaison-louis-auto-open-new-account'), 'true');
+    assert.equal(view.values.get('generation-liaison-louis-micro-new-account'), 'true');
+    assert.equal(view.values.get('generation-liaison-device-intro-new-account'), 'done');
+    opened = true;
+  };
+  const start = source.indexOf('    async function requestSession(');
+  const end = source.indexOf('    async function deconnecterUtilisateur(', start);
+  vm.runInNewContext(source.slice(start, end), view.context);
+  await view.context.requestSession('/api/auth/register', {});
+  assert.equal(opened, true);
+  assert.equal(view.values.has('generation-liaison-louis-micro-senior-1'), false);
+  view.values.clear();
+  view.context.readResponse = async () => { throw new Error('Inscription refusée'); };
+  await assert.rejects(view.context.requestSession('/api/auth/register', {}), /Inscription refusée/);
+  assert.equal(view.values.size, 0);
+});
+
+test('denied microphone and failed sound are reported, not enabled, while other permissions can succeed', async () => {
+  const view = createContext();
+  view.element('reg-device-settings-accepted').checked = true;
+  view.context.navigator.mediaDevices.getUserMedia = async options => {
+    if (options.audio) throw new Error('Microphone refusé');
+    return { getTracks: () => [{ stop() {} }] };
+  };
+  const preparation = view.context.prepareRegistrationDevice(true);
+  view.utterances[0].onerror();
+  await preparation;
+  view.context.applyRegistrationSettings({ id: 'new-account' });
+  assert.equal(view.values.get('generation-liaison-louis-micro-new-account'), 'false');
+  assert.equal(view.values.has('generation-liaison-device-intro-new-account'), false);
+  assert.match(view.element('reg-device-settings-status').textContent, /Microphone refusé/);
+  assert.match(view.element('reg-device-settings-status').textContent, /Caméra : Accès autorisé/);
+  assert.match(view.element('reg-device-settings-status').textContent, /son est bloqué/);
+});
+
+test('unchecking device preparation discards late permission results and releases their streams', async () => {
+  const view = createContext();
+  assert.equal(view.context.prepareRegistrationDevice(false), undefined);
+  assert.equal(view.utterances.length, 0);
+  let resolveMicrophone;
+  let stopped = false;
+  view.context.navigator.mediaDevices.getUserMedia = async options => options.audio
+    ? new Promise(resolve => { resolveMicrophone = resolve; })
+    : { getTracks: () => [] };
+  view.element('reg-device-settings-accepted').checked = true;
+  const preparation = view.context.prepareRegistrationDevice(true);
+  view.utterances[0].onend();
+  view.element('reg-device-settings-accepted').checked = false;
+  view.context.prepareRegistrationDevice(false);
+  resolveMicrophone({ getTracks: () => [{ stop() { stopped = true; } }] });
+  await preparation;
+  await flush();
+  view.context.applyRegistrationSettings({ id: 'new-account' });
+  assert.equal(stopped, true);
+  assert.equal(view.element('reg-device-settings-status').textContent, 'Aucun accès demandé.');
+  assert.equal(view.values.get('generation-liaison-louis-auto-open-new-account'), 'false');
+  assert.equal(view.values.get('generation-liaison-louis-micro-new-account'), 'false');
+});
+
 test('microphone consent is required before listening; unsupported sound still leaves text controls available', () => {
   const view = createContext();
   view.context.launchLouis(view.context.connectedUser);
@@ -186,7 +281,7 @@ test('microphone consent is required before listening; unsupported sound still l
   unsupported.context.window.speechSynthesis = null;
   unsupported.context.launchLouis(unsupported.context.connectedUser);
   unsupported.tick(5000);
-  assert.equal(unsupported.element('senior-assistant-details').open, true);
+  assert.equal(unsupported.element('senior-auto-louis-details').open, true);
   assert.match(unsupported.element('senior-louis-welcome-status').textContent, /écrire votre réponse/);
 });
 
@@ -391,7 +486,7 @@ test('paid controls update across all personal panels and loss of Premium stops 
   const paidControls = view.context.document.querySelectorAll('[data-louis-paid-action]');
   assert.ok(paidControls.length > 0);
   assert.ok(paidControls.every(button => button.disabled));
-  for (const id of ['senior-assistant-details', 'personal-louis-details', 'staff-louis-details']) {
+  for (const id of ['senior-auto-louis-details', 'personal-auto-louis-details', 'staff-auto-louis-details']) {
     assert.match(view.element(id).children[0].children[0].textContent, /version payante active/);
   }
   view.context.connectedUser.isPremium = true;
@@ -424,7 +519,7 @@ test('stopping, hiding, closing Louis or changing account prevents delayed speec
   view.context.launchLouis(view.context.connectedUser);
   view.tick(5000);
   view.utterances[0].onend();
-  const panel = view.element('senior-assistant-details');
+  const panel = view.element('senior-auto-louis-details');
   panel.open = false;
   panel.listeners.toggle();
   view.recognitions[0].respond('Je vais bien.');

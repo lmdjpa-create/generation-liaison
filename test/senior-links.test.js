@@ -475,20 +475,22 @@ test('coordinator visits interpret local input in Paris and preserve explicit of
   assert.equal(explicit.status, 201);
 });
 
-test('Louis daily journal is private for seniors, caregivers, professionals and staff and expires without sharing', async () => {
+test('Louis daily journal is private for every account role and expires without sharing', async () => {
   const senior = await register('louis-journal-senior@example.test', 'senior');
   const aidant = await register('louis-journal-aidant@example.test', 'aidant');
   const pro = await register('louis-journal-pro@example.test', 'pro');
   const staff = await register('louis-journal-staff@example.test', 'aidant');
+  const director = await register('louis-journal-director@example.test', 'establishment');
   await db.query("UPDATE app_users SET verification_status = 'approved' WHERE id = $1", [pro.user.id]);
   await db.query("UPDATE app_users SET role = 'staff' WHERE id = $1", [staff.user.id]);
   const endpoint = '/api/assistant/daily-journal';
   assert.equal((await request(endpoint)).status, 401);
   assert.equal((await request(endpoint, { user: senior })).status, 402);
+  assert.equal((await request(endpoint, { user: director })).status, 402);
   assert.equal((await request(endpoint, { user: senior, body: { message: 'Bien.' } })).status, 402);
   await db.query("UPDATE app_users SET premium_status = 'active' WHERE id = ANY($1::uuid[])",
-    [[senior.user.id, aidant.user.id, pro.user.id, staff.user.id]]);
-  for (const account of [senior, aidant, pro, staff]) {
+    [[senior.user.id, aidant.user.id, pro.user.id, staff.user.id, director.user.id]]);
+  for (const account of [senior, aidant, pro, staff, director]) {
     assert.deepEqual((await request(endpoint, { user: account })).data.entries, []);
     const result = await request(endpoint, { user: account, body: { message: 'Je vais bien. "Texte conservé".', userId: senior.user.id } });
     assert.equal(result.status, 201, JSON.stringify(result.data));
@@ -500,6 +502,10 @@ test('Louis daily journal is private for seniors, caregivers, professionals and 
     const owner = await db.query('SELECT user_id FROM app_louis_daily_entries WHERE id = $1', [result.data.entry.id]);
     assert.equal(owner.rows[0].user_id, account.user.id);
   }
+  assert.equal((await request('/api/notifications', { user: director })).status, 200);
+  const directorInbox = await request('/api/messages/inbox', { user: director });
+  assert.equal(directorInbox.status, 200);
+  assert.deepEqual(directorInbox.data.messages, []);
   assert.equal((await request(endpoint, { user: senior, body: { message: ' ' } })).status, 400);
   assert.equal((await request(endpoint, { user: senior, body: { message: 'x'.repeat(1201) } })).status, 400);
   await db.query("UPDATE app_louis_daily_entries SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE user_id = $1", [senior.user.id]);

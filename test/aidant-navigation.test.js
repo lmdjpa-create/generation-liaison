@@ -809,7 +809,7 @@ test('the login screen offers a registration button that opens the registration 
   const start = source.indexOf('    function basculerFormulaire(estInscription)');
   const end = source.indexOf('    function afficherChampsInscriptionProfessionnel()', start);
   assert.ok(start >= 0 && end > start);
-  const elements = { 'login-section': { style: {} }, 'register-section': { style: {} } };
+  const elements = { 'login-section': { style: {} }, 'register-section': { style: {} }, 'reg-device-settings-accepted': { checked: false } };
   const context = { document: { getElementById: id => elements[id] } };
   vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.toggle = basculerFormulaire;`, context);
   context.toggle(true);
@@ -910,6 +910,8 @@ function createView(response) {
     updatePlanningDateTitle() {},
     actualiserReglageOuvertureLouis() {},
     arreterAccueilLouis() {},
+    fermerAccueilLouis() {},
+    chargerProfilLouis() {},
     proposerAutorisationsAppareil() {},
     ouvrirLouisAuDemarrage() {},
     ...Object.fromEntries([
@@ -965,6 +967,20 @@ test('establishment accounts open only their dedicated workspace', async () => {
   assert.ok(calls.includes('chargerEtablissement'));
   assert.ok(calls.includes('initialiserVueSenior'));
   assert.ok(!calls.includes('chargerNotifications'));
+});
+
+test('activating Premium schedules Louis once without repeating it on ordinary account refreshes', async () => {
+  for (const role of ['senior', 'aidant', 'pro', 'staff', 'establishment']) {
+    const { context } = createView({ seniors: [] });
+    const user = { id: `premium-${role}`, role, verificationStatus: 'approved', isPremium: false };
+    await context.openView(user);
+    let openings = 0;
+    context.ouvrirLouisAuDemarrage = () => { openings++; };
+    await context.openView({ ...user, isPremium: true });
+    assert.equal(openings, 1, role);
+    await context.openView({ ...user, isPremium: true });
+    assert.equal(openings, 1, 'Ordinary refresh must not reopen Louis');
+  }
 });
 
 test('a resident with a temporary password must change it before entering the workspace', async () => {
