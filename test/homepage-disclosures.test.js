@@ -305,6 +305,28 @@ test('residence presentation distinguishes contact records from accounts, access
   assert.match(translated[2], /same person[\s\S]*account and a contact[\s\S]*do not measure actual use/);
 });
 
+test('presentation alert explanations keep external channels optional and distinguish delivery from checking the app', () => {
+  const window = { localStorage: { getItem: () => 'en' } };
+  const document = { documentElement: {}, addEventListener() {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8'), { window, document });
+  for (const [audience, title] of [['senior', 'Une interface simple'], ['proches', 'Organiser le quotidien'], ['intervenants', 'Rendez-vous et tâches']]) {
+    const page = fs.readFileSync(path.join(__dirname, '..', `presentation-${audience}.html`), 'utf8');
+    const disclosure = page.match(new RegExp(`<details data-close-on-mouse-leave>\\s*<summary>${title}</summary>([\\s\\S]*?)</details>`));
+    assert.ok(disclosure, `Missing optional alert explanation for ${audience}`);
+    const paragraphs = [...disclosure[1].matchAll(/<p>([^<]+)<\/p>/g)].map(match => match[1]);
+    assert.equal(paragraphs.length, 2);
+    const text = paragraphs[1];
+    assert.match(text, /^Les alertes de rendez-vous et de messages[\s\S]*sont facultatives/);
+    assert.match(text, /canaux disponibles[\s\S]*réglages[\s\S]*autorisation[\s\S]*navigateur/);
+    assert.match(text, /réception n’est pas garantie[\s\S]*consultez aussi votre espace dans l’application/);
+    const translated = window.generationLiaisonTranslate(text);
+    assert.match(translated, /^Appointment and message alerts[\s\S]*are optional/);
+    assert.match(translated, /available channels[\s\S]*settings[\s\S]*require permission[\s\S]*browser/);
+    assert.match(translated, /Delivery is not guaranteed[\s\S]*check your workspace in the app/);
+    assert.match(page, /15 ou le 112/);
+  }
+});
+
 test('homepage proposals are individually collapsed and retain their descriptions', () => {
   for (const title of [
     'Pour les personnes accompagnées', 'Pour les proches et aidants', 'Pour les professionnels', 'Pour les entreprises et résidences',

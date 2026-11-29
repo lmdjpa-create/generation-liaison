@@ -1586,6 +1586,7 @@
     'Attendez l’activation de votre accès par l’administration.': 'Wait for the administration to activate your access.',
     'Avec les accords nécessaires, préparez les comptes individuels des résidents et des soignants.': 'With the necessary consent, set up individual accounts for residents and care staff.',
     'Rendez-vous et tâches': 'Appointments and tasks',
+    'Les alertes de rendez-vous et de messages par SMS, e-mail ou notification de l’appareil sont facultatives. Activez les canaux disponibles dans vos réglages ; les notifications de l’appareil demandent aussi une autorisation sur l’appareil ou dans le navigateur. Leur réception n’est pas garantie : consultez aussi votre espace dans l’application.': 'Appointment and message alerts sent by SMS, email or device notification are optional. Enable available channels in your settings; device notifications also require permission on the device or in the browser. Delivery is not guaranteed: also check your workspace in the app.',
     'Retrouvez vos rendez-vous et les tâches qui vous sont attribuées, selon les autorisations accordées. Une notification dans l’application vous informe lorsqu’une tâche vous est confiée.': 'Find your appointments and assigned tasks, according to your permissions. An in-app notification informs you when a task is assigned to you.',
     'Nouvelle tâche confiée': 'New task assigned',
     'Une tâche vous a été confiée. Consultez votre espace intervenant.': 'A task has been assigned to you. Check your professional workspace.',
