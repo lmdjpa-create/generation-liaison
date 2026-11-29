@@ -991,6 +991,175 @@ test('typed natural requests read the private journal and today’s appointments
   }
 });
 
+test('failed readings explain the failure aloud and wait for a new explicit request before retrying', async () => {
+  for (const [command, path, prompt] of [
+    ['Lis mes messages.', '/api/messages/inbox', /Dites lire mes messages pour réessayer/],
+    ['Lis mon carnet.', '/api/assistant/daily-journal', /Dites lire mon carnet pour réessayer/],
+    ['Lis mes rendez-vous.', '/api/planning/calendar', /Dites lire mes rendez-vous pour réessayer/]
+  ]) {
+    const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+    const request = view.context.planningRequest;
+    let failed = false;
+    view.context.planningRequest = async (url, options) => {
+      if (url.startsWith(path) && !failed) {
+        failed = true;
+        view.requests.push({ path: url, options });
+        throw new Error('Détail technique privé de la panne.');
+      }
+      return request(url, options);
+    };
+    view.element('senior-louis-command').value = command;
+    view.context.askLouis('senior-louis');
+    await flush();
+    assert.match(view.utterances[0].text, prompt);
+    assert.match(view.element('senior-louis-welcome-status').textContent, /Détail technique privé/);
+    assert.equal(view.element('senior-louis-written-controls').open, false);
+    view.utterances[0].onend();
+    view.recognitions.at(-1).respond('Répéter.');
+    assert.equal(view.utterances[1].text, view.utterances[0].text);
+    view.utterances[1].onend();
+    view.recognitions.at(-1).respond('oui');
+    assert.equal(view.requests.filter(item => item.path.startsWith(path)).length, 1);
+    view.utterances[2].onend();
+    view.recognitions.at(-1).respond(command);
+    await flush();
+    assert.equal(view.requests.filter(item => item.path.startsWith(path)).length, 2);
+    assert.equal(view.utterances.some(utterance => utterance.text.includes('Détail technique privé')), false);
+    assert.equal(view.requests.some(item => item.options.method === 'POST'), false);
+    assert.deepEqual(view.screens, []);
+  }
+});
+
+test('resumed and typed welcome retries keep the separate appointment question but consume that follow-up after success', async () => {
+  for (const typed of [false, true]) {
+    const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+    const request = view.context.planningRequest;
+    let failed = false;
+    view.context.planningRequest = async (url, options) => {
+      if (url === '/api/messages/inbox' && !failed) {
+        failed = true;
+        view.requests.push({ path: url, options });
+        throw new Error('Messages indisponibles (simulation).');
+      }
+      return request(url, options);
+    };
+    view.element('senior-louis-welcome-response').value = 'Oui je vais bien.';
+    await view.context.saveResponse('senior-louis');
+    view.utterances[0].onend();
+    view.recognitions[0].respond('oui');
+    await flush();
+    assert.match(view.utterances[1].text, /réessayer/);
+    if (typed) {
+      view.element('senior-louis-command').value = 'Lis mes messages.';
+      view.context.askLouis('senior-louis');
+    } else {
+      assert.equal(view.context.resumeListening('senior-louis'), true);
+      view.recognitions.at(-1).respond('Lis mes messages.');
+    }
+    await flush();
+    view.utterances[2].onend();
+    view.utterances[3].onend();
+    assert.match(view.utterances[4].text, /rendez-vous du jour/);
+    view.utterances[4].onend();
+    view.recognitions.at(-1).respond('non');
+    view.element('senior-louis-command').value = 'Lis mes messages.';
+    view.context.askLouis('senior-louis');
+    await flush();
+    view.utterances[6].onend();
+    view.utterances[7].onend();
+    assert.match(view.utterances[8].text, /Que souhaitez-vous faire/);
+    assert.equal(view.requests.some(item => item.path.includes('/planning/calendar')), false);
+    assert.equal(view.requests.filter(item => item.options.method === 'POST').length, 1);
+  }
+});
+
+test('repeating a failed appointment reading never repeats the previous private message', async () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.element('senior-louis-command').value = 'Lis mes messages.';
+  view.context.askLouis('senior-louis');
+  await flush();
+  view.utterances[0].onend();
+  view.utterances[1].onend();
+  const request = view.context.planningRequest;
+  view.context.planningRequest = async (url, options) => {
+    if (url.includes('/planning/calendar')) throw new Error('Agenda indisponible.');
+    return request(url, options);
+  };
+  view.element('senior-louis-command').value = 'Lis mes rendez-vous.';
+  view.context.askLouis('senior-louis');
+  await flush();
+  assert.match(view.utterances[3].text, /Dites lire mes rendez-vous pour réessayer/);
+  view.utterances[3].onend();
+  view.recognitions.at(-1).respond('Répéter.');
+  assert.equal(view.utterances[4].text, view.utterances[3].text);
+});
+
+test('declining a failed welcome read or choosing another task clears its appointment follow-up', async () => {
+  for (const command of ['non', 'Lis mon carnet.']) {
+    const view = createContext();
+    const request = view.context.planningRequest;
+    let failed = false;
+    view.context.planningRequest = async (url, options) => {
+      if (url === '/api/messages/inbox' && !failed) {
+        failed = true;
+        throw new Error('Messages indisponibles.');
+      }
+      return request(url, options);
+    };
+    view.element('senior-louis-welcome-response').value = 'Bien merci.';
+    await view.context.saveResponse('senior-louis');
+    view.element('senior-louis-command').value = 'oui';
+    view.context.askLouis('senior-louis');
+    await flush();
+    view.element('senior-louis-command').value = command;
+    view.context.askLouis('senior-louis');
+    await flush();
+    view.element('senior-louis-command').value = 'Lis mes messages.';
+    view.context.askLouis('senior-louis');
+    await flush();
+    view.utterances.at(-1).onend();
+    view.utterances.at(-1).onend();
+    assert.match(view.utterances.at(-1).text, /Que souhaitez-vous faire/);
+    assert.doesNotMatch(view.utterances.at(-1).text, /rendez-vous du jour/);
+  }
+});
+
+test('late reading failures cannot restart speech after stopping, hiding, logout, account change or Premium loss', async () => {
+  for (const change of [
+    view => view.context.stopLouis(),
+    view => { view.context.document.hidden = true; },
+    view => { view.context.connectedUser = null; },
+    view => { view.context.connectedUser = { id: 'another', role: 'senior', isPremium: true }; },
+    view => { view.context.connectedUser.isPremium = false; view.context.refreshPreference(view.context.connectedUser); }
+  ]) {
+    const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+    let reject;
+    view.context.planningRequest = () => new Promise((_resolve, fail) => { reject = fail; });
+    view.element('senior-louis-command').value = 'Lis mon carnet.';
+    view.context.askLouis('senior-louis');
+    change(view);
+    reject(new Error('Panne tardive.'));
+    await flush();
+    assert.equal(view.utterances.length, 0);
+    assert.equal(view.recognitions.length, 0);
+  }
+});
+
+test('reading failure details and the written fallback remain available when speech is unsupported', async () => {
+  const view = createContext();
+  view.context.window.speechSynthesis = undefined;
+  view.context.planningRequest = async () => { throw new Error('Carnet indisponible (simulation).'); };
+  view.element('senior-louis-command').value = 'Lis mon carnet.';
+  view.context.askLouis('senior-louis');
+  await flush();
+  const status = view.element('senior-louis-welcome-status').textContent;
+  assert.match(status, /Carnet indisponible/);
+  assert.match(status, /La voix n’est pas disponible/);
+  assert.equal(view.element('senior-louis-written-controls').open, true);
+  assert.equal(view.utterances.length, 0);
+  assert.equal(view.recognitions.length, 0);
+});
+
 test('small talk offers a next turn and requires agreement before opening contacts, while negative requests do nothing', () => {
   const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
   view.element('senior-louis-command').value = 'Je me sens seule.';
