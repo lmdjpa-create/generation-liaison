@@ -155,6 +155,43 @@ test('each audience has a linked, accessible presentation with closed explanatio
   assert.match(residence, /L’application est gratuite\.[\s\S]*partie médicale pour les établissements restent à préciser[\s\S]*Aucun paiement en ligne ni facturation automatique/);
 });
 
+test('presentation pages guide first use and offer a role-specific sign-in without replacing registration', () => {
+  const window = { localStorage: { getItem: () => 'en' } };
+  const document = { documentElement: {}, addEventListener() {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8'), { window, document });
+  for (const [audience, role] of [['senior', 'senior'], ['proches', 'aidant'], ['intervenants', 'pro'], ['residences', 'establishment']]) {
+    const page = fs.readFileSync(path.join(__dirname, '..', `presentation-${audience}.html`), 'utf8');
+    const guide = page.match(/<details class="presentation-start" data-close-on-mouse-leave>([\s\S]*?)<\/details>/);
+    assert.ok(guide, `Missing optional guide for ${audience}`);
+    const steps = [...guide[1].matchAll(/<li>([^<]+)<\/li>/g)];
+    assert.equal(steps.length, 3);
+    for (const [, text] of steps) assert.notEqual(window.generationLiaisonTranslate(text), text, `Untranslated step: ${text}`);
+    assert.match(page, /href="\/app-mobile\.html#inscription"/);
+    assert.ok(page.includes(`href="/app-mobile.html?profil=${role}">Se connecter</a>`));
+    assert.doesNotMatch(guide[0], /\bopen\b/);
+  }
+  assert.equal(window.generationLiaisonTranslate('Commencer en trois étapes'), 'Get started in three steps');
+});
+
+test('professional presentation explains review limits and access permissions in both languages', () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'presentation-intervenants.html'), 'utf8');
+  const disclosure = page.match(/<details data-close-on-mouse-leave>\s*<summary>Vérification et confidentialité<\/summary>([\s\S]*?)<\/details>/);
+  assert.ok(disclosure, 'Verification explanations must remain optional and initially closed');
+  const paragraphs = [...disclosure[1].matchAll(/<p>([^<]+)<\/p>/g)].map(match => match[1]);
+  assert.match(paragraphs[0], /l’administration examine la pièce d’identité et le Kbis/);
+  assert.match(paragraphs[1], /L’assurance et la qualité des prestations ne sont pas vérifiées par l’application/);
+  assert.match(paragraphs[1], /Présentez vos justificatifs et un devis/);
+  assert.match(paragraphs[2], /ne certifie pas les compétences[\s\S]*ne donne pas automatiquement accès[\s\S]*personnes autorisées/);
+  const window = { localStorage: { getItem: () => 'en' } };
+  const document = { documentElement: {}, addEventListener() {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8'), { window, document });
+  const translated = paragraphs.map(text => window.generationLiaisonTranslate(text));
+  for (const [index, text] of translated.entries()) assert.notEqual(text, paragraphs[index], 'Verification explanation must be translated');
+  assert.match(translated[0], /administration reviews identification and the Kbis/);
+  assert.match(translated[1], /does not verify insurance or service quality/);
+  assert.match(translated[2], /does not certify professional skills[\s\S]*does not automatically grant access[\s\S]*authorized people/);
+});
+
 test('homepage proposals are individually collapsed and retain their descriptions', () => {
   for (const title of [
     'Pour les personnes accompagnées', 'Pour les proches et aidants', 'Pour les professionnels', 'Pour les entreprises et résidences',
