@@ -192,6 +192,87 @@
     @media (max-width: 1050px) { .admin-content .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (max-width: 700px) { .admin-content .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
+    .panel { --accent: #147d5b; --tint: #edf8f1; border-top: 5px solid var(--accent); }
+    .panel[data-section="accounts"] { --accent: #3565a6; --tint: #eef4fc; }
+    .panel[data-section="establishments"] { --accent: #966315; --tint: #fff7e7; }
+    .panel[data-section="services"] { --accent: #176e78; --tint: #eaf7f8; }
+    .panel[data-section="care"] { --accent: #7354a1; --tint: #f4effb; }
+    .panel[data-section="assist"], .panel[data-section="ai-chat"] { --accent: #a5486a; --tint: #fff0f5; }
+    .panel h2 { display: flex; align-items: center; gap: 10px; color: var(--accent); }
+    .panel-icon { display: inline-grid; flex: 0 0 40px; width: 40px; height: 40px; place-items: center; border-radius: 12px; background: var(--tint); font-size: 1.3rem; }
+    .panel .button:not(.secondary) { background: var(--accent); }
+    .table-wrap { padding: 4px; border-radius: 14px; background: var(--tint); }
+    .admin-content table { border-collapse: separate; border-spacing: 0 8px; }
+    .admin-content thead th { background: var(--tint); color: var(--accent); }
+    .admin-content tbody td { background: white; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .admin-content tbody td:first-child { border-left: 4px solid var(--accent); border-radius: 12px 0 0 12px; font-weight: 600; }
+    .admin-content tbody td:last-child { border-right: 1px solid var(--line); border-radius: 0 12px 12px 0; }
+    .admin-content tbody td:only-child { border-radius: 12px; }
+    .admin-content tbody tr:hover td, .admin-content tbody tr:focus-within td { background: var(--tint); }
+    .admin-content td small { font-weight: 400; margin-top: 4px; }
+    .admin-content .badge { padding: 5px 11px; }
+    .stat-card { background: linear-gradient(135deg, white, #edf8f1); }
+    .stat-card:nth-child(2) { border-left-color: #3565a6; background: linear-gradient(135deg, white, #eef4fc); }
+    .stat-card:nth-child(3) { border-left-color: #a5486a; background: linear-gradient(135deg, white, #fff0f5); }
+    .stat-card:nth-child(4) { border-left-color: #7354a1; background: linear-gradient(135deg, white, #f4effb); }
+    .stat-card:nth-child(5) { border-left-color: #176e78; background: linear-gradient(135deg, white, #eaf7f8); }
+    .stat-card:nth-child(6) { border-left-color: #966315; background: linear-gradient(135deg, white, #fff7e7); }
+    .admin-info { margin: 0 0 16px; border: 1px solid var(--line); border-radius: 12px; background: white; }
+    .admin-info > summary { min-height: 44px; padding: 11px 14px; color: var(--accent, var(--green-dark)); font-weight: 700; cursor: pointer; }
+    .admin-info > summary:hover { background: var(--tint, var(--mint)); border-radius: 12px; }
+    .admin-info > summary:focus-visible { outline: 3px solid #163b72; outline-offset: 3px; }
+    .admin-info > p { margin: 0; padding: 0 14px 12px; color: var(--muted); }
+    .global-info { margin-top: 16px; }
+    .global-info .notice { margin: 0 12px 12px; }
+    .account-status-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .account-status-card.tablet { border-color: #7354a1; background: #f4effb; }
+    .tablet-commerce-counters { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+    .tablet-commerce-counters strong { display: block; }
+    .account-status-card.closures { grid-column: 1 / -1; border-color: #a85a40; background: #fff2ed; }
+    .closure-month-controls { display: flex; align-items: end; gap: 16px; flex-wrap: wrap; margin-top: 12px; }
+    .account-status-card { padding: 14px 16px; border-radius: 12px; border-left: 5px solid #147d5b; background: #edf8f1; }
+    .account-status-card.subscription { border-color: #3565a6; background: #eef4fc; }
+    .account-status-card.pending { border-color: #966315; background: #fff7e7; }
+    .account-status-card span { display: block; font-weight: 600; }
+    .account-status-card strong { display: block; margin-top: 4px; font-size: 1.7rem; }
+    .account-identity { min-width: 170px; }
+    .account-information { margin-top: 10px; font-weight: 400; }
+    .account-information > summary { min-height: 44px; padding: 9px 12px; border-radius: 8px; background: #eef4fc; color: #3565a6; font-weight: 700; cursor: pointer; }
+    .account-information > summary:focus-visible { outline: 3px solid #163b72; outline-offset: 2px; }
+    .account-information p { margin: 10px 0; font-size: .88rem; overflow-wrap: anywhere; }
+    .account-information p strong { display: block; color: var(--muted); }
+    .account-state { min-width: 180px; }
+    .account-state-item { display: grid; gap: 4px; padding: 8px 10px; margin: 6px 0; border-radius: 10px; background: #f7f9fc; }
+    .account-state-label { color: var(--muted); font-size: .8rem; font-weight: 600; }
+    .account-state .badge { justify-self: start; font-size: .95rem; white-space: normal; }
+    .badge.subscription { background: #e8f0ff; color: #244e8b; }
+    .badge.pending { background: #fff0c4; color: #714d0a; }
+    .badge.inactive { background: #fbe9e9; color: #913434; }
+    .account-name { min-height: 44px; padding: 6px 0; border: 0; background: transparent; color: #244e8b; font-weight: 800; font-size: 1.05rem; text-align: left; text-decoration: underline; overflow-wrap: anywhere; }
+    .account-name:focus-visible { outline: 3px solid #163b72; outline-offset: 3px; }
+    .account-filters { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0 16px; }
+    .account-filters label { display: grid; gap: 4px; font-weight: 600; }
+    .account-dialog { width: min(960px, calc(100% - 24px)); max-height: 90vh; padding: 24px; border: 1px solid var(--line); border-radius: 18px; color: var(--ink); }
+    .account-dialog::backdrop { background: rgba(18, 41, 34, .55); }
+    .account-dialog-header { display: flex; justify-content: space-between; gap: 16px; align-items: start; }
+    .account-dialog-header h2 { margin: 0; }
+    .account-profile-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .account-profile-fields > div { padding: 10px 12px; background: #f3f7fc; border-radius: 10px; overflow-wrap: anywhere; }
+    .account-profile-fields dt { color: var(--muted); font-size: .85rem; }
+    .account-profile-fields dd { margin: 4px 0 0; font-weight: 600; }
+    .account-related-person { margin: 12px 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
+    .account-related-person h3 { margin: 0; }
+    .account-record-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 16px; border-radius: 12px; background: #edf8f1; }
+    .account-record-form label { display: grid; gap: 4px; }
+    .account-record-form .button { justify-self: start; }
+    @media (max-width: 700px) {
+      .admin-content th, .admin-content td { padding: 11px 12px; }
+      .panel-head { flex-wrap: wrap; }
+      .panel-icon { flex-basis: 34px; width: 34px; height: 34px; }
+      .account-status-summary { grid-template-columns: 1fr; }
+      .account-profile-fields, .account-record-form { grid-template-columns: 1fr; }
+    }
+
   </style>
   <link rel="stylesheet" href="/accessibility.css">
 </head>
@@ -230,7 +311,10 @@
         <h1>Vue d’ensemble</h1>
         <p>Gérez les comptes et les services du quotidien depuis votre ordinateur.</p>
       </section>
-      <div class="notice"><strong>Données protégées :</strong> cet espace ne présente ni notes de soins, ni transmissions médicales, ni contacts d’urgence, ni adresses ou téléphones des clients. Les coordonnées des établissements sont visibles dans leur rubrique dédiée. Pour les demandes de clôture, Louis reçoit uniquement le rôle, la catégorie de formule et des décomptes de dossiers ; il donne un pré-jugement indicatif, jamais une décision. L’administration vérifie les dossiers réels et confirme seule la clôture.</div>
+      <details class="admin-info global-info">
+        <summary>Données protégées :</summary>
+        <div class="notice"><strong>Données protégées :</strong> cet espace ne présente ni notes de soins, ni transmissions médicales, ni contacts d’urgence, ni téléphones privés des clients. Les adresses de livraison et les coordonnées des établissements restent réservées au suivi administratif. Pour les demandes de clôture, Louis reçoit uniquement le rôle, la catégorie de formule et des décomptes de dossiers ; il donne un pré-jugement indicatif, jamais une décision. L’administration vérifie les dossiers réels et confirme seule la clôture.</div>
+      </details>
       <div id="page-status" class="status" role="status" aria-live="polite"></div>
       <div class="admin-body">
         <nav class="side-nav" id="admin-nav" aria-label="Rubriques de l’administration">
@@ -283,7 +367,7 @@
           </form>
           <p class="hint">Après inscription, indiquez le nombre de personnes et activez manuellement l’abonnement dans le tableau. Aucun paiement n’est effectué ici.</p>
           <div class="table-wrap"><table>
-            <thead><tr><th>Compte</th><th>Établissement</th><th>Présentation</th><th>Adresse</th><th>Coordonnées</th><th>Tablettes envisagées</th><th>Personnes et tarif</th><th>Abonnement</th><th>Accès au compte</th></tr></thead>
+            <thead><tr><th>Entreprise / résidence</th><th>Abonnement et personnes</th><th>État et actions</th></tr></thead>
             <tbody id="establishments-body"></tbody>
           </table></div>
         </section>
@@ -379,6 +463,11 @@
           <div class="panel-head">
             <div><h2>Comptes</h2><p id="account-limit">Les nouveaux intervenants restent en attente jusqu’à la vérification de leur pièce d’identité et de leur Kbis. Les justificatifs sont privés et réservés à l’administration.</p></div>
           </div>
+          <div id="account-status-summary" class="account-status-summary" aria-label="État des comptes affichés"></div>
+          <div class="account-filters">
+            <label>Pays <select id="admin-account-country"><option value="">Tous les pays</option><option value="unknown">Pays non renseigné</option></select></label>
+            <label>Trier par <select id="admin-account-sort"><option value="country">Pays</option><option value="name">Nom</option></select></label>
+          </div>
           <details>
             <summary>Créer un compte</summary>
             <p class="hint">Avec l’accord de la personne, créez un nouveau compte. Elle reçoit un e-mail pour choisir elle-même son mot de passe et accepter les conditions. Cette création ne donne pas accès à ses contenus privés.</p>
@@ -404,7 +493,7 @@
           </form>
           <p class="hint">La personne crée elle-même son compte et choisit son mot de passe. L’invitation ne donne accès à aucun dossier.</p>
           <div class="table-wrap"><table>
-            <thead><tr><th>Nom</th><th>E-mail</th><th>Rôle</th><th>Profil</th><th>Équipes</th><th>Créé le</th><th>Vérification et profils seniors</th><th>Accès</th></tr></thead>
+            <thead><tr><th>Compte</th><th>État du compte</th><th>Vérification et profils seniors</th><th>Actions</th></tr></thead>
             <tbody id="accounts-body"></tbody>
           </table></div>
         </section>
@@ -461,6 +550,15 @@
       </div>
     </section>
   </div></div>
+      <dialog id="admin-account-details" class="account-dialog" aria-labelledby="admin-account-details-title">
+        <div class="account-dialog-header">
+          <h2 id="admin-account-details-title">Fiche administrative</h2>
+          <button id="admin-account-details-close" type="button" class="button secondary">Fermer</button>
+        </div>
+        <p>Informations administratives uniquement : ni messages, ni carnets privés.</p>
+        <p id="admin-account-details-status" role="status" aria-live="polite"></p>
+        <div id="admin-account-details-body"></div>
+      </dialog>
     </main>
   <script>
     const SESSION_KEY = 'generation-liaison-mobile-session';
@@ -518,6 +616,38 @@
       planningAccessAudits: window.generationLiaisonTranslate('Traces d’accès au suivi'),
       aiMessages: window.generationLiaisonTranslate('Messages Louis')
     };
+
+    function regrouperInformationsAdmin() {
+      const icons = {
+        overview: '📊', accounts: '👥', announcements: '📣', establishments: '🏢',
+        services: '🧰', care: '📅', assist: '💬', 'ai-chat': '🤖'
+      };
+      document.querySelectorAll('.panel[data-section]').forEach((panel, index) => {
+        const heading = panel.querySelector('.panel-head h2');
+        if (!heading) return;
+        if (!heading.querySelector('.panel-icon')) {
+          const icon = document.createElement('span');
+          icon.className = 'panel-icon';
+          icon.setAttribute('aria-hidden', 'true');
+          icon.textContent = icons[panel.dataset.section] || '📋';
+          heading.prepend(icon);
+        }
+        const paragraphs = [
+          ...panel.querySelectorAll('.panel-head p'),
+          ...Array.from(panel.children).filter(element =>
+            element.tagName === 'P' && !element.id && !element.hasAttribute('role'))
+        ];
+        if (!paragraphs.length) return;
+        const information = document.createElement('details');
+        information.className = 'admin-info';
+        const summary = document.createElement('summary');
+        summary.textContent = window.generationLiaisonTranslate('Informations');
+        if (!heading.id) heading.id = `admin-panel-title-${index}`;
+        summary.setAttribute('aria-describedby', heading.id);
+        information.append(summary, ...paragraphs);
+        panel.querySelector('.panel-head').after(information);
+      });
+    }
 
     function authHeaders() {
       const token = localStorage.getItem(SESSION_KEY);
@@ -1339,29 +1469,550 @@
       }
     }
 
-    function renderAccounts(accounts, limits) {
+    let adminAccountsCache = [];
+    let adminTabletCountersCache = { sales: 0, rentals: 0 };
+    let adminClosureStatsCache = { total: 0, months: [] };
+    let adminClosureMonth = null;
+    let adminLimitsCache = {};
+
+    function adminCountryKey(country) {
+      return typeof country === 'string' && country.trim()
+        ? `country:${country.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()}` : 'unknown';
+    }
+
+    function filterAdminAccounts(accounts, country, order) {
+      const collator = new Intl.Collator(window.generationLiaisonLocale(), { sensitivity: 'base', numeric: true });
+      return accounts.filter(account => !country || adminCountryKey(account.country) === country).sort((a, b) => {
+        if (order === 'country') {
+          const aUnknown = adminCountryKey(a.country) === 'unknown';
+          const bUnknown = adminCountryKey(b.country) === 'unknown';
+          if (aUnknown !== bUnknown) return aUnknown ? 1 : -1;
+          const compared = collator.compare(a.country || '', b.country || '');
+          if (compared) return compared;
+        }
+        return collator.compare(a.name || '', b.name || '');
+      });
+    }
+
+    let accountDetailsController = null;
+    const tabletStatusLabels = {
+      unknown: 'Non renseigné', none: 'Aucune tablette déclarée', ordered: 'Commande en cours', shipped: 'Envoi validé',
+      delivered: 'Tablette reçue', returned: 'Tablette retournée'
+    };
+
+    function adminProfileFields(container, account) {
+      const fields = document.createElement('dl');
+      fields.className = 'account-profile-fields';
+      const paid = account.role === 'establishment' ? account.establishmentSubscriptionActive :
+        account.role === 'staff' && account.establishment ? account.establishment.subscriptionActive : account.premiumActive;
+      for (const [label, content] of [
+        ['Adresse e-mail', emailNode(account.email)],
+        ['Rôle', roleLabels[account.role] || window.generationLiaisonTranslate('Sans compte inscrit')],
+        ['Compte', window.generationLiaisonTranslate(account.registered === false ? 'Sans compte inscrit' : account.active ? 'Actif' : 'Suspendu')],
+        ['Pays', account.country || window.generationLiaisonTranslate('Pays non renseigné')],
+        ['Abonnement', window.generationLiaisonTranslate(account.registered === false ? 'Non renseigné' :
+          paid ? account.premiumStatus === 'trial' ? 'Essai' : 'Actif' : 'Sans abonnement')],
+        ['Créé le', account.createdAt ? formatDate(account.createdAt) : window.generationLiaisonTranslate('Non enregistrée')],
+        ['Profil créé le', account.profileCreatedAt ? formatDate(account.profileCreatedAt) : window.generationLiaisonTranslate('Non enregistrée')],
+        ['Date de début d’abonnement', account.premiumStartedAt ? formatDate(account.premiumStartedAt) : window.generationLiaisonTranslate('Non enregistrée')],
+        ['Date de fin d’abonnement personnel', account.premiumUntil ? formatDate(account.premiumUntil) : window.generationLiaisonTranslate('Non enregistrée')],
+        ['Profil', account.profileName || window.generationLiaisonTranslate('Non renseigné')],
+        ['Vérification examinée le', account.verificationReviewedAt ? formatDate(account.verificationReviewedAt) : window.generationLiaisonTranslate('Non enregistrée')],
+        ...(account.isLegalGuardian ? [
+          ['Tutelle', window.generationLiaisonTranslate(({ approved: 'Validé', rejected: 'Refusé', pending: 'En attente' })[account.guardianVerificationStatus] || 'Non renseigné')],
+          ['Tutelle examinée le', account.guardianReviewedAt ? formatDate(account.guardianReviewedAt) : window.generationLiaisonTranslate('Non enregistrée')]
+        ] : [])
+      ]) {
+        const group = document.createElement('div');
+        const title = document.createElement('dt');
+        title.textContent = window.generationLiaisonTranslate(label);
+        const value = document.createElement('dd');
+        if (typeof content === 'string') value.textContent = content;
+        else value.append(content);
+        group.append(title, value);
+        fields.append(group);
+      }
+      container.append(fields);
+    }
+
+    function renderAdministrativeProfile(data, controller) {
+      const body = document.getElementById('admin-account-details-body');
+      const account = data.account;
+      body.replaceChildren();
+      document.getElementById('admin-account-details-title').textContent = account.name;
+      adminProfileFields(body, account);
+      if (account.company) {
+        const company = document.createElement('p');
+        company.textContent = Object.values(account.company).filter(Boolean).join(' · ');
+        body.append(company);
+      }
+      const tablet = account.tablet;
+      const tabletHeading = document.createElement('h3');
+      tabletHeading.textContent = window.generationLiaisonTranslate('Tablette et livraison');
+      body.append(tabletHeading);
+      const tabletDescription = document.createElement('p');
+      tabletDescription.textContent = [
+        window.generationLiaisonTranslate(tabletStatusLabels[tablet.status]),
+        tablet.model, tablet.reference,
+        `${window.generationLiaisonTranslate('Commande enregistrée')} : ${tablet.orderedOn || window.generationLiaisonTranslate('Non enregistrée')}`,
+        `${window.generationLiaisonTranslate('Envoi validé')} : ${tablet.shippedOn || window.generationLiaisonTranslate('Non enregistrée')}`,
+        `${window.generationLiaisonTranslate('Réception réelle')} : ${tablet.receivedOn || window.generationLiaisonTranslate('Non enregistrée')}`,
+        `${window.generationLiaisonTranslate('Retour réel')} : ${tablet.returnedOn || window.generationLiaisonTranslate('Non enregistrée')}`
+      ].filter(Boolean).join(' · ');
+      body.append(tabletDescription);
+      const updated = document.createElement('p');
+      updated.textContent = `${window.generationLiaisonTranslate('Suivi administratif modifié le')} : ${
+        tablet.updatedAt ? formatDate(tablet.updatedAt) : window.generationLiaisonTranslate('Non enregistrée')
+      }`;
+      body.append(updated);
+      const interests = {
+        none: 'Aucun intérêt déclaré', purchase: 'Achat envisagé',
+        purchase_premium: 'Achat avec Premium envisagé', rental_premium: 'Location avec Premium envisagée'
+      };
+      const interest = document.createElement('p');
+      interest.textContent = `${window.generationLiaisonTranslate('Intérêt déclaré, pas une livraison')} : ${
+        window.generationLiaisonTranslate(interests[tablet.purchaseInterest] || 'Non renseigné')
+      }${tablet.establishmentInterest && tablet.establishmentInterest !== 'none' ? ` · ${tablet.establishmentInterest} · ${tablet.quantityRequested ?? ''}` : ''}`;
+      body.append(interest);
+      if (account.deliveryAddress) {
+        const address = document.createElement('p');
+        address.textContent = `${window.generationLiaisonTranslate('Adresse de livraison')} : ${Object.values(account.deliveryAddress).filter(Boolean).join(', ')}`;
+        body.append(address);
+      }
+      const form = document.createElement('form');
+      form.className = 'account-record-form';
+      const inputs = {};
+      for (const [name, label, type, value] of [
+        ['country', 'Pays de résidence', 'text', account.country],
+        ['tabletStatus', 'Situation de la tablette', 'select', tablet.status],
+        ['tabletOrderedOn', 'Commande enregistrée', 'date', tablet.orderedOn],
+        ['tabletShippedOn', 'Envoi validé', 'date', tablet.shippedOn],
+        ['tabletReceivedOn', 'Réception réelle', 'date', tablet.receivedOn],
+        ['tabletReturnedOn', 'Retour réel', 'date', tablet.returnedOn],
+        ['tabletModel', 'Modèle de tablette', 'text', tablet.model],
+        ['tabletReference', 'Référence de tablette', 'text', tablet.reference]
+      ]) {
+        const labelNode = document.createElement('label');
+        labelNode.append(document.createTextNode(window.generationLiaisonTranslate(label)));
+        const input = document.createElement(type === 'select' ? 'select' : 'input');
+        if (type === 'select') {
+          for (const [key, text] of Object.entries(tabletStatusLabels)) {
+            const option = document.createElement('option');
+            option.value = key;
+            option.textContent = window.generationLiaisonTranslate(text);
+            input.append(option);
+          }
+        } else { input.type = type; input.maxLength = 120; }
+        input.value = value || '';
+        input.disabled = !account.active;
+        inputs[name] = input;
+        labelNode.append(input);
+        form.append(labelNode);
+      }
+      const save = document.createElement('button');
+      save.type = 'submit';
+      save.className = 'button';
+      save.textContent = window.generationLiaisonTranslate('Enregistrer la fiche administrative');
+      save.disabled = !account.active;
+      form.append(save);
+      form.addEventListener('submit', async event => {
+        event.preventDefault();
+        const status = document.getElementById('admin-account-details-status');
+        save.disabled = true;
+        try {
+          const values = Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.value || null]));
+          if (!['delivered', 'returned'].includes(values.tabletStatus)) values.tabletReceivedOn = null;
+          if (values.tabletStatus !== 'returned') values.tabletReturnedOn = null;
+          if (['unknown', 'none', 'ordered'].includes(values.tabletStatus)) values.tabletShippedOn = null;
+          if (['unknown', 'none'].includes(values.tabletStatus)) values.tabletOrderedOn = null;
+          await adminRequest(`/api/admin/accounts/${encodeURIComponent(account.id)}/administrative`, {
+            method: 'PATCH', body: values, signal: controller.signal
+          });
+          if (accountDetailsController !== controller) return;
+          await loadOverview();
+          if (accountDetailsController !== controller) return;
+          await ouvrirFicheCompteAdmin(account.id);
+        } catch (error) {
+          if (accountDetailsController === controller) {
+            status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer la fiche administrative.');
+          }
+        } finally {
+          if (accountDetailsController === controller) save.disabled = !account.active;
+        }
+      });
+      body.append(form);
+      const mail = document.createElement('form');
+      mail.className = 'control-group';
+      const confirmation = document.createElement('label');
+      const checked = document.createElement('input');
+      checked.type = 'checkbox';
+      checked.required = true;
+      confirmation.append(checked, document.createTextNode(window.generationLiaisonTranslate('Je confirme l’envoi du suivi par e-mail à cette personne.')));
+      const send = document.createElement('button');
+      send.type = 'submit';
+      send.className = 'button secondary';
+      send.textContent = window.generationLiaisonTranslate('Valider l’envoi de l’e-mail');
+      send.disabled = !account.active || !account.email || tablet.emailCurrent || !['ordered', 'shipped', 'delivered', 'returned'].includes(tablet.status);
+      mail.append(confirmation, send);
+      mail.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (!checked.checked) return;
+        send.disabled = true;
+        const status = document.getElementById('admin-account-details-status');
+        try {
+          const result = await adminRequest(`/api/admin/accounts/${encodeURIComponent(account.id)}/tablet-mail`, {
+            method: 'POST', body: { confirmed: true }, signal: controller.signal
+          });
+          if (accountDetailsController === controller) {
+            status.textContent = window.generationLiaisonTranslate(result.message);
+            tablet.emailCurrent = true;
+            emailed.textContent = `${window.generationLiaisonTranslate('Dernier e-mail transmis')} : ${
+              formatDate(result.sentAt)
+            } · ${window.generationLiaisonTranslate(tabletStatusLabels[result.status])}`;
+          }
+        } catch (error) {
+          if (accountDetailsController === controller) status.textContent = window.generationLiaisonTranslateError(error.message);
+        } finally {
+          if (accountDetailsController === controller) send.disabled = Boolean(tablet.emailCurrent);
+        }
+      });
+      body.append(mail);
+      const emailed = document.createElement('p');
+      emailed.textContent = `${window.generationLiaisonTranslate('Dernier e-mail transmis')} : ${
+        tablet.emailSentAt ? formatDate(tablet.emailSentAt) : window.generationLiaisonTranslate('Non enregistrée')
+      }${tablet.emailStatus ? ` · ${window.generationLiaisonTranslate(tabletStatusLabels[tablet.emailStatus])}` : ''}`;
+      body.append(emailed);
+      const commerceHeading = document.createElement('h3');
+      commerceHeading.textContent = window.generationLiaisonTranslate('Ventes et locations confirmées');
+      body.append(commerceHeading);
+      const commerceForm = document.createElement('form');
+      commerceForm.className = 'account-record-form';
+      const kind = document.createElement('select');
+      for (const [value, label] of [['sale', 'Vente confirmée'], ['rental', 'Location en cours']]) {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = window.generationLiaisonTranslate(label);
+        kind.append(option);
+      }
+      const quantity = document.createElement('input');
+      quantity.type = 'number';
+      quantity.min = '1'; quantity.max = '1000'; quantity.value = '1'; quantity.required = true;
+      const started = document.createElement('input');
+      started.type = 'date'; started.required = true;
+      for (const [input, text] of [[kind, 'Type de suivi'], [quantity, 'Nombre de tablettes'], [started, 'Date confirmée']]) {
+        const label = document.createElement('label');
+        label.append(document.createTextNode(window.generationLiaisonTranslate(text)), input);
+        input.disabled = !account.active;
+        commerceForm.append(label);
+      }
+      const approved = document.createElement('input');
+      approved.type = 'checkbox'; approved.required = true; approved.disabled = !account.active;
+      const approval = document.createElement('label');
+      approval.append(approved, document.createTextNode(window.generationLiaisonTranslate('Je confirme cette vente ou cette location.')));
+      const record = document.createElement('button');
+      record.type = 'submit'; record.disabled = !account.active;
+      record.textContent = window.generationLiaisonTranslate('Enregistrer la vente ou location');
+      commerceForm.append(approval, record);
+      let transactionId = crypto.randomUUID();
+      commerceForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (!approved.checked) return;
+        record.disabled = true;
+        try {
+          await adminRequest(`/api/admin/accounts/${encodeURIComponent(account.id)}/tablet-transactions`, {
+            method: 'POST', signal: controller.signal,
+            body: { id: transactionId, kind: kind.value, quantity: Number(quantity.value), startedOn: started.value, confirmed: true }
+          });
+          transactionId = crypto.randomUUID();
+          if (accountDetailsController !== controller) return;
+          await loadOverview();
+          if (accountDetailsController === controller) await ouvrirFicheCompteAdmin(account.id);
+        } catch (error) {
+          if (accountDetailsController === controller) document.getElementById('admin-account-details-status').textContent =
+            window.generationLiaisonTranslateError(error.message);
+        } finally {
+          if (accountDetailsController === controller) record.disabled = false;
+        }
+      });
+      body.append(commerceForm);
+      for (const transaction of data.tabletTransactions || []) {
+        const entry = document.createElement('form');
+        entry.className = 'control-group';
+        const title = document.createElement('p');
+        title.textContent = `${window.generationLiaisonTranslate(transaction.kind === 'sale' ? 'Vente confirmée' : transaction.endedOn ? 'Location terminée' : 'Location en cours')} · ${
+          transaction.quantity
+        } · ${transaction.startedOn}${transaction.cancelledAt ? ` · ${window.generationLiaisonTranslate('Enregistrement annulé')}` :
+          transaction.endedOn ? ` · ${window.generationLiaisonTranslate('Location terminée')} : ${transaction.endedOn}` : ''}`;
+        entry.append(title);
+        if (!transaction.cancelledAt) {
+          const date = document.createElement('input');
+          date.type = 'date';
+          if (transaction.kind === 'rental' && !transaction.endedOn) {
+            const label = document.createElement('label');
+            label.append(document.createTextNode(window.generationLiaisonTranslate('Date réelle de fin de location')), date);
+            const end = document.createElement('button');
+            end.type = 'submit';
+            end.disabled = !account.active;
+            end.textContent = window.generationLiaisonTranslate('Terminer la location');
+            date.required = true;
+            entry.append(label, end);
+          }
+          const cancel = document.createElement('button');
+          cancel.type = 'button'; cancel.disabled = !account.active;
+          cancel.textContent = window.generationLiaisonTranslate('Annuler l’enregistrement');
+          const change = async action => {
+            if (!window.confirm(window.generationLiaisonTranslate('Confirmer cette correction du suivi ? Aucun paiement ni remboursement ne sera effectué.'))) return;
+            cancel.disabled = true;
+            try {
+              await adminRequest(`/api/admin/accounts/${encodeURIComponent(account.id)}/tablet-transactions/${encodeURIComponent(transaction.id)}`, {
+                method: 'PATCH', signal: controller.signal,
+                body: { action, endedOn: date.value || null, confirmed: true }
+              });
+              if (accountDetailsController !== controller) return;
+              await loadOverview();
+              if (accountDetailsController === controller) await ouvrirFicheCompteAdmin(account.id);
+            } catch (error) {
+              if (accountDetailsController === controller) document.getElementById('admin-account-details-status').textContent =
+                window.generationLiaisonTranslateError(error.message);
+            } finally {
+              if (accountDetailsController === controller) cancel.disabled = false;
+            }
+          };
+          entry.addEventListener('submit', event => { event.preventDefault(); change('end'); });
+          cancel.addEventListener('click', () => change('cancel'));
+          entry.append(cancel);
+        }
+        body.append(entry);
+      }
+      const heading = document.createElement('h3');
+      heading.textContent = `${window.generationLiaisonTranslate('Personnes rattachées')} (${data.peopleCount})`;
+      body.append(heading);
+      const note = document.createElement('p');
+      note.textContent = window.generationLiaisonTranslate('Les liens suspendus restent indiqués dans cette fiche.');
+      body.append(note);
+      if (!data.people.length) {
+        const empty = document.createElement('p');
+        empty.textContent = window.generationLiaisonTranslate('Aucune personne rattachée.');
+        body.append(empty);
+      }
+      const kinds = { caregiver: 'Aidant associé', senior: 'Senior associé', establishment_caregiver: 'Aidant d’un résident',
+        establishment: 'Rattachement à un établissement', team_member: 'Membre de l’équipe',
+        team_recipient: 'Personne suivie dans l’équipe' };
+      const dates = { attachment: 'Rattaché le', membership: 'Dans l’équipe depuis',
+        organization: 'Équipe créée le', recipient: 'Fiche d’équipe créée le' };
+      for (const person of data.people) {
+        const card = document.createElement('section');
+        card.className = 'account-related-person';
+        const name = document.createElement(person.id ? 'button' : 'h3');
+        name.textContent = person.name;
+        if (person.id) {
+          name.className = 'account-name';
+          name.type = 'button';
+          name.addEventListener('click', () => ouvrirFicheCompteAdmin(person.id));
+        }
+        card.append(name);
+        adminProfileFields(card, person);
+        for (const link of person.relationships) {
+          const information = document.createElement('p');
+          information.textContent = [
+            window.generationLiaisonTranslate(kinds[link.kind]), link.organizationName,
+            `${window.generationLiaisonTranslate(dates[link.dateKind])} : ${link.linkedAt ? formatDate(link.linkedAt) : window.generationLiaisonTranslate('Non enregistrée')}`,
+            link.suspendedAt ? `${window.generationLiaisonTranslate('Lien suspendu depuis')} ${formatDate(link.suspendedAt)}` : ''
+          ].filter(Boolean).join(' · ');
+          card.append(information);
+        }
+        body.append(card);
+      }
+    }
+
+    async function ouvrirFicheCompteAdmin(accountId) {
+      accountDetailsController?.abort();
+      const controller = new AbortController();
+      accountDetailsController = controller;
+      const dialog = document.getElementById('admin-account-details');
+      const status = document.getElementById('admin-account-details-status');
+      document.getElementById('admin-account-details-body').replaceChildren();
+      document.getElementById('admin-account-details-title').textContent = window.generationLiaisonTranslate('Fiche administrative');
+      status.textContent = window.generationLiaisonTranslate('Chargement...');
+      if (!dialog.open) dialog.showModal();
+      const timeout = window.setTimeout(() => controller.abort(), 15000);
+      try {
+        const result = await adminRequest(`/api/admin/accounts/${encodeURIComponent(accountId)}/details`, { signal: controller.signal });
+        if (accountDetailsController !== controller || !dialog.open) return;
+        renderAdministrativeProfile(result, controller);
+        status.textContent = '';
+      } catch (error) {
+        if (accountDetailsController === controller && dialog.open) {
+          status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger la fiche administrative.');
+        }
+      } finally { window.clearTimeout(timeout); }
+    }
+
+    function renderAccounts(accounts, limits, tabletCounters, closureStats) {
+      adminAccountsCache = accounts;
+      if (tabletCounters) adminTabletCountersCache = tabletCounters;
+      if (closureStats) adminClosureStatsCache = closureStats;
+      adminLimitsCache = limits;
       const tbody = document.getElementById('accounts-body');
-      const regularAccounts = accounts;
-      if (!regularAccounts.length) return renderEmpty(tbody, 8, 'Aucun compte.');
+      const countryFilter = document.getElementById('admin-account-country');
+      const previousCountry = countryFilter.value;
+      countryFilter.replaceChildren();
+      const countries = new Map([['', 'Tous les pays'], ['unknown', 'Pays non renseigné']]);
+      accounts.forEach(account => {
+        if (adminCountryKey(account.country) !== 'unknown') countries.set(adminCountryKey(account.country), account.country);
+      });
+      for (const [value, label] of [...countries].sort((a, b) => a[0].startsWith('country:') && b[0].startsWith('country:')
+        ? a[1].localeCompare(b[1], window.generationLiaisonLocale()) : 0)) {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = window.generationLiaisonTranslate(label);
+        countryFilter.append(option);
+      }
+      countryFilter.value = countries.has(previousCountry) ? previousCountry : '';
+      const regularAccounts = filterAdminAccounts(accounts, countryFilter.value, document.getElementById('admin-account-sort').value);
+      const statusSummary = document.getElementById('account-status-summary');
+      statusSummary.replaceChildren();
+      for (const [label, count, style] of [
+        ['Comptes actifs', regularAccounts.filter(account => account.active).length, ''],
+        ['Abonnements personnels actifs', regularAccounts.filter(account =>
+          !['establishment', 'staff'].includes(account.role) && account.premiumActive).length, 'subscription'],
+        ['Vérifications en attente', regularAccounts.filter(account =>
+          (account.role === 'pro' && account.verificationStatus === 'pending') ||
+          (account.role === 'aidant' && account.isLegalGuardian && account.guardianVerificationStatus === 'pending')).length, 'pending'],
+        ['Tablettes', regularAccounts.filter(account => account.tabletStatus === 'delivered').length, 'tablet']
+      ]) {
+        const card = document.createElement('div');
+        card.className = `account-status-card ${style}`;
+        const title = document.createElement('span');
+        title.textContent = window.generationLiaisonTranslate(label);
+        const value = document.createElement('strong');
+        value.textContent = String(count);
+        card.append(title, value);
+        if (style === 'tablet') {
+          const detail = document.createElement('small');
+          detail.textContent = `${window.generationLiaisonTranslate('Comptes avec réception confirmée')} · ${
+            window.generationLiaisonTranslate('Commande en cours')
+          } : ${regularAccounts.filter(account => account.tabletStatus === 'ordered').length} · ${
+            window.generationLiaisonTranslate('Envoi validé')
+          } : ${regularAccounts.filter(account => account.tabletStatus === 'shipped').length}`;
+          card.append(detail);
+          const commerce = document.createElement('div');
+          commerce.className = 'tablet-commerce-counters';
+          for (const [text, count] of [['Ventes confirmées', adminTabletCountersCache.sales], ['Locations en cours', adminTabletCountersCache.rentals]]) {
+            const item = document.createElement('span');
+            const label = document.createElement('span');
+            label.textContent = window.generationLiaisonTranslate(text);
+            const number = document.createElement('strong');
+            number.textContent = String(count);
+            item.append(label, number);
+            commerce.append(item);
+          }
+          card.append(commerce);
+          const scope = document.createElement('small');
+          scope.textContent = window.generationLiaisonTranslate('Ventes et locations : tous les dossiers conservés, hors simples demandes.');
+          card.append(scope);
+        }
+        statusSummary.append(card);
+      }
+      const closures = document.createElement('div');
+      closures.className = 'account-status-card closures';
+      const closureTitle = document.createElement('span');
+      closureTitle.textContent = window.generationLiaisonTranslate('Désinscriptions enregistrées');
+      const closureTotal = document.createElement('strong');
+      closureTotal.textContent = String(adminClosureStatsCache.total);
+      const byMonth = document.createElement('details');
+      const monthSummary = document.createElement('summary');
+      monthSummary.textContent = window.generationLiaisonTranslate('Voir par mois');
+      const monthControls = document.createElement('div');
+      monthControls.className = 'closure-month-controls';
+      const monthLabel = document.createElement('label');
+      monthLabel.append(document.createTextNode(window.generationLiaisonTranslate('Mois des désinscriptions')));
+      const month = document.createElement('input');
+      month.type = 'month';
+      const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit' }).formatToParts(new Date());
+      month.max = `${parts.find(part => part.type === 'year').value}-${parts.find(part => part.type === 'month').value}`;
+      month.value = adminClosureMonth === null ? month.max : adminClosureMonth;
+      monthLabel.append(month);
+      const monthResult = document.createElement('span');
+      const updateMonth = () => {
+        const entry = adminClosureStatsCache.months.find(entry => entry.month === month.value);
+        monthResult.textContent = month.value
+          ? `${window.generationLiaisonTranslate('Désinscriptions pour ce mois')} : ${entry?.count || 0}`
+          : window.generationLiaisonTranslate('Choisir un mois');
+      };
+      month.addEventListener('change', () => { adminClosureMonth = month.value; updateMonth(); });
+      updateMonth();
+      monthControls.append(monthLabel, monthResult);
+      const closureNote = document.createElement('p');
+      closureNote.textContent = window.generationLiaisonTranslate('Tous les comptes, hors simples suspensions. Mois de Paris. Les anciennes dates effacées ne peuvent pas être reconstituées.');
+      byMonth.append(monthSummary, monthControls, closureNote);
+      closures.append(closureTitle, closureTotal, byMonth);
+      statusSummary.append(closures);
+      if (!regularAccounts.length) return renderEmpty(tbody, 4, 'Aucun compte.');
       tbody.replaceChildren();
       regularAccounts.forEach(account => {
         const row = document.createElement('tr');
-        addCell(row, account.name);
-        const emailCell = document.createElement('td');
-        emailCell.append(emailNode(account.email));
-        row.append(emailCell);
-        addCell(row, `${roleLabels[account.role] ? window.generationLiaisonTranslate(roleLabels[account.role]) : account.role}${account.administrator ? ' · Admin' : ''}`);
-        addCell(row, account.profileName);
-        addCell(row, String(account.teamCount));
-        addCell(row, new Date(account.createdAt).toLocaleDateString(window.generationLiaisonLocale()));
+        const identity = addCell(row, account.name);
+        identity.className = 'account-identity';
+        const name = document.createElement('button');
+        name.type = 'button';
+        name.className = 'account-name';
+        name.textContent = account.name;
+        name.setAttribute('aria-haspopup', 'dialog');
+        name.setAttribute('aria-controls', 'admin-account-details');
+        name.addEventListener('click', () => ouvrirFicheCompteAdmin(account.id));
+        identity.replaceChildren(name);
+        const role = document.createElement('small');
+        role.textContent = `${roleLabels[account.role] ? window.generationLiaisonTranslate(roleLabels[account.role]) : account.role}${account.administrator ? ' · Admin' : ''}`;
+        const information = document.createElement('details');
+        information.className = 'account-information';
+        const informationTitle = document.createElement('summary');
+        informationTitle.textContent = window.generationLiaisonTranslate('Informations');
+        information.append(informationTitle);
+        for (const [label, content] of [
+          ['Adresse e-mail', emailNode(account.email)],
+          ['Profil', document.createTextNode(account.profileName || '—')],
+          ['Pays', document.createTextNode(account.country || window.generationLiaisonTranslate('Pays non renseigné'))],
+          ['Équipes', document.createTextNode(String(account.teamCount))],
+          ['Créé le', document.createTextNode(new Date(account.createdAt).toLocaleDateString(window.generationLiaisonLocale()))]
+        ]) {
+          const field = document.createElement('p');
+          const caption = document.createElement('strong');
+          caption.textContent = window.generationLiaisonTranslate(label);
+          field.append(caption, content);
+          information.append(field);
+        }
+        identity.append(role, information);
+        const stateCell = document.createElement('td');
+        stateCell.className = 'account-state';
+        const addState = (label, text, style = '') => {
+          const group = document.createElement('div');
+          group.className = 'account-state-item';
+          const caption = document.createElement('span');
+          caption.className = 'account-state-label';
+          caption.textContent = window.generationLiaisonTranslate(label);
+          const badge = document.createElement('strong');
+          badge.className = `badge ${style}`;
+          badge.textContent = text;
+          group.append(caption, badge);
+          stateCell.append(group);
+        };
+        addState('Compte', window.generationLiaisonTranslate(account.active ? 'Actif' : 'Suspendu'), account.active ? '' : 'inactive');
+        if (!['establishment', 'staff'].includes(account.role)) {
+          addState('Abonnement', account.premiumActive
+            ? `${window.generationLiaisonTranslate(account.premiumStatus === 'trial' ? 'Essai' : 'Premium')}${account.premiumUntil ? ` ${window.generationLiaisonTranslate('jusqu’au')} ${new Date(account.premiumUntil).toLocaleDateString(window.generationLiaisonLocale())}` : ''}`
+            : window.generationLiaisonTranslate('Sans abonnement'), account.premiumActive ? 'subscription' : 'off');
+        } else {
+          addState('Abonnement', window.generationLiaisonTranslate(account.establishmentSubscriptionActive ? 'Abonnement actif' : 'Sans abonnement'),
+            account.establishmentSubscriptionActive ? 'subscription' : 'off');
+        }
+        row.append(stateCell);
         const verification = document.createElement('td');
         if (account.role === 'pro') {
-          const verificationState = document.createElement('span');
-          verificationState.className = `badge${account.verificationStatus === 'approved' ? '' : ' off'}`;
-          verificationState.textContent = window.generationLiaisonTranslate(account.verificationStatus === 'approved'
+          addState('Vérification', window.generationLiaisonTranslate(account.verificationStatus === 'approved'
             ? 'Validé'
-            : account.verificationStatus === 'rejected' ? 'À compléter' : 'En attente');
-          verification.append(verificationState);
+            : account.verificationStatus === 'rejected' ? 'À compléter' : 'En attente'),
+            account.verificationStatus === 'approved' ? '' : account.verificationStatus === 'rejected' ? 'inactive' : 'pending');
           const documents = account.verificationDocuments || {};
           for (const [type, label] of [['identity', 'Identité'], ['kbis', 'Kbis']]) {
             const button = document.createElement('button');
@@ -1402,14 +2053,11 @@
           }
         } else if (account.role === 'aidant') {
           if (account.isLegalGuardian) {
-            const guardianState = document.createElement('p');
-            guardianState.textContent = `${window.generationLiaisonTranslate('Tuteur légal')} · ${
-              window.generationLiaisonTranslate(
+            addState('Tuteur légal', window.generationLiaisonTranslate(
                 account.guardianVerificationStatus === 'approved' ? 'Validé' :
                   account.guardianVerificationStatus === 'rejected' ? 'À compléter' : 'En attente'
-              )
-            }`;
-            verification.append(guardianState);
+              ), account.guardianVerificationStatus === 'approved' ? '' :
+                account.guardianVerificationStatus === 'rejected' ? 'inactive' : 'pending');
             const documents = account.guardianVerificationDocuments || {};
             for (const [type, label] of [['identity', 'Identité'], ['guardianship', 'Tutelle']]) {
               const button = document.createElement('button');
@@ -1501,10 +2149,6 @@
         row.append(verification);
         const action = document.createElement('td');
         action.className = 'establishment-access';
-        const state = document.createElement('span');
-        state.className = `badge${account.active ? '' : ' off'}`;
-        state.textContent = window.generationLiaisonTranslate(account.active ? 'Actif' : 'Suspendu');
-        action.append(state);
         if (!account.administrator) {
           const accessDetails = document.createElement('details');
           const accessSummary = document.createElement('summary');
@@ -1523,13 +2167,6 @@
           action.append(accessDetails);
         }
         if (account.role !== 'establishment' && account.role !== 'staff') {
-          const premium = document.createElement('div');
-          premium.className = 'account-line';
-          const premiumBadge = document.createElement('span');
-          premiumBadge.className = `badge${account.premiumActive ? '' : ' off'}`;
-          premiumBadge.textContent = account.premiumActive
-            ? `${window.generationLiaisonTranslate(account.premiumStatus === 'trial' ? 'Essai' : 'Premium')}${account.premiumUntil ? ` ${window.generationLiaisonTranslate('jusqu’au')} ${new Date(account.premiumUntil).toLocaleDateString(window.generationLiaisonLocale())}` : ''}`
-            : window.generationLiaisonTranslate('Sans abonnement');
           const premiumDetails = document.createElement('details');
           const premiumSummary = document.createElement('summary');
           premiumSummary.textContent = window.generationLiaisonTranslate('Gérer l’abonnement');
@@ -1552,8 +2189,7 @@
           premiumButton.addEventListener('click', () => updatePremium(account, premiumChoice.value, premiumButton));
           premiumControls.append(premiumChoice, premiumButton);
           premiumDetails.append(premiumSummary, premiumControls);
-          premium.append(premiumBadge);
-          action.append(premium, premiumDetails);
+          action.append(premiumDetails);
         } else if (account.role === 'establishment') {
           const hint = document.createElement('p');
           hint.className = 'hint';
@@ -1898,7 +2534,7 @@
         renderCareSelectors(result);
         renderVisits(result.careVisits);
         renderRedEvaluations(result.redEvaluations || []);
-        renderAccounts(result.accounts, result.limits);
+        renderAccounts(result.accounts, result.limits, { sales: result.summary.tabletSales, rentals: result.summary.tabletRentals }, result.summary.accountClosures);
         await loadSiteMonitor();
         await loadSeniorLinkRequests();
         await loadSeniorLinkRemovals();
@@ -1992,10 +2628,16 @@
     async function loadEstablishments() {
       const body = document.getElementById('establishments-body');
       const { establishments } = await adminRequest('/api/admin/establishments');
-      if (!establishments.length) return renderEmpty(body, 9, 'Aucun établissement.');
+      if (!establishments.length) return renderEmpty(body, 3, 'Aucun établissement.');
       body.replaceChildren(...establishments.map(item => {
         const row = document.createElement('tr');
-        addContactCell(row, item.account_name, item.account_email);
+        const identity = addContactCell(row, '', item.account_email);
+        const name = document.createElement('button');
+        name.className = 'account-name';
+        name.type = 'button';
+        name.textContent = item.account_name;
+        name.addEventListener('click', () => ouvrirFicheCompteAdmin(item.id));
+        identity.prepend(name);
         addCell(row, item.name);
         addCell(row, item.description);
         addCell(row, item.address);
@@ -2042,7 +2684,8 @@
         const cell = document.createElement('td');
         cell.className = 'establishment-access';
         const label = document.createElement('span');
-        label.textContent = item.active ? 'Actif' : 'Inactif';
+        label.textContent = window.generationLiaisonTranslate(item.active ? 'Abonnement actif' : 'Sans abonnement');
+        label.className = `badge ${item.active ? 'subscription' : 'inactive'}`;
         const subscriptionDetails = document.createElement('details');
         const subscriptionSummary = document.createElement('summary');
         subscriptionSummary.textContent = 'Gérer l’abonnement';
@@ -2093,6 +2736,27 @@
         close.addEventListener('click', () => initiateAccountClosure({ id: item.id, name: item.account_name }, close));
         accountCell.append(close);
         row.append(accountCell);
+        const cells = Array.from(row.children);
+        const information = document.createElement('details');
+        information.className = 'admin-info';
+        const infoSummary = document.createElement('summary');
+        infoSummary.textContent = window.generationLiaisonTranslate('Informations');
+        information.append(infoSummary);
+        const accountEmail = document.createElement('p');
+        accountEmail.append(...Array.from(identity.childNodes).filter(node => node !== name));
+        information.append(accountEmail);
+        for (const [index, label] of [[1, 'Établissement'], [2, 'Présentation'], [3, 'Adresse'], [4, 'Coordonnées'], [5, 'Tablettes envisagées']]) {
+          const detail = document.createElement('p');
+          detail.append(document.createTextNode(`${window.generationLiaisonTranslate(label)} : `), ...cells[index].childNodes);
+          information.append(detail);
+        }
+        identity.append(information);
+        pricing.prepend(...cell.childNodes);
+        const activity = document.createElement('span');
+        activity.className = `badge ${item.account_active ? 'active' : 'inactive'}`;
+        activity.textContent = window.generationLiaisonTranslate(item.account_active ? 'Actif' : 'Suspendu');
+        accountCell.prepend(activity);
+        row.replaceChildren(identity, pricing, accountCell);
         return row;
       }));
     }
@@ -2270,6 +2934,16 @@
       }
     }
 
+    document.getElementById('admin-account-country').addEventListener('change', () => renderAccounts(adminAccountsCache, adminLimitsCache));
+    document.getElementById('admin-account-sort').addEventListener('change', () => renderAccounts(adminAccountsCache, adminLimitsCache));
+    document.getElementById('admin-account-details-close').addEventListener('click', () => document.getElementById('admin-account-details').close());
+    document.getElementById('admin-account-details').addEventListener('close', () => {
+      accountDetailsController?.abort();
+      accountDetailsController = null;
+      document.getElementById('admin-account-details-body').replaceChildren();
+      document.getElementById('admin-account-details-status').textContent = '';
+    });
+    regrouperInformationsAdmin();
     initAdmin();
   
     (function initAdminNav() {

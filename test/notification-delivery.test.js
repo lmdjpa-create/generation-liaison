@@ -6,6 +6,34 @@ const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'notification-delivery.js'), 'utf8');
 
+test('tablet emails contain the confirmed tracking, use idempotency, and reject unacknowledged delivery', async () => {
+  const sent = [];
+  let response = { data: { id: 'mail-test' } };
+  const mocks = {
+    'firebase-admin/app': {}, 'firebase-admin/messaging': {}, 'web-push': {}, twilio: {},
+    resend: { Resend: class { constructor() {
+      this.emails = { send: async (payload, options) => { sent.push({ payload, options }); return response; } };
+    } } }
+  };
+  const context = { require: name => mocks[name], process: { env: {
+    RESEND_API_KEY: 'test', NOTIFICATIONS_FROM_EMAIL: 'sender@example.test'
+  } }, module: { exports: {} }, URL, console, AbortSignal };
+  vm.runInNewContext(source, context);
+  const send = context.module.exports.sendTabletStatusEmail;
+  const details = { name: 'Personne test', status: 'shipped', shippedOn: '2020-01-02', idempotencyKey: 'tablet-revision-test' };
+  await send('person@example.test', details);
+  assert.equal(sent[0].payload.to, 'person@example.test');
+  assert.match(sent[0].payload.subject, /Envoi validé/);
+  assert.match(sent[0].payload.text, /2020-01-02/);
+  assert.equal(sent[0].options.idempotencyKey, details.idempotencyKey);
+  response = { error: { message: 'mail failure' } };
+  await assert.rejects(send('person@example.test', details), /mail failure/);
+  response = {};
+  await assert.rejects(send('person@example.test', details), /confirmé la prise en charge/);
+  await assert.rejects(send('person@example.test', { ...details, status: 'unknown' }), /Statut de tablette invalide/);
+  assert.equal(sent.length, 3);
+});
+
 test('establishment invitation explains that the recipient chooses the role and creates the account', async () => {
   const sent = [];
   const mocks = {

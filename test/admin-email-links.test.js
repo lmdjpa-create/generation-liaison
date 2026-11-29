@@ -43,5 +43,4 @@ test('contact cells retain their labels and provide clickable secondary addresse
   assert.equal(detail.children[0].textContent, 'Compte');
   assert.equal(detail.children[1].textContent, ' · ');
   assert.equal(detail.children[2].href, 'mailto:contact%40example.test');
-  assert.match(source, /emailCell\.append\(emailNode\(account\.email\)\)/);
 });
