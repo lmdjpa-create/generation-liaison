@@ -12,10 +12,13 @@ a { color: #125f45; }
 .presentation-hero { background: linear-gradient(135deg, #e0f3e7, #f8fbf8); }
 h1 { margin: 0 0 12px; line-height: 1.2; font-size: clamp(1.7rem, 5vw, 2.5rem); }
 h2 { font-size: 1.3rem; }
-.presentation-button { display: inline-flex; align-items: center; background: #126b4d; color: white; text-decoration: none; }
+.presentation-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.presentation-button { display: inline-flex; align-items: center; background: #126b4d; color: white; text-decoration: none; border: 1px solid transparent; }
+.presentation-button.secondary { background: white; color: #126b4d; border: 1px solid #126b4d; }
 details { border: 1px solid #d6e8dd; border-radius: 12px; margin: 10px 0; padding: 0 15px; }
 summary { cursor: pointer; margin: 0 -15px; }
-details p, details ul { margin: 4px 0 16px; }
+details p, details ul, details ol { margin: 4px 0 16px; }
+.presentation-start li + li { margin-top: 10px; }
 .notice { border-left: 4px solid #c18b30; padding: 10px 16px; background: #fff9e9; }
 :focus-visible { outline: 3px solid #214e9a; outline-offset: 3px; }
 footer { display: flex; gap: 14px; flex-wrap: wrap; }
