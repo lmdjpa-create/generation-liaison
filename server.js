@@ -4932,6 +4932,30 @@ function normalizeExternalProfessional(body) {
   return value;
 }
 
+function prepareExternalProfessionalImport(items) {
+  if (!Array.isArray(items) || !items.length) throw new AuthError(400, 'Liste invalide.');
+  if (items.length > 500) throw new AuthError(400, 'L’import est limité à 500 lignes. Aucune ligne n’a été ajoutée.');
+  const rows = items.map((item, index) => {
+    try {
+      return { line: index + 1, professional: normalizeExternalProfessional(item), error: null };
+    } catch (error) {
+      if (!(error instanceof AuthError)) throw error;
+      return { line: index + 1, professional: null, error: error.message };
+    }
+  });
+  const ready = rows.filter(row => row.professional).length;
+  return { rows, ready, rejected: rows.length - ready };
+}
+
+app.post('/api/admin/external-professionals/import-preview', requireAuth, requireAdmin, (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  try {
+    res.json(prepareExternalProfessionalImport(req.body?.items));
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de prévisualiser l’import.');
+  }
+});
+
 app.get('/api/admin/external-professionals', requireAuth, requireAdmin, async (req, res) => {
   try {
     const { rows } = await pool.query(
@@ -4968,21 +4992,10 @@ app.post('/api/admin/external-professionals', requireAuth, requireAdmin, async (
 
 app.post('/api/admin/external-professionals/import', requireAuth, requireAdmin, async (req, res) => {
   try {
-    const items = req.body?.items;
-    if (!Array.isArray(items) || !items.length) throw new AuthError(400, 'Liste invalide.');
-    if (items.length > 500) throw new AuthError(400, 'L’import est limité à 500 lignes. Aucune ligne n’a été ajoutée.');
-    const records = [];
-    const rejectedLines = [];
-    items.forEach((item, index) => {
-      try {
-        const value = normalizeExternalProfessional(item);
-        records.push([randomUUID(), value.name, value.activity, value.phone, value.email,
-          value.address, value.city, value.postalCode]);
-      } catch (error) {
-        if (!(error instanceof AuthError)) throw error;
-        rejectedLines.push({ line: index + 1, error: error.message });
-      }
-    });
+    const prepared = prepareExternalProfessionalImport(req.body?.items);
+    const records = prepared.rows.filter(row => row.professional).map(({ professional: value }) =>
+      [randomUUID(), value.name, value.activity, value.phone, value.email, value.address, value.city, value.postalCode]);
+    const rejectedLines = prepared.rows.filter(row => row.error).map(({ line, error }) => ({ line, error }));
     if (records.length) {
       const placeholders = records.map((record, index) => `(${record.map((_, column) => `$${index * record.length + column + 1}`).join(',')})`);
       await pool.query(
