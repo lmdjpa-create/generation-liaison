@@ -140,7 +140,7 @@ test('each audience has a linked, accessible presentation with closed explanatio
     assert.ok(source.includes(`href="/${file}"`), `Missing homepage link for ${audience}`);
     assert.match(page, /<html lang="fr">/);
     assert.match(page, /<h1>/);
-    assert.match(page, /href="\/app-mobile\.html#inscription"/);
+    assert.match(page, /href="\/app-mobile\.html\?profil=(?:senior|aidant|pro|establishment)#inscription"/);
     assert.match(page, /href="\/presentation\.css"/);
     assert.match(page, /src="\/help-bubbles\.js"/);
     assert.equal((page.match(/<details data-close-on-mouse-leave>/g) || []).length, 3);
@@ -166,8 +166,11 @@ test('presentation pages guide first use and offer a role-specific sign-in witho
     const steps = [...guide[1].matchAll(/<li>([^<]+)<\/li>/g)];
     assert.equal(steps.length, 3);
     for (const [, text] of steps) assert.notEqual(window.generationLiaisonTranslate(text), text, `Untranslated step: ${text}`);
-    assert.match(page, /href="\/app-mobile\.html#inscription"/);
+    assert.ok(page.includes(`href="/app-mobile.html?profil=${role}#inscription"`));
     assert.ok(page.includes(`href="/app-mobile.html?profil=${role}">Se connecter</a>`));
+    const hint = page.match(/<p>(Pour un nouveau compte,[^<]+)<\/p>/);
+    assert.ok(hint);
+    assert.equal(window.generationLiaisonTranslate(hint[1]), 'For a new account, the profile for this page is preselected. You can change it in the form.');
     assert.doesNotMatch(guide[0], /\bopen\b/);
   }
   assert.equal(window.generationLiaisonTranslate('Commencer en trois étapes'), 'Get started in three steps');
@@ -209,6 +212,54 @@ test('public presentations offer visible email help with sensitive-information w
     assert.equal(window.generationLiaisonTranslate(warning[1]), 'Do not email passwords, identity documents or health information.');
   }
   assert.equal(window.generationLiaisonTranslate('Besoin d’aide pour démarrer ?'), 'Need help getting started?');
+});
+
+test('presentation examples stay fictional, optional and permission-aware in both languages', () => {
+  const window = { localStorage: { getItem: () => 'en' } };
+  const document = { documentElement: {}, addEventListener() {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8'), { window, document });
+  const requirements = [
+    ['senior', /rendez-vous[\s\S]*personnes autorisées/, /appointments[\s\S]*authorized people/],
+    ['proches', /accès accordés[\s\S]*tâches partagées[\s\S]*disponible/, /access granted[\s\S]*shared tasks[\s\S]*available task/],
+    ['intervenants', /après validation[\s\S]*notification dans l’application[\s\S]*ne confirme pas votre accord/, /account is approved[\s\S]*in-app notification[\s\S]*does not confirm your agreement/],
+    ['residences', /activation[\s\S]*résident autorise[\s\S]*soignants autorisés[\s\S]*direction ne consulte ni le carnet ni les messages privés/, /activated[\s\S]*resident authorizes[\s\S]*Authorized staff[\s\S]*management cannot read the journal or private messages/]
+  ];
+  for (const [audience, frenchRequirement, englishRequirement] of requirements) {
+    const page = fs.readFileSync(path.join(__dirname, '..', `presentation-${audience}.html`), 'utf8');
+    const example = page.match(/<details class="presentation-example" data-close-on-mouse-leave>\s*<summary>Un exemple du quotidien<\/summary>\s*<p>([^<]+)<\/p>\s*<\/details>/);
+    assert.ok(example, `Missing optional example for ${audience}`);
+    assert.match(example[1], /^Exemple fictif : /);
+    assert.match(example[1], frenchRequirement);
+    const translated = window.generationLiaisonTranslate(example[1]);
+    assert.match(translated, /^Fictional example: /);
+    assert.match(translated, englishRequirement);
+  }
+  assert.equal(window.generationLiaisonTranslate('Un exemple du quotidien'), 'A day-to-day example');
+});
+
+test('presentations distinguish free coordination, conditional personal Louis and unavailable care offers', () => {
+  const window = { localStorage: { getItem: () => 'en' } };
+  const document = { documentElement: {}, addEventListener() {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8'), { window, document });
+  for (const audience of ['senior', 'proches', 'intervenants']) {
+    const page = fs.readFileSync(path.join(__dirname, '..', `presentation-${audience}.html`), 'utf8');
+    const options = page.match(/<details class="presentation-options" data-close-on-mouse-leave>\s*<summary>Fonctions et options<\/summary>([\s\S]*?)<\/details>/);
+    assert.ok(options, `Missing optional availability explanation for ${audience}`);
+    const paragraphs = [...options[1].matchAll(/<p>([^<]+)<\/p>/g)].map(match => match[1]);
+    assert.match(paragraphs[0], /coordination[\s\S]*gratuites[\s\S]*tarifs sont convenus directement/);
+    assert.match(paragraphs[1], /Premium actif[\s\S]*distincte du futur carnet de soins[\s\S]*n’est pas disponible à la commande/);
+    assert.match(paragraphs[2], /Aucun paiement en ligne ni facturation automatique/);
+    const translated = paragraphs.map(text => window.generationLiaisonTranslate(text));
+    assert.match(translated[0], /coordination[\s\S]*free[\s\S]*prices are agreed directly/);
+    assert.match(translated[1], /active Premium subscription[\s\S]*separate from the future care record[\s\S]*not available to order/);
+    assert.match(translated[2], /Online payments and automatic invoicing are not currently available/);
+  }
+  const residence = fs.readFileSync(path.join(__dirname, '..', 'presentation-residences.html'), 'utf8');
+  const terms = residence.match(/<summary>Accès et tarifs<\/summary><p>([^<]+)<\/p>/);
+  assert.ok(terms);
+  assert.match(terms[1], /activé manuellement[\s\S]*Ce projet n’est pas disponible à la commande/);
+  assert.match(window.generationLiaisonTranslate(terms[1]), /activated manually[\s\S]*This project is not available to order/);
+  assert.equal(window.generationLiaisonTranslate('Fonctions et options'), 'Features and options');
 });
 
 test('homepage proposals are individually collapsed and retain their descriptions', () => {

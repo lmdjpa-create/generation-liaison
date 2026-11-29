@@ -116,6 +116,40 @@ test('audience links preselect a registration role without overriding a connecte
   assert.equal(expired.element('reg-role').value, 'senior');
 });
 
+test('presentation registration links open the matching form without replacing a connected or temporarily unavailable session', async () => {
+  for (const [audience, role] of [['senior', 'senior'], ['proches', 'aidant'], ['intervenants', 'pro'], ['residences', 'establishment']]) {
+    const page = fs.readFileSync(path.join(__dirname, '..', `presentation-${audience}.html`), 'utf8');
+    const link = page.match(/<a class="presentation-button" href="([^"]+)">/);
+    assert.ok(link);
+    const url = new URL(link[1], 'https://example.test');
+    assert.equal(url.searchParams.get('profil'), role);
+    assert.equal(url.hash, '#inscription');
+    for (const state of ['visitor', 'expired', 'connected', 'unavailable']) {
+      const user = { id: 'existing-account', role: 'aidant' };
+      const response = state === 'expired'
+        ? { ok: false, status: 401, json: async () => ({ error: 'Votre session a expiré. Reconnectez-vous.' }) }
+        : state === 'unavailable' ? new Error('Serveur inaccessible')
+          : { ok: true, json: async () => ({ user }) };
+      const app = createApp(response);
+      if (state === 'visitor') app.storage.delete('generation-liaison-mobile-session');
+      app.context.window.location.search = url.search;
+      app.context.window.location.hash = url.hash;
+      await app.context.start();
+      if (state === 'visitor' || state === 'expired') {
+        assert.equal(app.element('register-section').style.display, 'block', `${audience}: ${state}`);
+        assert.equal(app.element('reg-role').value, role);
+        assert.equal(app.storage.has('generation-liaison-mobile-session'), false);
+      } else {
+        assert.notEqual(app.element('register-section').style.display, 'block', `${audience}: ${state}`);
+        assert.equal(app.element('reg-role').value, '');
+        assert.equal(app.storage.get('generation-liaison-mobile-session'), 'valid-token');
+        if (state === 'connected') assert.deepEqual(app.calls.find(call => call.user).user, user);
+        else assert.equal(app.calls.some(call => call.user), false);
+      }
+    }
+  }
+});
+
 test('staff are directed to their establishment, and unknown profiles do not select a role', async () => {
   const staff = createApp();
   staff.storage.delete('generation-liaison-mobile-session');
