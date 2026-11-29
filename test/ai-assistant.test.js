@@ -38,8 +38,17 @@ test('personal Louis uses role-specific, non-medical instructions', async () => 
     });
     assert.match(payload.instructions, /tu aides un soignant/i);
     assert.match(payload.instructions, /ne peux modifier aucun compte, document ou dossier/i);
+    assert.match(payload.instructions, /Bonjour Nora/);
     assert.match(payload.instructions, /Réponds avec trois points/);
     assert.equal(payload.store, false);
+    await generatePersonalReply({
+      role: 'senior',
+      name: 'Alice',
+      messages: [{ role: 'user', content: 'Hello' }],
+      apiKey: 'test-key',
+      language: 'en'
+    });
+    assert.match(payload.instructions, /Hello Alice/);
   } finally {
     global.fetch = originalFetch;
   }
