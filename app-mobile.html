@@ -2601,6 +2601,13 @@
         <summary>Louis et autorisations de cet appareil</summary>
         <label class="notification-choice"><input id="louis-auto-open" data-louis-auto-open type="checkbox" onchange="reglerOuvertureLouis(this.checked)"> Ouvrir Louis automatiquement après 5 secondes</label>
         <button type="button" onclick="commencerAccueilLouis()">Ouvrir Louis maintenant</button>
+        <label for="louis-speech-rate">Débit de la voix de Louis</label>
+        <select id="louis-speech-rate" data-louis-paid-action disabled onchange="reglerDebitVoixLouis(this.value)">
+          <option value="1">Normal</option>
+          <option value="1.15" selected>Un peu plus rapide</option>
+          <option value="1.3">Rapide</option>
+        </select>
+        <p class="helper-text">Ce choix est mémorisé pour votre compte sur cet appareil et s’applique à la prochaine phrase de Louis.</p>
         <label class="notification-choice"><input id="louis-microphone-enabled" type="checkbox" onchange="reglerMicroLouis(this.checked)"> Autoriser le dialogue vocal avec Louis et l’enregistrement de ma réponse dans mon carnet personnel</label>
         <p class="helper-text">La reconnaissance vocale dépend du navigateur ou du téléphone ; son fournisseur peut traiter votre voix. L’application ne conserve pas l’audio et ne l’envoie pas à OpenAI. Le carnet est privé, conservé 30 jours et ne fait pas partie du carnet partagé avec l’établissement. Louis demande votre accord avant de lire les messages et notifications ; les passages entre guillemets ne sont pas prononcés. Les personnes à proximité peuvent entendre la lecture.</p>
         <button type="button" onclick="arreterAccueilLouis()">Arrêter Louis</button>
@@ -6302,6 +6309,8 @@
     const LOUIS_AUTO_OPEN_STORAGE_PREFIX = 'generation-liaison-louis-auto-open-';
     const LOUIS_MICRO_STORAGE_PREFIX = 'generation-liaison-louis-micro-';
     const LOUIS_SPEECH_RATE = 1.15;
+    const LOUIS_SPEECH_RATE_STORAGE_PREFIX = 'generation-liaison-louis-speech-rate-';
+    const LOUIS_SPEECH_RATES = [1, LOUIS_SPEECH_RATE, 1.3];
     let preparationInscription = null;
     let terminerAttentePreparationInscription = null;
     let preparationInscriptionRevision = 0;
@@ -6479,6 +6488,32 @@
         return localStorage.getItem(`${LOUIS_AUTO_OPEN_STORAGE_PREFIX}${user.id}`) !== 'false';
     }
 
+    function debitVoixLouis(user = connectedUser) {
+        const stored = user ? localStorage.getItem(`${LOUIS_SPEECH_RATE_STORAGE_PREFIX}${user.id}`) : null;
+        if (stored === null) return LOUIS_SPEECH_RATE;
+        const rate = Number(stored);
+        if (LOUIS_SPEECH_RATES.includes(rate)) return rate;
+        console.error('Débit de Louis enregistré invalide.');
+        return LOUIS_SPEECH_RATE;
+    }
+
+    function reglerDebitVoixLouis(value) {
+        if (!connectedUser) return;
+        if (!connectedUser.isPremium) {
+            statutAutorisationAppareil('Louis personnel est disponible uniquement avec la version payante active.');
+            return;
+        }
+        const rate = Number(value);
+        if (!LOUIS_SPEECH_RATES.includes(rate)) {
+            document.getElementById('louis-speech-rate').value = String(debitVoixLouis());
+            statutAutorisationAppareil('Le débit choisi n’est pas disponible. Sélectionnez une vitesse proposée.');
+            return;
+        }
+        localStorage.setItem(`${LOUIS_SPEECH_RATE_STORAGE_PREFIX}${connectedUser.id}`, String(rate));
+        document.getElementById('louis-speech-rate').value = String(rate);
+        statutAutorisationAppareil('Le débit choisi s’appliquera à la prochaine phrase de Louis.');
+    }
+
     function fermerAccueilLouis() {
         arreterAccueilLouis();
         document.getElementById('louis-automatic-panel').hidden = true;
@@ -6495,6 +6530,8 @@
         });
         const microphone = document.getElementById('louis-microphone-enabled');
         if (microphone) microphone.checked = localStorage.getItem(`${LOUIS_MICRO_STORAGE_PREFIX}${user.id}`) === 'true';
+        const speechRate = document.getElementById('louis-speech-rate');
+        if (speechRate) speechRate.value = String(debitVoixLouis(user));
         if (louisRenderedAccount === `${user.id}:${user.role}`) return;
         document.getElementById('louis-automatic-panel').hidden = true;
         document.getElementById('assistant-chat-panel').hidden = user.role !== 'senior';
@@ -6580,7 +6617,7 @@
                 arreterAccueilLouis();
                 if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') throw new Error('Le son de Louis n’est pas disponible sur cet appareil.');
                 const utterance = new SpeechSynthesisUtterance(window.generationLiaisonTranslate('Bonjour. Je suis Louis.'));
-                utterance.rate = LOUIS_SPEECH_RATE;
+                utterance.rate = debitVoixLouis();
                 utterance.lang = window.generationLiaisonLocale();
                 utterance.onerror = event => {
                     if (['canceled', 'interrupted'].includes(event.error)) return;
@@ -6613,7 +6650,7 @@
         }
         try {
             const utterance = new SpeechSynthesisUtterance(spokenText);
-            utterance.rate = LOUIS_SPEECH_RATE;
+            utterance.rate = debitVoixLouis(cycle.user);
             cycle.utterance = utterance;
             cycle.lastSpokenText = spokenText;
             utterance.lang = window.generationLiaisonLocale();
@@ -7171,7 +7208,7 @@
             if (window.speechSynthesis && typeof SpeechSynthesisUtterance !== 'undefined') {
                 window.speechSynthesis.cancel();
                 const utterance = new SpeechSynthesisUtterance(texteVocalLouis(result.text));
-                utterance.rate = LOUIS_SPEECH_RATE;
+                utterance.rate = debitVoixLouis();
                 utterance.lang = language === 'en' ? 'en-US' : 'fr-FR';
                 window.speechSynthesis.speak(utterance);
             }

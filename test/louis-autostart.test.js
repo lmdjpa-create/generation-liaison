@@ -121,6 +121,7 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
     globalThis.launchLouis = ouvrirLouisAuDemarrage;
     globalThis.stopLouis = arreterAccueilLouis;
     globalThis.setPreference = reglerOuvertureLouis;
+    globalThis.setSpeechRate = reglerDebitVoixLouis;
     globalThis.refreshPreference = actualiserReglageOuvertureLouis;
     globalThis.authorizeMicrophone = reglerMicroLouis;
     globalThis.quoteFreeText = texteVocalLouis;
@@ -180,6 +181,69 @@ test('the default preference is per account, and disabling it cancels pending st
   assert.equal(view.utterances.length, 0);
   assert.equal(view.values.get('generation-liaison-louis-auto-open-senior-1'), 'false');
   assert.equal(view.context.launchLouis(view.context.connectedUser), false);
+});
+
+test('speech speed is remembered per account and used by the welcome and settings sound test', async () => {
+  const view = createContext();
+  const firstUser = view.context.connectedUser;
+  view.context.setSpeechRate('1.3');
+  view.context.refreshPreference(firstUser);
+  assert.equal(view.element('louis-speech-rate').value, '1.3');
+  view.context.launchLouis(firstUser);
+  view.tick(5000);
+  assert.equal(view.utterances.at(-1).rate, 1.3);
+  await view.context.testPermission('son');
+  assert.equal(view.utterances.at(-1).rate, 1.3);
+  view.context.connectedUser = { id: 'second-account', role: 'aidant', isPremium: true };
+  view.context.refreshPreference(view.context.connectedUser);
+  assert.equal(view.element('louis-speech-rate').value, '1.15');
+  view.context.setSpeechRate('1');
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  assert.equal(view.utterances.at(-1).rate, 1);
+  view.context.connectedUser = firstUser;
+  view.context.refreshPreference(firstUser);
+  assert.equal(view.element('louis-speech-rate').value, '1.3');
+  view.context.launchLouis(firstUser);
+  view.tick(5000);
+  assert.equal(view.utterances.at(-1).rate, 1.3);
+  assert.equal(view.values.get('generation-liaison-louis-speech-rate-second-account'), '1');
+});
+
+test('changing speech speed applies to the next phrase without interrupting listening or granting reading consent', async () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  view.utterances[0].onend();
+  const recognition = view.recognitions[0];
+  view.context.setSpeechRate('1.3');
+  assert.equal(recognition.aborted, undefined);
+  assert.equal(view.utterances[0].rate, 1.15);
+  recognition.respond('Bien, merci.');
+  await flush();
+  assert.equal(view.utterances[1].rate, 1.3);
+  assert.equal(view.requests[0].options.body.message, 'Bien, merci.');
+  assert.equal(view.requests.some(request => request.path.includes('/messages')), false);
+});
+
+test('invalid speech speeds are reported and never sent to synthesis, and free accounts cannot save a speed', () => {
+  const view = createContext();
+  view.context.setSpeechRate('1.3');
+  view.context.setSpeechRate('9');
+  assert.equal(view.values.get('generation-liaison-louis-speech-rate-senior-1'), '1.3');
+  assert.equal(view.element('louis-speech-rate').value, '1.3');
+  assert.match(view.element('louis-permission-status').textContent, /Sélectionnez une vitesse proposée/);
+  const corrupted = createContext(undefined, { 'generation-liaison-louis-speech-rate-senior-1': '9' });
+  const errors = [];
+  corrupted.context.console.error = message => errors.push(message);
+  corrupted.context.launchLouis(corrupted.context.connectedUser);
+  corrupted.tick(5000);
+  assert.equal(corrupted.utterances[0].rate, 1.15);
+  assert.match(errors[0], /Débit de Louis enregistré invalide/);
+  const free = createContext({ id: 'free', role: 'senior', isPremium: false });
+  free.context.setSpeechRate('1.3');
+  assert.equal(free.values.has('generation-liaison-louis-speech-rate-free'), false);
+  assert.match(free.element('louis-permission-status').textContent, /version payante active/);
 });
 
 test('registration prepares all requested device accesses and applies confirmed choices before opening the account', async () => {
