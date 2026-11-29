@@ -571,6 +571,15 @@ function createAuthService(pool) {
           custom_instructions VARCHAR(2000) NOT NULL DEFAULT '',
           updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
+        CREATE TABLE IF NOT EXISTS app_louis_daily_entries (
+          id BIGSERIAL PRIMARY KEY,
+          user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          response VARCHAR(1200) NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          expires_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP + INTERVAL '30 days'
+        );
+        CREATE INDEX IF NOT EXISTS app_louis_daily_entries_user_idx
+          ON app_louis_daily_entries (user_id, created_at DESC);
         CREATE TABLE IF NOT EXISTS app_logs (
           id BIGSERIAL PRIMARY KEY,
           senior_id UUID NOT NULL REFERENCES senior_profiles(id) ON DELETE CASCADE,
@@ -1550,6 +1559,7 @@ function createAuthService(pool) {
       await client.query('UPDATE establishment_care_audit SET user_id = NULL WHERE user_id = $1', [userId]);
       await client.query('UPDATE app_logs SET author_user_id = NULL WHERE author_user_id = $1', [userId]);
       await client.query('DELETE FROM app_shopping_lists WHERE user_id = $1', [userId]);
+      await client.query('DELETE FROM app_louis_daily_entries WHERE user_id = $1', [userId]);
       await client.query(
         `DELETE FROM app_family_photos
          WHERE author_user_id = $1 OR senior_profile_id = (SELECT senior_id FROM app_users WHERE id = $1)`,

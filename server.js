@@ -240,6 +240,8 @@ function requireAuth(req, res, next) {
       }
       if (user.role === 'staff' && !(
         canAccessAnnouncements(req) ||
+        (req.method === 'GET' && ['/api/notifications', '/api/messages/inbox', '/api/assistant/daily-journal'].includes(req.path)) ||
+        (req.method === 'POST' && req.path === '/api/assistant/daily-journal') ||
         (req.method === 'GET' && ['/api/auth/me', '/api/care/residents', '/api/care/entries', '/api/assistant/context/today', '/api/assistant/profile', '/api/assistant/conversation'].includes(req.path)) ||
         (req.method === 'POST' && ['/api/auth/logout', '/api/auth/change-resident-password', '/api/care/entries', '/api/assistant/profile', '/api/assistant/message', '/api/assistant/handoff'].includes(req.path)) ||
         (req.method === 'PATCH' && req.path === '/api/assistant/profile')
@@ -5800,6 +5802,46 @@ const accessibleIncomingMessages = `
            )
          )`;
 
+app.get('/api/assistant/daily-journal', requireAuth, async (req, res) => {
+  if (!['senior', 'aidant', 'pro', 'staff'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Ce carnet personnel n’est pas disponible pour ce compte.' });
+  }
+  try {
+    const { rows } = await pool.query(
+      `SELECT id, response, created_at AS "createdAt"
+       FROM app_louis_daily_entries
+       WHERE user_id = $1 AND expires_at > CURRENT_TIMESTAMP
+       ORDER BY created_at DESC, id DESC LIMIT 100`,
+      [req.authUser.id]
+    );
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ entries: rows });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de charger votre carnet personnel.');
+  }
+});
+
+app.post('/api/assistant/daily-journal', requireAuth, async (req, res) => {
+  if (!['senior', 'aidant', 'pro', 'staff'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Ce carnet personnel n’est pas disponible pour ce compte.' });
+  }
+  const message = validateAssistantMessage(req.body?.message);
+  if (!message) return res.status(400).json({ error: 'Écrivez une réponse de 1 à 1 200 caractères.' });
+  try {
+    const { rows } = await pool.query(
+      `INSERT INTO app_louis_daily_entries (user_id, response)
+       SELECT id, $2 FROM app_users WHERE id = $1 AND is_active = TRUE FOR SHARE
+       RETURNING id, response, created_at AS "createdAt"`,
+      [req.authUser.id, message]
+    );
+    if (!rows.length) return res.status(401).json({ error: 'Cette session n’est plus active.' });
+    res.set('Cache-Control', 'private, no-store');
+    res.status(201).json({ entry: rows[0] });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible d’enregistrer votre réponse dans le carnet personnel.');
+  }
+});
+
 app.get('/api/assistant/context/today', requireAuth, async (req, res) => {
   if (!['senior', 'aidant', 'pro', 'staff'].includes(req.authUser.role)) {
     return res.status(403).json({ error: 'Ce contexte quotidien n’est pas disponible pour ce type de compte.' });
@@ -9107,6 +9149,7 @@ function startAssistantConversationCleanup() {
   const cleanExpiredConversations = async () => {
     try {
       await pool.query(`DELETE FROM app_ai_conversations WHERE expires_at <= CURRENT_TIMESTAMP`);
+      await pool.query(`DELETE FROM app_louis_daily_entries WHERE expires_at <= CURRENT_TIMESTAMP`);
     } catch (error) {
       console.error('Nettoyage des conversations IA expirées impossible :', error);
     }

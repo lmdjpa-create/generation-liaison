@@ -909,6 +909,8 @@ function createView(response) {
     chargerPhotoProfil() {},
     updatePlanningDateTitle() {},
     actualiserReglageOuvertureLouis() {},
+    arreterAccueilLouis() {},
+    proposerAutorisationsAppareil() {},
     ouvrirLouisAuDemarrage() {},
     ...Object.fromEntries([
       'chargerNotifications', 'chargerMessagesAdministration', 'chargerPreferencesNotification', 'chargerCorrespondants', 'chargerMessagesSecurite', 'chargerBoiteReception', 'chargerLogs', 'chargerSyntheseAidant', 'chargerSyntheseSenior', 'chargerSynthesePro',

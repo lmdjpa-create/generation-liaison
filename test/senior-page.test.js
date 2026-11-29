@@ -2499,6 +2499,7 @@ test('opening an inbox message loads correspondents only once while regular navi
       annulerDicteeMessage() {},
       annulerPropositionMessage() {},
       reinitialiserChargementConversationSenior() {},
+      arreterAccueilLouis() {},
       chargerNotifications() {},
       chargerMessagesSecurite() {},
       chargerCorrespondants: async () => { contactLoads++; return true; },

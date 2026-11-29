@@ -52,6 +52,7 @@ function createApp(response) {
     showToast: (message, success) => calls.push({ message, success }),
     configurerFormulairesCoordination() {},
     configurerAlbumJournal() {},
+    configurerAccueilLouis() {},
     configurerDicteeMessagerie() {},
     configurerLectureSenior() {},
     configurerProfil() {},

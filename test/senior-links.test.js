@@ -149,6 +149,38 @@ test('coordinator visits interpret local input in Paris and preserve explicit of
   assert.equal(explicit.status, 201);
 });
 
+test('Louis daily journal is private for seniors, caregivers, professionals and staff and expires without sharing', async () => {
+  const senior = await register('louis-journal-senior@example.test', 'senior');
+  const aidant = await register('louis-journal-aidant@example.test', 'aidant');
+  const pro = await register('louis-journal-pro@example.test', 'pro');
+  const staff = await register('louis-journal-staff@example.test', 'aidant');
+  await db.query("UPDATE app_users SET verification_status = 'approved' WHERE id = $1", [pro.user.id]);
+  await db.query("UPDATE app_users SET role = 'staff' WHERE id = $1", [staff.user.id]);
+  const endpoint = '/api/assistant/daily-journal';
+  assert.equal((await request(endpoint)).status, 401);
+  for (const account of [senior, aidant, pro, staff]) {
+    assert.deepEqual((await request(endpoint, { user: account })).data.entries, []);
+    const result = await request(endpoint, { user: account, body: { message: 'Je vais bien. "Texte conservé".', userId: senior.user.id } });
+    assert.equal(result.status, 201, JSON.stringify(result.data));
+    assert.equal(result.data.entry.response, 'Je vais bien. "Texte conservé".');
+    const list = await request(`${endpoint}?userId=${senior.user.id}`, { user: account });
+    assert.equal(list.status, 200, JSON.stringify(list.data));
+    assert.equal(list.data.entries.length, 1);
+    assert.equal(list.data.entries[0].id, result.data.entry.id);
+    const owner = await db.query('SELECT user_id FROM app_louis_daily_entries WHERE id = $1', [result.data.entry.id]);
+    assert.equal(owner.rows[0].user_id, account.user.id);
+  }
+  assert.equal((await request(endpoint, { user: senior, body: { message: ' ' } })).status, 400);
+  assert.equal((await request(endpoint, { user: senior, body: { message: 'x'.repeat(1201) } })).status, 400);
+  await db.query("UPDATE app_louis_daily_entries SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE user_id = $1", [senior.user.id]);
+  assert.deepEqual((await request(endpoint, { user: senior })).data.entries, []);
+  assert.equal((await request('/api/account/closure-request', {
+    user: aidant, body: { password: 'a-test-password-123' }
+  })).status, 200);
+  assert.equal((await db.query('SELECT count(*)::integer AS count FROM app_louis_daily_entries WHERE user_id = $1', [aidant.user.id])).rows[0].count, 0);
+  assert.equal((await request(endpoint, { user: aidant })).status, 401);
+});
+
 test('daily interests are private, validated, optional and cleared on account closure', async () => {
   const senior = await register('interests-senior@example.test', 'senior');
   const aidant = await register('interests-aidant@example.test', 'aidant');
