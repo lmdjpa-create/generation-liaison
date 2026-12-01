@@ -652,11 +652,24 @@
           <div class="panel-head">
             <div><h2>Demandes de clôture et d’effacement</h2><p>Le compte est désactivé dès la demande. Traitez chaque demande dans les 30 jours calendaires suivant sa réception. L’IA prépare un pré-jugement indicatif à partir d’un inventaire minimisé ; elle n’accède ni au contenu des notes et transmissions ni aux justificatifs professionnels. L’administration vérifie les données réelles, décide des suppressions ou conservations, puis confirme le traitement avec une note.</p></div>
           </div>
+          <label for="account-closure-search">Rechercher un nom ou un e-mail
+            <input id="account-closure-search" type="search" maxlength="200">
+          </label>
+          <label for="account-closure-deadline-filter">Filtrer les échéances
+            <select id="account-closure-deadline-filter">
+              <option value="all">Toutes les demandes</option>
+              <option value="overdue">Délais dépassés</option>
+              <option value="due-soon">Échéances dans les 7 prochains jours</option>
+              <option value="future">Échéances plus tard</option>
+              <option value="unknown">Échéances inconnues</option>
+            </select>
+          </label>
           <p id="account-closure-summary" role="status" aria-live="polite" aria-atomic="true"></p>
           <div class="table-wrap"><table>
             <thead><tr><th>Demande reçue</th><th>Échéance (30 jours)</th><th>Compte</th><th>Rôle</th><th>État</th><th>Pré-jugement Louis et inventaire</th><th>Actions</th></tr></thead>
             <tbody id="account-closure-requests-body"></tbody>
           </table></div>
+          <p id="account-closure-search-empty" role="status" aria-live="polite" hidden>Aucune demande ne correspond à ces filtres.</p>
         </section>
         <section class="panel" data-section="accounts" data-admin-scope="full" id="external-pro-panel">
           <div class="panel-head">
@@ -2677,18 +2690,43 @@
     function renderAccountClosureRequests(requests) {
       const tbody = document.getElementById('account-closure-requests-body');
       const summary = document.getElementById('account-closure-summary');
+      const search = document.getElementById('account-closure-search');
+      const filter = document.getElementById('account-closure-deadline-filter');
+      const searchEmpty = document.getElementById('account-closure-search-empty');
       const deadlineCounts = accountClosureDeadlineCounts(requests);
-      summary.textContent = requests.length
-        ? `${window.generationLiaisonTranslate('Demandes affichées')} : ${requests.length} · ${
-          window.generationLiaisonTranslate('Échéances dans les 7 prochains jours')
-        } : ${deadlineCounts.dueSoon} · ${window.generationLiaisonTranslate('Délais dépassés')} : ${deadlineCounts.overdue}`
-        : '';
-      if (!requests.length) return renderEmpty(tbody, 7, 'Aucune demande en attente.');
+      const applyFilters = () => {
+        const query = adminSearchKey(search.value.trim());
+        let visibleCount = 0;
+        for (const row of tbody.children) {
+          if (!row.dataset.closureRequest) continue;
+          row.hidden = (filter.value !== 'all' && row.dataset.deadlineState !== filter.value) ||
+            (Boolean(query) && !row.dataset.search.includes(query));
+          if (!row.hidden) visibleCount++;
+        }
+        summary.textContent = requests.length
+          ? `${window.generationLiaisonTranslate('Demandes affichées')} : ${visibleCount}/${requests.length} · ${
+            window.generationLiaisonTranslate('Échéances dans les 7 prochains jours')
+          } : ${deadlineCounts.dueSoon} · ${window.generationLiaisonTranslate('Délais dépassés')} : ${deadlineCounts.overdue}`
+          : '';
+        searchEmpty.hidden = requests.length === 0 || visibleCount > 0;
+      };
+      search.oninput = applyFilters;
+      filter.onchange = applyFilters;
+      if (!requests.length) {
+        searchEmpty.hidden = true;
+        return renderEmpty(tbody, 7, 'Aucune demande en attente.');
+      }
       tbody.replaceChildren();
       requests.forEach(request => {
         const row = document.createElement('tr');
-        addCell(row, formatDate(request.requestedAt));
+        row.dataset.closureRequest = 'true';
+        row.dataset.search = adminSearchKey([request.name, request.email].join(' '));
+        const dueTime = Date.parse(request.dueAt);
         const deadlineStatus = accountClosureDeadlineStatus(request.dueAt);
+        row.dataset.deadlineState = !Number.isFinite(dueTime) ? 'unknown'
+          : deadlineStatus === 'Délai dépassé' ? 'overdue'
+            : deadlineStatus === 'Échéance dans les 7 prochains jours' ? 'due-soon' : 'future';
+        addCell(row, formatDate(request.requestedAt));
         addCell(row, formatDate(request.dueAt), deadlineStatus ? window.generationLiaisonTranslate(deadlineStatus) : '');
         addContactCell(row, request.name, request.email);
         const accountTier = ['active', 'trial'].includes(request.premiumStatus)
@@ -2745,6 +2783,7 @@
         row.append(actionCell);
         tbody.append(row);
       });
+      applyFilters();
     }
 
     async function reviewAccountClosureRequest(request, button) {

@@ -1199,6 +1199,92 @@ test('account closure deadlines flag overdue and near-due requests without label
   assert.equal(counts.overdue, 1);
 });
 
+test('account closure requests can be searched and filtered by deadline urgency', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('    function accountClosureDeadlineStatus(');
+  const end = source.indexOf('    async function reviewAccountClosureRequest(', start);
+  assert.ok(start >= 0 && end > start);
+  class Element {
+    constructor(tag) {
+      this.tag = tag;
+      this.children = [];
+      this.dataset = {};
+      this.hidden = false;
+      this.value = '';
+    }
+    append(...children) { this.children.push(...children); }
+    replaceChildren() { this.children = []; }
+    addEventListener() {}
+  }
+  const tbody = new Element('tbody');
+  const summary = new Element('p');
+  const search = new Element('input');
+  const filter = new Element('select');
+  filter.value = 'all';
+  const searchEmpty = new Element('p');
+  const elements = {
+    'account-closure-requests-body': tbody,
+    'account-closure-summary': summary,
+    'account-closure-search': search,
+    'account-closure-deadline-filter': filter,
+    'account-closure-search-empty': searchEmpty
+  };
+  const now = Date.now();
+  const requests = [
+    { id: 'overdue', name: 'Élodie Martin', email: 'elodie@example.test', role: 'senior',
+      status: 'pending', requestedAt: new Date(now - 20 * 86400000).toISOString(),
+      dueAt: new Date(now - 86400000).toISOString() },
+    { id: 'due-soon', name: 'Paul Martin', email: 'paul@example.test', role: 'senior',
+      status: 'pending', requestedAt: new Date(now - 25 * 86400000).toISOString(),
+      dueAt: new Date(now + 3 * 86400000).toISOString() },
+    { id: 'future', name: 'Lise Martin', email: 'lise@example.test', role: 'senior',
+      status: 'processing', requestedAt: new Date(now - 5 * 86400000).toISOString(),
+      dueAt: new Date(now + 10 * 86400000).toISOString() },
+    { id: 'unknown', name: 'Marc Martin', email: 'marc@example.test', role: 'senior',
+      status: 'pending', requestedAt: new Date(now - 4 * 86400000).toISOString(), dueAt: 'invalid' }
+  ];
+  const context = {
+    document: { getElementById: id => elements[id], createElement: tag => new Element(tag) },
+    window: { generationLiaisonTranslate: text => text },
+    roleLabels: { senior: 'Résident' },
+    closureJudgmentLabels: {},
+    closureInventoryLabels: {},
+    adminSearchKey: value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(),
+    formatDate: value => value,
+    addCell: (row, value) => {
+      const cell = new Element('td');
+      cell.textContent = value || '—';
+      row.append(cell);
+      return cell;
+    },
+    addContactCell: (row, name) => {
+      const cell = new Element('td');
+      cell.textContent = name;
+      row.append(cell);
+    },
+    renderEmpty: () => {}
+  };
+  vm.runInNewContext(`${source.slice(start, end)}\nthis.render = renderAccountClosureRequests;`, context);
+  context.render(requests);
+  assert.match(summary.textContent, /4\/4/);
+  filter.value = 'overdue';
+  filter.onchange();
+  assert.deepEqual(tbody.children.map(row => row.hidden), [false, true, true, true]);
+  assert.match(summary.textContent, /1\/4/);
+  filter.value = 'all';
+  search.value = 'elodie';
+  search.oninput();
+  assert.deepEqual(tbody.children.map(row => row.hidden), [false, true, true, true]);
+  filter.value = 'unknown';
+  search.value = '';
+  filter.onchange();
+  assert.deepEqual(tbody.children.map(row => row.hidden), [true, true, true, false]);
+  search.value = 'personne absente';
+  search.oninput();
+  assert.equal(searchEmpty.hidden, false);
+  assert.match(summary.textContent, /0\/4/);
+});
+
 test('recorded closures show a global total and a selectable monthly count without retaining names', () => {
   const { context, summary, country } = makeAccountsContext();
   const accounts = [{ id: 'one', name: 'Account', role: 'senior', active: true, country: 'France' }];
