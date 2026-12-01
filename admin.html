@@ -2972,9 +2972,9 @@
           const codeStatus = hasSentCode ? document.createElement('p') : null;
           if (codeStatus) {
             codeStatus.className = 'hint';
-            const expiryText = !hasCodeExpiry
+            const expiryText = !hasCodeExpiry || typeof request.code_expired !== 'boolean'
               ? window.generationLiaisonTranslate('validité inconnue')
-              : codeExpiresAt.getTime() <= Date.now()
+              : request.code_expired
                 ? `${window.generationLiaisonTranslate('expiré le')} ${formatDate(codeExpiresAt)}`
                 : `${window.generationLiaisonTranslate('valable jusqu’au')} ${formatDate(codeExpiresAt)}`;
             codeStatus.textContent = `${window.generationLiaisonTranslate('Code envoyé le')} ${formatDate(codeSentAt)}, ${expiryText}.`;

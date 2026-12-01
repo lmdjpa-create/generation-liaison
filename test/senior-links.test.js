@@ -2916,6 +2916,7 @@ test('consent, suspension, administrator email and confirmation protect senior d
   const updatedRemoval = (await request('/api/admin/senior-link-removals', { user: admin, admin: true }))
     .data.requests.find(item => item.id === removal.id);
   assert.ok(Date.parse(updatedRemoval.code_expires_at) > Date.now());
+  assert.equal(updatedRemoval.code_expired, false);
   const confirm = `/api/senior-links/removals/${removal.id}/confirm`;
   assert.equal((await request(send, { user: admin, admin: true, body: {} })).status, 429);
   assert.equal((await request(confirm, { user: senior, body: { code: '0'.repeat(32) } })).status, 400);
@@ -2925,6 +2926,9 @@ test('consent, suspension, administrator email and confirmation protect senior d
     "UPDATE app_aidant_unlink_requests SET code_sent_at = CURRENT_TIMESTAMP - INTERVAL '31 minutes', code_expires_at = CURRENT_TIMESTAMP - INTERVAL '1 minute' WHERE id = $1",
     [removal.id]
   );
+  const expiredRemoval = (await request('/api/admin/senior-link-removals', { user: admin, admin: true }))
+    .data.requests.find(item => item.id === removal.id);
+  assert.equal(expiredRemoval.code_expired, true);
   assert.equal((await request(confirm, { user: senior, body: { code: expiredCode } })).status, 400);
   assert.equal((await request(send, { user: admin, admin: true, body: {} })).status, 200);
   assert.notEqual(sentCode.code, expiredCode);

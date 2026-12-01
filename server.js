@@ -6149,6 +6149,7 @@ app.get('/api/admin/senior-link-removals', requireAuth, requireAdmin, async (req
   try {
     const { rows } = await pool.query(
       `SELECT request.id, request.requested_by, request.created_at, request.code_sent_at, request.code_expires_at,
+              request.code_expires_at <= CURRENT_TIMESTAMP AS code_expired,
               aidant.name AS aidant_name, senior.name AS senior_name,
               aidant.id AS aidant_id, senior.senior_id
        FROM app_aidant_unlink_requests request
