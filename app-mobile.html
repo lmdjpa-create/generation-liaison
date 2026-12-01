@@ -11889,7 +11889,8 @@
                     'visit-kind'
                 ));
                 ajouterDistanceAuRendezVous(card, booking.distanceKm, booking.outsideServiceRadius);
-                card.append(makeTextElement('p', `Statut : ${serviceBookingStatus(booking.status)}`, 'visit-status'));
+                card.append(makeTextElement('p', window.generationLiaisonTranslate('Statut : {status}')
+                    .replace('{status}', serviceBookingStatus(booking.status)), 'visit-status'));
                 const details = document.createElement('div');
                 details.className = 'visit-details';
                 [['Téléphone', booking.recipient.phone], ['Adresse', booking.recipient.address]].forEach(([label, value]) => {
@@ -11934,12 +11935,12 @@
     }
 
     function serviceBookingStatus(status) {
-        return {
+        return window.generationLiaisonTranslate(({
             requested: 'En attente de réponse du partenaire',
             confirmed: 'Rendez-vous confirmé',
             completed: 'Prestation réalisée',
             cancelled: 'Rendez-vous annulé'
-        }[status] || 'Statut inconnu';
+        }[status] || 'Statut inconnu'));
     }
 
     async function modifierStatutService(bookingId, status, button) {
@@ -11949,7 +11950,8 @@
                 method: 'PATCH',
                 body: { status }
             });
-            showToast(`Rendez-vous : ${serviceBookingStatus(status).toLowerCase()}`);
+            showToast(window.generationLiaisonTranslate('Statut du rendez-vous : {status}.')
+                .replace('{status}', serviceBookingStatus(status)));
             if (connectedUser.role === 'pro') {
                 await chargerPlanningServices();
             } else {
@@ -12045,7 +12047,8 @@
                     `${serviceLabels[booking.serviceType] || 'Service'} · ${formatDateTime(booking.scheduledAt)}`,
                     'visit-kind'
                 ));
-                item.append(makeTextElement('p', `Statut : ${serviceBookingStatus(booking.status)}`, 'visit-status'));
+                item.append(makeTextElement('p', window.generationLiaisonTranslate('Statut : {status}')
+                    .replace('{status}', serviceBookingStatus(booking.status)), 'visit-status'));
                 if (booking.status === 'requested') {
                     item.append(makeTextElement(
                         'p',

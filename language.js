@@ -3976,6 +3976,54 @@
     'Ajouter merci': 'Add a thank-you emoji',
     'Ajouter fleur': 'Add a flower emoji',
     'Ajouter soleil': 'Add a sun emoji',
+    'Choisissez une formule.': 'Choose a subscription plan.',
+    'Abonnement mis à jour.': 'Subscription updated.',
+    'Le motif doit contenir de 20 à 500 caractères.': 'The reason must be between 20 and 500 characters.',
+    'Clôture administrative lancée. Le compte est désactivé ; le traitement reste à examiner.':
+      'Administrative closure started. The account is disabled; the request still needs review.',
+    'Lien d’inscription copié.': 'Sign-up link copied.',
+    'La copie automatique est indisponible : copiez le lien sélectionné.':
+      'Automatic copying is unavailable: copy the selected link.',
+    'Reconnectez-vous et saisissez le code secret d’administration.':
+      'Sign in again and enter the administrative secret code.',
+    'Appel terminé': 'Call ended',
+    'Connectez-vous pour lancer un appel.': 'Sign in to start a call.',
+    'Aucun appel actif pour modifier le micro.': 'There is no active call to change the microphone.',
+    'Aucun appel actif pour modifier la caméra.': 'There is no active call to change the camera.',
+    'Profil annuaire enregistré': 'Directory profile saved',
+    'Choisissez une date pour consulter les disponibilités.': 'Choose a date to view availability.',
+    'Sélectionnez d’abord une personne accompagnée.': 'First select a person receiving support.',
+    'Demande envoyée : le créneau est réservé provisoirement 15 minutes.':
+      'Request sent: the time slot is reserved temporarily for 15 minutes.',
+    'Transmission enregistrée': 'Update saved',
+    'Demande envoyée au partenaire': 'Request sent to the partner',
+    'Information transmise à l’équipe': 'Information sent to the team',
+    'Justificatifs envoyés': 'Documents submitted',
+    'Sélectionnez une personne et confirmez son accord pour enregistrer son domicile.':
+      'Select a person and confirm their consent before saving their home address.',
+    'Intervenant ajouté à l’équipe': 'Professional added to the team',
+    'Partenaire ajouté au catalogue': 'Partner added to the directory',
+    'Demande de partage créée': 'Sharing request created',
+    'Coordonnées enregistrées': 'Contact details saved',
+    'Votre mot de passe est enregistré, mais la demande de partage est indisponible. Réessayez dans le carnet de votre établissement.':
+      'Your password is saved, but the sharing request is unavailable. Try again from your organization’s journal.',
+    'Complétez votre e-mail et votre mot de passe': 'Enter your email address and password.',
+    'Connexion réussie': 'Signed in successfully.',
+    'Complétez les champs et choisissez un mot de passe de 12 caractères minimum.':
+      'Complete all fields and choose a password with at least 12 characters.',
+    'Ajoutez la pièce d’identité et le Kbis pour soumettre votre dossier.':
+      'Add your identity document and Kbis extract to submit your application.',
+    'Action enregistrée': 'Action saved',
+    'Commande envoyée': 'Order sent',
+    'Appel vidéo lancé': 'Video call started',
+    'Appel vidéo lancé avec {name}': 'Video call started with {name}',
+    'En attente de réponse du partenaire': 'Waiting for a response from the partner',
+    'Rendez-vous confirmé': 'Appointment confirmed',
+    'Prestation réalisée': 'Service completed',
+    'Rendez-vous annulé': 'Appointment cancelled',
+    'Statut inconnu': 'Unknown status',
+    'Statut : {status}': 'Status: {status}',
+    'Statut du rendez-vous : {status}.': 'Appointment status: {status}.',
     'Connectez-vous avec un compte autorisé par l’administrateur du serveur.':
       'Sign in with an account authorized by the server administrator.',
     'Retour': 'Back'
