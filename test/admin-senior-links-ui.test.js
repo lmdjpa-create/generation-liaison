@@ -1211,10 +1211,12 @@ test('account closure requests can be searched and filtered by deadline urgency'
       this.dataset = {};
       this.hidden = false;
       this.value = '';
+      this.attributes = {};
     }
     append(...children) { this.children.push(...children); }
     replaceChildren() { this.children = []; }
     addEventListener() {}
+    setAttribute(name, value) { this.attributes[name] = value; }
   }
   const tbody = new Element('tbody');
   const summary = new Element('p');
@@ -1269,6 +1271,10 @@ test('account closure requests can be searched and filtered by deadline urgency'
   };
   vm.runInNewContext(`${source.slice(start, end)}\nthis.render = renderAccountClosureRequests;`, context);
   context.render(requests);
+  assert.equal(tbody.children[0].children[6].children[0].attributes['aria-label'],
+    'Pré-jugement Louis — Élodie Martin');
+  assert.equal(tbody.children[0].children[6].children[1].attributes['aria-label'],
+    'Prendre en charge — Élodie Martin');
   assert.match(summary.textContent, /4\/4/);
   filter.value = 'overdue';
   filter.onchange();
@@ -1295,6 +1301,38 @@ test('account closure requests can be searched and filtered by deadline urgency'
   search.oninput();
   assert.equal(searchEmpty.hidden, false);
   assert.match(summary.textContent, /0\/4/);
+});
+
+test('finalizing a closure request identifies the account in its confirmation and note prompt', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('    async function updateAccountClosureRequest(');
+  const end = source.indexOf('    async function loadAccountClosureRequests()', start);
+  assert.ok(start >= 0 && end > start);
+  const calls = [];
+  const prompts = [];
+  const confirmations = [];
+  const context = {
+    window: {
+      confirm: message => { confirmations.push(message); return true; },
+      prompt: message => { prompts.push(message); return 'Suppression examinée et notes quotidiennes conservées.'; }
+    },
+    adminRequest: async (...args) => { calls.push(args); },
+    setStatus: () => {},
+    loadAccountClosureRequests: async () => {},
+    encodeURIComponent
+  };
+  vm.runInNewContext(`${source.slice(start, end)}\nthis.update = updateAccountClosureRequest;`, context);
+  const request = {
+    id: 'closure-id', name: 'Élodie Martin', status: 'processing', aiReviewSummary: { preliminaryJudgment: 'low' }
+  };
+  const button = { disabled: false };
+  await context.update(request, button);
+  assert.match(confirmations[0], /Élodie Martin/);
+  assert.match(prompts[0], /Élodie Martin/);
+  assert.equal(calls[0][0], '/api/admin/account-closure-requests/closure-id');
+  assert.equal(calls[0][1].body.status, 'completed');
+  assert.match(calls[0][1].body.resolutionNote, /notes quotidiennes conservées/);
+  assert.equal(button.disabled, true);
 });
 
 test('recorded closures show a global total and a selectable monthly count without retaining names', () => {

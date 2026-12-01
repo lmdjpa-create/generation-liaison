@@ -2783,12 +2783,14 @@
         reviewButton.className = 'button secondary';
         reviewButton.type = 'button';
         reviewButton.textContent = request.aiReviewSummary ? 'Actualiser le pré-jugement Louis' : 'Pré-jugement Louis';
+        reviewButton.setAttribute('aria-label', `${reviewButton.textContent} — ${request.name}`);
         reviewButton.addEventListener('click', () => reviewAccountClosureRequest(request, reviewButton));
         actionCell.append(reviewButton);
         const button = document.createElement('button');
         button.className = 'button secondary';
         button.type = 'button';
         button.textContent = request.status === 'processing' ? 'Marquer la demande traitée' : 'Prendre en charge';
+        button.setAttribute('aria-label', `${button.textContent} — ${request.name}`);
         button.addEventListener('click', () => updateAccountClosureRequest(request, button));
         actionCell.append(button);
         row.append(actionCell);
@@ -2823,11 +2825,12 @@
           setStatus('Effectuez et examinez le pré-jugement Louis avant de confirmer la clôture.', true);
           return;
         }
-        if (!window.confirm('Avez-vous vérifié le pré-jugement Louis et les données réelles ? La décision finale vous appartient.')) {
+        const confirmation = 'Avez-vous vérifié le pré-jugement Louis et les données réelles ? La décision finale vous appartient.';
+        if (!window.confirm(`${confirmation}\n\n${request.name}`)) {
           return;
         }
         const resolutionNote = window.prompt(
-          'Après vérification du pré-jugement Louis et des données réelles, décrivez les données effacées et celles conservées avec leur motif (au moins 20 caractères).'
+          `${request.name}\n\nAprès vérification du pré-jugement Louis et des données réelles, décrivez les données effacées et celles conservées avec leur motif (au moins 20 caractères).`
         );
         if (resolutionNote === null) return;
         if (resolutionNote.trim().length < 20) {
