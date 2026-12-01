@@ -116,7 +116,7 @@ test('emoji insertion respects cursor position and the message length limit', ()
 test('failed message sending keeps the draft and explains that it can be retried', () => {
   assert.match(source, /button\.textContent = window\.generationLiaisonTranslate\('Envoi…'\)/);
   assert.match(source, /Votre brouillon est conservé\. Vous pouvez réessayer/);
-  assert.match(source, /const brouillonEnvoye = text\.value\.trim\(\) === message/);
+  assert.match(source, /const brouillonEnvoye = select\.value === contactId && text\.value\.trim\(\) === message/);
   assert.match(source, /30000/);
   assert.match(source, /Délai d’envoi dépassé/);
   assert.ok((source.match(/abortController\.abort\(\)/g) || []).length >= 2);
@@ -130,10 +130,38 @@ test('message drafts stay in session storage and are cleared on logout', () => {
   assert.match(source, /restaurerBrouillonMessage\(role\)/);
   assert.match(source, /effacerBrouillonsMessages\(\)/);
   assert.match(source, /reinitialiserChoixTablette\(\)[\s\S]*?effacerBrouillonsMessages\(\)/);
+  assert.match(source, /\['senior', 'aidant', 'pro'\]\.forEach\(role => \{\s*document\.getElementById\(`message-contact-\$\{role\}`\)\.replaceChildren\(\)/);
   for (const role of ['senior', 'aidant', 'pro']) {
     assert.match(source, new RegExp(`effacerBrouillonMessage\\('${role}'\\)`));
   }
   assert.match(source, /function effacerBrouillonMessage\(role\)/);
+});
+
+test('sending a draft clears only the matching contact draft and keeps unrelated drafts', () => {
+  const storage = new Map([
+    ['generation-liaison:draft:senior:alice', 'Bonjour'],
+    ['generation-liaison:draft:senior:bob', 'À répondre plus tard']
+  ]);
+  const context = {
+    sessionStorage: {
+      getItem: key => storage.get(key) || null,
+      removeItem: key => storage.delete(key)
+    },
+    console: { warn() {} }
+  };
+  vm.runInNewContext(
+    extract('    const brouillonsMessagesEnMemoire = new Map();', '    function effacerBrouillonMessage(role)') +
+      '\nglobalThis.drafts = brouillonsMessagesEnMemoire;',
+    context
+  );
+  context.retirerBrouillonMessageEnvoye('senior', 'alice', 'Bonjour');
+  assert.equal(storage.has('generation-liaison:draft:senior:alice'), false);
+  assert.equal(storage.get('generation-liaison:draft:senior:bob'), 'À répondre plus tard');
+  context.drafts.set('generation-liaison:draft:senior:alice', 'Nouveau brouillon');
+  context.retirerBrouillonMessageEnvoye('senior', 'alice', 'Bonjour');
+  assert.equal(context.drafts.get('generation-liaison:draft:senior:alice'), 'Nouveau brouillon');
+  context.retirerBrouillonMessageEnvoye('senior', 'alice', 'Nouveau brouillon');
+  assert.equal(context.drafts.get('generation-liaison:draft:senior:alice'), '');
 });
 
 test('message character counters update and warn at the limit', () => {
@@ -489,6 +517,36 @@ test('senior send reports a successful delivery even if conversation refresh fai
   assert.equal(button.disabled, false);
 });
 
+test('a late send cannot clear another correspondent’s identical draft', async () => {
+  const nodes = {
+    'message-contact-senior': { value: 'alice' },
+    'message-text-senior': { value: 'Bonjour' },
+    'message-status-senior': { textContent: '' },
+    'message-quick-received': { disabled: false },
+    'message-quick-well': { disabled: false }
+  };
+  let resolve;
+  const context = {
+    connectedUser: { id: 'senior', role: 'senior' },
+    document: {
+      body: { classList: { contains: () => true } },
+      getElementById: id => nodes[id],
+      querySelector: () => ({ disabled: false })
+    },
+    window: { generationLiaisonTranslate: text => text },
+    annulerDicteeMessage() {}, annulerPropositionMessage() {},
+    seniorLinksRequest: () => new Promise(done => { resolve = done; }),
+    ouvrirConversation: async () => true
+  };
+  vm.runInNewContext(extract('    async function envoyerMessage(role)', '    async function repondreInvitation('), context);
+  const pending = context.envoyerMessage('senior');
+  nodes['message-contact-senior'].value = 'bob';
+  nodes['message-text-senior'].value = 'Bonjour';
+  resolve();
+  await pending;
+  assert.equal(nodes['message-text-senior'].value, 'Bonjour');
+});
+
 test('removed presentation choice cannot be restored from an old preference', () => {
   assert.doesNotMatch(source, /Présentation douce|settings-presentation|presentation-jardin|generation-liaison-presentation-/);
   assert.match(source, /id="settings-senior-display"/);
@@ -726,7 +784,12 @@ test('arithmetic and riddles allow retries and start a different round', () => {
   context.repondreJeuCalcul(1);
   assert.match(element('math-game-status').textContent, /Bravo/);
 
+  context.indiceDevinette();
+  assert.equal(element('riddle-game-hint').textContent, 'Indice : Cet animal aime parfois ronronner.');
+  assert.equal(element('riddle-game-status').textContent, '');
   context.repondreDevinette(1);
+  assert.match(element('riddle-game-status').textContent, /réessayer/);
+  context.indiceDevinette();
   assert.match(element('riddle-game-status').textContent, /réessayer/);
   context.repondreDevinette(0);
   assert.match(element('riddle-game-status').textContent, /Bravo/);
@@ -737,12 +800,18 @@ test('arithmetic and riddles allow retries and start a different round', () => {
   assert.equal(element('riddle-game-label-3').textContent, 'La fraise');
   assert.equal(element('riddle-game-image-3').src, 'riddle-images/fraise.jpg');
   assert.equal(element('riddle-game-status').textContent, '');
+  assert.equal(element('riddle-game-hint').textContent, '');
+  context.indiceDevinette();
+  assert.equal(element('riddle-game-hint').textContent, 'Indice : On l’épluche avant de le manger.');
   context.repondreDevinette(1);
   assert.match(element('riddle-game-status').textContent, /Bravo/);
   for (let round = 0; round < 5; round++) {
     context.nouvelleDevinette();
     const riddle = vm.runInNewContext('devinettesJeu[devinetteCourante]', context);
     assert.equal(riddle.choix.length, 4);
+    assert.equal(element('riddle-game-hint').textContent, '');
+    context.indiceDevinette();
+    assert.equal(element('riddle-game-hint').textContent, `Indice : ${riddle.indice}`);
     riddle.choix.forEach((choice, index) => {
       assert.equal(element(`riddle-game-label-${index}`).textContent, choice.texte);
       assert.equal(element(`riddle-game-image-${index}`).src, `riddle-images/${choice.image}.jpg`);
@@ -2725,6 +2794,8 @@ test('opening an inbox message loads correspondents only once while regular navi
       annulerDicteeMessage() {},
       annulerPropositionMessage() {},
       reinitialiserChargementConversationSenior() {},
+      sauvegarderBrouillonMessage() {},
+      appliquerChangementCorrespondantMessage() {},
       arreterAccueilLouis() {},
       fermerAccueilLouis() {},
       chargerNotifications() {},
@@ -2750,6 +2821,69 @@ test('opening an inbox message loads correspondents only once while regular navi
       await context.ouvrirMessageDepuisBoite(role, { safety: true });
       assert.equal(contactLoads, 1);
       assert.equal(element('safety-messages-details').open, true);
+    }
+  }
+});
+
+test('opening an inbox conversation restores only its own draft, including without storage', async () => {
+  for (const role of ['senior', 'aidant', 'pro']) {
+    for (const storageAvailable of [true, false]) {
+      const elements = new Map(), storage = new Map();
+      const element = id => {
+        if (!elements.has(id)) elements.set(id, {
+          value: '', textContent: '', hidden: false, children: ['old'],
+          replaceChildren(...children) { this.children = children; },
+          scrollIntoView() {}
+        });
+        return elements.get(id);
+      };
+      const context = {
+        connectedUser: { id: 'user', role },
+        document: { getElementById: element },
+        sessionStorage: {
+          setItem(key, value) { if (!storageAvailable) throw new Error('blocked'); storage.set(key, value); },
+          getItem(key) { if (!storageAvailable) throw new Error('blocked'); return storage.get(key) || null; },
+          removeItem(key) { if (!storageAvailable) throw new Error('blocked'); storage.delete(key); }
+        },
+        console: { warn() {} },
+        typeDuringLoad: true,
+        ouvrirNotifications() {}, annulerDicteeMessage() {}, annulerPropositionMessage() {},
+        reinitialiserChargementConversationSenior() {},
+        chargerCorrespondants: async () => {
+          if (context.typeDuringLoad) {
+            input.value = 'Brouillon saisi pendant le chargement';
+            context.typeDuringLoad = false;
+          }
+          return true;
+        },
+        ouvrirConversation: async () => true,
+        showToast: message => { throw new Error(message); }
+      };
+      vm.runInNewContext(
+        extract('    function mettreAJourCompteurMessage(role)', '    function configurerCompteursMessages()') +
+        extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerBoiteReception(role)'),
+        context
+      );
+      const select = element(`message-contact-${role}`);
+      const input = element(`message-text-${role}`);
+      select.value = 'bob';
+      input.value = 'Brouillon pour Bob';
+      context.sauvegarderBrouillonMessage(role);
+      select.value = 'alice';
+      input.value = 'Brouillon pour Alice';
+      await context.ouvrirMessageDepuisBoite(role, { id: '1', senderUserId: 'bob' });
+      assert.equal(input.value, 'Brouillon pour Bob');
+      select.value = 'alice';
+      context.restaurerBrouillonMessage(role);
+      assert.equal(input.value, 'Brouillon saisi pendant le chargement');
+      select.value = 'bob';
+      context.restaurerBrouillonMessage(role);
+      assert.deepEqual(element(`message-list-${role}`).children, []);
+      await context.ouvrirMessageDepuisBoite(role, { id: '2', senderUserId: 'carol' });
+      assert.equal(input.value, '');
+      await context.ouvrirMessageDepuisBoite(role, { id: '3', senderUserId: 'alice' });
+      assert.equal(input.value, 'Brouillon saisi pendant le chargement');
+      context.effacerBrouillonsMessages();
     }
   }
 });
@@ -2796,10 +2930,20 @@ test('opening a senior message notification opens the separate page and conversa
     showToast: message => { throw new Error(message); }
   };
   vm.runInNewContext(
+    extract('    function mettreAJourCompteurMessage(role)', '    function configurerCompteursMessages()') +
     extract('        window.handlePendingNotification = async () => {',
       "        window.addEventListener('generation-notification-opened'"), context
   );
+  element('message-contact-senior').value = 'contact';
+  element('message-text-senior').value = 'Brouillon pour ce contact';
+  context.sauvegarderBrouillonMessage('senior');
+  element('message-contact-senior').value = 'autre';
+  element('message-text-senior').value = 'Brouillon privé pour une autre personne';
   await context.window.handlePendingNotification();
+  assert.equal(element('message-text-senior').value, 'Brouillon pour ce contact');
+  element('message-contact-senior').value = 'autre';
+  context.restaurerBrouillonMessage('senior');
+  assert.equal(element('message-text-senior').value, 'Brouillon privé pour une autre personne');
   assert.equal(element('message-details-senior').open, true);
   assert.equal(element('messages-senior').scrolled, true);
   assert.deepEqual(calls, [['messages'], ['senior', 'message']]);
@@ -2941,6 +3085,8 @@ test('today inbox shows received messages and opens the selected conversation', 
     traduireMessageSecurite: text => text,
     formatDateTime: value => `date:${value}`,
     ouvrirNotifications: () => opened.push('messages'),
+    sauvegarderBrouillonMessage() {},
+    appliquerChangementCorrespondantMessage() {},
     chargerCorrespondants: async () => true,
     ouvrirConversation: async (role, id) => { opened.push([role, id]); return true; },
     showToast: message => { throw new Error(message); }
