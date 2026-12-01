@@ -407,6 +407,7 @@ test('English live admin, weather, task and account statuses are translated', ()
     ['Participation après prestation réalisée · paiement non activé',
       'Fee after completed service · payment not enabled'],
     ['Échéances dans les 7 prochains jours', 'Deadlines in the next 7 days'],
+    ['Enregistrer les modifications', 'Save changes'],
     ['Nombre non renseigné', 'Not provided'],
     ['Sur devis', 'Quote required'],
     ['{amount} € HT / mois', '{amount} € excluding VAT / month'],
