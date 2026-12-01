@@ -6351,6 +6351,8 @@
     let accesAppareilInscription = {};
     let louisOpeningTimer = null;
     let louisAccueil = null;
+    let louisStoppedRecognition = null;
+    let louisStopGuardTimer = null;
     let louisPermissionRevision = 0;
     let louisRenderedAccount = null;
     const louisTargets = {
@@ -6508,6 +6510,12 @@
         if (element) element.textContent = window.generationLiaisonTranslate(text);
     }
 
+    function microLouisEnArret(prefix) {
+        if (!louisStoppedRecognition && (!louisAccueil?.recognitionStopping || !accueilLouisActif(louisAccueil))) return false;
+        statutAccueilLouis(prefix, 'Arrêt du micro en cours. Patientez avant de reprendre l’écoute.');
+        return true;
+    }
+
     function arreterAccueilLouis() {
         if (louisOpeningTimer !== null) window.clearTimeout(louisOpeningTimer);
         louisOpeningTimer = null;
@@ -6518,6 +6526,18 @@
         window.clearTimeout(cycle.timer);
         cycle.controller.abort();
         if (cycle.recognition) {
+            if (cycle.recognitionStopping && !cycle.recognitionStopTimedOut) {
+                const recognition = cycle.recognition;
+                louisStoppedRecognition = recognition;
+                window.clearTimeout(louisStopGuardTimer);
+                louisStopGuardTimer = window.setTimeout(() => {
+                    if (louisStoppedRecognition !== recognition) return;
+                    louisStoppedRecognition = null;
+                    louisStopGuardTimer = null;
+                    const prefix = louisTargets[connectedUser?.role]?.prefix;
+                    if (prefix) statutAccueilLouis(prefix, 'La fin de l’écoute n’a pas été confirmée. Désactivez le micro dans votre navigateur avant de réessayer.');
+                }, 10000);
+            }
             window.generationLiaisonListenings?.delete(cycle.recognition);
             try { cycle.recognition.abort(); }
             catch (error) { console.error('Arrêt de la dictée Louis impossible :', error); }
@@ -6712,6 +6732,7 @@
         const user = connectedUser;
         if (!user || louisTargets[user.role]?.prefix !== prefix) return false;
         if (!verifierAccesLouis(prefix)) return false;
+        if (microLouisEnArret(prefix)) return false;
         if (localStorage.getItem(`${LOUIS_MICRO_STORAGE_PREFIX}${user.id}`) !== 'true') {
             const permission = reglerMicroLouis(true);
             const revision = louisPermissionRevision;
@@ -6731,10 +6752,7 @@
         if (!verifierAccesLouis(prefix)) return false;
         const previous = louisAccueil?.prefix === prefix && accueilLouisActif(louisAccueil) ? louisAccueil : null;
         if (!previous) return commencerAccueilLouis();
-        if (previous.recognitionStopping) {
-            statutAccueilLouis(prefix, 'Arrêt du micro en cours. Patientez avant de reprendre l’écoute.');
-            return false;
-        }
+        if (microLouisEnArret(prefix)) return false;
         if (previous.saving) {
             statutAccueilLouis(prefix, 'Votre réponse est en cours d’enregistrement. Attendez un instant ou arrêtez Louis.');
             return false;
@@ -6818,6 +6836,7 @@
             window.clearTimeout(cycle.timer);
             cycle.timer = window.setTimeout(() => {
                 if (!accueilLouisActif(cycle) || !cycle.recognitionStopping) return;
+                cycle.recognitionStopTimedOut = true;
                 arreterAccueilLouis();
                 ouvrirEcritureLouis(cycle.prefix);
                 statutAccueilLouis(cycle.prefix, 'La fin de l’écoute n’a pas été confirmée. Désactivez le micro dans votre navigateur avant de réessayer.');
@@ -6855,6 +6874,11 @@
             };
             recognition.onend = () => {
                 window.generationLiaisonListenings?.delete(recognition);
+                if (louisStoppedRecognition === recognition) {
+                    louisStoppedRecognition = null;
+                    window.clearTimeout(louisStopGuardTimer);
+                    louisStopGuardTimer = null;
+                }
                 window.clearTimeout(cycle.timer);
                 cycle.recognition = null;
                 if (accueilLouisActif(cycle) && failed && cycle.recognitionStopping) {
@@ -6911,6 +6935,7 @@
     }
 
     function commencerAccueilLouis(user = connectedUser) {
+        if (user && microLouisEnArret(louisTargets[user.role]?.prefix)) return false;
         arreterAccueilLouis();
         if (!user || connectedUser?.id !== user.id || connectedUser?.role !== user.role ||
             document.hidden || user.passwordChangeRequired ||
@@ -6973,6 +6998,7 @@
     async function enregistrerReponseLouis(prefix, { vocal = false } = {}) {
         if (!connectedUser || !louisTargets[connectedUser.role]) return;
         if (!verifierAccesLouis(prefix)) return;
+        if (microLouisEnArret(prefix)) return;
         const input = document.getElementById(`${prefix}-welcome-response`);
         const message = input.value.trim();
         if (!message || message.length > 1200) {
@@ -7018,6 +7044,7 @@
     async function lireMessagesLouis(prefix, { proposerAgenda = false } = {}) {
         if (!connectedUser || !louisTargets[connectedUser.role]) return;
         if (!verifierAccesLouis(prefix)) return;
+        if (microLouisEnArret(prefix)) return;
         arreterAccueilLouis();
         const cycle = { user: connectedUser, prefix, controller: new AbortController(), proposerAgenda };
         louisAccueil = cycle;
@@ -7275,6 +7302,7 @@
     function demanderConversationLouis(prefix) {
         if (!connectedUser || !louisTargets[connectedUser.role]) return;
         if (!verifierAccesLouis(prefix)) return;
+        if (microLouisEnArret(prefix)) return;
         const input = document.getElementById(`${prefix}-command`);
         if (!input.value.trim() || input.value.length > 1200) {
             statutAccueilLouis(prefix, 'Écrivez une demande de 1 à 1 200 caractères.');
