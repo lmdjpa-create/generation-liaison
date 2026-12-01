@@ -1444,6 +1444,7 @@
     'Intervenant : {name}': 'Professional: {name}',
     'Zone : {area}': 'Area: {area}',
     'Votre précision : {note}': 'Your note: {note}',
+    'Photo de profil de {name}': 'Profile photo of {name}',
     'Échéances dans les 7 prochains jours': 'Deadlines in the next 7 days',
     'Nombre non renseigné': 'Not provided',
     'Sur devis': 'Quote required',

@@ -3426,7 +3426,8 @@
                     const image = document.createElement('img');
                     image.className = 'directory-photo';
                     image.src = contact.photoUrl;
-                    image.alt = `${contact.name} photo de profil`;
+                    image.alt = window.generationLiaisonTranslate('Photo de profil de {name}')
+                        .replace('{name}', () => contact.name);
                     image.loading = 'lazy';
                     header.append(image);
                 } else {
@@ -3448,7 +3449,8 @@
                             contactPhotoUrls.push(url);
                             const image = document.createElement('img');
                             image.className = 'directory-photo';
-                            image.alt = `${contact.name} photo de profil`;
+                            image.alt = window.generationLiaisonTranslate('Photo de profil de {name}')
+                                .replace('{name}', () => contact.name);
                             image.src = url;
                             header.replaceChild(image, header.firstChild);
                         } catch (error) {
@@ -8041,7 +8043,8 @@
             const img = document.createElement('img');
             img.className = 'directory-photo';
             img.src = professional.photoUrl;
-            img.alt = `${professional.name} photo de profil`;
+            img.alt = window.generationLiaisonTranslate('Photo de profil de {name}')
+                .replace('{name}', () => professional.name);
             img.loading = 'lazy';
             avatarWrap.append(img);
         } else {

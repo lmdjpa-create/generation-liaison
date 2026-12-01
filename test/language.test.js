@@ -340,6 +340,7 @@ test('English live admin, weather, task and account statuses are translated', ()
     ['Intervenant : {name}', 'Professional: {name}'],
     ['Zone : {area}', 'Area: {area}'],
     ['Votre précision : {note}', 'Your note: {note}'],
+    ['Photo de profil de {name}', 'Profile photo of {name}'],
     ['Livraison de repas', 'Meal delivery'],
     ['Coiffure à domicile', 'Home hairdressing'],
     ['Ménage à domicile', 'Home cleaning'],
@@ -423,6 +424,9 @@ test('English live admin, weather, task and account statuses are translated', ()
     .replace('{count}', 12), 'Number of people reported by the administration: 12.');
   assert.equal(app.window.generationLiaisonTranslate('À environ {distance} km de votre point de départ enregistré (distance à vol d’oiseau).')
     .replace('{distance}', 15), 'About 15 km from your saved starting point (straight-line distance).');
+  const photoOwner = '$& Alice';
+  assert.equal(app.window.generationLiaisonTranslate('Photo de profil de {name}')
+    .replace('{name}', () => photoOwner), `Profile photo of ${photoOwner}`);
 });
 
 test('English establishment tariffs translate without changing their amounts', () => {
