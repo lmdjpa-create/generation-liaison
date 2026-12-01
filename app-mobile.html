@@ -8407,6 +8407,34 @@
         }
     }
 
+    async function synchroniserLangueAbonnementPush() {
+        const userId = connectedUser?.id;
+        if (!userId) return;
+        let registered;
+        try {
+            registered = JSON.parse(localStorage.getItem(PUSH_TOKEN_KEY) || 'null');
+        } catch (error) {
+            console.error('Impossible de lire l’abonnement push de cet appareil :', error);
+            return;
+        }
+        if (!registered || !['android', 'web'].includes(registered.platform) ||
+            typeof registered.token !== 'string' || connectedUser?.id !== userId) return;
+        try {
+            await planningRequest('/api/notifications/push-subscriptions', {
+                method: 'POST',
+                body: {
+                    platform: registered.platform,
+                    token: registered.token,
+                    language: document.documentElement.lang === 'en' ? 'en' : 'fr'
+                }
+            });
+        } catch (error) {
+            if (connectedUser?.id === userId) {
+                console.error('Impossible de mettre à jour la langue des notifications push :', error);
+            }
+        }
+    }
+
     async function chargerPreferencesNotification() {
         if (!connectedUser) return;
         const role = connectedUser.role;
@@ -8418,6 +8446,7 @@
                 planningRequest('/api/notifications/preferences'),
                 planningRequest('/api/notifications/config')
             ]);
+            synchroniserLangueAbonnementPush();
             form.querySelector('[data-notification-phone]').value = preferences.phone;
             form.querySelector('[data-email-enabled]').checked = preferences.emailEnabled;
             form.querySelector('[data-sms-enabled]').checked = preferences.smsEnabled;
@@ -8487,7 +8516,11 @@
                     });
                 await planningRequest('/api/notifications/push-subscriptions', {
                     method: 'POST',
-                    body: { platform: 'web', token: JSON.stringify(subscription.toJSON()) }
+                    body: {
+                        platform: 'web',
+                        token: JSON.stringify(subscription.toJSON()),
+                        language: document.documentElement.lang === 'en' ? 'en' : 'fr'
+                    }
                 });
                 localStorage.setItem(PUSH_TOKEN_KEY, JSON.stringify({
                     platform: 'web',
@@ -14778,6 +14811,7 @@
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueAgenda);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueReglagesGoogle);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueNotifications);
+        window.addEventListener('generationliaisonlanguagechange', synchroniserLangueAbonnementPush);
         traduireTextesJeux();
         function contenuNotification(notification) {
             const unchanged = { title: notification.title, message: notification.message };

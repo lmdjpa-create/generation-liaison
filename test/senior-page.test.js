@@ -2529,7 +2529,7 @@ test('notification activation is offered only when the server is configured', as
       : { channels: { email: false, sms: false, webPush: configured } }
   };
   vm.runInNewContext(
-    `${extract('    async function chargerPreferencesNotification()', '    async function activerNotificationsPush(button)')}\n` +
+    `${extract('    async function synchroniserLangueAbonnementPush()', '    async function activerNotificationsPush(button)')}\n` +
     'globalThis.loadPreferences = chargerPreferencesNotification;', context
   );
   for (const role of ['senior', 'aidant', 'pro']) {
@@ -2569,7 +2569,8 @@ test('iOS native push is unavailable without affecting Android or existing remov
     console
   };
   vm.runInNewContext(
-    `${extract('    async function demanderNotificationsAutomatiquement(user)', '    async function activerNotificationsPush(button)')}\n` +
+    `${extract('    async function demanderNotificationsAutomatiquement(user)', '    async function chargerPreferencesNotification()')}\n` +
+    `${extract('    async function synchroniserLangueAbonnementPush()', '    async function activerNotificationsPush(button)')}\n` +
     'globalThis.loadPreferences = chargerPreferencesNotification; globalThis.requestAutomatically = demanderNotificationsAutomatiquement;', context
   );
   await context.requestAutomatically(context.connectedUser);

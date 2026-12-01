@@ -30,6 +30,15 @@ test('web push displays only fixed text even when the payload contains personal 
   assert.doesNotMatch(shown[1].options.body, /Nom privé/);
   await push({ title: 'Vérification de sécurité sans réponse', body: 'Nom privé' });
   assert.equal(shown[2].title, 'Vérification de sécurité sans réponse');
+  await push({
+    title: 'Emergency alert',
+    notificationType: 'emergency_alert',
+    language: 'en',
+    body: 'Private details'
+  });
+  assert.equal(shown[3].title, 'Emergency alert');
+  assert.equal(shown[3].options.body, 'Sign in to the app to view this notification.');
+  assert.doesNotMatch(shown[3].options.body, /Private details/);
 });
 
 async function click(clients) {

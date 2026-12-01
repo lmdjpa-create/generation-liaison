@@ -865,11 +865,34 @@ test('notification settings switch language without reloading or replacing edite
   assert.equal(pushButton.textContent, 'Enable notifications on this device');
 });
 
+test('push subscriptions follow the selected language on that device', async () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const start = page.indexOf('    async function synchroniserLangueAbonnementPush()');
+  const end = page.indexOf('    async function chargerPreferencesNotification()', start);
+  assert.ok(start >= 0 && end > start);
+  const calls = [];
+  const context = {
+    connectedUser: { id: 'user-1' },
+    document: { documentElement: { lang: 'en' } },
+    localStorage: { getItem: () => JSON.stringify({ platform: 'web', token: '{"endpoint":"https://example.test"}' }) },
+    PUSH_TOKEN_KEY: 'push-subscription',
+    planningRequest: async (url, options) => calls.push({ url, options }),
+    console
+  };
+  vm.runInNewContext(page.slice(start, end), context);
+  await context.synchroniserLangueAbonnementPush();
+  assert.equal(calls[0].options.body.language, 'en');
+  context.document.documentElement.lang = 'fr';
+  await context.synchroniserLangueAbonnementPush();
+  assert.equal(calls[1].options.body.language, 'fr');
+  assert.match(page, /addEventListener\('generationliaisonlanguagechange', synchroniserLangueAbonnementPush\)/);
+});
+
 test('notification availability and permission failures are clear in English', async () => {
   const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
   const helpers = page.slice(page.indexOf('    function afficherTexteNotification(element, texte)'),
     page.indexOf('    async function demanderNotificationsAutomatiquement(user)'));
-  const settings = page.slice(page.indexOf('    async function chargerPreferencesNotification()'),
+  const settings = page.slice(page.indexOf('    async function synchroniserLangueAbonnementPush()'),
     page.indexOf('    function cleVapidVersOctets(value)'));
   const app = setup('en');
   let platform = 'android';

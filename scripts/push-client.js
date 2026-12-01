@@ -48,7 +48,11 @@ window.registerNativePush = async (serverUrl, sessionToken) => {
               Authorization: `Bearer ${sessionToken}`,
               'Content-Type': 'application/json'
             },
-            body: JSON.stringify({ platform: window.Capacitor.getPlatform(), token: value })
+            body: JSON.stringify({
+              platform: window.Capacitor.getPlatform(),
+              token: value,
+              language: document.documentElement.lang === 'en' ? 'en' : 'fr'
+            })
           });
           if (!response.ok) throw new Error('Impossible d’enregistrer cet appareil pour les notifications.');
           resolve({ platform: window.Capacitor.getPlatform(), token: value });

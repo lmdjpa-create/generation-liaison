@@ -154,13 +154,18 @@ function publicConfiguration() {
   };
 }
 
-function externalNotification(notificationType) {
-  const title = notificationType === 'emergency_alert' ? 'Alerte d’urgence'
-    : notificationType === 'wellbeing_safety_check' ? 'Vérification de sécurité sans réponse'
+function externalNotification(notificationType, language = 'fr') {
+  const english = language === 'en';
+  const title = notificationType === 'emergency_alert'
+    ? english ? 'Emergency alert' : 'Alerte d’urgence'
+    : notificationType === 'wellbeing_safety_check'
+      ? english ? 'Unanswered safety check' : 'Vérification de sécurité sans réponse'
       : 'Génération Liaison';
   return {
     title,
-    body: 'Connectez-vous à l’application pour consulter cette notification.'
+    body: english
+      ? 'Sign in to the app to view this notification.'
+      : 'Connectez-vous à l’application pour consulter cette notification.'
   };
 }
 
@@ -177,38 +182,46 @@ function notificationUrl(notificationId) {
 async function sendPush(delivery) {
   const subscriptions = delivery.subscriptions || [];
   if (!subscriptions.length) return false;
-  const notification = externalNotification(delivery.notification_type);
-
-  const nativeTokens = subscriptions
-    .filter(subscription => subscription.platform === 'android')
-    .map(subscription => subscription.token);
+  const nativeGroups = new Map();
+  for (const subscription of subscriptions.filter(item => item.platform === 'android')) {
+    const language = subscription.language === 'en' ? 'en' : 'fr';
+    nativeGroups.set(language, [...(nativeGroups.get(language) || []), subscription.token]);
+  }
   const webSubscriptions = subscriptions
     .filter(subscription => subscription.platform === 'web')
-    .map(subscription => ({ id: subscription.id, subscription: JSON.parse(subscription.token) }));
+    .map(subscription => ({
+      id: subscription.id,
+      language: subscription.language === 'en' ? 'en' : 'fr',
+      subscription: JSON.parse(subscription.token)
+    }));
 
-  if (nativeTokens.length) {
+  if (nativeGroups.size) {
     const app = getFirebaseApp();
-    const result = await getMessaging(app).sendEachForMulticast({
-      tokens: nativeTokens,
-      notification,
-      data: {
-        notificationId: delivery.notification_id,
-        url: `/app-mobile.html?notification=${encodeURIComponent(delivery.notification_id)}`
+    let failureCount = 0;
+    for (const [language, tokens] of nativeGroups) {
+      const result = await getMessaging(app).sendEachForMulticast({
+        tokens,
+        notification: externalNotification(delivery.notification_type, language),
+        data: {
+          notificationId: delivery.notification_id,
+          url: `/app-mobile.html?notification=${encodeURIComponent(delivery.notification_id)}`
+        }
+      });
+      const invalidTokens = result.responses
+        .map((response, index) => ({ response, token: tokens[index] }))
+        .filter(({ response }) => !response.success &&
+          ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token'].includes(response.error?.code))
+        .map(({ token }) => token);
+      if (invalidTokens.length) {
+        await delivery.pool.query(
+          'DELETE FROM app_push_subscriptions WHERE platform = \'android\' AND token = ANY($1)',
+          [invalidTokens]
+        );
       }
-    });
-    const invalidTokens = result.responses
-      .map((response, index) => ({ response, token: nativeTokens[index] }))
-      .filter(({ response }) => !response.success &&
-        ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token'].includes(response.error?.code))
-      .map(({ token }) => token);
-    if (invalidTokens.length) {
-      await delivery.pool.query(
-        'DELETE FROM app_push_subscriptions WHERE platform = \'android\' AND token = ANY($1)',
-        [invalidTokens]
-      );
+      failureCount += result.failureCount;
     }
-    if (result.failureCount) {
-      throw new Error(`${result.failureCount} notification(s) push FCM non distribuée(s).`);
+    if (failureCount) {
+      throw new Error(`${failureCount} notification(s) push FCM non distribuée(s).`);
     }
   }
 
@@ -217,17 +230,19 @@ async function sendPush(delivery) {
       throw new Error('Configuration Web Push incomplète.');
     }
     configureWebPush();
-    const payload = JSON.stringify({
-      title: notification.title,
-      body: notification.body,
-      data: {
-        notificationId: delivery.notification_id,
-        url: `/app-mobile.html?notification=${encodeURIComponent(delivery.notification_id)}`
-      }
-    });
-    const results = await Promise.allSettled(webSubscriptions.map(({ subscription }) =>
-      webPush.sendNotification(subscription, payload)
-    ));
+    const results = await Promise.allSettled(webSubscriptions.map(({ language, subscription }) => {
+      const notification = externalNotification(delivery.notification_type, language);
+      return webPush.sendNotification(subscription, JSON.stringify({
+        title: notification.title,
+        body: notification.body,
+        language,
+        notificationType: delivery.notification_type,
+        data: {
+          notificationId: delivery.notification_id,
+          url: `/app-mobile.html?notification=${encodeURIComponent(delivery.notification_id)}`
+        }
+      }));
+    }));
     const expiredIds = webSubscriptions
       .filter((_, index) => {
         const result = results[index];
@@ -242,7 +257,7 @@ async function sendPush(delivery) {
     }
   }
 
-  return nativeTokens.length > 0 || webSubscriptions.length > 0;
+  return nativeGroups.size > 0 || webSubscriptions.length > 0;
 }
 
 async function deliver(delivery) {
@@ -359,7 +374,7 @@ async function claimDelivery(pool) {
 
     const subscriptions = row.channel === 'push'
       ? (await pool.query(
-        `SELECT id, platform, token
+        `SELECT id, platform, token, language
          FROM app_push_subscriptions
          WHERE user_id = $1`,
         [row.user_id]

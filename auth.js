@@ -516,9 +516,13 @@ function createAuthService(pool) {
           user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
           platform VARCHAR(16) NOT NULL CHECK (platform IN ('android', 'ios', 'web')),
           token TEXT NOT NULL,
+          language VARCHAR(2) NOT NULL DEFAULT 'fr' CHECK (language IN ('fr', 'en')),
           created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
           UNIQUE (platform, token)
         );
+        ALTER TABLE app_push_subscriptions
+          ADD COLUMN IF NOT EXISTS language VARCHAR(2) NOT NULL DEFAULT 'fr'
+            CHECK (language IN ('fr', 'en'));
         CREATE TABLE IF NOT EXISTS app_notification_deliveries (
           id UUID PRIMARY KEY,
           notification_id UUID NOT NULL REFERENCES app_notifications(id) ON DELETE CASCADE,

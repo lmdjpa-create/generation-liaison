@@ -168,7 +168,7 @@ test('external notifications use fixed text across channels while keeping urgent
       getMessaging: () => ({
         sendEachForMulticast: async payload => {
           sent.native.push(payload);
-          return { responses: [{ success: true }], failureCount: 0 };
+          return { responses: payload.tokens.map(() => ({ success: true })), failureCount: 0 };
         }
       })
     },
@@ -195,9 +195,11 @@ test('external notifications use fixed text across channels while keeping urgent
     notification_id: 'notification-id',
     notification_type: 'private_message',
     subscriptions: [
-      { platform: 'android', token: 'native-token' },
+      { platform: 'android', token: 'native-token-fr', language: 'fr' },
+      { platform: 'android', token: 'native-token-en', language: 'en' },
       { platform: 'ios', token: 'legacy-apns-token' },
-      { id: 'web-id', platform: 'web', token: JSON.stringify({ endpoint: 'https://example.test' }) }
+      { id: 'web-fr', platform: 'web', token: JSON.stringify({ endpoint: 'https://example.test/fr' }), language: 'fr' },
+      { id: 'web-en', platform: 'web', token: JSON.stringify({ endpoint: 'https://example.test/en' }), language: 'en' }
     ],
     pool: { query: async () => ({ rows: [] }) },
     sms_enabled: true, phone: '+33612345678', email_enabled: true, email: 'user@example.test'
@@ -210,17 +212,23 @@ test('external notifications use fixed text across channels while keeping urgent
   assert.match(sent.sms[0].body, /notification=notification-id/);
   assert.match(sent.email[0].text, /notification=notification-id/);
   assert.equal(sent.native[0].data.notificationId, 'notification-id');
-  assert.deepEqual(Array.from(sent.native[0].tokens), ['native-token']);
+  assert.deepEqual(Array.from(sent.native[0].tokens), ['native-token-fr']);
+  assert.equal(sent.native[1].notification.body, 'Sign in to the app to view this notification.');
+  assert.deepEqual(Array.from(sent.native[1].tokens), ['native-token-en']);
   assert.equal(sent.web[0].data.notificationId, 'notification-id');
   assert.equal(sent.native[0].notification.title, 'Génération Liaison');
   assert.equal(sent.web[0].title, 'Génération Liaison');
+  assert.equal(sent.web[1].body, 'Sign in to the app to view this notification.');
   await context.testDeliver({ ...delivery, channel: 'push', notification_type: 'emergency_alert' });
-  assert.equal(sent.native[1].notification.title, 'Alerte d’urgence');
-  assert.equal(sent.web[1].title, 'Alerte d’urgence');
+  assert.equal(sent.native[2].notification.title, 'Alerte d’urgence');
+  assert.equal(sent.native[3].notification.title, 'Emergency alert');
+  assert.equal(sent.web[2].title, 'Alerte d’urgence');
+  assert.equal(sent.web[3].title, 'Emergency alert');
+  assert.equal(sent.web[3].notificationType, 'emergency_alert');
   await context.testDeliver({ ...delivery, channel: 'sms', notification_type: 'wellbeing_safety_check' });
   assert.match(sent.sms[1].body, /^Vérification de sécurité sans réponse/);
   assert.equal(await context.testDeliver({ ...delivery, channel: 'push', subscriptions: [
     { platform: 'ios', token: 'legacy-apns-token' }
   ] }), false);
-  assert.equal(sent.native.length, 2);
+  assert.equal(sent.native.length, 4);
 });

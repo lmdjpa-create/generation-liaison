@@ -1090,9 +1090,27 @@ test('iOS native push registration is rejected but existing registrations can be
     assert.equal(ios.status, 503);
     assert.match(ios.data.error, /iPhone.*pas encore disponibles/);
     const android = await request('/api/notifications/push-subscriptions', {
-      user, body: { platform: 'android', token: 'fcm-token' }
+      user, body: { platform: 'android', token: 'fcm-token', language: 'en' }
     });
     assert.equal(android.status, 201);
+    const savedLanguage = await db.query(
+      'SELECT language FROM app_push_subscriptions WHERE user_id = $1 AND platform = $2 AND token = $3',
+      [user.user.id, 'android', 'fcm-token']
+    );
+    assert.equal(savedLanguage.rows[0].language, 'en');
+    const legacy = await request('/api/notifications/push-subscriptions', {
+      user, body: { platform: 'android', token: 'legacy-fcm-token' }
+    });
+    assert.equal(legacy.status, 201);
+    const legacyLanguage = await db.query(
+      'SELECT language FROM app_push_subscriptions WHERE user_id = $1 AND platform = $2 AND token = $3',
+      [user.user.id, 'android', 'legacy-fcm-token']
+    );
+    assert.equal(legacyLanguage.rows[0].language, 'fr');
+    const invalidLanguage = await request('/api/notifications/push-subscriptions', {
+      user, body: { platform: 'android', token: 'invalid-language-token', language: 'en-US' }
+    });
+    assert.equal(invalidLanguage.status, 400);
     await db.query('INSERT INTO app_push_subscriptions (id, user_id, platform, token) VALUES ($1, $2, $3, $4)',
       [randomUUID(), user.user.id, 'ios', 'legacy-apns-token']);
     const removed = await request('/api/notifications/push-subscriptions', {

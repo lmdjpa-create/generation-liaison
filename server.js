@@ -6878,9 +6878,10 @@ app.put('/api/notifications/preferences', requireAuth, async (req, res) => {
 });
 
 app.post('/api/notifications/push-subscriptions', requireAuth, async (req, res) => {
-  const { platform, token } = req.body || {};
+  const { platform, token, language = 'fr' } = req.body || {};
   if (!['android', 'ios', 'web'].includes(platform) ||
-      typeof token !== 'string' || !token.trim() || token.length > 8192) {
+      typeof token !== 'string' || !token.trim() || token.length > 8192 ||
+      !['fr', 'en'].includes(language)) {
     return res.status(400).json({ error: 'Inscription push invalide.' });
   }
   if (platform === 'ios') {
@@ -6897,11 +6898,12 @@ app.post('/api/notifications/push-subscriptions', requireAuth, async (req, res) 
   }
   try {
     await pool.query(
-      `INSERT INTO app_push_subscriptions (id, user_id, platform, token)
-       VALUES ($1, $2, $3, $4)
+      `INSERT INTO app_push_subscriptions (id, user_id, platform, token, language)
+       VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (platform, token)
-       DO UPDATE SET user_id = EXCLUDED.user_id, created_at = CURRENT_TIMESTAMP`,
-      [randomUUID(), req.authUser.id, platform, normalizedToken]
+       DO UPDATE SET user_id = EXCLUDED.user_id, language = EXCLUDED.language,
+         created_at = CURRENT_TIMESTAMP`,
+      [randomUUID(), req.authUser.id, platform, normalizedToken, language]
     );
     res.status(201).json({ registered: true });
   } catch (error) {
