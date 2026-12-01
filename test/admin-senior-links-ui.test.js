@@ -46,6 +46,7 @@ test('administrator confirms a pending request and refreshes without losing an u
   const requests = [{ id: 'request-id', aidant_name: '<test>', aidant_email: 'aidant@example.test',
     senior_name: 'Élodie', senior_email: 'senior@example.test', created_at: '2026-11-30T10:00:00.000Z' }];
   const calls = [];
+  const statuses = [];
   let confirmationMessage = '';
   let release;
   const context = {
@@ -69,8 +70,8 @@ test('administrator confirms a pending request and refreshes without losing an u
       if (release) return new Promise(resolve => { release = () => resolve({ requests }); });
       return { requests };
     },
-    loadOverview: async () => {},
-    setStatus: () => {},
+    loadOverview: async () => false,
+    setStatus: (...args) => statuses.push(args),
     encodeURIComponent
   };
   vm.runInNewContext(`${source.slice(emailStart, emailEnd)}\n${source.slice(start, end)}\nthis.load = loadSeniorLinkRequests;`, context);
@@ -116,6 +117,9 @@ test('administrator confirms a pending request and refreshes without losing an u
   assert.equal(calls[2].options.body.confirmed, true);
   assert.equal(calls[2].options.body.note, note.value);
   assert.equal(container.children.length, 0);
+  assert.deepEqual(statuses.at(-1), [
+    'Action effectuée, mais le tableau de bord n’a pas pu être actualisé. Rechargez la page.', true
+  ]);
 });
 
 test('administrator sees the current count of access-removal requests', async () => {
@@ -146,6 +150,8 @@ test('administrator sees the current count of access-removal requests', async ()
   const searchEmpty = new Element('p');
   searchEmpty.hidden = true;
   let confirmationMessage = '';
+  let confirmAction = false;
+  const statuses = [];
   let fetchCount = 0;
   let requests = [
     { id: 'removal-id', senior_name: 'Senior', aidant_name: 'Aidant', requested_by: 'senior',
@@ -168,11 +174,13 @@ test('administrator sees the current count of access-removal requests', async ()
     },
     window: {
       generationLiaisonTranslate: text => text,
-      confirm: message => { confirmationMessage = message; return false; }
+      confirm: message => { confirmationMessage = message; return confirmAction; }
     },
     adminSearchKey: value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(),
     formatDate: date => `date:${new Date(date).toISOString()}`,
     adminRequest: async () => { fetchCount++; return { requests }; },
+    loadOverview: async () => false,
+    setStatus: (...args) => statuses.push(args),
     encodeURIComponent
   };
   vm.runInNewContext(`${source.slice(start, end)}\nthis.load = loadSeniorLinkRemovals;`, context);
@@ -214,6 +222,12 @@ test('administrator sees the current count of access-removal requests', async ()
   assert.match(count.textContent, /Demandes affichées : 2$/);
   assert.equal(visibleRows().length, 2);
   assert.equal(fetchCount, 1);
+  confirmAction = true;
+  await container.children[1].children[2].handlers.click();
+  assert.deepEqual(statuses.at(-1), [
+    'Action effectuée, mais le tableau de bord n’a pas pu être actualisé. Rechargez la page.', true
+  ]);
+  assert.equal(fetchCount, 2);
   requests = [];
   filter.value = 'all';
   await context.load();

@@ -3327,6 +3327,8 @@
     'Traditionnel': 'Traditional',
     'Plaisir': 'Treat',
     'Données actualisées à': 'Data refreshed at',
+    'Action effectuée, mais le tableau de bord n’a pas pu être actualisé. Rechargez la page.':
+      'Action completed, but the dashboard could not be refreshed. Reload the page.',
     'Agenda du': 'Schedule for',
     'Partenaire mis à jour.': 'Partner updated.',
     'Rendez-vous mis à jour.': 'Appointment updated.',

@@ -2889,7 +2889,10 @@
                 method: 'POST', body: { confirmed: confirmation.checked, note: note.value.trim() }
               });
               item.remove();
-              await loadOverview();
+              if (!await loadOverview()) {
+                setStatus('Action effectuée, mais le tableau de bord n’a pas pu être actualisé. Rechargez la page.', true);
+                return;
+              }
               setStatus('Accord confirmé et accès activé.');
             } catch (error) {
               setStatus(window.generationLiaisonTranslateError(error.message, 'Impossible de confirmer la demande.'), true, false);
@@ -2996,7 +2999,10 @@
                 await adminRequest(`/api/admin/accounts/${encodeURIComponent(request.aidant_id)}/senior-links/${encodeURIComponent(request.senior_id)}`, {
                   method: 'DELETE'
                 });
-                await loadOverview();
+                if (!await loadOverview()) {
+                  setStatus('Action effectuée, mais le tableau de bord n’a pas pu être actualisé. Rechargez la page.', true);
+                  return;
+                }
                 setStatus('Association retirée.');
               }
             } catch (error) {
@@ -3133,8 +3139,10 @@
         document.querySelectorAll('#establishments-body tr').forEach(row => disableAdminControls(row.lastElementChild, 'accounts'));
         applyAdminPermissions();
         setStatus(`${window.generationLiaisonTranslate('Données actualisées à')} ${new Date().toLocaleTimeString(window.generationLiaisonLocale(), { hour: '2-digit', minute: '2-digit' })}.`);
+        return true;
       } catch (error) {
         setStatus(window.generationLiaisonTranslateError(error.message, 'Impossible de charger le tableau de bord.'), true, false);
+        return false;
       }
     }
 
