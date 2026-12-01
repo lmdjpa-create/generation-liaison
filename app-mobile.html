@@ -850,6 +850,7 @@
         #senior-game-section .morpion-case:focus-visible { outline: 3px solid #163b72; outline-offset: 3px; }
         .memory-grid, .number-game-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: min(100%, 400px); margin: 12px 0; }
         #senior-game-section .memory-card, #senior-game-section .number-choice { min-width: 0; min-height: 64px; padding: 8px; background: #17684f; color: white; font-size: 1.125rem; }
+        #senior-game-section .number-choice[data-elimine="true"] { background: #edf2ef; color: #40594e; text-decoration: line-through; }
         #senior-game-section .memory-card { min-height: 80px; font-size: 3rem; line-height: 1; }
         #senior-game-section .memory-card[data-visible="true"] { background: #fff; box-shadow: inset 0 0 0 2px #17684f; }
         #senior-game-section .memory-card svg { display: block; width: 64px; height: 64px; max-width: 100%; margin: auto; }
@@ -873,6 +874,7 @@
         #senior-game-section .word-cell { width: 44px; height: 44px; min-width: 0; padding: 0; border: 1px solid #719484; border-radius: 0; background: #fff; color: #18352e; font-size: 1.15rem; }
         #senior-game-section .word-cell.found { background: #caecd8; }
         #senior-game-section .word-cell[aria-pressed="true"] { background: #f9d984; }
+        #senior-game-section .word-cell.hint { box-shadow: inset 0 0 0 4px #9b3d22; font-weight: 800; }
         #senior-game-section .word-cell:focus-visible { outline: 3px solid #163b72; outline-offset: -3px; }
         #senior-game-section #word-list s { text-decoration-thickness: 2px; }
         #senior-game-section .word-found-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
@@ -1645,6 +1647,8 @@
             <details>
               <summary>Deviner le nombre</summary>
               <p>Un nombre entre 1 et 10 est caché. Choisissez un nombre : les indices vous guideront.</p>
+              <p>Les nombres écartés sont barrés ; les autres restent à essayer.</p>
+              <p id="number-game-range">Nombres possibles : 1 à 10.</p>
               <div class="number-game-grid" role="group" aria-label="Choisir un nombre">
                 <button class="number-choice" id="number-1" type="button" onclick="devinerNombre(1)">1</button>
                 <button class="number-choice" id="number-2" type="button" onclick="devinerNombre(2)">2</button>
@@ -1665,6 +1669,7 @@
               <p>Complétez la grille avec les chiffres de 1 à 6. Chaque ligne, chaque colonne et chaque rectangle de 2 lignes sur 3 colonnes doit contenir tous les chiffres une seule fois. Les cases vertes sont déjà remplies.</p>
               <div id="sudoku-grid" class="sudoku-grid" role="group" aria-label="Grille de sudoku"></div>
               <p id="sudoku-status" role="status" aria-live="polite"></p>
+              <button type="button" onclick="verifierCasesSudoku()">Vérifier mes cases remplies</button>
               <button type="button" onclick="verifierSudoku()">Vérifier la grille</button>
               <button type="button" onclick="nouveauSudoku()">Nouvelle grille</button>
             </details>
@@ -1677,6 +1682,7 @@
               <p>Complétez la grille avec les chiffres de 1 à 9. Chaque ligne, chaque colonne et chaque carré de 3 × 3 doit contenir tous les chiffres une seule fois. Les cases vertes sont déjà remplies. Sur un petit écran, faites défiler la grille horizontalement.</p>
               <div class="sudoku-scroll"><div id="sudoku-9-grid" class="sudoku-grid sudoku-grid-9" role="group" aria-label="Grille de sudoku 9 × 9"></div></div>
               <p id="sudoku-9-status" role="status" aria-live="polite"></p>
+              <button type="button" onclick="verifierCasesSudoku9()">Vérifier mes cases remplies</button>
               <button type="button" onclick="verifierSudoku9()">Vérifier la grille</button>
               <button type="button" onclick="nouveauSudoku9()">Nouvelle grille</button>
             </details>
@@ -1699,6 +1705,8 @@
               <p id="word-list"></p>
               <div class="word-grid-scroll"><div id="word-grid" class="word-grid" role="group" aria-label="Grille de mots mêlés"></div></div>
               <p id="word-status" role="status" aria-live="polite"></p>
+              <button type="button" onclick="indiceMotsMeles()">Montrer un indice</button>
+              <p id="word-hint" role="status" aria-live="polite"></p>
               <button type="button" onclick="nouveauxMotsMeles()">Nouvelle grille de mots mêlés</button>
             </details>
             </details>
@@ -9111,6 +9119,7 @@
         for (const [id, { texte, valeurs }] of textesJeuxDynamiques) afficherTexteJeu(id, texte, valeurs);
         actualiserEtiquettesMorpion();
         actualiserEtiquettesPaires();
+        actualiserBoutonsNombre();
         actualiserEtiquettesSudoku(sudokuCases, 6);
         actualiserEtiquettesSudoku(sudoku9Cases, 9);
         if (themeMotsMeles !== -1) actualiserAffichageMotsMeles();
@@ -9356,28 +9365,48 @@
 
     let nombreSecret = 1 + Math.floor(Math.random() * 10);
     let nombreTrouve = false;
+    let nombreMinimum = 1;
+    let nombreMaximum = 10;
+
+    function actualiserBoutonsNombre() {
+        for (let nombre = 1; nombre <= 10; nombre++) {
+            const bouton = document.getElementById(`number-${nombre}`);
+            const elimine = nombre < nombreMinimum || nombre > nombreMaximum;
+            bouton.setAttribute('data-elimine', String(elimine));
+            bouton.setAttribute('aria-disabled', String(nombreTrouve || elimine));
+            bouton.setAttribute('aria-label', traduireModeleJeu(elimine
+                ? 'Nombre {nombre}, déjà écarté' : 'Nombre {nombre}', { nombre }));
+        }
+    }
+
+    function afficherPlageNombre() {
+        afficherTexteJeu('number-game-range', 'Nombres possibles : {minimum} à {maximum}.',
+            { minimum: nombreMinimum, maximum: nombreMaximum });
+        actualiserBoutonsNombre();
+    }
 
     function nouveauNombreSecret() {
         nombreSecret = 1 + Math.floor(Math.random() * 10);
         nombreTrouve = false;
-        for (let nombre = 1; nombre <= 10; nombre++) {
-            document.getElementById(`number-${nombre}`).setAttribute('aria-disabled', 'false');
-        }
+        nombreMinimum = 1;
+        nombreMaximum = 10;
+        afficherPlageNombre();
         afficherTexteJeu('number-game-status', 'Choisissez un nombre.');
     }
 
     function devinerNombre(nombre) {
-        if (nombreTrouve || !Number.isInteger(nombre) || nombre < 1 || nombre > 10) return;
+        if (nombreTrouve || !Number.isInteger(nombre) || nombre < nombreMinimum || nombre > nombreMaximum) return;
         if (nombre === nombreSecret) {
             nombreTrouve = true;
-            for (let choix = 1; choix <= 10; choix++) {
-                document.getElementById(`number-${choix}`).setAttribute('aria-disabled', 'true');
-            }
+            nombreMinimum = nombreMaximum = nombre;
             afficherTexteJeu('number-game-status', 'Bravo, le nombre était {nombre} !', { nombre });
         } else {
+            if (nombre < nombreSecret) nombreMinimum = nombre + 1;
+            else nombreMaximum = nombre - 1;
             afficherTexteJeu('number-game-status', nombre < nombreSecret
                 ? 'Le nombre est plus grand que {nombre}.' : 'Le nombre est plus petit que {nombre}.', { nombre });
         }
+        afficherPlageNombre();
     }
 
     let sudokuInitialise = false;
@@ -9489,6 +9518,11 @@
         verifierGrilleSudoku(sudokuCases, 6, 2, 'sudoku-status');
     }
 
+    function verifierCasesSudoku() {
+        if (!sudokuInitialise) return;
+        verifierCasesRempliesSudoku(sudokuCases, 6, 2, 'sudoku-status');
+    }
+
     function initialiserSudoku9() {
         if (!sudoku9Cases.length) nouveauSudoku9();
     }
@@ -9514,6 +9548,41 @@
     function verifierSudoku9() {
         if (!sudoku9Cases.length) return;
         verifierGrilleSudoku(sudoku9Cases, 9, 3, 'sudoku-9-status');
+    }
+
+    function verifierCasesSudoku9() {
+        if (!sudoku9Cases.length) return;
+        verifierCasesRempliesSudoku(sudoku9Cases, 9, 3, 'sudoku-9-status');
+    }
+
+    function verifierCasesRempliesSudoku(cases, taille, hauteurBloc, idStatus) {
+        const valeurs = cases.map(input => input.value.trim());
+        const premierInvalide = valeurs.findIndex(valeur => valeur && (!/^[1-9]$/.test(valeur) || Number(valeur) > taille));
+        if (premierInvalide !== -1) {
+            afficherTexteJeu(idStatus, 'Ligne {ligne}, colonne {colonne} : entrez un chiffre de 1 à {taille}.', {
+                ligne: Math.floor(premierInvalide / taille) + 1, colonne: premierInvalide % taille + 1, taille
+            });
+            return;
+        }
+        if (!cases.some((input, index) => !input.readOnly && valeurs[index])) {
+            afficherTexteJeu(idStatus, 'Remplissez une case blanche avant de vérifier.');
+            return;
+        }
+        const grille = valeurs.map(valeur => valeur ? Number(valeur) : 0);
+        const repetition = grille.findIndex((chiffre, position) => {
+            if (!chiffre || cases[position].readOnly) return false;
+            grille[position] = 0;
+            const possible = candidatsSudoku(grille, position, taille, hauteurBloc).includes(chiffre);
+            grille[position] = chiffre;
+            return !possible;
+        });
+        if (repetition !== -1) {
+            afficherTexteJeu(idStatus, 'Ligne {ligne}, colonne {colonne} : ce chiffre est répété dans une ligne, une colonne ou un bloc.', {
+                ligne: Math.floor(repetition / taille) + 1, colonne: repetition % taille + 1
+            });
+            return;
+        }
+        afficherTexteJeu(idStatus, 'Aucune répétition parmi les chiffres remplis. Certains peuvent toutefois être incorrects.');
     }
 
     function verifierGrilleSudoku(cases, taille, hauteurBloc, idStatus) {
@@ -9577,6 +9646,8 @@
     let grilleMotsMeles = [];
     let motsTrouves = [];
     let casesMotsTrouves = new Set();
+    let emplacementsMotsMeles = new Map();
+    let indiceMotMele = null;
     let debutMot = null;
 
     function initialiserMotsMeles() {
@@ -9590,6 +9661,7 @@
         themeMotsMeles = (themeMotsMeles + saut) % themesMotsMelesActifs.length;
         const mots = themesMotsMelesActifs[themeMotsMeles].mots;
         grilleMotsMeles = Array(64).fill('');
+        emplacementsMotsMeles = new Map();
         const directions = [[0, 1], [1, 0], [1, 1], [1, -1], [0, -1], [-1, 0], [-1, -1], [-1, 1]];
         let placementReussi = true;
         for (const mot of mots) {
@@ -9611,16 +9683,20 @@
             }
             const cases = placements[Math.floor(Math.random() * placements.length)];
             cases.forEach((position, i) => { grilleMotsMeles[position] = mot[i]; });
+            emplacementsMotsMeles.set(mot, cases);
         }
         if (!placementReussi) {
             grilleMotsMeles = Array(64).fill('');
+            emplacementsMotsMeles.clear();
             mots.forEach((mot, ligne) => {
                 for (let colonne = 0; colonne < mot.length; colonne++) grilleMotsMeles[ligne * 8 + colonne] = mot[colonne];
+                emplacementsMotsMeles.set(mot, Array.from({ length: mot.length }, (_, colonne) => ligne * 8 + colonne));
             });
         }
         grilleMotsMeles = grilleMotsMeles.map(lettre => lettre || 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[Math.floor(Math.random() * 26)]);
         motsTrouves = [];
         casesMotsTrouves = new Set();
+        indiceMotMele = null;
         debutMot = null;
         const conteneur = document.getElementById('word-grid');
         conteneur.replaceChildren();
@@ -9633,6 +9709,7 @@
             bouton.addEventListener('click', () => choisirLettreMot(index));
             conteneur.append(bouton);
         });
+        afficherTexteJeu('word-hint', '');
         afficherMotsMeles('Choisissez la première lettre d’un mot.');
     }
 
@@ -9660,11 +9737,38 @@
             }
         });
         Array.from(document.getElementById('word-grid').children).forEach((bouton, index) => {
-            bouton.className = `word-cell${casesMotsTrouves.has(index) ? ' found' : ''}`;
+            const indice = indiceMotMele?.position === index;
+            bouton.className = `word-cell${casesMotsTrouves.has(index) ? ' found' : ''}${indice ? ' hint' : ''}`;
             bouton.setAttribute('aria-pressed', String(index === debutMot));
-            bouton.setAttribute('aria-label', traduireModeleJeu('Ligne {ligne}, colonne {colonne} : {contenu}', {
-                ligne: Math.floor(index / 8) + 1, colonne: index % 8 + 1, contenu: grilleMotsMeles[index]
+            bouton.setAttribute('aria-label', traduireModeleJeu(indice
+                ? 'Ligne {ligne}, colonne {colonne} : {contenu}, début de {mot}'
+                : 'Ligne {ligne}, colonne {colonne} : {contenu}', {
+                ligne: Math.floor(index / 8) + 1, colonne: index % 8 + 1,
+                contenu: grilleMotsMeles[index], mot: indiceMotMele?.mot || ''
             }));
+        });
+    }
+
+    function indiceMotsMeles() {
+        if (themeMotsMeles === -1) return;
+        const mot = themesMotsMelesActifs[themeMotsMeles].mots.find(item => !motsTrouves.includes(item));
+        if (!mot) {
+            afficherTexteJeu('word-hint', 'Tous les mots ont déjà été trouvés.');
+            return;
+        }
+        const cases = emplacementsMotsMeles.get(mot);
+        if (!cases) {
+            console.error('Indice de mots mêlés indisponible : emplacement manquant.');
+            indiceMotMele = null;
+            actualiserAffichageMotsMeles();
+            afficherTexteJeu('word-hint', 'L’indice est indisponible pour cette grille.');
+            return;
+        }
+        const position = cases[0];
+        indiceMotMele = { mot, position };
+        actualiserAffichageMotsMeles();
+        afficherTexteJeu('word-hint', 'Indice : {mot} commence ligne {ligne}, colonne {colonne}.', {
+            mot, ligne: Math.floor(position / 8) + 1, colonne: position % 8 + 1
         });
     }
 
@@ -9699,6 +9803,10 @@
         } else {
             motsTrouves.push(mot);
             cases.forEach(position => casesMotsTrouves.add(position));
+            if (indiceMotMele?.mot === mot) {
+                indiceMotMele = null;
+                afficherTexteJeu('word-hint', '');
+            }
             afficherMotsMeles(motsTrouves.length === themesMotsMelesActifs[themeMotsMeles].mots.length
                 ? 'Bravo, vous avez trouvé tous les mots !' : 'Bravo, {mot} est trouvé. Choisissez un autre mot.', { mot });
         }

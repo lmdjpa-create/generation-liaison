@@ -956,15 +956,28 @@ test('number guessing gives higher and lower hints, stops after success and rest
   vm.runInNewContext(extract("    let couleurJeu = 'Rouge';", '    function annulerDicteeMessage()'), context);
   context.devinerNombre(2);
   assert.match(element('number-game-status').textContent, /plus grand que 2/);
+  assert.equal(element('number-game-range').textContent, 'Nombres possibles : 3 à 10.');
+  assert.equal(element('number-1').attributes['data-elimine'], 'true');
+  assert.equal(element('number-2').attributes['aria-disabled'], 'true');
+  assert.equal(element('number-2').attributes['aria-label'], 'Nombre 2, déjà écarté');
+  assert.equal(element('number-3').attributes['aria-disabled'], 'false');
+  context.devinerNombre(1);
+  assert.match(element('number-game-status').textContent, /plus grand que 2/);
   context.devinerNombre(8);
   assert.match(element('number-game-status').textContent, /plus petit que 8/);
+  assert.equal(element('number-game-range').textContent, 'Nombres possibles : 3 à 7.');
+  assert.equal(element('number-8').attributes['aria-disabled'], 'true');
+  assert.equal(element('number-7').attributes['aria-disabled'], 'false');
   context.devinerNombre(5);
   assert.match(element('number-game-status').textContent, /Bravo.*5/);
   assert.equal(element('number-1').attributes['aria-disabled'], 'true');
+  assert.equal(element('number-5').attributes['aria-disabled'], 'true');
   context.devinerNombre(1);
   assert.match(element('number-game-status').textContent, /Bravo.*5/);
   context.nouveauNombreSecret();
   assert.equal(element('number-1').attributes['aria-disabled'], 'false');
+  assert.equal(element('number-1').attributes['data-elimine'], 'false');
+  assert.equal(element('number-game-range').textContent, 'Nombres possibles : 1 à 10.');
   assert.match(element('number-game-status').textContent, /Choisissez/);
   context.devinerNombre(5);
   assert.match(element('number-game-status').textContent, /Bravo/);
@@ -1031,6 +1044,49 @@ test('sudoku generates solvable unique grids, validates entries and starts a fre
   assert.notDeepEqual(element('sudoku-grid').children.map(cell => Number(cell.value)), puzzle);
   assert.equal(context.compterSolutionsSudoku(element('sudoku-grid').children.map(cell => Number(cell.value))), 1);
   assert.match(element('sudoku-status').textContent, /Complétez/);
+});
+
+test('both sudokus can check filled cells without changing the grid or claiming a solution', () => {
+  const elements = {};
+  const element = id => elements[id] ||= {
+    textContent: '', children: [],
+    replaceChildren() { this.children = []; },
+    append(child) { this.children.push(child); }
+  };
+  const context = {
+    window: { generationLiaisonTranslate: text => text },
+    document: {
+      getElementById: element,
+      createElement: () => ({ value: '', attributes: {}, setAttribute(name, value) { this.attributes[name] = value; } })
+    },
+    Math: { random: () => 0, floor: Math.floor }
+  };
+  vm.runInNewContext(extract("    let couleurJeu = 'Rouge';", '    function annulerDicteeMessage()'), context);
+  for (const [size, height, start, check, gridId, statusId] of [
+    [6, 2, 'nouveauSudoku', 'verifierCasesSudoku', 'sudoku-grid', 'sudoku-status'],
+    [9, 3, 'nouveauSudoku9', 'verifierCasesSudoku9', 'sudoku-9-grid', 'sudoku-9-status']
+  ]) {
+    context[start]();
+    const cells = element(gridId).children;
+    context[check]();
+    assert.match(element(statusId).textContent, /Remplissez une case blanche/);
+    const index = cells.findIndex((cell, i) => !cell.readOnly &&
+      cells.slice(Math.floor(i / size) * size, (Math.floor(i / size) + 1) * size).some(other => other.readOnly));
+    const row = Math.floor(index / size), column = index % size;
+    const input = cells[index];
+    input.value = 'x';
+    const before = cells.map(cell => cell.value);
+    context[check]();
+    assert.match(element(statusId).textContent, new RegExp(`Ligne ${row + 1}, colonne ${column + 1}.*1 à ${size}`));
+    assert.deepEqual(cells.map(cell => cell.value), before);
+    input.value = cells.slice(row * size, (row + 1) * size).find(cell => cell.readOnly).value;
+    context[check]();
+    assert.match(element(statusId).textContent, new RegExp(`Ligne ${row + 1}, colonne ${column + 1}.*répété`));
+    const puzzle = cells.map(cell => cell.readOnly ? Number(cell.value) : 0);
+    input.value = String(context.candidatsSudoku(puzzle, index, size, height)[0]);
+    context[check]();
+    assert.match(element(statusId).textContent, /Aucune répétition.*peuvent toutefois être incorrects/);
+  }
 });
 
 test('9x9 sudoku provides a unique puzzle, validates entries and keeps both grids independent', () => {
@@ -1174,6 +1230,19 @@ test('word search finds words in both directions, reports errors and restarts', 
   cells[10].handlers.click();
   assert.match(element('word-status').textContent, /alignées/);
   const words = Array.from(vm.runInNewContext('themesMotsMeles[themeMotsMeles].mots', context));
+  const placement = Array.from(vm.runInNewContext('emplacementsMotsMeles.get(themesMotsMelesActifs[themeMotsMeles].mots[0])', context));
+  cells[10].handlers.click();
+  const status = element('word-status').textContent;
+  context.indiceMotsMeles();
+  assert.equal(element('word-status').textContent, status);
+  assert.equal(cells[10].attributes['aria-pressed'], 'true');
+  assert.equal(vm.runInNewContext('motsTrouves.length', context), 0);
+  assert.equal(placement.map(index => cells[index].textContent).join(''), words[0]);
+  assert.match(cells[placement[0]].className, /hint/);
+  assert.match(cells[placement[0]].attributes['aria-label'], new RegExp(`début de ${words[0]}`));
+  assert.equal(element('word-hint').textContent,
+    `Indice : ${words[0]} commence ligne ${Math.floor(placement[0] / 8) + 1}, colonne ${placement[0] % 8 + 1}.`);
+  cells[10].handlers.click();
   function findWord(word) {
     for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
       for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
@@ -1197,16 +1266,58 @@ test('word search finds words in both directions, reports errors and restarts', 
     assert.ok(element('word-list').children.some(child => child.className === 'word-found-sr' && child.textContent === ' (trouvé)'));
     assert.match(cells[positions[0]].className, /found/);
     if (word === words[0]) {
+      assert.equal(element('word-hint').textContent, '');
+      assert.ok(!cells.some(cell => cell.className.includes('hint')));
       cells[positions[0]].handlers.click();
       cells[positions[1]].handlers.click();
       assert.match(element('word-status').textContent, /déjà été trouvé/);
     }
   }
   assert.match(element('word-status').textContent, /tous les mots/);
+  context.indiceMotsMeles();
+  assert.match(element('word-hint').textContent, /Tous les mots/);
   context.nouveauxMotsMeles();
   assert.equal(element('word-grid').children.length, 64);
   assert.ok(!element('word-list').children.some(child => child.tagName === 's' || child.className === 'word-found-sr'));
   assert.match(element('word-status').textContent, /première lettre/);
+  assert.equal(element('word-hint').textContent, '');
+  context.indiceMotsMeles();
+  assert.match(element('word-hint').textContent, /Indice/);
+  context.nouveauxMotsMeles();
+  assert.equal(element('word-hint').textContent, '');
+  assert.ok(!element('word-grid').children.some(cell => cell.className.includes('hint')));
+});
+
+test('word search hints use valid positions when placement falls back to rows', () => {
+  const elements = {};
+  let draws = 0;
+  const node = () => ({
+    textContent: '', children: [], attributes: {}, handlers: {},
+    setAttribute(name, value) { this.attributes[name] = value; },
+    addEventListener(name, handler) { this.handlers[name] = handler; },
+    replaceChildren() { this.children = []; },
+    append(child) { this.children.push(child); }
+  });
+  const context = {
+    window: { generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
+    document: { getElementById: id => elements[id] ||= node(), createElement: node },
+    Math: { random: () => draws++ === 0 ? 0 : 0.06, floor: Math.floor, abs: Math.abs, max: Math.max, sign: Math.sign }
+  };
+  vm.runInNewContext(extract("    let couleurJeu = 'Rouge';", '    function annulerDicteeMessage()'), context);
+  vm.runInNewContext("themesMotsMeles[0].mots = ['AAAAAAAA', 'BBBBBBBB', 'CCCCCCCC', 'DDDDDDDD', 'EEEEEEEE', 'FFFFFFFF', 'GGGGGGGG', 'HHHHHHHH']", context);
+  draws = 0;
+  context.initialiserMotsMeles();
+  const cells = elements['word-grid'].children;
+  for (const [index, letter] of [...'ABCDEFGH'].entries()) {
+    const word = letter.repeat(8);
+    const positions = Array.from(vm.runInNewContext(`emplacementsMotsMeles.get('${word}')`, context));
+    assert.deepEqual(positions, Array.from({ length: 8 }, (_, column) => index * 8 + column));
+    context.indiceMotsMeles();
+    assert.match(cells[positions[0]].className, /hint/);
+    assert.match(elements['word-hint'].textContent, new RegExp(`Indice : ${word} commence ligne ${index + 1}, colonne 1`));
+    context.choisirLettreMot(positions[0]);
+    context.choisirLettreMot(positions[7]);
+  }
 });
 
 test('crosswords render intersecting clues, check answers and restart with a different puzzle', () => {
