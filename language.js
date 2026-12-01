@@ -3897,6 +3897,37 @@
     'Actions': 'Actions',
     'Personne accompagnée': 'Person receiving care',
     'Type de rendez-vous': 'Appointment type',
+    'Indiquez le motif de cette clôture administrative (20 caractères minimum, sans donnée privée).':
+      'Enter the reason for this administrative closure (at least 20 characters, no private information).',
+    'Clôturer le compte de {name} ? Il sera désactivé immédiatement et certaines données seront effacées sans retour possible. L’effacement complet devra être examiné par l’administration.':
+      'Close {name}’s account? It will be deactivated immediately, and some data will be permanently erased. The administration must review complete erasure.',
+    'Valider ce dossier et supprimer immédiatement les justificatifs ?':
+      'Approve this application and immediately delete the supporting documents?',
+    'Refuser ce dossier et supprimer immédiatement les justificatifs ?':
+      'Reject this application and immediately delete the supporting documents?',
+    'Désactiver': 'Deactivate',
+    'Activer': 'Activate',
+    'Désactiver manuellement cet abonnement ?': 'Manually deactivate this subscription?',
+    'Activer manuellement cet abonnement ?': 'Manually activate this subscription?',
+    'Suspendre le compte': 'Suspend account',
+    'Réactiver le compte': 'Reactivate account',
+    'Suspendre ce compte établissement ?': 'Suspend this organization account?',
+    'Réactiver ce compte établissement ?': 'Reactivate this organization account?',
+    'Supprimer ce contact pour tous ?': 'Delete this contact for everyone?',
+    'Réserver ce créneau pour {name} ?': 'Book this time slot for {name}?',
+    'Votre accès sera désactivé immédiatement. Voulez-vous transmettre cette demande de clôture et d’effacement à l’équipe ?':
+      'Your access will be disabled immediately. Do you want to send this closure and erasure request to the team?',
+    'Envoyer une copie privée à : {names} ?': 'Send a private copy to: {names}?',
+    'Réinitialiser le mot de passe et déconnecter ce soignant ?':
+      'Reset this care staff member’s password and sign them out?',
+    'Désactiver ce compte soignant et fermer ses sessions ?':
+      'Disable this care staff account and close its sessions?',
+    'Réinitialiser ce mot de passe et déconnecter le résident ?':
+      'Reset this resident’s password and sign them out?',
+    'Supprimer ces coordonnées ?': 'Delete these contact details?',
+    'Désactiver votre compte et demander sa clôture ?':
+      'Disable your account and request its closure?',
+    'Supprimer cette photo de l’album ?': 'Delete this photo from the album?',
     'Connectez-vous avec un compte autorisé par l’administrateur du serveur.':
       'Sign in with an account authorized by the server administrator.',
     'Retour': 'Back'

@@ -1471,13 +1471,18 @@
     }
 
     async function initiateAccountClosure(account, button) {
-      const reason = prompt('Indiquez le motif de cette clôture administrative (20 caractères minimum, sans donnée privée).');
+      const reason = prompt(window.generationLiaisonTranslate(
+        'Indiquez le motif de cette clôture administrative (20 caractères minimum, sans donnée privée).'
+      ));
       if (reason === null) return;
       if (reason.trim().length < 20 || reason.trim().length > 500) {
         setStatus('Le motif doit contenir de 20 à 500 caractères.', true);
         return;
       }
-      if (!confirm(`Clôturer le compte de ${account.name} ? Il sera désactivé immédiatement et certaines données seront effacées sans retour possible. L’effacement complet devra être examiné par l’administration.`)) return;
+      const confirmation = window.generationLiaisonTranslate(
+        'Clôturer le compte de {name} ? Il sera désactivé immédiatement et certaines données seront effacées sans retour possible. L’effacement complet devra être examiné par l’administration.'
+      ).replace('{name}', account.name);
+      if (!confirm(confirmation)) return;
       button.disabled = true;
       try {
         await adminRequest(`/api/admin/accounts/${encodeURIComponent(account.id)}/closure`, {
@@ -1596,9 +1601,9 @@
     }
 
     async function reviewProfessional(account, verificationStatus, button) {
-      const question = verificationStatus === 'approved'
+      const question = window.generationLiaisonTranslate(verificationStatus === 'approved'
         ? 'Valider ce dossier et supprimer immédiatement les justificatifs ?'
-        : 'Refuser ce dossier et supprimer immédiatement les justificatifs ?';
+        : 'Refuser ce dossier et supprimer immédiatement les justificatifs ?');
       if (!window.confirm(question)) return;
       button.disabled = true;
       try {
@@ -3392,13 +3397,15 @@
         label.className = `badge ${item.active ? 'subscription' : 'inactive'}`;
         const subscriptionDetails = document.createElement('details');
         const subscriptionSummary = document.createElement('summary');
-        subscriptionSummary.textContent = 'Gérer l’abonnement';
+        subscriptionSummary.textContent = window.generationLiaisonTranslate('Gérer l’abonnement');
         const button = document.createElement('button');
         button.type = 'button';
-        button.textContent = item.active ? 'Désactiver' : 'Activer';
+        button.textContent = window.generationLiaisonTranslate(item.active ? 'Désactiver' : 'Activer');
         button.disabled = !item.account_active;
         button.addEventListener('click', async () => {
-          if (!confirm(`${item.active ? 'Désactiver' : 'Activer'} manuellement cet abonnement ?`)) return;
+          if (!confirm(window.generationLiaisonTranslate(item.active
+            ? 'Désactiver manuellement cet abonnement ?'
+            : 'Activer manuellement cet abonnement ?'))) return;
           button.disabled = true;
           try {
             await adminRequest(`/api/admin/establishments/${item.id}/subscription`, {
@@ -3417,9 +3424,12 @@
         accountCell.className = 'establishment-access';
         const accountButton = document.createElement('button');
         accountButton.type = 'button';
-        accountButton.textContent = item.account_active ? 'Suspendre le compte' : 'Réactiver le compte';
+        accountButton.textContent = window.generationLiaisonTranslate(item.account_active
+          ? 'Suspendre le compte' : 'Réactiver le compte');
         accountButton.addEventListener('click', async () => {
-          if (!confirm(`${item.account_active ? 'Suspendre' : 'Réactiver'} ce compte établissement ?`)) return;
+          if (!confirm(window.generationLiaisonTranslate(item.account_active
+            ? 'Suspendre ce compte établissement ?'
+            : 'Réactiver ce compte établissement ?'))) return;
           accountButton.disabled = true;
           try {
             await adminRequest(`/api/admin/accounts/${encodeURIComponent(item.id)}`, {

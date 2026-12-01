@@ -5399,7 +5399,7 @@
                 remove.textContent = window.generationLiaisonTranslate('Supprimer');
                 remove.setAttribute('aria-label', `Supprimer ${contact.name}`);
                 remove.addEventListener('click', async () => {
-                    if (!window.confirm('Supprimer ce contact pour tous ?')) return;
+                    if (!window.confirm(window.generationLiaisonTranslate('Supprimer ce contact pour tous ?'))) return;
                     const revision = ++keyContactsLoadId;
                     remove.disabled = true;
                     try {
@@ -8131,7 +8131,9 @@
                 showToast('Sélectionnez d’abord une personne accompagnée.', false);
                 return;
             }
-            if (!window.confirm(`Réserver ce créneau pour ${selected.text} ?`)) return;
+            if (!window.confirm(window.generationLiaisonTranslate(
+                'Réserver ce créneau pour {name} ?'
+            ).replace('{name}', selected.text))) return;
         }
         button.disabled = true;
         try {
@@ -8525,7 +8527,9 @@
             passwordInput.focus();
             return;
         }
-        if (!window.confirm('Votre accès sera désactivé immédiatement. Voulez-vous transmettre cette demande de clôture et d’effacement à l’équipe ?')) {
+        if (!window.confirm(window.generationLiaisonTranslate(
+            'Votre accès sera désactivé immédiatement. Voulez-vous transmettre cette demande de clôture et d’effacement à l’équipe ?'
+        ))) {
             return;
         }
 
@@ -10383,7 +10387,9 @@
         }
         if (selected.length) {
             const names = selected.map(input => input.parentElement.textContent.trim()).join(', ');
-            if (!window.confirm(`Envoyer une copie privée à : ${names} ?`)) return;
+            if (!window.confirm(window.generationLiaisonTranslate(
+                'Envoyer une copie privée à : {names} ?'
+            ).replace('{names}', names))) return;
         }
         if (role === 'senior') {
             annulerDicteeMessage();
@@ -13044,7 +13050,8 @@
             status.textContent = window.generationLiaisonTranslate('Renseignez un titre et un message.');
             return;
         }
-        if (!confirm(`Envoyer cette notification à : ${audience.options[audience.selectedIndex].text} ?`)) return;
+        if (!confirm(window.generationLiaisonTranslate('Envoyer cette notification à : {audience} ?')
+            .replace('{audience}', audience.options[audience.selectedIndex].text))) return;
         const button = form.querySelector('button[type="submit"]');
         button.disabled = true;
         status.textContent = window.generationLiaisonTranslate('Envoi en cours…');
@@ -13174,7 +13181,7 @@
                 form.append(password, reset);
                 form.addEventListener('submit', async event => {
                     event.preventDefault();
-                    if (!confirm('Réinitialiser le mot de passe et déconnecter ce soignant ?')) return;
+                    if (!confirm(window.generationLiaisonTranslate('Réinitialiser le mot de passe et déconnecter ce soignant ?'))) return;
                     reset.disabled = true;
                     try {
                         await readResponse(await fetch(`${SERVER_URL}/api/establishment/staff/${staff.id}/reset-password`, {
@@ -13188,7 +13195,7 @@
                     } finally { reset.disabled = !establishmentContactsEditable; }
                 });
                 disable.addEventListener('click', async () => {
-                    if (!confirm('Désactiver ce compte soignant et fermer ses sessions ?')) return;
+                    if (!confirm(window.generationLiaisonTranslate('Désactiver ce compte soignant et fermer ses sessions ?'))) return;
                     disable.disabled = true;
                     try {
                         await readResponse(await fetch(`${SERVER_URL}/api/establishment/staff/${staff.id}/disable`, {
@@ -13419,7 +13426,7 @@
                 form.append(password, reset);
                 form.addEventListener('submit', async event => {
                     event.preventDefault();
-                    if (!confirm('Réinitialiser ce mot de passe et déconnecter le résident ?')) return;
+                    if (!confirm(window.generationLiaisonTranslate('Réinitialiser ce mot de passe et déconnecter le résident ?'))) return;
                     reset.disabled = true;
                     try {
                         await readResponse(await fetch(`${SERVER_URL}/api/establishment/residents/${resident.id}/reset-password`, {
@@ -13477,7 +13484,7 @@
                 remove.textContent = window.generationLiaisonTranslate('Supprimer');
                 remove.disabled = !establishmentContactsEditable;
                 remove.addEventListener('click', async () => {
-                    if (!confirm('Supprimer ces coordonnées ?')) return;
+                    if (!confirm(window.generationLiaisonTranslate('Supprimer ces coordonnées ?'))) return;
                     remove.disabled = true;
                     try {
                         await readResponse(await fetch(`${SERVER_URL}/api/establishment/contacts/${contact.id}`, {
@@ -13631,7 +13638,7 @@
 
     document.getElementById('establishment-closure-form').addEventListener('submit', async event => {
         event.preventDefault();
-        if (!confirm('Désactiver votre compte et demander sa clôture ?')) return;
+        if (!confirm(window.generationLiaisonTranslate('Désactiver votre compte et demander sa clôture ?'))) return;
         const status = document.getElementById('establishment-closure-status');
         const button = event.currentTarget.querySelector('button');
         button.disabled = true;
@@ -14196,7 +14203,7 @@
                     const remove = makeTextElement('button', window.generationLiaisonTranslate('Supprimer'));
                     remove.type = 'button';
                     remove.addEventListener('click', async () => {
-                        if (!window.confirm('Supprimer cette photo de l’album ?')) return;
+                        if (!window.confirm(window.generationLiaisonTranslate('Supprimer cette photo de l’album ?'))) return;
                         remove.disabled = true;
                         try {
                             await planningRequest(`/api/family-album/${encodeURIComponent(photo.id)}`, { method: 'DELETE' });
