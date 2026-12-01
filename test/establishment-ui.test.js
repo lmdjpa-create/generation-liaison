@@ -328,13 +328,15 @@ test('administrative closure requires a reason and confirmation before requestin
   const end = source.indexOf("    document.getElementById('admin-create-account-form')", start);
   assert.ok(start >= 0 && end > start);
   const requests = [];
+  const statuses = [];
   let confirmed = false;
+  let overviewLoaded = true;
   const context = {
     prompt: () => 'Motif administratif suffisamment détaillé',
     confirm: () => confirmed,
     adminRequest: async (...args) => { requests.push(args); },
-    loadOverview: async () => {},
-    setStatus: () => {}
+    loadOverview: async () => overviewLoaded,
+    setStatus: (...args) => statuses.push(args)
   };
   vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.close = initiateAccountClosure;`, context);
   const button = { disabled: false };
@@ -345,4 +347,12 @@ test('administrative closure requires a reason and confirmation before requestin
   assert.equal(requests.length, 1);
   assert.equal(requests[0][0], '/api/admin/accounts/one/closure');
   assert.equal(requests[0][1].body.confirmed, true);
+  assert.equal(statuses.at(-1)[0],
+    'Clôture administrative lancée. Le compte est désactivé ; le traitement reste à examiner.');
+  overviewLoaded = false;
+  button.disabled = false;
+  await context.close({ id: 'one', name: 'Compte exemple' }, button);
+  assert.deepEqual(statuses.at(-1), [
+    'Action effectuée, mais le tableau de bord n’a pas pu être actualisé. Rechargez la page.', true
+  ]);
 });

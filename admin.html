@@ -1456,7 +1456,10 @@
         await adminRequest(`/api/admin/accounts/${encodeURIComponent(account.id)}/closure`, {
           method: 'POST', body: { confirmed: true, reason: reason.trim() }
         });
-        await loadOverview();
+        if (!await loadOverview()) {
+          setStatus('Action effectuée, mais le tableau de bord n’a pas pu être actualisé. Rechargez la page.', true);
+          return;
+        }
         setStatus('Clôture administrative lancée. Le compte est désactivé ; le traitement reste à examiner.');
       } catch (error) {
         setStatus(window.generationLiaisonTranslateError(error.message, 'Impossible de lancer la clôture.'), true, false);
