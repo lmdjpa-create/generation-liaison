@@ -125,6 +125,7 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
   vm.runInNewContext(`${helpers}
     configurerAccueilLouis();
     globalThis.launchLouis = ouvrirLouisAuDemarrage;
+    globalThis.startWelcome = commencerAccueilLouis;
     globalThis.stopLouis = arreterAccueilLouis;
     globalThis.setPreference = reglerOuvertureLouis;
     globalThis.setSpeechRate = reglerDebitVoixLouis;
@@ -135,6 +136,7 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
     globalThis.quoteFreeText = texteVocalLouis;
     globalThis.readingAgreement = accordLectureLouis;
     globalThis.saveResponse = enregistrerReponseLouis;
+    globalThis.readMessages = lireMessagesLouis;
     globalThis.proposePermissions = proposerAutorisationsAppareil;
     globalThis.finishPermissions = terminerAutorisationsAppareil;
     globalThis.testPermission = testerAutorisationAppareil;
@@ -818,6 +820,117 @@ test('a missing browser stop confirmation blocks retry and reports how to disabl
     assert.equal(view.element('senior-louis-written-controls').open, true);
     assert.equal(view.requests.length, 0);
   }
+});
+
+test('all Louis controls wait for microphone shutdown without discarding written drafts', async () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  view.utterances[0].onend();
+  const recognition = view.recognitions[0];
+  recognition.onerror({ error: 'no-speech' });
+  view.element('senior-louis-welcome-response').value = 'Mon brouillon.';
+  view.element('senior-louis-command').value = 'Lis mes messages.';
+  assert.equal(view.context.startWelcome(), false);
+  assert.equal(await view.context.authorizeAndTalk('senior-louis'), false);
+  await view.context.saveResponse('senior-louis');
+  await view.context.readMessages('senior-louis');
+  view.context.askLouis('senior-louis');
+  assert.equal(view.requests.length, 0);
+  assert.equal(view.utterances.length, 1);
+  assert.equal(view.recognitions.length, 1);
+  assert.equal(view.element('senior-louis-welcome-response').value, 'Mon brouillon.');
+  assert.equal(view.element('senior-louis-command').value, 'Lis mes messages.');
+  assert.match(view.element('senior-louis-welcome-status').textContent, /Patientez/);
+  recognition.onend();
+  assert.equal(view.context.resumeListening('senior-louis'), true);
+  view.recognitions.at(-1).respond('Bien.');
+  await flush();
+  assert.equal(view.requests.filter(request => request.options.method === 'POST').length, 1);
+});
+
+test('microphone shutdown protection also preserves drafts and explicit readings for the other profiles', async () => {
+  for (const role of ['aidant', 'pro', 'staff', 'establishment']) {
+    const user = { id: role, role, isPremium: true, verificationStatus: 'approved' };
+    const prefix = role === 'staff' ? 'staff-louis' : 'personal-louis';
+    const view = createContext(user, { [`generation-liaison-louis-micro-${role}`]: 'true' });
+    view.context.launchLouis(user);
+    view.tick(5000);
+    view.utterances[0].onend();
+    const recognition = view.recognitions[0];
+    recognition.onerror({ error: 'no-speech' });
+    view.element(`${prefix}-welcome-response`).value = 'Mon brouillon.';
+    view.element(`${prefix}-command`).value = 'Lis mes messages.';
+    assert.equal(view.context.startWelcome(), false, role);
+    await view.context.saveResponse(prefix);
+    await view.context.readMessages(prefix);
+    view.context.askLouis(prefix);
+    assert.equal(view.requests.length, 0, role);
+    assert.equal(view.element(`${prefix}-welcome-response`).value, 'Mon brouillon.', role);
+    assert.equal(view.element(`${prefix}-command`).value, 'Lis mes messages.', role);
+    recognition.onend();
+    await view.context.readMessages(prefix);
+    assert.equal(view.requests.some(request => request.path === '/api/messages/inbox'), true, role);
+    assert.equal(view.requests.some(request => request.options.method === 'POST'), false, role);
+  }
+});
+
+test('stopping Louis or hiding the page does not bypass a pending browser microphone shutdown', async () => {
+  for (const hide of [false, true]) {
+    const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+    view.context.launchLouis(view.context.connectedUser);
+    view.tick(5000);
+    view.utterances[0].onend();
+    const recognition = view.recognitions[0];
+    recognition.abort = () => { recognition.aborted = true; };
+    recognition.onerror({ error: 'no-speech' });
+    if (hide) {
+      view.context.document.hidden = true;
+      view.documentListeners.visibilitychange();
+      view.context.document.hidden = false;
+    } else view.context.stopLouis();
+    assert.equal(recognition.aborted, true);
+    assert.equal(view.context.startWelcome(), false);
+    assert.equal(await view.context.authorizeAndTalk('senior-louis'), false);
+    assert.equal(view.recognitions.length, 1);
+    assert.match(view.element('senior-louis-welcome-status').textContent, /Patientez/);
+    recognition.onend();
+    assert.equal(view.context.startWelcome(), true);
+    assert.equal(view.requests.length, 0);
+  }
+});
+
+test('stopping Louis warns if browser shutdown never confirms and never restarts automatically', () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  view.utterances[0].onend();
+  const recognition = view.recognitions[0];
+  recognition.abort = () => {};
+  recognition.onerror({ error: 'no-speech' });
+  view.context.stopLouis();
+  view.tick(10000);
+  assert.match(view.element('senior-louis-welcome-status').textContent, /Désactivez le micro dans votre navigateur/);
+  assert.equal(view.recognitions.length, 1);
+  assert.equal(view.requests.length, 0);
+});
+
+test('a pending microphone shutdown remains guarded across an account change', () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  view.utterances[0].onend();
+  const recognition = view.recognitions[0];
+  recognition.abort = () => {};
+  recognition.onerror({ error: 'no-speech' });
+  view.context.stopLouis();
+  view.context.connectedUser = { id: 'another', role: 'aidant', isPremium: true };
+  view.context.refreshPreference(view.context.connectedUser);
+  assert.equal(view.context.startWelcome(), false);
+  assert.match(view.element('personal-louis-welcome-status').textContent, /Patientez/);
+  recognition.onend();
+  assert.equal(view.context.startWelcome(), true);
+  assert.equal(view.requests.length, 0);
 });
 
 test('late browser events after a timed-out listening session cannot interrupt its explicit retry', async () => {
