@@ -3099,9 +3099,27 @@ test('fixed server error responses have English translations', () => {
     ...[...server.matchAll(/\berror:\s*'([^'\n]+)'/g)].map(match => match[1]),
     ...[...server.matchAll(/sendApiError\(res,\s*error,\s*'([^'\n]+)'/g)].map(match => match[1])
   ];
+  errors.push(
+    'Impossible de gérer : tâches partagées.',
+    'Impossible de gérer : contacts utiles.',
+    'Impossible de gérer : annuaire partagé.'
+  );
   assert.ok(errors.length > 300);
   const app = setup('en');
   for (const error of new Set(errors)) {
     assert.notEqual(app.window.generationLiaisonTranslateError(error), error, `Untranslated server error: ${error}`);
   }
+});
+
+test('dynamic shared-resource errors translate only known resource names', () => {
+  const app = setup('en');
+  for (const [message, expected] of [
+    ['Impossible de gérer : tâches partagées.', 'Unable to manage shared tasks.'],
+    ['Impossible de gérer : contacts utiles.', 'Unable to manage key contacts.'],
+    ['Impossible de gérer : annuaire partagé.', 'Unable to manage the shared directory.']
+  ]) {
+    assert.equal(app.window.generationLiaisonTranslateError(message), expected);
+  }
+  assert.equal(app.window.generationLiaisonTranslateError('Impossible de gérer : autre ressource.'),
+    'Impossible de gérer : autre ressource.');
 });
