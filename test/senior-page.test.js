@@ -3184,7 +3184,7 @@ test('senior inbox filters unread conversations without hiding older-message lim
     }
     return elements.get(id);
   };
-  let hasMore = true, unread = true;
+  let hasMore = true, unreadCounts = [2, 0];
   const context = {
     connectedUser: { id: 'senior', role: 'senior' }, inboxLoadId: 0,
     window: { generationLiaisonTranslate: value => value },
@@ -3192,8 +3192,8 @@ test('senior inbox filters unread conversations without hiding older-message lim
     planningRequest: async () => ({
       hasMore,
       messages: [
-        { senderName: 'Camille', body: 'À bientôt', unreadCount: unread ? 2 : 0, createdAt: '2026-01-03' },
-        { senderName: 'Alex', body: 'Bonjour', unreadCount: 0, createdAt: '2026-01-02' }
+        { senderName: 'Camille', body: 'À bientôt', unreadCount: unreadCounts[0], createdAt: '2026-01-03' },
+        { senderName: 'Alex', body: 'Bonjour', unreadCount: unreadCounts[1], createdAt: '2026-01-02' }
       ]
     }),
     makeTextElement: (tag, text) => ({ tag, textContent: text }),
@@ -3209,8 +3209,11 @@ test('senior inbox filters unread conversations without hiding older-message lim
   assert.equal(attributes.get('senior-today-unread-filter:aria-pressed'), 'true');
   assert.equal(element('senior-today-unread-filter').textContent, 'Afficher toutes les conversations');
   assert.deepEqual(cards.map(card => card.hidden), [false, true]);
-  assert.equal(element('senior-today-unread-status').textContent, 'Conversations avec des messages non lus : 1.');
-  unread = false;
+  assert.equal(element('senior-today-unread-status').textContent, 'Une conversation contient des messages non lus.');
+  unreadCounts = [2, 1];
+  await context.chargerBoiteReception('senior');
+  assert.equal(element('senior-today-unread-status').textContent, '2 conversations contiennent des messages non lus.');
+  unreadCounts = [0, 0];
   await context.chargerBoiteReception('senior');
   assert.match(element('senior-today-unread-status').textContent, /échanges plus anciens sont peut-être disponibles/);
   hasMore = false;
@@ -3218,6 +3221,7 @@ test('senior inbox filters unread conversations without hiding older-message lim
   assert.equal(element('senior-today-unread-status').textContent, 'Aucun message non lu dans les conversations récentes.');
   context.basculerFiltreMessagesNonLusSenior();
   assert.equal(element('senior-today-unread-status').textContent, '');
+  assert.equal(element('senior-today-unread-filter').textContent, 'Afficher uniquement les messages non lus');
   assert.equal(attributes.get('senior-today-unread-filter:aria-pressed'), 'false');
 });
 

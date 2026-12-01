@@ -68,8 +68,17 @@ test('static text and labels translate and return to French', () => {
   assert.equal(app.window.generationLiaisonTranslate('Messages avec mes contacts'), 'Messages with my contacts');
   assert.equal(app.window.generationLiaisonTranslate('Choisir un correspondant'), 'Choose a contact');
   assert.equal(app.window.generationLiaisonTranslate('Choisissez votre mot de passe personnel'), 'Choose your personal password');
-  assert.equal(app.window.generationLiaisonTranslate('Filtrer les non lus'), 'Filter unread');
-  assert.equal(app.window.generationLiaisonTranslate('Afficher toutes les conversations'), 'Show all conversations');
+  for (const [french, english] of [
+    ['Afficher uniquement les messages non lus', 'Show unread messages only'],
+    ['Afficher toutes les conversations', 'Show all conversations'],
+    ['Une conversation contient des messages non lus.', '1 conversation has unread messages.'],
+    ['{count} conversations contiennent des messages non lus.', '{count} conversations have unread messages.'],
+    ['Aucun message non lu dans les conversations récentes.', 'No unread messages in recent conversations.'],
+    ['Aucun message non lu parmi les 20 conversations affichées. Des échanges plus anciens sont peut-être disponibles dans Messages.', 'No unread messages among the 20 conversations shown. Older conversations may be available in Messages.'],
+    ['Connexion Sécurisée', 'Secure sign-in'],
+    ['Créer un Compte', 'Create an account'],
+    ['Votre profil', 'Your profile']
+  ]) assert.equal(app.window.generationLiaisonTranslate(french), english);
   assert.equal(app.window.generationLiaisonTranslate('Pour activer un compte créé par l’administration, j’accepte les'), 'To activate an account created by the administration, I accept the');
   assert.equal(app.window.generationLiaisonTranslate(' et la '), ' and the ');
   assert.equal(app.window.generationLiaisonTranslate('Les versions françaises des conditions et de la politique de confidentialité restent disponibles ; leurs traductions anglaises sont provisoires.'), 'The French versions of the terms and privacy policy remain available; their English translations are provisional.');

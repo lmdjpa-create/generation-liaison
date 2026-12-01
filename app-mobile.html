@@ -8836,11 +8836,14 @@
             button.setAttribute('aria-pressed', String(filtrerMessagesNonLusSenior));
         }
         button.textContent = window.generationLiaisonTranslate(
-            filtrerMessagesNonLusSenior ? 'Afficher toutes les conversations' : 'Filtrer les non lus');
+            filtrerMessagesNonLusSenior ? 'Afficher toutes les conversations' : 'Afficher uniquement les messages non lus');
         if (!filtrerMessagesNonLusSenior || !messagesRecusSeniorCharges) {
             status.textContent = '';
         } else if (nonLus) {
-            status.textContent = `${window.generationLiaisonTranslate('Conversations avec des messages non lus :')} ${nonLus}.`;
+            const message = nonLus === 1
+                ? 'Une conversation contient des messages non lus.'
+                : '{count} conversations contiennent des messages non lus.';
+            status.textContent = window.generationLiaisonTranslate(message).replace('{count}', String(nonLus));
         } else {
             status.textContent = window.generationLiaisonTranslate(messagesRecusSeniorHasMore
                 ? 'Aucun message non lu parmi les 20 conversations affichées. Des échanges plus anciens sont peut-être disponibles dans Messages.'
