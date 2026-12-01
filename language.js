@@ -420,6 +420,7 @@
     'Autorisez le microphone dans Plus → Réglages, ou utilisez le texte et les boutons.': 'Allow microphone access in More → Settings, or use text and the buttons.',
     'La dictée a échoué ou a été refusée. Vous pouvez continuer avec les boutons.': 'Dictation failed or was denied. You can continue using the buttons.',
     'Aucune réponse reconnue. Vous pouvez continuer avec les boutons.': 'No answer recognized. You can continue using the buttons.',
+    'Aucune réponse reconnue. Appuyez sur Reprendre l’écoute pour réessayer.': 'No answer recognized. Press Resume listening to try again.',
     'Aucun message ni notification n’a été lu. Utilisez le bouton si vous souhaitez les écouter.': 'No messages or notifications were read. Use the button if you want to hear them.',
     'Louis vous écoute.': 'Louis is listening.',
     'Aucune réponse enregistrée.': 'No answers saved.',

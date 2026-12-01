@@ -726,6 +726,38 @@ test('resuming after silence preserves the question, and resuming during consent
   assert.equal(view.element('senior-louis-written-controls').open, false);
 });
 
+test('no-speech allows an explicit voice retry without losing the question or authorizing a reading', async () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  view.utterances[0].onend();
+  const first = view.recognitions[0];
+  first.onresult({ results: [[{ transcript: 'Texte provisoire' }]] });
+  first.onerror({ error: 'no-speech' });
+  first.onend();
+  assert.match(view.element('senior-louis-welcome-status').textContent, /Reprendre l’écoute/);
+  assert.equal(view.element('senior-louis-written-controls').open, false);
+  assert.equal(view.element('senior-louis-last-heard').value, '');
+  assert.equal(view.requests.length, 0);
+  view.tick(45000);
+  assert.equal(view.recognitions.length, 1);
+  assert.equal(view.context.resumeListening('senior-louis'), true);
+  view.recognitions.at(-1).respond('Bien.');
+  await flush();
+  assert.equal(view.requests.filter(request => request.options.method === 'POST').length, 1);
+
+  view.utterances.at(-1).onend();
+  const consent = view.recognitions.at(-1);
+  consent.onerror({ error: 'no-speech' });
+  assert.equal(view.context.resumeListening('senior-louis'), true);
+  consent.onend();
+  assert.equal(view.requests.some(request => request.path === '/api/messages/inbox'), false);
+  view.recognitions.at(-1).respond('Oui.');
+  await flush();
+  assert.equal(view.requests.some(request => request.path === '/api/messages/inbox'), true);
+  assert.equal(view.element('senior-louis-written-controls').open, false);
+});
+
 test('resuming cannot interrupt a journal save or create a second saved answer', async () => {
   const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
   const request = view.context.planningRequest;

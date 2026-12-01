@@ -6823,6 +6823,10 @@
             recognition.onerror = event => {
                 if (!accueilLouisActif(cycle)) return;
                 failed = true;
+                if (event.error === 'no-speech') {
+                    statutAccueilLouis(cycle.prefix, 'Aucune réponse reconnue. Appuyez sur Reprendre l’écoute pour réessayer.');
+                    return;
+                }
                 window.clearTimeout(cycle.timer);
                 window.generationLiaisonListenings?.delete(recognition);
                 if (['not-allowed', 'service-not-allowed'].includes(event.error)) {
@@ -6844,7 +6848,7 @@
                     document.getElementById(`${cycle.prefix}-last-heard-panel`).hidden = false;
                 }
                 if (!transcript) {
-                    statutAccueilLouis(cycle.prefix, 'Aucune réponse reconnue. Vous pouvez continuer avec les boutons.');
+                    statutAccueilLouis(cycle.prefix, 'Aucune réponse reconnue. Appuyez sur Reprendre l’écoute pour réessayer.');
                 } else if (action === 'stop') {
                     arreterAccueilLouis();
                 } else if (['reading', 'agenda-reading'].includes(stage)) {
