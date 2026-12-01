@@ -312,6 +312,42 @@ test('admin account creation sends no password and reports activation delivery f
   assert.equal(button.disabled, false);
 });
 
+test('admin site monitor requests its review in the selected interface language', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf("    document.getElementById('site-monitor-review').addEventListener");
+  const end = source.indexOf("    document.getElementById('assistant-settings-form').addEventListener", start);
+  assert.ok(start >= 0 && end > start);
+  let handler;
+  let sent;
+  const button = { disabled: false };
+  const status = { textContent: '' };
+  const context = {
+    window: {
+      confirm: () => true,
+      generationLiaisonTranslate: text => text,
+      generationLiaisonLocale: () => 'en'
+    },
+    document: {
+      getElementById(id) {
+        return id === 'site-monitor-review'
+          ? { addEventListener: (_, fn) => { handler = fn; } }
+          : status;
+      }
+    },
+    adminRequest: async (url, options) => {
+      sent = { url, body: options.body };
+      return { review: 'Review in English' };
+    }
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  await handler({ currentTarget: button });
+  assert.equal(sent.url, '/api/admin/site-monitor/review');
+  assert.equal(sent.body.confirmed, true);
+  assert.equal(sent.body.language, 'en');
+  assert.equal(status.textContent, 'Review in English');
+  assert.equal(button.disabled, false);
+});
+
 test('director actions open only the requested panel and can close it', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
   const start = source.indexOf('    function fermerActionsEtablissement()');

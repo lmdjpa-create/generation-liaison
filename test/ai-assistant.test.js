@@ -75,7 +75,7 @@ test('rejects malformed API keys without exposing them or calling OpenAI', async
   }
 });
 
-test('site review receives the weather quota instruction without claiming quota monitoring or web access', async () => {
+test('site review follows the selected language without claiming quota monitoring or web access', async () => {
   const originalFetch = global.fetch;
   let payload;
   global.fetch = async (url, options) => {
@@ -89,7 +89,14 @@ test('site review receives the weather quota instruction without claiming quota 
     assert.match(payload.instructions, /rechercher un autre fournisseur/);
     assert.match(payload.instructions, /Ne déduis pas l'utilisation du quota/);
     assert.match(payload.instructions, /pas accès à Internet ni au quota météo/);
+    assert.match(payload.instructions, /Réponds en français/);
     assert.deepEqual(payload.input, [{ role: 'user', content: JSON.stringify(metrics) }]);
+    await reviewSiteMetrics({ metrics, apiKey: 'test-key', language: 'en' });
+    assert.match(payload.instructions, /Réponds en anglais/);
+    await assert.rejects(
+      reviewSiteMetrics({ metrics, apiKey: 'test-key', language: 'es' }),
+      TypeError
+    );
   } finally {
     global.fetch = originalFetch;
   }

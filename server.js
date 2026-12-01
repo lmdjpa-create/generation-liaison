@@ -1275,13 +1275,17 @@ app.post('/api/admin/site-monitor/review', requireAuth, requireAdmin, async (req
   if (req.body?.confirmed !== true) {
     return res.status(400).json({ error: 'Confirmez l’envoi des compteurs anonymes à OpenAI.' });
   }
+  const language = req.body?.language === undefined ? 'fr' : req.body.language;
+  if (language !== 'fr' && language !== 'en') {
+    return res.status(400).json({ error: 'Choisissez une langue prise en charge.' });
+  }
   if (!limitAssistantMessages(req.authUser.id)) {
     return res.status(429).json({ error: 'Vous avez fait plusieurs demandes. Réessayez dans une minute.' });
   }
   try {
     const metrics = siteMonitor.snapshot();
     const review = await reviewSiteMetrics({
-      metrics, apiKey: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL || 'gpt-4.1-mini'
+      metrics, language, apiKey: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL || 'gpt-4.1-mini'
     });
     res.set('Cache-Control', 'private, no-store');
     res.json({ metrics, review });

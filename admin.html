@@ -1146,7 +1146,10 @@
       status.textContent = window.generationLiaisonTranslate('Analyse en cours…');
       try {
         const result = await adminRequest('/api/admin/site-monitor/review', {
-          method: 'POST', body: { confirmed: true }
+          method: 'POST', body: {
+            confirmed: true,
+            language: window.generationLiaisonLocale?.().startsWith('en') ? 'en' : 'fr'
+          }
         });
         status.textContent = result.review;
       } catch (error) {
