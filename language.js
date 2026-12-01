@@ -3959,6 +3959,11 @@
     'Téléphone : {phone}': 'Phone: {phone}',
     'À environ {distance} km · rayon indiqué : {radius} km.':
       'About {distance} km away · stated radius: {radius} km.',
+    'Supprimer {name}': 'Delete {name}',
+    'Début des rendez-vous le {day}': 'Appointment start time on {day}',
+    'Fin des rendez-vous le {day}': 'Appointment end time on {day}',
+    'Nouveau mot de passe provisoire pour {name}': 'New temporary password for {name}',
+    'Nombre de personnes pour {name}': 'Number of people for {name}',
     'Connectez-vous avec un compte autorisé par l’administrateur du serveur.':
       'Sign in with an account authorized by the server administrator.',
     'Retour': 'Back'

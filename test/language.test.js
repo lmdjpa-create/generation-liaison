@@ -303,11 +303,17 @@ test('English dynamic admin, task and directory text preserves inserted values',
     ['Aucune tâche confiée pour le moment.', 'No tasks assigned yet.'],
     ['Téléphone : {phone}', 'Phone: {phone}'],
     ['À environ {distance} km · rayon indiqué : {radius} km.',
-      'About {distance} km away · stated radius: {radius} km.']
+      'About {distance} km away · stated radius: {radius} km.'],
+    ['Supprimer {name}', 'Delete {name}'],
+    ['Début des rendez-vous le {day}', 'Appointment start time on {day}'],
+    ['Fin des rendez-vous le {day}', 'Appointment end time on {day}'],
+    ['Nouveau mot de passe provisoire pour {name}', 'New temporary password for {name}'],
+    ['Nombre de personnes pour {name}', 'Number of people for {name}']
   ]) assert.equal(app.window.generationLiaisonTranslate(french), english, french);
 
   assert.equal(app.window.generationLiaisonTranslate('Pour : {name}').replace('{name}', 'Alice'), 'For: Alice');
   assert.equal(app.window.generationLiaisonTranslate('Location : {quantity}').replace('{quantity}', '2'), 'Rental: 2');
+  assert.equal(app.window.generationLiaisonTranslate('Supprimer {name}').replace('{name}', 'Alice Martin'), 'Delete Alice Martin');
 });
 
 test('account closure API fallback errors translate to English', () => {

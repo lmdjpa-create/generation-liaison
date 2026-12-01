@@ -5398,7 +5398,8 @@
                 const remove = document.createElement('button');
                 remove.type = 'button';
                 remove.textContent = window.generationLiaisonTranslate('Supprimer');
-                remove.setAttribute('aria-label', `Supprimer ${contact.name}`);
+                remove.setAttribute('aria-label', window.generationLiaisonTranslate('Supprimer {name}')
+                    .replace('{name}', contact.name));
                 remove.addEventListener('click', async () => {
                     if (!window.confirm(window.generationLiaisonTranslate('Supprimer ce contact pour tous ?'))) return;
                     const revision = ++keyContactsLoadId;
@@ -7714,12 +7715,14 @@
             start.type = 'time';
             start.value = '09:00';
             start.dataset.startTime = '';
-            start.setAttribute('aria-label', `Début des rendez-vous le ${day}`);
+            start.setAttribute('aria-label', window.generationLiaisonTranslate('Début des rendez-vous le {day}')
+                .replace('{day}', day));
             const end = document.createElement('input');
             end.type = 'time';
             end.value = '17:00';
             end.dataset.endTime = '';
-            end.setAttribute('aria-label', `Fin des rendez-vous le ${day}`);
+            end.setAttribute('aria-label', window.generationLiaisonTranslate('Fin des rendez-vous le {day}')
+                .replace('{day}', day));
             row.append(label, start, end);
             hoursContainer.append(row);
         });
@@ -13180,7 +13183,8 @@
                 const password = document.createElement('input');
                 password.type = 'password'; password.minLength = 12; password.maxLength = 256;
                 password.required = true; password.autocomplete = 'new-password';
-                password.setAttribute('aria-label', `Nouveau mot de passe provisoire pour ${staff.first_name} ${staff.last_name}`);
+                password.setAttribute('aria-label', window.generationLiaisonTranslate('Nouveau mot de passe provisoire pour {name}')
+                    .replace('{name}', `${staff.first_name} ${staff.last_name}`));
                 const reset = document.createElement('button');
                 reset.type = 'submit'; reset.textContent = window.generationLiaisonTranslate('Réinitialiser le mot de passe');
                 const disable = document.createElement('button');
@@ -13426,7 +13430,8 @@
                 password.maxLength = 256;
                 password.required = true;
                 password.autocomplete = 'new-password';
-                password.setAttribute('aria-label', `Nouveau mot de passe provisoire pour ${resident.first_name} ${resident.last_name}`);
+                password.setAttribute('aria-label', window.generationLiaisonTranslate('Nouveau mot de passe provisoire pour {name}')
+                    .replace('{name}', `${resident.first_name} ${resident.last_name}`));
                 const reset = document.createElement('button');
                 reset.type = 'submit';
                 reset.textContent = window.generationLiaisonTranslate('Réinitialiser le mot de passe');

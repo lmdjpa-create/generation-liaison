@@ -3392,7 +3392,8 @@
         count.max = '100000';
         count.required = true;
         count.value = item.user_count ?? '';
-        count.setAttribute('aria-label', `Nombre de personnes pour ${item.account_name}`);
+        count.setAttribute('aria-label', window.generationLiaisonTranslate('Nombre de personnes pour {name}')
+          .replace('{name}', item.account_name));
         const price = document.createElement('span');
         price.textContent = establishmentTariff(item.user_count);
         const save = document.createElement('button');
