@@ -13897,13 +13897,6 @@
             connectedUser?.role === role && (role !== 'aidant' || activeSeniorProfileId === seniorId);
         async function afficherPhotoJournal(contactId, avatar) {
             if (!contactId) return;
-            if (contactId === userId && accountPhotoObjectUrl) {
-                const image = document.createElement('img');
-                image.alt = '';
-                image.src = accountPhotoObjectUrl;
-                avatar.replaceChildren(image);
-                return;
-            }
             if (!photos.has(contactId)) {
                 photos.set(contactId, (async () => {
                     try {

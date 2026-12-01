@@ -693,15 +693,20 @@ test('daily journal loads a shared contact photo once and discards late results 
     requests.push({ url, options });
     return { status: 200, ok: true, blob: async () => ({}) };
   };
+  context.accountPhotoObjectUrl = 'blob:profile';
   await context.loadJournal('aidant');
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(requests.filter(request => request.url.endsWith('/api/account/profile-photo')).length, 1);
   assert.equal(root.children[0].children[0].children[0].children[0].src, 'blob:journal');
   assert.equal(root.children[1].children[0].children[0].children[0].src, 'blob:journal');
+  context.URL.revokeObjectURL(context.accountPhotoObjectUrl);
+  assert.equal(root.children[0].children[0].children[0].children[0].src, 'blob:journal');
+  assert.equal(revoked.includes('blob:journal', 1), false);
 
   context.fetch = async () => ({ status: 404, ok: false });
   await context.loadJournal('aidant');
   await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(revoked, ['blob:journal', 'blob:profile', 'blob:journal']);
   assert.equal(root.children[0].children[0].children[0].textContent, '👤');
 });
 
