@@ -16,6 +16,41 @@ test('senior shortcuts pair decorative pictograms with their existing readable a
   }
 });
 
+test('switching between sign-in and registration moves focus into the visible form', () => {
+  const focused = [];
+  const heading = label => ({ focus() { focused.push(label); } });
+  const login = { style: {}, querySelector: selector => selector === 'h2' ? heading('login') : null };
+  const registrationHeading = heading('registration');
+  const register = { style: {} };
+  const registrationStep = { querySelector: selector => selector === 'h3' ? registrationHeading : null };
+  const preparation = { checked: false };
+  const context = {
+    document: {
+      getElementById(id) {
+        return {
+          'reg-device-settings-accepted': preparation,
+          'login-section': login,
+          'register-section': register,
+          'reg-step-1': registrationStep
+        }[id];
+      }
+    },
+    annulerPreparationInscription() {}
+  };
+  vm.runInNewContext(extract('    function basculerFormulaire(estInscription)', '    function afficherChampsInscriptionProfessionnel()'), context);
+  context.basculerFormulaire(true);
+  assert.equal(login.style.display, 'none');
+  assert.equal(register.style.display, 'block');
+  assert.deepEqual(focused, ['registration']);
+  preparation.checked = true;
+  context.basculerFormulaire(false);
+  assert.equal(preparation.checked, false);
+  assert.equal(login.style.display, 'block');
+  assert.equal(register.style.display, 'none');
+  assert.deepEqual(focused, ['registration', 'login']);
+  assert.match(source, /<h2 id="login-heading" tabindex="-1"/);
+});
+
 test('the simplified game shortcut opens the existing games without changing the display preference or game state', () => {
   const calls = [];
   const details = { open: false, scrollIntoView: () => calls.push('scroll') };
@@ -3130,6 +3165,60 @@ test('today inbox shows received messages and opens the selected conversation', 
   await pending;
   assert.equal(element('aidant-today-inbox').children.some(child => /pas pu être chargés/.test(child.textContent)), false);
   assert.equal(element('aidant-today-inbox').children[1].children[0].textContent, 'Message automatique pour Marie');
+});
+
+test('senior inbox filters unread conversations without hiding older-message limits', async () => {
+  const elements = new Map(), attributes = new Map();
+  const node = () => ({
+    children: [], textContent: '', value: '', hidden: false, className: '', listeners: {},
+    append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; },
+    addEventListener(name, callback) { this.listeners[name] = callback; },
+    setAttribute(name, value) { attributes.set(`${this.id}:${name}`, value); }
+  });
+  const element = id => {
+    if (!elements.has(id)) {
+      const item = node();
+      item.id = id;
+      elements.set(id, item);
+    }
+    return elements.get(id);
+  };
+  let hasMore = true, unread = true;
+  const context = {
+    connectedUser: { id: 'senior', role: 'senior' }, inboxLoadId: 0,
+    window: { generationLiaisonTranslate: value => value },
+    document: { getElementById: element, createElement: node },
+    planningRequest: async () => ({
+      hasMore,
+      messages: [
+        { senderName: 'Camille', body: 'À bientôt', unreadCount: unread ? 2 : 0, createdAt: '2026-01-03' },
+        { senderName: 'Alex', body: 'Bonjour', unreadCount: 0, createdAt: '2026-01-02' }
+      ]
+    }),
+    makeTextElement: (tag, text) => ({ tag, textContent: text }),
+    formatDateTime: value => value
+  };
+  vm.runInNewContext(extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role)'), context);
+  await context.chargerBoiteReception('senior');
+  let cards = element('senior-today-inbox').children.filter(card =>
+    typeof card.className === 'string' && card.className.includes('today-inbox-item'));
+  assert.equal(cards.length, 2);
+  assert.equal(cards.every(card => !card.hidden), true);
+  context.basculerFiltreMessagesNonLusSenior();
+  assert.equal(attributes.get('senior-today-unread-filter:aria-pressed'), 'true');
+  assert.equal(element('senior-today-unread-filter').textContent, 'Afficher toutes les conversations');
+  assert.deepEqual(cards.map(card => card.hidden), [false, true]);
+  assert.equal(element('senior-today-unread-status').textContent, 'Conversations avec des messages non lus : 1.');
+  unread = false;
+  await context.chargerBoiteReception('senior');
+  assert.match(element('senior-today-unread-status').textContent, /échanges plus anciens sont peut-être disponibles/);
+  hasMore = false;
+  await context.chargerBoiteReception('senior');
+  assert.equal(element('senior-today-unread-status').textContent, 'Aucun message non lu dans les conversations récentes.');
+  context.basculerFiltreMessagesNonLusSenior();
+  assert.equal(element('senior-today-unread-status').textContent, '');
+  assert.equal(attributes.get('senior-today-unread-filter:aria-pressed'), 'false');
 });
 
 test('today inbox distinguishes failed conversations from automatic messages', async () => {

@@ -68,6 +68,8 @@ test('static text and labels translate and return to French', () => {
   assert.equal(app.window.generationLiaisonTranslate('Messages avec mes contacts'), 'Messages with my contacts');
   assert.equal(app.window.generationLiaisonTranslate('Choisir un correspondant'), 'Choose a contact');
   assert.equal(app.window.generationLiaisonTranslate('Choisissez votre mot de passe personnel'), 'Choose your personal password');
+  assert.equal(app.window.generationLiaisonTranslate('Filtrer les non lus'), 'Filter unread');
+  assert.equal(app.window.generationLiaisonTranslate('Afficher toutes les conversations'), 'Show all conversations');
   assert.equal(app.window.generationLiaisonTranslate('Pour activer un compte créé par l’administration, j’accepte les'), 'To activate an account created by the administration, I accept the');
   assert.equal(app.window.generationLiaisonTranslate(' et la '), ' and the ');
   assert.equal(app.window.generationLiaisonTranslate('Les versions françaises des conditions et de la politique de confidentialité restent disponibles ; leurs traductions anglaises sont provisoires.'), 'The French versions of the terms and privacy policy remain available; their English translations are provisional.');

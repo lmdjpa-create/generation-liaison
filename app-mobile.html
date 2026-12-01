@@ -158,6 +158,8 @@
         :is(#aidant-daily-summary, #senior-daily-summary, #pro-daily-summary) > button[id$="-summary-messages"][hidden] { display: none; }
         .today-inbox-list { display: grid; gap: 8px; max-height: 22rem; overflow-y: auto; overscroll-behavior: contain; }
         .form-card .today-inbox-item { display: grid; gap: 4px; width: 100%; padding: 14px; border: 1px solid #c8d8d1; border-radius: 14px; background: #fff; color: #18352e; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+        .today-inbox-item[hidden] { display: none; }
+        .form-card button.today-inbox-filter { min-height: 48px; margin: 4px 0 8px; border: 2px solid #17684f; background: #fff; color: #17684f; }
         .form-card .today-inbox-item.unread { border-left: 5px solid #17684f; background: #edf8f2; }
         :is(#screen-aidant, #screen-pro) .form-card button.today-inbox-item:not(.rating-pill) { background: #fff; color: #18352e; }
         :is(#screen-aidant, #screen-pro) .form-card button.today-inbox-item.unread:not(.rating-pill) { background: #edf8f2; }
@@ -1111,7 +1113,7 @@
         <!-- Bloc Connexion -->
         <form id="login-section" autocomplete="on" onsubmit="event.preventDefault(); connecterUtilisateur();">
             <p class="brand-tagline">Mieux coordonner aujourd’hui pour demain</p>
-            <h2 style="color: var(--primary); margin: 0 0 10px 0;">Connexion Sécurisée</h2>
+            <h2 id="login-heading" tabindex="-1" style="color: var(--primary); margin: 0 0 10px 0;">Connexion Sécurisée</h2>
             <p style="font-size: 0.9rem; color: #7f8c8d; margin-bottom: 20px;">Entrez vos identifiants Génération Liaison</p>
             <div id="self-registration-choice">
                 <p style="margin: 0 0 8px;">Pas encore de compte ?</p>
@@ -1328,6 +1330,9 @@
                 <p id="senior-today-visit" role="status">Chargement des rendez-vous…</p>
                 <p id="senior-today-tasks" role="status" hidden></p>
                 <h3>Messages reçus</h3>
+                <button type="button" class="today-inbox-filter" id="senior-today-unread-filter"
+                    aria-controls="senior-today-inbox" aria-pressed="false" onclick="basculerFiltreMessagesNonLusSenior()">Filtrer les non lus</button>
+                <p id="senior-today-unread-status" class="helper-text" role="status" aria-live="polite"></p>
                 <div class="today-inbox-list" id="senior-today-inbox" role="region" aria-label="Messages reçus" tabindex="0" aria-live="polite">Chargement des messages…</div>
                 <div id="notification-opened-senior" aria-live="polite"></div>
                 <div id="notifications-senior" aria-live="polite"></div>
@@ -3832,6 +3837,8 @@
         const registerSection = document.getElementById('register-section');
         loginSection.style.display = estInscription ? 'none' : 'block';
         registerSection.style.display = estInscription ? 'block' : 'none';
+        document.getElementById(estInscription ? 'reg-step-1' : 'login-section')
+            .querySelector(estInscription ? 'h3' : 'h2').focus();
     }
 
     function afficherChampsInscriptionProfessionnel() {
@@ -8810,11 +8817,52 @@
         }
     }
 
+    let filtrerMessagesNonLusSenior = false;
+    let messagesRecusSeniorCharges = false;
+    let messagesRecusSeniorHasMore = false;
+
+    function actualiserFiltreMessagesNonLusSenior() {
+        const container = document.getElementById('senior-today-inbox');
+        const button = document.getElementById('senior-today-unread-filter');
+        const status = document.getElementById('senior-today-unread-status');
+        const cartes = Array.from(container.children).filter(item =>
+            typeof item.className === 'string' && item.className.split(/\s+/).includes('today-inbox-item'));
+        let nonLus = 0;
+        cartes.forEach(carte => {
+            if (carte.aDesMessagesNonLus) nonLus++;
+            carte.hidden = filtrerMessagesNonLusSenior && !carte.aDesMessagesNonLus;
+        });
+        if (typeof button.setAttribute === 'function') {
+            button.setAttribute('aria-pressed', String(filtrerMessagesNonLusSenior));
+        }
+        button.textContent = window.generationLiaisonTranslate(
+            filtrerMessagesNonLusSenior ? 'Afficher toutes les conversations' : 'Filtrer les non lus');
+        if (!filtrerMessagesNonLusSenior || !messagesRecusSeniorCharges) {
+            status.textContent = '';
+        } else if (nonLus) {
+            status.textContent = `${window.generationLiaisonTranslate('Conversations avec des messages non lus :')} ${nonLus}.`;
+        } else {
+            status.textContent = window.generationLiaisonTranslate(messagesRecusSeniorHasMore
+                ? 'Aucun message non lu parmi les 20 conversations affichées. Des échanges plus anciens sont peut-être disponibles dans Messages.'
+                : 'Aucun message non lu dans les conversations récentes.');
+        }
+    }
+
+    function basculerFiltreMessagesNonLusSenior() {
+        filtrerMessagesNonLusSenior = !filtrerMessagesNonLusSenior;
+        actualiserFiltreMessagesNonLusSenior();
+    }
+
     async function chargerBoiteReception(role) {
         if (connectedUser?.role !== role) return;
         const userId = connectedUser.id;
         const loadId = ++inboxLoadId;
         const container = document.getElementById(`${role}-today-inbox`);
+        if (role === 'senior') {
+            messagesRecusSeniorCharges = false;
+            messagesRecusSeniorHasMore = false;
+            actualiserFiltreMessagesNonLusSenior();
+        }
         const ajouterBoutonNouvelEssai = () => {
             const retry = document.createElement('button');
             retry.type = 'button';
@@ -8836,18 +8884,24 @@
             if (connectedUser?.id !== userId || connectedUser?.role !== role || loadId !== inboxLoadId) return;
             container.replaceChildren();
             const messages = inbox.status === 'fulfilled' ? inbox.value.messages : [];
+            if (role === 'senior') {
+                messagesRecusSeniorCharges = inbox.status === 'fulfilled';
+                messagesRecusSeniorHasMore = inbox.status === 'fulfilled' && inbox.value.hasMore;
+            }
             if (safety?.status === 'fulfilled') {
                 messages.push(...safety.value.messages.map(message => ({ ...message, safety: true })));
             }
             messages.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
             if (!messages.length && inbox.status === 'fulfilled' && (!safety || safety.status === 'fulfilled')) {
                 container.append(makeTextElement('p', window.generationLiaisonTranslate('Aucun message reçu pour le moment.'), 'helper-text'));
+                if (role === 'senior') actualiserFiltreMessagesNonLusSenior();
                 return;
             }
             messages.forEach(message => {
                 const button = document.createElement('button');
                 button.type = 'button';
                 button.className = `today-inbox-item${!message.safety && message.unreadCount > 0 ? ' unread' : ''}`;
+                button.aDesMessagesNonLus = !message.safety && message.unreadCount > 0;
                 const conversationName = message.safety
                     ? `${window.generationLiaisonTranslate('Message automatique pour')} ${message.seniorName}`
                     : message.senderName;
@@ -8897,6 +8951,7 @@
             if (inbox.status === 'rejected' || safety?.status === 'rejected') {
                 ajouterBoutonNouvelEssai();
             }
+            if (role === 'senior') actualiserFiltreMessagesNonLusSenior();
         } catch (error) {
             if (connectedUser?.id === userId && connectedUser?.role === role && loadId === inboxLoadId) {
                 container.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger la boîte de réception.');
@@ -13647,6 +13702,10 @@
         });
         reinitialiserChoixTablette();
         effacerBrouillonsMessages();
+        filtrerMessagesNonLusSenior = false;
+        messagesRecusSeniorCharges = false;
+        messagesRecusSeniorHasMore = false;
+        actualiserFiltreMessagesNonLusSenior();
         const headers = authHeaders();
         let revocationFailed = false;
         const registeredPush = JSON.parse(localStorage.getItem(PUSH_TOKEN_KEY) || 'null');
