@@ -100,10 +100,13 @@ function makeAccountsContext() {
   const tbody = node('tbody');
   const limit = node('p');
   const summary = node('div');
+  const results = node('p');
   const country = node('select');
+  const role = node('select');
   const sort = node('select');
   const search = node('input');
   const state = node('select');
+  const resetFilters = node('button');
   const priority = node('div');
   const monthlyNodes = Object.fromEntries(['admin-report-month', 'admin-export-from', 'admin-export-to',
     'admin-export-monthly', 'admin-monthly-body', 'admin-monthly-comparison', 'admin-export-status'].map(id => [id, node('div')]));
@@ -114,8 +117,10 @@ function makeAccountsContext() {
       createElement: node,
       createTextNode: text => ({ ...node('#text'), textContent: text }),
       getElementById: id => id === 'accounts-body' ? tbody : id === 'account-status-summary' ? summary :
+        id === 'admin-account-results' ? results :
         id === 'admin-account-country' ? country : id === 'admin-account-sort' ? sort :
-        id === 'admin-account-search' ? search : id === 'admin-account-state' ? state :
+        id === 'admin-account-role' ? role : id === 'admin-account-search' ? search : id === 'admin-account-state' ? state :
+        id === 'admin-account-filter-reset' ? resetFilters :
         id === 'admin-priority' ? priority : monthlyNodes[id] || limit
     },
     window: { generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
@@ -139,7 +144,11 @@ function makeAccountsContext() {
   const emailEnd = source.indexOf('    function addContactCell(', emailStart);
   const helpers = source.slice(source.indexOf('    let adminAccountsCache'), source.indexOf('    let accountDetailsController'));
   vm.runInNewContext(`${helpers}\n${source.slice(emailStart, emailEnd)}\n${source.slice(start, end)}\nglobalThis.render = renderAccounts;`, context);
-  return { context, tbody, summary, country, sort, search, state, priority, monthlyNodes, calls };
+  const filtersStart = source.indexOf("    document.getElementById('admin-account-country').addEventListener");
+  const filtersEnd = source.indexOf("    document.getElementById('admin-account-details-close')", filtersStart);
+  assert.ok(filtersStart >= 0 && filtersEnd > filtersStart);
+  vm.runInNewContext(source.slice(filtersStart, filtersEnd), context);
+  return { context, tbody, summary, results, country, role, sort, search, state, resetFilters, priority, monthlyNodes, calls };
 }
 
 function makeExternalContext(professionals) {
@@ -919,7 +928,7 @@ test('account states precede collapsed information and preserve access and subsc
 });
 
 test('pending verifications and inactive subscriptions are highlighted without changing review controls', () => {
-  const { context, tbody, summary, calls } = makeAccountsContext();
+  const { context, tbody, summary, state, calls } = makeAccountsContext();
   context.render([
     { id: 'senior', role: 'senior', active: true, premiumActive: true, createdAt: '2026-01-01' },
     { id: 'pro', role: 'pro', active: false, premiumActive: false, verificationStatus: 'pending',
@@ -927,7 +936,7 @@ test('pending verifications and inactive subscriptions are highlighted without c
     { id: 'guardian', role: 'aidant', active: true, premiumActive: false, premiumStatus: 'active',
       premiumUntil: '2020-01-01', isLegalGuardian: true, guardianVerificationStatus: 'pending', createdAt: '2026-01-01' }
   ], {});
-  assert.deepEqual(summary.children.map(card => card.querySelector('strong').textContent), ['2', '1', '2', '0', '0', '0', '0']);
+  assert.deepEqual(summary.children.map(card => card.querySelector('strong').textContent), ['2', '1', '2', '0', '0', '0', '1', '0', '0']);
   const professionalStates = tbody.children[1].children[1].children;
   assert.equal(professionalStates[0].children[1].textContent, 'Suspendu');
   assert.match(professionalStates[0].children[1].className, /inactive/);
@@ -942,6 +951,10 @@ test('pending verifications and inactive subscriptions are highlighted without c
   assert.equal(calls.length, 0);
   approve.handlers.click();
   assert.deepEqual(calls, [['professional', 'pro', 'approved']]);
+  summary.children[6].querySelector('button').handlers.click();
+  assert.equal(state.value, 'inactive');
+  assert.equal(tbody.children.length, 1);
+  assert.match(tbody.children[0].children[1].children[0].children[1].textContent, /Suspendu/);
 });
 
 test('tablet card follows pending verifications, counts statuses and preserves real commerce totals when filtering countries', () => {
@@ -969,6 +982,55 @@ test('tablet card follows pending verifications, counts statuses and preserves r
   assert.equal(tbody.children.length, 2);
   assert.equal(summary.children[3].querySelector('strong').textContent, '0');
   assert.deepEqual(summary.children.slice(4, 6).map(counter => counter.children[1].textContent), ['7', '3']);
+});
+
+test('returned tablet counter filters the account list to returned devices', () => {
+  const { context, summary, state, tbody } = makeAccountsContext();
+  context.render([
+    { id: 'returned', name: 'Returned device', role: 'senior', active: true, tabletStatus: 'returned' },
+    { id: 'delivered', name: 'Delivered device', role: 'senior', active: true, tabletStatus: 'delivered' }
+  ], {});
+  const returnedCard = summary.children.find(card => card.className.includes('returned'));
+  assert.equal(returnedCard.querySelector('strong').textContent, '1');
+  returnedCard.querySelector('button').handlers.click();
+  assert.equal(state.value, 'returned');
+  assert.equal(tbody.children.length, 1);
+  assert.equal(tbody.children[0].children[0].children[0].textContent, 'Returned device');
+});
+
+test('tablet-interest search matches people, choices and delivery addresses', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const searchStart = source.indexOf('    function adminSearchKey(');
+  const searchEnd = source.indexOf('    function adminMatchesState(', searchStart);
+  const filterStart = source.indexOf('    const tabletInterestLabels = {');
+  const filterEnd = source.indexOf('    function renderAdminTabletInterests(', filterStart);
+  assert.ok(searchStart >= 0 && searchEnd > searchStart && filterStart >= 0 && filterEnd > filterStart);
+  const context = {};
+  vm.runInNewContext(`${source.slice(searchStart, searchEnd)}\n${source.slice(filterStart, filterEnd)}\n` +
+    'globalThis.filter = filterAdminTabletInterests;', context);
+  const interests = [
+    { name: 'Lise Martin', email: 'lise@example.test', tabletInterest: 'purchase',
+      postalAddress: { street: '1 rue des Fleurs', postalCode: '69000', city: 'Lyon', country: 'France' } },
+    { name: 'Paul Durand', email: 'paul@example.test', tabletInterest: 'rental_premium',
+      postalAddress: { street: '2 rue du Port', postalCode: '44000', city: 'Nantes', country: 'France' } }
+  ];
+  assert.deepEqual(context.filter(interests, 'lise').map(interest => interest.name), ['Lise Martin']);
+  assert.deepEqual(context.filter(interests, 'location').map(interest => interest.name), ['Paul Durand']);
+  assert.deepEqual(context.filter(interests, '69000').map(interest => interest.name), ['Lise Martin']);
+});
+
+test('account closure deadlines flag overdue and near-due requests without labeling invalid dates', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('    function accountClosureDeadlineStatus(');
+  const end = source.indexOf('    function renderAccountClosureRequests(', start);
+  assert.ok(start >= 0 && end > start);
+  const context = {};
+  vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.deadlineStatus = accountClosureDeadlineStatus;`, context);
+  const now = Date.parse('2026-01-01T00:00:00Z');
+  assert.equal(context.deadlineStatus('2025-12-31T23:59:59Z', now), 'Délai dépassé');
+  assert.equal(context.deadlineStatus('2026-01-08T00:00:00Z', now), 'Échéance dans les 7 prochains jours');
+  assert.equal(context.deadlineStatus('2026-01-09T00:00:00Z', now), '');
+  assert.equal(context.deadlineStatus('invalid', now), '');
 });
 
 test('recorded closures show a global total and a selectable monthly count without retaining names', () => {
@@ -1049,6 +1111,77 @@ test('search, clickable counters and priority records share the same account fil
   assert.equal(tbody.children[0].children[0].children[0].textContent, 'Intervenant');
   assert.equal(summary.children[0].querySelector('strong').textContent, '3');
   assert.equal(summary.children.find(card => card.className.includes('closures')).querySelector('button'), null);
+});
+
+test('account search finds a linked profile name', () => {
+  const { context, tbody, search } = makeAccountsContext();
+  const accounts = [
+    { id: 'caregiver', name: 'Compte de proche', profileName: 'Lise Martin', email: 'proche@example.test',
+      role: 'aidant', active: true }
+  ];
+  search.value = 'LISE';
+  context.render(accounts, {});
+  assert.equal(tbody.children.length, 1);
+  assert.equal(tbody.children[0].children[0].children[0].textContent, 'Compte de proche');
+});
+
+test('role filter combines with account search, country and status filters and scopes summary counts', () => {
+  const { context, tbody, summary, results, country, role, sort, search, state, resetFilters } = makeAccountsContext();
+  const accounts = [
+    { id: 'senior-fr', name: 'Senior France', role: 'senior', active: true, country: 'France' },
+    { id: 'pro-fr', name: 'Équipe Intervenant', role: 'pro', active: true, country: 'France', verificationStatus: 'pending' },
+    { id: 'senior-be', name: 'Senior Belgique', role: 'senior', active: true, country: 'Belgique' }
+  ];
+  role.value = 'pro';
+  country.value = 'country:france';
+  search.value = 'équipe';
+  state.value = 'pending';
+  context.render(accounts, {});
+  assert.equal(tbody.children.length, 1);
+  assert.equal(results.textContent, 'Comptes affichés : 1');
+  assert.equal(tbody.children[0].children[0].children[0].textContent, 'Équipe Intervenant');
+  assert.equal(summary.children[0].querySelector('strong').textContent, '1');
+  assert.equal(summary.children[2].querySelector('strong').textContent, '1');
+
+  role.value = 'senior';
+  country.value = '';
+  search.value = '';
+  state.value = '';
+  role.handlers.change();
+  assert.equal(tbody.children.length, 2);
+  assert.equal(summary.children[0].querySelector('strong').textContent, '2');
+  assert.equal(summary.children[2].querySelector('strong').textContent, '0');
+
+  search.value = 'no match';
+  role.value = 'senior';
+  context.render(accounts, {});
+  assert.equal(results.textContent, 'Aucun compte ne correspond aux filtres sélectionnés.');
+  resetFilters.handlers.click();
+  assert.equal(search.value, '');
+  assert.equal(country.value, '');
+  assert.equal(role.value, '');
+  assert.equal(state.value, '');
+  assert.equal(sort.value, 'country');
+  assert.equal(tbody.children.length, 3);
+});
+
+test('account creation sorting orders valid dates and leaves missing dates last', () => {
+  const { context, tbody, sort } = makeAccountsContext();
+  const accounts = [
+    { id: 'old', name: 'Oldest', role: 'senior', active: true, createdAt: '2024-01-01T10:00:00Z' },
+    { id: 'new', name: 'Newest', role: 'senior', active: true, createdAt: '2026-01-01T10:00:00Z' },
+    { id: 'missing', name: 'No date', role: 'senior', active: true },
+    { id: 'invalid', name: 'Invalid date', role: 'senior', active: true, createdAt: 'not-a-date' }
+  ];
+  sort.value = 'created-desc';
+  context.render(accounts, {});
+  assert.deepEqual(tbody.children.map(row => row.children[0].children[0].textContent),
+    ['Newest', 'Oldest', 'Invalid date', 'No date']);
+
+  sort.value = 'created-asc';
+  context.render(accounts, {});
+  assert.deepEqual(tbody.children.map(row => row.children[0].children[0].textContent),
+    ['Oldest', 'Newest', 'Invalid date', 'No date']);
 });
 
 test('priority shortcuts select each category while preserving search, country, sort and read-only permissions', () => {

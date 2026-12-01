@@ -243,6 +243,8 @@
     .account-status-card { padding: 14px 16px; border-radius: 12px; border-left: 5px solid #147d5b; background: #edf8f1; }
     .account-status-card.subscription { border-color: #3565a6; background: #eef4fc; }
     .account-status-card.pending { border-color: #966315; background: #fff7e7; }
+    .account-status-card.inactive { border-color: #913434; background: #fbe9e9; }
+    .account-status-card.returned { border-color: #a85a40; background: #fff2ed; }
     .account-status-card span { display: block; font-weight: 600; }
     .account-status-card strong { display: block; margin-top: 4px; font-size: 1.7rem; }
     .account-status-card small { display: block; margin-top: 8px; color: var(--muted); }
@@ -559,16 +561,29 @@
             <p>Historique agrégé, tous pays. La quantité mensuelle correspond aux ventes confirmées de tablettes, pas à un chiffre d’affaires. Les locations en cours restent un état actuel, pas un événement mensuel. Les anciennes données effacées ne peuvent pas être reconstituées.</p>
           </details>
           <div class="account-filters">
-            <label>Rechercher un nom ou un e-mail <input id="admin-account-search" type="search" maxlength="254"></label>
+            <label>Rechercher un nom, un profil ou un e-mail <input id="admin-account-search" type="search" maxlength="254"></label>
             <label>Pays <select id="admin-account-country"><option value="">Tous les pays</option><option value="unknown">Pays non renseigné</option></select></label>
+            <label>Rôle <select id="admin-account-role">
+              <option value="">Tous les rôles</option><option value="senior">Senior</option><option value="aidant">Aidant</option>
+              <option value="pro">Intervenant</option><option value="staff">Soignant en établissement</option>
+              <option value="establishment">Entreprise / résidence</option>
+            </select></label>
             <label>Afficher <select id="admin-account-state">
               <option value="">Tous les états</option><option value="active">Comptes autorisés</option>
+              <option value="inactive">Comptes suspendus</option>
               <option value="subscription">Abonnements personnels actifs</option><option value="pending">Vérifications en attente</option>
               <option value="delivered">Tablettes reçues</option><option value="ordered">Commandes non expédiées</option>
-              <option value="shipped">Réceptions à confirmer</option><option value="email">E-mails à vérifier</option>
+              <option value="shipped">Réceptions à confirmer</option><option value="returned">Tablettes retournées</option>
+              <option value="email">E-mails à vérifier</option>
             </select></label>
-            <label>Trier par <select id="admin-account-sort"><option value="country">Pays</option><option value="name">Nom</option></select></label>
+            <label>Trier par <select id="admin-account-sort">
+              <option value="country">Pays</option><option value="name">Nom</option>
+              <option value="created-desc">Date de création, du plus récent au plus ancien</option>
+              <option value="created-asc">Date de création, du plus ancien au plus récent</option>
+            </select></label>
+            <button id="admin-account-filter-reset" class="button secondary" type="button">Réinitialiser les filtres</button>
           </div>
+          <p id="admin-account-results" class="hint" role="status" aria-live="polite" aria-atomic="true"></p>
           <details data-admin-scope="accounts">
             <summary>Créer un compte</summary>
             <p class="hint">Avec l’accord de la personne, créez un nouveau compte. Elle reçoit un e-mail pour choisir elle-même son mot de passe et accepter les conditions. Cette création ne donne pas accès à ses contenus privés.</p>
@@ -603,7 +618,9 @@
             <summary>Intérêts pour les tablettes</summary>
             <p>Ces choix ne sont ni des commandes ni des paiements. Les options payantes ne sont pas encore disponibles.</p>
             <button type="button" class="button secondary" id="admin-tablet-refresh">Charger ou actualiser</button>
+            <label>Rechercher un nom, un e-mail, un choix ou une adresse <input id="admin-tablet-search" type="search" maxlength="254"></label>
             <p id="admin-tablet-status" role="status" aria-live="polite"></p>
+            <p id="admin-tablet-results" role="status" aria-live="polite" aria-atomic="true"></p>
             <div class="table-wrap"><table>
               <thead><tr><th>Nom</th><th>E-mail</th><th>Choix</th><th>Adresse de livraison</th></tr></thead>
               <tbody id="admin-tablet-body"></tbody>
@@ -828,39 +845,71 @@
     }
 
     let tabletInterestsRevision = 0;
+    let tabletInterestsCache = [];
+    let tabletInterestsLoaded = false;
+    const tabletInterestLabels = {
+      purchase: 'Achat de la tablette seule',
+      purchase_premium: 'Achat de la tablette avec option Premium à venir',
+      rental_premium: 'Location de la tablette avec option Premium à venir'
+    };
+    function filterAdminTabletInterests(interests, query) {
+      const search = adminSearchKey(query).trim();
+      return interests.filter(interest => {
+        const address = interest.postalAddress || {};
+        return !search || adminSearchKey([
+          interest.name, interest.email, tabletInterestLabels[interest.tabletInterest],
+          address.street, address.postalCode, address.city, address.country
+        ].join(' ')).includes(search);
+      });
+    }
+    function renderAdminTabletInterests() {
+      const body = document.getElementById('admin-tablet-body');
+      const results = document.getElementById('admin-tablet-results');
+      body.replaceChildren();
+      results.textContent = '';
+      if (!tabletInterestsLoaded || !tabletInterestsCache.length) return;
+      const search = document.getElementById('admin-tablet-search').value;
+      const interests = filterAdminTabletInterests(tabletInterestsCache, search);
+      for (const interest of interests) {
+        const row = document.createElement('tr');
+        addCell(row, interest.name);
+        addCell(row, interest.email);
+        const label = tabletInterestLabels[interest.tabletInterest];
+        addCell(row, window.generationLiaisonTranslate(label || 'Non renseigné'));
+        const address = interest.postalAddress || {};
+        addCell(row, address.street
+          ? `${address.street}, ${address.postalCode} ${address.city}, ${address.country}`
+          : window.generationLiaisonTranslate('Non renseigné'));
+        body.append(row);
+      }
+      results.textContent = interests.length
+        ? `${window.generationLiaisonTranslate('Intérêts affichés')} : ${interests.length} / ${tabletInterestsCache.length}`
+        : window.generationLiaisonTranslate('Aucun intérêt ne correspond à la recherche.');
+    }
     document.getElementById('admin-tablet-interests').addEventListener('toggle', event => {
       if (!event.currentTarget.open) {
         tabletInterestsRevision++;
+        tabletInterestsCache = [];
+        tabletInterestsLoaded = false;
+        document.getElementById('admin-tablet-search').value = '';
         document.getElementById('admin-tablet-body').replaceChildren();
         document.getElementById('admin-tablet-status').textContent = '';
+        document.getElementById('admin-tablet-results').textContent = '';
       }
     });
+    document.getElementById('admin-tablet-search').addEventListener('input', renderAdminTabletInterests);
     document.getElementById('admin-tablet-refresh').addEventListener('click', async event => {
       const revision = ++tabletInterestsRevision;
       const button = event.currentTarget;
       const status = document.getElementById('admin-tablet-status');
-      const body = document.getElementById('admin-tablet-body');
       button.disabled = true;
       status.textContent = window.generationLiaisonTranslate('Chargement...');
       try {
         const result = await adminRequest('/api/admin/tablet-interests');
         if (revision !== tabletInterestsRevision) return;
-        body.replaceChildren();
-        for (const interest of result.interests) {
-          const row = document.createElement('tr');
-          addCell(row, interest.name);
-          addCell(row, interest.email);
-          const labels = {
-            purchase: 'Achat de la tablette seule',
-            purchase_premium: 'Achat de la tablette avec option Premium à venir',
-            rental_premium: 'Location de la tablette avec option Premium à venir'
-          };
-          const label = labels[interest.tabletInterest];
-          addCell(row, label ? window.generationLiaisonTranslate(label) : label);
-          const address = interest.postalAddress;
-          addCell(row, `${address.street}, ${address.postalCode} ${address.city}, ${address.country}`);
-          body.append(row);
-        }
+        tabletInterestsCache = result.interests;
+        tabletInterestsLoaded = true;
+        renderAdminTabletInterests();
         status.textContent = result.interests.length ? '' : window.generationLiaisonTranslate('Aucun intérêt enregistré.');
       } catch (error) {
         if (revision === tabletInterestsRevision) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les intérêts.');
@@ -1686,10 +1735,11 @@
     function adminMatchesState(account, state) {
       switch (state) {
         case 'active': return account.active;
+        case 'inactive': return account.active === false;
         case 'subscription': return !['establishment', 'staff'].includes(account.role) && account.premiumActive;
         case 'pending': return (account.role === 'pro' && account.verificationStatus === 'pending') ||
           (account.role === 'aidant' && account.isLegalGuardian && account.guardianVerificationStatus === 'pending');
-        case 'delivered': case 'ordered': case 'shipped': return account.tabletStatus === state;
+        case 'delivered': case 'ordered': case 'shipped': case 'returned': return account.tabletStatus === state;
         case 'email': return account.tabletEmailUnconfirmed;
         default: return true;
       }
@@ -1747,9 +1797,18 @@
         ? `country:${country.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()}` : 'unknown';
     }
 
-    function filterAdminAccounts(accounts, country, order) {
+    function filterAdminAccounts(accounts, country, order, role) {
       const collator = new Intl.Collator(window.generationLiaisonLocale(), { sensitivity: 'base', numeric: true });
-      return accounts.filter(account => !country || adminCountryKey(account.country) === country).sort((a, b) => {
+      return accounts.filter(account => (!country || adminCountryKey(account.country) === country) &&
+        (!role || account.role === role)).sort((a, b) => {
+        if (order === 'created-desc' || order === 'created-asc') {
+          const aDate = typeof a.createdAt === 'string' ? Date.parse(a.createdAt) : NaN;
+          const bDate = typeof b.createdAt === 'string' ? Date.parse(b.createdAt) : NaN;
+          const aHasDate = Number.isFinite(aDate);
+          const bHasDate = Number.isFinite(bDate);
+          if (aHasDate !== bHasDate) return aHasDate ? -1 : 1;
+          if (aHasDate && aDate !== bDate) return order === 'created-desc' ? bDate - aDate : aDate - bDate;
+        }
         if (order === 'country') {
           const aUnknown = adminCountryKey(a.country) === 'unknown';
           const bUnknown = adminCountryKey(b.country) === 'unknown';
@@ -2141,9 +2200,14 @@
       }
       countryFilter.value = countries.has(previousCountry) ? previousCountry : '';
       const search = adminSearchKey(document.getElementById('admin-account-search')?.value).trim();
-      const scopedAccounts = filterAdminAccounts(accounts, countryFilter.value, document.getElementById('admin-account-sort').value)
-        .filter(account => !search || adminSearchKey(`${account.name || ''} ${account.email || ''}`).includes(search));
+      const scopedAccounts = filterAdminAccounts(accounts, countryFilter.value, document.getElementById('admin-account-sort').value,
+        document.getElementById('admin-account-role').value)
+        .filter(account => !search || adminSearchKey(`${account.name || ''} ${account.profileName || ''} ${account.email || ''}`).includes(search));
       const regularAccounts = scopedAccounts.filter(account => adminMatchesState(account, document.getElementById('admin-account-state')?.value));
+      const results = document.getElementById('admin-account-results');
+      results.textContent = regularAccounts.length
+        ? `${window.generationLiaisonTranslate('Comptes affichés')} : ${regularAccounts.length}`
+        : window.generationLiaisonTranslate('Aucun compte ne correspond aux filtres sélectionnés.');
       renderAdminPriority(scopedAccounts);
       const statusSummary = document.getElementById('account-status-summary');
       statusSummary.replaceChildren();
@@ -2156,7 +2220,9 @@
           (account.role === 'aidant' && account.isLegalGuardian && account.guardianVerificationStatus === 'pending')).length, 'pending'],
         ['Tablettes', scopedAccounts.filter(account => account.tabletStatus === 'delivered').length, 'tablet'],
         ['Ventes confirmées', adminTabletCountersCache.sales, 'sale'],
-        ['Locations en cours', adminTabletCountersCache.rentals, 'rental']
+        ['Locations en cours', adminTabletCountersCache.rentals, 'rental'],
+        ['Comptes suspendus', scopedAccounts.filter(account => account.active === false).length, 'inactive'],
+        ['Tablettes retournées', scopedAccounts.filter(account => account.tabletStatus === 'returned').length, 'returned']
       ]) {
         const card = document.createElement('div');
         card.className = `account-status-card ${style}`;
@@ -2570,6 +2636,14 @@
       }
     }
 
+    function accountClosureDeadlineStatus(dueAt, now = Date.now()) {
+      const dueTime = Date.parse(dueAt);
+      if (!Number.isFinite(dueTime)) return '';
+      if (dueTime <= now) return 'Délai dépassé';
+      if (dueTime - now <= 7 * 24 * 60 * 60 * 1000) return 'Échéance dans les 7 prochains jours';
+      return '';
+    }
+
     function renderAccountClosureRequests(requests) {
       const tbody = document.getElementById('account-closure-requests-body');
       if (!requests.length) return renderEmpty(tbody, 7, 'Aucune demande en attente.');
@@ -2577,8 +2651,8 @@
       requests.forEach(request => {
         const row = document.createElement('tr');
         addCell(row, formatDate(request.requestedAt));
-        const overdue = new Date(request.dueAt).getTime() < Date.now();
-        addCell(row, formatDate(request.dueAt), overdue ? 'Délai dépassé' : '');
+        const deadlineStatus = accountClosureDeadlineStatus(request.dueAt);
+        addCell(row, formatDate(request.dueAt), deadlineStatus ? window.generationLiaisonTranslate(deadlineStatus) : '');
         addContactCell(row, request.name, request.email);
         const accountTier = ['active', 'trial'].includes(request.premiumStatus)
           ? 'Premium ou essai'
@@ -3801,9 +3875,19 @@
     }
 
     document.getElementById('admin-account-country').addEventListener('change', () => renderAccounts(adminAccountsCache, adminLimitsCache));
+    document.getElementById('admin-account-role').addEventListener('change', () => renderAccounts(adminAccountsCache, adminLimitsCache));
     document.getElementById('admin-account-sort').addEventListener('change', () => renderAccounts(adminAccountsCache, adminLimitsCache));
     document.getElementById('admin-account-search').addEventListener('input', () => renderAccounts(adminAccountsCache, adminLimitsCache));
     document.getElementById('admin-account-state').addEventListener('change', () => renderAccounts(adminAccountsCache, adminLimitsCache));
+    document.getElementById('admin-account-filter-reset').addEventListener('click', () => {
+      document.getElementById('admin-account-search').value = '';
+      document.getElementById('admin-account-country').value = '';
+      document.getElementById('admin-account-role').value = '';
+      document.getElementById('admin-account-state').value = '';
+      document.getElementById('admin-account-sort').value = 'country';
+      renderAccounts(adminAccountsCache, adminLimitsCache);
+      document.getElementById('admin-account-search').focus({ preventScroll: true });
+    });
     document.getElementById('admin-account-details-close').addEventListener('click', () => document.getElementById('admin-account-details').close());
     document.getElementById('admin-account-details').addEventListener('close', () => {
       accountDetailsController?.abort();
