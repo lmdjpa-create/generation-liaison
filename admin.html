@@ -2855,12 +2855,23 @@
     }
 
     async function loadAccountClosureRequests() {
+      const tbody = document.getElementById('account-closure-requests-body');
+      const search = document.getElementById('account-closure-search');
+      const statusFilter = document.getElementById('account-closure-status-filter');
+      const deadlineFilter = document.getElementById('account-closure-deadline-filter');
+      const searchEmpty = document.getElementById('account-closure-search-empty');
       try {
         const result = await adminRequest('/api/admin/account-closure-requests');
         renderAccountClosureRequests(result.requests);
       } catch (error) {
-        document.getElementById('account-closure-requests-body').textContent =
-          window.generationLiaisonTranslateError(error.message, 'Impossible de charger les demandes de clôture.');
+        const message = window.generationLiaisonTranslateError(
+          error.message, 'Impossible de charger les demandes de clôture.'
+        );
+        search.oninput = null;
+        statusFilter.onchange = null;
+        deadlineFilter.onchange = null;
+        searchEmpty.hidden = true;
+        renderEmpty(tbody, 7, message);
       }
     }
 

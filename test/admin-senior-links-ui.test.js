@@ -1335,6 +1335,42 @@ test('finalizing a closure request identifies the account in its confirmation an
   assert.equal(button.disabled, true);
 });
 
+test('closure request loading errors render inside the table and clear the no-results notice', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('    async function loadAccountClosureRequests()');
+  const end = source.indexOf('    async function loadSeniorLinkRequests()', start);
+  assert.ok(start >= 0 && end > start);
+  const tbody = {};
+  const searchEmpty = { hidden: false };
+  const search = { oninput() {} };
+  const statusFilter = { onchange() {} };
+  const deadlineFilter = { onchange() {} };
+  let emptyRow;
+  const context = {
+    document: {
+      getElementById: id => ({
+        'account-closure-requests-body': tbody,
+        'account-closure-search': search,
+        'account-closure-status-filter': statusFilter,
+        'account-closure-deadline-filter': deadlineFilter,
+        'account-closure-search-empty': searchEmpty
+      })[id]
+    },
+    window: {
+      generationLiaisonTranslateError: (message, fallback) => `${fallback} ${message}`
+    },
+    adminRequest: async () => { throw new Error('offline'); },
+    renderEmpty: (...args) => { emptyRow = args; }
+  };
+  vm.runInNewContext(`${source.slice(start, end)}\nthis.load = loadAccountClosureRequests;`, context);
+  await context.load();
+  assert.deepEqual(emptyRow, [tbody, 7, 'Impossible de charger les demandes de clôture. offline']);
+  assert.equal(searchEmpty.hidden, true);
+  assert.equal(search.oninput, null);
+  assert.equal(statusFilter.onchange, null);
+  assert.equal(deadlineFilter.onchange, null);
+});
+
 test('recorded closures show a global total and a selectable monthly count without retaining names', () => {
   const { context, summary, country } = makeAccountsContext();
   const accounts = [{ id: 'one', name: 'Account', role: 'senior', active: true, country: 'France' }];
