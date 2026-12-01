@@ -2907,6 +2907,7 @@
           button.textContent = window.generationLiaisonTranslate(request.requested_by === 'senior'
             ? (hasSentCode ? 'Renvoyer le code par e-mail' : 'Envoyer le code par e-mail')
             : 'Retirer l’association');
+          button.setAttribute('aria-label', `${button.textContent} — ${request.senior_name}, ${request.aidant_name}`);
           button.addEventListener('click', async () => {
             if (!window.confirm(window.generationLiaisonTranslate(request.requested_by === 'senior'
               ? 'Envoyer un code au senior ?' : 'Retirer cette association ?'))) return;

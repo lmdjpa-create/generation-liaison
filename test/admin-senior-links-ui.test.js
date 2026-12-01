@@ -86,10 +86,11 @@ test('administrator sees the current count of access-removal requests', async ()
   const end = source.indexOf('    function adminParisMonth()', start);
   assert.ok(start !== -1 && end > start);
   class Element {
-    constructor(tag) { this.tag = tag; this.children = []; this.handlers = {}; }
+    constructor(tag) { this.tag = tag; this.children = []; this.handlers = {}; this.attributes = {}; }
     append(...children) { this.children.push(...children); }
     replaceChildren() { this.children = []; }
     addEventListener(name, callback) { this.handlers[name] = callback; }
+    setAttribute(name, value) { this.attributes[name] = value; }
   }
   const container = new Element('div');
   const count = new Element('p');
@@ -114,7 +115,11 @@ test('administrator sees the current count of access-removal requests', async ()
   assert.equal(count.textContent, 'Demandes de retrait en cours : 2 — du senior : 1, de l’aidant : 1');
   assert.equal(container.children[0].children[1].textContent, 'Code envoyé le date:2026-12-01T10:00:00.000Z.');
   assert.equal(container.children[0].children[2].textContent, 'Renvoyer le code par e-mail');
+  assert.equal(container.children[0].children[2].attributes['aria-label'],
+    'Renvoyer le code par e-mail — Senior, Aidant');
   assert.equal(container.children[1].children[1].textContent, 'Retirer l’association');
+  assert.equal(container.children[1].children[1].attributes['aria-label'],
+    'Retirer l’association — Senior 2, Aidant 2');
   requests = [];
   await context.load();
   assert.equal(count.textContent, 'Demandes de retrait en cours : 0 — du senior : 0, de l’aidant : 0');
