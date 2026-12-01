@@ -240,6 +240,77 @@ test('changing speech speed applies to the next phrase without interrupting list
   assert.equal(view.requests.some(request => request.path.includes('/messages')), false);
 });
 
+test('spoken speed requests adjust the saved speed and repeat the wellbeing question without saving an answer', () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  const question = view.utterances[0].text;
+  view.utterances[0].onend();
+  view.recognitions[0].respond('Louis, peux-tu parler plus vite ?');
+  assert.equal(view.values.get('generation-liaison-louis-speech-rate-senior-1'), '1.3');
+  assert.equal(view.utterances.at(-1).rate, 1.3);
+  assert.match(view.utterances.at(-1).text, /parler plus vite/);
+  view.utterances.at(-1).onend();
+  assert.equal(view.utterances.at(-1).text, question);
+  view.utterances.at(-1).onend();
+  view.recognitions.at(-1).respond('plus vite');
+  assert.match(view.utterances.at(-1).text, /vitesse maximale/);
+  assert.equal(view.requests.length, 0);
+  assert.equal(view.element('senior-louis-welcome-response').value, '');
+});
+
+test('speed requests during reading consent keep the question pending and never authorize a reading', async () => {
+  for (const phrase of ['Parle plus lentement.', 'Parlez moins vite, s’il vous plaît.', 'Speak more slowly please']) {
+    const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+    view.element('senior-louis-welcome-response').value = 'Bien.';
+    await view.context.saveResponse('senior-louis');
+    const question = view.utterances.at(-1).text;
+    if (phrase !== 'Parle plus lentement.') {
+      view.element('senior-louis-command').value = phrase;
+      view.context.askLouis('senior-louis');
+    } else {
+      view.utterances.at(-1).onend();
+      view.recognitions.at(-1).respond(phrase);
+    }
+    assert.equal(view.values.get('generation-liaison-louis-speech-rate-senior-1'), '1');
+    assert.equal(view.utterances.at(-1).rate, 1);
+    assert.equal(view.requests.some(request => request.path.includes('/messages')), false);
+    view.utterances.at(-1).onend();
+    assert.equal(view.utterances.at(-1).text, question);
+    view.utterances.at(-1).onend();
+    view.recognitions.at(-1).respond('oui');
+    await flush();
+    assert.equal(view.requests.some(request => request.path === '/api/messages/inbox'), true);
+  }
+});
+
+test('negative speed requests do not change the setting or open anything', () => {
+  const view = createContext();
+  for (const phrase of ['Ne parle pas plus vite.', 'Do not speak faster.']) {
+    view.element('senior-louis-command').value = phrase;
+    view.context.askLouis('senior-louis');
+    assert.equal(view.values.has('generation-liaison-louis-speech-rate-senior-1'), false);
+    assert.equal(view.requests.length, 0);
+    assert.deepEqual(view.screens, []);
+  }
+});
+
+test('changing speed preserves the pending offer to open contacts', () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.element('senior-louis-command').value = 'Je me sens seule.';
+  view.context.askLouis('senior-louis');
+  const question = view.utterances.at(-1).text;
+  assert.match(question, /contacts/);
+  view.utterances.at(-1).onend();
+  view.recognitions.at(-1).respond('moins vite');
+  assert.equal(view.screens.length, 0);
+  view.utterances.at(-1).onend();
+  assert.equal(view.utterances.at(-1).text, question);
+  view.utterances.at(-1).onend();
+  view.recognitions.at(-1).respond('oui');
+  assert.equal(view.screens.at(-1), 'contacts');
+});
+
 test('invalid speech speeds are reported and never sent to synthesis, and free accounts cannot save a speed', () => {
   const view = createContext();
   view.context.setSpeechRate('1.3');
@@ -874,10 +945,36 @@ test('short wellbeing replies remain understandable in subsequent spoken and typ
   }
 });
 
+test('natural requests to repeat preserve the question without saving an answer or granting reading consent', async () => {
+  for (const phrase of ["Je n'ai pas compris.", "J'ai pas bien entendu, Louis.", "Je ne comprends pas.", "J'ai mal entendu."]) {
+    const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+    view.context.launchLouis(view.context.connectedUser);
+    view.tick(5000);
+    const question = view.utterances[0].text;
+    view.utterances[0].onend();
+    view.recognitions[0].respond(phrase);
+    assert.equal(view.utterances.at(-1).text, question);
+    assert.equal(view.requests.length, 0);
+    assert.equal(view.element('senior-louis-welcome-response').value, '');
+
+    view.element('senior-louis-welcome-response').value = 'Bien.';
+    await view.context.saveResponse('senior-louis');
+    const readingQuestion = view.utterances.at(-1).text;
+    view.utterances.at(-1).onend();
+    view.recognitions.at(-1).respond(phrase);
+    assert.equal(view.utterances.at(-1).text, readingQuestion);
+    assert.equal(view.requests.some(request => request.path.includes('/messages')), false);
+    view.utterances.at(-1).onend();
+    view.recognitions.at(-1).respond('oui');
+    await flush();
+    assert.equal(view.requests.some(request => request.path === '/api/messages/inbox'), true);
+  }
+});
+
 test('refusals, ambiguous answers, permission denial and silence never trigger message reading', async () => {
   for (const answer of ['non', 'pas maintenant', 'oui mais non', 'je ne suis pas d’accord',
     'oui je veux bien mais pas maintenant', 'oui avec plaisir si tu attends',
-    'vas-y mais ne lis pas mes messages', 'bien sûr sauf les messages privés',
+    'vas-y mais ne lis pas mes messages', "je n'ai pas compris mais ne lis pas mes messages", 'bien sûr sauf les messages privés',
     'yes go ahead but not now', 'sure if I agree later']) {
     const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
     view.element('senior-louis-welcome-response').value = 'Bien.';

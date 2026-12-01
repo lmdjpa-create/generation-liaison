@@ -6849,7 +6849,7 @@
                     arreterAccueilLouis();
                 } else if (['reading', 'agenda-reading'].includes(stage)) {
                     executerCommandeLouis(cycle, transcript);
-                } else if (stage === 'wellbeing' && ['messages', 'read-journal', 'read-agenda', 'journal', 'agenda', 'contacts', 'greeting', 'repeat', 'help', 'identity', 'thanks', 'chat'].includes(action)) {
+                } else if (stage === 'wellbeing' && ['messages', 'read-journal', 'read-agenda', 'journal', 'agenda', 'contacts', 'greeting', 'repeat', 'speed-up', 'slow-down', 'help', 'identity', 'thanks', 'chat'].includes(action)) {
                     executerCommandeLouis(cycle, transcript);
                 } else if (stage === 'wellbeing') {
                     document.getElementById(`${cycle.prefix}-welcome-response`).value = transcript;
@@ -7068,6 +7068,11 @@
 
     function comprendreCommandeLouis(transcript) {
         const command = normaliserCommandeLouis(transcript);
+        if (/^(?:louis )?(?:(?:je n ai pas|j ai pas)(?: bien)? (?:compris|entendu)|j ai mal entendu|je ne comprends pas)(?: louis)?$/.test(command)) return 'repeat';
+        const speed = command.match(/^(?:louis )?(?:(?:peux tu|pouvez vous) )?(?:(?:parle|parlez|parler) )?(?:un peu )?(plus vite|moins vite|plus lentement)(?: s il (?:te|vous) plait| louis)?$/);
+        if (speed) return speed[1] === 'plus vite' ? 'speed-up' : 'slow-down';
+        const englishSpeed = command.match(/^(?:louis )?(?:(?:can you|could you) )?(?:(?:speak|talk) )?(?:a little )?(faster|slower|more slowly)(?: please| louis)?$/);
+        if (englishSpeed) return englishSpeed[1] === 'faster' ? 'speed-up' : 'slow-down';
         const refused = /\b(pas|non|jamais|not|never|don t)\b/.test(command);
         if (!refused && /\b(stop|close louis|arrete|arreter|tais toi|silence|fermer louis|au revoir|goodbye)\b/.test(command)) return 'stop';
         const read = /\b(lis|lire|lecture|ecoute|ecouter|read|hear)\b/.test(command);
@@ -7134,6 +7139,22 @@
     function executerCommandeLouis(cycle, transcript) {
         if (!accueilLouisActif(cycle)) return;
         const action = comprendreCommandeLouis(transcript);
+        if (action === 'speed-up' || action === 'slow-down') {
+            const currentRate = debitVoixLouis(cycle.user);
+            const index = LOUIS_SPEECH_RATES.indexOf(currentRate);
+            const nextIndex = Math.max(0, Math.min(LOUIS_SPEECH_RATES.length - 1, index + (action === 'speed-up' ? 1 : -1)));
+            reglerDebitVoixLouis(LOUIS_SPEECH_RATES[nextIndex]);
+            const confirmation = nextIndex === index
+                ? (action === 'speed-up' ? 'Je parle déjà à la vitesse maximale.' : 'Je parle déjà à la vitesse minimale.')
+                : (action === 'speed-up' ? 'Je vais parler plus vite.' : 'Je vais parler moins vite.');
+            const question = cycle.pendingAction || ['wellbeing', 'reading', 'agenda-reading'].includes(cycle.stage)
+                ? cycle.lastSpokenText : '';
+            if (question) {
+                statutAccueilLouis(cycle.prefix, confirmation);
+                parlerAccueilLouis(cycle, confirmation, () => repondreConversationLouis(cycle, question, cycle.stage));
+            } else repondreConversationLouis(cycle, confirmation, cycle.stage || 'commands');
+            return;
+        }
         if (['reading', 'agenda-reading'].includes(cycle.stage) && !['repeat', 'stop'].includes(action)) {
             const stage = cycle.stage;
             if (['wellbeing-positive', 'wellbeing-negative'].includes(action)) {
@@ -7203,8 +7224,8 @@
             repondreConversationLouis(cycle, 'Je peux vous guider dans l’application. Voulez-vous consulter votre carnet, vos messages ou vos rendez-vous ?');
         } else if (action === 'help') {
             repondreConversationLouis(cycle, ['senior', 'aidant', 'pro'].includes(cycle.user.role)
-                ? 'Vous pouvez me demander de lire votre carnet, lire les rendez-vous d’aujourd’hui, lire vos messages, ouvrir vos contacts, répéter ou arrêter Louis.'
-                : 'Vous pouvez me demander de lire votre carnet, lire vos messages, répéter ou arrêter Louis.');
+                ? 'Vous pouvez me demander de lire votre carnet, lire les rendez-vous d’aujourd’hui, lire vos messages, ouvrir vos contacts, parler plus vite ou moins vite, répéter ou arrêter Louis.'
+                : 'Vous pouvez me demander de lire votre carnet, lire vos messages, parler plus vite ou moins vite, répéter ou arrêter Louis.');
         } else if (action === 'refuse' || /^(non|non merci|no|no thanks)$/.test(normaliserCommandeLouis(transcript))) {
             cycle.proposerAgenda = false;
             repondreConversationLouis(cycle, 'D’accord. Rien n’a été ouvert ni envoyé. Vous pouvez me demander autre chose, ou dire arrêter Louis.');
