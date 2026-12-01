@@ -1529,9 +1529,9 @@
           }
         });
         form.reset();
-        status.textContent = result.activationEmailSent
+        status.textContent = window.generationLiaisonTranslate(result.activationEmailSent
           ? 'Compte créé. Un lien d’activation a été envoyé à la personne.'
-          : 'Compte créé, mais l’e-mail n’a pas pu être envoyé. Après une minute, demandez à la personne de créer son mot de passe avec « Mot de passe oublié » sur la page de connexion.';
+          : 'Compte créé, mais l’e-mail n’a pas pu être envoyé. Après une minute, demandez à la personne de créer son mot de passe avec « Mot de passe oublié » sur la page de connexion.');
         await loadOverview();
       } catch (error) {
         status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de créer le compte.');

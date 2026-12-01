@@ -273,12 +273,20 @@ test('admin account creation sends no password and reports activation delivery f
   };
   let handler;
   let delivery = true;
+  let english = false;
+  const translations = {
+    'Compte créé. Un lien d’activation a été envoyé à la personne.':
+      'Account created. An activation link has been sent to the person.',
+    'Compte créé, mais l’e-mail n’a pas pu être envoyé. Après une minute, demandez à la personne de créer son mot de passe avec « Mot de passe oublié » sur la page de connexion.':
+      'Account created, but the email could not be sent. After one minute, ask the person to set their password using “Forgot password” on the sign-in page.'
+  };
   let sent;
   const button = {};
   const form = { querySelector: () => button, reset() { this.resetCalled = true; } };
   const context = {
     document: { getElementById(id) { return id === 'admin-create-account-form'
       ? { addEventListener: (_, fn) => { handler = fn; } } : ids[id]; } },
+    window: { generationLiaisonTranslate: text => english ? translations[text] || text : text },
     adminRequest: async (url, options) => { sent = { url, body: options.body }; return { activationEmailSent: delivery }; },
     loadOverview: async () => {}
   };
@@ -294,6 +302,13 @@ test('admin account creation sends no password and reports activation delivery f
   delivery = false;
   await handler({ preventDefault() {}, currentTarget: form });
   assert.match(ids['admin-create-account-status'].textContent, /Compte créé, mais l’e-mail n’a pas pu être envoyé/);
+  english = true;
+  delivery = true;
+  await handler({ preventDefault() {}, currentTarget: form });
+  assert.equal(ids['admin-create-account-status'].textContent, translations['Compte créé. Un lien d’activation a été envoyé à la personne.']);
+  delivery = false;
+  await handler({ preventDefault() {}, currentTarget: form });
+  assert.equal(ids['admin-create-account-status'].textContent, translations['Compte créé, mais l’e-mail n’a pas pu être envoyé. Après une minute, demandez à la personne de créer son mot de passe avec « Mot de passe oublié » sur la page de connexion.']);
   assert.equal(button.disabled, false);
 });
 
