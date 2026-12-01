@@ -1449,6 +1449,8 @@
     'ligne': 'row',
     'lignes': 'rows',
     'Du {start} au {end} inclus (heure de Paris).': 'From {start} to {end} inclusive (Paris time).',
+    'Rappel d’anniversaire': 'Birthday reminder',
+    '{name} : {age} ans aujourd’hui.': '{name} turns {age} today.',
     'Échéances dans les 7 prochains jours': 'Deadlines in the next 7 days',
     'Nombre non renseigné': 'Not provided',
     'Sur devis': 'Quote required',

@@ -345,6 +345,8 @@ test('English live admin, weather, task and account statuses are translated', ()
     ['ligne', 'row'],
     ['lignes', 'rows'],
     ['Du {start} au {end} inclus (heure de Paris).', 'From {start} to {end} inclusive (Paris time).'],
+    ['Rappel d’anniversaire', 'Birthday reminder'],
+    ['{name} : {age} ans aujourd’hui.', '{name} turns {age} today.'],
     ['Livraison de repas', 'Meal delivery'],
     ['Coiffure à domicile', 'Home hairdressing'],
     ['Ménage à domicile', 'Home cleaning'],
@@ -1415,6 +1417,35 @@ test('English safety inbox translates the known automatic alert but not personal
   assert.equal(context.traduireMessageSecurite(emergency), clarified);
   assert.equal(context.traduireMessageSecurite(clarified), clarified);
   assert.match(page, /Certains messages automatiques de sécurité sont actuellement en français\./);
+});
+
+test('birthday notifications translate while preserving event names and unknown formats', () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const app = setup('en');
+  const start = page.indexOf('        function contenuNotification(notification)');
+  const end = page.indexOf('        let pendingNotificationId', start);
+  assert.ok(start >= 0 && end > start);
+  const context = { window: app.window };
+  vm.runInNewContext(`${page.slice(start, end)}\nglobalThis.renderContent = contenuNotification;`, context);
+
+  const eventTitle = 'Alice $& : organizer';
+  const notification = {
+    type: 'birthday_reminder', title: 'Rappel d’anniversaire',
+    message: `${eventTitle} : 75 ans aujourd’hui.`
+  };
+  const english = context.renderContent(notification);
+  assert.equal(english.title, 'Birthday reminder');
+  assert.equal(english.message, `${eventTitle} turns 75 today.`);
+
+  app.window.generationLiaisonSetLanguage('fr');
+  const french = context.renderContent(notification);
+  assert.equal(french.title, notification.title);
+  assert.equal(french.message, notification.message);
+
+  const unknown = { ...notification, message: 'A new server-provided format.' };
+  const unchanged = context.renderContent(unknown);
+  assert.equal(unchanged.title, unknown.title);
+  assert.equal(unchanged.message, unknown.message);
 });
 
 test('English appointment invitations translate actions and read state without changing their content', async () => {

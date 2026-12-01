@@ -14775,6 +14775,17 @@
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueReglagesGoogle);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueNotifications);
         traduireTextesJeux();
+        function contenuNotification(notification) {
+            const unchanged = { title: notification.title, message: notification.message };
+            if (notification.type !== 'birthday_reminder' || typeof notification.message !== 'string') return unchanged;
+            const birthday = notification.message.match(/^([\s\S]+) : (\d+) ans aujourd’hui\.$/u);
+            if (!birthday) return unchanged;
+            return {
+                title: window.generationLiaisonTranslate('Rappel d’anniversaire'),
+                message: window.generationLiaisonTranslate('{name} : {age} ans aujourd’hui.')
+                    .replace('{name}', () => birthday[1]).replace('{age}', birthday[2])
+            };
+        }
         let pendingNotificationId = new URLSearchParams(window.location.search).get('notification') || '';
         window.handlePendingNotification = async () => {
             const id = window.pendingPushNotificationId || pendingNotificationId;
@@ -14802,8 +14813,9 @@
                 const opened = document.getElementById(`notification-opened-${connectedUser.role}`);
                 const card = document.createElement('article');
                 card.className = 'notification-card';
-                card.append(makeTextElement('strong', notification.title));
-                card.append(makeTextElement('p', notification.message));
+                const content = contenuNotification(notification);
+                card.append(makeTextElement('strong', content.title));
+                card.append(makeTextElement('p', content.message));
                 card.append(makeTextElement('small', formatDateTime(notification.createdAt), 'helper-text'));
                 opened.replaceChildren();
                 if (notification.type === 'private_message' && notification.senderUserId &&
