@@ -1108,8 +1108,12 @@
     async function loadSiteMonitor() {
       try {
         const metrics = await adminRequest('/api/admin/site-monitor');
-        document.getElementById('site-monitor-status').textContent =
-          `${metrics.requests} requêtes API, ${metrics.serverErrors} réponses serveur 5xx et ${metrics.clientErrors} réponses 4xx. Suivi depuis ${formatDate(metrics.observedSince)}.`;
+        document.getElementById('site-monitor-status').textContent = window.generationLiaisonTranslate(
+          '{requests} requêtes API, {serverErrors} réponses serveur 5xx et {clientErrors} réponses 4xx. Suivi depuis {date}.'
+        ).replace('{requests}', metrics.requests)
+          .replace('{serverErrors}', metrics.serverErrors)
+          .replace('{clientErrors}', metrics.clientErrors)
+          .replace('{date}', formatDate(metrics.observedSince));
         const container = document.getElementById('site-monitor-areas');
         container.replaceChildren();
         const labels = {
@@ -1120,7 +1124,12 @@
           const counts = metrics.byArea[key];
           if (!counts || (!counts.serverErrors && !counts.clientErrors)) return;
           const item = document.createElement('p');
-          item.textContent = `${label} : ${counts.serverErrors} réponses 5xx et ${counts.clientErrors} réponses 4xx sur ${counts.requests} requêtes.`;
+          item.textContent = window.generationLiaisonTranslate(
+            '{label} : {serverErrors} réponses 5xx et {clientErrors} réponses 4xx sur {requests} requêtes.'
+          ).replace('{label}', window.generationLiaisonTranslate(label))
+            .replace('{serverErrors}', counts.serverErrors)
+            .replace('{clientErrors}', counts.clientErrors)
+            .replace('{requests}', counts.requests);
           container.append(item);
         });
       } catch (error) {
@@ -1324,14 +1333,15 @@
       partners.forEach(partner => {
         const row = document.createElement('tr');
         addContactCell(row, partner.displayName, partner.email, partner.accountName);
-        addCell(row, serviceLabels[partner.serviceType] || 'Service');
+        addCell(row, serviceLabels[partner.serviceType] || window.generationLiaisonTranslate('Service'));
         addCell(row, partner.organizationName);
         addCell(row, partner.serviceArea);
         addCell(row, String(partner.bookingCount));
 
         const modelCell = document.createElement('td');
         const model = document.createElement('select');
-        model.setAttribute('aria-label', `Rémunération pour ${partner.displayName}`);
+        model.setAttribute('aria-label', window.generationLiaisonTranslate('Rémunération pour {name}')
+          .replace('{name}', partner.displayName));
         Object.entries(billingLabels).forEach(([value, label]) => model.add(new Option(label, value)));
         model.value = partner.billingModel;
         modelCell.append(model);
@@ -1340,7 +1350,7 @@
         const activeCell = document.createElement('td');
         const active = document.createElement('span');
         active.className = `badge${partner.active ? '' : ' off'}`;
-        active.textContent = partner.active ? 'Actif' : 'Suspendu';
+        active.textContent = window.generationLiaisonTranslate(partner.active ? 'Actif' : 'Suspendu');
         activeCell.append(active);
         row.append(activeCell);
 
@@ -1348,14 +1358,14 @@
         const save = document.createElement('button');
         save.className = 'button secondary';
         save.type = 'button';
-        save.textContent = 'Enregistrer';
+        save.textContent = window.generationLiaisonTranslate('Enregistrer');
         save.addEventListener('click', () => updatePartner(partner, model.value, save));
         actionCell.append(save);
         const toggle = document.createElement('button');
         toggle.className = 'button secondary';
         toggle.type = 'button';
         toggle.style.marginLeft = '6px';
-        toggle.textContent = partner.active ? 'Suspendre' : 'Réactiver';
+        toggle.textContent = window.generationLiaisonTranslate(partner.active ? 'Suspendre' : 'Réactiver');
         toggle.addEventListener('click', () => updatePartner(partner, model.value, toggle, !partner.active));
         actionCell.append(toggle);
         row.append(actionCell);
@@ -1394,15 +1404,16 @@
           const controls = document.createElement('div');
           controls.className = 'control-group';
           const next = document.createElement('select');
-          next.setAttribute('aria-label', `Changer le statut du rendez-vous de ${booking.recipientName}`);
+          next.setAttribute('aria-label', window.generationLiaisonTranslate('Changer le statut du rendez-vous de {name}')
+            .replace('{name}', booking.recipientName));
           const options = booking.status === 'requested'
             ? [['confirmed', 'Confirmer'], ['cancelled', 'Annuler']]
             : [['completed', 'Marquer réalisé'], ['cancelled', 'Annuler']];
-          options.forEach(([value, label]) => next.add(new Option(label, value)));
+          options.forEach(([value, label]) => next.add(new Option(window.generationLiaisonTranslate(label), value)));
           const save = document.createElement('button');
           save.className = 'button secondary';
           save.type = 'button';
-          save.textContent = 'Valider';
+          save.textContent = window.generationLiaisonTranslate('Valider');
           save.addEventListener('click', () => updateBooking(booking.id, next.value, save));
           controls.append(next, save);
           action.append(controls);
@@ -1611,7 +1622,9 @@
           method: 'PATCH',
           body: { verificationStatus }
         });
-        setStatus(verificationStatus === 'approved' ? 'Dossier intervenant validé ; notification mise en file.' : 'Dossier refusé ; notification mise en file.');
+        setStatus(window.generationLiaisonTranslate(verificationStatus === 'approved'
+          ? 'Dossier intervenant validé ; notification mise en file.'
+          : 'Dossier refusé ; notification mise en file.'), false, false);
         await loadOverview();
       } catch (error) {
         setStatus(window.generationLiaisonTranslateError(error.message, 'Impossible de traiter le dossier intervenant.'), true, false);
@@ -1630,41 +1643,44 @@
         dateInput.type = 'datetime-local';
         dateInput.value = localDateTimeValue(visit.scheduledAt);
         dateInput.min = localDateTimeValue(Date.now());
-        dateInput.setAttribute('aria-label', `Nouvel horaire pour ${visit.recipientName}`);
+        dateInput.setAttribute('aria-label', window.generationLiaisonTranslate('Nouvel horaire pour {name}')
+          .replace('{name}', visit.recipientName));
         dateCell.append(dateInput);
         row.append(dateCell);
         addCell(row, visit.recipientName);
         const professionalCell = document.createElement('td');
         const professional = document.createElement('select');
-        professional.setAttribute('aria-label', `Intervenant pour ${visit.recipientName}`);
+        professional.setAttribute('aria-label', window.generationLiaisonTranslate('Intervenant pour {name}')
+          .replace('{name}', visit.recipientName));
         (visit.professionals || []).forEach(option => {
           professional.add(new Option(`${option.name} · ${option.email}`, option.id));
         });
         if (!(visit.professionals || []).some(option => option.id === visit.assignedUserId)) {
-          professional.add(new Option(`${visit.professionalName} (compte inactif)`, visit.assignedUserId));
+          professional.add(new Option(window.generationLiaisonTranslate('{name} (compte inactif)')
+            .replace('{name}', visit.professionalName), visit.assignedUserId));
         }
         professional.value = visit.assignedUserId;
         professionalCell.append(professional);
         row.append(professionalCell);
         addCell(row, visit.organizationName);
         addCell(row, visit.visitType);
-        const acceptanceLabel = {
+        const acceptanceLabel = window.generationLiaisonTranslate({
           pending: 'En attente de l’intervenant',
           accepted: 'Accepté et planifié',
           declined: 'Refusé',
           cancelled: 'Annulé'
-        }[visit.acceptanceStatus] || (visit.status === 'completed' ? 'Terminé' : 'Planifié');
+        }[visit.acceptanceStatus] || (visit.status === 'completed' ? 'Terminé' : 'Planifié'));
         addCell(row, acceptanceLabel);
         const action = document.createElement('td');
         if (visit.status === 'scheduled' && visit.acceptanceStatus !== 'cancelled') {
           const save = document.createElement('button');
           save.className = 'button secondary';
           save.type = 'button';
-          save.textContent = 'Enregistrer';
+          save.textContent = window.generationLiaisonTranslate('Enregistrer');
           save.addEventListener('click', () => updateCareVisit(visit.id, dateInput.value, professional.value, save));
           action.append(save);
         } else {
-          action.textContent = 'Terminé';
+          action.textContent = window.generationLiaisonTranslate('Terminé');
         }
         row.append(action);
         tbody.append(row);
@@ -1675,17 +1691,22 @@
       const container = document.getElementById('red-visit-evaluations');
       container.replaceChildren();
       if (!evaluations.length) {
-        container.textContent = 'Aucun signalement rouge.';
+        container.textContent = window.generationLiaisonTranslate('Aucun signalement rouge.');
         return;
       }
       evaluations.forEach(evaluation => {
         const card = document.createElement('article');
         card.className = 'notice';
         const title = document.createElement('strong');
-        title.textContent = `${evaluation.visitType} · ${evaluation.recipientName}`;
+        title.textContent = `${window.generationLiaisonTranslate(evaluation.visitType)} · ${evaluation.recipientName}`;
         const details = document.createElement('p');
-        details.textContent =
-          `Intervenant : ${evaluation.professionalName} · Signalé par : ${evaluation.authorName} (${evaluation.authorRole === 'aidant' ? 'aidant' : 'senior'}) · Intervention : ${formatDate(evaluation.scheduledAt)} · Signalement : ${formatDate(evaluation.createdAt)}`;
+        details.textContent = window.generationLiaisonTranslate(
+          'Intervenant : {professional} · Signalé par : {author} ({role}) · Intervention : {scheduledAt} · Signalement : {createdAt}'
+        ).replace('{professional}', evaluation.professionalName)
+          .replace('{author}', evaluation.authorName)
+          .replace('{role}', window.generationLiaisonTranslate(evaluation.authorRole === 'aidant' ? 'Aidant' : 'Senior'))
+          .replace('{scheduledAt}', formatDate(evaluation.scheduledAt))
+          .replace('{createdAt}', formatDate(evaluation.createdAt));
         const comment = document.createElement('p');
         comment.textContent = evaluation.comment;
         card.append(title, details, comment);
@@ -1696,8 +1717,8 @@
     function renderCareSelectors(result) {
       const recipients = document.getElementById('care-recipient');
       const professionals = document.getElementById('care-professional');
-      recipients.replaceChildren(new Option('Choisir une personne autorisée', ''));
-      professionals.replaceChildren(new Option('Choisir un intervenant', ''));
+      recipients.replaceChildren(new Option(window.generationLiaisonTranslate('Choisir une personne autorisée'), ''));
+      professionals.replaceChildren(new Option(window.generationLiaisonTranslate('Choisir un intervenant'), ''));
       result.careRecipients.forEach(recipient => {
         const option = new Option(`${recipient.name} · ${recipient.organizationName}`, recipient.id);
         option.dataset.organizationId = recipient.organizationId;
@@ -1743,7 +1764,9 @@
         });
         form.reset();
         document.getElementById('care-duration').value = '30';
-        setStatus(`Rendez-vous créé pour ${selectedRecipient.textContent} avec ${selectedProfessional.textContent}.`);
+        setStatus(window.generationLiaisonTranslate('Rendez-vous créé pour {recipient} avec {professional}.')
+          .replace('{recipient}', selectedRecipient.textContent)
+          .replace('{professional}', selectedProfessional.textContent), false, false);
         await loadOverview();
       } catch (error) {
         setStatus(window.generationLiaisonTranslateError(error.message, 'Impossible de créer le rendez-vous.'), true, false);
@@ -2385,7 +2408,7 @@
         name.addEventListener('click', () => ouvrirFicheCompteAdmin(account.id));
         identity.replaceChildren(name);
         const role = document.createElement('small');
-        role.textContent = `${roleLabels[account.role] ? window.generationLiaisonTranslate(roleLabels[account.role]) : account.role}${account.administrator ? ' · Admin' : ''}`;
+        role.textContent = `${roleLabels[account.role] ? window.generationLiaisonTranslate(roleLabels[account.role]) : account.role}${account.administrator ? ` · ${window.generationLiaisonTranslate('Administrateur')}` : ''}`;
         const information = document.createElement('details');
         information.className = 'account-information';
         const informationTitle = document.createElement('summary');
@@ -3351,13 +3374,16 @@
         addCell(row, item.description);
         addCell(row, item.address);
         addContactCell(row, item.phone, item.email);
-        addCell(row, item.tablet_interest === 'rental' ? `Location : ${item.tablet_quantity}` :
-          item.tablet_interest === 'purchase' ? `Achat : ${item.tablet_quantity}` : 'Aucune demande');
+        addCell(row, item.tablet_interest === 'rental'
+          ? window.generationLiaisonTranslate('Location : {quantity}').replace('{quantity}', item.tablet_quantity)
+          : item.tablet_interest === 'purchase'
+            ? window.generationLiaisonTranslate('Achat : {quantity}').replace('{quantity}', item.tablet_quantity)
+            : window.generationLiaisonTranslate('Aucune demande'));
         const pricing = document.createElement('td');
         pricing.className = 'establishment-access';
         const pricingDetails = document.createElement('details');
         const pricingSummary = document.createElement('summary');
-        pricingSummary.textContent = 'Modifier le nombre de personnes';
+        pricingSummary.textContent = window.generationLiaisonTranslate('Modifier le nombre de personnes');
         const pricingForm = document.createElement('form');
         pricingForm.className = 'establishment-account-form';
         const count = document.createElement('input');
@@ -3371,7 +3397,7 @@
         price.textContent = establishmentTariff(item.user_count);
         const save = document.createElement('button');
         save.type = 'submit';
-        save.textContent = 'Enregistrer';
+        save.textContent = window.generationLiaisonTranslate('Enregistrer');
         count.disabled = save.disabled = !item.account_active;
         pricingForm.append(count, save);
         pricingForm.addEventListener('submit', async event => {
@@ -3446,7 +3472,7 @@
         const close = document.createElement('button');
         close.type = 'button';
         close.className = 'establishment-close';
-        close.textContent = 'Lancer la clôture';
+        close.textContent = window.generationLiaisonTranslate('Lancer la clôture');
         close.addEventListener('click', () => initiateAccountClosure({ id: item.id, name: item.account_name }, close));
         accountCell.append(close);
         row.append(accountCell);

@@ -3455,12 +3455,13 @@
                 info.style.flex = '1';
                 info.append(makeTextElement('strong', contact.name || 'Contact'));
                 info.append(document.createElement('br'));
-                info.append(makeTextElement('span', contact.role || 'Contact', 'helper-text'));
+                info.append(makeTextElement('span', window.generationLiaisonTranslate(contact.role || 'Contact'), 'helper-text'));
                 header.append(info);
                 card.append(header);
 
                 if (contact.phone) {
-                    card.append(makeTextElement('p', `Téléphone : ${contact.phone}`, 'helper-text'));
+                    card.append(makeTextElement('p', window.generationLiaisonTranslate('Téléphone : {phone}')
+                        .replace('{phone}', contact.phone), 'helper-text'));
                 }
 
                 const button = makeTextElement(
@@ -5591,14 +5592,18 @@
         try {
             const result = await planningRequest('/api/intervention-tasks');
             if (loadId !== sharedTasksLoadId || connectedUser?.id !== userId || connectedUser?.role !== 'pro') return;
-            status.textContent = result.tasks.length ? '' : 'Aucune tâche confiée pour le moment.';
+            status.textContent = result.tasks.length ? '' : window.generationLiaisonTranslate('Aucune tâche confiée pour le moment.');
             for (const task of result.tasks) {
                 const row = document.createElement('div');
                 row.className = 'card';
                 row.append(makeTextElement('strong', task.title));
-                row.append(makeTextElement('p', `Pour : ${task.seniorName}`));
-                row.append(makeTextElement('p', task.dueDate ? `Date prévue : ${new Date(`${task.dueDate}T00:00:00Z`).toLocaleDateString(window.generationLiaisonLocale(), { timeZone: 'UTC' })}` : 'Sans date prévue'));
-                row.append(makeTextElement('p', task.completed ? 'Terminée' : 'À faire'));
+                row.append(makeTextElement('p', window.generationLiaisonTranslate('Pour : {name}')
+                    .replace('{name}', task.seniorName)));
+                row.append(makeTextElement('p', task.dueDate
+                    ? window.generationLiaisonTranslate('Date prévue : {date}').replace('{date}',
+                        new Date(`${task.dueDate}T00:00:00Z`).toLocaleDateString(window.generationLiaisonLocale(), { timeZone: 'UTC' }))
+                    : window.generationLiaisonTranslate('Sans date prévue')));
+                row.append(makeTextElement('p', window.generationLiaisonTranslate(task.completed ? 'Terminée' : 'À faire')));
                 const toggle = document.createElement('button');
                 toggle.type = 'button';
                 toggle.textContent = window.generationLiaisonTranslate(task.completed ? 'Marquer à faire' : 'Marquer terminée');
@@ -8067,7 +8072,10 @@
         }
         if (professional.description) card.append(makeTextElement('p', professional.description, 'helper-text'));
         if (Number.isInteger(professional.distanceKm)) {
-            card.append(makeTextElement('p', `À environ ${professional.distanceKm} km · rayon indiqué : ${professional.serviceRadiusKm} km.`, 'helper-text'));
+            card.append(makeTextElement('p', window.generationLiaisonTranslate(
+                'À environ {distance} km · rayon indiqué : {radius} km.'
+            ).replace('{distance}', professional.distanceKm)
+                .replace('{radius}', professional.serviceRadiusKm), 'helper-text'));
         }
         card.append(boutonAnnuairePartage(professional.id, shared));
 

@@ -3928,6 +3928,37 @@
     'Désactiver votre compte et demander sa clôture ?':
       'Disable your account and request its closure?',
     'Supprimer cette photo de l’album ?': 'Delete this photo from the album?',
+    '{requests} requêtes API, {serverErrors} réponses serveur 5xx et {clientErrors} réponses 4xx. Suivi depuis {date}.':
+      '{requests} API requests, {serverErrors} server 5xx responses and {clientErrors} client 4xx responses. Tracked since {date}.',
+    '{label} : {serverErrors} réponses 5xx et {clientErrors} réponses 4xx sur {requests} requêtes.':
+      '{label}: {serverErrors} 5xx responses and {clientErrors} 4xx responses across {requests} requests.',
+    'Rendez-vous créé pour {recipient} avec {professional}.':
+      'Appointment created for {recipient} with {professional}.',
+    'Dossier intervenant validé ; notification mise en file.':
+      'Professional application approved; notification queued.',
+    'Dossier refusé ; notification mise en file.': 'Application rejected; notification queued.',
+    'Rémunération pour {name}': 'Compensation for {name}',
+    'Changer le statut du rendez-vous de {name}': 'Change the appointment status for {name}',
+    'En attente de l’intervenant': 'Awaiting the professional',
+    'Accepté et planifié': 'Accepted and scheduled',
+    'Refusé': 'Declined',
+    'Terminé': 'Completed',
+    'Planifié': 'Scheduled',
+    'Confirmer': 'Confirm',
+    'Marquer réalisé': 'Mark as completed',
+    'Nouvel horaire pour {name}': 'New time for {name}',
+    'Intervenant pour {name}': 'Professional for {name}',
+    '{name} (compte inactif)': '{name} (inactive account)',
+    'Aucun signalement rouge.': 'No critical reports.',
+    'Modifier le nombre de personnes': 'Edit the number of people',
+    'Location : {quantity}': 'Rental: {quantity}',
+    'Achat : {quantity}': 'Purchase: {quantity}',
+    'Pour : {name}': 'For: {name}',
+    'Date prévue : {date}': 'Due date: {date}',
+    'Aucune tâche confiée pour le moment.': 'No tasks assigned yet.',
+    'Téléphone : {phone}': 'Phone: {phone}',
+    'À environ {distance} km · rayon indiqué : {radius} km.':
+      'About {distance} km away · stated radius: {radius} km.',
     'Connectez-vous avec un compte autorisé par l’administrateur du serveur.':
       'Sign in with an account authorized by the server administrator.',
     'Retour': 'Back'

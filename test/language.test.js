@@ -272,6 +272,44 @@ test('English confirmations and prompts preserve dynamic names', () => {
   assert.match(template.replace('{name}', 'Équipe Exemple'), /^Close Équipe Exemple’s account\?/);
 });
 
+test('English dynamic admin, task and directory text preserves inserted values', () => {
+  const app = setup('en');
+  for (const [french, english] of [
+    ['{requests} requêtes API, {serverErrors} réponses serveur 5xx et {clientErrors} réponses 4xx. Suivi depuis {date}.',
+      '{requests} API requests, {serverErrors} server 5xx responses and {clientErrors} client 4xx responses. Tracked since {date}.'],
+    ['{label} : {serverErrors} réponses 5xx et {clientErrors} réponses 4xx sur {requests} requêtes.',
+      '{label}: {serverErrors} 5xx responses and {clientErrors} 4xx responses across {requests} requests.'],
+    ['Rendez-vous créé pour {recipient} avec {professional}.', 'Appointment created for {recipient} with {professional}.'],
+    ['Dossier intervenant validé ; notification mise en file.', 'Professional application approved; notification queued.'],
+    ['Dossier refusé ; notification mise en file.', 'Application rejected; notification queued.'],
+    ['Rémunération pour {name}', 'Compensation for {name}'],
+    ['Changer le statut du rendez-vous de {name}', 'Change the appointment status for {name}'],
+    ['En attente de l’intervenant', 'Awaiting the professional'],
+    ['Accepté et planifié', 'Accepted and scheduled'],
+    ['Refusé', 'Declined'],
+    ['Terminé', 'Completed'],
+    ['Planifié', 'Scheduled'],
+    ['Confirmer', 'Confirm'],
+    ['Marquer réalisé', 'Mark as completed'],
+    ['Nouvel horaire pour {name}', 'New time for {name}'],
+    ['Intervenant pour {name}', 'Professional for {name}'],
+    ['{name} (compte inactif)', '{name} (inactive account)'],
+    ['Aucun signalement rouge.', 'No critical reports.'],
+    ['Modifier le nombre de personnes', 'Edit the number of people'],
+    ['Location : {quantity}', 'Rental: {quantity}'],
+    ['Achat : {quantity}', 'Purchase: {quantity}'],
+    ['Pour : {name}', 'For: {name}'],
+    ['Date prévue : {date}', 'Due date: {date}'],
+    ['Aucune tâche confiée pour le moment.', 'No tasks assigned yet.'],
+    ['Téléphone : {phone}', 'Phone: {phone}'],
+    ['À environ {distance} km · rayon indiqué : {radius} km.',
+      'About {distance} km away · stated radius: {radius} km.']
+  ]) assert.equal(app.window.generationLiaisonTranslate(french), english, french);
+
+  assert.equal(app.window.generationLiaisonTranslate('Pour : {name}').replace('{name}', 'Alice'), 'For: Alice');
+  assert.equal(app.window.generationLiaisonTranslate('Location : {quantity}').replace('{quantity}', '2'), 'Rental: 2');
+});
+
 test('account closure API fallback errors translate to English', () => {
   const app = setup('en');
   for (const [french, english] of [
