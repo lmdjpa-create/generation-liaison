@@ -43,7 +43,7 @@ The journal retrieves the user's own photo through the authenticated account-pho
 
 Louis treats phrases such as “je n’ai pas compris” as a request to repeat the current question or last reading; this does not save a wellbeing response or grant permission for a new private reading.
 
-Spoken or typed requests such as “parle plus vite” and “parle moins vite” adjust the existing per-account speech speed one step within its allowed range. Louis confirms the change and repeats any pending question without accepting it on the user's behalf.
+Spoken or typed requests such as “parle plus vite”, “parle moins vite” or “tu parles trop vite” adjust the existing per-account speech speed one step within its allowed range. Louis confirms the change and repeats any pending question without accepting it on the user's behalf.
 
 After the optional welcome readings, Louis offers another turn: open the private journal, read messages, repeat the menu or stop. Senior/caregiver/approved professional accounts can also open their authorized agenda and contacts. Every turn waits for speech to end before listening; silence ends the turn rather than triggering repeated prompts. “Stop Louis” cancels the current turn even during the wellbeing answer. No wake-word listener, background listening or unrestricted Alexa-like assistant is implemented. Staff can also hear received establishment messages for the explicitly selected, authorized resident; changing that resident stops the dialogue. Existing establishment consent checks remain authoritative.
 
