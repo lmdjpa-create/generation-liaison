@@ -2876,7 +2876,11 @@
       try {
         const { requests } = await adminRequest('/api/admin/senior-link-removals');
         container.replaceChildren();
-        count.textContent = `${window.generationLiaisonTranslate('Demandes de retrait en cours')} : ${requests.length}`;
+        const seniorRequests = requests.filter(request => request.requested_by === 'senior').length;
+        const aidantRequests = requests.filter(request => request.requested_by === 'aidant').length;
+        count.textContent = `${window.generationLiaisonTranslate('Demandes de retrait en cours')} : ${requests.length} — ` +
+          `${window.generationLiaisonTranslate('du senior')} : ${seniorRequests}, ` +
+          `${window.generationLiaisonTranslate('de l’aidant')} : ${aidantRequests}`;
         if (!requests.length) {
           container.textContent = window.generationLiaisonTranslate('Aucune demande de retrait en cours.');
           return;

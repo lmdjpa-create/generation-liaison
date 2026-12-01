@@ -1597,6 +1597,8 @@
     'Aucune demande d’accès en cours.': 'No pending access requests.',
     'Demandes d’accès en cours': 'Pending access requests',
     'Demandes de retrait en cours': 'Pending access removal requests',
+    'du senior': 'from the person',
+    'de l’aidant': 'from the caregiver',
     'Comment avez-vous vérifié l’accord du senior ?': 'How did you verify the person’s agreement?',
     'Indiquez le mode de vérification, sans donnée de santé ni information privée (20 caractères minimum).': 'Describe how you verified it, without health or private information (at least 20 characters).',
     ' Je confirme avoir vérifié l’accord du senior.': ' I confirm that I verified the person’s agreement.',

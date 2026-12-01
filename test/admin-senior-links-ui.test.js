@@ -93,7 +93,10 @@ test('administrator sees the current count of access-removal requests', async ()
   }
   const container = new Element('div');
   const count = new Element('p');
-  let requests = [{ id: 'removal-id', senior_name: 'Senior', aidant_name: 'Aidant', requested_by: 'senior' }];
+  let requests = [
+    { id: 'removal-id', senior_name: 'Senior', aidant_name: 'Aidant', requested_by: 'senior' },
+    { id: 'removal-id-2', senior_name: 'Senior 2', aidant_name: 'Aidant 2', requested_by: 'aidant' }
+  ];
   const context = {
     document: {
       getElementById: id => id === 'senior-link-removal-count' ? count : container,
@@ -106,10 +109,10 @@ test('administrator sees the current count of access-removal requests', async ()
   };
   vm.runInNewContext(`${source.slice(start, end)}\nthis.load = loadSeniorLinkRemovals;`, context);
   await context.load();
-  assert.equal(count.textContent, 'Demandes de retrait en cours : 1');
+  assert.equal(count.textContent, 'Demandes de retrait en cours : 2 — du senior : 1, de l’aidant : 1');
   requests = [];
   await context.load();
-  assert.equal(count.textContent, 'Demandes de retrait en cours : 0');
+  assert.equal(count.textContent, 'Demandes de retrait en cours : 0 — du senior : 0, de l’aidant : 0');
 });
 
 function makeAccountsContext() {
