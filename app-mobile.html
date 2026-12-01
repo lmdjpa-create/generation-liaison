@@ -13897,8 +13897,7 @@
             connectedUser?.role === role && (role !== 'aidant' || activeSeniorProfileId === seniorId);
         async function afficherPhotoJournal(contactId, avatar) {
             if (!contactId) return;
-            if (contactId === userId) {
-                if (!accountPhotoObjectUrl) return;
+            if (contactId === userId && accountPhotoObjectUrl) {
                 const image = document.createElement('img');
                 image.alt = '';
                 image.src = accountPhotoObjectUrl;
@@ -13908,7 +13907,10 @@
             if (!photos.has(contactId)) {
                 photos.set(contactId, (async () => {
                     try {
-                        const response = await fetch(`${SERVER_URL}/api/contacts/${encodeURIComponent(contactId)}/photo`, {
+                        const photoPath = contactId === userId
+                            ? '/api/account/profile-photo'
+                            : `/api/contacts/${encodeURIComponent(contactId)}/photo`;
+                        const response = await fetch(`${SERVER_URL}${photoPath}`, {
                             headers: authHeaders(false), cache: 'no-store'
                         });
                         if (response.status === 404) return null;

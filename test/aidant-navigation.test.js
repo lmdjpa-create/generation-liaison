@@ -683,6 +683,26 @@ test('daily journal loads a shared contact photo once and discards late results 
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(staleAvatar.children.length, 0);
   assert.equal(context.familyJournalPhotoUrls.length, 0);
+
+  context.activeSeniorProfileId = 'senior-1';
+  context.planningRequest = async path => path === '/api/logs/all' ? [
+    { created_at: '2028-01-01', author_id: 2, content: 'Mon message', author_photo_contact_id: 'viewer' },
+    { created_at: '2028-01-01', author_id: 2, content: 'Autre message', author_photo_contact_id: 'viewer' }
+  ] : { visits: [] };
+  context.fetch = async (url, options) => {
+    requests.push({ url, options });
+    return { status: 200, ok: true, blob: async () => ({}) };
+  };
+  await context.loadJournal('aidant');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(requests.filter(request => request.url.endsWith('/api/account/profile-photo')).length, 1);
+  assert.equal(root.children[0].children[0].children[0].children[0].src, 'blob:journal');
+  assert.equal(root.children[1].children[0].children[0].children[0].src, 'blob:journal');
+
+  context.fetch = async () => ({ status: 404, ok: false });
+  await context.loadJournal('aidant');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(root.children[0].children[0].children[0].textContent, '👤');
 });
 
 test('caregiver explanations use hover on desktop and a labelled touch control', () => {
