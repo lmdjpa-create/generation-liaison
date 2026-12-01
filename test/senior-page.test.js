@@ -9,10 +9,32 @@ const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'u
 test('senior shortcuts pair decorative pictograms with their existing readable actions', () => {
   const actions = source.slice(source.indexOf('id="senior-simple-actions"'), source.indexOf('id="wellbeing-checkin-panel"'));
   for (const [action, label] of [['ouvrirNotifications()', 'Messages'], ['ouvrirJournalSenior()', 'Mon journal'],
-    ['ouvrirAgenda()', 'Mes rendez-vous'], ["switchScreen('contacts')", 'Mes contacts']]) {
+    ['ouvrirAgenda()', 'Mes rendez-vous'], ["switchScreen('contacts')", 'Mes contacts'],
+    ['ouvrirJeuxSenior()', 'Jeux gratuits']]) {
     assert.ok(actions.includes(`onclick="${action}"><svg aria-hidden="true"`));
     assert.ok(actions.includes(`<span>${label}</span>`));
   }
+});
+
+test('the simplified game shortcut opens the existing games without changing the display preference or game state', () => {
+  const calls = [];
+  const details = { open: false, scrollIntoView: () => calls.push('scroll') };
+  const summary = { focus: () => calls.push('focus') };
+  const context = {
+    connectedUser: { id: 'alice', role: 'senior' },
+    document: { getElementById: id => ({ 'senior-games-details': details, 'senior-games-summary': summary })[id] },
+    switchScreen: screen => calls.push(screen)
+  };
+  vm.runInNewContext(extract('    function ouvrirSectionSenior(', '    function allerAuContenu('), context);
+  context.ouvrirJeuxSenior();
+  assert.equal(details.open, true);
+  assert.deepEqual(calls, ['more', 'scroll', 'focus']);
+  context.connectedUser = { id: 'other', role: 'aidant' };
+  context.ouvrirJeuxSenior();
+  assert.deepEqual(calls, ['more', 'scroll', 'focus']);
+  const hiddenInSimpleView = extract('        body.senior-simple .senior-full-only,', '        body.senior-simple #senior-simple-actions button,');
+  assert.doesNotMatch(hiddenInSimpleView, /#senior-game-section/);
+  assert.match(hiddenInSimpleView, /#senior-album-section/);
 });
 
 test('shared sections and senior subsections have an accessible sticky home navigation', () => {
@@ -802,6 +824,76 @@ test('tic-tac-toe handles moves, wins, a draw and restarting without losing acce
   assert.match(element('morpion-status').textContent, /vous de jouer/);
 });
 
+test('tic-tac-toe supports taking turns together without resetting a game when the next mode changes', () => {
+  const elements = {};
+  const element = id => elements[id] ||= {
+    value: '', textContent: '', attributes: {},
+    setAttribute(name, value) { this.attributes[name] = value; }
+  };
+  const context = {
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text },
+    Math: { random: () => 0, floor: Math.floor }
+  };
+  vm.runInNewContext(extract("    let couleurJeu = 'Rouge';", '    function annulerDicteeMessage()'), context);
+  element('morpion-next-mode').value = 'deux';
+  context.nouveauMorpion();
+  assert.match(element('morpion-current-mode').textContent, /à deux/);
+  assert.match(element('morpion-status').textContent, /croix.*jouer/);
+  context.jouerMorpion(0);
+  assert.equal(element('morpion-0').textContent, 'X');
+  assert.equal(element('morpion-1').textContent, '');
+  assert.match(element('morpion-status').textContent, /ronds.*jouer/);
+  element('morpion-next-mode').value = 'ordinateur';
+  context.jouerMorpion(0);
+  assert.match(element('morpion-status').textContent, /ronds.*jouer/);
+  context.jouerMorpion(3);
+  context.jouerMorpion(1);
+  context.jouerMorpion(4);
+  context.jouerMorpion(2);
+  assert.match(element('morpion-status').textContent, /croix ont gagné/);
+  context.jouerMorpion(5);
+  assert.equal(element('morpion-5').textContent, '');
+  context.nouveauMorpion();
+  assert.match(element('morpion-current-mode').textContent, /ordinateur/);
+  context.jouerMorpion(4);
+  assert.equal(element('morpion-0').textContent, 'O');
+
+  element('morpion-next-mode').value = 'deux';
+  context.nouveauMorpion();
+  [0, 3, 1, 4, 8, 5].forEach(index => context.jouerMorpion(index));
+  assert.match(element('morpion-status').textContent, /ronds ont gagné/);
+  context.nouveauMorpion();
+  [0, 1, 2, 4, 3, 5, 7, 6, 8].forEach(index => context.jouerMorpion(index));
+  assert.match(element('morpion-status').textContent, /Match nul/);
+});
+
+test('riddles cover all questions before repeating and keep their images and answers together', () => {
+  const elements = {};
+  const element = id => elements[id] ||= { textContent: '', src: '' };
+  const context = {
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text },
+    Math: { random: () => 0, floor: Math.floor }
+  };
+  vm.runInNewContext(extract("    let couleurJeu = 'Rouge';", '    function annulerDicteeMessage()'), context);
+  const count = vm.runInNewContext('devinettesJeu.length', context);
+  const seen = new Set([0]);
+  for (let i = 1; i < count; i++) {
+    context.nouvelleDevinette();
+    const index = vm.runInNewContext('devinetteCourante', context);
+    const riddle = vm.runInNewContext('devinettesJeu[devinetteCourante]', context);
+    assert.equal(seen.has(index), false);
+    seen.add(index);
+    assert.ok(fs.existsSync(path.join(__dirname, '..', 'riddle-images', `${riddle.choix[riddle.reponse].image}.jpg`)));
+    context.repondreDevinette(riddle.reponse);
+    assert.match(element('riddle-game-status').textContent, /Bravo/);
+  }
+  const previous = vm.runInNewContext('devinetteCourante', context);
+  context.nouvelleDevinette();
+  assert.notEqual(vm.runInNewContext('devinetteCourante', context), previous);
+});
+
 test('matching pairs stay visible until the next choice and restart with four pairs', () => {
   const node = () => ({
     _textContent: '', children: [], attributes: {},
@@ -830,6 +922,7 @@ test('matching pairs stay visible until the next choice and restart with four pa
   assert.equal(element('memory-2').children[0].children[0].attributes.href, '#memory-image-fleur');
   context.retournerCarte(7);
   assert.match(element('memory-status').textContent, /Paire trouvée/);
+  assert.equal(element('memory-progress').textContent, 'Paires trouvées : 1 sur 4.');
   assert.match(element('memory-2').attributes['aria-label'], /Fleur, paire trouvée/);
   context.retournerCarte(2);
   context.retournerCarte(0);
@@ -839,7 +932,9 @@ test('matching pairs stay visible until the next choice and restart with four pa
   context.retournerCarte(3);
   context.retournerCarte(5);
   assert.match(element('memory-status').textContent, /toutes les paires/);
+  assert.equal(element('memory-progress').textContent, 'Paires trouvées : 4 sur 4.');
   context.nouveauJeuPaires();
+  assert.equal(element('memory-progress').textContent, 'Paires trouvées : 0 sur 4.');
   assert.equal(element('memory-0').textContent, '?');
   assert.equal(element('memory-0').children.length, 0);
   assert.equal(element('memory-0').attributes['aria-disabled'], 'false');
