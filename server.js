@@ -1991,6 +1991,8 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
             WHERE kind = 'sale' AND cancelled_at IS NULL) AS tablet_sales,
            (SELECT COALESCE(SUM(quantity), 0)::int FROM app_admin_tablet_transactions
             WHERE kind = 'rental' AND cancelled_at IS NULL AND ended_on IS NULL) AS tablet_rentals,
+           (SELECT COUNT(*)::int FROM app_admin_tablet_transactions
+            WHERE cancelled_at IS NULL) AS tablet_transaction_count,
            (SELECT COALESCE(SUM(account_count), 0)::bigint FROM app_account_closure_monthly_counts) AS closure_total,
            (SELECT COALESCE(json_agg(json_build_object('month', to_char(month, 'YYYY-MM'), 'count', account_count)
               ORDER BY month DESC), '[]'::json) FROM app_account_closure_monthly_counts) AS closure_months`
@@ -2164,6 +2166,7 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
         pendingBookings: summary.pending_bookings,
         tabletSales: summary.tablet_sales,
         tabletRentals: summary.tablet_rentals,
+        tabletTransactions: summary.tablet_transaction_count,
         accountClosures: { total: Number(summary.closure_total), months: summary.closure_months }
       },
       accounts: usersResult.rows.map(row => ({

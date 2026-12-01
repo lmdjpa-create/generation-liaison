@@ -3412,6 +3412,15 @@
     'cet espace ne présente ni notes de soins, ni transmissions médicales, ni contacts d’urgence, ni adresses ou téléphones des clients. Pour les demandes de clôture, l’IA reçoit uniquement le rôle, la catégorie de formule et des décomptes de dossiers ; elle donne un pré-jugement indicatif, jamais une décision. L’administration vérifie les dossiers réels et confirme seule la clôture.':
       'this area does not display care notes, medical updates, emergency contacts, or client addresses or phone numbers. For account-closure requests, AI receives only the role, subscription category, and record counts; it provides an indicative preliminary assessment, never a decision. An administrator reviews the actual records and makes the final decision.',
     'Indicateurs': 'Statistics',
+    'Suivi des ventes et locations': 'Sales and rental tracking',
+    'Compteur des enregistrements confirmés de ventes ou locations de tablettes conservés.': 'Count of retained confirmed tablet sale or rental records.',
+    'Enregistrements de suivi': 'Tracking records',
+    'Ce compteur compte les enregistrements, pas les quantités de tablettes, les montants, les factures ou les encaissements. La facturation et les paiements en ligne ne sont pas activés.': 'This counter counts records, not tablet quantities, amounts, invoices or payments received. Invoicing and online payments are not enabled.',
+    'Objectifs comptables envisagés': 'Proposed accounting goals',
+    'Ces idées ne correspondent pas à des fonctions disponibles dans l’application.': 'These proposals are not features currently available in the application.',
+    'Des solutions numériques pour simplifier votre comptabilité et optimiser votre trésorerie.': 'Digital solutions to simplify your accounting and optimize your cash flow.',
+    'Automatisez vos processus comptables pour gagner en productivité.': 'Automate your accounting processes to improve productivity.',
+    'Outils performants pour une gestion simplifiée et un pilotage précis de votre entreprise.': 'Effective tools for simpler management and precise business oversight.',
     'Partenaires des services du quotidien': 'Everyday service partners',
     'Fiches privées renseignées par les établissements. Leur identité et leurs coordonnées ne sont pas vérifiées automatiquement. L’accès est géré manuellement : aucun paiement en ligne ni échéance automatique.':
       'Private profiles provided by organizations. Their identity and contact details are not automatically verified. Access is managed manually: no online payment or automatic renewal.',

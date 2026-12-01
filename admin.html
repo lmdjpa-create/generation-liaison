@@ -180,6 +180,7 @@
     .panel { box-shadow: var(--shadow); }
     .panel + .panel { margin-top: 16px; }
     .panel h2 { color: var(--green-dark); }
+    .admin-content .panel h2:focus { outline: 3px solid #163b72; outline-offset: 3px; }
     .layout { display: block; }
     thead th { background: #f6faf7; position: sticky; top: 0; }
     tbody tr:hover { background: #f8fbf9; }
@@ -212,6 +213,11 @@
     .admin-content td small { font-weight: 400; margin-top: 4px; }
     .admin-content .badge { padding: 5px 11px; }
     .stat-card { background: linear-gradient(135deg, white, #edf8f1); }
+    .accounting-counter { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--mint); }
+    .accounting-counter strong { color: var(--green-dark); font-size: 2rem; }
+    .accounting-goals { display: grid; gap: 8px; padding-left: 0; list-style: none; }
+    .accounting-goals li { position: relative; padding-left: 24px; }
+    .accounting-goals li::before { position: absolute; left: 0; color: var(--green); font-weight: 800; content: "✓"; }
     .stat-card:nth-child(2) { border-left-color: #3565a6; background: linear-gradient(135deg, white, #eef4fc); }
     .stat-card:nth-child(3) { border-left-color: #a5486a; background: linear-gradient(135deg, white, #fff0f5); }
     .stat-card:nth-child(4) { border-left-color: #7354a1; background: linear-gradient(135deg, white, #f4effb); }
@@ -428,6 +434,25 @@
           <p class="hint">Seuls ces compteurs sont transmis au fournisseur IA configuré, actuellement OpenAI, après confirmation. Louis propose des vérifications ; l’équipe décide et intervient elle-même.</p>
           <p class="hint">Si le quota météo journalier approche de sa limite, l’équipe devra rechercher un autre fournisseur. Cette surveillance ne mesure pas encore le quota météo et Louis ne recherche pas de fournisseur sur Internet.</p>
           <p id="site-monitor-review-status" role="status" aria-live="polite" style="white-space:pre-wrap"></p>
+        </section>
+        <section class="panel" data-section="overview">
+          <div class="panel-head">
+            <div><h2>Suivi des ventes et locations</h2><p>Compteur des enregistrements confirmés de ventes ou locations de tablettes conservés.</p></div>
+          </div>
+          <div class="accounting-counter" role="status" aria-live="polite">
+            <span>Enregistrements de suivi</span>
+            <strong id="accounting-record-count">—</strong>
+          </div>
+          <p class="hint">Ce compteur compte les enregistrements, pas les quantités de tablettes, les montants, les factures ou les encaissements. La facturation et les paiements en ligne ne sont pas activés.</p>
+          <details class="admin-info">
+            <summary>Objectifs comptables envisagés</summary>
+            <p>Ces idées ne correspondent pas à des fonctions disponibles dans l’application.</p>
+            <ul class="accounting-goals">
+              <li>Des solutions numériques pour simplifier votre comptabilité et optimiser votre trésorerie.</li>
+              <li>Automatisez vos processus comptables pour gagner en productivité.</li>
+              <li>Outils performants pour une gestion simplifiée et un pilotage précis de votre entreprise.</li>
+            </ul>
+          </details>
         </section>
         <section class="panel" data-section="services">
           <div class="panel-head">
@@ -1169,6 +1194,16 @@
         card.append(title, count);
         container.append(card);
       });
+    }
+
+    function renderAccountingCounter(count) {
+      const value = document.getElementById('accounting-record-count');
+      if (count === null) {
+        value.textContent = '—';
+        return;
+      }
+      if (!Number.isSafeInteger(count) || count < 0) throw new TypeError('Invalid accounting record count');
+      value.textContent = String(count);
     }
 
     function renderPartners(partners) {
@@ -2858,11 +2893,13 @@
     });
 
     async function loadOverview() {
+      renderAccountingCounter(null);
       setStatus('Chargement du tableau de bord…');
       try {
         const result = await adminRequest('/api/admin/overview');
         adminPermissions = result.permissions;
         renderStats(result.summary);
+        renderAccountingCounter(result.summary.tabletTransactions);
         if (adminCan('full')) {
           renderPartners(result.partners);
           renderBookings(result.bookings);
@@ -3764,7 +3801,7 @@
       const nav = document.getElementById('admin-nav');
       const panels = Array.from(document.querySelectorAll('.panel[data-section]'));
       const stats = document.getElementById('stats');
-      function show(target) {
+      function show(target, focusHeading = false) {
         panels.forEach(panel => { panel.hidden = !adminCan(panel.dataset.adminScope || 'read') || ![panel.dataset.section, panel.dataset.also].includes(target); });
         stats.hidden = target !== 'overview';
         nav.querySelectorAll('.nav-item').forEach(item => {
@@ -3773,10 +3810,18 @@
           item.setAttribute('aria-current', active ? 'page' : 'false');
         });
         window.scrollTo({ top: 0 });
+        if (focusHeading) {
+          const heading = panels.find(panel =>
+            !panel.hidden && [panel.dataset.section, panel.dataset.also].includes(target))?.querySelector('h2');
+          if (heading) {
+            heading.setAttribute('tabindex', '-1');
+            heading.focus();
+          }
+        }
       }
       nav.addEventListener('click', event => {
         const item = event.target.closest('.nav-item');
-        if (item) show(item.dataset.target);
+        if (item) show(item.dataset.target, true);
       });
       showAdminSection = show;
       show('overview');

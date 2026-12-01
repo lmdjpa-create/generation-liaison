@@ -528,6 +528,7 @@
         input, select, textarea { border: 1.5px solid #d9e7e1; border-radius: 14px; background: #fbfdfc; }
         input:focus, select:focus, textarea:focus { outline: 3px solid #163b72; outline-offset: 2px; border-color: var(--brand); }
         .screen-container :is(button, a, summary):focus-visible { outline: 3px solid #163b72; outline-offset: 3px; }
+        #screen-establishment [data-establishment-panel] h3:focus { outline: 3px solid #163b72; outline-offset: 3px; }
         .btn-submit { background: linear-gradient(135deg, #34b087, var(--brand-dark)); border-radius: 14px; }
         .btn-order { background: var(--brand); border-radius: 12px; }
         .form-card button, .visit-progress button { background: var(--brand); border-radius: 12px; }
@@ -13077,6 +13078,11 @@
             panel.hidden = false;
             button.setAttribute('aria-expanded', 'true');
             panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            const heading = panel.querySelector('h3');
+            if (heading) {
+                heading.setAttribute('tabindex', '-1');
+                heading.focus();
+            }
         }
     }
 

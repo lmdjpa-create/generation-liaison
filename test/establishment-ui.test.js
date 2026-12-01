@@ -288,7 +288,19 @@ test('director actions open only the requested panel and can close it', () => {
   const start = source.indexOf('    function fermerActionsEtablissement()');
   const end = source.indexOf('    async function chargerTableauEtablissement()', start);
   assert.ok(start >= 0 && end > start);
-  const panels = { one: { hidden: true, scrollIntoView() {} }, two: { hidden: true, scrollIntoView() {} } };
+  const headings = {};
+  const panels = Object.fromEntries(['one', 'two'].map(id => [id, {
+    hidden: true,
+    scrollIntoView() {},
+    querySelector(selector) {
+      if (selector !== 'h3') return null;
+      return headings[id] ||= {
+        attributes: {},
+        setAttribute(name, value) { this.attributes[name] = value; },
+        focus() { this.focused = true; }
+      };
+    }
+  }]));
   const buttons = Object.keys(panels).map(id => ({
     dataset: { establishmentPanel: id }, expanded: '',
     setAttribute(name, value) { assert.equal(name, 'aria-expanded'); this.expanded = value; }
@@ -298,12 +310,15 @@ test('director actions open only the requested panel and can close it', () => {
   context.open(buttons[0]);
   assert.equal(panels.one.hidden, false);
   assert.equal(buttons[0].expanded, 'true');
+  assert.equal(headings.one.attributes.tabindex, '-1');
+  assert.equal(headings.one.focused, true);
   context.open(buttons[1]);
   assert.equal(panels.one.hidden, true);
   assert.equal(panels.two.hidden, false);
   context.open(buttons[1]);
   assert.equal(panels.two.hidden, true);
   assert.equal(buttons[1].expanded, 'false');
+  assert.match(source, /#screen-establishment \[data-establishment-panel\] h3:focus\s*\{\s*outline: 3px solid #163b72/);
   assert.ok(source.indexOf('data-establishment-panel="establishment-profile-panel"') < source.indexOf('id="establishment-overview-resident"'));
 });
 
