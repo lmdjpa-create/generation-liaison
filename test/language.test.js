@@ -316,6 +316,24 @@ test('English dynamic admin, task and directory text preserves inserted values',
   assert.equal(app.window.generationLiaisonTranslate('Supprimer {name}').replace('{name}', 'Alice Martin'), 'Delete Alice Martin');
 });
 
+test('English composer placeholders and emoji controls have accessible labels', () => {
+  const app = setup('en');
+  for (const [french, english] of [
+    ['Exemple : réponses courtes et simples', 'Example: short and simple replies'],
+    ['Exemple : réponses courtes, me tutoyer, rappeler mes tâches autorisées.',
+      'Example: use short replies, address me informally, and remind me of my approved tasks.'],
+    ['Ajouter un emoji', 'Add an emoji'],
+    ['Ajouter sourire', 'Add a smiling face emoji'],
+    ['Ajouter rire', 'Add a laughing face emoji'],
+    ['Ajouter cœur', 'Add a heart emoji'],
+    ['Ajouter pouce en l’air', 'Add a thumbs-up emoji'],
+    ['Ajouter bravo', 'Add a clapping hands emoji'],
+    ['Ajouter merci', 'Add a thank-you emoji'],
+    ['Ajouter fleur', 'Add a flower emoji'],
+    ['Ajouter soleil', 'Add a sun emoji']
+  ]) assert.equal(app.window.generationLiaisonTranslate(french), english, french);
+});
+
 test('account closure API fallback errors translate to English', () => {
   const app = setup('en');
   for (const [french, english] of [

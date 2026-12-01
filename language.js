@@ -3964,6 +3964,18 @@
     'Fin des rendez-vous le {day}': 'Appointment end time on {day}',
     'Nouveau mot de passe provisoire pour {name}': 'New temporary password for {name}',
     'Nombre de personnes pour {name}': 'Number of people for {name}',
+    'Exemple : réponses courtes et simples': 'Example: short and simple replies',
+    'Exemple : réponses courtes, me tutoyer, rappeler mes tâches autorisées.':
+      'Example: use short replies, address me informally, and remind me of my approved tasks.',
+    'Ajouter un emoji': 'Add an emoji',
+    'Ajouter sourire': 'Add a smiling face emoji',
+    'Ajouter rire': 'Add a laughing face emoji',
+    'Ajouter cœur': 'Add a heart emoji',
+    'Ajouter pouce en l’air': 'Add a thumbs-up emoji',
+    'Ajouter bravo': 'Add a clapping hands emoji',
+    'Ajouter merci': 'Add a thank-you emoji',
+    'Ajouter fleur': 'Add a flower emoji',
+    'Ajouter soleil': 'Add a sun emoji',
     'Connectez-vous avec un compte autorisé par l’administrateur du serveur.':
       'Sign in with an account authorized by the server administrator.',
     'Retour': 'Back'
