@@ -1597,6 +1597,7 @@
     'Aucune demande d’accès en cours.': 'No pending access requests.',
     'Demandes d’accès en cours': 'Pending access requests',
     'Rechercher un nom ou un e-mail': 'Search by name or email',
+    'Rechercher un nom': 'Search by name',
     'Aucune demande ne correspond à cette recherche.': 'No requests match this search.',
     'Demandes de retrait en cours': 'Pending access removal requests',
     'du senior': 'from the person',
@@ -2779,8 +2780,7 @@
     'Toutes': 'All',
     'Demandées par le senior': 'Requested by the person',
     'Demandées par l’aidant': 'Requested by the caregiver',
-    'Demandes affichées': 'Requests shown',
-    'Aucune demande ne correspond à ce filtre.': 'No requests match this filter.',
+    'Aucune demande ne correspond à ces filtres.': 'No requests match these filters.',
     'Le senior doit accepter la demande de l’aidant dans son espace.':
       'The senior must accept the caregiver’s request in their account.',
     'Aucune demande de retrait en cours.': 'No pending removal requests.',

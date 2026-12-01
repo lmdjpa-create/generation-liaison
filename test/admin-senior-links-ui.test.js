@@ -120,7 +120,15 @@ test('administrator sees the current count of access-removal requests', async ()
   const end = source.indexOf('    function adminParisMonth()', start);
   assert.ok(start !== -1 && end > start);
   class Element {
-    constructor(tag) { this.tag = tag; this.children = []; this.handlers = {}; this.attributes = {}; }
+    constructor(tag) {
+      this.tag = tag;
+      this.children = [];
+      this.handlers = {};
+      this.attributes = {};
+      this.dataset = {};
+      this.hidden = false;
+      this.value = '';
+    }
     append(...children) { this.children.push(...children); }
     replaceChildren() { this.children = []; }
     addEventListener(name, callback) { this.handlers[name] = callback; }
@@ -130,7 +138,11 @@ test('administrator sees the current count of access-removal requests', async ()
   const count = new Element('p');
   const filter = new Element('select');
   filter.value = 'all';
+  const search = new Element('input');
+  const searchEmpty = new Element('p');
+  searchEmpty.hidden = true;
   let confirmationMessage = '';
+  let fetchCount = 0;
   let requests = [
     { id: 'removal-id', senior_name: 'Senior', aidant_name: 'Aidant', requested_by: 'senior',
       created_at: '2026-11-30T10:00:00.000Z', code_sent_at: '2099-12-01T10:00:00.000Z',
@@ -144,7 +156,9 @@ test('administrator sees the current count of access-removal requests', async ()
   const context = {
     document: {
       getElementById: id => id === 'senior-link-removal-count' ? count :
-        id === 'senior-link-removal-filter' ? filter : container,
+        id === 'senior-link-removal-filter' ? filter :
+          id === 'senior-link-removal-search' ? search :
+            id === 'senior-link-removal-search-empty' ? searchEmpty : container,
       createElement: tag => new Element(tag),
       createTextNode: text => text
     },
@@ -153,7 +167,7 @@ test('administrator sees the current count of access-removal requests', async ()
       confirm: message => { confirmationMessage = message; return false; }
     },
     formatDate: date => `date:${new Date(date).toISOString()}`,
-    adminRequest: async () => ({ requests }),
+    adminRequest: async () => { fetchCount++; return { requests }; },
     encodeURIComponent
   };
   vm.runInNewContext(`${source.slice(start, end)}\nthis.load = loadSeniorLinkRemovals;`, context);
@@ -174,15 +188,27 @@ test('administrator sees the current count of access-removal requests', async ()
     'Code envoyé le date:2000-12-01T10:00:00.000Z, expiré le date:2000-12-01T10:30:00.000Z.');
   await container.children[1].children[2].handlers.click();
   assert.equal(confirmationMessage, 'Retirer cette association ?\n\nSenior 2 — Aidant 2');
+  search.value = 'senior 3';
+  search.oninput();
+  assert.equal(count.textContent.endsWith('Demandes affichées : 1'), true);
+  assert.deepEqual(container.children.map(item => item.hidden), [true, true, false]);
+  search.value = 'no match';
+  search.oninput();
+  assert.equal(searchEmpty.hidden, false);
+  assert.equal(count.textContent.endsWith('Demandes affichées : 0'), true);
+  search.value = '';
+  search.oninput();
   filter.value = 'aidant';
-  await filter.onchange();
+  filter.onchange();
   assert.match(count.textContent, /Demandes affichées : 1$/);
-  assert.equal(container.children.length, 1);
-  assert.equal(container.children[0].children[0].textContent.startsWith('Senior 2'), true);
+  const visibleRows = () => container.children.filter(item => !item.hidden);
+  assert.equal(visibleRows().length, 1);
+  assert.equal(visibleRows()[0].children[0].textContent.startsWith('Senior 2'), true);
   filter.value = 'senior';
-  await filter.onchange();
+  filter.onchange();
   assert.match(count.textContent, /Demandes affichées : 2$/);
-  assert.equal(container.children.length, 2);
+  assert.equal(visibleRows().length, 2);
+  assert.equal(fetchCount, 1);
   requests = [];
   filter.value = 'all';
   await context.load();

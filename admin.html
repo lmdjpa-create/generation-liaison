@@ -530,8 +530,12 @@
               <option value="aidant">Demandées par l’aidant</option>
             </select>
           </label>
+          <label for="senior-link-removal-search">Rechercher un nom
+            <input id="senior-link-removal-search" type="search" maxlength="200">
+          </label>
           <p id="senior-link-removal-count" role="status" aria-live="polite" aria-atomic="true"></p>
           <div id="senior-link-removals" aria-live="polite">Chargement des demandes…</div>
+          <p id="senior-link-removal-search-empty" role="status" aria-live="polite" hidden>Aucune demande ne correspond à ces filtres.</p>
         </section>
         <section class="panel" data-section="ai-chat">
           <div class="panel-head">
@@ -2908,28 +2912,41 @@
       const container = document.getElementById('senior-link-removals');
       const count = document.getElementById('senior-link-removal-count');
       const filter = document.getElementById('senior-link-removal-filter');
-      filter.onchange = loadSeniorLinkRemovals;
+      const search = document.getElementById('senior-link-removal-search');
+      const searchEmpty = document.getElementById('senior-link-removal-search-empty');
       count.textContent = '';
       try {
         const { requests } = await adminRequest('/api/admin/senior-link-removals');
         container.replaceChildren();
-        const visibleRequests = requests.filter(request =>
-          filter.value === 'all' || request.requested_by === filter.value);
         const seniorRequests = requests.filter(request => request.requested_by === 'senior').length;
         const aidantRequests = requests.filter(request => request.requested_by === 'aidant').length;
-        count.textContent = `${window.generationLiaisonTranslate('Demandes de retrait en cours')} : ${requests.length} — ` +
-          `${window.generationLiaisonTranslate('du senior')} : ${seniorRequests}, ` +
-          `${window.generationLiaisonTranslate('de l’aidant')} : ${aidantRequests} — ` +
-          `${window.generationLiaisonTranslate('Demandes affichées')} : ${visibleRequests.length}`;
-        if (!visibleRequests.length) {
-          container.textContent = window.generationLiaisonTranslate(requests.length
-            ? 'Aucune demande ne correspond à ce filtre.'
-            : 'Aucune demande de retrait en cours.');
+        const applyFilters = () => {
+          const query = search.value.trim().toLocaleLowerCase();
+          let visibleCount = 0;
+          for (const item of container.children) {
+            item.hidden = (filter.value !== 'all' && item.dataset.requestedBy !== filter.value) ||
+              (Boolean(query) && !item.dataset.search.includes(query));
+            if (!item.hidden) visibleCount++;
+          }
+          count.textContent = `${window.generationLiaisonTranslate('Demandes de retrait en cours')} : ${requests.length} — ` +
+            `${window.generationLiaisonTranslate('du senior')} : ${seniorRequests}, ` +
+            `${window.generationLiaisonTranslate('de l’aidant')} : ${aidantRequests} — ` +
+            `${window.generationLiaisonTranslate('Demandes affichées')} : ${visibleCount}`;
+          searchEmpty.hidden = requests.length === 0 || visibleCount > 0;
+        };
+        filter.onchange = applyFilters;
+        search.oninput = applyFilters;
+        if (!requests.length) {
+          applyFilters();
+          container.textContent = window.generationLiaisonTranslate('Aucune demande de retrait en cours.');
           return;
         }
-        for (const request of visibleRequests) {
+        for (const request of requests) {
           const item = document.createElement('div');
           item.className = 'assistant-handoff';
+          item.dataset.requestedBy = request.requested_by;
+          item.dataset.search = [request.senior_name, request.aidant_name]
+            .map(value => String(value || '').toLocaleLowerCase()).join(' ');
           const description = document.createElement('p');
           description.textContent = `${request.senior_name} · ${request.aidant_name} — ${
             window.generationLiaisonTranslate(request.requested_by === 'senior'
@@ -2989,8 +3006,12 @@
           item.append(button);
           container.append(item);
         }
+        applyFilters();
       } catch (error) {
         count.textContent = '';
+        searchEmpty.hidden = true;
+        filter.onchange = null;
+        search.oninput = null;
         container.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les demandes de retrait.');
       }
     }
