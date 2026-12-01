@@ -247,6 +247,65 @@ test('account closure API fallback errors translate to English', () => {
   }
 });
 
+test('senior access and removal queues translate their user-facing labels and errors', () => {
+  const app = setup('en');
+  for (const [french, english] of [
+    ['Demandes d’accès des aidants', 'Caregiver access requests'],
+    ['Le senior peut normalement accepter lui-même. En cas d’oubli, confirmez uniquement après avoir vérifié son accord directement auprès de lui. Cette action ne donne pas accès à ses contenus privés à l’administration.',
+      'The person can normally accept the request themselves. If they forget, confirm only after checking their agreement directly with them. This does not give administrators access to private content.'],
+    ['Rechercher un nom ou un e-mail', 'Search by name or email'],
+    ['Aucune demande d’accès en cours.', 'No pending access requests.'],
+    ['Demandes d’accès en cours', 'Pending access requests'],
+    ['Demandes affichées', 'Requests shown'],
+    ['Demande reçue le', 'Request received on'],
+    ['Comment avez-vous vérifié l’accord du senior ?', 'How did you verify the person’s agreement?'],
+    ['Indiquez le mode de vérification, sans donnée de santé ni information privée (20 caractères minimum).',
+      'Describe how you verified it, without health or private information (at least 20 characters).'],
+    [' Je confirme avoir vérifié l’accord du senior.', ' I confirm that I verified the person’s agreement.'],
+    ['Confirmer à la place du senior', 'Confirm on the person’s behalf'],
+    ['Confirmer cet accès après avoir vérifié l’accord du senior ?', 'Confirm this access after verifying the person’s agreement?'],
+    ['Accord confirmé et accès activé.', 'Agreement confirmed and access activated.'],
+    ['Impossible de confirmer la demande.', 'Unable to confirm the request.'],
+    ['Impossible de charger les demandes d’accès.', 'Unable to load access requests.'],
+    ['Demandes de retrait d’accès', 'Access removal requests'],
+    ['Pour une demande du senior, l’accès est suspendu : envoyez-lui le code de confirmation par e-mail. Pour une demande de l’aidant, retirez l’association depuis ce tableau.',
+      'For a senior’s request, access is suspended: send them a confirmation code by email. For a caregiver’s request, remove the link from this panel.'],
+    ['Filtrer les demandes de retrait', 'Filter removal requests'],
+    ['Toutes', 'All'],
+    ['Demandées par le senior', 'Requested by the person'],
+    ['Demandées par l’aidant', 'Requested by the caregiver'],
+    ['Aucune demande ne correspond à ces filtres.', 'No requests match these filters.'],
+    ['Le senior doit accepter la demande de l’aidant dans son espace.', 'The senior must accept the caregiver’s request in their account.'],
+    ['Aucune demande de retrait en cours.', 'No pending removal requests.'],
+    ['Demandé par le senior : accès suspendu.', 'Requested by the senior: access suspended.'],
+    ['Demandé par l’aidant.', 'Requested by the caregiver.'],
+    ['Envoyer le code par e-mail', 'Send code by email'],
+    ['Renvoyer le code par e-mail', 'Resend code by email'],
+    ['Code envoyé le', 'Code sent on'],
+    ['valable jusqu’au', 'valid until'],
+    ['expiré le', 'expired on'],
+    ['validité inconnue', 'validity unknown'],
+    ['Retirer l’association', 'Remove link'],
+    ['Envoyer un code au senior ?', 'Send the senior a code?'],
+    ['Retirer cette association ?', 'Remove this link?'],
+    ['Code envoyé au senior.', 'Code sent to the senior.'],
+    ['Association retirée.', 'Link removed.']
+  ]) assert.equal(app.window.generationLiaisonTranslate(french), english, french);
+
+  assert.equal(app.window.generationLiaisonTranslateError('Impossible de traiter la demande.'),
+    'Unable to process the request.');
+  assert.equal(app.window.generationLiaisonTranslateError('Impossible de charger les demandes d’accès.'),
+    'Unable to load access requests.');
+  assert.equal(app.window.generationLiaisonTranslateError('Impossible de confirmer la demande.'),
+    'Unable to confirm the request.');
+  assert.equal(app.window.generationLiaisonTranslateError('Impossible de demander le retrait.'),
+    'Unable to request removal.');
+  assert.equal(app.window.generationLiaisonTranslateError('Impossible de charger les demandes de retrait.'),
+    'Unable to load access removal requests.');
+  assert.equal(app.window.generationLiaisonTranslateError('Impossible d’envoyer le code de confirmation.'),
+    'Unable to send the confirmation code.');
+});
+
 test('admin error display preserves unknown server details after translating known errors', () => {
   const page = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
   const start = page.indexOf('    function setStatus(message, isError = false, translate = true)');

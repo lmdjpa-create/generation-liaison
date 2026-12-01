@@ -2901,7 +2901,12 @@
     }
 
     window.addEventListener('generationliaisonlanguagechange', () => {
-      if (adminCan('accounts')) return loadAccountClosureRequests();
+      if (!adminCan('accounts')) return;
+      return Promise.all([
+        loadSeniorLinkRequests(),
+        loadSeniorLinkRemovals(),
+        loadAccountClosureRequests()
+      ]);
     });
 
     async function loadSeniorLinkRequests() {
