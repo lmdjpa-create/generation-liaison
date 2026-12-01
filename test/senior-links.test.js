@@ -355,6 +355,11 @@ test('monthly registrations and net confirmed sales survive erasure and schema r
       const rental = { ...sale, id: randomUUID(), kind: 'rental', quantity: 3 };
       assert.equal((await post(rental)).status, 201);
       let totals = (await overview()).summary;
+      assert.deepEqual(totals.tabletTransactionRecords, {
+        total: before.tabletTransactionRecords.total + 2,
+        sales: before.tabletTransactionRecords.sales + 1,
+        rentals: before.tabletTransactionRecords.rentals + 1
+      });
       assert.equal(totals.tabletSales, before.tabletSales + 4);
       assert.equal(totals.tabletRentals, before.tabletRentals + 3);
       const change = (id, body) => request(`${base}/${id}`, { user: admin, admin: true, method: 'PATCH', body });
@@ -362,6 +367,11 @@ test('monthly registrations and net confirmed sales survive erasure and schema r
       assert.equal((await change(rental.id, { action: 'end', endedOn: '2020-01-02', confirmed: true })).status, 200);
       assert.equal((await change(sale.id, { action: 'cancel', confirmed: true })).status, 200);
       totals = (await overview()).summary;
+      assert.deepEqual(totals.tabletTransactionRecords, {
+        total: before.tabletTransactionRecords.total + 1,
+        sales: before.tabletTransactionRecords.sales,
+        rentals: before.tabletTransactionRecords.rentals + 1
+      });
       assert.equal(totals.tabletSales, before.tabletSales);
       assert.equal(totals.tabletRentals, before.tabletRentals);
       assert.equal((await request(`/api/admin/accounts/${person.user.id}/details`, { user: admin, admin: true })).data.tabletTransactions.length, 2);

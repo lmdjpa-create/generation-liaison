@@ -213,8 +213,11 @@
     .admin-content td small { font-weight: 400; margin-top: 4px; }
     .admin-content .badge { padding: 5px 11px; }
     .stat-card { background: linear-gradient(135deg, white, #edf8f1); }
-    .accounting-counter { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--mint); }
-    .accounting-counter strong { color: var(--green-dark); font-size: 2rem; }
+    .accounting-counter { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: center; gap: 16px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--mint); }
+    .accounting-counter > div, .accounting-counts > div { display: grid; gap: 4px; }
+    .accounting-counts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .accounting-counter strong { color: var(--green-dark); font-size: 1.5rem; }
+    .accounting-counter > div:first-child strong { font-size: 2rem; }
     .accounting-goals { display: grid; gap: 8px; padding-left: 0; list-style: none; }
     .accounting-goals li { position: relative; padding-left: 24px; }
     .accounting-goals li::before { position: absolute; left: 0; color: var(--green); font-weight: 800; content: "✓"; }
@@ -319,6 +322,7 @@
       .panel-head { flex-wrap: wrap; }
       .panel-icon { flex-basis: 34px; width: 34px; height: 34px; }
       .account-profile-fields, .account-record-form { grid-template-columns: 1fr; }
+      .accounting-counter { grid-template-columns: 1fr; }
     }
     @media (max-width: 420px) {
       .account-status-summary { grid-template-columns: 1fr; }
@@ -437,11 +441,14 @@
         </section>
         <section class="panel" data-section="overview">
           <div class="panel-head">
-            <div><h2>Suivi des ventes et locations</h2><p>Compteur des enregistrements confirmés de ventes ou locations de tablettes conservés.</p></div>
+            <div><h2>Suivi des ventes et locations</h2><p>Nombre de dossiers confirmés et conservés, ventilé entre ventes et locations.</p></div>
           </div>
           <div class="accounting-counter" role="status" aria-live="polite">
-            <span>Enregistrements de suivi</span>
-            <strong id="accounting-record-count">—</strong>
+            <div><span>Total des dossiers</span><strong id="accounting-record-count">—</strong></div>
+            <div class="accounting-counts" aria-label="Répartition des dossiers">
+              <div><span>Dossiers de vente</span><strong id="accounting-sale-record-count">—</strong></div>
+              <div><span>Dossiers de location</span><strong id="accounting-rental-record-count">—</strong></div>
+            </div>
           </div>
           <p class="hint">Ce compteur compte les enregistrements, pas les quantités de tablettes, les montants, les factures ou les encaissements. La facturation et les paiements en ligne ne sont pas activés.</p>
           <details class="admin-info">
@@ -1196,14 +1203,24 @@
       });
     }
 
-    function renderAccountingCounter(count) {
-      const value = document.getElementById('accounting-record-count');
-      if (count === null) {
-        value.textContent = '—';
+    function renderAccountingCounter(counts) {
+      const values = {
+        total: document.getElementById('accounting-record-count'),
+        sales: document.getElementById('accounting-sale-record-count'),
+        rentals: document.getElementById('accounting-rental-record-count')
+      };
+      if (counts === null) {
+        Object.values(values).forEach(value => { value.textContent = '—'; });
         return;
       }
-      if (!Number.isSafeInteger(count) || count < 0) throw new TypeError('Invalid accounting record count');
-      value.textContent = String(count);
+      const { total, sales, rentals } = counts;
+      if (![total, sales, rentals].every(Number.isSafeInteger) ||
+          total < 0 || sales < 0 || rentals < 0 || total !== sales + rentals) {
+        throw new TypeError('Invalid accounting record counts');
+      }
+      values.total.textContent = String(total);
+      values.sales.textContent = String(sales);
+      values.rentals.textContent = String(rentals);
     }
 
     function renderPartners(partners) {
@@ -2899,7 +2916,7 @@
         const result = await adminRequest('/api/admin/overview');
         adminPermissions = result.permissions;
         renderStats(result.summary);
-        renderAccountingCounter(result.summary.tabletTransactions);
+        renderAccountingCounter(result.summary.tabletTransactionRecords);
         if (adminCan('full')) {
           renderPartners(result.partners);
           renderBookings(result.bookings);
