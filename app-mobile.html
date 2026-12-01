@@ -5405,7 +5405,7 @@
         try {
             const result = await planningRequest('/api/key-contacts');
             if (loadId !== keyContactsLoadId) return;
-            status.textContent = result.contacts.length ? '' : 'Aucun contact pour le moment.';
+            status.textContent = result.contacts.length ? '' : window.generationLiaisonTranslate('Aucun contact pour le moment.');
             for (const contact of result.contacts) {
                 const row = document.createElement('div');
                 row.className = 'card';
@@ -5697,7 +5697,7 @@
                 label.append(input, document.createTextNode(` ${contact.name}`));
                 list.append(label);
             }
-            status.textContent = result.contacts.length ? '' : 'Aucun correspondant disponible dans votre messagerie.';
+            status.textContent = result.contacts.length ? '' : window.generationLiaisonTranslate('Aucun correspondant disponible dans votre messagerie.');
         } catch (error) {
             if (revision === shoppingListRevision) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les correspondants.');
         }
@@ -13217,7 +13217,7 @@
         try {
             const result = await readResponse(await fetch(`${SERVER_URL}/api/establishment/staff`, { headers: authHeaders() }));
             if (connectedUser?.id !== userId) return;
-            status.textContent = result.staff.length ? '' : 'Aucun compte soignant.';
+            status.textContent = result.staff.length ? '' : window.generationLiaisonTranslate('Aucun compte soignant.');
             for (const staff of result.staff) {
                 const item = document.createElement('div');
                 const label = document.createElement('p');

@@ -201,6 +201,32 @@ test('director overview separates categories and distinguishes accounts from con
   assert.equal(elements.get('establishment-overview-status').textContent, 'Données indisponibles');
 });
 
+test('establishment staff empty state follows the selected language', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const start = source.indexOf('    async function chargerSoignantsEtablissement()');
+  const end = source.indexOf("    document.getElementById('establishment-staff-form')", start);
+  assert.ok(start >= 0 && end > start);
+  const status = { textContent: '' };
+  const list = { replaceChildren() {} };
+  const context = {
+    connectedUser: { id: 'director' },
+    establishmentContactsEditable: true,
+    SERVER_URL: '',
+    window: {
+      generationLiaisonTranslate: text => text === 'Aucun compte soignant.'
+        ? 'No care staff accounts.' : text,
+      generationLiaisonTranslateError: message => message
+    },
+    document: { getElementById: id => id === 'establishment-staff-list' ? list : status },
+    authHeaders: () => ({}),
+    fetch: async () => ({ staff: [] }),
+    readResponse: async response => response
+  };
+  vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.load = chargerSoignantsEtablissement;`, context);
+  await context.load();
+  assert.equal(status.textContent, 'No care staff accounts.');
+});
+
 test('home explanations for director and staff start closed without hiding actions', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
   const director = source.slice(source.indexOf('<div id="screen-establishment"'), source.indexOf('<div id="screen-staff"'));

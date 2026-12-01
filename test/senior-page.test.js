@@ -381,6 +381,30 @@ test('message contacts show availability per contact rather than a premium requi
   assert.equal(status.textContent, '');
 });
 
+test('shopping-list empty contact state follows the selected language', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const start = source.indexOf('    async function chargerDestinatairesCourses()');
+  const end = source.indexOf('    async function seniorLinksRequest(', start);
+  assert.ok(start >= 0 && end > start);
+  const status = { textContent: '' };
+  const list = { replaceChildren() {}, append() {} };
+  const context = {
+    shoppingListRevision: 0,
+    connectedUser: { id: 'senior', role: 'senior' },
+    window: {
+      generationLiaisonTranslate: text => text === 'Aucun correspondant disponible dans votre messagerie.'
+        ? 'No contacts are available for messaging.' : text
+    },
+    document: {
+      getElementById: id => id === 'senior-shopping-contacts' ? list : status
+    },
+    seniorLinksRequest: async () => ({ contacts: [] })
+  };
+  vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.load = chargerDestinatairesCourses;`, context);
+  await context.load();
+  assert.equal(status.textContent, 'No contacts are available for messaging.');
+});
+
 test('multiple message delivery confirms selected recipients and keeps the draft on failure', async () => {
   const chosen = [
     { value: 'a', checked: true, parentElement: { textContent: 'Alice' } },
@@ -750,6 +774,7 @@ test('key contacts render safe call links and discard responses from a previous 
     }
   };
   const requests = [];
+  let emptyContacts = false;
   const makeNode = tag => ({
     tagName: tag, children: [], textContent: '',
     append(...items) { this.children.push(...items); },
@@ -759,8 +784,12 @@ test('key contacts render safe call links and discard responses from a previous 
     keyContactsLoadId: 0,
     document: { getElementById: id => nodes[id], createElement: makeNode },
     makeTextElement: (tag, text) => ({ tagName: tag, textContent: text }),
-    planningRequest: () => new Promise(resolve => requests.push(resolve)),
-    window: { confirm: () => true, generationLiaisonTranslate: value => value }
+    planningRequest: () => emptyContacts ? Promise.resolve({ contacts: [] }) : new Promise(resolve => requests.push(resolve)),
+    window: {
+      confirm: () => true,
+      generationLiaisonTranslate: value => value === 'Aucun contact pour le moment.'
+        ? 'No key contacts at the moment.' : value
+    }
   };
   vm.runInNewContext(extract('    async function chargerContactsUtiles(', '    async function chargerTachesPartagees('), context);
   const old = context.chargerContactsUtiles('aidant');
@@ -773,6 +802,9 @@ test('key contacts render safe call links and discard responses from a previous 
   requests[0]({ contacts: [{ id: 'old', name: 'Ancien profil', description: 'Voisin', phone: '123' }] });
   await old;
   assert.equal(nodes['aidant-key-contacts-list'].children[0].children[0].textContent, '<img>');
+  emptyContacts = true;
+  await context.chargerContactsUtiles('aidant');
+  assert.equal(nodes['aidant-key-contacts-status'].textContent, 'No key contacts at the moment.');
 });
 
 test('the optional color game can be played locally without sending data', () => {
