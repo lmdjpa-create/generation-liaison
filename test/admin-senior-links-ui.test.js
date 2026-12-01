@@ -1251,7 +1251,7 @@ test('account closure requests can be searched and filtered by deadline urgency'
   const context = {
     document: { getElementById: id => elements[id], createElement: tag => new Element(tag) },
     window: { generationLiaisonTranslate: text => text },
-    roleLabels: { senior: 'Résident' },
+    closureRoleLabels: { senior: 'Résident' },
     closureJudgmentLabels: {},
     closureInventoryLabels: {},
     adminSearchKey: value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(),
@@ -1303,6 +1303,121 @@ test('account closure requests can be searched and filtered by deadline urgency'
   assert.match(summary.textContent, /0\/4/);
 });
 
+test('account closure rows update their translations when the language changes', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('    function accountClosureDeadlineStatus(');
+  const end = source.indexOf('    async function loadSeniorLinkRequests()', start);
+  assert.ok(start >= 0 && end > start);
+  class Element {
+    constructor(tag) {
+      this.tag = tag;
+      this.children = [];
+      this.dataset = {};
+      this.hidden = false;
+      this.value = '';
+      this.attributes = {};
+    }
+    append(...children) { this.children.push(...children); }
+    replaceChildren() { this.children = []; }
+    addEventListener() {}
+    setAttribute(name, value) { this.attributes[name] = value; }
+  }
+  const tbody = new Element('tbody');
+  const summary = new Element('p');
+  const search = new Element('input');
+  const statusFilter = new Element('select');
+  statusFilter.value = 'all';
+  const deadlineFilter = new Element('select');
+  deadlineFilter.value = 'all';
+  const searchEmpty = new Element('p');
+  const elements = {
+    'account-closure-requests-body': tbody,
+    'account-closure-summary': summary,
+    'account-closure-search': search,
+    'account-closure-status-filter': statusFilter,
+    'account-closure-deadline-filter': deadlineFilter,
+    'account-closure-search-empty': searchEmpty
+  };
+  const translations = {
+    'Soignant en établissement': 'Facility care staff',
+    'À examiner': 'Needs review',
+    'Demandée par le titulaire': 'Requested by the account holder',
+    'Dossier apparemment simple à examiner': 'Apparently straightforward to review',
+    'Messages entre contacts': 'Messages between contacts',
+    'Actualiser le pré-jugement Louis': 'Refresh the Louis preliminary assessment',
+    'Prendre en charge': 'Start processing',
+    'Demandes affichées': 'Requests shown',
+    'Échéances dans les 7 prochains jours': 'Due within the next 7 days',
+    'Délais dépassés': 'Overdue deadlines'
+  };
+  let language = 'fr';
+  let languageChangeHandler;
+  let loadCount = 0;
+  const requests = [{
+    id: 'closure-id', name: 'Élodie Martin', email: 'elodie@example.test', role: 'staff',
+    status: 'pending', premiumStatus: 'active', requestedAt: '2026-01-01T12:00:00Z',
+    dueAt: '2026-02-01T12:00:00Z', initiatedBy: null,
+    aiReviewSummary: { preliminaryJudgment: 'simple_to_review', rationale: 'Review records.', checks: [] },
+    aiReviewInventory: { privateMessages: 3 }, aiReviewedAt: '2026-01-01T12:30:00Z'
+  }];
+  const context = {
+    document: { getElementById: id => elements[id], createElement: tag => new Element(tag) },
+    window: {
+      generationLiaisonTranslate: text => language === 'en' ? (translations[text] || text) : text,
+      addEventListener: (type, handler) => {
+        if (type === 'generationliaisonlanguagechange') languageChangeHandler = handler;
+      }
+    },
+    adminCan: () => true,
+    adminRequest: async () => { loadCount++; return { requests }; },
+    closureRoleLabels: { staff: 'Soignant en établissement' },
+    closureJudgmentLabels: { simple_to_review: 'Dossier apparemment simple à examiner' },
+    closureInventoryLabels: { privateMessages: 'Messages entre contacts' },
+    adminSearchKey: value => String(value || '').normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '').toLowerCase(),
+    formatDate: value => value,
+    addCell: (row, value, title) => {
+      const cell = new Element('td');
+      cell.textContent = value || '—';
+      cell.title = title;
+      row.append(cell);
+      return cell;
+    },
+    addContactCell: (row, name) => {
+      const cell = new Element('td');
+      cell.textContent = name;
+      row.append(cell);
+    },
+    renderEmpty: () => {}
+  };
+  vm.runInNewContext(`${source.slice(start, end)}\nthis.load = loadAccountClosureRequests;`, context);
+  await context.load();
+  const row = () => tbody.children[0];
+  assert.equal(row().children[3].textContent, 'Soignant en établissement');
+  assert.equal(row().children[4].textContent, 'À examiner');
+  assert.equal(row().children[5].children[0].children[0].textContent,
+    'Dossier apparemment simple à examiner');
+  assert.equal(row().children[6].children[0].attributes['aria-label'],
+    'Actualiser le pré-jugement Louis — Élodie Martin');
+
+  search.value = 'elodie';
+  language = 'en';
+  await languageChangeHandler();
+
+  assert.equal(loadCount, 2);
+  assert.equal(search.value, 'elodie');
+  assert.equal(row().children[3].textContent, 'Facility care staff');
+  assert.equal(row().children[4].textContent, 'Needs review');
+  assert.equal(row().children[4].title, 'Requested by the account holder');
+  assert.equal(row().children[5].children[0].children[0].textContent,
+    'Apparently straightforward to review');
+  assert.equal(row().children[5].children[0].children[4].children[0].textContent,
+    'Messages between contacts : 3');
+  assert.equal(row().children[6].children[0].attributes['aria-label'],
+    'Refresh the Louis preliminary assessment — Élodie Martin');
+  assert.equal(row().hidden, false);
+});
+
 test('finalizing a closure request identifies the account in its confirmation and note prompt', async () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
   const start = source.indexOf('    async function updateAccountClosureRequest(');
@@ -1313,6 +1428,7 @@ test('finalizing a closure request identifies the account in its confirmation an
   const confirmations = [];
   const context = {
     window: {
+      generationLiaisonTranslate: text => text,
       confirm: message => { confirmations.push(message); return true; },
       prompt: message => { prompts.push(message); return 'Suppression examinée et notes quotidiennes conservées.'; }
     },
@@ -1357,7 +1473,8 @@ test('closure request loading errors render inside the table and clear the no-re
       })[id]
     },
     window: {
-      generationLiaisonTranslateError: (message, fallback) => `${fallback} ${message}`
+      generationLiaisonTranslateError: (message, fallback) => `${fallback} ${message}`,
+      addEventListener() {}
     },
     adminRequest: async () => { throw new Error('offline'); },
     renderEmpty: (...args) => { emptyRow = args; }

@@ -794,33 +794,40 @@
       staff: window.generationLiaisonTranslate('Soignant en établissement'),
       establishment: window.generationLiaisonTranslate('Entreprise / résidence')
     };
+    const closureRoleLabels = {
+      senior: 'Senior',
+      aidant: 'Aidant',
+      pro: 'Intervenant',
+      staff: 'Soignant en établissement',
+      establishment: 'Entreprise / résidence'
+    };
     const closureJudgmentLabels = {
-      simple_to_review: window.generationLiaisonTranslate('Dossier apparemment simple à examiner'),
-      shared_data_requires_review: window.generationLiaisonTranslate('Données partagées à examiner'),
-      extra_checks_required: window.generationLiaisonTranslate('Vérifications supplémentaires recommandées')
+      simple_to_review: 'Dossier apparemment simple à examiner',
+      shared_data_requires_review: 'Données partagées à examiner',
+      extra_checks_required: 'Vérifications supplémentaires recommandées'
     };
     const closureInventoryLabels = {
-      professionalDocuments: window.generationLiaisonTranslate('Justificatifs professionnels'),
-      notifications: window.generationLiaisonTranslate('Notifications'),
-      notificationDeliveries: window.generationLiaisonTranslate('Envois de notifications'),
-      privateMessages: window.generationLiaisonTranslate('Messages entre contacts'),
-      pushSubscriptions: window.generationLiaisonTranslate('Abonnements push'),
-      directoryBookings: window.generationLiaisonTranslate('Réservations annuaire'),
-      accountComplianceRecords: window.generationLiaisonTranslate('Traces d’acceptation des conditions'),
-      organizations: window.generationLiaisonTranslate('Organisations'),
-      teamMemberships: window.generationLiaisonTranslate('Associations aux équipes'),
-      servicePartners: window.generationLiaisonTranslate('Partenariats de services'),
-      liaisonLogs: window.generationLiaisonTranslate('Journal de liaison'),
-      sharedTasks: window.generationLiaisonTranslate('Tâches partagées'),
-      sharedDirectory: window.generationLiaisonTranslate('Annuaire partagé'),
-      planningRecipients: window.generationLiaisonTranslate('Personnes suivies dans les équipes'),
-      sharedNotes: window.generationLiaisonTranslate('Notes partagées'),
-      careVisits: window.generationLiaisonTranslate('Visites'),
-      serviceBookings: window.generationLiaisonTranslate('Services'),
-      visitEvents: window.generationLiaisonTranslate('Événements de visite'),
-      visitEvaluations: window.generationLiaisonTranslate('Évaluations de visite'),
-      planningAccessAudits: window.generationLiaisonTranslate('Traces d’accès au suivi'),
-      aiMessages: window.generationLiaisonTranslate('Messages Louis')
+      professionalDocuments: 'Justificatifs professionnels',
+      notifications: 'Notifications',
+      notificationDeliveries: 'Envois de notifications',
+      privateMessages: 'Messages entre contacts',
+      pushSubscriptions: 'Abonnements push',
+      directoryBookings: 'Réservations annuaire',
+      accountComplianceRecords: 'Traces d’acceptation des conditions',
+      organizations: 'Organisations',
+      teamMemberships: 'Associations aux équipes',
+      servicePartners: 'Partenariats de services',
+      liaisonLogs: 'Journal de liaison',
+      sharedTasks: 'Tâches partagées',
+      sharedDirectory: 'Annuaire partagé',
+      planningRecipients: 'Personnes suivies dans les équipes',
+      sharedNotes: 'Notes partagées',
+      careVisits: 'Visites',
+      serviceBookings: 'Services',
+      visitEvents: 'Événements de visite',
+      visitEvaluations: 'Évaluations de visite',
+      planningAccessAudits: 'Traces d’accès au suivi',
+      aiMessages: 'Messages Louis'
     };
 
     function regrouperInformationsAdmin() {
@@ -2740,18 +2747,24 @@
         addCell(row, formatDate(request.requestedAt));
         addCell(row, formatDate(request.dueAt), deadlineStatus ? window.generationLiaisonTranslate(deadlineStatus) : '');
         addContactCell(row, request.name, request.email);
-        const accountTier = ['active', 'trial'].includes(request.premiumStatus)
+        const accountTier = window.generationLiaisonTranslate(['active', 'trial'].includes(request.premiumStatus)
           ? 'Premium ou essai'
-          : 'Gratuit ou formule inactive';
-        addCell(row, roleLabels[request.role] || request.role, accountTier);
-        addCell(row, request.status === 'processing' ? 'En cours de traitement' : 'À examiner',
-          request.initiatedBy ? `Initiée par l’administration : ${request.initiationReason}` : 'Demandée par le titulaire');
+          : 'Gratuit ou formule inactive');
+        addCell(row, window.generationLiaisonTranslate(closureRoleLabels[request.role] || request.role), accountTier);
+        const requestStatus = window.generationLiaisonTranslate(
+          request.status === 'processing' ? 'En cours de traitement' : 'À examiner'
+        );
+        const requestSource = request.initiatedBy
+          ? `${window.generationLiaisonTranslate('Initiée par l’administration')} : ${request.initiationReason}`
+          : window.generationLiaisonTranslate('Demandée par le titulaire');
+        addCell(row, requestStatus, requestSource);
         const reviewCell = document.createElement('td');
         if (request.aiReviewSummary) {
           const details = document.createElement('details');
           const heading = document.createElement('summary');
-          heading.textContent = closureJudgmentLabels[request.aiReviewSummary.preliminaryJudgment] ||
-            'Pré-jugement Louis disponible';
+          heading.textContent = window.generationLiaisonTranslate(
+            closureJudgmentLabels[request.aiReviewSummary.preliminaryJudgment] || 'Pré-jugement Louis disponible'
+          );
           const rationale = document.createElement('p');
           rationale.textContent = request.aiReviewSummary.rationale || '';
           const checks = document.createElement('ul');
@@ -2761,35 +2774,43 @@
             checks.append(item);
           });
           const decisionNote = document.createElement('p');
-          decisionNote.textContent = 'Pré-jugement indicatif uniquement : l’administration prend la décision finale.';
+          decisionNote.textContent = window.generationLiaisonTranslate(
+            'Pré-jugement indicatif uniquement : l’administration prend la décision finale.'
+          );
           const inventory = document.createElement('ul');
           Object.entries(closureInventoryLabels).forEach(([key, label]) => {
             const item = document.createElement('li');
             const count = request.aiReviewInventory?.[key];
-            item.textContent = `${label} : ${Number.isSafeInteger(count) && count >= 0 ? count : 'indisponible'}`;
+            item.textContent = `${window.generationLiaisonTranslate(label)} : ${
+              Number.isSafeInteger(count) && count >= 0 ? count : 'indisponible'
+            }`;
             inventory.append(item);
           });
           details.append(heading, rationale, checks, decisionNote, inventory);
           reviewCell.append(details);
           const reviewedAt = document.createElement('small');
-          reviewedAt.textContent = `Analyse du ${formatDate(request.aiReviewedAt)}`;
+          reviewedAt.textContent = `${window.generationLiaisonTranslate('Analyse du')} ${formatDate(request.aiReviewedAt)}`;
           reviewCell.append(reviewedAt);
         } else {
-          reviewCell.textContent = 'Analyse Louis à effectuer';
+          reviewCell.textContent = window.generationLiaisonTranslate('Analyse Louis à effectuer');
         }
         row.append(reviewCell);
         const actionCell = document.createElement('td');
         const reviewButton = document.createElement('button');
         reviewButton.className = 'button secondary';
         reviewButton.type = 'button';
-        reviewButton.textContent = request.aiReviewSummary ? 'Actualiser le pré-jugement Louis' : 'Pré-jugement Louis';
+        reviewButton.textContent = window.generationLiaisonTranslate(
+          request.aiReviewSummary ? 'Actualiser le pré-jugement Louis' : 'Pré-jugement Louis'
+        );
         reviewButton.setAttribute('aria-label', `${reviewButton.textContent} — ${request.name}`);
         reviewButton.addEventListener('click', () => reviewAccountClosureRequest(request, reviewButton));
         actionCell.append(reviewButton);
         const button = document.createElement('button');
         button.className = 'button secondary';
         button.type = 'button';
-        button.textContent = request.status === 'processing' ? 'Marquer la demande traitée' : 'Prendre en charge';
+        button.textContent = window.generationLiaisonTranslate(
+          request.status === 'processing' ? 'Marquer la demande traitée' : 'Prendre en charge'
+        );
         button.setAttribute('aria-label', `${button.textContent} — ${request.name}`);
         button.addEventListener('click', () => updateAccountClosureRequest(request, button));
         actionCell.append(button);
@@ -2825,12 +2846,16 @@
           setStatus('Effectuez et examinez le pré-jugement Louis avant de confirmer la clôture.', true);
           return;
         }
-        const confirmation = 'Avez-vous vérifié le pré-jugement Louis et les données réelles ? La décision finale vous appartient.';
+        const confirmation = window.generationLiaisonTranslate(
+          'Avez-vous vérifié le pré-jugement Louis et les données réelles ? La décision finale vous appartient.'
+        );
         if (!window.confirm(`${confirmation}\n\n${request.name}`)) {
           return;
         }
         const resolutionNote = window.prompt(
-          `${request.name}\n\nAprès vérification du pré-jugement Louis et des données réelles, décrivez les données effacées et celles conservées avec leur motif (au moins 20 caractères).`
+          `${request.name}\n\n${window.generationLiaisonTranslate(
+            'Après vérification du pré-jugement Louis et des données réelles, décrivez les données effacées et celles conservées avec leur motif (au moins 20 caractères).'
+          )}`
         );
         if (resolutionNote === null) return;
         if (resolutionNote.trim().length < 20) {
@@ -2874,6 +2899,10 @@
         renderEmpty(tbody, 7, message);
       }
     }
+
+    window.addEventListener('generationliaisonlanguagechange', () => {
+      if (adminCan('accounts')) return loadAccountClosureRequests();
+    });
 
     async function loadSeniorLinkRequests() {
       const container = document.getElementById('senior-link-requests');

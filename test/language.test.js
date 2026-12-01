@@ -149,6 +149,104 @@ test('homepage, administration and game labels translate without overwriting cha
   assert.equal(app.nodes[2].textContent, 'Un espace pour la direction');
 });
 
+test('account closure queue labels, filters and actions translate to English', () => {
+  const app = setup('en');
+  for (const [french, english] of [
+    ['Demandes de clôture et d’effacement', 'Account closure and deletion requests'],
+    ['Le compte est désactivé dès la demande. Traitez chaque demande dans les 30 jours calendaires suivant sa réception. L’IA prépare un pré-jugement indicatif à partir d’un inventaire minimisé ; elle n’accède ni au contenu des notes et transmissions ni aux justificatifs professionnels. L’administration vérifie les données réelles, décide des suppressions ou conservations, puis confirme le traitement avec une note.',
+      'The account is disabled as soon as the request is made. Handle each request within 30 calendar days of receipt. The AI prepares an indicative preliminary assessment from a minimized inventory; it cannot access the content of notes or updates, or professional documents. The administration checks the actual data, decides what to delete or retain, then confirms processing with a note.'],
+    ['Demande reçue', 'Request received'],
+    ['Échéance (30 jours)', 'Due date (30 days)'],
+    ['Compte', 'Account'],
+    ['Rôle', 'Role'],
+    ['État', 'State'],
+    ['Actions', 'Actions'],
+    ['Pré-jugement Louis et inventaire', 'Louis preliminary assessment and inventory'],
+    ['Rechercher un nom ou un e-mail', 'Search by name or email'],
+    ['Filtrer par état', 'Filter by status'],
+    ['Toutes les demandes', 'All requests'],
+    ['À examiner', 'Needs review'],
+    ['En cours de traitement', 'In progress'],
+    ['Filtrer les échéances', 'Filter deadlines'],
+    ['Délais dépassés', 'Overdue deadlines'],
+    ['Échéance dans les 7 prochains jours', 'Due within the next 7 days'],
+    ['Échéances plus tard', 'Later deadlines'],
+    ['Échéances inconnues', 'Unknown deadlines'],
+    ['Demandes affichées', 'Requests shown'],
+    ['Dossier apparemment simple à examiner', 'Apparently straightforward to review'],
+    ['Données partagées à examiner', 'Shared data to review'],
+    ['Vérifications supplémentaires recommandées', 'Additional checks recommended'],
+    ['Justificatifs professionnels', 'Professional verification documents'],
+    ['Notifications', 'Notifications'],
+    ['Envois de notifications', 'Notification deliveries'],
+    ['Messages entre contacts', 'Messages between contacts'],
+    ['Abonnements push', 'Push subscriptions'],
+    ['Réservations annuaire', 'Directory bookings'],
+    ['Traces d’acceptation des conditions', 'Terms acceptance records'],
+    ['Organisations', 'Organizations'],
+    ['Associations aux équipes', 'Team memberships'],
+    ['Partenariats de services', 'Service partnerships'],
+    ['Journal de liaison', 'Activity log'],
+    ['Tâches partagées', 'Shared tasks'],
+    ['Annuaire partagé', 'Shared directory'],
+    ['Personnes suivies dans les équipes', 'People supported by teams'],
+    ['Notes partagées', 'Shared notes'],
+    ['Visites', 'Visits'],
+    ['Services', 'Services'],
+    ['Événements de visite', 'Visit events'],
+    ['Évaluations de visite', 'Visit evaluations'],
+    ['Traces d’accès au suivi', 'Access records for updates'],
+    ['Messages Louis', 'Louis messages'],
+    ['Senior', 'Senior'],
+    ['Aidant', 'Caregiver'],
+    ['Intervenant', 'Professional'],
+    ['Soignant en établissement', 'Facility care staff'],
+    ['Entreprise / résidence', 'Business / residence'],
+    ['Premium ou essai', 'Premium or trial'],
+    ['Gratuit ou formule inactive', 'Free or inactive plan'],
+    ['Initiée par l’administration', 'Started by the administration'],
+    ['Demandée par le titulaire', 'Requested by the account holder'],
+    ['Pré-jugement indicatif uniquement : l’administration prend la décision finale.',
+      'This preliminary assessment is indicative only; the administration makes the final decision.'],
+    ['Analyse du', 'Assessment on'],
+    ['Analyse Louis à effectuer', 'Louis assessment to be completed'],
+    ['Pré-jugement Louis disponible', 'Louis preliminary assessment available'],
+    ['Pré-jugement Louis', 'Louis preliminary assessment'],
+    ['Actualiser le pré-jugement Louis', 'Refresh the Louis preliminary assessment'],
+    ['Marquer la demande traitée', 'Mark request as processed'],
+    ['Prendre en charge', 'Start processing'],
+    ['Préparation du pré-jugement Louis à partir des seuls décomptes…',
+      'Preparing Louis’s preliminary assessment from record counts only…'],
+    ['Effectuez et examinez le pré-jugement Louis avant de confirmer la clôture.',
+      'Run and review Louis’s preliminary assessment before confirming account closure.'],
+    ['Pré-jugement indicatif prêt. L’administration doit vérifier les données et décider.',
+      'Indicative preliminary assessment ready. An administrator must review the data and make the decision.'],
+    ['Avez-vous vérifié le pré-jugement Louis et les données réelles ? La décision finale vous appartient.',
+      'Have you reviewed Louis’s preliminary assessment and the actual data? The final decision is yours.'],
+    ['Après vérification du pré-jugement Louis et des données réelles, décrivez les données effacées et celles conservées avec leur motif (au moins 20 caractères).',
+      'After reviewing Louis’s preliminary assessment and the actual data, describe the data deleted and retained, with reasons (at least 20 characters).'],
+    ['Ajoutez une note de traitement d’au moins 20 caractères.', 'Add a processing note of at least 20 characters.'],
+    ['Demande prise en charge.', 'Request is being processed.'],
+    ['Demande clôturée.', 'Request closed.'],
+    ['Impossible de charger les demandes de clôture.', 'Unable to load account closure requests.'],
+    ['Impossible de préparer le pré-jugement Louis.', 'Unable to prepare Louis’s preliminary assessment.'],
+    ['Impossible de mettre à jour la demande.', 'Unable to update the request.'],
+    ['Aucune demande en attente.', 'No pending requests.'],
+    ['Aucune demande ne correspond à ces filtres.', 'No requests match these filters.']
+  ]) assert.equal(app.window.generationLiaisonTranslate(french), english, french);
+});
+
+test('account closure API fallback errors translate to English', () => {
+  const app = setup('en');
+  for (const [french, english] of [
+    ['Impossible de charger les demandes de clôture.', 'Unable to load account closure requests.'],
+    ['Impossible de préparer l’analyse IA de cette demande.', 'Unable to prepare the AI analysis for this request.'],
+    ['Impossible de mettre à jour la demande de clôture.', 'Unable to update the closure request.']
+  ]) {
+    assert.equal(app.window.generationLiaisonTranslateError(french), english, french);
+  }
+});
+
 test('admin error display preserves unknown server details after translating known errors', () => {
   const page = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
   const start = page.indexOf('    function setStatus(message, isError = false, translate = true)');
