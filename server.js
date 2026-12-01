@@ -9495,7 +9495,13 @@ app.get('/api/logs/all', requireAuth, requireAidantSeniorContext, async (req, re
       if (!cursor.rows.length) return res.status(400).json({ error: 'Le repère du carnet est invalide.' });
     }
     const { rows } = await pool.query(
-      `SELECT log.id, log.senior_id, log.author_id, author.name AS author_name, log.content, log.log_type, log.created_at
+      `SELECT log.id, log.senior_id, log.author_id, author.name AS author_name,
+              CASE WHEN author.id = $3 OR (
+                author.account_photo IS NOT NULL AND (author.role = 'pro' OR author.share_account_photo = TRUE)
+                AND EXISTS (SELECT 1 FROM app_user_contacts c
+                            WHERE c.user_id = $3 AND c.contact_user_id = author.id)
+              ) THEN author.id ELSE NULL END AS author_photo_contact_id,
+              log.content, log.log_type, log.created_at
        FROM app_logs log
        LEFT JOIN app_users author ON author.id = log.author_user_id AND author.is_active
        WHERE log.senior_id = $1
@@ -9503,7 +9509,7 @@ app.get('/api/logs/all', requireAuth, requireAidantSeniorContext, async (req, re
               (SELECT created_at, id FROM app_logs WHERE senior_id = $1 AND id = $2::bigint))
        ORDER BY log.created_at DESC, log.id DESC
        LIMIT 100`,
-      [req.authUser.seniorId, before || null]
+      [req.authUser.seniorId, before || null, req.authUser.id]
     );
     res.set('Cache-Control', 'private, no-store');
     res.json(rows);

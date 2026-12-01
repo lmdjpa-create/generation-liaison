@@ -1569,6 +1569,7 @@ test('journal attributes authenticated authors and pages privately through equal
   assert.equal(first.status, 200);
   assert.equal(first.data.length, 100);
   assert.equal(first.data[0].author_name, aidant.user.name);
+  assert.equal(first.data[0].author_photo_contact_id, aidant.user.id);
   assert.equal(first.data[1].author_name, null);
   assert.equal(first.data[1].author_id, 2);
   const next = await request(`/api/logs/all?before=${first.data[99].id}`, { user: aidant, seniorId });
@@ -1576,6 +1577,19 @@ test('journal attributes authenticated authors and pages privately through equal
   assert.equal(next.data.length, 2);
   assert.equal(new Set([...first.data, ...next.data].map(item => String(item.id))).size, 102);
   assert.ok(next.data.every(item => item.author_name === null));
+  const seniorBefore = await request('/api/logs/all', { user: senior });
+  assert.equal(seniorBefore.data[0].author_photo_contact_id, null);
+  const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lX4AAAAASUVORK5CYII=', 'base64');
+  assert.equal((await fetch(`${baseUrl}/api/account/profile-photo`, {
+    method: 'PUT', headers: { Authorization: `Bearer ${aidant.token}`, 'Content-Type': 'image/png' }, body: image
+  })).status, 200);
+  assert.equal((await request('/api/logs/all', { user: senior })).data[0].author_photo_contact_id, null);
+  assert.equal((await request('/api/contacts', { user: senior, body: { contactUserId: aidant.user.id } })).status, 201);
+  assert.equal((await request('/api/logs/all', { user: senior })).data[0].author_photo_contact_id, aidant.user.id);
+  assert.equal((await request('/api/account/profile', {
+    user: aidant, method: 'PUT', body: { civility: 'unspecified', shareAccountPhoto: false }
+  })).status, 200);
+  assert.equal((await request('/api/logs/all', { user: senior })).data[0].author_photo_contact_id, null);
   assert.equal((await request(`/api/logs/all?before=${foreign.rows[0].id}`, { user: aidant, seniorId })).status, 400);
   for (const cursor of ['-1', '0', '1.1', '9223372036854775808', 'abc']) {
     assert.equal((await request(`/api/logs/all?before=${cursor}`, { user: aidant, seniorId })).status, 400);
