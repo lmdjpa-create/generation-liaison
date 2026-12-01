@@ -1025,12 +1025,21 @@ test('account closure deadlines flag overdue and near-due requests without label
   const end = source.indexOf('    function renderAccountClosureRequests(', start);
   assert.ok(start >= 0 && end > start);
   const context = {};
-  vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.deadlineStatus = accountClosureDeadlineStatus;`, context);
+  vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.deadlineStatus = accountClosureDeadlineStatus;` +
+    '\nglobalThis.deadlineCounts = accountClosureDeadlineCounts;', context);
   const now = Date.parse('2026-01-01T00:00:00Z');
   assert.equal(context.deadlineStatus('2025-12-31T23:59:59Z', now), 'Délai dépassé');
   assert.equal(context.deadlineStatus('2026-01-08T00:00:00Z', now), 'Échéance dans les 7 prochains jours');
   assert.equal(context.deadlineStatus('2026-01-09T00:00:00Z', now), '');
   assert.equal(context.deadlineStatus('invalid', now), '');
+  const counts = context.deadlineCounts([
+    { dueAt: '2025-12-31T23:59:59Z' },
+    { dueAt: '2026-01-08T00:00:00Z' },
+    { dueAt: '2026-01-09T00:00:00Z' },
+    { dueAt: 'invalid' }
+  ], now);
+  assert.equal(counts.dueSoon, 1);
+  assert.equal(counts.overdue, 1);
 });
 
 test('recorded closures show a global total and a selectable monthly count without retaining names', () => {

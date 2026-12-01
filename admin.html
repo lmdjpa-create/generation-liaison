@@ -635,6 +635,7 @@
           <div class="panel-head">
             <div><h2>Demandes de clôture et d’effacement</h2><p>Le compte est désactivé dès la demande. Traitez chaque demande dans les 30 jours calendaires suivant sa réception. L’IA prépare un pré-jugement indicatif à partir d’un inventaire minimisé ; elle n’accède ni au contenu des notes et transmissions ni aux justificatifs professionnels. L’administration vérifie les données réelles, décide des suppressions ou conservations, puis confirme le traitement avec une note.</p></div>
           </div>
+          <p id="account-closure-summary" role="status" aria-live="polite" aria-atomic="true"></p>
           <div class="table-wrap"><table>
             <thead><tr><th>Demande reçue</th><th>Échéance (30 jours)</th><th>Compte</th><th>Rôle</th><th>État</th><th>Pré-jugement Louis et inventaire</th><th>Actions</th></tr></thead>
             <tbody id="account-closure-requests-body"></tbody>
@@ -2644,8 +2645,24 @@
       return '';
     }
 
+    function accountClosureDeadlineCounts(requests, now = Date.now()) {
+      return requests.reduce((counts, request) => {
+        const status = accountClosureDeadlineStatus(request.dueAt, now);
+        if (status === 'Délai dépassé') counts.overdue++;
+        if (status === 'Échéance dans les 7 prochains jours') counts.dueSoon++;
+        return counts;
+      }, { dueSoon: 0, overdue: 0 });
+    }
+
     function renderAccountClosureRequests(requests) {
       const tbody = document.getElementById('account-closure-requests-body');
+      const summary = document.getElementById('account-closure-summary');
+      const deadlineCounts = accountClosureDeadlineCounts(requests);
+      summary.textContent = requests.length
+        ? `${window.generationLiaisonTranslate('Demandes affichées')} : ${requests.length} · ${
+          window.generationLiaisonTranslate('Échéances dans les 7 prochains jours')
+        } : ${deadlineCounts.dueSoon} · ${window.generationLiaisonTranslate('Délais dépassés')} : ${deadlineCounts.overdue}`
+        : '';
       if (!requests.length) return renderEmpty(tbody, 7, 'Aucune demande en attente.');
       tbody.replaceChildren();
       requests.forEach(request => {

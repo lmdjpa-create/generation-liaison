@@ -3636,6 +3636,8 @@
     'Échéance (30 jours)': 'Due date (30 days)',
     'Délai dépassé': 'Overdue',
     'Échéance dans les 7 prochains jours': 'Due within the next 7 days',
+    'Demandes affichées': 'Requests shown',
+    'Délais dépassés': 'Overdue deadlines',
     'Compte': 'Account',
     'État': 'State',
     'Pré-jugement IA et inventaire': 'AI preliminary assessment and inventory',
