@@ -3095,7 +3095,10 @@ test('known safety and session messages translate without changing unknown serve
 
 test('fixed server error responses have English translations', () => {
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  const errors = [...server.matchAll(/\berror:\s*'([^'\n]+)'/g)].map(match => match[1]);
+  const errors = [
+    ...[...server.matchAll(/\berror:\s*'([^'\n]+)'/g)].map(match => match[1]),
+    ...[...server.matchAll(/sendApiError\(res,\s*error,\s*'([^'\n]+)'/g)].map(match => match[1])
+  ];
   assert.ok(errors.length > 300);
   const app = setup('en');
   for (const error of new Set(errors)) {
