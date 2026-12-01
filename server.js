@@ -1949,7 +1949,7 @@ app.get('/api/admin/monthly-statistics/export', requireAuth, requireAdmin, async
   }
   try {
     const months = await loadAdminMonthlyStatistics(from, to);
-    const csv = '\uFEFFMois;Inscriptions de comptes;Ventes de tablettes;Désinscriptions enregistrées\r\n' +
+    const csv = '\uFEFFMois;Inscriptions de comptes;Quantité de tablettes vendues;Désinscriptions enregistrées\r\n' +
       months.map(row => `${row.month};${row.registrations};${row.sales};${row.closures}`).join('\r\n');
     res.set('Cache-Control', 'private, no-store');
     res.set('Content-Disposition', `attachment; filename="statistiques-${from}-${to}.csv"`);

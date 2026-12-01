@@ -87,6 +87,8 @@ test('static text and labels translate and return to French', () => {
     ['Des solutions numériques pour simplifier votre comptabilité et optimiser votre trésorerie.', 'Digital solutions to simplify your accounting and optimize your cash flow.'],
     ['Automatisez vos processus comptables pour gagner en productivité.', 'Automate your accounting processes to improve productivity.'],
     ['Outils performants pour une gestion simplifiée et un pilotage précis de votre entreprise.', 'Effective tools for simpler management and precise business oversight.'],
+    ['Quantité de tablettes vendues', 'Quantity of tablets sold'],
+    ['Historique agrégé, tous pays. La quantité mensuelle correspond aux ventes confirmées de tablettes, pas à un chiffre d’affaires. Les locations en cours restent un état actuel, pas un événement mensuel. Les anciennes données effacées ne peuvent pas être reconstituées.', 'Aggregate history across all countries. The monthly quantity is confirmed tablet units sold, not revenue. Ongoing rentals remain a current state, not a monthly event. Previously erased data cannot be reconstructed.'],
     ['Connexion Sécurisée', 'Secure sign-in'],
     ['Créer un Compte', 'Create an account'],
     ['Votre profil', 'Your profile']

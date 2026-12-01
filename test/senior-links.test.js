@@ -258,7 +258,7 @@ test('administrative roles enforce scopes on the server without allowing public 
   assert.equal((await request(base, { user: accounts, admin: true, method: 'PATCH', body: { active: false } })).status, 200);
 });
 
-test('monthly registrations and net confirmed sales survive erasure and schema refresh with anonymous CSV export', async () => {
+test('monthly registrations and net confirmed tablet quantities survive erasure and schema refresh with anonymous CSV export', async () => {
   const admin = (await request('/api/auth/login', { body: { email: 'tablet-details-admin@example.test', password: 'a-test-password-123' } })).data;
   const overview = async () => (await request('/api/admin/overview', { user: admin, admin: true })).data;
   const before = await overview();
@@ -288,6 +288,7 @@ test('monthly registrations and net confirmed sales survive erasure and schema r
   assert.equal(csv.status, 200);
   assert.match(csv.headers.get('content-type'), /text\/csv/);
   const text = await csv.text();
+  assert.match(text.split('\r\n')[0], /Quantité de tablettes vendues/);
   assert.match(text, /2011-04;0;4;0/);
   assert.doesNotMatch(text, /@|monthly-history-person|user_id/);
   assert.equal((await request('/api/admin/monthly-statistics/export?from=2020-13&to=2020-12', { user: reader, admin: true })).status, 400);

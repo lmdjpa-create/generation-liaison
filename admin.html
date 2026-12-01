@@ -553,10 +553,10 @@
             <p id="admin-export-status" role="status"></p>
             <div id="admin-monthly-comparison" class="monthly-comparison"></div>
             <div class="table-wrap"><table>
-              <thead><tr><th>Mois</th><th>Inscriptions de comptes</th><th>Ventes de tablettes</th><th>Désinscriptions enregistrées</th></tr></thead>
+              <thead><tr><th>Mois</th><th>Inscriptions de comptes</th><th>Quantité de tablettes vendues</th><th>Désinscriptions enregistrées</th></tr></thead>
               <tbody id="admin-monthly-body"></tbody>
             </table></div>
-            <p>Historique agrégé, tous pays. Les locations en cours restent un état actuel, pas un événement mensuel. Les anciennes données effacées ne peuvent pas être reconstituées.</p>
+            <p>Historique agrégé, tous pays. La quantité mensuelle correspond aux ventes confirmées de tablettes, pas à un chiffre d’affaires. Les locations en cours restent un état actuel, pas un événement mensuel. Les anciennes données effacées ne peuvent pas être reconstituées.</p>
           </details>
           <div class="account-filters">
             <label>Rechercher un nom ou un e-mail <input id="admin-account-search" type="search" maxlength="254"></label>
@@ -2867,7 +2867,7 @@
       const previousMonth = number === 1 ? `${String(year - 1).padStart(4, '0')}-12` : `${year}-${String(number - 1).padStart(2, '0')}`;
       const current = adminMonthlyCache.find(row => row.month === month);
       const previous = adminMonthlyCache.find(row => row.month === previousMonth);
-      for (const [key, label] of [['registrations', 'Inscriptions de comptes'], ['sales', 'Ventes de tablettes'], ['closures', 'Désinscriptions enregistrées']]) {
+      for (const [key, label] of [['registrations', 'Inscriptions de comptes'], ['sales', 'Quantité de tablettes vendues'], ['closures', 'Désinscriptions enregistrées']]) {
         const card = document.createElement('div');
         const title = document.createElement('span');
         title.textContent = window.generationLiaisonTranslate(label);
