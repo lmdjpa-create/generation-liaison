@@ -112,6 +112,8 @@ test('administrator sees the current count of access-removal requests', async ()
   }
   const container = new Element('div');
   const count = new Element('p');
+  const filter = new Element('select');
+  filter.value = 'all';
   let confirmationMessage = '';
   let requests = [
     { id: 'removal-id', senior_name: 'Senior', aidant_name: 'Aidant', requested_by: 'senior',
@@ -125,7 +127,8 @@ test('administrator sees the current count of access-removal requests', async ()
   ];
   const context = {
     document: {
-      getElementById: id => id === 'senior-link-removal-count' ? count : container,
+      getElementById: id => id === 'senior-link-removal-count' ? count :
+        id === 'senior-link-removal-filter' ? filter : container,
       createElement: tag => new Element(tag),
       createTextNode: text => text
     },
@@ -139,7 +142,8 @@ test('administrator sees the current count of access-removal requests', async ()
   };
   vm.runInNewContext(`${source.slice(start, end)}\nthis.load = loadSeniorLinkRemovals;`, context);
   await context.load();
-  assert.equal(count.textContent, 'Demandes de retrait en cours : 3 — du senior : 2, de l’aidant : 1');
+  assert.equal(count.textContent,
+    'Demandes de retrait en cours : 3 — du senior : 2, de l’aidant : 1 — Demandes affichées : 3');
   assert.equal(container.children[0].children[1].textContent, 'Demande reçue le date:2026-11-30T10:00:00.000Z.');
   assert.equal(container.children[0].children[2].textContent,
     'Code envoyé le date:2099-12-01T10:00:00.000Z, valable jusqu’au date:2099-12-01T10:30:00.000Z.');
@@ -154,9 +158,20 @@ test('administrator sees the current count of access-removal requests', async ()
     'Code envoyé le date:2000-12-01T10:00:00.000Z, expiré le date:2000-12-01T10:30:00.000Z.');
   await container.children[1].children[2].handlers.click();
   assert.equal(confirmationMessage, 'Retirer cette association ?\n\nSenior 2 — Aidant 2');
+  filter.value = 'aidant';
+  await filter.onchange();
+  assert.match(count.textContent, /Demandes affichées : 1$/);
+  assert.equal(container.children.length, 1);
+  assert.equal(container.children[0].children[0].textContent.startsWith('Senior 2'), true);
+  filter.value = 'senior';
+  await filter.onchange();
+  assert.match(count.textContent, /Demandes affichées : 2$/);
+  assert.equal(container.children.length, 2);
   requests = [];
+  filter.value = 'all';
   await context.load();
-  assert.equal(count.textContent, 'Demandes de retrait en cours : 0 — du senior : 0, de l’aidant : 0');
+  assert.equal(count.textContent,
+    'Demandes de retrait en cours : 0 — du senior : 0, de l’aidant : 0 — Demandes affichées : 0');
 });
 
 function makeAccountsContext() {

@@ -2773,6 +2773,12 @@
     'Demandes de retrait d’accès': 'Access removal requests',
     'Pour une demande du senior, l’accès est suspendu : envoyez-lui le code de confirmation par e-mail. Pour une demande de l’aidant, retirez l’association depuis ce tableau.':
       'For a senior’s request, access is suspended: send them a confirmation code by email. For a caregiver’s request, remove the link from this panel.',
+    'Filtrer les demandes de retrait': 'Filter removal requests',
+    'Toutes': 'All',
+    'Demandées par le senior': 'Requested by the person',
+    'Demandées par l’aidant': 'Requested by the caregiver',
+    'Demandes affichées': 'Requests shown',
+    'Aucune demande ne correspond à ce filtre.': 'No requests match this filter.',
     'Le senior doit accepter la demande de l’aidant dans son espace.':
       'The senior must accept the caregiver’s request in their account.',
     'Aucune demande de retrait en cours.': 'No pending removal requests.',

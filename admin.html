@@ -523,6 +523,13 @@
           <div class="panel-head">
             <div><h2>Demandes de retrait d’accès</h2><p>Pour une demande du senior, l’accès est suspendu : envoyez-lui le code de confirmation par e-mail. Pour une demande de l’aidant, retirez l’association depuis ce tableau.</p></div>
           </div>
+          <label for="senior-link-removal-filter">Filtrer les demandes de retrait
+            <select id="senior-link-removal-filter">
+              <option value="all">Toutes</option>
+              <option value="senior">Demandées par le senior</option>
+              <option value="aidant">Demandées par l’aidant</option>
+            </select>
+          </label>
           <p id="senior-link-removal-count" role="status" aria-live="polite" aria-atomic="true"></p>
           <div id="senior-link-removals" aria-live="polite">Chargement des demandes…</div>
         </section>
@@ -2877,20 +2884,27 @@
     async function loadSeniorLinkRemovals() {
       const container = document.getElementById('senior-link-removals');
       const count = document.getElementById('senior-link-removal-count');
+      const filter = document.getElementById('senior-link-removal-filter');
+      filter.onchange = loadSeniorLinkRemovals;
       count.textContent = '';
       try {
         const { requests } = await adminRequest('/api/admin/senior-link-removals');
         container.replaceChildren();
+        const visibleRequests = requests.filter(request =>
+          filter.value === 'all' || request.requested_by === filter.value);
         const seniorRequests = requests.filter(request => request.requested_by === 'senior').length;
         const aidantRequests = requests.filter(request => request.requested_by === 'aidant').length;
         count.textContent = `${window.generationLiaisonTranslate('Demandes de retrait en cours')} : ${requests.length} — ` +
           `${window.generationLiaisonTranslate('du senior')} : ${seniorRequests}, ` +
-          `${window.generationLiaisonTranslate('de l’aidant')} : ${aidantRequests}`;
-        if (!requests.length) {
-          container.textContent = window.generationLiaisonTranslate('Aucune demande de retrait en cours.');
+          `${window.generationLiaisonTranslate('de l’aidant')} : ${aidantRequests} — ` +
+          `${window.generationLiaisonTranslate('Demandes affichées')} : ${visibleRequests.length}`;
+        if (!visibleRequests.length) {
+          container.textContent = window.generationLiaisonTranslate(requests.length
+            ? 'Aucune demande ne correspond à ce filtre.'
+            : 'Aucune demande de retrait en cours.');
           return;
         }
-        for (const request of requests) {
+        for (const request of visibleRequests) {
           const item = document.createElement('div');
           item.className = 'assistant-handoff';
           const description = document.createElement('p');
