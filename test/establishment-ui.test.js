@@ -348,6 +348,40 @@ test('admin site monitor requests its review in the selected interface language'
   assert.equal(button.disabled, false);
 });
 
+test('admin assistant toggle keeps its button label in the selected language', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf("    document.getElementById('assistant-toggle-button').addEventListener");
+  const end = source.indexOf("    document.getElementById('logout-button').addEventListener", start);
+  assert.ok(start >= 0 && end > start);
+  let handler;
+  const button = { dataset: { enabled: 'false' }, disabled: false, textContent: '' };
+  const messages = [];
+  const translations = {
+    'Désactiver Louis': 'Disable Louis',
+    'Activer Louis': 'Enable Louis',
+    'Louis activé.': 'Louis enabled.',
+    'Louis désactivé.': 'Louis disabled.'
+  };
+  const context = {
+    window: { generationLiaisonTranslate: text => translations[text] || text },
+    document: {
+      getElementById: () => ({ addEventListener: (_, fn) => { handler = fn; } })
+    },
+    adminRequest: async (url, options) => ({ enabled: options.body.enabled }),
+    setStatus: message => messages.push(context.window.generationLiaisonTranslate(message))
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  await handler({ currentTarget: button });
+  assert.equal(button.textContent, 'Disable Louis');
+  assert.equal(button.dataset.enabled, 'true');
+  assert.equal(messages.pop(), 'Louis enabled.');
+  await handler({ currentTarget: button });
+  assert.equal(button.textContent, 'Enable Louis');
+  assert.equal(button.dataset.enabled, 'false');
+  assert.equal(messages.pop(), 'Louis disabled.');
+  assert.equal(button.disabled, false);
+});
+
 test('director actions open only the requested panel and can close it', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
   const start = source.indexOf('    function fermerActionsEtablissement()');
