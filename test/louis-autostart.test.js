@@ -895,9 +895,47 @@ test('stopping Louis or hiding the page does not bypass a pending browser microp
     assert.equal(view.recognitions.length, 1);
     assert.match(view.element('senior-louis-welcome-status').textContent, /Patientez/);
     recognition.onend();
+    assert.match(view.element('senior-louis-welcome-status').textContent, /Le micro est arrêté/);
+    assert.equal(view.recognitions.length, 1);
     assert.equal(view.context.startWelcome(), true);
     assert.equal(view.requests.length, 0);
   }
+});
+
+test('a late microphone stop confirmation does not overwrite a newer status', () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  view.utterances[0].onend();
+  const recognition = view.recognitions[0];
+  recognition.abort = () => {};
+  recognition.onerror({ error: 'no-speech' });
+  view.context.stopLouis();
+  assert.equal(view.context.startWelcome(), false);
+  view.element('senior-louis-welcome-status').textContent = 'Autre information importante.';
+  recognition.onend();
+  assert.equal(view.element('senior-louis-welcome-status').textContent, 'Autre information importante.');
+  assert.equal(view.recognitions.length, 1);
+});
+
+test('the microphone stop confirmation remains visible after changing language while waiting', () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  view.utterances[0].onend();
+  const recognition = view.recognitions[0];
+  recognition.abort = () => {};
+  recognition.onerror({ error: 'no-speech' });
+  view.context.stopLouis();
+  assert.equal(view.context.startWelcome(), false);
+  assert.match(view.element('senior-louis-welcome-status').textContent, /Patientez/);
+  view.context.window.generationLiaisonTranslate = text => ({
+    'Arrêt du micro en cours. Patientez avant de reprendre l’écoute.': 'Stopping the microphone.',
+    'Le micro est arrêté. Vous pouvez parler avec Louis.': 'The microphone has stopped.'
+  })[text] || text;
+  recognition.onend();
+  assert.equal(view.element('senior-louis-welcome-status').textContent, 'The microphone has stopped.');
+  assert.equal(view.recognitions.length, 1);
 });
 
 test('stopping Louis warns if browser shutdown never confirms and never restarts automatically', () => {

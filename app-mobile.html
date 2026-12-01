@@ -6353,6 +6353,7 @@
     let louisAccueil = null;
     let louisStoppedRecognition = null;
     let louisStopGuardTimer = null;
+    let louisStopGuardNotice = null;
     let louisPermissionRevision = 0;
     let louisRenderedAccount = null;
     const louisTargets = {
@@ -6513,6 +6514,8 @@
     function microLouisEnArret(prefix) {
         if (!louisStoppedRecognition && (!louisAccueil?.recognitionStopping || !accueilLouisActif(louisAccueil))) return false;
         statutAccueilLouis(prefix, 'Arrêt du micro en cours. Patientez avant de reprendre l’écoute.');
+        const status = prefix && document.getElementById(`${prefix}-welcome-status`);
+        if (louisStoppedRecognition && status) louisStopGuardNotice = { userId: connectedUser?.id, prefix, text: status.textContent };
         return true;
     }
 
@@ -6529,11 +6532,13 @@
             if (cycle.recognitionStopping && !cycle.recognitionStopTimedOut) {
                 const recognition = cycle.recognition;
                 louisStoppedRecognition = recognition;
+                louisStopGuardNotice = null;
                 window.clearTimeout(louisStopGuardTimer);
                 louisStopGuardTimer = window.setTimeout(() => {
                     if (louisStoppedRecognition !== recognition) return;
                     louisStoppedRecognition = null;
                     louisStopGuardTimer = null;
+                    louisStopGuardNotice = null;
                     const prefix = louisTargets[connectedUser?.role]?.prefix;
                     if (prefix) statutAccueilLouis(prefix, 'La fin de l’écoute n’a pas été confirmée. Désactivez le micro dans votre navigateur avant de réessayer.');
                 }, 10000);
@@ -6878,6 +6883,14 @@
                     louisStoppedRecognition = null;
                     window.clearTimeout(louisStopGuardTimer);
                     louisStopGuardTimer = null;
+                    const notice = louisStopGuardNotice;
+                    louisStopGuardNotice = null;
+                    const status = notice && document.getElementById(`${notice.prefix}-welcome-status`);
+                    if (!louisAccueil && notice && connectedUser?.id === notice.userId &&
+                        (status?.textContent === notice.text ||
+                            status?.textContent === window.generationLiaisonTranslate('Arrêt du micro en cours. Patientez avant de reprendre l’écoute.'))) {
+                        statutAccueilLouis(notice.prefix, 'Le micro est arrêté. Vous pouvez parler avec Louis.');
+                    }
                 }
                 window.clearTimeout(cycle.timer);
                 cycle.recognition = null;
