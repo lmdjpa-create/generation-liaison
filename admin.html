@@ -2844,6 +2844,7 @@
           button.className = 'button secondary';
           button.type = 'submit';
           button.textContent = window.generationLiaisonTranslate('Confirmer à la place du senior');
+          button.setAttribute('aria-label', `${button.textContent} — ${request.aidant_name}, ${request.senior_name}`);
           form.append(noteLabel, hint, confirmationLabel, button);
           form.addEventListener('submit', async event => {
             event.preventDefault();

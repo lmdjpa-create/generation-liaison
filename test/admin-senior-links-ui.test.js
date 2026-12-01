@@ -13,11 +13,19 @@ test('administrator confirms a pending request and refreshes without losing an u
   assert.ok(start !== -1 && end > start);
   assert.ok(emailStart !== -1 && emailEnd > emailStart);
   class Element {
-    constructor(tag) { this.tag = tag; this.children = []; this.value = ''; this.checked = false; this.handlers = {}; }
+    constructor(tag) {
+      this.tag = tag;
+      this.children = [];
+      this.value = '';
+      this.checked = false;
+      this.handlers = {};
+      this.attributes = {};
+    }
     append(...children) { for (const child of children) { this.children.push(child); if (typeof child === 'object') child.parent = this; } }
     replaceChildren() { this.children = []; }
     remove() { this.parent.children = this.parent.children.filter(child => child !== this); }
     addEventListener(name, callback) { this.handlers[name] = callback; }
+    setAttribute(name, value) { this.attributes[name] = value; }
     contains(target) { return this === target || this.children.some(child => typeof child === 'object' && child.contains(target)); }
     querySelectorAll(selector) {
       return this.children.flatMap(child => typeof child === 'object'
@@ -66,6 +74,8 @@ test('administrator confirms a pending request and refreshes without losing an u
   const checkbox = form.querySelectorAll('input')[0];
   assert.equal(note.required, true);
   assert.equal(checkbox.required, true);
+  assert.equal(form.children[3].attributes['aria-label'],
+    'Confirmer à la place du senior — <test>, Senior');
   release = () => {};
   const refreshing = context.load();
   note.value = 'Accord vérifié directement par téléphone.';
