@@ -362,6 +362,8 @@ test('changing language preserves the active color and riddle games', () => {
   assert.equal(elements['riddle-game-label-1'].textContent, 'The banana');
   assert.match(elements['riddle-game-status'].textContent, /try again/);
   assert.equal(elements['number-game-status'].textContent, 'The number is less than 2.');
+  assert.equal(elements['number-game-range'].textContent, 'Possible numbers: 1 to 1.');
+  assert.equal(elements['number-2'].attributes['aria-label'], 'Number 2, already ruled out');
   context.repondreDevinette(1);
   assert.match(elements['riddle-game-status'].textContent, /Well done/);
   app.window.generationLiaisonSetLanguage('fr');
@@ -369,6 +371,8 @@ test('changing language preserves the active color and riddle games', () => {
   assert.equal(elements['color-game-question'].textContent, 'Choisissez le mot : Bleu');
   assert.equal(elements['riddle-game-label-1'].textContent, 'La banane');
   assert.match(elements['riddle-game-status'].textContent, /Bravo/);
+  assert.equal(elements['number-game-range'].textContent, 'Nombres possibles : 1 à 1.');
+  assert.equal(elements['number-2'].attributes['aria-label'], 'Nombre 2, déjà écarté');
 });
 
 test('changing language keeps board positions and updates accessible game labels', () => {
@@ -423,6 +427,15 @@ test('changing language keeps board positions and updates accessible game labels
   assert.match(elements['sudoku-status'].textContent, /^Fill the white cells/);
   assert.equal(elements['sequence-answer'].value, '32');
   assert.match(elements['sequence-hint'].textContent, /^Hint:/);
+  editable.value = 'x';
+  context.verifierCasesSudoku();
+  assert.match(elements['sudoku-status'].textContent, /^Row .*enter a digit from 1 to 6/);
+  app.window.generationLiaisonSetLanguage('fr');
+  context.traduireTextesJeux();
+  assert.match(elements['sudoku-status'].textContent, /^Ligne .*entrez un chiffre de 1 à 6/);
+  assert.equal(editable.value, 'x');
+  app.window.generationLiaisonSetLanguage('en');
+  context.traduireTextesJeux();
   elements['morpion-next-mode'].value = 'deux';
   context.nouveauMorpion();
   context.jouerMorpion(0);
@@ -477,14 +490,25 @@ test('word search keeps its language and progress when the interface language ch
   const [first, last] = findWord('GARDEN');
   context.choisirLettreMot(first);
   context.choisirLettreMot(last);
+  context.choisirLettreMot(0);
+  context.indiceMotsMeles();
+  const hinted = grid.findIndex(cell => cell.className.includes('hint'));
+  const hintedWord = vm.runInNewContext('indiceMotMele.mot', context);
+  assert.match(elements['word-hint'].textContent, new RegExp(`^Hint: ${hintedWord} starts at row`));
+  assert.match(grid[hinted].attributes['aria-label'], /start of/);
   app.window.generationLiaisonSetLanguage('fr');
   context.traduireTextesJeux();
   assert.equal(elements['word-grid'].children, grid);
   assert.equal(elements['word-language'].textContent, 'Les mots de cette grille sont en anglais.');
   assert.match(grid[first].className, /found/);
+  assert.match(grid[hinted].className, /hint/);
+  assert.match(grid[hinted].attributes['aria-label'], new RegExp(`début de ${hintedWord}`));
+  assert.match(elements['word-hint'].textContent, new RegExp(`^Indice : ${hintedWord} commence ligne`));
+  assert.equal(grid[0].attributes['aria-pressed'], 'true');
   context.nouveauxMotsMeles();
   assert.equal(elements['word-language'].textContent, 'Les mots de cette grille sont en français.');
   assert.notEqual(elements['word-grid'].children, grid);
+  assert.equal(elements['word-hint'].textContent, '');
 });
 
 test('English crosswords have valid crossings and retain answers when the language changes', () => {
