@@ -637,8 +637,12 @@
         </section>
         <section class="panel" data-section="accounts">
           <div class="panel-head"><div><h2>Demandes d’accès des aidants</h2><p>Le senior peut normalement accepter lui-même. En cas d’oubli, confirmez uniquement après avoir vérifié son accord directement auprès de lui. Cette action ne donne pas accès à ses contenus privés à l’administration.</p></div></div>
+          <label for="senior-link-request-search">Rechercher un nom ou un e-mail
+            <input id="senior-link-request-search" type="search" maxlength="200">
+          </label>
           <p id="senior-link-request-count" role="status" aria-live="polite" aria-atomic="true"></p>
           <div id="senior-link-requests" aria-live="polite">Chargement des demandes…</div>
+          <p id="senior-link-request-search-empty" role="status" aria-live="polite" hidden>Aucune demande ne correspond à cette recherche.</p>
         </section>
         <section class="panel" data-section="accounts">
           <div class="panel-head">
@@ -2803,6 +2807,8 @@
     async function loadSeniorLinkRequests() {
       const container = document.getElementById('senior-link-requests');
       const count = document.getElementById('senior-link-request-count');
+      const search = document.getElementById('senior-link-request-search');
+      const searchEmpty = document.getElementById('senior-link-request-search-empty');
       const hasDraft = () => container.contains(document.activeElement) ||
           [...container.querySelectorAll('textarea')].some(input => input.value.trim()) ||
           container.querySelector('input[type="checkbox"]:checked');
@@ -2812,14 +2818,28 @@
         const { requests } = await adminRequest('/api/admin/senior-link-requests');
         if (hasDraft()) return;
         container.replaceChildren();
-        count.textContent = `${window.generationLiaisonTranslate('Demandes d’accès en cours')} : ${requests.length}`;
+        const applySearch = () => {
+          const query = search.value.trim().toLocaleLowerCase();
+          let visibleCount = 0;
+          for (const item of container.children) {
+            item.hidden = Boolean(query) && !item.dataset.search.includes(query);
+            if (!item.hidden) visibleCount++;
+          }
+          count.textContent = `${window.generationLiaisonTranslate('Demandes d’accès en cours')} : ${requests.length} — ` +
+            `${window.generationLiaisonTranslate('Demandes affichées')} : ${visibleCount}`;
+          searchEmpty.hidden = requests.length === 0 || visibleCount > 0;
+        };
+        search.oninput = applySearch;
         if (!requests.length) {
+          applySearch();
           container.textContent = window.generationLiaisonTranslate('Aucune demande d’accès en cours.');
           return;
         }
         for (const request of requests) {
           const item = document.createElement('div');
           item.className = 'assistant-handoff';
+          item.dataset.search = [request.aidant_name, request.aidant_email, request.senior_name, request.senior_email]
+            .map(value => String(value || '').toLocaleLowerCase()).join(' ');
           const description = document.createElement('p');
           description.append(
             document.createTextNode(`${request.aidant_name} (`), emailNode(request.aidant_email),
@@ -2873,8 +2893,11 @@
           item.append(description, received, form);
           container.append(item);
         }
+        applySearch();
       } catch (error) {
         count.textContent = '';
+        searchEmpty.hidden = true;
+        search.oninput = null;
         const message = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les demandes d’accès.');
         if (hasDraft()) setStatus(message, true, false);
         else container.textContent = message;

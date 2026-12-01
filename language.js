@@ -1596,6 +1596,8 @@
     'Le senior peut normalement accepter lui-même. En cas d’oubli, confirmez uniquement après avoir vérifié son accord directement auprès de lui. Cette action ne donne pas accès à ses contenus privés à l’administration.': 'The person can normally accept the request themselves. If they forget, confirm only after checking their agreement directly with them. This does not give administrators access to private content.',
     'Aucune demande d’accès en cours.': 'No pending access requests.',
     'Demandes d’accès en cours': 'Pending access requests',
+    'Rechercher un nom ou un e-mail': 'Search by name or email',
+    'Aucune demande ne correspond à cette recherche.': 'No requests match this search.',
     'Demandes de retrait en cours': 'Pending access removal requests',
     'du senior': 'from the person',
     'de l’aidant': 'from the caregiver',

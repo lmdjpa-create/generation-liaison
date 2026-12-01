@@ -20,6 +20,8 @@ test('administrator confirms a pending request and refreshes without losing an u
       this.checked = false;
       this.handlers = {};
       this.attributes = {};
+      this.dataset = {};
+      this.hidden = false;
     }
     append(...children) { for (const child of children) { this.children.push(child); if (typeof child === 'object') child.parent = this; } }
     replaceChildren() { this.children = []; }
@@ -38,6 +40,9 @@ test('administrator confirms a pending request and refreshes without losing an u
   }
   const container = new Element('div');
   const count = new Element('p');
+  const search = new Element('input');
+  const searchEmpty = new Element('p');
+  searchEmpty.hidden = true;
   const requests = [{ id: 'request-id', aidant_name: '<test>', aidant_email: 'aidant@example.test',
     senior_name: 'Senior', senior_email: 'senior@example.test', created_at: '2026-11-30T10:00:00.000Z' }];
   const calls = [];
@@ -46,7 +51,9 @@ test('administrator confirms a pending request and refreshes without losing an u
   const context = {
     document: {
       activeElement: null,
-      getElementById: id => id === 'senior-link-request-count' ? count : container,
+      getElementById: id => id === 'senior-link-request-count' ? count :
+        id === 'senior-link-request-search' ? search :
+          id === 'senior-link-request-search-empty' ? searchEmpty : container,
       createElement: tag => new Element(tag),
       createTextNode: text => text
     },
@@ -67,8 +74,17 @@ test('administrator confirms a pending request and refreshes without losing an u
   };
   vm.runInNewContext(`${source.slice(emailStart, emailEnd)}\n${source.slice(start, end)}\nthis.load = loadSeniorLinkRequests;`, context);
   await context.load();
-  assert.equal(count.textContent, 'Demandes d’accès en cours : 1');
+  assert.equal(count.textContent, 'Demandes d’accès en cours : 1 — Demandes affichées : 1');
   const item = container.children[0];
+  search.value = 'missing';
+  search.oninput();
+  assert.equal(count.textContent, 'Demandes d’accès en cours : 1 — Demandes affichées : 0');
+  assert.equal(item.hidden, true);
+  assert.equal(searchEmpty.hidden, false);
+  search.value = 'aidant@example.test';
+  search.oninput();
+  assert.equal(item.hidden, false);
+  assert.equal(searchEmpty.hidden, true);
   assert.match(item.children[0].children[0], /<test>/);
   assert.equal(item.children[0].children[1].href, 'mailto:aidant%40example.test');
   assert.equal(item.children[0].children[3].href, 'mailto:senior%40example.test');
