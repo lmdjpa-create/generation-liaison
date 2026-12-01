@@ -10782,10 +10782,10 @@
                 .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
             const last = updates[0];
             const stages = role === 'aidant' ? updates.map(event =>
-                `${formatDateTime(event.createdAt)} · ${event.visitType} — ${t(stageLabel(event.type))}${event.note ? ` : ${event.note}` : ''}`
+                `${formatDateTime(event.createdAt)} · ${t(event.visitType)} — ${t(stageLabel(event.type))}${event.note ? ` : ${event.note}` : ''}`
             ) : [];
             fields.following.textContent = role === 'aidant' ? stages.join('\n')
-                : !visits.length ? '' : `${t('Interventions du jour ou actualisées aujourd’hui')} : ${visits.length}${last ? `\n${t('Dernière étape')} : ${last.visitType} — ${t(stageLabel(last.type))}` : ''}`;
+                : !visits.length ? '' : `${t('Interventions du jour ou actualisées aujourd’hui')} : ${visits.length}${last ? `\n${t('Dernière étape')} : ${t(last.visitType)} — ${t(stageLabel(last.type))}` : ''}`;
         } else if (role !== 'pro') {
             fields.following.textContent = t('Impossible de charger le suivi des interventions.');
         } else if (results.following.status === 'fulfilled') {
@@ -12263,7 +12263,7 @@
             } else result.visits.forEach(visit => {
                 const item = document.createElement('div');
                 item.className = 'progress-item';
-                item.append(makeTextElement('strong', `${formatDateTime(visit.scheduledAt)} · ${visit.visitType}`));
+                item.append(makeTextElement('strong', `${formatDateTime(visit.scheduledAt)} · ${window.generationLiaisonTranslate(visit.visitType)}`));
                 const progress = progressArray(visit.progress);
                 const state = progress.length
                     ? stageLabel(progress[progress.length - 1].type)

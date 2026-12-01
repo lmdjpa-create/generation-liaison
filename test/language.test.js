@@ -2174,7 +2174,10 @@ test('visit evaluation drafts survive refreshes and edits made while saving', as
   const context = {
     sharedFollowingRevision: 0, sharedFollowingLoadId: 0,
     connectedUser: { id: 'alice', role: 'aidant' }, activeSeniorProfileId: 'first',
-    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: (message, fallback) => message || fallback },
+    window: {
+      generationLiaisonTranslate: text => text === 'Visite' ? 'Visit' : text,
+      generationLiaisonTranslateError: (message, fallback) => message || fallback
+    },
     document: { createElement: makeElement, getElementById: () => container },
     makeTextElement: (tag, text) => Object.assign(makeElement(tag), { textContent: text }),
     planningRequest: url => new Promise((resolve, reject) => requests.push({ url, resolve, reject })),
@@ -2189,6 +2192,7 @@ test('visit evaluation drafts survive refreshes and edits made while saving', as
   const initial = context.chargerSuiviPartage('aidant');
   requests[0].resolve(data);
   await initial;
+  assert.equal(container.children[0].children[0].textContent, 'date · Visit');
   const section = container.children[0].children[3];
   const pills = section.children[1];
   const comment = section.children[2];
