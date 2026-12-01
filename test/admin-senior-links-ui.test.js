@@ -80,6 +80,38 @@ test('administrator confirms a pending request and refreshes without losing an u
   assert.equal(container.children.length, 0);
 });
 
+test('administrator sees the current count of access-removal requests', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('    async function loadSeniorLinkRemovals()');
+  const end = source.indexOf('    function adminParisMonth()', start);
+  assert.ok(start !== -1 && end > start);
+  class Element {
+    constructor(tag) { this.tag = tag; this.children = []; this.handlers = {}; }
+    append(...children) { this.children.push(...children); }
+    replaceChildren() { this.children = []; }
+    addEventListener(name, callback) { this.handlers[name] = callback; }
+  }
+  const container = new Element('div');
+  const count = new Element('p');
+  let requests = [{ id: 'removal-id', senior_name: 'Senior', aidant_name: 'Aidant', requested_by: 'senior' }];
+  const context = {
+    document: {
+      getElementById: id => id === 'senior-link-removal-count' ? count : container,
+      createElement: tag => new Element(tag),
+      createTextNode: text => text
+    },
+    window: { generationLiaisonTranslate: text => text },
+    adminRequest: async () => ({ requests }),
+    encodeURIComponent
+  };
+  vm.runInNewContext(`${source.slice(start, end)}\nthis.load = loadSeniorLinkRemovals;`, context);
+  await context.load();
+  assert.equal(count.textContent, 'Demandes de retrait en cours : 1');
+  requests = [];
+  await context.load();
+  assert.equal(count.textContent, 'Demandes de retrait en cours : 0');
+});
+
 function makeAccountsContext() {
   const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
   const start = source.indexOf('    function renderAccounts(');

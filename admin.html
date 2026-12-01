@@ -523,6 +523,7 @@
           <div class="panel-head">
             <div><h2>Demandes de retrait d’accès</h2><p>Pour une demande du senior, l’accès est suspendu : envoyez-lui le code de confirmation par e-mail. Pour une demande de l’aidant, retirez l’association depuis ce tableau.</p></div>
           </div>
+          <p id="senior-link-removal-count" role="status" aria-live="polite" aria-atomic="true"></p>
           <div id="senior-link-removals" aria-live="polite">Chargement des demandes…</div>
         </section>
         <section class="panel" data-section="ai-chat">
@@ -2870,9 +2871,12 @@
 
     async function loadSeniorLinkRemovals() {
       const container = document.getElementById('senior-link-removals');
+      const count = document.getElementById('senior-link-removal-count');
+      count.textContent = '';
       try {
         const { requests } = await adminRequest('/api/admin/senior-link-removals');
         container.replaceChildren();
+        count.textContent = `${window.generationLiaisonTranslate('Demandes de retrait en cours')} : ${requests.length}`;
         if (!requests.length) {
           container.textContent = window.generationLiaisonTranslate('Aucune demande de retrait en cours.');
           return;
@@ -2918,6 +2922,7 @@
           container.append(item);
         }
       } catch (error) {
+        count.textContent = '';
         container.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les demandes de retrait.');
       }
     }
