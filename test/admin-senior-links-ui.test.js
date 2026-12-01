@@ -94,7 +94,8 @@ test('administrator sees the current count of access-removal requests', async ()
   const container = new Element('div');
   const count = new Element('p');
   let requests = [
-    { id: 'removal-id', senior_name: 'Senior', aidant_name: 'Aidant', requested_by: 'senior' },
+    { id: 'removal-id', senior_name: 'Senior', aidant_name: 'Aidant', requested_by: 'senior',
+      code_sent_at: '2026-12-01T10:00:00.000Z' },
     { id: 'removal-id-2', senior_name: 'Senior 2', aidant_name: 'Aidant 2', requested_by: 'aidant' }
   ];
   const context = {
@@ -104,12 +105,16 @@ test('administrator sees the current count of access-removal requests', async ()
       createTextNode: text => text
     },
     window: { generationLiaisonTranslate: text => text },
+    formatDate: date => `date:${date.toISOString()}`,
     adminRequest: async () => ({ requests }),
     encodeURIComponent
   };
   vm.runInNewContext(`${source.slice(start, end)}\nthis.load = loadSeniorLinkRemovals;`, context);
   await context.load();
   assert.equal(count.textContent, 'Demandes de retrait en cours : 2 — du senior : 1, de l’aidant : 1');
+  assert.equal(container.children[0].children[1].textContent, 'Code envoyé le date:2026-12-01T10:00:00.000Z.');
+  assert.equal(container.children[0].children[2].textContent, 'Renvoyer le code par e-mail');
+  assert.equal(container.children[1].children[1].textContent, 'Retirer l’association');
   requests = [];
   await context.load();
   assert.equal(count.textContent, 'Demandes de retrait en cours : 0 — du senior : 0, de l’aidant : 0');

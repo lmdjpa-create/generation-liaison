@@ -2779,6 +2779,8 @@
     'Demandé par le senior : accès suspendu.': 'Requested by the senior: access suspended.',
     'Demandé par l’aidant.': 'Requested by the caregiver.',
     'Envoyer le code par e-mail': 'Send code by email',
+    'Renvoyer le code par e-mail': 'Resend code by email',
+    'Code envoyé le': 'Code sent on',
     'Retirer l’association': 'Remove link',
     'Envoyer un code au senior ?': 'Send the senior a code?',
     'Retirer cette association ?': 'Remove this link?',

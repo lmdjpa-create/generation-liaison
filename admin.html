@@ -2894,11 +2894,19 @@
               ? 'Demandé par le senior : accès suspendu.'
               : 'Demandé par l’aidant.')
           }`;
+          const codeSentAt = request.code_sent_at ? new Date(request.code_sent_at) : null;
+          const hasSentCode = codeSentAt && Number.isFinite(codeSentAt.getTime());
+          const codeStatus = hasSentCode ? document.createElement('p') : null;
+          if (codeStatus) {
+            codeStatus.className = 'hint';
+            codeStatus.textContent = `${window.generationLiaisonTranslate('Code envoyé le')} ${formatDate(codeSentAt)}.`;
+          }
           const button = document.createElement('button');
           button.className = 'button secondary';
           button.type = 'button';
           button.textContent = window.generationLiaisonTranslate(request.requested_by === 'senior'
-            ? 'Envoyer le code par e-mail' : 'Retirer l’association');
+            ? (hasSentCode ? 'Renvoyer le code par e-mail' : 'Envoyer le code par e-mail')
+            : 'Retirer l’association');
           button.addEventListener('click', async () => {
             if (!window.confirm(window.generationLiaisonTranslate(request.requested_by === 'senior'
               ? 'Envoyer un code au senior ?' : 'Retirer cette association ?'))) return;
@@ -2922,7 +2930,9 @@
               button.disabled = false;
             }
           });
-          item.append(description, button);
+          item.append(description);
+          if (codeStatus) item.append(codeStatus);
+          item.append(button);
           container.append(item);
         }
       } catch (error) {
