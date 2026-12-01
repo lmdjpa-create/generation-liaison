@@ -2778,6 +2778,7 @@
     'Aucune demande de retrait en cours.': 'No pending removal requests.',
     'Demandé par le senior : accès suspendu.': 'Requested by the senior: access suspended.',
     'Demandé par l’aidant.': 'Requested by the caregiver.',
+    'Demande reçue le': 'Request received on',
     'Envoyer le code par e-mail': 'Send code by email',
     'Renvoyer le code par e-mail': 'Resend code by email',
     'Code envoyé le': 'Code sent on',

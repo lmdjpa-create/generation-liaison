@@ -2894,6 +2894,9 @@
               ? 'Demandé par le senior : accès suspendu.'
               : 'Demandé par l’aidant.')
           }`;
+          const received = document.createElement('p');
+          received.className = 'hint';
+          received.textContent = `${window.generationLiaisonTranslate('Demande reçue le')} ${formatDate(request.created_at)}.`;
           const codeSentAt = request.code_sent_at ? new Date(request.code_sent_at) : null;
           const hasSentCode = codeSentAt && Number.isFinite(codeSentAt.getTime());
           const codeStatus = hasSentCode ? document.createElement('p') : null;
@@ -2931,7 +2934,7 @@
               button.disabled = false;
             }
           });
-          item.append(description);
+          item.append(description, received);
           if (codeStatus) item.append(codeStatus);
           item.append(button);
           container.append(item);

@@ -96,8 +96,9 @@ test('administrator sees the current count of access-removal requests', async ()
   const count = new Element('p');
   let requests = [
     { id: 'removal-id', senior_name: 'Senior', aidant_name: 'Aidant', requested_by: 'senior',
-      code_sent_at: '2026-12-01T10:00:00.000Z' },
-    { id: 'removal-id-2', senior_name: 'Senior 2', aidant_name: 'Aidant 2', requested_by: 'aidant' }
+      created_at: '2026-11-30T10:00:00.000Z', code_sent_at: '2026-12-01T10:00:00.000Z' },
+    { id: 'removal-id-2', senior_name: 'Senior 2', aidant_name: 'Aidant 2', requested_by: 'aidant',
+      created_at: '2026-12-01T11:00:00.000Z' }
   ];
   const context = {
     document: {
@@ -106,19 +107,21 @@ test('administrator sees the current count of access-removal requests', async ()
       createTextNode: text => text
     },
     window: { generationLiaisonTranslate: text => text },
-    formatDate: date => `date:${date.toISOString()}`,
+    formatDate: date => `date:${new Date(date).toISOString()}`,
     adminRequest: async () => ({ requests }),
     encodeURIComponent
   };
   vm.runInNewContext(`${source.slice(start, end)}\nthis.load = loadSeniorLinkRemovals;`, context);
   await context.load();
   assert.equal(count.textContent, 'Demandes de retrait en cours : 2 — du senior : 1, de l’aidant : 1');
-  assert.equal(container.children[0].children[1].textContent, 'Code envoyé le date:2026-12-01T10:00:00.000Z.');
-  assert.equal(container.children[0].children[2].textContent, 'Renvoyer le code par e-mail');
-  assert.equal(container.children[0].children[2].attributes['aria-label'],
+  assert.equal(container.children[0].children[1].textContent, 'Demande reçue le date:2026-11-30T10:00:00.000Z.');
+  assert.equal(container.children[0].children[2].textContent, 'Code envoyé le date:2026-12-01T10:00:00.000Z.');
+  assert.equal(container.children[0].children[3].textContent, 'Renvoyer le code par e-mail');
+  assert.equal(container.children[0].children[3].attributes['aria-label'],
     'Renvoyer le code par e-mail — Senior, Aidant');
-  assert.equal(container.children[1].children[1].textContent, 'Retirer l’association');
-  assert.equal(container.children[1].children[1].attributes['aria-label'],
+  assert.equal(container.children[1].children[1].textContent, 'Demande reçue le date:2026-12-01T11:00:00.000Z.');
+  assert.equal(container.children[1].children[2].textContent, 'Retirer l’association');
+  assert.equal(container.children[1].children[2].attributes['aria-label'],
     'Retirer l’association — Senior 2, Aidant 2');
   requests = [];
   await context.load();
