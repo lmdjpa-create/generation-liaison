@@ -40,3 +40,61 @@ test('admin accounting counter shows retained tablet transaction records only', 
   assert.throws(() => context.render({ total: 4, sales: 1, rentals: 2 }), /Invalid accounting record counts/);
   assert.throws(() => context.render({ total: 3, sales: -1, rentals: 4 }), /Invalid accounting record counts/);
 });
+
+test('background dashboard refreshes preserve the current status on success and report failures', async () => {
+  const admin = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  assert.match(admin, /if \(!document\.hidden\) loadOverview\(\{ quiet: true \}\);/);
+  const start = admin.indexOf('    async function loadOverview(');
+  const end = admin.indexOf('    function createEstablishmentAccountForm(', start);
+  assert.ok(start >= 0 && end > start);
+  const transactionCounts = { total: 5, sales: 3, rentals: 2 };
+  const makeContext = fail => {
+    const statuses = [];
+    const counterValues = [];
+    const context = {
+      adminPermissions: {},
+      adminCan: () => false,
+      adminRequest: async () => {
+        if (fail) throw new Error('offline');
+        return {
+          permissions: {},
+          summary: { tabletTransactionRecords: transactionCounts, tabletSales: 0, tabletRentals: 0 },
+          accounts: [],
+          limits: {},
+          monthlyStatistics: {}
+        };
+      },
+      renderAccountingCounter: value => counterValues.push(value),
+      renderStats() {},
+      renderAccounts() {},
+      renderAdminMonthlyStatistics() {},
+      loadEstablishments: async () => {},
+      applyAdminPermissions() {},
+      disableAdminControls() {},
+      setStatus: (...args) => statuses.push(args),
+      window: {
+        generationLiaisonTranslate: text => text,
+        generationLiaisonLocale: () => 'fr-FR',
+        generationLiaisonTranslateError: (message, fallback) => message || fallback
+      },
+      document: { querySelectorAll: () => [] }
+    };
+    vm.runInNewContext(`${admin.slice(start, end)}\nthis.load = loadOverview;`, context);
+    return { context, statuses, counterValues };
+  };
+
+  const quietSuccess = makeContext(false);
+  assert.equal(await quietSuccess.context.load({ quiet: true }), true);
+  assert.deepEqual(quietSuccess.statuses, []);
+  assert.deepEqual(quietSuccess.counterValues, [transactionCounts]);
+
+  const quietFailure = makeContext(true);
+  assert.equal(await quietFailure.context.load({ quiet: true }), false);
+  assert.deepEqual(quietFailure.statuses, [['offline', true, false]]);
+  assert.deepEqual(quietFailure.counterValues, [null]);
+
+  const explicitRefresh = makeContext(false);
+  assert.equal(await explicitRefresh.context.load(), true);
+  assert.match(explicitRefresh.statuses[0][0], /Chargement du tableau de bord/);
+  assert.match(explicitRefresh.statuses[1][0], /Données actualisées à/);
+});

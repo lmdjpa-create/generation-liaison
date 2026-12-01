@@ -1038,7 +1038,7 @@
       }
       clearInterval(overviewRefreshTimer);
       overviewRefreshTimer = setInterval(() => {
-        if (!document.hidden) loadOverview();
+        if (!document.hidden) loadOverview({ quiet: true });
       }, 30000);
       return loadOverview();
     }
@@ -3204,9 +3204,11 @@
       } finally { button.disabled = false; }
     });
 
-    async function loadOverview() {
-      renderAccountingCounter(null);
-      setStatus('Chargement du tableau de bord…');
+    async function loadOverview({ quiet = false } = {}) {
+      if (!quiet) {
+        renderAccountingCounter(null);
+        setStatus('Chargement du tableau de bord…');
+      }
       try {
         const result = await adminRequest('/api/admin/overview');
         adminPermissions = result.permissions;
@@ -3234,9 +3236,12 @@
         await loadEstablishments();
         document.querySelectorAll('#establishments-body tr').forEach(row => disableAdminControls(row.lastElementChild, 'accounts'));
         applyAdminPermissions();
-        setStatus(`${window.generationLiaisonTranslate('Données actualisées à')} ${new Date().toLocaleTimeString(window.generationLiaisonLocale(), { hour: '2-digit', minute: '2-digit' })}.`);
+        if (!quiet) {
+          setStatus(`${window.generationLiaisonTranslate('Données actualisées à')} ${new Date().toLocaleTimeString(window.generationLiaisonLocale(), { hour: '2-digit', minute: '2-digit' })}.`);
+        }
         return true;
       } catch (error) {
+        if (quiet) renderAccountingCounter(null);
         setStatus(window.generationLiaisonTranslateError(error.message, 'Impossible de charger le tableau de bord.'), true, false);
         return false;
       }

@@ -1700,7 +1700,7 @@ test('monthly comparison separates registrations and sales from current rentals 
   const { context, monthlyNodes } = makeAccountsContext();
   const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
   const start = source.indexOf('    function adminParisMonth()');
-  const end = source.indexOf('    async function loadOverview()', start);
+  const end = source.indexOf('    async function loadOverview(', start);
   assert.ok(start >= 0 && end > start);
   vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.monthly = renderAdminMonthlyStatistics;`, context);
   monthlyNodes['admin-report-month'].value = '2020-01';
