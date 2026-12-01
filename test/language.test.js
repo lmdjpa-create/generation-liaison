@@ -3097,7 +3097,8 @@ test('fixed server error responses have English translations', () => {
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   const errors = [
     ...[...server.matchAll(/\berror:\s*'([^'\n]+)'/g)].map(match => match[1]),
-    ...[...server.matchAll(/sendApiError\(res,\s*error,\s*'([^'\n]+)'/g)].map(match => match[1])
+    ...[...server.matchAll(/sendApiError\(res,\s*error,\s*'([^'\n]+)'/g)].map(match => match[1]),
+    ...[...server.matchAll(/new AuthError\(\d+,\s*'([^'\n]+)'/g)].map(match => match[1])
   ];
   errors.push(
     'Impossible de gérer : tâches partagées.',
@@ -3122,4 +3123,17 @@ test('dynamic shared-resource errors translate only known resource names', () =>
   }
   assert.equal(app.window.generationLiaisonTranslateError('Impossible de gérer : autre ressource.'),
     'Impossible de gérer : autre ressource.');
+});
+
+test('dynamic validation errors translate the message and preserve unknown field labels', () => {
+  const app = setup('en');
+  assert.equal(app.window.generationLiaisonTranslateError(
+    'Vérifiez le champ « Champ personnalisé XQZ » (maximum 120 caractères).'
+  ), 'Check the “Champ personnalisé XQZ” field (maximum 120 characters).');
+  assert.equal(app.window.generationLiaisonTranslateError(
+    'Le champ « Champ personnalisé XQZ » est trop long.'
+  ), 'The “Champ personnalisé XQZ” field is too long.');
+  assert.equal(app.window.generationLiaisonTranslateError(
+    'Vérifiez le champ « Champ personnalisé XQZ ».'
+  ), 'Check the “Champ personnalisé XQZ” field.');
 });

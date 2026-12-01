@@ -624,6 +624,8 @@
     'Sélectionnez un intervenant valide.': 'Select a valid provider.',
     'Rendez-vous introuvable, terminé ou non modifiable.': 'Appointment not found, completed or not editable.',
     'L’intervenant doit être actif et membre de la même équipe.': 'The provider must be active and a member of the same team.',
+    'Choisissez une date et une heure futures valides (heure de Paris).': 'Choose a valid future date and time in Paris.',
+    'Cette heure existe deux fois à Paris lors du changement d’heure. Choisissez une autre heure.': 'This time occurs twice in Paris when the clocks change. Choose another time.',
     'Identifiant partenaire invalide.': 'Invalid partner identifier.',
     'Le statut actif doit être vrai ou faux.': 'The active status must be true or false.',
     'Choisissez un mode de rémunération valide.': 'Choose a valid compensation method.',
@@ -3921,8 +3923,25 @@
     if (!message) return translated(fallback);
     if (language !== 'en') return message;
     const key = normalize(message);
-    if (!Object.prototype.hasOwnProperty.call(knownErrorTranslations, key)) return message;
-    return `${message.match(/^\s*/)[0]}${knownErrorTranslations[key]}${message.match(/\s*$/)[0]}`;
+    const leading = message.match(/^\s*/)[0];
+    const trailing = message.match(/\s*$/)[0];
+    if (Object.prototype.hasOwnProperty.call(knownErrorTranslations, key)) {
+      return `${leading}${knownErrorTranslations[key]}${trailing}`;
+    }
+
+    const fieldLimit = key.match(/^Vérifiez le champ « ([^»]+) » \(maximum (\d+) caractères\)\.$/);
+    if (fieldLimit) {
+      return `${leading}Check the “${translated(fieldLimit[1])}” field (maximum ${fieldLimit[2]} characters).${trailing}`;
+    }
+    const longField = key.match(/^Le champ « ([^»]+) » est trop long\.$/);
+    if (longField) {
+      return `${leading}The “${translated(longField[1])}” field is too long.${trailing}`;
+    }
+    const invalidField = key.match(/^Vérifiez le champ « ([^»]+) »\.$/);
+    if (invalidField) {
+      return `${leading}Check the “${translated(invalidField[1])}” field.${trailing}`;
+    }
+    return message;
   }
 
   function applyTranslations() {
