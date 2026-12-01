@@ -629,6 +629,7 @@
         </section>
         <section class="panel" data-section="accounts">
           <div class="panel-head"><div><h2>Demandes d’accès des aidants</h2><p>Le senior peut normalement accepter lui-même. En cas d’oubli, confirmez uniquement après avoir vérifié son accord directement auprès de lui. Cette action ne donne pas accès à ses contenus privés à l’administration.</p></div></div>
+          <p id="senior-link-request-count" role="status" aria-live="polite" aria-atomic="true"></p>
           <div id="senior-link-requests" aria-live="polite">Chargement des demandes…</div>
         </section>
         <section class="panel" data-section="accounts">
@@ -2793,14 +2794,17 @@
 
     async function loadSeniorLinkRequests() {
       const container = document.getElementById('senior-link-requests');
+      const count = document.getElementById('senior-link-request-count');
       const hasDraft = () => container.contains(document.activeElement) ||
           [...container.querySelectorAll('textarea')].some(input => input.value.trim()) ||
           container.querySelector('input[type="checkbox"]:checked');
       if (hasDraft()) return;
+      count.textContent = '';
       try {
         const { requests } = await adminRequest('/api/admin/senior-link-requests');
         if (hasDraft()) return;
         container.replaceChildren();
+        count.textContent = `${window.generationLiaisonTranslate('Demandes d’accès en cours')} : ${requests.length}`;
         if (!requests.length) {
           container.textContent = window.generationLiaisonTranslate('Aucune demande d’accès en cours.');
           return;
@@ -2857,6 +2861,7 @@
           container.append(item);
         }
       } catch (error) {
+        count.textContent = '';
         const message = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les demandes d’accès.');
         if (hasDraft()) setStatus(message, true, false);
         else container.textContent = message;

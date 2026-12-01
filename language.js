@@ -1595,6 +1595,7 @@
     'Demandes d’accès des aidants': 'Caregiver access requests',
     'Le senior peut normalement accepter lui-même. En cas d’oubli, confirmez uniquement après avoir vérifié son accord directement auprès de lui. Cette action ne donne pas accès à ses contenus privés à l’administration.': 'The person can normally accept the request themselves. If they forget, confirm only after checking their agreement directly with them. This does not give administrators access to private content.',
     'Aucune demande d’accès en cours.': 'No pending access requests.',
+    'Demandes d’accès en cours': 'Pending access requests',
     'Comment avez-vous vérifié l’accord du senior ?': 'How did you verify the person’s agreement?',
     'Indiquez le mode de vérification, sans donnée de santé ni information privée (20 caractères minimum).': 'Describe how you verified it, without health or private information (at least 20 characters).',
     ' Je confirme avoir vérifié l’accord du senior.': ' I confirm that I verified the person’s agreement.',
