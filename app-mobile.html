@@ -3570,7 +3570,8 @@
                         backgroundColor: '#0f172a'
                     }
                 });
-                showToast(`Appel vidéo lancé avec ${targetName}`);
+                showToast(window.generationLiaisonTranslate('Appel vidéo lancé avec {name}')
+                    .replace('{name}', targetName), true, false);
                 return;
             }
 
@@ -11236,7 +11237,8 @@
                 title.append(texteModificationGoogle('span', request.kind === 'visit' ? 'Visite' : 'Service'),
                     document.createTextNode(' · '), dateModificationGoogle(request.scheduledAt));
                 card.append(title);
-                if (request.error) card.append(makeTextElement('p', request.error, 'visit-status'));
+                if (request.error) card.append(makeTextElement('p',
+                    window.generationLiaisonTranslateError(request.error), 'visit-status'));
                 if (request.paused) {
                     card.append(texteModificationGoogle('p', 'Synchronisation mise en pause par l’intervenant.', 'helper-text'));
                 } else if (request.state === 'restore') {
