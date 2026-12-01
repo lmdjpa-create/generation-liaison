@@ -3311,14 +3311,22 @@
     let sharedDirectoryLoadId = 0;
     const serviceFamilyLoadIds = { senior: 0, aidant: 0 };
     const serviceLabels = {
-        meal_delivery: window.generationLiaisonTranslate('Livraison de repas'),
-        hairdresser: window.generationLiaisonTranslate('Coiffure à domicile'),
-        housekeeping: window.generationLiaisonTranslate('Ménage à domicile')
+        meal_delivery: 'Livraison de repas',
+        hairdresser: 'Coiffure à domicile',
+        housekeeping: 'Ménage à domicile'
     };
     const serviceBillingLabels = {
-        subscription: window.generationLiaisonTranslate('Abonnement · paiement non activé'),
-        per_completed_booking: window.generationLiaisonTranslate('Participation après prestation réalisée · paiement non activé')
+        subscription: 'Abonnement · paiement non activé',
+        per_completed_booking: 'Participation après prestation réalisée · paiement non activé'
     };
+
+    function serviceLabel(serviceType) {
+        return window.generationLiaisonTranslate(serviceLabels[serviceType] || 'Service');
+    }
+
+    function serviceBillingLabel(billingModel) {
+        return window.generationLiaisonTranslate(serviceBillingLabels[billingModel] || 'Rémunération à définir');
+    }
 
     function showToast(message, isSuccess = true, translate = true) {
         const toast = document.getElementById('toast');
@@ -4430,13 +4438,15 @@
         if (!Number.isInteger(distanceKm)) return;
         card.append(makeTextElement(
             'p',
-            `À environ ${distanceKm} km de votre point de départ enregistré (distance à vol d’oiseau).`,
+            window.generationLiaisonTranslate('À environ {distance} km de votre point de départ enregistré (distance à vol d’oiseau).')
+                .replace('{distance}', distanceKm),
             'visit-kind'
         ));
         if (outsideServiceRadius) {
             card.append(makeTextElement(
                 'p',
-                `Attention : ce rendez-vous est hors de votre rayon déclaré de ${connectedUser.serviceRadiusKm} km.`,
+                window.generationLiaisonTranslate('Attention : ce rendez-vous est hors de votre rayon déclaré de {radius} km.')
+                    .replace('{radius}', connectedUser.serviceRadiusKm),
                 'visit-status'
             ));
         }
@@ -11560,7 +11570,7 @@
             item.className = 'progress-item';
             const title = window.generationLiaisonTranslate(typeLabels[note.type] || 'Transmission');
             const source = note.sourceName
-                ? ` · Source indiquée : ${note.sourceName}${note.sourceDate ? ` · datée du ${new Date(`${note.sourceDate}T00:00:00`).toLocaleDateString(window.generationLiaisonLocale())}` : ''}`
+                ? ` · ${window.generationLiaisonTranslate('Source indiquée : {name}').replace('{name}', () => note.sourceName)}${note.sourceDate ? ` · ${window.generationLiaisonTranslate('datée du {date}').replace('{date}', () => new Date(`${note.sourceDate}T00:00:00`).toLocaleDateString(window.generationLiaisonLocale()))}` : ''}`
                 : '';
             const importance = importanceLabels[note.importance] || importanceLabels.information;
             item.append(makeTextElement('span', window.generationLiaisonTranslate(importance.label), `importance-badge ${importance.className}`));
@@ -11749,7 +11759,9 @@
                     heading.append(makeTextElement('strong', `Visite ${index + 1} · ${visit.recipient.name}`));
                     heading.append(makeTextElement('span', formatDateTime(visit.scheduledAt, 'Europe/Paris'), 'visit-time'));
                     card.append(heading);
-                    card.append(makeTextElement('p', `${visit.visitType} · durée prévue ${visit.durationMinutes} min`, 'visit-kind'));
+                    card.append(makeTextElement('p', window.generationLiaisonTranslate('{type} · durée prévue {duration} min')
+                            .replace('{type}', () => window.generationLiaisonTranslate(visit.visitType))
+                        .replace('{duration}', visit.durationMinutes), 'visit-kind'));
                     ajouterDistanceAuRendezVous(card, visit.distanceKm, visit.outsideServiceRadius);
 
                     const notesButton = document.createElement('button');
@@ -11893,7 +11905,7 @@
                 card.append(heading);
                 card.append(makeTextElement(
                     'p',
-                    `${serviceLabels[booking.serviceType] || 'Service'} · ${booking.partnerName}`,
+                    `${serviceLabel(booking.serviceType)} · ${booking.partnerName}`,
                     'visit-kind'
                 ));
                 ajouterDistanceAuRendezVous(card, booking.distanceKm, booking.outsideServiceRadius);
@@ -11998,10 +12010,11 @@
                 card.append(makeTextElement('strong', partner.displayName));
                 card.append(makeTextElement(
                     'p',
-                    `${serviceLabels[partner.serviceType] || 'Service'} · ${partner.organizationName}${partner.serviceArea ? ` · ${partner.serviceArea}` : ''}`,
+                    `${serviceLabel(partner.serviceType)} · ${partner.organizationName}${partner.serviceArea ? ` · ${partner.serviceArea}` : ''}`,
                     'visit-kind'
                 ));
-                card.append(makeTextElement('p', `Pour : ${partner.recipientName}`, 'helper-text'));
+                card.append(makeTextElement('p', window.generationLiaisonTranslate('Pour : {name}')
+                    .replace('{name}', () => partner.recipientName), 'helper-text'));
 
                 const form = document.createElement('form');
                 form.className = 'form-grid';
@@ -12052,7 +12065,7 @@
                 item.append(makeTextElement('strong', booking.partnerName));
                 item.append(makeTextElement(
                     'p',
-                    `${serviceLabels[booking.serviceType] || 'Service'} · ${formatDateTime(booking.scheduledAt)}`,
+                    `${serviceLabel(booking.serviceType)} · ${formatDateTime(booking.scheduledAt)}`,
                     'visit-kind'
                 ));
                 item.append(makeTextElement('p', window.generationLiaisonTranslate('Statut : {status}')
@@ -12065,7 +12078,8 @@
                     ));
                 }
                 if (booking.requestNote) {
-                    item.append(makeTextElement('p', `Votre précision : ${booking.requestNote}`, 'helper-text'));
+                    item.append(makeTextElement('p', window.generationLiaisonTranslate('Votre précision : {note}')
+                        .replace('{note}', () => booking.requestNote), 'helper-text'));
                 }
                 if (booking.status === 'requested' || booking.status === 'confirmed') {
                     const cancel = document.createElement('button');
@@ -12100,11 +12114,12 @@
             item.className = 'progress-item';
             item.append(makeTextElement('strong', partner.displayName));
             item.append(document.createElement('br'));
-            const detail = `${serviceLabels[partner.serviceType] || 'Service'} · Intervenant : ${partner.memberName}`;
+            const detail = `${serviceLabel(partner.serviceType)} · ${window.generationLiaisonTranslate('Intervenant : {name}')
+                .replace('{name}', () => partner.memberName)}`;
             const details = [
                 detail,
-                serviceBillingLabels[partner.billingModel] || window.generationLiaisonTranslate('Rémunération à définir'),
-                partner.serviceArea ? `Zone : ${partner.serviceArea}` : null
+                serviceBillingLabel(partner.billingModel),
+                partner.serviceArea ? window.generationLiaisonTranslate('Zone : {area}').replace('{area}', () => partner.serviceArea) : null
             ].filter(Boolean).join(' · ');
             item.append(makeTextElement('span', details, 'helper-text'));
             container.append(item);
@@ -12124,7 +12139,7 @@
             card.className = 'visit-card';
             card.dataset.visitId = visit.id;
             card.append(makeTextElement('strong', visit.recipientName));
-            card.append(makeTextElement('p', `${formatDateTime(visit.scheduledAt, 'Europe/Paris')} · ${visit.visitType}`, 'visit-kind'));
+            card.append(makeTextElement('p', `${formatDateTime(visit.scheduledAt, 'Europe/Paris')} · ${window.generationLiaisonTranslate(visit.visitType)}`, 'visit-kind'));
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'visit-notes-button';
@@ -14302,7 +14317,7 @@
             progressArray(visit.progress).forEach(event => {
                 if ((role === 'aidant' ? throughToday(event.createdAt) : beforeToday(event.createdAt))) entries.push({
                     date: event.createdAt, author: auteurAvecRole(event.authorRole),
-                    text: `${visit.visitType} — ${stageLabel(event.type)}${event.note ? ` : ${event.note}` : ''}`
+                    text: `${window.generationLiaisonTranslate(visit.visitType)} — ${stageLabel(event.type)}${event.note ? ` : ${event.note}` : ''}`
                 });
             });
         });
@@ -14457,7 +14472,8 @@
                 weeklyGazetteUrls.push(url);
                 const item = document.createElement('article');
                 const image = document.createElement('img');
-                image.alt = `Photo partagée par ${photo.authorName}`;
+                image.alt = window.generationLiaisonTranslate('Photo partagée par {name}')
+                    .replace('{name}', () => photo.authorName);
                 item.append(makeTextElement('p', `${formatDateTime(photo.createdAt)} · ${auteurAvecRole(photo.authorRole, photo.authorName)}`), image);
                 content.append(item);
                 await new Promise((resolve, reject) => {

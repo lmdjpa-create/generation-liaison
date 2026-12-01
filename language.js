@@ -1434,6 +1434,16 @@
       'The AI provider key is not configured: Louis cannot respond until it is set on the server.',
     'Intervenant : {professional} · Signalé par : {author} ({role}) · Intervention : {scheduledAt} · Signalement : {createdAt}':
       'Professional: {professional} · Reported by: {author} ({role}) · Visit: {scheduledAt} · Reported: {createdAt}',
+    'À environ {distance} km de votre point de départ enregistré (distance à vol d’oiseau).':
+      'About {distance} km from your saved starting point (straight-line distance).',
+    'Attention : ce rendez-vous est hors de votre rayon déclaré de {radius} km.':
+      'Warning: this appointment is outside your stated service radius of {radius} km.',
+    '{type} · durée prévue {duration} min': '{type} · planned duration {duration} min',
+    'Source indiquée : {name}': 'Source: {name}',
+    'datée du {date}': 'dated {date}',
+    'Intervenant : {name}': 'Professional: {name}',
+    'Zone : {area}': 'Area: {area}',
+    'Votre précision : {note}': 'Your note: {note}',
     'Échéances dans les 7 prochains jours': 'Deadlines in the next 7 days',
     'Nombre non renseigné': 'Not provided',
     'Sur devis': 'Quote required',

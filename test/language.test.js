@@ -330,6 +330,22 @@ test('English live admin, weather, task and account statuses are translated', ()
       'The AI provider key is not configured: Louis cannot respond until it is set on the server.'],
     ['Intervenant : {professional} · Signalé par : {author} ({role}) · Intervention : {scheduledAt} · Signalement : {createdAt}',
       'Professional: {professional} · Reported by: {author} ({role}) · Visit: {scheduledAt} · Reported: {createdAt}'],
+    ['À environ {distance} km de votre point de départ enregistré (distance à vol d’oiseau).',
+      'About {distance} km from your saved starting point (straight-line distance).'],
+    ['Attention : ce rendez-vous est hors de votre rayon déclaré de {radius} km.',
+      'Warning: this appointment is outside your stated service radius of {radius} km.'],
+    ['{type} · durée prévue {duration} min', '{type} · planned duration {duration} min'],
+    ['Source indiquée : {name}', 'Source: {name}'],
+    ['datée du {date}', 'dated {date}'],
+    ['Intervenant : {name}', 'Professional: {name}'],
+    ['Zone : {area}', 'Area: {area}'],
+    ['Votre précision : {note}', 'Your note: {note}'],
+    ['Livraison de repas', 'Meal delivery'],
+    ['Coiffure à domicile', 'Home hairdressing'],
+    ['Ménage à domicile', 'Home cleaning'],
+    ['Abonnement · paiement non activé', 'Subscription · payment not enabled'],
+    ['Participation après prestation réalisée · paiement non activé',
+      'Fee after completed service · payment not enabled'],
     ['Échéances dans les 7 prochains jours', 'Deadlines in the next 7 days'],
     ['Nombre non renseigné', 'Not provided'],
     ['Sur devis', 'Quote required'],
@@ -405,6 +421,8 @@ test('English live admin, weather, task and account statuses are translated', ()
     .replace('{name}', 'Alice Martin'), 'Person receiving support: Alice Martin');
   assert.equal(app.window.generationLiaisonTranslate('Nombre de personnes déclaré par l’administration : {count}.')
     .replace('{count}', 12), 'Number of people reported by the administration: 12.');
+  assert.equal(app.window.generationLiaisonTranslate('À environ {distance} km de votre point de départ enregistré (distance à vol d’oiseau).')
+    .replace('{distance}', 15), 'About 15 km from your saved starting point (straight-line distance).');
 });
 
 test('English establishment tariffs translate without changing their amounts', () => {
@@ -1652,6 +1670,7 @@ test('professional planning uses the Paris date and time when the browser is on 
     return page.slice(from, to);
   };
   vm.runInNewContext(
+    extract('    const serviceLabels = {', '    function showToast(') +
     extract('    function dateCheckinBienEtre()', '    let dateRecetteAffichee') +
     extract('    function formatDateTime(', '    function dateTimeInputValue(') +
     extract('    function updatePlanningDateTitle()', '    function progressArray(') +
