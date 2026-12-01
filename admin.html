@@ -3352,9 +3352,10 @@
     }
 
     function establishmentTariff(count) {
-      if (count === null) return 'Nombre non renseigné';
-      if (count > 100) return 'Sur devis';
-      return `${count <= 10 ? 29 : count <= 25 ? 49 : count <= 50 ? 79 : 129} € HT / mois`;
+      if (count === null) return window.generationLiaisonTranslate('Nombre non renseigné');
+      if (count > 100) return window.generationLiaisonTranslate('Sur devis');
+      return window.generationLiaisonTranslate('{amount} € HT / mois')
+        .replace('{amount}', count <= 10 ? '29' : count <= 25 ? '49' : count <= 50 ? '79' : '129');
     }
 
     async function loadEstablishments() {

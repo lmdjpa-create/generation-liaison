@@ -319,6 +319,166 @@ test('English dynamic admin, task and directory text preserves inserted values',
   assert.equal(app.window.generationLiaisonTranslate('Supprimer {name}').replace('{name}', 'Alice Martin'), 'Delete Alice Martin');
 });
 
+test('English live admin, weather, task and account statuses are translated', () => {
+  const app = setup('en');
+  for (const [french, english] of [
+    ['Désactiver Louis', 'Disable Louis'],
+    ['Activer Louis', 'Enable Louis'],
+    ['Louis est disponible. Les consignes ci-dessous personnalisent ses réponses sans remplacer ses règles de sécurité.',
+      'Louis is available. The instructions below customize his responses without replacing his safety rules.'],
+    ['Clé du fournisseur IA non configurée : Louis ne répondra pas tant qu’elle n’est pas définie sur le serveur.',
+      'The AI provider key is not configured: Louis cannot respond until it is set on the server.'],
+    ['Intervenant : {professional} · Signalé par : {author} ({role}) · Intervention : {scheduledAt} · Signalement : {createdAt}',
+      'Professional: {professional} · Reported by: {author} ({role}) · Visit: {scheduledAt} · Reported: {createdAt}'],
+    ['Échéances dans les 7 prochains jours', 'Deadlines in the next 7 days'],
+    ['Nombre non renseigné', 'Not provided'],
+    ['Sur devis', 'Quote required'],
+    ['{amount} € HT / mois', '{amount} € excluding VAT / month'],
+    ['Entreprise trouvée : complétez l’activité et le contact.',
+      'Business found: complete the activity and contact details.'],
+    ['Attention : cet établissement est fermé.', 'Warning: this facility is closed.'],
+    ['Micro activé', 'Microphone on'],
+    ['Son activé', 'Sound on'],
+    ['Sélectionnez une personne accompagnée dans vos réglages.',
+      'Select a person receiving support in your settings.'],
+    ['Personne accompagnée : {name}', 'Person receiving support: {name}'],
+    ['Impossible de lire ou enregistrer la commune météo. Réessayez plus tard.',
+      'Unable to read or save the weather municipality. Please try again later.'],
+    ['L’enregistrement de la commune est déjà en cours.', 'The municipality is already being saved.'],
+    ['Impossible d’enregistrer la commune météo. Réessayez plus tard.',
+      'Unable to save the weather municipality. Please try again later.'],
+    ['Attribuée à', 'Assigned to'],
+    ['Tâche non attribuée', 'Unassigned task'],
+    ['Attribuer à une personne', 'Assign to someone'],
+    ['Personne associée ou intervenant enregistré', 'Associated person or registered professional'],
+    ['Impossible de vérifier les associations. Consultez les réglages pour réessayer.',
+      'Unable to check associations. Review your settings and try again.'],
+    ['Votre demande a été transmise à l’équipe.', 'Your request was sent to the team.'],
+    ['Préparation des informations du jour…', 'Preparing today’s information…'],
+    ['Écrivez une question avant d’envoyer.', 'Write a question before sending.'],
+    ['Réponse de Louis reçue.', 'Louis’s response has arrived.'],
+    ['Agenda Google connecté.', 'Google Calendar connected.'],
+    ['Agenda Google connecté · point de départ à renseigner avant publication.',
+      'Google Calendar connected · add a starting location before publishing.'],
+    ['Agenda Google facultatif : connectez-le pour éviter les doubles réservations avec votre agenda personnel.',
+      'Google Calendar is optional: connect it to avoid double bookings with your personal calendar.'],
+    ['Agenda Google facultatif (non configuré pour le moment). Vos horaires suffisent pour publier.',
+      'Google Calendar is optional (not configured yet). Your availability is enough to publish.'],
+    ['Créneau occupé', 'Time slot unavailable'],
+    ['Expiré', 'Expired'],
+    ['Demande refusée', 'Request declined'],
+    ['Demande de rendez-vous refusée.', 'Appointment request declined.'],
+    ['Rendez-vous accepté et ajouté à votre agenda.', 'Appointment accepted and added to your calendar.'],
+    ['Réponse enregistrée, mais la notification n’a pas pu être marquée comme lue.',
+      'Response saved, but the notification could not be marked as read.'],
+    ['Louis est désactivé. Vos préférences ont été retirées.', 'Louis is disabled. Your preferences have been removed.'],
+    ['Aucun accès résident.', 'No resident access.'],
+    ['Aucune coordonnée enregistrée.', 'No contact details saved.'],
+    ['Nombre de personnes non renseigné.', 'Number of people not provided.'],
+    ['Nombre de personnes déclaré par l’administration : {count}.',
+      'Number of people reported by the administration: {count}.'],
+    ['Demande de clôture enregistrée.', 'Closure request saved.'],
+    ['Déconnexion réussie', 'Signed out successfully.'],
+    ['Compte désactivé côté serveur. Vérifiez la désactivation des notifications sur cet appareil.',
+      'Account disabled on the server. Check that notifications are disabled on this device.'],
+    ['Déconnecté localement, mais le serveur n’a pas confirmé la fermeture ou la désactivation push.',
+      'Signed out locally, but the server did not confirm sign-out or push notification deactivation.'],
+    ['E-mail : prêt · SMS : prêt.', 'Email: ready · SMS: ready.'],
+    ['E-mail : prêt · SMS : non configuré.', 'Email: ready · SMS: not configured.'],
+    ['E-mail : non configuré · SMS : prêt.', 'Email: not configured · SMS: ready.'],
+    ['E-mail : non configuré · SMS : non configuré.', 'Email: not configured · SMS: not configured.'],
+    ['Tâche', 'Task'],
+    ['Recommandation médicale retranscrite', 'Transcribed medical recommendation'],
+    ['À suivre', 'Follow-up'],
+    ['Téléphone d’urgence', 'Emergency phone'],
+    ['Rémunération à définir', 'Payment terms to be determined'],
+    ['🟠 À améliorer', '🟠 Needs improvement'],
+    ['🔴 Problème', '🔴 Issue'],
+    ['Autorisation retirée', 'Permission withdrawn'],
+    ['Partage autorisé', 'Sharing authorized'],
+    ['Liste enregistrée.', 'List saved.'],
+    ['La version précédente a été enregistrée. Enregistrez vos nouvelles modifications.',
+      'The previous version was saved. Save your latest changes.']
+  ]) assert.equal(app.window.generationLiaisonTranslate(french), english, french);
+
+  assert.equal(app.window.generationLiaisonTranslate('Personne accompagnée : {name}')
+    .replace('{name}', 'Alice Martin'), 'Person receiving support: Alice Martin');
+  assert.equal(app.window.generationLiaisonTranslate('Nombre de personnes déclaré par l’administration : {count}.')
+    .replace('{count}', 12), 'Number of people reported by the administration: 12.');
+});
+
+test('English establishment tariffs translate without changing their amounts', () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = page.indexOf('    function establishmentTariff(count)');
+  const end = page.indexOf('    async function loadEstablishments', start);
+  assert.ok(start >= 0 && end > start);
+  const app = setup('en');
+  const context = { window: app.window };
+  vm.runInNewContext(page.slice(start, end), context);
+  assert.equal(context.establishmentTariff(null), 'Not provided');
+  assert.equal(context.establishmentTariff(5), '29 € excluding VAT / month');
+  assert.equal(context.establishmentTariff(101), 'Quote required');
+  app.window.generationLiaisonSetLanguage('fr');
+  assert.equal(context.establishmentTariff(5), '29 € HT / mois');
+});
+
+test('English daily recipes translate and refresh when the language changes', () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const start = page.indexOf('    let dateRecetteAffichee =');
+  const end = page.indexOf('    function authHeaders', start);
+  assert.ok(start >= 0 && end > start);
+  assert.match(page, /addEventListener\('generationliaisonlanguagechange', actualiserRecetteDuJour\)/);
+  const app = setup('fr');
+  const nodes = new Map();
+  let date = '1970-01-01';
+  let preferences = null;
+  for (const role of ['senior', 'aidant', 'aidant-no-senior']) {
+    nodes.set(`${role}-recipe-title`, { textContent: '' });
+    nodes.set(`${role}-recipe-content`, { textContent: '' });
+  }
+  const context = {
+    window: app.window,
+    document: { getElementById: id => nodes.get(id) },
+    dateCheckinBienEtre: () => date,
+    centresInteretEffectifs: () => preferences
+  };
+  vm.runInNewContext(page.slice(start, end), context);
+  app.window.addEventListener('generationliaisonlanguagechange', context.actualiserRecetteDuJour);
+  app.window.generationLiaisonSetLanguage('en');
+  const setDay = index => {
+    date = new Date(index * 86400000).toISOString().slice(0, 10);
+    context.actualiserRecetteDuJour();
+  };
+  const assertRecipe = (title, language) => {
+    assert.equal(nodes.get('senior-recipe-title').textContent, title);
+    assert.match(nodes.get('senior-recipe-content').textContent,
+      language === 'en' ? /^Serves 2/ : /^Pour 2 personnes/);
+  };
+  const savoryRecipes = [
+    'Zucchini omelet',
+    'Carrot and potato soup',
+    'Tomato and basil pasta',
+    'Apple and pear compote',
+    'Rice with peas and carrots',
+    'Potatoes with soft cheese and chives',
+    'White beans with tomatoes'
+  ];
+  savoryRecipes.forEach((title, index) => {
+    setDay(index);
+    assertRecipe(title, 'en');
+  });
+  preferences = ['sucre'];
+  ['Apple and pear compote', 'Fruit yogurt', 'Cinnamon bananas', 'Baked apple'].forEach((title, index) => {
+    setDay(index);
+    assertRecipe(title, 'en');
+  });
+
+  preferences = null;
+  app.window.generationLiaisonSetLanguage('fr');
+  setDay(0);
+  assertRecipe('Omelette aux courgettes', 'fr');
+});
+
 test('English composer placeholders and emoji controls have accessible labels', () => {
   const app = setup('en');
   for (const [french, english] of [
@@ -3242,6 +3402,10 @@ test('known safety and session messages translate without changing unknown serve
   const error = new Error(original);
   assert.equal(app.window.generationLiaisonTranslate(error.message), 'Your session has expired. Sign in again.');
   assert.equal(error.message, original);
+  assert.equal(app.window.generationLiaisonTranslateError('', 'Session expirée. Connectez-vous à nouveau.'),
+    'Your session has expired. Please sign in again.');
+  assert.equal(app.window.generationLiaisonTranslateError('', 'Impossible de vérifier la tutelle.'),
+    'Unable to verify the legal guardian.');
   assert.equal(app.window.generationLiaisonTranslate('Choisissez le 18 ou le 112.'), 'Choose 18 or 112.');
   assert.equal(app.window.generationLiaisonTranslate('Détail du serveur : Votre réponse'), 'Détail du serveur : Votre réponse');
   assert.equal(app.window.generationLiaisonTranslateError('Votre réponse'), 'Votre réponse');

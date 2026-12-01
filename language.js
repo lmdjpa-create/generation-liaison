@@ -9,6 +9,8 @@
     'Compte actif introuvable.': 'Active account not found.',
     'Confirmez l’envoi du suivi par e-mail.': 'Confirm sending the tracking update by email.',
     'Le service d’envoi des e-mails n’est pas configuré.': 'The email delivery service is not configured.',
+    'Impossible de vérifier la tutelle.': 'Unable to verify the legal guardian.',
+    'Session expirée. Connectez-vous à nouveau.': 'Your session has expired. Please sign in again.',
     'Vérifiez l’e-mail et le suivi : aucun envoi disponible, déjà envoyé ou en cours.': 'Check the email and tracking: no update is available, or it was already sent or is being sent.',
     'Confirmez le type, la quantité et la date réelle de cette vente ou location.': 'Confirm the type, quantity and actual date of this sale or rental.',
     'Compte actif indisponible ou enregistrement déjà utilisé.': 'The active account is unavailable or this record ID was already used.',
@@ -1424,6 +1426,21 @@
     'Envoyer uniquement les compteurs anonymes à OpenAI pour obtenir des pistes de vérification ?': 'Send only the anonymous counters to OpenAI to get suggestions for checks?',
     'Envoyer uniquement les compteurs anonymes à Louis pour obtenir des pistes de vérification ?': 'Send only the anonymous counters to Louis to get suggestions for checks?',
     'Supprimer cet intervenant ?': 'Delete this professional?',
+    'Désactiver Louis': 'Disable Louis',
+    'Activer Louis': 'Enable Louis',
+    'Louis est disponible. Les consignes ci-dessous personnalisent ses réponses sans remplacer ses règles de sécurité.':
+      'Louis is available. The instructions below customize his responses without replacing his safety rules.',
+    'Clé du fournisseur IA non configurée : Louis ne répondra pas tant qu’elle n’est pas définie sur le serveur.':
+      'The AI provider key is not configured: Louis cannot respond until it is set on the server.',
+    'Intervenant : {professional} · Signalé par : {author} ({role}) · Intervention : {scheduledAt} · Signalement : {createdAt}':
+      'Professional: {professional} · Reported by: {author} ({role}) · Visit: {scheduledAt} · Reported: {createdAt}',
+    'Échéances dans les 7 prochains jours': 'Deadlines in the next 7 days',
+    'Nombre non renseigné': 'Not provided',
+    'Sur devis': 'Quote required',
+    '{amount} € HT / mois': '{amount} € excluding VAT / month',
+    'Entreprise trouvée : complétez l’activité et le contact.':
+      'Business found: complete the activity and contact details.',
+    'Attention : cet établissement est fermé.': 'Warning: this facility is closed.',
     'Analyse en cours…': 'Analysis in progress…',
     'Impossible d’analyser les compteurs.': 'Unable to analyze the counters.',
     'Réglages de l’IA enregistrés.': 'AI settings saved.',
@@ -2185,6 +2202,11 @@
     'Consultez les événements près de chez vous sur Vide-greniers.org.': 'Find events near you on Vide-greniers.org.',
     'Ouvrir Vide-greniers.org (site externe)': 'Open Vide-greniers.org (external site)',
     'Choisissez votre commune pour voir la météo.': 'Choose your municipality to see the weather.',
+    'Impossible de lire ou enregistrer la commune météo. Réessayez plus tard.':
+      'Unable to read or save the weather municipality. Please try again later.',
+    'L’enregistrement de la commune est déjà en cours.': 'The municipality is already being saved.',
+    'Impossible d’enregistrer la commune météo. Réessayez plus tard.':
+      'Unable to save the weather municipality. Please try again later.',
     'Voir les prévisions de la semaine': 'See the weekly forecast',
     'Choisir ou changer ma commune': 'Choose or change my municipality',
     'Ville ou code postal français': 'French city or postal code',
@@ -2382,6 +2404,9 @@
     'Micro coupé': 'Microphone off',
     'Caméra coupée': 'Camera off',
     'Son coupé': 'Sound off',
+    'Micro activé': 'Microphone on',
+    'Son activé': 'Sound on',
+    'Louis est désactivé. Vos préférences ont été retirées.': 'Louis is disabled. Your preferences have been removed.',
     'Confirmer le rendez-vous': 'Confirm the appointment',
     'Marquer la prestation réalisée': 'Mark the service completed',
     'Modifier mon évaluation': 'Edit my review',
@@ -2779,7 +2804,17 @@
     'Je m’en charge': 'I will take care of it',
     'Je me retire': 'Withdraw',
     'Libérer la tâche': 'Release task',
+    'Attribuée à': 'Assigned to',
+    'Tâche non attribuée': 'Unassigned task',
+    'Tâche': 'Task',
+    'Attribuer à une personne': 'Assign to someone',
+    'Personne associée ou intervenant enregistré': 'Associated person or registered professional',
     'Libérer cette tâche pour que quelqu’un d’autre puisse s’en charger ?': 'Release this task so someone else can take care of it?',
+    'Impossible de vérifier les associations. Consultez les réglages pour réessayer.':
+      'Unable to check associations. Review your settings and try again.',
+    'Sélectionnez une personne accompagnée dans vos réglages.':
+      'Select a person receiving support in your settings.',
+    'Personne accompagnée : {name}': 'Person receiving support: {name}',
     'Vérification de la connexion...': 'Checking connection...',
     'Se connecter': 'Sign in',
     'S’inscrire': 'Sign up',
@@ -3024,6 +3059,36 @@
     'Recette du jour': 'Recipe of the day',
     'Des idées à retrouver à tour de rôle. Adaptez les ingrédients à vos allergies et à vos besoins.':
       'Ideas to enjoy in rotation. Adapt the ingredients to your allergies and needs.',
+    'Omelette aux courgettes': 'Zucchini omelet',
+    'Pour 2 personnes : 3 œufs, 1 courgette, 1 cuillère à café d’huile. Coupez la courgette en dés et faites-la revenir 8 minutes. Battez les œufs, versez-les dans la poêle et laissez cuire jusqu’à ce que l’omelette soit bien prise.':
+      'Serves 2: 3 eggs, 1 zucchini, 1 teaspoon of oil.\nDice the zucchini and sauté it for 8 minutes. Beat the eggs, pour them into the pan and cook until the omelet is set.',
+    'Soupe de carottes et pommes de terre': 'Carrot and potato soup',
+    'Pour 2 personnes : 3 carottes, 1 pomme de terre, 500 ml d’eau. Épluchez et coupez les légumes. Faites-les cuire dans l’eau environ 20 minutes, jusqu’à ce qu’ils soient tendres, puis mixez.':
+      'Serves 2: 3 carrots, 1 potato, 500 ml of water.\nPeel and chop the vegetables. Simmer them in the water for about 20 minutes until tender, then blend.',
+    'Pâtes aux tomates et au basilic': 'Tomato and basil pasta',
+    'Pour 2 personnes : 150 g de pâtes, 2 tomates, un peu de basilic et d’huile d’olive. Faites cuire les pâtes selon le paquet. Faites revenir les tomates coupées 10 minutes avec l’huile, puis mélangez aux pâtes et ajoutez le basilic.':
+      'Serves 2: 150 g of pasta, 2 tomatoes, a little basil and olive oil.\nCook the pasta according to the package. Sauté the chopped tomatoes in oil for 10 minutes, then mix with the pasta and add the basil.',
+    'Compote pomme-poire': 'Apple and pear compote',
+    'Pour 2 personnes : 2 pommes, 1 poire, 2 cuillères à soupe d’eau. Épluchez et coupez les fruits. Faites-les cuire à couvert avec l’eau 15 minutes à feu doux, puis écrasez-les à la fourchette.':
+      'Serves 2: 2 apples, 1 pear, 2 tablespoons of water.\nPeel and chop the fruit. Cover and cook it with the water over low heat for 15 minutes, then mash with a fork.',
+    'Riz aux petits pois et carottes': 'Rice with peas and carrots',
+    'Pour 2 personnes : 120 g de riz, 1 carotte, 100 g de petits pois surgelés. Faites cuire le riz selon le paquet. Coupez la carotte en petits dés et faites-la cuire avec les petits pois dans l’eau bouillante environ 10 minutes. Égouttez et mélangez.':
+      'Serves 2: 120 g of rice, 1 carrot, 100 g of frozen peas.\nCook the rice according to the package. Dice the carrot and boil it with the peas for about 10 minutes. Drain and mix.',
+    'Pommes de terre au fromage blanc': 'Potatoes with soft cheese and chives',
+    'Pour 2 personnes : 2 pommes de terre, 100 g de fromage blanc, ciboulette. Faites cuire les pommes de terre dans l’eau 25 à 30 minutes, jusqu’à ce qu’elles soient tendres. Mélangez le fromage blanc avec la ciboulette et servez avec les pommes de terre.':
+      'Serves 2: 2 potatoes, 100 g of soft cheese, chives.\nBoil the potatoes for 25 to 30 minutes until tender. Mix the soft cheese with the chives and serve with the potatoes.',
+    'Poêlée de haricots blancs à la tomate': 'White beans with tomatoes',
+    'Pour 2 personnes : 250 g de haricots blancs en conserve égouttés, 2 tomates, 1 cuillère à café d’huile. Rincez les haricots. Faites cuire les tomates coupées dans l’huile 10 minutes, ajoutez les haricots et réchauffez 5 minutes.':
+      'Serves 2: 250 g of drained canned white beans, 2 tomatoes, 1 teaspoon of oil.\nRinse the beans. Cook the chopped tomatoes in the oil for 10 minutes, add the beans and heat for 5 minutes.',
+    'Yaourt aux fruits': 'Fruit yogurt',
+    'Pour 2 personnes : 2 yaourts nature, 1 pomme et 1 poire. Lavez et coupez les fruits en petits morceaux, puis répartissez-les sur les yaourts.':
+      'Serves 2: 2 plain yogurts, 1 apple and 1 pear.\nWash and dice the fruit, then divide it over the yogurts.',
+    'Bananes à la cannelle': 'Cinnamon bananas',
+    'Pour 2 personnes : 2 bananes et une pincée de cannelle. Coupez les bananes en rondelles, réchauffez-les quelques minutes à feu doux et ajoutez la cannelle.':
+      'Serves 2: 2 bananas and a pinch of cinnamon.\nSlice the bananas, warm them over low heat for a few minutes and add the cinnamon.',
+    'Pomme au four': 'Baked apple',
+    'Pour 2 personnes : 2 pommes et 2 cuillères à soupe d’eau. Retirez les cœurs, ajoutez l’eau et faites cuire au four à 180 °C environ 25 minutes, jusqu’à ce que les pommes soient tendres.':
+      'Serves 2: 2 apples and 2 tablespoons of water.\nCore the apples, add the water and bake at 180 °C for about 25 minutes until tender.',
     'Que souhaitez-vous découvrir ?': 'What would you like to discover?',
     'Modifier mes centres d’intérêt': 'Change my interests',
     'Choisissez librement. Ces choix restent privés et peuvent être modifiés dans les réglages.':
@@ -4021,6 +4086,46 @@
     'Appel vidéo lancé avec {name}': 'Video call started with {name}',
     'En attente de réponse du partenaire': 'Waiting for a response from the partner',
     'Rendez-vous confirmé': 'Appointment confirmed',
+    'Créneau occupé': 'Time slot unavailable',
+    'Expiré': 'Expired',
+    'Demande refusée': 'Request declined',
+    'Demande de rendez-vous refusée.': 'Appointment request declined.',
+    'Rendez-vous accepté et ajouté à votre agenda.': 'Appointment accepted and added to your calendar.',
+    'Réponse enregistrée, mais la notification n’a pas pu être marquée comme lue.':
+      'Response saved, but the notification could not be marked as read.',
+    'Aucun accès résident.': 'No resident access.',
+    'Aucune coordonnée enregistrée.': 'No contact details saved.',
+    'Nombre de personnes non renseigné.': 'Number of people not provided.',
+    'Nombre de personnes déclaré par l’administration : {count}.':
+      'Number of people reported by the administration: {count}.',
+    'Demande de clôture enregistrée.': 'Closure request saved.',
+    'Déconnexion réussie': 'Signed out successfully.',
+    'Compte désactivé côté serveur. Vérifiez la désactivation des notifications sur cet appareil.':
+      'Account disabled on the server. Check that notifications are disabled on this device.',
+    'Déconnecté localement, mais le serveur n’a pas confirmé la fermeture ou la désactivation push.':
+      'Signed out locally, but the server did not confirm sign-out or push notification deactivation.',
+    'Recommandation médicale retranscrite': 'Transcribed medical recommendation',
+    'À suivre': 'Follow-up',
+    'Téléphone d’urgence': 'Emergency phone',
+    'Rémunération à définir': 'Payment terms to be determined',
+    '🟠 À améliorer': '🟠 Needs improvement',
+    '🔴 Problème': '🔴 Issue',
+    'Autorisation retirée': 'Permission withdrawn',
+    'Partage autorisé': 'Sharing authorized',
+    'Liste enregistrée.': 'List saved.',
+    'La version précédente a été enregistrée. Enregistrez vos nouvelles modifications.':
+      'The previous version was saved. Save your latest changes.',
+    'Votre demande a été transmise à l’équipe.': 'Your request was sent to the team.',
+    'Préparation des informations du jour…': 'Preparing today’s information…',
+    'Écrivez une question avant d’envoyer.': 'Write a question before sending.',
+    'Réponse de Louis reçue.': 'Louis’s response has arrived.',
+    'Agenda Google connecté.': 'Google Calendar connected.',
+    'Agenda Google connecté · point de départ à renseigner avant publication.':
+      'Google Calendar connected · add a starting location before publishing.',
+    'Agenda Google facultatif : connectez-le pour éviter les doubles réservations avec votre agenda personnel.':
+      'Google Calendar is optional: connect it to avoid double bookings with your personal calendar.',
+    'Agenda Google facultatif (non configuré pour le moment). Vos horaires suffisent pour publier.':
+      'Google Calendar is optional (not configured yet). Your availability is enough to publish.',
     'Prestation réalisée': 'Service completed',
     'Rendez-vous annulé': 'Appointment cancelled',
     'Statut inconnu': 'Unknown status',

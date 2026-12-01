@@ -3706,10 +3706,11 @@
                 const selected = select.selectedOptions[0];
                 const hasSenior = select.options.length > 0;
                 context.textContent = activeSeniorProfileId && selected?.value === activeSeniorProfileId
-                    ? `Personne accompagnée : ${selected.text}`
+                    ? window.generationLiaisonTranslate('Personne accompagnée : {name}')
+                        .replace('{name}', selected.text)
                     : hasSenior
-                        ? 'Sélectionnez une personne accompagnée dans vos réglages.'
-                        : 'Aucune personne accompagnée pour le moment : les rendez-vous apparaîtront ici dès qu’une personne sera associée à votre compte.';
+                        ? window.generationLiaisonTranslate('Sélectionnez une personne accompagnée dans vos réglages.')
+                        : window.generationLiaisonTranslate('Aucune personne accompagnée pour le moment : les rendez-vous apparaîtront ici dès qu’une personne sera associée à votre compte.');
             }
         }
 
@@ -4851,9 +4852,11 @@
     }
 
     let dateRecetteAffichee = '';
+    let langueRecetteAffichee = '';
     function actualiserRecetteDuJour() {
         const date = dateCheckinBienEtre();
-        if (date === dateRecetteAffichee) return;
+        const language = window.generationLiaisonLocale();
+        if (date === dateRecetteAffichee && language === langueRecetteAffichee) return;
         const recettes = [
             ['Omelette aux courgettes', 'Pour 2 personnes : 3 œufs, 1 courgette, 1 cuillère à café d’huile.\nCoupez la courgette en dés et faites-la revenir 8 minutes. Battez les œufs, versez-les dans la poêle et laissez cuire jusqu’à ce que l’omelette soit bien prise.'],
             ['Soupe de carottes et pommes de terre', 'Pour 2 personnes : 3 carottes, 1 pomme de terre, 500 ml d’eau.\nÉpluchez et coupez les légumes. Faites-les cuire dans l’eau environ 20 minutes, jusqu’à ce qu’ils soient tendres, puis mixez.'],
@@ -4891,10 +4894,11 @@
         }
         const recette = selection[((day % selection.length) + selection.length) % selection.length];
         ['senior', 'aidant', 'aidant-no-senior'].forEach(role => {
-            document.getElementById(`${role}-recipe-title`).textContent = recette[0];
-            document.getElementById(`${role}-recipe-content`).textContent = recette[1];
+            document.getElementById(`${role}-recipe-title`).textContent = window.generationLiaisonTranslate(recette[0]);
+            document.getElementById(`${role}-recipe-content`).textContent = window.generationLiaisonTranslate(recette[1]);
         });
         dateRecetteAffichee = date;
+        langueRecetteAffichee = language;
     }
 
     function authHeaders(includeSenior = true) {
@@ -7811,10 +7815,12 @@
                 }
             });
             status.textContent = calendar.connected
-                ? `Agenda Google connecté${profile.hasHomeLocation ? '' : ' · point de départ à renseigner avant publication'}.`
+                ? window.generationLiaisonTranslate(profile.hasHomeLocation
+                    ? 'Agenda Google connecté.'
+                    : 'Agenda Google connecté · point de départ à renseigner avant publication.')
                 : calendar.configured
-                    ? 'Agenda Google facultatif : connectez-le pour éviter les doubles réservations avec votre agenda personnel.'
-                    : 'Agenda Google facultatif (non configuré pour le moment). Vos horaires suffisent pour publier.';
+                    ? window.generationLiaisonTranslate('Agenda Google facultatif : connectez-le pour éviter les doubles réservations avec votre agenda personnel.')
+                    : window.generationLiaisonTranslate('Agenda Google facultatif (non configuré pour le moment). Vos horaires suffisent pour publier.');
             document.getElementById('directory-calendar-connect').disabled = !calendar.configured;
         } catch (error) {
             status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger votre profil annuaire.');
@@ -8183,13 +8189,13 @@
                 const item = document.createElement('article');
                 item.className = 'directory-booking';
                 const otherPerson = forProfessional ? booking.requesterName : booking.professionalName;
-                const status = {
+                const status = window.generationLiaisonTranslate({
                     pending: 'En attente · blocage provisoire de 15 minutes',
                     confirmed: 'Confirmé',
                     occupied: 'Créneau occupé',
                     declined: 'Refusé',
                     expired: 'Expiré'
-                }[booking.status] || booking.status;
+                }[booking.status] || booking.status);
                 item.append(
                     makeTextElement('strong', otherPerson),
                     makeTextElement('p', `${new Intl.DateTimeFormat(window.generationLiaisonLocale(), {
@@ -11540,7 +11546,7 @@
         const legend = document.createElement('div');
         legend.className = 'importance-legend';
         Object.entries(importanceLabels).forEach(([, importance]) => {
-            legend.append(makeTextElement('span', importance.label, `importance-badge ${importance.className}`));
+            legend.append(makeTextElement('span', window.generationLiaisonTranslate(importance.label), `importance-badge ${importance.className}`));
         });
         container.append(legend);
         container.append(makeTextElement('p', window.generationLiaisonTranslate('Prioritaire signale une importance de suivi, pas une urgence médicale.'), 'helper-text'));
@@ -11552,17 +11558,17 @@
         notes.forEach(note => {
             const item = document.createElement('article');
             item.className = 'progress-item';
-            const title = typeLabels[note.type] || 'Transmission';
+            const title = window.generationLiaisonTranslate(typeLabels[note.type] || 'Transmission');
             const source = note.sourceName
                 ? ` · Source indiquée : ${note.sourceName}${note.sourceDate ? ` · datée du ${new Date(`${note.sourceDate}T00:00:00`).toLocaleDateString(window.generationLiaisonLocale())}` : ''}`
                 : '';
             const importance = importanceLabels[note.importance] || importanceLabels.information;
-            item.append(makeTextElement('span', importance.label, `importance-badge ${importance.className}`));
+            item.append(makeTextElement('span', window.generationLiaisonTranslate(importance.label), `importance-badge ${importance.className}`));
             item.append(document.createElement('br'));
             item.append(makeTextElement('strong', title));
             item.append(document.createElement('br'));
             const roleLabel = note.authorRole === 'pro' ? 'professionnel' : note.authorRole;
-            item.append(makeTextElement('span', `${note.authorName} (${roleLabel}) · ${formatDateTime(note.createdAt)}${source}`, 'helper-text'));
+            item.append(makeTextElement('span', `${note.authorName} (${window.generationLiaisonTranslate(roleLabel)}) · ${formatDateTime(note.createdAt)}${source}`, 'helper-text'));
             item.append(document.createElement('br'));
             item.append(makeTextElement('span', note.content));
             container.append(item);
@@ -11765,7 +11771,7 @@
                     ].forEach(([label, value]) => {
                         if (value) {
                             const line = document.createElement('div');
-                            line.append(makeTextElement('strong', `${label} : `));
+                            line.append(makeTextElement('strong', `${window.generationLiaisonTranslate(label)} : `));
                             line.append(document.createTextNode(value));
                             details.append(line);
                         }
@@ -12097,7 +12103,7 @@
             const detail = `${serviceLabels[partner.serviceType] || 'Service'} · Intervenant : ${partner.memberName}`;
             const details = [
                 detail,
-                serviceBillingLabels[partner.billingModel] || 'Rémunération à définir',
+                serviceBillingLabels[partner.billingModel] || window.generationLiaisonTranslate('Rémunération à définir'),
                 partner.serviceArea ? `Zone : ${partner.serviceArea}` : null
             ].filter(Boolean).join(' · ');
             item.append(makeTextElement('span', details, 'helper-text'));
@@ -12318,7 +12324,7 @@
             const button = document.createElement('button');
             button.type = 'button';
             button.className = `rating-pill rating-${option.value}`;
-            button.textContent = option.label;
+            button.textContent = window.generationLiaisonTranslate(option.label);
             button.setAttribute('aria-pressed', String(selectedRating === option.value));
             button.classList.toggle('selected', selectedRating === option.value);
             button.addEventListener('click', () => {
@@ -13423,7 +13429,7 @@
         try {
             const { residents } = await readResponse(await fetch(`${SERVER_URL}/api/establishment/residents`, { headers: authHeaders() }));
             if (connectedUser?.id !== userId) return;
-            status.textContent = residents.length ? '' : 'Aucun accès résident.';
+            status.textContent = residents.length ? '' : window.generationLiaisonTranslate('Aucun accès résident.');
             for (const resident of residents) {
                 const item = document.createElement('div');
                 const label = document.createElement('p');
@@ -13481,7 +13487,7 @@
         try {
             const result = await readResponse(await fetch(`${SERVER_URL}/api/establishment/contacts`, { headers: authHeaders() }));
             if (connectedUser?.id !== userId) return;
-            status.textContent = result.contacts.length ? '' : 'Aucune coordonnée enregistrée.';
+            status.textContent = result.contacts.length ? '' : window.generationLiaisonTranslate('Aucune coordonnée enregistrée.');
             for (const contact of result.contacts) {
                 const item = document.createElement('div');
                 const label = document.createElement('p');
@@ -13560,7 +13566,10 @@
                 .forEach(element => { element.disabled = !result.active; });
             document.getElementById('establishment-staff-form').querySelectorAll('input, button')
                 .forEach(element => { element.disabled = !result.active; });
-            const count = result.userCount === null ? 'Nombre de personnes non renseigné.' : `Nombre de personnes déclaré par l’administration : ${result.userCount}.`;
+            const count = result.userCount === null
+                ? window.generationLiaisonTranslate('Nombre de personnes non renseigné.')
+                : window.generationLiaisonTranslate('Nombre de personnes déclaré par l’administration : {count}.')
+                    .replace('{count}', result.userCount);
             status.textContent = `${window.generationLiaisonTranslate(result.active ? 'Abonnement actif.' : 'Abonnement inactif : consultez votre fiche ou contactez l’administration pour la modifier.')} ${count}`;
             document.getElementById('establishment-subscription-status').textContent = status.textContent;
             await chargerContactsEtablissement();
@@ -14725,6 +14734,7 @@
         window.addEventListener('resize', surveillerNotificationsVisibles);
         window.addEventListener('generationliaisonlanguagechange', afficherProchainRendezVous);
         window.addEventListener('generationliaisonlanguagechange', traduireTextesJeux);
+        window.addEventListener('generationliaisonlanguagechange', actualiserRecetteDuJour);
         window.addEventListener('generationliaisonlanguagechange', actualiserTextesEtapeInscription);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueBienEtre);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueAgenda);
