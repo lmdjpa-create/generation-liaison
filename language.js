@@ -423,6 +423,7 @@
     'Aucune réponse reconnue. Appuyez sur Reprendre l’écoute pour réessayer.': 'No answer recognized. Press Resume listening to try again.',
     'Impossible d’arrêter le micro. Désactivez-le dans votre navigateur.': 'The microphone could not be stopped. Disable it in your browser.',
     'Arrêt du micro en cours. Patientez avant de reprendre l’écoute.': 'Stopping the microphone. Please wait before resuming listening.',
+    'Le micro est arrêté. Vous pouvez parler avec Louis.': 'The microphone has stopped. You can talk to Louis.',
     'La fin de l’écoute n’a pas été confirmée. Désactivez le micro dans votre navigateur avant de réessayer.': 'The end of listening was not confirmed. Disable the microphone in your browser before trying again.',
     'Aucun message ni notification n’a été lu. Utilisez le bouton si vous souhaitez les écouter.': 'No messages or notifications were read. Use the button if you want to hear them.',
     'Louis vous écoute.': 'Louis is listening.',
