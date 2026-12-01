@@ -126,7 +126,7 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
     configurerAccueilLouis();
     globalThis.launchLouis = ouvrirLouisAuDemarrage;
     globalThis.startWelcome = commencerAccueilLouis;
-    globalThis.stopLouis = arreterAccueilLouis;
+    globalThis.stopLouis = arreterLouisAvecConfirmation;
     globalThis.setPreference = reglerOuvertureLouis;
     globalThis.setSpeechRate = reglerDebitVoixLouis;
     globalThis.refreshPreference = actualiserReglageOuvertureLouis;
@@ -902,6 +902,50 @@ test('stopping Louis or hiding the page does not bypass a pending browser microp
   }
 });
 
+test('stopping an active microphone waits for browser confirmation before restarting', async () => {
+  for (const action of ['stop', 'hide', 'close']) {
+    const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+    view.context.launchLouis(view.context.connectedUser);
+    view.tick(5000);
+    view.utterances[0].onend();
+    const recognition = view.recognitions[0];
+    recognition.abort = () => { recognition.aborted = true; };
+    if (action === 'hide') {
+      view.context.document.hidden = true;
+      view.documentListeners.visibilitychange();
+      view.context.document.hidden = false;
+    } else if (action === 'close') {
+      const panel = view.element('senior-auto-louis-details');
+      panel.open = false;
+      panel.listeners.toggle();
+    } else view.context.stopLouis();
+    assert.equal(recognition.aborted, true);
+    view.element('senior-louis-welcome-response').value = 'Mon brouillon.';
+    assert.equal(view.context.startWelcome(), false);
+    await view.context.saveResponse('senior-louis');
+    await view.context.readMessages('senior-louis');
+    assert.equal(view.requests.length, 0);
+    assert.equal(view.element('senior-louis-welcome-response').value, 'Mon brouillon.');
+    recognition.respond('Oui.');
+    assert.equal(view.requests.length, 0);
+    assert.equal(view.recognitions.length, 1);
+    assert.equal(view.context.startWelcome(), true);
+  }
+});
+
+test('stopping an active microphone warns when the browser never confirms shutdown', () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  view.utterances[0].onend();
+  view.recognitions[0].abort = () => {};
+  view.context.stopLouis();
+  view.tick(10000);
+  assert.match(view.element('senior-louis-welcome-status').textContent, /Désactivez le micro dans votre navigateur/);
+  assert.equal(view.recognitions.length, 1);
+  assert.equal(view.requests.length, 0);
+});
+
 test('a late microphone stop confirmation does not overwrite a newer status', () => {
   const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
   view.context.launchLouis(view.context.connectedUser);
@@ -951,6 +995,49 @@ test('stopping Louis warns if browser shutdown never confirms and never restarts
   assert.match(view.element('senior-louis-welcome-status').textContent, /Désactivez le micro dans votre navigateur/);
   assert.equal(view.recognitions.length, 1);
   assert.equal(view.requests.length, 0);
+});
+
+test('a missing stop confirmation does not replace a newer status or a different account status', () => {
+  for (const changeAccount of [false, true]) {
+    const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+    view.context.launchLouis(view.context.connectedUser);
+    view.tick(5000);
+    view.utterances[0].onend();
+    const recognition = view.recognitions[0];
+    recognition.abort = () => {};
+    recognition.onerror({ error: 'no-speech' });
+    view.context.stopLouis();
+    if (changeAccount) {
+      view.context.connectedUser = { id: 'another', role: 'aidant', isPremium: true };
+      view.element('personal-louis-welcome-status').textContent = 'Information du nouveau compte.';
+    } else {
+      assert.equal(view.context.startWelcome(), false);
+      view.element('senior-louis-welcome-status').textContent = 'Autre information importante.';
+    }
+    view.tick(10000);
+    assert.equal(view.element(changeAccount ? 'personal-louis-welcome-status' : 'senior-louis-welcome-status').textContent,
+      changeAccount ? 'Information du nouveau compte.' : 'Autre information importante.');
+    assert.equal(view.recognitions.length, 1);
+    assert.equal(view.requests.length, 0);
+  }
+});
+
+test('a new account waiting for shutdown is warned if the browser does not confirm it', () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  view.utterances[0].onend();
+  const recognition = view.recognitions[0];
+  recognition.abort = () => {};
+  recognition.onerror({ error: 'no-speech' });
+  view.context.stopLouis();
+  view.context.connectedUser = { id: 'another', role: 'aidant', isPremium: true };
+  assert.equal(view.context.startWelcome(), false);
+  view.context.window.generationLiaisonTranslate = text =>
+    text.startsWith('La fin de l’écoute') ? 'Disable the microphone in your browser.' : `translated: ${text}`;
+  view.tick(10000);
+  assert.equal(view.element('personal-louis-welcome-status').textContent, 'Disable the microphone in your browser.');
+  assert.equal(view.recognitions.length, 1);
 });
 
 test('a pending microphone shutdown remains guarded across an account change', () => {
@@ -1097,6 +1184,48 @@ test('unsupported dictation and recognition errors expose the optional writing f
   denied.recognitions[0].onerror({ error: 'not-allowed' });
   assert.equal(denied.element('senior-louis-written-controls').open, true);
   assert.equal(denied.element('senior-louis-enable-microphone').hidden, false);
+});
+
+test('recognition errors wait for the browser to stop before retrying or reading', async () => {
+  for (const error of ['network', 'not-allowed']) {
+    const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+    view.context.launchLouis(view.context.connectedUser);
+    view.tick(5000);
+    view.utterances[0].onend();
+    const recognition = view.recognitions[0];
+    recognition.abort = () => {};
+    recognition.onerror({ error });
+    assert.equal(view.element('senior-louis-written-controls').open, true, error);
+    assert.match(view.element('senior-louis-welcome-status').textContent, /dictée a échoué ou a été refusée/, error);
+    view.element('senior-louis-command').value = 'Lis mes messages.';
+    assert.equal(view.context.startWelcome(), false, error);
+    await view.context.readMessages('senior-louis');
+    assert.equal(view.requests.length, 0, error);
+    assert.equal(view.element('senior-louis-command').value, 'Lis mes messages.', error);
+    recognition.onend();
+    assert.equal(view.recognitions.length, 1, error);
+    if (error === 'not-allowed') {
+      assert.equal(view.values.get('generation-liaison-louis-micro-senior-1'), 'false');
+      assert.match(view.element('senior-louis-welcome-status').textContent, /Autoriser le micro et parler/);
+    }
+    assert.equal(view.context.startWelcome(), true, error);
+    assert.equal(view.requests.length, 0, error);
+  }
+});
+
+test('an unconfirmed microphone stop after a recognition error is reported without an automatic retry', () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  view.utterances[0].onend();
+  const recognition = view.recognitions[0];
+  recognition.abort = () => {};
+  recognition.onerror({ error: 'network' });
+  view.tick(10000);
+  assert.match(view.element('senior-louis-welcome-status').textContent, /Désactivez le micro dans votre navigateur/);
+  assert.equal(view.element('senior-louis-written-controls').open, true);
+  assert.equal(view.recognitions.length, 1);
+  assert.equal(view.requests.length, 0);
 });
 
 test('oversized spoken replies can be shortened orally without a save or writing requirement', async () => {

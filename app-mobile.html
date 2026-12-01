@@ -894,7 +894,6 @@
         body.senior-simple .meal-delivery-card,
         body.senior-simple #senior-more-button,
         body.senior-simple #senior-pro-button,
-        body.senior-simple #senior-game-section,
         body.senior-simple #senior-album-section,
         body.senior-simple #senior-more-actions,
         body.senior-simple #senior-message-advanced { display: none !important; }
@@ -1348,6 +1347,7 @@
             <button type="button" onclick="ouvrirJournalSenior()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h14v18H5z M9 7h6 M9 11h6 M9 15h4"/></svg><span>Mon journal</span></button>
             <button type="button" onclick="ouvrirAgenda()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4 M8 14h2 M14 14h2 M8 18h2"/></svg><span>Mes rendez-vous</span></button>
             <button type="button" onclick="switchScreen('contacts')"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 3-7 8-7s8 2 8 7"/></svg><span>Mes contacts</span></button>
+            <button type="button" onclick="ouvrirJeuxSenior()"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1"/><circle cx="16" cy="8" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="8" cy="16" r="1"/><circle cx="16" cy="16" r="1"/></svg><span>Jeux gratuits</span></button>
         </div>
         <section class="form-card" id="wellbeing-checkin-panel" style="text-align:left;">
           <div class="wellbeing-mood-bar" role="group" aria-labelledby="wellbeing-mood-title">
@@ -1525,8 +1525,8 @@
             <button type="button" class="action-tile" onclick="switchScreen('contacts')"><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">&#128101;</span>Contacts</button>
         </div>
         <section class="form-card" id="senior-game-section" style="text-align:left;">
-          <details class="senior-disclosure senior-tab-disclosure">
-            <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">🎲</span>Jeux gratuits</summary>
+          <details class="senior-disclosure senior-tab-disclosure" id="senior-games-details">
+            <summary id="senior-games-summary"><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">🎲</span>Jeux gratuits</summary>
             <p class="helper-text">Pour le plaisir, seul ou à tour de rôle avec un proche présent. Rien n’est enregistré ni partagé.</p>
             <div class="game-levels">
             <details class="game-level game-level-easy">
@@ -1576,7 +1576,14 @@
             <p>Pour exercer sa mémoire et sa réflexion.</p>
             <details>
               <summary>Morpion</summary>
-              <p>Vous jouez les croix (X), l’ordinateur joue les ronds (O). Alignez trois symboles pour gagner.</p>
+              <p>Alignez trois symboles pour gagner. Jouez contre l’ordinateur ou à deux, chacun son tour sur cet appareil.</p>
+              <label for="morpion-next-mode">Mode de la prochaine partie</label>
+              <select id="morpion-next-mode">
+                <option value="ordinateur">Contre l’ordinateur</option>
+                <option value="deux">À deux sur cet appareil</option>
+              </select>
+              <p class="helper-text">Pour changer de mode, choisissez-le puis appuyez sur Nouvelle partie.</p>
+              <p id="morpion-current-mode">Partie en cours : contre l’ordinateur.</p>
               <div class="morpion-grid" role="group" aria-label="Grille de morpion">
                 <button class="morpion-case" id="morpion-0" type="button" aria-label="Ligne 1, colonne 1 : vide" onclick="jouerMorpion(0)"></button>
                 <button class="morpion-case" id="morpion-1" type="button" aria-label="Ligne 1, colonne 2 : vide" onclick="jouerMorpion(1)"></button>
@@ -1632,6 +1639,7 @@
                 <button class="memory-card" id="memory-7" type="button" aria-label="Carte 8 : cachée" onclick="retournerCarte(7)">?</button>
               </div>
               <p id="memory-status" role="status" aria-live="polite">Choisissez une première carte.</p>
+              <p id="memory-progress" aria-live="polite">Paires trouvées : 0 sur 4.</p>
               <button class="game-choice" type="button" onclick="nouveauJeuPaires()">Nouvelle partie</button>
             </details>
             <details>
@@ -2640,7 +2648,7 @@
         <p class="helper-text">Ce choix est mémorisé pour votre compte sur cet appareil et s’applique à la prochaine phrase de Louis.</p>
         <label class="notification-choice"><input id="louis-microphone-enabled" type="checkbox" onchange="reglerMicroLouis(this.checked)"> Autoriser le dialogue vocal avec Louis et l’enregistrement de ma réponse dans mon carnet personnel</label>
         <p class="helper-text">La reconnaissance vocale dépend du navigateur ou du téléphone ; son fournisseur peut traiter votre voix. L’application ne conserve pas l’audio et ne l’envoie pas à OpenAI. Le carnet est privé, conservé 30 jours et ne fait pas partie du carnet partagé avec l’établissement. Louis demande votre accord avant de lire les messages et notifications ; les passages entre guillemets ne sont pas prononcés. Les personnes à proximité peuvent entendre la lecture.</p>
-        <button type="button" onclick="arreterAccueilLouis()">Arrêter Louis</button>
+        <button type="button" onclick="arreterLouisAvecConfirmation()">Arrêter Louis</button>
         <button type="button" onclick="testerAutorisationAppareil('camera')">Autoriser la caméra</button>
         <button type="button" onclick="reglerMicroLouis(true)">Autoriser le microphone pour Louis</button>
         <button type="button" onclick="testerAutorisationAppareil('son')">Tester le son</button>
@@ -3605,6 +3613,13 @@
         ouvrirSectionSenior('senior-journal-details', 'senior-journal-details');
     }
 
+    function ouvrirJeuxSenior() {
+        if (connectedUser?.role !== 'senior') return;
+        switchScreen('more');
+        ouvrirSectionSenior('senior-games-details', 'senior-games-details');
+        document.getElementById('senior-games-summary').focus({ preventScroll: true });
+    }
+
     function allerAuContenu(event) {
         if (event) event.preventDefault();
         const activeScreen = document.querySelector('.screen-container.active');
@@ -4458,7 +4473,7 @@
             (connectedUser?.passwordChangeRequired && !user.passwordChangeRequired) ||
             (connectedUser?.role === 'pro' && connectedUser.verificationStatus !== 'approved' && user.verificationStatus === 'approved') ||
             (connectedUser?.isLegalGuardian && connectedUser.guardianVerificationStatus !== 'approved' && user.guardianVerificationStatus === 'approved');
-        if (openingAccountSession) arreterAccueilLouis();
+        if (openingAccountSession) arreterLouisAvecConfirmation();
         if (connectedUser?.id !== user.id || connectedUser?.role !== user.role ||
             connectedUser?.seniorId !== user.seniorId ||
             connectedUser?.guardianVerificationStatus !== user.guardianVerificationStatus) {
@@ -6511,15 +6526,25 @@
         if (element) element.textContent = window.generationLiaisonTranslate(text);
     }
 
+    function statutLouisCorrespondNotice(notice) {
+        if (louisAccueil || !notice || connectedUser?.id !== notice.userId || connectedUser?.role !== notice.role) return false;
+        const status = document.getElementById(`${notice.prefix}-welcome-status`);
+        return status && (status.textContent === notice.text ||
+            status.textContent === window.generationLiaisonTranslate(notice.message));
+    }
+
     function microLouisEnArret(prefix) {
         if (!louisStoppedRecognition && (!louisAccueil?.recognitionStopping || !accueilLouisActif(louisAccueil))) return false;
-        statutAccueilLouis(prefix, 'Arrêt du micro en cours. Patientez avant de reprendre l’écoute.');
+        const message = 'Arrêt du micro en cours. Patientez avant de reprendre l’écoute.';
+        statutAccueilLouis(prefix, message);
         const status = prefix && document.getElementById(`${prefix}-welcome-status`);
-        if (louisStoppedRecognition && status) louisStopGuardNotice = { userId: connectedUser?.id, prefix, text: status.textContent };
+        if (louisStoppedRecognition && status && connectedUser) {
+            louisStopGuardNotice = { userId: connectedUser.id, role: connectedUser.role, prefix, text: status.textContent, message };
+        }
         return true;
     }
 
-    function arreterAccueilLouis() {
+    function arreterAccueilLouis(message = 'Louis est arrêté. Vous pouvez continuer avec les boutons.', protegerReconnaissance = false) {
         if (louisOpeningTimer !== null) window.clearTimeout(louisOpeningTimer);
         louisOpeningTimer = null;
         const cycle = louisAccueil;
@@ -6528,8 +6553,9 @@
         if (!cycle) return;
         window.clearTimeout(cycle.timer);
         cycle.controller.abort();
+        let stoppedNotice = null;
         if (cycle.recognition) {
-            if (cycle.recognitionStopping && !cycle.recognitionStopTimedOut) {
+            if ((cycle.recognitionStopping || protegerReconnaissance) && !cycle.recognitionStopTimedOut) {
                 const recognition = cycle.recognition;
                 louisStoppedRecognition = recognition;
                 louisStopGuardNotice = null;
@@ -6538,16 +6564,26 @@
                     if (louisStoppedRecognition !== recognition) return;
                     louisStoppedRecognition = null;
                     louisStopGuardTimer = null;
+                    const notice = louisStopGuardNotice || stoppedNotice;
                     louisStopGuardNotice = null;
-                    const prefix = louisTargets[connectedUser?.role]?.prefix;
-                    if (prefix) statutAccueilLouis(prefix, 'La fin de l’écoute n’a pas été confirmée. Désactivez le micro dans votre navigateur avant de réessayer.');
+                    if (statutLouisCorrespondNotice(notice)) {
+                        statutAccueilLouis(notice.prefix, 'La fin de l’écoute n’a pas été confirmée. Désactivez le micro dans votre navigateur avant de réessayer.');
+                    }
                 }, 10000);
             }
             window.generationLiaisonListenings?.delete(cycle.recognition);
             try { cycle.recognition.abort(); }
             catch (error) { console.error('Arrêt de la dictée Louis impossible :', error); }
         }
-        statutAccueilLouis(cycle.prefix, 'Louis est arrêté. Vous pouvez continuer avec les boutons.');
+        statutAccueilLouis(cycle.prefix, message);
+        const status = document.getElementById(`${cycle.prefix}-welcome-status`);
+        if (louisStoppedRecognition && status) {
+            stoppedNotice = { userId: cycle.user.id, role: cycle.user.role, prefix: cycle.prefix, text: status.textContent, message };
+        }
+    }
+
+    function arreterLouisAvecConfirmation() {
+        arreterAccueilLouis(undefined, true);
     }
 
     function louisAutoOpenEnabled(user) {
@@ -6581,7 +6617,7 @@
     }
 
     function fermerAccueilLouis() {
-        arreterAccueilLouis();
+        arreterLouisAvecConfirmation();
         document.getElementById('louis-automatic-panel').hidden = true;
         document.querySelectorAll('[data-louis-welcome]').forEach(container => {
             const prefix = container.dataset.louisWelcome;
@@ -6873,9 +6909,9 @@
                     localStorage.setItem(`${LOUIS_MICRO_STORAGE_PREFIX}${cycle.user.id}`, 'false');
                     actualiserReglageOuvertureLouis(cycle.user);
                 }
-                arreterAccueilLouis();
+                cycle.recognitionStopping = true;
+                arreterAccueilLouis('La dictée a échoué ou a été refusée. Vous pouvez continuer avec les boutons.');
                 ouvrirEcritureLouis(cycle.prefix);
-                statutAccueilLouis(cycle.prefix, 'La dictée a échoué ou a été refusée. Vous pouvez continuer avec les boutons.');
             };
             recognition.onend = () => {
                 window.generationLiaisonListenings?.delete(recognition);
@@ -6885,11 +6921,11 @@
                     louisStopGuardTimer = null;
                     const notice = louisStopGuardNotice;
                     louisStopGuardNotice = null;
-                    const status = notice && document.getElementById(`${notice.prefix}-welcome-status`);
-                    if (!louisAccueil && notice && connectedUser?.id === notice.userId &&
-                        (status?.textContent === notice.text ||
-                            status?.textContent === window.generationLiaisonTranslate('Arrêt du micro en cours. Patientez avant de reprendre l’écoute.'))) {
-                        statutAccueilLouis(notice.prefix, 'Le micro est arrêté. Vous pouvez parler avec Louis.');
+                    if (statutLouisCorrespondNotice(notice)) {
+                        const message = localStorage.getItem(`${LOUIS_MICRO_STORAGE_PREFIX}${notice.userId}`) === 'true'
+                            ? 'Le micro est arrêté. Vous pouvez parler avec Louis.'
+                            : 'Utilisez Autoriser le micro et parler, ou les réglages, pour activer le dialogue vocal. L’écriture reste disponible en secours.';
+                        statutAccueilLouis(notice.prefix, message);
                     }
                 }
                 window.clearTimeout(cycle.timer);
@@ -7418,15 +7454,15 @@
                 makeTextElement('p', window.generationLiaisonTranslate('Louis pose sa question, puis vous écoute. Dites répéter ou arrêter Louis. Votre réponse dictée est enregistrée dans votre carnet personnel.'), 'helper-text'),
                 button('Parler avec Louis', () => commencerAccueilLouis()),
                 microphoneButton, button('Reprendre l’écoute', () => reprendreEcouteLouis(prefix)),
-                button('Arrêter Louis', arreterAccueilLouis), status,
+                button('Arrêter Louis', arreterLouisAvecConfirmation), status,
                 button('Lire mes messages et notifications', () => { void lireMessagesLouis(prefix); }), journal,
                 written);
             container.parentElement.addEventListener('toggle', () => {
-                if (!container.parentElement.open && louisAccueil?.prefix === prefix) arreterAccueilLouis();
+                if (!container.parentElement.open && louisAccueil?.prefix === prefix) arreterLouisAvecConfirmation();
             });
         }
-        document.addEventListener('visibilitychange', () => { if (document.hidden) arreterAccueilLouis(); });
-        window.addEventListener('pagehide', arreterAccueilLouis);
+        document.addEventListener('visibilitychange', () => { if (document.hidden) arreterLouisAvecConfirmation(); });
+        window.addEventListener('pagehide', arreterLouisAvecConfirmation);
     }
 
     function ouvrirProfilLouisDepuisTableau(id) {
@@ -9101,23 +9137,31 @@
         { texte: 'Le chat', image: 'chat' }, { texte: 'Le chien', image: 'chien' },
         { texte: 'Le cheval', image: 'cheval' }, { texte: 'Le mouton', image: 'mouton' }
     ];
+    const fruitsDevinette = [
+        { texte: 'La pomme', image: 'pomme' }, { texte: 'La banane', image: 'banane' },
+        { texte: 'L’orange', image: 'orange' }, { texte: 'La fraise', image: 'fraise' }
+    ];
+    const vetementsDevinette = [
+        { texte: 'Des chaussures', image: 'chaussures' }, { texte: 'Des gants', image: 'gants' },
+        { texte: 'Un chapeau', image: 'chapeau' }, { texte: 'Une écharpe', image: 'echarpe' }
+    ];
+    const saisonsDevinette = [
+        { texte: 'L’hiver', image: 'hiver' }, { texte: 'L’été', image: 'ete' },
+        { texte: 'L’automne', image: 'automne' }, { texte: 'Le printemps', image: 'printemps' }
+    ];
     const devinettesJeu = [
         { question: 'Quel animal dit « miaou » ?', choix: animauxDevinette, reponse: 0 },
-        { question: 'Quel fruit est jaune et courbé ?', choix: [
-            { texte: 'La pomme', image: 'pomme' }, { texte: 'La banane', image: 'banane' },
-            { texte: 'L’orange', image: 'orange' }, { texte: 'La fraise', image: 'fraise' }
-        ], reponse: 1 },
-        { question: 'Que met-on sur la tête pour se protéger du soleil ?', choix: [
-            { texte: 'Des chaussures', image: 'chaussures' }, { texte: 'Des gants', image: 'gants' },
-            { texte: 'Un chapeau', image: 'chapeau' }, { texte: 'Une écharpe', image: 'echarpe' }
-        ], reponse: 2 },
+        { question: 'Quel fruit est jaune et courbé ?', choix: fruitsDevinette, reponse: 1 },
+        { question: 'Que met-on sur la tête pour se protéger du soleil ?', choix: vetementsDevinette, reponse: 2 },
         { question: 'Quel animal donne de la laine ?', choix: animauxDevinette, reponse: 3 },
-        { question: 'Quelle saison vient après le printemps ?', choix: [
-            { texte: 'L’hiver', image: 'hiver' }, { texte: 'L’été', image: 'ete' },
-            { texte: 'L’automne', image: 'automne' }, { texte: 'Le printemps', image: 'printemps' }
-        ], reponse: 1 }
+        { question: 'Quelle saison vient après le printemps ?', choix: saisonsDevinette, reponse: 1 },
+        { question: 'Quel animal aboie ?', choix: animauxDevinette, reponse: 1 },
+        { question: 'Quel animal peut porter un cavalier ?', choix: animauxDevinette, reponse: 2 },
+        { question: 'Que met-on aux mains pour se protéger du froid ?', choix: vetementsDevinette, reponse: 1 },
+        { question: 'Quelle saison vient après l’automne ?', choix: saisonsDevinette, reponse: 0 }
     ];
     let devinetteCourante = 0;
+    let devinettesRestantes = devinettesJeu.map((_, index) => index).slice(1);
 
     function nouveauCalcul() {
         let premier = 1 + Math.floor(Math.random() * 9);
@@ -9141,8 +9185,11 @@
     }
 
     function nouvelleDevinette() {
-        const saut = 1 + Math.floor(Math.random() * (devinettesJeu.length - 1));
-        devinetteCourante = (devinetteCourante + saut) % devinettesJeu.length;
+        if (!devinettesRestantes.length) {
+            devinettesRestantes = devinettesJeu.map((_, index) => index).filter(index => index !== devinetteCourante);
+        }
+        const index = Math.floor(Math.random() * devinettesRestantes.length);
+        devinetteCourante = devinettesRestantes.splice(index, 1)[0];
         const devinette = devinettesJeu[devinetteCourante];
         afficherTexteJeu('riddle-game-question', devinette.question);
         devinette.choix.forEach((choix, index) => {
@@ -9159,6 +9206,8 @@
 
     let grilleMorpion = Array(9).fill('');
     let morpionTermine = false;
+    let modeMorpion = 'ordinateur';
+    let tourMorpion = 'X';
     const lignesMorpion = [
         [0, 1, 2], [3, 4, 5], [6, 7, 8],
         [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]
@@ -9186,14 +9235,21 @@
     }
 
     function nouveauMorpion() {
+        modeMorpion = document.getElementById('morpion-next-mode').value === 'deux' ? 'deux' : 'ordinateur';
+        tourMorpion = 'X';
         grilleMorpion = Array(9).fill('');
         morpionTermine = false;
-        afficherMorpion('À vous de jouer.');
+        afficherTexteJeu('morpion-current-mode', modeMorpion === 'deux'
+            ? 'Partie en cours : à deux sur cet appareil.' : 'Partie en cours : contre l’ordinateur.');
+        afficherMorpion(modeMorpion === 'deux' ? 'Aux croix de jouer (X).' : 'À vous de jouer.');
     }
 
     function finMorpion(symbole) {
         if (lignesMorpion.some(ligne => ligne.every(index => grilleMorpion[index] === symbole))) {
             morpionTermine = true;
+            if (modeMorpion === 'deux') return symbole === 'X'
+                ? 'Les croix ont gagné ! Vous pouvez recommencer.'
+                : 'Les ronds ont gagné ! Vous pouvez recommencer.';
             return symbole === 'X' ? 'Bravo, vous avez gagné !' : 'L’ordinateur a gagné. Vous pouvez recommencer.';
         }
         if (grilleMorpion.every(Boolean)) {
@@ -9205,8 +9261,14 @@
 
     function jouerMorpion(index) {
         if (morpionTermine || !Number.isInteger(index) || index < 0 || index >= 9 || grilleMorpion[index]) return;
-        grilleMorpion[index] = 'X';
-        let message = finMorpion('X');
+        const symbole = modeMorpion === 'deux' ? tourMorpion : 'X';
+        grilleMorpion[index] = symbole;
+        const message = finMorpion(symbole);
+        if (modeMorpion === 'deux') {
+            if (!message) tourMorpion = symbole === 'X' ? 'O' : 'X';
+            afficherMorpion(message || (tourMorpion === 'X' ? 'Aux croix de jouer (X).' : 'Aux ronds de jouer (O).'));
+            return;
+        }
         if (!message) {
             const libres = grilleMorpion.map((valeur, position) => valeur ? -1 : position).filter(position => position >= 0);
             const choix = libres[Math.floor(Math.random() * libres.length)];
@@ -9256,6 +9318,7 @@
         });
         actualiserEtiquettesPaires();
         afficherTexteJeu('memory-status', message, valeurs);
+        afficherTexteJeu('memory-progress', 'Paires trouvées : {nombre} sur 4.', { nombre: cartesTrouvees.length / 2 });
     }
 
     function nouveauJeuPaires() {
@@ -12992,7 +13055,7 @@
     }
 
     document.getElementById('care-staff-resident').addEventListener('change', () => {
-        arreterAccueilLouis();
+        arreterLouisAvecConfirmation();
         careLoadId++;
         document.getElementById('care-staff-entries').replaceChildren();
         document.getElementById('care-staff-content').value = '';

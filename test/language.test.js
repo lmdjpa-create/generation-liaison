@@ -376,6 +376,9 @@ test('changing language keeps board positions and updates accessible game labels
   const start = page.indexOf("    let couleurJeu = 'Rouge';");
   const end = page.indexOf('    function annulerDicteeMessage()', start);
   const app = setup();
+  app.window.generationLiaisonSetLanguage('en');
+  assert.equal(app.window.generationLiaisonTranslate('Paires trouvées : 0 sur 4.'), 'Pairs found: 0 out of 4.');
+  app.window.generationLiaisonSetLanguage('fr');
   const node = () => ({
     textContent: '', children: [], attributes: {},
     setAttribute(name, value) { this.attributes[name] = value; },
@@ -408,11 +411,30 @@ test('changing language keeps board positions and updates accessible game labels
   assert.equal(elements['morpion-4'].textContent, 'X');
   assert.equal(elements['morpion-4'].attributes['aria-label'], 'Row 2, column 2: cross');
   assert.equal(elements['memory-0'].attributes['aria-label'], 'Card 1: Apple');
+  context.retournerCarte(6);
+  assert.equal(elements['memory-progress'].textContent, 'Pairs found: 1 out of 4.');
+  app.window.generationLiaisonSetLanguage('fr');
+  context.traduireTextesJeux();
+  assert.equal(elements['memory-progress'].textContent, 'Paires trouvées : 1 sur 4.');
+  app.window.generationLiaisonSetLanguage('en');
+  context.traduireTextesJeux();
   assert.equal(editable.value, '3');
   assert.match(editable.attributes['aria-label'], /^Row .*to be filled in$/);
   assert.match(elements['sudoku-status'].textContent, /^Fill the white cells/);
   assert.equal(elements['sequence-answer'].value, '32');
   assert.match(elements['sequence-hint'].textContent, /^Hint:/);
+  elements['morpion-next-mode'].value = 'deux';
+  context.nouveauMorpion();
+  context.jouerMorpion(0);
+  assert.equal(elements['morpion-current-mode'].textContent, 'Current game: two players on this device.');
+  assert.equal(elements['morpion-status'].textContent, 'Circles to play (O).');
+  app.window.generationLiaisonSetLanguage('fr');
+  context.traduireTextesJeux();
+  assert.equal(elements['morpion-0'].textContent, 'X');
+  assert.equal(elements['morpion-status'].textContent, 'Aux ronds de jouer (O).');
+  context.jouerMorpion(1);
+  assert.equal(elements['morpion-1'].textContent, 'O');
+  assert.equal(elements['morpion-2'].textContent, '');
 });
 
 test('word search keeps its language and progress when the interface language changes', () => {
