@@ -1422,6 +1422,8 @@
     'erreur de connexion': 'connection error',
     'Administrateur': 'Administrator',
     'Envoyer uniquement les compteurs anonymes à OpenAI pour obtenir des pistes de vérification ?': 'Send only the anonymous counters to OpenAI to get suggestions for checks?',
+    'Envoyer uniquement les compteurs anonymes à Louis pour obtenir des pistes de vérification ?': 'Send only the anonymous counters to Louis to get suggestions for checks?',
+    'Supprimer cet intervenant ?': 'Delete this professional?',
     'Analyse en cours…': 'Analysis in progress…',
     'Impossible d’analyser les compteurs.': 'Unable to analyze the counters.',
     'Réglages de l’IA enregistrés.': 'AI settings saved.',

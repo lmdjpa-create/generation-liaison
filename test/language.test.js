@@ -263,7 +263,10 @@ test('English confirmations and prompts preserve dynamic names', () => {
     ['Réinitialiser ce mot de passe et déconnecter le résident ?', 'Reset this resident’s password and sign them out?'],
     ['Supprimer ces coordonnées ?', 'Delete these contact details?'],
     ['Désactiver votre compte et demander sa clôture ?', 'Disable your account and request its closure?'],
-    ['Supprimer cette photo de l’album ?', 'Delete this photo from the album?']
+    ['Supprimer cette photo de l’album ?', 'Delete this photo from the album?'],
+    ['Supprimer cet intervenant ?', 'Delete this professional?'],
+    ['Envoyer uniquement les compteurs anonymes à Louis pour obtenir des pistes de vérification ?',
+      'Send only the anonymous counters to Louis to get suggestions for checks?']
   ]) assert.equal(app.window.generationLiaisonTranslate(french), english, french);
 
   const template = app.window.generationLiaisonTranslate(
