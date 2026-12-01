@@ -1114,6 +1114,8 @@
     'Mettre en pause': 'Pause',
     'Activer la synchronisation': 'Enable synchronization',
     'Impossible de vérifier la synchronisation.': 'Unable to check synchronization.',
+    'Le service de synchronisation du planning est indisponible. Réessayez plus tard.':
+      'The schedule synchronization service is unavailable. Try again later.',
     'Autoriser la copie des dates et durées de vos prochains rendez-vous confirmés dans Google, avec un titre générique sans nom ?':
       'Allow the dates and durations of your upcoming confirmed appointments to be copied to Google, with a generic title and no name?',
     'Mettre en pause la synchronisation ? Les événements déjà copiés resteront dans Google.':

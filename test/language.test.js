@@ -2941,6 +2941,15 @@ test('Google synchronization settings translate live without changing server err
   assert.equal(element('calendar-google-new').hidden, false);
   context.actualiserLangueReglagesGoogle();
   assert.equal(status.textContent, 'Synchronisation du planning activée.');
+  const workerErrorLoad = context.chargerParametresGooglePlanning();
+  resolveRequest({ connected: true, enabled: false, needsReconnect: true,
+    workerError: 'Le service de synchronisation du planning est indisponible. Réessayez plus tard.' });
+  await workerErrorLoad;
+  assert.equal(status.textContent, 'The schedule synchronization service is unavailable. Try again later.');
+  app.window.generationLiaisonSetLanguage('fr');
+  context.actualiserLangueReglagesGoogle();
+  assert.equal(status.textContent, 'Le service de synchronisation du planning est indisponible. Réessayez plus tard.');
+  app.window.generationLiaisonSetLanguage('en');
   const staleLoad = context.chargerParametresGooglePlanning();
   context.connectedUser = { id: 'other', role: 'pro' };
   resolveRequest({ connected: true, enabled: true });

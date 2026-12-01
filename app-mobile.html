@@ -11343,8 +11343,12 @@
             const result = await planningRequest('/api/calendar/planning/status');
             if (loadId !== calendarSettingsLoadId || connectedUser?.id !== userId) return;
             if (result.workerError) {
-                delete status.dataset.googleSettingsTranslation;
-                status.textContent = result.workerError;
+                const unavailable = 'Le service de synchronisation du planning est indisponible. Réessayez plus tard.';
+                if (result.workerError === unavailable) definirTexteReglageGoogle(status, unavailable);
+                else {
+                    delete status.dataset.googleSettingsTranslation;
+                    status.textContent = result.workerError;
+                }
             } else {
                 definirTexteReglageGoogle(status, result.needsReconnect
                     ? 'La connexion a changé. Mettez en pause puis précisez si vous avez reconnecté le même agenda ou un autre.'
