@@ -259,8 +259,28 @@ test('spoken speed requests adjust the saved speed and repeat the wellbeing ques
   assert.equal(view.element('senior-louis-welcome-response').value, '');
 });
 
+test('natural feedback about speech speed adjusts Louis rather than saving a wellbeing response', () => {
+  for (const [phrase, rate] of [
+    ['Tu parles trop vite.', '1'], ['Vous parlez trop rapidement.', '1'],
+    ['Louis, c’est trop rapide.', '1'], ['You speak too fast.', '1'],
+    ['Tu parles trop lentement.', '1.3'], ['Tu es trop lent, Louis.', '1.3'],
+    ['C’est trop lent.', '1.3'], ['You are too slow.', '1.3']
+  ]) {
+    const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+    view.context.launchLouis(view.context.connectedUser);
+    view.tick(5000);
+    const question = view.utterances[0].text;
+    view.utterances[0].onend();
+    view.recognitions[0].respond(phrase);
+    assert.equal(view.values.get('generation-liaison-louis-speech-rate-senior-1'), rate, phrase);
+    assert.equal(view.requests.length, 0, phrase);
+    view.utterances.at(-1).onend();
+    assert.equal(view.utterances.at(-1).text, question, phrase);
+  }
+});
+
 test('speed requests during reading consent keep the question pending and never authorize a reading', async () => {
-  for (const phrase of ['Parle plus lentement.', 'Parlez moins vite, s’il vous plaît.', 'Speak more slowly please']) {
+  for (const phrase of ['Parle plus lentement.', 'Parlez moins vite, s’il vous plaît.', 'Speak more slowly please', 'Tu parles trop vite.']) {
     const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
     view.element('senior-louis-welcome-response').value = 'Bien.';
     await view.context.saveResponse('senior-louis');
@@ -286,7 +306,7 @@ test('speed requests during reading consent keep the question pending and never 
 
 test('negative speed requests do not change the setting or open anything', () => {
   const view = createContext();
-  for (const phrase of ['Ne parle pas plus vite.', 'Do not speak faster.']) {
+  for (const phrase of ['Ne parle pas plus vite.', 'Do not speak faster.', 'Tu ne parles pas trop vite.']) {
     view.element('senior-louis-command').value = phrase;
     view.context.askLouis('senior-louis');
     assert.equal(view.values.has('generation-liaison-louis-speech-rate-senior-1'), false);

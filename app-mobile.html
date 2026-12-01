@@ -7073,6 +7073,8 @@
         if (speed) return speed[1] === 'plus vite' ? 'speed-up' : 'slow-down';
         const englishSpeed = command.match(/^(?:louis )?(?:(?:can you|could you) )?(?:(?:speak|talk) )?(?:a little )?(faster|slower|more slowly)(?: please| louis)?$/);
         if (englishSpeed) return englishSpeed[1] === 'faster' ? 'speed-up' : 'slow-down';
+        const speedFeedback = command.match(/^(?:louis )?(?:(?:tu parles|vous parlez|c est) trop (vite|rapidement|lentement)|(?:tu es|vous etes|c est) trop (rapide|lent|lente)|(?:you speak|you talk) too (fast|slowly)|(?:you are|you re|it is|it s) too (fast|slow))(?: louis)?$/);
+        if (speedFeedback) return /^(lentement|lent|lente|slowly|slow)$/.test(speedFeedback.slice(1).find(Boolean)) ? 'speed-up' : 'slow-down';
         const refused = /\b(pas|non|jamais|not|never|don t)\b/.test(command);
         if (!refused && /\b(stop|close louis|arrete|arreter|tais toi|silence|fermer louis|au revoir|goodbye)\b/.test(command)) return 'stop';
         const read = /\b(lis|lire|lecture|ecoute|ecouter|read|hear)\b/.test(command);
