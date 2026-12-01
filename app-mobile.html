@@ -5551,7 +5551,9 @@
                             for (const person of result.assignees) {
                                 const option = document.createElement('option');
                                 option.value = person.id;
-                                option.textContent = person.role === 'pro' ? `${person.name} (intervenant)` : person.name;
+                                option.textContent = person.role === 'pro'
+                                    ? `${person.name} (${window.generationLiaisonTranslate('Intervenant')})`
+                                    : person.name;
                                 select.append(option);
                             }
                             select.disabled = false;
@@ -11759,7 +11761,8 @@
                     previousCards.delete(String(visit.id));
                     const heading = document.createElement('div');
                     heading.className = 'visit-heading';
-                    heading.append(makeTextElement('strong', `Visite ${index + 1} · ${visit.recipient.name}`));
+                    heading.append(makeTextElement('strong',
+                        `${window.generationLiaisonTranslate('Visite')} ${index + 1} · ${visit.recipient.name}`));
                     heading.append(makeTextElement('span', formatDateTime(visit.scheduledAt, 'Europe/Paris'), 'visit-time'));
                     card.append(heading);
                     card.append(makeTextElement('p', window.generationLiaisonTranslate('{type} · durée prévue {duration} min')
@@ -13160,16 +13163,25 @@
                     String(contacts.contacts.filter(item => item.category === category).length);
             }
             const rows = [
-                ...residents.residents.map(item => ['resident', `${item.first_name} ${item.last_name}`, 'Compte individuel', '—']),
-                ...staff.staff.map(item => ['caregiver', `${item.first_name} ${item.last_name}`, 'Compte individuel', '—']),
+                ...residents.residents.map(item => [
+                    'resident', `${item.first_name} ${item.last_name}`,
+                    window.generationLiaisonTranslate('Compte individuel'), '—'
+                ]),
+                ...staff.staff.map(item => [
+                    'caregiver', `${item.first_name} ${item.last_name}`,
+                    window.generationLiaisonTranslate('Compte individuel'), '—'
+                ]),
                 ...contacts.contacts.map(item => [
-                    item.category,
-                    item.name, 'Coordonnées saisies', [item.phone, item.email].filter(Boolean).join(' · ') || '—'
+                    item.category, item.name, window.generationLiaisonTranslate('Coordonnées saisies'),
+                    [item.phone, item.email].filter(Boolean).join(' · ') || '—'
                 ])
             ];
             for (const [category, ...values] of rows) {
                 const row = document.createElement('tr');
-                for (const value of [{ resident: 'Résident', caregiver: 'Soignant', intervenant: 'Intervenant' }[category], ...values]) {
+                const categoryLabel = window.generationLiaisonTranslate(
+                    { resident: 'Résident', caregiver: 'Soignant', intervenant: 'Intervenant' }[category]
+                );
+                for (const value of [categoryLabel, ...values]) {
                     const cell = document.createElement('td');
                     cell.textContent = value;
                     row.append(cell);
@@ -13186,7 +13198,9 @@
                     document.getElementById(`establishment-overview-${category}`).append(row);
                 }
             }
-            status.textContent = rows.length ? `${rows.length} ligne(s).` : 'Aucune personne enregistrée.';
+            status.textContent = rows.length
+                ? `${rows.length} ${window.generationLiaisonTranslate(rows.length === 1 ? 'ligne' : 'lignes')}.`
+                : window.generationLiaisonTranslate('Aucune personne enregistrée.');
         } catch (error) {
             if (connectedUser?.id === userId && loadId === establishmentOverviewLoadId) {
                 status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger le tableau.');
@@ -14450,7 +14464,8 @@
             const photos = album.photos.filter(photo => photo.approved && inWeek(photo.createdAt));
             const content = document.createElement('div');
             content.append(makeTextElement('h2', window.generationLiaisonTranslate('Gazette de la semaine')),
-                makeTextElement('p', `Du ${start} au ${end} inclus (heure de Paris).`));
+                makeTextElement('p', window.generationLiaisonTranslate('Du {start} au {end} inclus (heure de Paris).')
+                    .replace('{start}', () => start).replace('{end}', () => end)));
             content.append(makeTextElement('h3', window.generationLiaisonTranslate('Nouvelles familiales')));
             if (!notes.length) content.append(makeTextElement('p', window.generationLiaisonTranslate('Aucune nouvelle familiale cette semaine.')));
             for (const note of notes) {

@@ -341,6 +341,10 @@ test('English live admin, weather, task and account statuses are translated', ()
     ['Zone : {area}', 'Area: {area}'],
     ['Votre précision : {note}', 'Your note: {note}'],
     ['Photo de profil de {name}', 'Profile photo of {name}'],
+    ['Compte individuel', 'Individual account'],
+    ['ligne', 'row'],
+    ['lignes', 'rows'],
+    ['Du {start} au {end} inclus (heure de Paris).', 'From {start} to {end} inclusive (Paris time).'],
     ['Livraison de repas', 'Meal delivery'],
     ['Coiffure à domicile', 'Home hairdressing'],
     ['Ménage à domicile', 'Home cleaning'],
@@ -427,6 +431,9 @@ test('English live admin, weather, task and account statuses are translated', ()
   const photoOwner = '$& Alice';
   assert.equal(app.window.generationLiaisonTranslate('Photo de profil de {name}')
     .replace('{name}', () => photoOwner), `Profile photo of ${photoOwner}`);
+  assert.equal(app.window.generationLiaisonTranslate('Du {start} au {end} inclus (heure de Paris).')
+    .replace('{start}', () => '2026-11-30').replace('{end}', () => '2026-12-06'),
+  'From 2026-11-30 to 2026-12-06 inclusive (Paris time).');
 });
 
 test('English establishment tariffs translate without changing their amounts', () => {
@@ -1706,6 +1713,7 @@ test('professional planning uses the Paris date and time when the browser is on 
     assert.match(heading.children[0].textContent, /Votre réponse/);
     assert.match(heading.children[1].textContent, /01:30 AM/);
   }
+  assert.match(element('pro-planning').children[0].children[0].children[0].textContent, /^Visit 1 ·/);
   element('planning-date').value = '2026-03-28';
   element('planning-today').listeners.click();
   assert.equal(element('planning-date').value, '2026-03-29');

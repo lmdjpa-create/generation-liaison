@@ -197,12 +197,12 @@ test('an unassigned task can be attributed only after choosing an associated per
   };
   const context = {
     sharedTasksLoadId: 0,
-    window: { generationLiaisonTranslate: value => value },
+    window: { generationLiaisonTranslate: value => value === 'Intervenant' ? 'Professional' : value },
     document: { getElementById, createElement: makeElement },
     dateCheckinBienEtre: () => '2028-02-29',
     planningRequest: async (url, options) => {
       requests.push({ url, options });
-      if (url === '/api/shared-tasks/assignees') return { assignees: [{ id: 'alice', name: 'Alice' }] };
+      if (url === '/api/shared-tasks/assignees') return { assignees: [{ id: 'alice', name: 'Alice', role: 'pro' }] };
       return { tasks: [{ id: 'task', title: 'Courses', completed: false, assigned: false }] };
     }
   };
@@ -214,7 +214,7 @@ test('an unassigned task can be attributed only after choosing an associated per
   details.open = true;
   await details.events.toggle();
   const select = details.children[1].children[0], assign = details.children[2];
-  assert.equal(select.children[1].textContent, 'Alice');
+  assert.equal(select.children[1].textContent, 'Alice (Professional)');
   await assign.events.click();
   assert.match(details.children[3].textContent, /Choisissez/);
   assert.equal(requests.length, 2);

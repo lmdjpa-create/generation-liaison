@@ -159,9 +159,17 @@ test('director overview separates categories and distinguishes accounts from con
     '/api/establishment/residents': { residents: [{ first_name: 'Marie', last_name: 'Exemple' }] },
     '/api/establishment/staff': { staff: [{ first_name: 'Alex', last_name: 'Exemple' }] }
   };
+  const translations = new Map([
+    ['Résident', 'Resident'], ['Soignant', 'Caregiver'], ['Intervenant', 'Professional'],
+    ['Compte individuel', 'Individual account'], ['Coordonnées saisies', 'Contact records'],
+    ['ligne', 'row'], ['lignes', 'rows'], ['Aucune personne enregistrée.', 'No people registered.']
+  ]);
   const context = {
     connectedUser: { id: 'director' }, establishmentOverviewLoadId: 0, SERVER_URL: '',
-    window: { generationLiaisonTranslate: value => value, generationLiaisonTranslateError: (message, fallback) => message || fallback },
+    window: {
+      generationLiaisonTranslate: value => translations.get(value) || value,
+      generationLiaisonTranslateError: (message, fallback) => message || fallback
+    },
     authHeaders: () => ({}), fetch: async url => values[url], readResponse: async response => response,
     document: {
       getElementById(id) { if (!elements.has(id)) elements.set(id, element()); return elements.get(id); },
@@ -172,14 +180,20 @@ test('director overview separates categories and distinguishes accounts from con
   await context.load();
   const rows = category => elements.get(`establishment-overview-${category}`).children.map(row => row.children.map(cell => cell.textContent));
   assert.deepEqual(rows('resident'), [
-    ['Résident', 'Marie Exemple', 'Compte individuel', '—'],
-    ['Résident', 'Marie Exemple', 'Coordonnées saisies', '—']
+    ['Resident', 'Marie Exemple', 'Individual account', '—'],
+    ['Resident', 'Marie Exemple', 'Contact records', '—']
   ]);
-  assert.deepEqual(rows('caregiver'), [['Soignant', 'Alex Exemple', 'Compte individuel', '—']]);
-  assert.deepEqual(rows('intervenant'), [['Intervenant', 'Lou', 'Coordonnées saisies', 'lou@example.test']]);
+  assert.deepEqual(rows('caregiver'), [['Caregiver', 'Alex Exemple', 'Individual account', '—']]);
+  assert.deepEqual(rows('intervenant'), [['Professional', 'Lou', 'Contact records', 'lou@example.test']]);
+  assert.equal(elements.get('establishment-overview-status').textContent, '4 rows.');
   for (const [id, count] of Object.entries({
     residents: '1', staff: '1', 'resident-contacts': '1', 'caregiver-contacts': '0', 'intervenant-contacts': '1'
   })) assert.equal(elements.get(`establishment-count-${id}`).textContent, count);
+  values['/api/establishment/contacts'] = { contacts: [] };
+  values['/api/establishment/residents'] = { residents: [] };
+  values['/api/establishment/staff'] = { staff: [] };
+  await context.load();
+  assert.equal(elements.get('establishment-overview-status').textContent, 'No people registered.');
   context.fetch = async () => { throw new Error('Données indisponibles'); };
   await context.load();
   assert.equal(elements.get('establishment-count-residents').textContent, '—');
