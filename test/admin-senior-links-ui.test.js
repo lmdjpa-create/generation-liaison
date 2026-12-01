@@ -41,6 +41,7 @@ test('administrator confirms a pending request and refreshes without losing an u
   const requests = [{ id: 'request-id', aidant_name: '<test>', aidant_email: 'aidant@example.test',
     senior_name: 'Senior', senior_email: 'senior@example.test', created_at: '2026-11-30T10:00:00.000Z' }];
   const calls = [];
+  let confirmationMessage = '';
   let release;
   const context = {
     document: {
@@ -49,7 +50,10 @@ test('administrator confirms a pending request and refreshes without losing an u
       createElement: tag => new Element(tag),
       createTextNode: text => text
     },
-    window: { generationLiaisonTranslate: text => text, confirm: () => true },
+    window: {
+      generationLiaisonTranslate: text => text,
+      confirm: message => { confirmationMessage = message; return true; }
+    },
     formatDate: date => `date:${new Date(date).toISOString()}`,
     adminRequest: async (url, options) => {
       calls.push({ url, options });
@@ -86,6 +90,8 @@ test('administrator confirms a pending request and refreshes without losing an u
   assert.equal(calls.length, 2);
   checkbox.checked = true;
   await form.handlers.submit({ preventDefault() {} });
+  assert.equal(confirmationMessage,
+    'Confirmer cet accès après avoir vérifié l’accord du senior ?\n\n<test> — Senior');
   assert.equal(calls[2].url, '/api/admin/senior-link-requests/request-id/confirm');
   assert.equal(calls[2].options.body.confirmed, true);
   assert.equal(calls[2].options.body.note, note.value);

@@ -2848,7 +2848,8 @@
           form.append(noteLabel, hint, confirmationLabel, button);
           form.addEventListener('submit', async event => {
             event.preventDefault();
-            if (!window.confirm(window.generationLiaisonTranslate('Confirmer cet accès après avoir vérifié l’accord du senior ?'))) return;
+            const confirmationText = window.generationLiaisonTranslate('Confirmer cet accès après avoir vérifié l’accord du senior ?');
+            if (!window.confirm(`${confirmationText}\n\n${request.aidant_name} — ${request.senior_name}`)) return;
             button.disabled = true;
             try {
               await adminRequest(`/api/admin/senior-link-requests/${encodeURIComponent(request.id)}/confirm`, {
