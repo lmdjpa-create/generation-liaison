@@ -1973,7 +1973,16 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
       redEvaluationsResult
     ] = await Promise.all([
       pool.query(
-        `SELECT
+        `WITH tablet_summary AS (
+           SELECT
+             COALESCE(SUM(quantity) FILTER (WHERE kind = 'sale' AND cancelled_at IS NULL), 0)::int AS tablet_sales,
+             COALESCE(SUM(quantity) FILTER (WHERE kind = 'rental' AND cancelled_at IS NULL AND ended_on IS NULL), 0)::int AS tablet_rentals,
+             (COUNT(*) FILTER (WHERE cancelled_at IS NULL))::int AS tablet_transaction_count,
+             (COUNT(*) FILTER (WHERE kind = 'sale' AND cancelled_at IS NULL))::int AS tablet_sale_record_count,
+             (COUNT(*) FILTER (WHERE kind = 'rental' AND cancelled_at IS NULL))::int AS tablet_rental_record_count
+           FROM app_admin_tablet_transactions
+         )
+         SELECT
            (SELECT COUNT(*)::int FROM app_users) AS account_count,
            (SELECT COUNT(*)::int FROM planning_organizations) AS organization_count,
            (SELECT COUNT(*)::int FROM planning_recipients
@@ -1987,19 +1996,15 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
             WHERE booking.status = 'requested'
               AND recipient.consent_at IS NOT NULL
               AND recipient.consent_revoked_at IS NULL) AS pending_bookings,
-           (SELECT COALESCE(SUM(quantity), 0)::int FROM app_admin_tablet_transactions
-            WHERE kind = 'sale' AND cancelled_at IS NULL) AS tablet_sales,
-           (SELECT COALESCE(SUM(quantity), 0)::int FROM app_admin_tablet_transactions
-            WHERE kind = 'rental' AND cancelled_at IS NULL AND ended_on IS NULL) AS tablet_rentals,
-           (SELECT COUNT(*)::int FROM app_admin_tablet_transactions
-            WHERE cancelled_at IS NULL) AS tablet_transaction_count,
-           (SELECT COUNT(*)::int FROM app_admin_tablet_transactions
-            WHERE kind = 'sale' AND cancelled_at IS NULL) AS tablet_sale_record_count,
-           (SELECT COUNT(*)::int FROM app_admin_tablet_transactions
-            WHERE kind = 'rental' AND cancelled_at IS NULL) AS tablet_rental_record_count,
+           tablet_summary.tablet_sales,
+           tablet_summary.tablet_rentals,
+           tablet_summary.tablet_transaction_count,
+           tablet_summary.tablet_sale_record_count,
+           tablet_summary.tablet_rental_record_count,
            (SELECT COALESCE(SUM(account_count), 0)::bigint FROM app_account_closure_monthly_counts) AS closure_total,
            (SELECT COALESCE(json_agg(json_build_object('month', to_char(month, 'YYYY-MM'), 'count', account_count)
-              ORDER BY month DESC), '[]'::json) FROM app_account_closure_monthly_counts) AS closure_months`
+              ORDER BY month DESC), '[]'::json) FROM app_account_closure_monthly_counts) AS closure_months
+         FROM tablet_summary`
       ),
       pool.query(
         `SELECT user_account.id, user_account.name, user_account.email, user_account.role,
