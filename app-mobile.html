@@ -6731,6 +6731,10 @@
         if (!verifierAccesLouis(prefix)) return false;
         const previous = louisAccueil?.prefix === prefix && accueilLouisActif(louisAccueil) ? louisAccueil : null;
         if (!previous) return commencerAccueilLouis();
+        if (previous.recognitionStopping) {
+            statutAccueilLouis(prefix, 'Arrêt du micro en cours. Patientez avant de reprendre l’écoute.');
+            return false;
+        }
         if (previous.saving) {
             statutAccueilLouis(prefix, 'Votre réponse est en cours d’enregistrement. Attendez un instant ou arrêtez Louis.');
             return false;
@@ -6808,6 +6812,17 @@
         }
         let transcript = '';
         let failed = false;
+        function attendreFinReconnaissance() {
+            if (!accueilLouisActif(cycle) || !cycle.recognitionStopping) return;
+            statutAccueilLouis(cycle.prefix, 'Arrêt du micro en cours. Patientez avant de reprendre l’écoute.');
+            window.clearTimeout(cycle.timer);
+            cycle.timer = window.setTimeout(() => {
+                if (!accueilLouisActif(cycle) || !cycle.recognitionStopping) return;
+                arreterAccueilLouis();
+                ouvrirEcritureLouis(cycle.prefix);
+                statutAccueilLouis(cycle.prefix, 'La fin de l’écoute n’a pas été confirmée. Désactivez le micro dans votre navigateur avant de réessayer.');
+            }, 10000);
+        }
         try {
             const recognition = new Recognition();
             cycle.recognition = recognition;
@@ -6821,10 +6836,11 @@
                     .filter(Boolean).join(' ');
             };
             recognition.onerror = event => {
-                if (!accueilLouisActif(cycle)) return;
+                if (!accueilLouisActif(cycle) || (failed && event.error === 'aborted')) return;
                 failed = true;
                 if (event.error === 'no-speech') {
-                    statutAccueilLouis(cycle.prefix, 'Aucune réponse reconnue. Appuyez sur Reprendre l’écoute pour réessayer.');
+                    cycle.recognitionStopping = true;
+                    attendreFinReconnaissance();
                     return;
                 }
                 window.clearTimeout(cycle.timer);
@@ -6841,6 +6857,11 @@
                 window.generationLiaisonListenings?.delete(recognition);
                 window.clearTimeout(cycle.timer);
                 cycle.recognition = null;
+                if (accueilLouisActif(cycle) && failed && cycle.recognitionStopping) {
+                    cycle.recognitionStopping = false;
+                    statutAccueilLouis(cycle.prefix, 'Aucune réponse reconnue. Appuyez sur Reprendre l’écoute pour réessayer.');
+                    return;
+                }
                 if (!accueilLouisActif(cycle) || failed) return;
                 const action = comprendreCommandeLouis(transcript);
                 if (transcript) {
@@ -6865,8 +6886,19 @@
             (window.generationLiaisonListenings ||= new Set()).add(recognition);
             cycle.timer = window.setTimeout(() => {
                 if (!accueilLouisActif(cycle)) return;
-                arreterAccueilLouis();
-                statutAccueilLouis(cycle.prefix, 'Aucune réponse reconnue. Vous pouvez continuer avec les boutons.');
+                failed = true;
+                cycle.recognitionStopping = true;
+                try {
+                    recognition.abort();
+                } catch (error) {
+                    console.error('Arrêt de la dictée Louis impossible :', error);
+                    arreterAccueilLouis();
+                    ouvrirEcritureLouis(cycle.prefix);
+                    statutAccueilLouis(cycle.prefix, 'Impossible d’arrêter le micro. Désactivez-le dans votre navigateur.');
+                    return;
+                }
+                if (!accueilLouisActif(cycle)) return;
+                if (cycle.recognitionStopping) attendreFinReconnaissance();
             }, 45000);
             recognition.start();
             statutAccueilLouis(cycle.prefix, 'Louis vous écoute.');

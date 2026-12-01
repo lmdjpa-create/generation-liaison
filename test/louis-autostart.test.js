@@ -749,13 +749,142 @@ test('no-speech allows an explicit voice retry without losing the question or au
   view.utterances.at(-1).onend();
   const consent = view.recognitions.at(-1);
   consent.onerror({ error: 'no-speech' });
-  assert.equal(view.context.resumeListening('senior-louis'), true);
+  assert.equal(view.context.resumeListening('senior-louis'), false);
   consent.onend();
+  assert.equal(view.context.resumeListening('senior-louis'), true);
   assert.equal(view.requests.some(request => request.path === '/api/messages/inbox'), false);
   view.recognitions.at(-1).respond('Oui.');
   await flush();
   assert.equal(view.requests.some(request => request.path === '/api/messages/inbox'), true);
   assert.equal(view.element('senior-louis-written-controls').open, false);
+});
+
+test('listening timeout stops the microphone and preserves the pending reading question for an explicit retry', async () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.element('senior-louis-welcome-response').value = 'Bien.';
+  await view.context.saveResponse('senior-louis');
+  view.utterances.at(-1).onend();
+  const recognition = view.recognitions.at(-1);
+  recognition.abort = () => {
+    recognition.aborted = true;
+    recognition.onerror({ error: 'aborted' });
+    recognition.onend();
+  };
+  view.tick(45000);
+  assert.equal(recognition.aborted, true);
+  assert.equal(view.recognitions.length, 1);
+  assert.match(view.element('senior-louis-welcome-status').textContent, /Reprendre l’écoute/);
+  assert.equal(view.element('senior-louis-written-controls').open, false);
+  recognition.respond('Oui.');
+  assert.equal(view.requests.some(request => request.path === '/api/messages/inbox'), false);
+  assert.equal(view.context.resumeListening('senior-louis'), true);
+  view.recognitions.at(-1).respond('Oui.');
+  await flush();
+  assert.equal(view.requests.some(request => request.path === '/api/messages/inbox'), true);
+});
+
+test('a microphone that cannot be stopped at timeout is reported and does not restart listening', () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  view.utterances[0].onend();
+  view.recognitions[0].abort = () => { throw new Error('device error'); };
+  view.tick(45000);
+  assert.match(view.element('senior-louis-welcome-status').textContent, /Désactivez-le dans votre navigateur/);
+  assert.equal(view.element('senior-louis-written-controls').open, true);
+  assert.equal(view.recognitions.length, 1);
+  assert.equal(view.requests.length, 0);
+});
+
+test('a missing browser stop confirmation blocks retry and reports how to disable the microphone', () => {
+  for (const reason of ['no-speech', 'timeout']) {
+    const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+    view.context.launchLouis(view.context.connectedUser);
+    view.tick(5000);
+    view.utterances[0].onend();
+    const recognition = view.recognitions[0];
+    let aborts = 0;
+    recognition.abort = () => { aborts++; };
+    if (reason === 'no-speech') recognition.onerror({ error: 'no-speech' });
+    else view.tick(45000);
+    assert.equal(view.context.resumeListening('senior-louis'), false);
+    assert.equal(view.recognitions.length, 1);
+    assert.match(view.element('senior-louis-welcome-status').textContent, /Patientez/);
+    view.tick(9999);
+    assert.equal(view.element('senior-louis-written-controls').open, false);
+    view.tick(1);
+    assert.ok(aborts >= 1);
+    assert.match(view.element('senior-louis-welcome-status').textContent, /Désactivez le micro dans votre navigateur/);
+    assert.equal(view.element('senior-louis-written-controls').open, true);
+    assert.equal(view.requests.length, 0);
+  }
+});
+
+test('late browser events after a timed-out listening session cannot interrupt its explicit retry', async () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.element('senior-louis-welcome-response').value = 'Bien.';
+  await view.context.saveResponse('senior-louis');
+  view.utterances.at(-1).onend();
+  const oldRecognition = view.recognitions.at(-1);
+  oldRecognition.abort = () => { oldRecognition.aborted = true; };
+  view.tick(45000);
+  assert.equal(oldRecognition.aborted, true);
+  assert.equal(view.context.resumeListening('senior-louis'), false);
+  assert.equal(view.recognitions.length, 1);
+  oldRecognition.onerror({ error: 'aborted' });
+  oldRecognition.onend();
+  assert.equal(view.context.resumeListening('senior-louis'), true);
+  const retry = view.recognitions.at(-1);
+  oldRecognition.respond('Oui.');
+  assert.equal(retry.aborted, undefined);
+  assert.equal(view.requests.some(request => request.path === '/api/messages/inbox'), false);
+  retry.respond('Oui.');
+  await flush();
+  assert.equal(view.requests.filter(request => request.path === '/api/messages/inbox').length, 1);
+});
+
+test('a timed-out recognition stays tracked until the browser confirms it has ended', () => {
+  for (const stop of [
+    view => view.context.stopLouis(),
+    view => { view.context.document.hidden = true; view.documentListeners.visibilitychange(); }
+  ]) {
+    const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+    view.context.launchLouis(view.context.connectedUser);
+    view.tick(5000);
+    view.utterances[0].onend();
+    const recognition = view.recognitions[0];
+    let aborts = 0;
+    recognition.abort = () => { aborts++; };
+    view.tick(45000);
+    assert.equal(aborts, 1);
+    assert.equal(view.context.window.generationLiaisonListenings.has(recognition), true);
+    stop(view);
+    assert.equal(aborts, 2);
+    assert.equal(view.context.window.generationLiaisonListenings.has(recognition), false);
+    recognition.onend();
+    assert.equal(view.requests.length, 0);
+  }
+});
+
+test('a timed-out question cannot resume itself after stopping, hiding or changing account', async () => {
+  for (const stop of [
+    view => view.context.stopLouis(),
+    view => { view.context.document.hidden = true; view.documentListeners.visibilitychange(); },
+    view => { view.context.connectedUser = { id: 'another', role: 'aidant', isPremium: true }; }
+  ]) {
+    const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+    view.element('senior-louis-welcome-response').value = 'Bien.';
+    await view.context.saveResponse('senior-louis');
+    view.utterances.at(-1).onend();
+    const recognition = view.recognitions.at(-1);
+    view.tick(45000);
+    stop(view);
+    recognition.respond('Oui.');
+    view.tick(45000);
+    await flush();
+    assert.equal(view.recognitions.length, 1);
+    assert.equal(view.requests.some(request => request.path === '/api/messages/inbox'), false);
+  }
 });
 
 test('resuming cannot interrupt a journal save or create a second saved answer', async () => {
