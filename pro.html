@@ -166,7 +166,7 @@
 
 		recognition.onerror = (e) => { console.error("Erreur Dictée :", e); };
 	} else {
-		alert("La reconnaissance vocale n'est pas supportée sur ce navigateur. Utilisez Google Chrome ou Edge.");
+		alert(window.generationLiaisonTranslate("La reconnaissance vocale n'est pas supportée sur ce navigateur. Utilisez Google Chrome ou Edge."));
 	}
 
 	// Gestion du bouton micro
@@ -178,12 +178,12 @@
 			recognition.start();
 			estEnTrainDeregistrer = true;
 			btn.classList.add('recording');
-			document.getElementById('status').innerText = "🎙️ Écoute en cours... Parlez maintenant.";
+			document.getElementById('status').innerText = window.generationLiaisonTranslate("🎙️ Écoute en cours... Parlez maintenant.");
 		} else {
 			recognition.stop();
 			estEnTrainDeregistrer = false;
 			btn.classList.remove('recording');
-			document.getElementById('status').innerText = "⏸️ Dictée en pause.";
+			document.getElementById('status').innerText = window.generationLiaisonTranslate("⏸️ Dictée en pause.");
 		}
 	}
 
@@ -193,7 +193,7 @@
 		const statusDiv = document.getElementById('status');
 
 		if (!texte.trim()) {
-			alert("Veuillez dicter ou écrire une note avant d'envoyer.");
+			alert(window.generationLiaisonTranslate("Veuillez dicter ou écrire une note avant d'envoyer."));
 			return;
 		}
 
@@ -211,16 +211,16 @@
 			});
 
 			if (response.ok) {
-				statusDiv.innerText = "✅ Note transmise avec succès à la famille !";
+				statusDiv.innerText = window.generationLiaisonTranslate("✅ Note transmise avec succès à la famille !");
 				statusDiv.style.color = "#4cd137";
 				document.getElementById('note-text').value = "";
 			} else {
-				statusDiv.innerText = "❌ Erreur lors de l'envoi.";
+				statusDiv.innerText = window.generationLiaisonTranslate("❌ Erreur lors de l'envoi.");
 				statusDiv.style.color = "#e84118";
 			}
 		} catch (error) {
 			console.error('Envoi du rapport impossible :', error);
-			statusDiv.innerText = "❌ Connexion serveur perdue.";
+			statusDiv.innerText = window.generationLiaisonTranslate("❌ Connexion serveur perdue.");
 			statusDiv.style.color = "#e84118";
 		}
 	}

@@ -3618,6 +3618,14 @@
     'Texte dicté :': 'Dictated text:',
     'Le compte-rendu apparaîtra ici automatiquement lors de votre dictée...':
       'Your visit report will appear here as you dictate...',
+    "La reconnaissance vocale n'est pas supportée sur ce navigateur. Utilisez Google Chrome ou Edge.":
+      'Speech recognition is not supported in this browser. Use Google Chrome or Edge.',
+    '🎙️ Écoute en cours... Parlez maintenant.': '🎙️ Listening... Speak now.',
+    '⏸️ Dictée en pause.': '⏸️ Dictation paused.',
+    "Veuillez dicter ou écrire une note avant d'envoyer.": 'Please dictate or write a note before sending.',
+    '✅ Note transmise avec succès à la famille !': '✅ Note sent successfully to the family!',
+    "❌ Erreur lors de l'envoi.": '❌ Error while sending.',
+    '❌ Connexion serveur perdue.': '❌ Server connection lost.',
     'Valider et envoyer à la famille': 'Submit and send to the family',
     'Visite chez': 'Visit with',
     'Suivi et logistique pour :': 'Updates and coordination for:',
@@ -3628,6 +3636,8 @@
     'Chargement des menus...': 'Loading menus...',
     '🛒 Commande envoyée au prestataire !': '🛒 Order sent to the provider!',
     'Commander': 'Order',
+    "Aucun événement aujourd'hui.": 'No events today.',
+    'Famille': 'Family',
     'Code secret d’administration': 'Administrator access code',
     'Code confidentiel d’au moins 32 caractères, configuré sur le serveur.':
       'Confidential code of at least 32 characters, configured on the server.',

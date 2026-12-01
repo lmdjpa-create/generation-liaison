@@ -3157,3 +3157,26 @@ test('secondary page and push errors translate to English', () => {
     assert.equal(app.window.generationLiaisonTranslateError(message), expected);
   }
 });
+
+test('caregiver and professional live status text translates to English', () => {
+  const app = setup('en');
+  for (const [message, expected] of [
+    ["Aucun événement aujourd'hui.", 'No events today.'],
+    ['Soignant', 'Care worker'],
+    ['Famille', 'Family'],
+    ['Médical', 'Medical'],
+    ['Traditionnel', 'Traditional'],
+    ['Plaisir', 'Treat'],
+    ["La reconnaissance vocale n'est pas supportée sur ce navigateur. Utilisez Google Chrome ou Edge.",
+      'Speech recognition is not supported in this browser. Use Google Chrome or Edge.'],
+    ['🎙️ Écoute en cours... Parlez maintenant.', '🎙️ Listening... Speak now.'],
+    ['⏸️ Dictée en pause.', '⏸️ Dictation paused.'],
+    ["Veuillez dicter ou écrire une note avant d'envoyer.", 'Please dictate or write a note before sending.'],
+    ['✅ Note transmise avec succès à la famille !', '✅ Note sent successfully to the family!'],
+    ["❌ Erreur lors de l'envoi.", '❌ Error while sending.'],
+    ['❌ Connexion serveur perdue.', '❌ Server connection lost.'],
+    ['🛒 Commande envoyée au prestataire !', '🛒 Order sent to the provider!']
+  ]) {
+    assert.equal(app.window.generationLiaisonTranslate(message), expected);
+  }
+});
