@@ -2913,6 +2913,9 @@ test('consent, suspension, administrator email and confirmation protect senior d
   failEmail = false;
   assert.equal((await request(send, { user: admin, admin: true, body: {} })).status, 200);
   assert.equal(sentCode.email, 'senior@example.test');
+  const updatedRemoval = (await request('/api/admin/senior-link-removals', { user: admin, admin: true }))
+    .data.requests.find(item => item.id === removal.id);
+  assert.ok(Date.parse(updatedRemoval.code_expires_at) > Date.now());
   const confirm = `/api/senior-links/removals/${removal.id}/confirm`;
   assert.equal((await request(send, { user: admin, admin: true, body: {} })).status, 429);
   assert.equal((await request(confirm, { user: senior, body: { code: '0'.repeat(32) } })).status, 400);

@@ -2899,10 +2899,17 @@
           received.textContent = `${window.generationLiaisonTranslate('Demande reçue le')} ${formatDate(request.created_at)}.`;
           const codeSentAt = request.code_sent_at ? new Date(request.code_sent_at) : null;
           const hasSentCode = codeSentAt && Number.isFinite(codeSentAt.getTime());
+          const codeExpiresAt = request.code_expires_at ? new Date(request.code_expires_at) : null;
+          const hasCodeExpiry = codeExpiresAt && Number.isFinite(codeExpiresAt.getTime());
           const codeStatus = hasSentCode ? document.createElement('p') : null;
           if (codeStatus) {
             codeStatus.className = 'hint';
-            codeStatus.textContent = `${window.generationLiaisonTranslate('Code envoyé le')} ${formatDate(codeSentAt)}.`;
+            const expiryText = !hasCodeExpiry
+              ? window.generationLiaisonTranslate('validité inconnue')
+              : codeExpiresAt.getTime() <= Date.now()
+                ? `${window.generationLiaisonTranslate('expiré le')} ${formatDate(codeExpiresAt)}`
+                : `${window.generationLiaisonTranslate('valable jusqu’au')} ${formatDate(codeExpiresAt)}`;
+            codeStatus.textContent = `${window.generationLiaisonTranslate('Code envoyé le')} ${formatDate(codeSentAt)}, ${expiryText}.`;
           }
           const button = document.createElement('button');
           button.className = 'button secondary';
