@@ -655,6 +655,13 @@
           <label for="account-closure-search">Rechercher un nom ou un e-mail
             <input id="account-closure-search" type="search" maxlength="200">
           </label>
+          <label for="account-closure-status-filter">Filtrer par état
+            <select id="account-closure-status-filter">
+              <option value="all">Toutes les demandes</option>
+              <option value="pending">À examiner</option>
+              <option value="processing">En cours de traitement</option>
+            </select>
+          </label>
           <label for="account-closure-deadline-filter">Filtrer les échéances
             <select id="account-closure-deadline-filter">
               <option value="all">Toutes les demandes</option>
@@ -2691,6 +2698,7 @@
       const tbody = document.getElementById('account-closure-requests-body');
       const summary = document.getElementById('account-closure-summary');
       const search = document.getElementById('account-closure-search');
+      const statusFilter = document.getElementById('account-closure-status-filter');
       const filter = document.getElementById('account-closure-deadline-filter');
       const searchEmpty = document.getElementById('account-closure-search-empty');
       const deadlineCounts = accountClosureDeadlineCounts(requests);
@@ -2700,6 +2708,7 @@
         for (const row of tbody.children) {
           if (!row.dataset.closureRequest) continue;
           row.hidden = (filter.value !== 'all' && row.dataset.deadlineState !== filter.value) ||
+            (statusFilter.value !== 'all' && row.dataset.requestStatus !== statusFilter.value) ||
             (Boolean(query) && !row.dataset.search.includes(query));
           if (!row.hidden) visibleCount++;
         }
@@ -2711,6 +2720,7 @@
         searchEmpty.hidden = requests.length === 0 || visibleCount > 0;
       };
       search.oninput = applyFilters;
+      statusFilter.onchange = applyFilters;
       filter.onchange = applyFilters;
       if (!requests.length) {
         searchEmpty.hidden = true;
@@ -2720,6 +2730,7 @@
       requests.forEach(request => {
         const row = document.createElement('tr');
         row.dataset.closureRequest = 'true';
+        row.dataset.requestStatus = request.status;
         row.dataset.search = adminSearchKey([request.name, request.email].join(' '));
         const dueTime = Date.parse(request.dueAt);
         const deadlineStatus = accountClosureDeadlineStatus(request.dueAt);

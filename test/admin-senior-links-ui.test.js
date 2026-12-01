@@ -1219,6 +1219,8 @@ test('account closure requests can be searched and filtered by deadline urgency'
   const tbody = new Element('tbody');
   const summary = new Element('p');
   const search = new Element('input');
+  const statusFilter = new Element('select');
+  statusFilter.value = 'all';
   const filter = new Element('select');
   filter.value = 'all';
   const searchEmpty = new Element('p');
@@ -1226,6 +1228,7 @@ test('account closure requests can be searched and filtered by deadline urgency'
     'account-closure-requests-body': tbody,
     'account-closure-summary': summary,
     'account-closure-search': search,
+    'account-closure-status-filter': statusFilter,
     'account-closure-deadline-filter': filter,
     'account-closure-search-empty': searchEmpty
   };
@@ -1271,6 +1274,15 @@ test('account closure requests can be searched and filtered by deadline urgency'
   filter.onchange();
   assert.deepEqual(tbody.children.map(row => row.hidden), [false, true, true, true]);
   assert.match(summary.textContent, /1\/4/);
+  filter.value = 'all';
+  statusFilter.value = 'processing';
+  statusFilter.onchange();
+  assert.deepEqual(tbody.children.map(row => row.hidden), [true, true, false, true]);
+  filter.value = 'overdue';
+  filter.onchange();
+  assert.deepEqual(tbody.children.map(row => row.hidden), [true, true, true, true]);
+  assert.equal(searchEmpty.hidden, false);
+  statusFilter.value = 'all';
   filter.value = 'all';
   search.value = 'elodie';
   search.oninput();
