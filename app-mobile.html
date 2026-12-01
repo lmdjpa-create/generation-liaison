@@ -1569,6 +1569,8 @@
                 <button class="game-choice riddle-choice" id="riddle-game-choice-3" type="button" onclick="repondreDevinette(3)"><img id="riddle-game-image-3" src="riddle-images/mouton.jpg" alt=""><span id="riddle-game-label-3">Le mouton</span></button>
               </div>
               <p id="riddle-game-status" role="status" aria-live="polite"></p>
+              <button type="button" onclick="indiceDevinette()">Montrer un indice</button>
+              <p id="riddle-game-hint" role="status" aria-live="polite"></p>
               <button class="game-choice" id="riddle-game-next" type="button" onclick="nouvelleDevinette()">Autre devinette</button>
               <p class="helper-text"><a href="riddle-images/credits.html" target="_blank" rel="noopener noreferrer">Crédits des photos</a></p>
             </details>
@@ -8792,18 +8794,16 @@
             details.scrollIntoView({ behavior: 'smooth' });
             return;
         }
+        sauvegarderBrouillonMessage(role);
         if (!await chargerCorrespondants(role) || connectedUser?.id !== userId || connectedUser?.role !== role) return;
+        sauvegarderBrouillonMessage(role);
         const select = document.getElementById(`message-contact-${role}`);
         select.value = message.senderUserId;
+        appliquerChangementCorrespondantMessage(role);
         document.getElementById(`message-filter-${role}`).value = 'all';
         if (!select.value) {
             showToast('Ce correspondant n’est plus associé à votre compte.', false);
             return;
-        }
-        if (role === 'senior') {
-            annulerDicteeMessage();
-            annulerPropositionMessage();
-            reinitialiserChargementConversationSenior();
         }
         if (await ouvrirConversation(role, message.id)) {
             document.getElementById(`messages-${role}`).scrollIntoView({ behavior: 'smooth' });
@@ -9159,15 +9159,15 @@
         { texte: 'L’automne', image: 'automne' }, { texte: 'Le printemps', image: 'printemps' }
     ];
     const devinettesJeu = [
-        { question: 'Quel animal dit « miaou » ?', choix: animauxDevinette, reponse: 0 },
-        { question: 'Quel fruit est jaune et courbé ?', choix: fruitsDevinette, reponse: 1 },
-        { question: 'Que met-on sur la tête pour se protéger du soleil ?', choix: vetementsDevinette, reponse: 2 },
-        { question: 'Quel animal donne de la laine ?', choix: animauxDevinette, reponse: 3 },
-        { question: 'Quelle saison vient après le printemps ?', choix: saisonsDevinette, reponse: 1 },
-        { question: 'Quel animal aboie ?', choix: animauxDevinette, reponse: 1 },
-        { question: 'Quel animal peut porter un cavalier ?', choix: animauxDevinette, reponse: 2 },
-        { question: 'Que met-on aux mains pour se protéger du froid ?', choix: vetementsDevinette, reponse: 1 },
-        { question: 'Quelle saison vient après l’automne ?', choix: saisonsDevinette, reponse: 0 }
+        { question: 'Quel animal dit « miaou » ?', indice: 'Cet animal aime parfois ronronner.', choix: animauxDevinette, reponse: 0 },
+        { question: 'Quel fruit est jaune et courbé ?', indice: 'On l’épluche avant de le manger.', choix: fruitsDevinette, reponse: 1 },
+        { question: 'Que met-on sur la tête pour se protéger du soleil ?', indice: 'Il se porte au-dessus des yeux.', choix: vetementsDevinette, reponse: 2 },
+        { question: 'Quel animal donne de la laine ?', indice: 'Sa toison sert à fabriquer des vêtements.', choix: animauxDevinette, reponse: 3 },
+        { question: 'Quelle saison vient après le printemps ?', indice: 'C’est souvent la saison des vacances et des longues journées.', choix: saisonsDevinette, reponse: 1 },
+        { question: 'Quel animal aboie ?', indice: 'Cet animal est souvent promené en laisse.', choix: animauxDevinette, reponse: 1 },
+        { question: 'Quel animal peut porter un cavalier ?', indice: 'On peut le monter pour se promener.', choix: animauxDevinette, reponse: 2 },
+        { question: 'Que met-on aux mains pour se protéger du froid ?', indice: 'Ils vont par paire et couvrent les doigts.', choix: vetementsDevinette, reponse: 1 },
+        { question: 'Quelle saison vient après l’automne ?', indice: 'C’est la saison qui précède le printemps.', choix: saisonsDevinette, reponse: 0 }
     ];
     let devinetteCourante = 0;
     let devinettesRestantes = devinettesJeu.map((_, index) => index).slice(1);
@@ -9206,6 +9206,11 @@
             document.getElementById(`riddle-game-image-${index}`).src = `riddle-images/${choix.image}.jpg`;
         });
         afficherTexteJeu('riddle-game-status', '');
+        afficherTexteJeu('riddle-game-hint', '');
+    }
+
+    function indiceDevinette() {
+        afficherTexteJeu('riddle-game-hint', 'Indice : {indice}', { indice: devinettesJeu[devinetteCourante].indice });
     }
 
     function repondreDevinette(index) {
@@ -10145,9 +10150,11 @@
         }
     }
 
+    const brouillonsMessagesEnMemoire = new Map();
+
     function cleBrouillonMessage(role, contactId) {
-        if (!['senior', 'aidant', 'pro'].includes(role) || !contactId) return '';
-        return `generation-liaison:draft:${role}:${contactId}`;
+        if (!['senior', 'aidant', 'pro'].includes(role)) return '';
+        return `generation-liaison:draft:${role}:${contactId || ''}`;
     }
 
     function sauvegarderBrouillonMessage(role) {
@@ -10155,12 +10162,14 @@
         const select = document.getElementById(`message-contact-${role}`);
         const input = document.getElementById(`message-text-${role}`);
         const key = cleBrouillonMessage(role, select?.value);
-        if (!key || typeof sessionStorage === 'undefined') return;
+        if (!select || !input || !key) return;
+        brouillonsMessagesEnMemoire.set(key, input.value);
+        if (typeof sessionStorage === 'undefined') return;
         try {
             if (input.value) sessionStorage.setItem(key, input.value);
             else sessionStorage.removeItem(key);
         } catch (error) {
-            // Le navigateur peut refuser le stockage local : le brouillon reste dans l’écran courant.
+            console.warn('Le brouillon reste uniquement en mémoire dans cet onglet.', error);
         }
     }
 
@@ -10169,21 +10178,46 @@
         const select = document.getElementById(`message-contact-${role}`);
         const input = document.getElementById(`message-text-${role}`);
         const key = cleBrouillonMessage(role, select?.value);
-        if (!input || !key || typeof sessionStorage === 'undefined') return;
-        try {
-            input.value = sessionStorage.getItem(key) || '';
+        if (!select || !input || !key) return;
+        if (brouillonsMessagesEnMemoire.has(key)) {
+            input.value = brouillonsMessagesEnMemoire.get(key);
             mettreAJourCompteurMessage(role);
+            return;
+        }
+        try {
+            input.value = typeof sessionStorage === 'undefined' ? '' : sessionStorage.getItem(key) || '';
         } catch (error) {
             input.value = '';
+            console.warn('Lecture du brouillon indisponible sur cet appareil.', error);
         }
+        mettreAJourCompteurMessage(role);
     }
 
     function retirerBrouillonMessage(role, contactId) {
         const key = cleBrouillonMessage(role, contactId);
-        if (!key || typeof sessionStorage === 'undefined') return;
+        if (!key) return;
+        brouillonsMessagesEnMemoire.set(key, '');
+        if (typeof sessionStorage === 'undefined') return;
         try {
             sessionStorage.removeItem(key);
-        } catch (error) {}
+        } catch (error) {
+            console.warn('Impossible de retirer le brouillon du stockage de cet onglet.', error);
+        }
+    }
+
+    function retirerBrouillonMessageEnvoye(role, contactId, message) {
+        const key = cleBrouillonMessage(role, contactId);
+        if (!key) return;
+        let brouillon = brouillonsMessagesEnMemoire.get(key);
+        if (!brouillonsMessagesEnMemoire.has(key)) {
+            try {
+                brouillon = typeof sessionStorage === 'undefined' ? '' : sessionStorage.getItem(key) || '';
+            } catch (error) {
+                console.warn('Impossible de vérifier le brouillon après envoi.', error);
+                return;
+            }
+        }
+        if (brouillon.trim() === message) retirerBrouillonMessage(role, contactId);
     }
 
     function effacerBrouillonMessage(role) {
@@ -10201,6 +10235,7 @@
     }
 
     function effacerBrouillonsMessages() {
+        brouillonsMessagesEnMemoire.clear();
         if (typeof sessionStorage === 'undefined') return;
         try {
             const keys = [];
@@ -10210,6 +10245,17 @@
             }
             keys.forEach(key => sessionStorage.removeItem(key));
         } catch (error) {}
+    }
+
+    function appliquerChangementCorrespondantMessage(role) {
+        restaurerBrouillonMessage(role);
+        if (role === 'senior') {
+            annulerDicteeMessage();
+            annulerPropositionMessage();
+            reinitialiserChargementConversationSenior();
+        }
+        document.getElementById(`message-list-${role}`).replaceChildren();
+        document.getElementById(`message-filter-status-${role}`).hidden = true;
     }
 
     function configurerCompteursMessages() {
@@ -10312,16 +10358,12 @@
                 });
             }
             if (connectedUser?.id !== userId || connectedUser?.role !== role) return;
-            const brouillonEnvoye = text.value.trim() === message;
+            const brouillonEnvoye = select.value === contactId && text.value.trim() === message;
             if (brouillonEnvoye) text.value = '';
             selected.forEach(input => { input.checked = false; });
             if (brouillonEnvoye) {
-                if (selected.length) {
-                    if (typeof retirerBrouillonMessage === 'function') {
-                        selected.forEach(input => retirerBrouillonMessage(role, input.value));
-                    }
-                } else {
-                    if (typeof retirerBrouillonMessage === 'function') retirerBrouillonMessage(role, contactId);
+                if (typeof retirerBrouillonMessageEnvoye === 'function') {
+                    retirerBrouillonMessageEnvoye(role, contactId, message);
                 }
             } else {
                 if (typeof sauvegarderBrouillonMessage === 'function') sauvegarderBrouillonMessage(role);
@@ -13726,7 +13768,7 @@
         notificationReadEntries = [];
         actualiserCompteurNotifications(0);
         openMessageConversations = {};
-        ['senior', 'aidant'].forEach(role => {
+        ['senior', 'aidant', 'pro'].forEach(role => {
             document.getElementById(`message-contact-${role}`).replaceChildren();
             document.getElementById(`message-list-${role}`).replaceChildren();
             document.getElementById(`message-text-${role}`).value = '';
@@ -14631,14 +14673,12 @@
                     ['senior', 'aidant', 'pro'].includes(connectedUser.role)) {
                     const role = connectedUser.role;
                     switchScreen('messages', true);
-                    if (!await chargerCorrespondants(role)) return;
+                    sauvegarderBrouillonMessage(role);
+                    if (!await chargerCorrespondants(role) || connectedUser?.id !== userId || connectedUser?.role !== role) return;
+                    sauvegarderBrouillonMessage(role);
                     const select = document.getElementById(`message-contact-${role}`);
-                    if (role === 'senior') {
-                        annulerDicteeMessage();
-                        annulerPropositionMessage();
-                        reinitialiserChargementConversationSenior();
-                    }
                     select.value = notification.senderUserId;
+                    appliquerChangementCorrespondantMessage(role);
                     document.getElementById(`message-filter-${role}`).value = 'all';
                     if (!select.value) {
                         showToast('Ce correspondant n’est plus associé à votre compte.', false);
@@ -14681,14 +14721,7 @@
         });
         ['senior', 'aidant', 'pro'].forEach(role => {
             document.getElementById(`message-contact-${role}`).addEventListener('change', () => {
-                restaurerBrouillonMessage(role);
-                if (role === 'senior') {
-                    annulerDicteeMessage();
-                    annulerPropositionMessage();
-                    reinitialiserChargementConversationSenior();
-                }
-                document.getElementById(`message-list-${role}`).replaceChildren();
-                document.getElementById(`message-filter-status-${role}`).hidden = true;
+                appliquerChangementCorrespondantMessage(role);
             });
             document.getElementById(`message-filter-${role}`).addEventListener('change', () => {
                 const filter = document.getElementById(`message-filter-${role}`);

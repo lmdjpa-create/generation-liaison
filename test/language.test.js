@@ -353,6 +353,7 @@ test('changing language preserves the active color and riddle games', () => {
   context.nouvelleCouleur();
   context.nouvelleDevinette();
   context.repondreDevinette(0);
+  context.indiceDevinette();
   context.devinerNombre(2);
   assert.match(elements['color-game-question'].textContent, /Bleu/);
   assert.equal(elements['riddle-game-label-1'].textContent, 'La banane');
@@ -361,6 +362,7 @@ test('changing language preserves the active color and riddle games', () => {
   assert.equal(elements['color-game-question'].textContent, 'Choose the word: Blue');
   assert.equal(elements['riddle-game-label-1'].textContent, 'The banana');
   assert.match(elements['riddle-game-status'].textContent, /try again/);
+  assert.equal(elements['riddle-game-hint'].textContent, 'Hint: You peel it before eating it.');
   assert.equal(elements['number-game-status'].textContent, 'The number is less than 2.');
   assert.equal(elements['number-game-range'].textContent, 'Possible numbers: 1 to 1.');
   assert.equal(elements['number-2'].attributes['aria-label'], 'Number 2, already ruled out');
@@ -371,8 +373,19 @@ test('changing language preserves the active color and riddle games', () => {
   assert.equal(elements['color-game-question'].textContent, 'Choisissez le mot : Bleu');
   assert.equal(elements['riddle-game-label-1'].textContent, 'La banane');
   assert.match(elements['riddle-game-status'].textContent, /Bravo/);
+  assert.equal(elements['riddle-game-hint'].textContent, 'Indice : On l’épluche avant de le manger.');
   assert.equal(elements['number-game-range'].textContent, 'Nombres possibles : 1 à 1.');
   assert.equal(elements['number-2'].attributes['aria-label'], 'Nombre 2, déjà écarté');
+  context.nouvelleDevinette();
+  assert.equal(elements['riddle-game-hint'].textContent, '');
+  app.window.generationLiaisonSetLanguage('en');
+  for (let i = 0; i < 9; i++) {
+    vm.runInNewContext(`devinetteCourante = ${i}`, context);
+    context.indiceDevinette();
+    const clue = vm.runInNewContext('devinettesJeu[devinetteCourante].indice', context);
+    assert.notEqual(app.window.generationLiaisonTranslate(clue), clue);
+    assert.equal(elements['riddle-game-hint'].textContent, `Hint: ${app.window.generationLiaisonTranslate(clue)}`);
+  }
 });
 
 test('changing language keeps board positions and updates accessible game labels', () => {
