@@ -837,6 +837,95 @@
   };
 
   const translations = {
+    'Simulation : Louis progresse avec vous': 'Simulation: Louis grows with you',
+    'Louis progresse avec vous': 'Louis grows with you',
+    'Un exemple pour imaginer une autonomie progressive, avec vous aux commandes.':
+      'An example of gradual autonomy, with you in control.',
+    'Simulation fictive :': 'Fictional simulation:',
+    'aucun modèle n’est lancé, aucune recherche Internet n’est effectuée et aucune donnée ni modification n’est enregistrée ou publiée. Les résultats ci-dessous sont inventés pour illustrer le fonctionnement.':
+      'No model is run, no internet search is performed, and no data or changes are saved or published. The results below are invented to illustrate how it could work.',
+    'Le parcours proposé': 'The proposed process',
+    'Choisir une mission': 'Choose a task',
+    'Chercher des pistes': 'Explore ideas',
+    'Préparer une proposition': 'Prepare a proposal',
+    'Vous décidez': 'You decide',
+    'Choisir une mission fictive': 'Choose a fictional task',
+    'Faciliter l’accueil senior': 'Make the senior home screen easier to use',
+    'Préparer une réponse à un client': 'Prepare a response to a customer',
+    'Examiner un problème du site': 'Review a website issue',
+    'Changez de mission avant de commencer ou recommencez la simulation.':
+      'Change the task before starting or restart the simulation.',
+    'La simulation': 'The simulation',
+    'Prêt à commencer': 'Ready to begin',
+    'Louis va vous montrer les étapes d’une mission fictive.':
+      'Louis will show you the steps of a fictional task.',
+    'Commencer': 'Start',
+    'Accepter la proposition': 'Accept the proposal',
+    'Refuser la proposition': 'Decline the proposal',
+    'Découvrir la suite': 'See what could happen next',
+    'Recommencer': 'Restart',
+    'Journal fictif de Louis': 'Louis’s fictional journal',
+    'Aucune proposition examinée.': 'No proposal has been reviewed.',
+    'Dans une future version réelle': 'In a future real version',
+    'Louis pourrait rechercher des idées, préparer une note et proposer des changements à examiner. Les sources et les résultats devraient être vérifiés : il peut se tromper.':
+      'Louis could explore ideas, prepare a note and suggest changes for review. Sources and results would need to be checked: he can be wrong.',
+    'Votre accord resterait nécessaire pour retenir une connaissance ou publier une modification. La mémoire ne réentraîne pas automatiquement le modèle. Une mise à disposition dans l’application demanderait un hébergement adapté, des protections et une étude des coûts.':
+      'Your agreement would still be needed to retain a piece of knowledge or publish a change. Memory does not automatically retrain the model. Making it available in the app would require suitable hosting, safeguards and a cost assessment.',
+    'Trouver une idée pour faciliter le repérage des boutons de l’accueil senior.':
+      'Find an idea to make the senior home screen buttons easier to identify.',
+    'Louis imagine associer un pictogramme clair à chaque texte.':
+      'Louis imagines pairing each label with a clear icon.',
+    'Ajouter une enveloppe à côté de « Messages » et garder le texte bien visible.':
+      'Add an envelope icon next to “Messages” and keep the text clearly visible.',
+    'Idée à vérifier : associer une icône au texte sans remplacer celui-ci.':
+      'Idea to verify: pair the text with an icon without replacing it.',
+    'Louis pourrait préparer une maquette, puis vous la présenter avant toute modification.':
+      'Louis could prepare a mockup and show it to you before making any changes.',
+    'Préparer une réponse simple à une question fictive d’un client.':
+      'Prepare a simple response to a fictional customer question.',
+    'Louis imagine les informations utiles à vérifier avant de répondre.':
+      'Louis imagines which details should be checked before replying.',
+    'Préparer une réponse claire et inviter le client à préciser son besoin, sans l’envoyer.':
+      'Prepare a clear response that invites the customer to explain what they need, without sending it.',
+    'Idée à vérifier : privilégier une réponse simple et relire les informations avant l’envoi.':
+      'Idea to verify: keep the response simple and review the details before sending.',
+    'Louis pourrait préparer un brouillon ; vous le reliriez et choisiriez de l’envoyer ou non.':
+      'Louis could prepare a draft; you would review it and decide whether to send it.',
+    'Examiner un problème fictif signalé sur le site.':
+      'Review a fictional issue reported on the website.',
+    'Louis imagine une liste d’étapes pour reproduire et comprendre le problème.':
+      'Louis imagines a checklist to reproduce and understand the issue.',
+    'Décrire les vérifications à faire avant de proposer une correction.':
+      'Describe the checks to perform before proposing a fix.',
+    'Idée à vérifier : reproduire le problème et tester la correction avant publication.':
+      'Idea to verify: reproduce the issue and test the fix before publishing.',
+    'Louis pourrait préparer un rapport et une correction à examiner, sans intervenir sur le site publié.':
+      'Louis could prepare a report and a fix for review without changing the live website.',
+    'Étape suivante': 'Next step',
+    '1. Une mission lui est confiée': '1. A task is assigned to Louis',
+    '2. Il cherche des pistes': '2. He explores ideas',
+    '3. Il prépare une proposition': '3. He prepares a proposal',
+    '4. À vous de décider': '4. You decide',
+    'Choisissez une mission puis suivez les étapes fictives.':
+      'Choose a task, then follow the fictional steps.',
+    'Dans une version réelle, ses sources devraient être vérifiées.':
+      'In a real version, its sources would need to be checked.',
+    'Aucun changement n’est fait.': 'No changes are made.',
+    'Vous pouvez accepter ou refuser cette idée. Ici votre choix ne change rien et n’est pas enregistré.':
+      'You can accept or decline this idea. Here, your choice has no effect and is not saved.',
+    'Proposition acceptée dans la simulation': 'Proposal accepted in the simulation',
+    'Proposition refusée dans la simulation': 'Proposal declined in the simulation',
+    'Dans une version réelle, une idée acceptée pourrait être préparée pour validation. Ici, rien n’est conservé ni modifié.':
+      'In a real version, an accepted idea could be prepared for review. Here, nothing is saved or changed.',
+    'Dans une version réelle, Louis pourrait chercher une autre piste. Ici, rien n’est conservé ni modifié.':
+      'In a real version, Louis could explore another idea. Here, nothing is saved or changed.',
+    'Exemple de note à vérifier :': 'Example note to review:',
+    'Aucune note réelle n’a été créée.': 'No real note was created.',
+    'Proposition refusée : aucune note fictive retenue.':
+      'Proposal declined: no fictional note was kept.',
+    'La suite possible': 'What could happen next',
+    'Louis pourrait chercher une autre idée et vous la soumettre. Dans cette simulation, rien n’est lancé.':
+      'Louis could explore another idea and suggest it to you. In this simulation, nothing is started.',
     'PayPal et Stripe pour le paiement par carte sont prévus, mais ne sont pas encore configurés.': 'PayPal and Stripe for card payments are planned, but are not yet configured.',
     'Nombre de personnes renseigné par l’administration, non compté automatiquement. La grille affichée correspond à une ancienne proposition, non appliquée ; les tarifs de la partie médicale pour les établissements restent à préciser.': 'The number of people is entered by the administration, not counted automatically. The displayed grid is an old proposal and is not applied; pricing for the medical component for organizations remains to be specified.',
     'L’accès de l’établissement est activé manuellement. L’application est gratuite. Les tarifs et modalités de la partie médicale pour les établissements restent à préciser. Aucun paiement en ligne ni facturation automatique n’est actuellement proposé.': 'Organization access is activated manually. The app is free. Prices and terms for the medical component for organizations remain to be specified. Online payments and automatic invoicing are not currently available.',

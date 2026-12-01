@@ -153,6 +153,55 @@ test('homepage, administration and game labels translate without overwriting cha
   assert.equal(app.nodes[2].textContent, 'Un espace pour la direction');
 });
 
+test('Louis simulation renders its dynamic stages and decision in the selected language', () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'simulation-louis-autonome.html'), 'utf8');
+  assert.match(page, /<script src="\/language\.js"><\/script>/);
+  const start = page.lastIndexOf('<script>');
+  const end = page.indexOf('</script>', start);
+  assert.ok(start >= 0 && end > start);
+  const app = setup('en', ['Louis progresse avec vous', 'Simulation fictive :', 'Le parcours proposé']);
+  assert.deepEqual(app.nodes.map(node => node.textContent), [
+    'Louis grows with you', 'Fictional simulation:', 'The proposed process'
+  ]);
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {
+      id, textContent: '', disabled: false, hidden: false, value: id === 'mission' ? 'accessibilite' : '',
+      children: [], events: {},
+      classList: { toggle() {} },
+      replaceChildren(...children) { this.children = children; },
+      append(...children) { this.children.push(...children); },
+      addEventListener(type, handler) { this.events[type] = handler; }
+    });
+    return elements.get(id);
+  };
+  const document = { getElementById: element, createElement: tag => element(tag) };
+  vm.runInNewContext(page.slice(start + '<script>'.length, end), { window: app.window, document });
+  const result = element('result');
+  const next = element('next');
+  assert.equal(result.children[0].textContent, 'Ready to begin');
+  assert.equal(element('next').textContent, 'Start');
+  next.events.click();
+  assert.equal(result.children[0].textContent, '1. A task is assigned to Louis');
+  assert.equal(result.children[1].textContent, 'Find an idea to make the senior home screen buttons easier to identify.');
+  next.events.click();
+  assert.match(result.children[1].textContent, /Louis imagines pairing each label with a clear icon/);
+  next.events.click();
+  next.events.click();
+  element('approve').events.click();
+  assert.equal(result.children[0].textContent, 'Proposal accepted in the simulation');
+  assert.equal(element('journal').textContent,
+    'Example note to review: Idea to verify: pair the text with an icon without replacing it. No real note was created.');
+  app.window.generationLiaisonSetLanguage('fr');
+  assert.equal(result.children[0].textContent, 'Proposition acceptée dans la simulation');
+  assert.match(element('journal').textContent, /Idée à vérifier/);
+  element('next-cycle').events.click();
+  assert.equal(result.children[0].textContent, 'La suite possible');
+  app.window.generationLiaisonSetLanguage('en');
+  assert.equal(result.children[0].textContent, 'What could happen next');
+  assert.match(result.children[1].textContent, /Louis could prepare a mockup/);
+});
+
 test('account closure queue labels, filters and actions translate to English', () => {
   const app = setup('en');
   for (const [french, english] of [
