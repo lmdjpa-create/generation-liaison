@@ -565,11 +565,11 @@ test('daily journal sorts shared updates and reports unavailable sources', async
     append(item) { children.push(item); }
   };
   const context = {
-    connectedUser: { id: 'aidant', role: 'aidant' }, activeSeniorProfileId: 'senior-1', familyJournalRevision: 0,
+    connectedUser: { id: 'aidant', role: 'aidant' }, activeSeniorProfileId: 'senior-1', familyJournalRevision: 0, familyJournalPhotoUrls: [],
     window: { generationLiaisonTranslate: value => value },
     document: {
       getElementById: () => container,
-      createElement: tag => ({ tag, children: [], append(...items) { this.children.push(...items); } })
+      createElement: tag => ({ tag, children: [], setAttribute() {}, append(...items) { this.children.push(...items); } })
     },
     makeTextElement: (tag, text) => ({ tag, text }),
     formatDateTime: value => value,
@@ -598,15 +598,15 @@ test('daily journal sorts shared updates and reports unavailable sources', async
   vm.runInNewContext(`${source.slice(dateStart, dateEnd)}${source.slice(helperStart, start)}${source.slice(start, end)}\nglobalThis.loadJournal = chargerJournalQuotidien;`, context);
   await context.loadJournal('aidant');
   assert.deepEqual(requests, ['/api/logs/all', '/api/planning/following']);
-  assert.equal(children[0].children[2].text, '🩺 Soignant · Visite — completed');
-  assert.equal(children[1].children[2].text, '🩺 Soignant · Visite — arrived : Présent');
-  assert.equal(children[2].children[2].text, '🩺 Soignant · Nouvelle professionnelle');
-  assert.equal(children[3].children[2].text, '👨‍👩‍👧‍👦 Famille · Nouvelle familiale');
+  assert.equal(children[0].children[0].children[1].children[2].text, '🩺 Soignant · Visite — completed');
+  assert.equal(children[1].children[0].children[1].children[2].text, '🩺 Soignant · Visite — arrived : Présent');
+  assert.equal(children[2].children[0].children[1].children[2].text, '🩺 Soignant · Nouvelle professionnelle');
+  assert.equal(children[3].children[0].children[1].children[2].text, '👨‍👩‍👧‍👦 Famille · Nouvelle familiale');
   assert.equal(children.length, 4);
   context.connectedUser = { id: 'senior', role: 'senior', seniorId: 'senior-1' };
   await context.loadJournal('senior');
   assert.equal(children.length, 3);
-  assert.equal(children[0].children[2].text, '🩺 Soignant · Visite — arrived : Présent');
+  assert.equal(children[0].children[0].children[1].children[2].text, '🩺 Soignant · Visite — arrived : Présent');
   context.connectedUser = { id: 'aidant', role: 'aidant' };
   context.planningRequest = async path => {
     if (path === '/api/logs/all') throw new Error('unavailable');
@@ -624,6 +624,65 @@ test('daily journal sorts shared updates and reports unavailable sources', async
   release([{ created_at: '2028-01-01T10:00:00Z', content: 'Ancien profil' }]);
   await pending;
   assert.equal(children.length, 0);
+});
+
+test('daily journal loads a shared contact photo once and discards late results after a profile change', async () => {
+  const revoked = [];
+  const requests = [];
+  const root = {
+    children: [], replaceChildren(...items) { this.children = items; },
+    append(...items) { this.children.push(...items); }
+  };
+  const node = tag => ({
+    tag, children: [], isConnected: true,
+    setAttribute() {},
+    append(...items) { this.children.push(...items); },
+    replaceChildren(...items) { this.children = items; }
+  });
+  let release;
+  const context = {
+    connectedUser: { id: 'viewer', role: 'aidant' }, activeSeniorProfileId: 'senior-1',
+    familyJournalRevision: 0, familyJournalPhotoUrls: [], accountPhotoObjectUrl: null,
+    SERVER_URL: 'https://example.test', authHeaders: () => ({ Authorization: 'test' }),
+    URL: { createObjectURL: () => 'blob:journal', revokeObjectURL: url => revoked.push(url) },
+    fetch: async (url, options) => {
+      requests.push({ url, options });
+      return { status: 200, ok: true, blob: () => new Promise(resolve => { release = resolve; }) };
+    },
+    document: { getElementById: () => root, createElement: node },
+    makeTextElement: (tag, text) => ({ tag, text }), formatDateTime: value => value,
+    dateCheckinBienEtre: () => '2028-01-03', calendarEventDate: value => value.slice(0, 10),
+    stageLabel: value => value, progressArray: value => value,
+    console: { error() {} }, window: { generationLiaisonTranslate: value => value },
+    planningRequest: async path => path === '/api/logs/all' ? [
+      { created_at: '2028-01-01', author_id: 2, author_name: 'Proche', content: 'Bonjour', author_photo_contact_id: 'contact-1' },
+      { created_at: '2028-01-01', author_id: 2, author_name: 'Proche', content: 'À bientôt', author_photo_contact_id: 'contact-1' },
+      { created_at: '2028-01-01', author_id: 2, content: 'Sans photo', author_photo_contact_id: null }
+    ] : { visits: [] }
+  };
+  const helperStart = source.indexOf('    function auteurAvecRole(role, name = \'\')');
+  const start = source.indexOf('    async function chargerJournalQuotidien(role)');
+  const end = source.indexOf('    function configurerAlbumJournal()', start);
+  vm.runInNewContext(`${source.slice(helperStart, start)}${source.slice(start, end)}\nglobalThis.loadJournal = chargerJournalQuotidien;`, context);
+  await context.loadJournal('aidant');
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, 'https://example.test/api/contacts/contact-1/photo');
+  assert.equal(requests[0].options.cache, 'no-store');
+  await new Promise(resolve => setImmediate(resolve));
+  release({});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(root.children[0].children[0].children[0].children[0].src, 'blob:journal');
+  assert.equal(root.children[1].children[0].children[0].children[0].src, 'blob:journal');
+  assert.equal(root.children[2].children[0].children[0].textContent, '👤');
+  await context.loadJournal('aidant');
+  assert.deepEqual(revoked, ['blob:journal']);
+  const staleAvatar = root.children[0].children[0].children[0];
+  await new Promise(resolve => setImmediate(resolve));
+  context.activeSeniorProfileId = 'senior-2';
+  release({});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(staleAvatar.children.length, 0);
+  assert.equal(context.familyJournalPhotoUrls.length, 0);
 });
 
 test('caregiver explanations use hover on desktop and a labelled touch control', () => {
@@ -645,10 +704,10 @@ test('daily journal loads older updates, retries failures and discards a stale p
   }));
   let nextPage = async () => { throw new Error('offline'); };
   const context = {
-    connectedUser: { id: 'aidant', role: 'aidant' }, activeSeniorProfileId: 'senior-1', familyJournalRevision: 0,
+    connectedUser: { id: 'aidant', role: 'aidant' }, activeSeniorProfileId: 'senior-1', familyJournalRevision: 0, familyJournalPhotoUrls: [],
     document: {
       getElementById: () => container,
-      createElement: tag => ({ tag, children: [], append(...items) { this.children.push(...items); } })
+      createElement: tag => ({ tag, children: [], setAttribute() {}, append(...items) { this.children.push(...items); } })
     },
     makeTextElement: (tag, text) => ({
       tag, text, addEventListener(event, callback) { this[event] = callback; }
@@ -668,7 +727,7 @@ test('daily journal loads older updates, retries failures and discards a stale p
   const end = source.indexOf('    function configurerAlbumJournal()', start);
   vm.runInNewContext(`${source.slice(helperStart, start)}${source.slice(start, end)}\nglobalThis.loadJournal = chargerJournalQuotidien;`, context);
   await context.loadJournal('aidant');
-  assert.equal(children[0].children[2].text, '👨‍👩‍👧‍👦 Famille · Camille · Note 0');
+  assert.equal(children[0].children[0].children[1].children[2].text, '👨‍👩‍👧‍👦 Famille · Camille · Note 0');
   await children[100].click();
   assert.match(children[100].text, /Impossible de charger/);
   nextPage = async path => {
@@ -677,7 +736,7 @@ test('daily journal loads older updates, retries failures and discards a stale p
   };
   await children[101].click();
   assert.equal(children.length, 101);
-  assert.equal(children[100].children[2].text, '👨‍👩‍👧‍👦 Famille · Ancienne');
+  assert.equal(children[100].children[0].children[1].children[2].text, '👨‍👩‍👧‍👦 Famille · Ancienne');
   await context.loadJournal('aidant');
   let release;
   nextPage = () => new Promise(resolve => { release = resolve; });

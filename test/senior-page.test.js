@@ -6,6 +6,26 @@ const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
 
+test('senior shortcuts pair decorative pictograms with their existing readable actions', () => {
+  const actions = source.slice(source.indexOf('id="senior-simple-actions"'), source.indexOf('id="wellbeing-checkin-panel"'));
+  for (const [action, label] of [['ouvrirNotifications()', 'Messages'], ['ouvrirJournalSenior()', 'Mon journal'],
+    ['ouvrirAgenda()', 'Mes rendez-vous'], ["switchScreen('contacts')", 'Mes contacts']]) {
+    assert.ok(actions.includes(`onclick="${action}"><svg aria-hidden="true"`));
+    assert.ok(actions.includes(`<span>${label}</span>`));
+  }
+});
+
+test('shared sections and senior subsections have an accessible sticky home navigation', () => {
+  assert.match(source, /\.section-navigation\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0/s);
+  for (const id of ['more', 'senior-pro', 'messages', 'settings', 'agenda', 'directory', 'contacts']) {
+    const start = source.indexOf(`id="screen-${id}"`);
+    const section = source.slice(start, start + 450);
+    assert.match(section, /<nav class="section-navigation" aria-label="Navigation">/);
+    assert.match(section, /Retour à l’accueil/);
+    assert.match(section, /switchScreen\((?:connectedUser\.role|'senior')\)/);
+  }
+});
+
 test('mobile app and PWA shell support tablette installation', () => {
   assert.match(source, /<link rel="manifest" href="\/manifest\.webmanifest">/);
   assert.match(source, /<meta name="theme-color" content="#17684f">/);

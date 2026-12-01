@@ -60,6 +60,17 @@
             box-sizing: border-box;
         }
         .screen-container.active { display: block; }
+        .section-navigation {
+            position: sticky; top: 0; z-index: 20; display: flex; align-items: center;
+            padding: 8px; margin: -20px -20px 16px; background: #fff;
+            border-bottom: 2px solid #d5dce2;
+        }
+        .section-navigation button {
+            min-height: 48px; padding: 10px 18px; border: 2px solid #163b72;
+            border-radius: 10px; background: #163b72; color: #fff;
+            font-size: 1.1rem; font-weight: 800; cursor: pointer;
+        }
+        .section-navigation button:focus-visible { outline: 3px solid #e8a400; outline-offset: 2px; }
         .card { background: white; padding: 25px; border-radius: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); margin-top: 20px; text-align: center; }
         input, select, textarea { width: 100%; padding: 15px; margin-bottom: 15px; border: 2px solid #ddd; border-radius: 8px; box-sizing: border-box; font-size: 1rem; }
         textarea { height: 100px; resize: none; }
@@ -504,6 +515,11 @@
             font-size: 1.2rem;
         }
         .message-avatar img { width: 100%; height: 100%; object-fit: cover; }
+        .message-avatar { flex-basis: 48px; width: 48px; height: 48px; }
+        .journal-author { display: flex; align-items: center; gap: 10px; text-align: left; }
+        .journal-author .message-avatar { background: #e8f1fb; }
+        .journal-content { min-width: 0; overflow-wrap: anywhere; }
+        :is(#senior-journal-list, #aidant-journal-list, #pro-journal-list) .progress-item { text-align: left; }
         .message-bubble.mine {
             background: #edf0f3;
         }
@@ -888,6 +904,14 @@
             border: 2px solid #123a5a; border-radius: 12px; background: #123a5a; color: #fff;
             font-size: 1.35rem; font-weight: 700;
         }
+        body.senior-simple #senior-simple-actions button {
+            display: flex; align-items: center; gap: 16px; text-align: left;
+        }
+        #senior-simple-actions svg {
+            flex: 0 0 34px; width: 34px; height: 34px;
+            fill: none; stroke: currentColor; stroke-width: 2.5;
+            stroke-linecap: round; stroke-linejoin: round;
+        }
         body.senior-simple #screen-messages, body.senior-simple #screen-more,
         body.senior-simple #main-app-senior { font-size: 1.15rem; color: #172f42; }
         body.soft-workspace :is(.screen-container, #nav-bar) button {
@@ -992,6 +1016,12 @@
             background: linear-gradient(120deg, #fbe9e5, #efc3bd) !important;
             color: #812c27 !important;
             border: 1px solid #c78078;
+        }
+        body.senior-mode.senior-simple #main-app-senior #senior-simple-actions button:nth-of-type(n),
+        body:is(.senior-mode, .soft-workspace) :is(.screen-container, #nav-bar) .section-navigation button:not(#senior-game-section button, .emergency-call-actions button):nth-of-type(n) {
+            background: #123a5a !important;
+            color: #fff !important;
+            border: 2px solid #123a5a;
         }
         body.senior-large :is(.screen-container, #nav-bar) { zoom: 2; }
         body.senior-large .screen-container { overflow-x: auto; overflow-wrap: anywhere; }
@@ -1314,10 +1344,10 @@
         </section>
         <p id="senior-home-links-status" role="status" aria-live="polite"></p>
         <div class="senior-simple-only" id="senior-simple-actions">
-            <button type="button" onclick="ouvrirNotifications()">Messages</button>
-            <button type="button" onclick="ouvrirJournalSenior()">Mon journal</button>
-            <button type="button" onclick="ouvrirAgenda()">Mes rendez-vous</button>
-            <button type="button" onclick="switchScreen('contacts')">Mes contacts</button>
+            <button type="button" onclick="ouvrirNotifications()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18v13H3z M3 6l9 7 9-7"/></svg><span>Messages</span></button>
+            <button type="button" onclick="ouvrirJournalSenior()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h14v18H5z M9 7h6 M9 11h6 M9 15h4"/></svg><span>Mon journal</span></button>
+            <button type="button" onclick="ouvrirAgenda()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4 M8 14h2 M14 14h2 M8 18h2"/></svg><span>Mes rendez-vous</span></button>
+            <button type="button" onclick="switchScreen('contacts')"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 3-7 8-7s8 2 8 7"/></svg><span>Mes contacts</span></button>
         </div>
         <section class="form-card" id="wellbeing-checkin-panel" style="text-align:left;">
           <div class="wellbeing-mood-bar" role="group" aria-labelledby="wellbeing-mood-title">
@@ -1487,8 +1517,8 @@
 </div>
 
 <div id="screen-more" class="screen-container" style="background-color: var(--senior-bg);">
+    <nav class="section-navigation" aria-label="Navigation"><button type="button" id="senior-more-back" onclick="switchScreen('senior')">← Retour à l’accueil</button></nav>
     <div id="main-app-senior-more" style="text-align: center;">
-        <button type="button" id="senior-more-back" onclick="switchScreen('senior')">&larr; Retour &agrave; l&rsquo;accueil</button>
         <h1>Proche</h1>
         <div class="action-tiles" id="senior-more-actions">
             <button type="button" class="action-tile" onclick="ouvrirNotifications()"><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">💬</span>Messages</button>
@@ -1724,8 +1754,8 @@
 </div>
 
 <div id="screen-senior-pro" class="screen-container" style="background-color: var(--senior-bg);">
+    <nav class="section-navigation" aria-label="Navigation"><button type="button" id="senior-pro-back" onclick="switchScreen('senior')">← Retour à l’accueil</button></nav>
     <div id="main-app-senior-pro" style="text-align: center;">
-        <button type="button" id="senior-pro-back" onclick="switchScreen('senior')">&larr; Retour &agrave; l&rsquo;accueil</button>
         <h1>Pro</h1>
         <section class="form-card" style="text-align:left;">
           <details class="senior-disclosure senior-tab-disclosure" id="senior-services-details">
@@ -2446,7 +2476,7 @@
 
 
 <div id="screen-messages" class="screen-container">
-    <button type="button" class="register-button" onclick="switchScreen(connectedUser.role)">← Retour à l’accueil</button>
+    <nav class="section-navigation" aria-label="Navigation"><button type="button" onclick="switchScreen(connectedUser.role)">← Retour à l’accueil</button></nav>
     <h1>Messages</h1>
     <section class="form-card" id="notifications-panel-senior" style="display:none;">
       <details class="senior-tab-disclosure" id="message-details-senior">
@@ -2593,8 +2623,8 @@
 </div>
 
 <div id="screen-settings" class="screen-container">
+    <nav class="section-navigation" aria-label="Navigation"><button type="button" onclick="switchScreen(connectedUser.role)">← Retour à l’accueil</button></nav>
     <h1>Réglages</h1>
-    <button type="button" onclick="switchScreen(connectedUser.role)">Retour à l’accueil</button>
     <button id="settings-logout" type="button" onclick="deconnecterUtilisateur()">Se déconnecter</button>
     <section class="form-card" id="louis-startup-settings">
       <details class="senior-tab-disclosure">
@@ -2965,6 +2995,7 @@
 </template>
 
 <div id="screen-agenda" class="screen-container" style="background-color:var(--senior-bg);">
+    <nav class="section-navigation" aria-label="Navigation"><button type="button" onclick="switchScreen(connectedUser.role)">← Retour à l’accueil</button></nav>
     <div class="header-mobile"><h3 style="margin:0;">Agenda</h3><span>Vos rendez-vous autorisés, heure de Paris</span></div>
     <p id="agenda-senior-context" class="helper-text" hidden></p>
     <section class="form-card">
@@ -3055,6 +3086,7 @@
 </div>
 
 <div id="screen-directory" class="screen-container" style="background-color:var(--senior-bg);">
+    <nav class="section-navigation" aria-label="Navigation"><button type="button" onclick="switchScreen(connectedUser.role)">← Retour à l’accueil</button></nav>
     <div class="header-mobile">
         <h3 style="margin:0;">Annuaire des professionnels</h3>
         <span style="font-size:0.85rem;opacity:0.9;">Les professionnels dont le dossier est vérifié apparaissent en priorité.</span>
@@ -3098,6 +3130,7 @@
 </div>
 
 <div id="screen-contacts" class="screen-container" style="background-color:var(--senior-bg);">
+    <nav class="section-navigation" aria-label="Navigation"><button type="button" onclick="switchScreen(connectedUser.role)">← Retour à l’accueil</button></nav>
     <div class="header-mobile">
         <h3 style="margin:0;">Mes contacts</h3>
         <span style="font-size:0.85rem;opacity:0.9;">La visio est gratuite.</span>
@@ -3180,6 +3213,7 @@
     let accountPhotoLoadId = 0;
     let messagePhotoLoadId = 0;
     let messagePhotoObjectUrl = null;
+    let familyJournalPhotoUrls = [];
     let contactsLoadId = 0;
     let contactPhotoUrls = [];
     let activeSeniorProfileId = localStorage.getItem('generation-liaison-active-senior') || '';
@@ -13721,6 +13755,8 @@
     function reinitialiserAlbumJournal() {
         familyAlbumRevision++;
         familyJournalRevision++;
+        familyJournalPhotoUrls.forEach(url => URL.revokeObjectURL(url));
+        familyJournalPhotoUrls = [];
         logsLoadId++;
         document.getElementById('logs-list').replaceChildren();
         reinitialiserGazette();
@@ -13821,6 +13857,9 @@
     async function chargerJournalQuotidien(role) {
         if (connectedUser?.role !== role || (role === 'aidant' && !activeSeniorProfileId)) return;
         const revision = ++familyJournalRevision;
+        familyJournalPhotoUrls.forEach(url => URL.revokeObjectURL(url));
+        familyJournalPhotoUrls = [];
+        const photos = new Map();
         const userId = connectedUser.id;
         const seniorId = role === 'aidant' ? activeSeniorProfileId : connectedUser.seniorId;
         const container = document.getElementById(`${role}-journal-list`);
@@ -13838,7 +13877,8 @@
         function ajouterNouvelles(page) {
             page.forEach(log => {
                 if (beforeToday(log.created_at)) entries.push({
-                    date: log.created_at, author: auteurAvecRole(log.author_id, log.author_name), text: log.content
+                    date: log.created_at, author: auteurAvecRole(log.author_id, log.author_name),
+                    photoContactId: log.author_photo_contact_id, text: log.content
                 });
             });
         }
@@ -13855,15 +13895,62 @@
         let pageError = '';
         const current = () => revision === familyJournalRevision && connectedUser?.id === userId &&
             connectedUser?.role === role && (role !== 'aidant' || activeSeniorProfileId === seniorId);
+        async function afficherPhotoJournal(contactId, avatar) {
+            if (!contactId) return;
+            if (contactId === userId) {
+                if (!accountPhotoObjectUrl) return;
+                const image = document.createElement('img');
+                image.alt = '';
+                image.src = accountPhotoObjectUrl;
+                avatar.replaceChildren(image);
+                return;
+            }
+            if (!photos.has(contactId)) {
+                photos.set(contactId, (async () => {
+                    try {
+                        const response = await fetch(`${SERVER_URL}/api/contacts/${encodeURIComponent(contactId)}/photo`, {
+                            headers: authHeaders(false), cache: 'no-store'
+                        });
+                        if (response.status === 404) return null;
+                        if (!response.ok) throw new Error('Photo de contact indisponible.');
+                        const blob = await response.blob();
+                        if (!current()) return null;
+                        const url = URL.createObjectURL(blob);
+                        familyJournalPhotoUrls.push(url);
+                        return url;
+                    } catch (error) {
+                        if (current()) console.error('Chargement de la photo du carnet impossible :', error);
+                        return null;
+                    }
+                })());
+            }
+            const url = await photos.get(contactId);
+            if (!url || !current() || !avatar.isConnected) return;
+            const image = document.createElement('img');
+            image.alt = '';
+            image.src = url;
+            avatar.replaceChildren(image);
+        }
         function afficherJournal() {
             container.replaceChildren();
             entries.sort((a, b) => new Date(b.date) - new Date(a.date));
             entries.forEach(entry => {
                 const item = document.createElement('div');
                 item.className = 'progress-item';
-                item.append(makeTextElement('strong', formatDateTime(entry.date)), document.createElement('br'),
+                const avatar = document.createElement('span');
+                avatar.className = 'message-avatar';
+                avatar.setAttribute('aria-hidden', 'true');
+                avatar.textContent = '👤';
+                const content = document.createElement('div');
+                content.className = 'journal-content';
+                content.append(makeTextElement('strong', formatDateTime(entry.date)), document.createElement('br'),
                     makeTextElement('span', `${entry.author} · ${entry.text}`));
+                const author = document.createElement('div');
+                author.className = 'journal-author';
+                author.append(avatar, content);
+                item.append(author);
                 container.append(item);
+                if (entry.photoContactId) void afficherPhotoJournal(entry.photoContactId, avatar);
             });
             if (logs.status === 'rejected') container.append(makeTextElement('p', window.generationLiaisonTranslate('Impossible de charger les nouvelles.'), 'helper-text'));
             if (following.status === 'rejected') container.append(makeTextElement('p', window.generationLiaisonTranslate('Impossible de charger les interventions.'), 'helper-text'));
