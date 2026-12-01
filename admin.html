@@ -1905,6 +1905,11 @@
       delivered: 'Tablette reçue', returned: 'Tablette retournée'
     };
 
+    function establishmentTabletInterestLabel(interest) {
+      const labels = { purchase: 'Achat envisagé', rental: 'Location envisagée' };
+      return window.generationLiaisonTranslate(labels[interest] || interest);
+    }
+
     function adminProfileFields(container, account) {
       const fields = document.createElement('dl');
       fields.className = 'account-profile-fields';
@@ -1977,7 +1982,7 @@
       const interest = document.createElement('p');
       interest.textContent = `${window.generationLiaisonTranslate('Intérêt déclaré, pas une livraison')} : ${
         window.generationLiaisonTranslate(interests[tablet.purchaseInterest] || 'Non renseigné')
-      }${tablet.establishmentInterest && tablet.establishmentInterest !== 'none' ? ` · ${tablet.establishmentInterest} · ${tablet.quantityRequested ?? ''}` : ''}`;
+      }${tablet.establishmentInterest && tablet.establishmentInterest !== 'none' ? ` · ${establishmentTabletInterestLabel(tablet.establishmentInterest)} · ${tablet.quantityRequested ?? ''}` : ''}`;
       body.append(interest);
       if (account.deliveryAddress) {
         const address = document.createElement('p');

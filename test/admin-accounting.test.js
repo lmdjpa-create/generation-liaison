@@ -41,6 +41,24 @@ test('admin accounting counter shows retained tablet transaction records only', 
   assert.throws(() => context.render({ total: 3, sales: -1, rentals: 4 }), /Invalid accounting record counts/);
 });
 
+test('establishment tablet interest labels translate known values and preserve unknown values', () => {
+  const admin = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = admin.indexOf('    function establishmentTabletInterestLabel(');
+  const end = admin.indexOf('    function adminProfileFields(', start);
+  assert.ok(start >= 0 && end > start);
+  const translations = {
+    'Achat envisagé': 'Purchase considered',
+    'Location envisagée': 'Rental considered'
+  };
+  const context = {
+    window: { generationLiaisonTranslate: text => translations[text] || text }
+  };
+  vm.runInNewContext(`${admin.slice(start, end)}\nthis.label = establishmentTabletInterestLabel;`, context);
+  assert.equal(context.label('purchase'), 'Purchase considered');
+  assert.equal(context.label('rental'), 'Rental considered');
+  assert.equal(context.label('legacy-value'), 'legacy-value');
+});
+
 test('background dashboard refreshes preserve the current status on success and report failures', async () => {
   const admin = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
   assert.match(admin, /if \(!document\.hidden\) loadOverview\(\{ quiet: true \}\);/);

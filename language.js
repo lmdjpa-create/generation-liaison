@@ -3827,6 +3827,7 @@
     'Aucun intérêt déclaré': 'No interest declared',
     'Achat envisagé': 'Purchase considered',
     'Achat avec Premium envisagé': 'Purchase with Premium considered',
+    'Location envisagée': 'Rental considered',
     'Location avec Premium envisagée': 'Rental with Premium considered',
     'Intérêt déclaré, pas une livraison': 'Declared interest, not a delivery',
     'Situation de la tablette': 'Tablet status',

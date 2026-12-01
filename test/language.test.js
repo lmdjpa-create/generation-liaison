@@ -81,6 +81,7 @@ test('static text and labels translate and return to French', () => {
     ['Répartition des dossiers', 'Record breakdown'],
     ['Dossiers de vente', 'Sales records'],
     ['Dossiers de location', 'Rental records'],
+    ['Location envisagée', 'Rental considered'],
     ['Ce compteur compte les enregistrements, pas les quantités de tablettes, les montants, les factures ou les encaissements. La facturation et les paiements en ligne ne sont pas activés.', 'This counter counts records, not tablet quantities, amounts, invoices or payments received. Invoicing and online payments are not enabled.'],
     ['Objectifs comptables envisagés', 'Proposed accounting goals'],
     ['Ces idées ne correspondent pas à des fonctions disponibles dans l’application.', 'These proposals are not features currently available in the application.'],
