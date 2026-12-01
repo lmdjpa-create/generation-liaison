@@ -2919,8 +2919,9 @@
             : 'Retirer l’association');
           button.setAttribute('aria-label', `${button.textContent} — ${request.senior_name}, ${request.aidant_name}`);
           button.addEventListener('click', async () => {
-            if (!window.confirm(window.generationLiaisonTranslate(request.requested_by === 'senior'
-              ? 'Envoyer un code au senior ?' : 'Retirer cette association ?'))) return;
+            const action = window.generationLiaisonTranslate(request.requested_by === 'senior'
+              ? 'Envoyer un code au senior ?' : 'Retirer cette association ?');
+            if (!window.confirm(`${action}\n\n${request.senior_name} — ${request.aidant_name}`)) return;
             button.disabled = true;
             try {
               if (request.requested_by === 'senior') {

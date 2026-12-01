@@ -94,6 +94,7 @@ test('administrator sees the current count of access-removal requests', async ()
   }
   const container = new Element('div');
   const count = new Element('p');
+  let confirmationMessage = '';
   let requests = [
     { id: 'removal-id', senior_name: 'Senior', aidant_name: 'Aidant', requested_by: 'senior',
       created_at: '2026-11-30T10:00:00.000Z', code_sent_at: '2099-12-01T10:00:00.000Z',
@@ -110,7 +111,10 @@ test('administrator sees the current count of access-removal requests', async ()
       createElement: tag => new Element(tag),
       createTextNode: text => text
     },
-    window: { generationLiaisonTranslate: text => text },
+    window: {
+      generationLiaisonTranslate: text => text,
+      confirm: message => { confirmationMessage = message; return false; }
+    },
     formatDate: date => `date:${new Date(date).toISOString()}`,
     adminRequest: async () => ({ requests }),
     encodeURIComponent
@@ -130,6 +134,8 @@ test('administrator sees the current count of access-removal requests', async ()
     'Retirer l’association — Senior 2, Aidant 2');
   assert.equal(container.children[2].children[2].textContent,
     'Code envoyé le date:2000-12-01T10:00:00.000Z, expiré le date:2000-12-01T10:30:00.000Z.');
+  await container.children[1].children[2].handlers.click();
+  assert.equal(confirmationMessage, 'Retirer cette association ?\n\nSenior 2 — Aidant 2');
   requests = [];
   await context.load();
   assert.equal(count.textContent, 'Demandes de retrait en cours : 0 — du senior : 0, de l’aidant : 0');
