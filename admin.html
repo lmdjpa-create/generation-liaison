@@ -2819,6 +2819,9 @@
             document.createTextNode(`) → ${request.senior_name} (`), emailNode(request.senior_email),
             document.createTextNode(')')
           );
+          const received = document.createElement('p');
+          received.className = 'hint';
+          received.textContent = `${window.generationLiaisonTranslate('Demande reçue le')} ${formatDate(request.created_at)}.`;
           const form = document.createElement('form');
           form.className = 'assistant-settings';
           const noteLabel = document.createElement('label');
@@ -2858,7 +2861,7 @@
               button.disabled = false;
             }
           });
-          item.append(description, form);
+          item.append(description, received, form);
           container.append(item);
         }
       } catch (error) {

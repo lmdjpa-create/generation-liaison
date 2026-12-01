@@ -31,7 +31,7 @@ test('administrator confirms a pending request and refreshes without losing an u
   const container = new Element('div');
   const count = new Element('p');
   const requests = [{ id: 'request-id', aidant_name: '<test>', aidant_email: 'aidant@example.test',
-    senior_name: 'Senior', senior_email: 'senior@example.test' }];
+    senior_name: 'Senior', senior_email: 'senior@example.test', created_at: '2026-11-30T10:00:00.000Z' }];
   const calls = [];
   let release;
   const context = {
@@ -42,6 +42,7 @@ test('administrator confirms a pending request and refreshes without losing an u
       createTextNode: text => text
     },
     window: { generationLiaisonTranslate: text => text, confirm: () => true },
+    formatDate: date => `date:${new Date(date).toISOString()}`,
     adminRequest: async (url, options) => {
       calls.push({ url, options });
       if (options) return {};
@@ -59,7 +60,8 @@ test('administrator confirms a pending request and refreshes without losing an u
   assert.match(item.children[0].children[0], /<test>/);
   assert.equal(item.children[0].children[1].href, 'mailto:aidant%40example.test');
   assert.equal(item.children[0].children[3].href, 'mailto:senior%40example.test');
-  const form = item.children[1];
+  assert.equal(item.children[1].textContent, 'Demande reçue le date:2026-11-30T10:00:00.000Z.');
+  const form = item.children[2];
   const note = form.querySelectorAll('textarea')[0];
   const checkbox = form.querySelectorAll('input')[0];
   assert.equal(note.required, true);
