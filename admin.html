@@ -2823,7 +2823,7 @@
         if (hasDraft()) return;
         container.replaceChildren();
         const applySearch = () => {
-          const query = search.value.trim().toLocaleLowerCase();
+          const query = adminSearchKey(search.value.trim());
           let visibleCount = 0;
           for (const item of container.children) {
             item.hidden = Boolean(query) && !item.dataset.search.includes(query);
@@ -2842,8 +2842,10 @@
         for (const request of requests) {
           const item = document.createElement('div');
           item.className = 'assistant-handoff';
-          item.dataset.search = [request.aidant_name, request.aidant_email, request.senior_name, request.senior_email]
-            .map(value => String(value || '').toLocaleLowerCase()).join(' ');
+          item.dataset.search = adminSearchKey(
+            [request.aidant_name, request.aidant_email, request.senior_name, request.senior_email]
+              .map(value => String(value || '')).join(' ')
+          );
           const description = document.createElement('p');
           description.append(
             document.createTextNode(`${request.aidant_name} (`), emailNode(request.aidant_email),
@@ -2921,7 +2923,7 @@
         const seniorRequests = requests.filter(request => request.requested_by === 'senior').length;
         const aidantRequests = requests.filter(request => request.requested_by === 'aidant').length;
         const applyFilters = () => {
-          const query = search.value.trim().toLocaleLowerCase();
+          const query = adminSearchKey(search.value.trim());
           let visibleCount = 0;
           for (const item of container.children) {
             item.hidden = (filter.value !== 'all' && item.dataset.requestedBy !== filter.value) ||
@@ -2945,8 +2947,9 @@
           const item = document.createElement('div');
           item.className = 'assistant-handoff';
           item.dataset.requestedBy = request.requested_by;
-          item.dataset.search = [request.senior_name, request.aidant_name]
-            .map(value => String(value || '').toLocaleLowerCase()).join(' ');
+          item.dataset.search = adminSearchKey(
+            [request.senior_name, request.aidant_name].map(value => String(value || '')).join(' ')
+          );
           const description = document.createElement('p');
           description.textContent = `${request.senior_name} · ${request.aidant_name} — ${
             window.generationLiaisonTranslate(request.requested_by === 'senior'

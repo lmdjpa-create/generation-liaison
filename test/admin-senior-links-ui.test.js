@@ -44,7 +44,7 @@ test('administrator confirms a pending request and refreshes without losing an u
   const searchEmpty = new Element('p');
   searchEmpty.hidden = true;
   const requests = [{ id: 'request-id', aidant_name: '<test>', aidant_email: 'aidant@example.test',
-    senior_name: 'Senior', senior_email: 'senior@example.test', created_at: '2026-11-30T10:00:00.000Z' }];
+    senior_name: 'Élodie', senior_email: 'senior@example.test', created_at: '2026-11-30T10:00:00.000Z' }];
   const calls = [];
   let confirmationMessage = '';
   let release;
@@ -61,6 +61,7 @@ test('administrator confirms a pending request and refreshes without losing an u
       generationLiaisonTranslate: text => text,
       confirm: message => { confirmationMessage = message; return true; }
     },
+    adminSearchKey: value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(),
     formatDate: date => `date:${new Date(date).toISOString()}`,
     adminRequest: async (url, options) => {
       calls.push({ url, options });
@@ -95,7 +96,10 @@ test('administrator confirms a pending request and refreshes without losing an u
   assert.equal(note.required, true);
   assert.equal(checkbox.required, true);
   assert.equal(form.children[3].attributes['aria-label'],
-    'Confirmer à la place du senior — <test>, Senior');
+    'Confirmer à la place du senior — <test>, Élodie');
+  search.value = 'elodie';
+  search.oninput();
+  assert.equal(item.hidden, false);
   release = () => {};
   const refreshing = context.load();
   note.value = 'Accord vérifié directement par téléphone.';
@@ -107,7 +111,7 @@ test('administrator confirms a pending request and refreshes without losing an u
   checkbox.checked = true;
   await form.handlers.submit({ preventDefault() {} });
   assert.equal(confirmationMessage,
-    'Confirmer cet accès après avoir vérifié l’accord du senior ?\n\n<test> — Senior');
+    'Confirmer cet accès après avoir vérifié l’accord du senior ?\n\n<test> — Élodie');
   assert.equal(calls[2].url, '/api/admin/senior-link-requests/request-id/confirm');
   assert.equal(calls[2].options.body.confirmed, true);
   assert.equal(calls[2].options.body.note, note.value);
@@ -149,7 +153,7 @@ test('administrator sees the current count of access-removal requests', async ()
       code_expires_at: '2099-12-01T10:30:00.000Z' },
     { id: 'removal-id-2', senior_name: 'Senior 2', aidant_name: 'Aidant 2', requested_by: 'aidant',
       created_at: '2026-12-01T11:00:00.000Z' },
-    { id: 'removal-id-3', senior_name: 'Senior 3', aidant_name: 'Aidant 3', requested_by: 'senior',
+    { id: 'removal-id-3', senior_name: 'Émilie', aidant_name: 'Aidant 3', requested_by: 'senior',
       created_at: '1999-12-01T10:00:00.000Z', code_sent_at: '2000-12-01T10:00:00.000Z',
       code_expires_at: '2000-12-01T10:30:00.000Z' }
   ];
@@ -166,6 +170,7 @@ test('administrator sees the current count of access-removal requests', async ()
       generationLiaisonTranslate: text => text,
       confirm: message => { confirmationMessage = message; return false; }
     },
+    adminSearchKey: value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(),
     formatDate: date => `date:${new Date(date).toISOString()}`,
     adminRequest: async () => { fetchCount++; return { requests }; },
     encodeURIComponent
@@ -188,7 +193,7 @@ test('administrator sees the current count of access-removal requests', async ()
     'Code envoyé le date:2000-12-01T10:00:00.000Z, expiré le date:2000-12-01T10:30:00.000Z.');
   await container.children[1].children[2].handlers.click();
   assert.equal(confirmationMessage, 'Retirer cette association ?\n\nSenior 2 — Aidant 2');
-  search.value = 'senior 3';
+  search.value = 'emilie';
   search.oninput();
   assert.equal(count.textContent.endsWith('Demandes affichées : 1'), true);
   assert.deepEqual(container.children.map(item => item.hidden), [true, true, false]);
