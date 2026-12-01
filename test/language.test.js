@@ -3137,3 +3137,23 @@ test('dynamic validation errors translate the message and preserve unknown field
     'Vérifiez le champ « Champ personnalisé XQZ ».'
   ), 'Check the “Champ personnalisé XQZ” field.');
 });
+
+test('secondary page and push errors translate to English', () => {
+  const app = setup('en');
+  for (const [message, expected] of [
+    ['Ce compte n’est pas autorisé à accéder à l’administration.', 'This account is not authorized to access administration.'],
+    ['Le code secret doit contenir au moins 32 caractères.', 'The secret code must contain at least 32 characters.'],
+    ['Une erreur est survenue.', 'An error occurred.'],
+    ['Téléchargement impossible.', 'Download failed.'],
+    ['Vérification du compte impossible.', 'Unable to verify the account.'],
+    ['Impossible de charger les menus.', 'Unable to load the menus.'],
+    ['Impossible d’envoyer la commande.', 'Unable to send the order.'],
+    ['Erreur historique.', 'Unable to load history.'],
+    ['Erreur menus.', 'Unable to load the menus.'],
+    ['Autorisez les notifications dans les réglages de votre appareil.', 'Allow notifications in your device settings.'],
+    ['Le service push n’a pas répondu.', 'The push service did not respond.'],
+    ['Échec de l’inscription aux notifications push.', 'Unable to register for push notifications.']
+  ]) {
+    assert.equal(app.window.generationLiaisonTranslateError(message), expected);
+  }
+});

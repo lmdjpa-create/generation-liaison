@@ -140,7 +140,7 @@
             });
         } catch (error) {
             console.error('Chargement du carnet impossible :', error);
-            container.textContent = error.message || 'Erreur historique.';
+            container.textContent = window.generationLiaisonTranslateError(error.message || 'Erreur historique.');
         }
     }
 
@@ -183,7 +183,7 @@
             });
         } catch (error) {
             console.error('Chargement des menus impossible :', error);
-            container.textContent = error.message || 'Erreur menus.';
+            container.textContent = window.generationLiaisonTranslateError(error.message || 'Erreur menus.');
         }
     }
 
@@ -203,7 +203,7 @@
             chargerHistorique();
         } catch (error) {
             console.error('Envoi de la commande impossible :', error);
-            notif.textContent = error.message || 'Impossible d’envoyer la commande.';
+            notif.textContent = window.generationLiaisonTranslateError(error.message || 'Impossible d’envoyer la commande.');
             notif.style.display = "block";
         }
     }

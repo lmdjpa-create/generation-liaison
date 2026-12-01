@@ -227,7 +227,8 @@
 
 	verifierAccesProfessionnel().catch(error => {
 		console.error('Vérification du compte professionnel impossible :', error);
-		document.getElementById('status').innerText = error.message;
+		document.getElementById('status').innerText =
+			window.generationLiaisonTranslateError(error.message, 'Vérification du compte impossible.');
 	});
 </script>
 
