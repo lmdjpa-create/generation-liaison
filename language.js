@@ -3609,6 +3609,8 @@
     '🎙️ Dicter ma réponse': '🎙️ Dictate my answer',
     '🎙️ Dicter mon message': '🎙️ Dictate my message',
     '🎙️ Dicter la tâche': '🎙️ Dictate the task',
+    'Tâche ajoutée.': 'Task added.',
+    'Tâche ajoutée. Vos modifications restent à ajouter.': 'Task added. Your changes have not been added yet.',
     'La dictée dépend du navigateur : son fournisseur peut traiter votre voix. Vérifiez le titre avant d’ajouter la tâche. Évitez les informations médicales ou sensibles.':
       'Dictation depends on your browser: its provider may process your voice. Check the title before adding the task. Avoid medical or sensitive information.',
     'La dictée n’est pas disponible sur cet appareil. Vous pouvez écrire la tâche.':

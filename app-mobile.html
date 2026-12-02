@@ -1943,7 +1943,8 @@
                 <p id="senior-task-dictation-status" class="helper-text" role="status" aria-live="polite"></p>
                 <label for="senior-task-date">Date prévue (facultative)</label>
                 <input id="senior-task-date" type="date" min="0001-01-01" max="9999-12-31">
-                <button type="submit">Ajouter</button>
+                <button type="submit" id="senior-task-submit">Ajouter</button>
+                <p id="senior-task-submit-status" class="helper-text" role="status" aria-live="polite"></p>
             </form>
             <button type="button" id="senior-tasks-refresh">Actualiser les tâches</button>
             <p id="senior-tasks-status" role="status" aria-live="polite"></p>
@@ -2337,7 +2338,8 @@
             <p id="aidant-task-dictation-status" class="helper-text" role="status" aria-live="polite"></p>
             <label for="aidant-task-date">Date prévue (facultative)</label>
             <input id="aidant-task-date" type="date" min="0001-01-01" max="9999-12-31">
-            <button type="submit">Ajouter</button>
+            <button type="submit" id="aidant-task-submit">Ajouter</button>
+            <p id="aidant-task-submit-status" class="helper-text" role="status" aria-live="polite"></p>
         </form>
         <button type="button" id="aidant-tasks-refresh">Actualiser les tâches</button>
         <p id="aidant-tasks-status" role="status" aria-live="polite"></p>
@@ -3493,6 +3495,7 @@
     let nextVisitEvent = null;
     let nextVisitMessage = 'Chargement du prochain rendez-vous…';
     let sharedTasksLoadId = 0;
+    let sharedTasksContextRevision = 0;
     let shoppingListRevision = 0;
     let shoppingListLoaded = false;
     let shoppingListServerRevision = 0;
@@ -5668,6 +5671,7 @@
 
     function reinitialiserTachesPartagees() {
         annulerDicteeTache();
+        sharedTasksContextRevision++;
         sharedTasksLoadId++;
         keyContactsLoadId++;
         shoppingListRevision++;
@@ -5714,6 +5718,8 @@
             document.getElementById(`${role}-tasks-status`).textContent = '';
             document.getElementById(`${role}-task-title`).value = '';
             document.getElementById(`${role}-task-date`).value = '';
+            document.getElementById(`${role}-task-submit`).disabled = false;
+            document.getElementById(`${role}-task-submit-status`).textContent = '';
             document.getElementById(`${role}-tasks-details`).open = false;
             document.getElementById(`${role}-key-contacts-list`).replaceChildren();
             document.getElementById(`${role}-key-contacts-status`).textContent = '';
@@ -13257,6 +13263,47 @@
         }
     }
 
+    async function ajouterTachePartagee(role, event) {
+        event.preventDefault();
+        if (connectedUser?.role !== role || (role === 'aidant' && !activeSeniorProfileId)) return;
+        const button = document.getElementById(`${role}-task-submit`);
+        if (button.disabled) return;
+        annulerDicteeTache();
+        const input = document.getElementById(`${role}-task-title`);
+        const dateInput = document.getElementById(`${role}-task-date`);
+        const status = document.getElementById(`${role}-task-submit-status`);
+        const title = input.value;
+        const date = dateInput.value;
+        const userId = connectedUser.id;
+        const seniorId = role === 'aidant' ? activeSeniorProfileId : connectedUser.seniorId;
+        const revision = sharedTasksContextRevision;
+        const current = () => revision === sharedTasksContextRevision && connectedUser?.id === userId &&
+            connectedUser?.role === role &&
+            (role === 'aidant' ? activeSeniorProfileId : connectedUser.seniorId) === seniorId;
+        button.disabled = true;
+        status.textContent = window.generationLiaisonTranslate('Enregistrement…');
+        try {
+            await planningRequest('/api/shared-tasks', {
+                method: 'POST', body: { title, dueDate: date || null }
+            });
+            if (!current()) return;
+            if (input.value === title && dateInput.value === date) {
+                input.value = '';
+                dateInput.value = '';
+                status.textContent = window.generationLiaisonTranslate('Tâche ajoutée.');
+            } else {
+                status.textContent = window.generationLiaisonTranslate('Tâche ajoutée. Vos modifications restent à ajouter.');
+            }
+            await chargerTachesPartagees(role);
+        } catch (error) {
+            if (current()) {
+                status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’ajouter la tâche.');
+            }
+        } finally {
+            if (current()) button.disabled = false;
+        }
+    }
+
     function configurerFormulairesCoordination() {
         for (const role of ['senior', 'aidant']) {
             const contactsDetails = document.getElementById(`${role}-key-contacts-details`);
@@ -13295,32 +13342,7 @@
             });
             document.getElementById(`${role}-task-dictation`).addEventListener('click', () => dicterTache(role));
             document.getElementById(`${role}-tasks-refresh`).addEventListener('click', () => chargerTachesPartagees(role));
-            document.getElementById(`${role}-tasks-form`).addEventListener('submit', async event => {
-                event.preventDefault();
-                annulerDicteeTache();
-                const input = document.getElementById(`${role}-task-title`);
-                const dateInput = document.getElementById(`${role}-task-date`);
-                const button = event.currentTarget.querySelector('button[type="submit"]');
-                const loadId = ++sharedTasksLoadId;
-                button.disabled = true;
-                try {
-                    await planningRequest('/api/shared-tasks', {
-                        method: 'POST', body: { title: input.value, dueDate: dateInput.value || null }
-                    });
-                    if (loadId === sharedTasksLoadId) {
-                        input.value = '';
-                        dateInput.value = '';
-                        await chargerTachesPartagees(role);
-                    }
-                } catch (error) {
-                    if (loadId === sharedTasksLoadId) {
-                        document.getElementById(`${role}-tasks-list`).replaceChildren();
-                        document.getElementById(`${role}-tasks-status`).textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’ajouter la tâche.');
-                    }
-                } finally {
-                    button.disabled = false;
-                }
-            });
+            document.getElementById(`${role}-tasks-form`).addEventListener('submit', event => ajouterTachePartagee(role, event));
         }
         document.getElementById('pro-intervention-tasks-details').addEventListener('toggle', event => {
             if (event.currentTarget.open && connectedUser?.role === 'pro') chargerTachesIntervenant();

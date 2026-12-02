@@ -56,6 +56,7 @@ test('task dictation explains privacy and review in English', () => {
   assert.equal(translate('🎙️ Dicter la tâche'), '🎙️ Dictate the task');
   assert.match(translate('La dictée dépend du navigateur : son fournisseur peut traiter votre voix. Vérifiez le titre avant d’ajouter la tâche. Évitez les informations médicales ou sensibles.'), /provider may process your voice.*Avoid medical or sensitive information/);
   assert.match(translate('Dictée ajoutée. Vérifiez le titre avant d’ajouter la tâche.'), /Check the title/);
+  assert.equal(translate('Tâche ajoutée. Vos modifications restent à ajouter.'), 'Task added. Your changes have not been added yet.');
 });
 
 function setup(initialLanguage = 'fr', texts = ['Date de naissance', 'Chargement des messages…']) {

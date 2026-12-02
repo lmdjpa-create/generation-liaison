@@ -20,7 +20,7 @@ test('shared task loads clear old data and ignore responses from an earlier prof
   let resolveFirst;
   let calls = 0;
   const context = {
-    sharedTasksLoadId: 0, keyContactsLoadId: 0, shoppingListRevision: 0, shoppingListLoaded: false,
+    sharedTasksLoadId: 0, sharedTasksContextRevision: 0, keyContactsLoadId: 0, shoppingListRevision: 0, shoppingListLoaded: false,
     emergencyPassportRevision: 0, annulerDicteeTache() {},
     shoppingListServerRevision: 0, shoppingListSavedContent: '',
     sharedShoppingListLoadIds: { aidant: 0, pro: 0 },
@@ -45,6 +45,7 @@ test('shared task loads clear old data and ignore responses from an earlier prof
     globalThis.loadTasks = chargerTachesPartagees;`, context);
   const first = context.loadTasks('aidant');
   context.resetTasks();
+  assert.equal(element('aidant-task-submit').disabled, false);
   await context.loadTasks('aidant');
   resolveFirst({ tasks: [{ id: 'old', title: 'Ancien profil', completed: false }] });
   await first;
@@ -53,6 +54,103 @@ test('shared task loads clear old data and ignore responses from an earlier prof
   await context.loadTasks('aidant');
   assert.equal(element('aidant-tasks-list').children.length, 0);
   assert.equal(element('aidant-tasks-status').textContent, 'Accès retiré');
+});
+
+test('adding a task preserves edits, prevents duplicates and retains errors', async () => {
+  const elements = new Map(), pending = [], reloads = [];
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, { value: '', textContent: '', disabled: false });
+    return elements.get(id);
+  };
+  const context = {
+    sharedTasksContextRevision: 0, connectedUser: { id: 'alice', role: 'aidant' }, activeSeniorProfileId: 'senior-1',
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    annulerDicteeTache() {},
+    planningRequest: (url, options) => new Promise((resolve, reject) => pending.push({ url, options, resolve, reject })),
+    chargerTachesPartagees: async role => reloads.push(role)
+  };
+  const start = source.indexOf('    async function ajouterTachePartagee(role, event)');
+  const end = source.indexOf('    function configurerFormulairesCoordination()', start);
+  assert.ok(start >= 0 && end > start);
+  vm.runInNewContext(source.slice(start, end), context);
+  const event = { preventDefault() {} };
+  const title = element('aidant-task-title'), date = element('aidant-task-date');
+  const button = element('aidant-task-submit'), status = element('aidant-task-submit-status');
+  title.value = 'Acheter du pain';
+  date.value = '2028-07-15';
+  const first = context.ajouterTachePartagee('aidant', event);
+  await context.ajouterTachePartagee('aidant', event);
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].options.body.title, 'Acheter du pain');
+  assert.equal(pending[0].options.body.dueDate, '2028-07-15');
+  title.value = 'Acheter du lait';
+  pending[0].resolve({});
+  await first;
+  assert.equal(title.value, 'Acheter du lait');
+  assert.equal(date.value, '2028-07-15');
+  assert.match(status.textContent, /modifications restent à ajouter/);
+  assert.deepEqual(reloads, ['aidant']);
+  assert.equal(button.disabled, false);
+
+  const failed = context.ajouterTachePartagee('aidant', event);
+  pending[1].reject(new Error('Connexion impossible'));
+  await failed;
+  assert.equal(title.value, 'Acheter du lait');
+  assert.equal(status.textContent, 'Connexion impossible');
+  assert.equal(button.disabled, false);
+  const saved = context.ajouterTachePartagee('aidant', event);
+  pending[2].resolve({});
+  await saved;
+  assert.equal(title.value, '');
+  assert.equal(date.value, '');
+  assert.equal(status.textContent, 'Tâche ajoutée.');
+  title.value = 'Rendez-vous';
+  date.value = '2028-07-15';
+  const dateEdit = context.ajouterTachePartagee('aidant', event);
+  date.value = '2028-07-16';
+  pending[3].resolve({});
+  await dateEdit;
+  assert.equal(title.value, 'Rendez-vous');
+  assert.equal(date.value, '2028-07-16');
+});
+
+test('a late task save cannot alter another senior profile or re-enable its pending save', async () => {
+  const elements = new Map(), pending = [], reloads = [];
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, { value: '', textContent: '', disabled: false });
+    return elements.get(id);
+  };
+  const context = {
+    sharedTasksContextRevision: 0, connectedUser: { id: 'alice', role: 'aidant' }, activeSeniorProfileId: 'senior-1',
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    annulerDicteeTache() {},
+    planningRequest: () => new Promise(resolve => pending.push(resolve)),
+    chargerTachesPartagees: async role => reloads.push(role)
+  };
+  const start = source.indexOf('    async function ajouterTachePartagee(role, event)');
+  const end = source.indexOf('    function configurerFormulairesCoordination()', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  const event = { preventDefault() {} };
+  const title = element('aidant-task-title'), button = element('aidant-task-submit');
+  title.value = 'Ancien profil';
+  const old = context.ajouterTachePartagee('aidant', event);
+  context.sharedTasksContextRevision++;
+  context.activeSeniorProfileId = 'senior-2';
+  button.disabled = false;
+  title.value = 'Nouveau profil';
+  const current = context.ajouterTachePartagee('aidant', event);
+  pending[0]({});
+  await old;
+  assert.equal(title.value, 'Nouveau profil');
+  assert.equal(button.disabled, true);
+  assert.equal(reloads.length, 0);
+  pending[1]({});
+  await current;
+  assert.equal(title.value, '');
+  assert.equal(button.disabled, false);
+  assert.deepEqual(reloads, ['aidant']);
 });
 
 test('task dictation keeps an editable draft and ignores cancelled or stale results', () => {
