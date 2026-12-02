@@ -3109,6 +3109,7 @@ test('invitation responses report saved and failed operations accurately', async
       vm.runInNewContext(extract('    function definirActionsInvitation(', '    function formatDateTime('), context);
       await context.repondreInvitation({ type: kind, entityId: 'visit', id: 'notice' }, 'accepted', button);
       assert.match(requests[0].url, kind === 'care_visit_invite' ? /visits\/visit\/response/ : /bookings\/visit/);
+      if (kind === 'care_visit_invite') assert.equal(requests[0].options.body.notificationId, 'notice');
       if (kind === 'service_booking_invite') assert.equal(requests[0].options.body.expectedStatus, 'requested');
       assert.equal(button.disabled, failure !== 'answer');
       if (failure === 'answer') {
@@ -3148,6 +3149,7 @@ test('invitation refusal uses the correct status and requires a connected accoun
     await context.repondreInvitation(notification, 'declined', button);
     assert.equal(kind === 'care_visit_invite' ? requests[0].options.body.acceptanceStatus : requests[0].options.body.status,
       kind === 'care_visit_invite' ? 'declined' : 'cancelled');
+    if (kind === 'care_visit_invite') assert.equal(requests[0].options.body.notificationId, 'notice');
     if (kind === 'service_booking_invite') assert.equal(requests[0].options.body.expectedStatus, 'requested');
     assert.equal(toasts[1][0], 'Demande de rendez-vous refusée.');
   }

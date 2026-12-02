@@ -52,7 +52,7 @@ before(async () => {
   process.env.ADMIN_READONLY_EMAILS = 'rights-read@example.test,rights-pending@example.test';
   process.env.ADMIN_ACCOUNTS_EMAILS = 'rights-accounts@example.test';
   process.env.ADMIN_TABLETS_EMAILS = 'rights-tablets@example.test';
-  process.env.ADMIN_EMAILS += ',external-directory-admin@example.test,service-race-admin@example.test';
+  process.env.ADMIN_EMAILS += ',external-directory-admin@example.test,service-race-admin@example.test,visit-reschedule-admin@example.test';
   process.env.ADMIN_READONLY_EMAILS += ',external-directory-read@example.test';
   process.env.PLANNING_COORDINATOR_EMAILS = 'paris-coordinator@example.test';
   process.env.VISUAL_CROSSING_API_KEY = '';
@@ -3365,6 +3365,105 @@ test('association refuses an existing conflict with an unidentified legacy booki
   assert.equal((await request(`/api/admin/accounts/${aidant.user.id}/senior-links/${senior.user.seniorId}`,
     { user: admin.data, admin: true, method: 'DELETE' })).status, 200);
   await check();
+});
+
+test('rescheduling visits notifies the account owner and replaces the old invitation', async () => {
+  const senior = await register('visit-reschedule-senior@example.test', 'senior');
+  const oldPro = await register('visit-reschedule-old@example.test', 'pro');
+  const newPro = await register('visit-reschedule-new@example.test', 'pro');
+  const admin = await register('visit-reschedule-admin@example.test', 'senior');
+  for (const professional of [oldPro, newPro]) {
+    await db.query("UPDATE app_users SET verification_status = 'approved' WHERE id = $1", [professional.user.id]);
+  }
+  const organization = randomUUID();
+  const recipient = randomUUID();
+  const unownedProfile = randomUUID();
+  const unownedRecipient = randomUUID();
+  const visits = [randomUUID(), randomUUID()];
+  await db.query('INSERT INTO planning_organizations (id, name, coordinator_user_id) VALUES ($1, $2, $3)',
+    [organization, 'Equipe', oldPro.user.id]);
+  for (const professional of [oldPro, newPro]) {
+    await db.query("INSERT INTO planning_org_members (organization_id, user_id, role) VALUES ($1, $2, 'professional')",
+      [organization, professional.user.id]);
+  }
+  await db.query('INSERT INTO senior_profiles (id, name) VALUES ($1, $2)', [unownedProfile, 'Sans compte']);
+  await db.query(`INSERT INTO planning_recipients (id, organization_id, senior_id, name, consent_at, created_by)
+    VALUES ($1, $2, $3, 'Personne', CURRENT_TIMESTAMP, $4),
+           ($5, $2, $6, 'Sans compte', CURRENT_TIMESTAMP, $4)`,
+  [recipient, organization, senior.user.seniorId, oldPro.user.id, unownedRecipient, unownedProfile]);
+  for (const [index, visit] of visits.entries()) {
+    await db.query(`INSERT INTO planning_visits
+      (id, organization_id, recipient_id, assigned_user_id, scheduled_at, duration_minutes, visit_type, created_by, acceptance_status)
+      VALUES ($1, $2, $3, $4, '2098-02-01T10:00:00Z', 30, 'Visite', $4, 'accepted')`,
+    [visit, organization, index ? unownedRecipient : recipient, oldPro.user.id]);
+    await db.query(`INSERT INTO app_notifications
+      (id, user_id, notification_type, title, message, entity_type, entity_id)
+      VALUES ($1, $2, 'care_visit_invite', 'Ancienne invitation', 'Ancienne', 'care_visit', $3)`,
+    [randomUUID(), oldPro.user.id, visit]);
+  }
+  const scheduledAt = '2098-02-02T10:00:00Z';
+  const update = (visit, user) => request(`/api/admin/care-visits/${visit}`, {
+    user, admin: true, method: 'PATCH', body: { scheduledAt, assignedUserId: newPro.user.id }
+  });
+  assert.equal((await update(visits[0], senior)).status, 403);
+  for (const [index, visit] of visits.entries()) {
+    const result = await update(visit, admin);
+    assert.equal(result.status, 200, JSON.stringify(result.data));
+    const row = (await db.query('SELECT assigned_user_id, scheduled_at, acceptance_status FROM planning_visits WHERE id = $1', [visit])).rows[0];
+    assert.equal(row.assigned_user_id, newPro.user.id);
+    assert.equal(new Date(row.scheduled_at).toISOString(), new Date(scheduledAt).toISOString());
+    assert.equal(row.acceptance_status, 'pending');
+    const notifications = (await db.query('SELECT user_id, notification_type, message FROM app_notifications WHERE entity_id = $1', [visit])).rows;
+    const invite = notifications.filter(item => item.notification_type === 'care_visit_invite');
+    assert.equal(invite.length, 1);
+    assert.equal(invite[0].user_id, newPro.user.id);
+    assert.ok(invite[0].message.includes(new Date(scheduledAt).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' })));
+    assert.match(invite[0].message, /heure de Paris/);
+    const changed = notifications.filter(item => item.notification_type === 'care_visit_changed').map(item => item.user_id).sort();
+    assert.deepEqual(changed, (index ? [oldPro.user.id] : [senior.user.id, oldPro.user.id]).sort());
+  }
+  const sameProVisit = randomUUID();
+  const staleNotice = randomUUID();
+  await db.query(`INSERT INTO planning_visits
+    (id, organization_id, recipient_id, assigned_user_id, scheduled_at, duration_minutes, visit_type, created_by, acceptance_status)
+    VALUES ($1, $2, $3, $4, '2098-02-01T10:00:00Z', 30, 'Visite', $4, 'pending')`,
+  [sameProVisit, organization, recipient, newPro.user.id]);
+  await db.query(`INSERT INTO app_notifications
+    (id, user_id, notification_type, title, message, entity_type, entity_id)
+    VALUES ($1, $2, 'care_visit_invite', 'Ancienne invitation', 'Ancienne', 'care_visit', $3)`,
+  [staleNotice, newPro.user.id, sameProVisit]);
+  assert.equal((await update(sameProVisit, admin)).status, 200);
+  const respond = notificationId => request(`/api/planning/visits/${sameProVisit}/response`, {
+    user: newPro, body: { acceptanceStatus: 'accepted', notificationId }
+  });
+  assert.equal((await respond('not-a-uuid')).status, 400);
+  assert.equal((await respond(null)).status, 400);
+  const obsolete = await respond(staleNotice);
+  assert.equal(obsolete.status, 409);
+  assert.match(obsolete.data.error, /plus à jour/);
+  assert.equal((await db.query('SELECT acceptance_status FROM planning_visits WHERE id = $1', [sameProVisit])).rows[0].acceptance_status, 'pending');
+  const currentNotice = (await db.query(`SELECT id FROM app_notifications
+    WHERE entity_id = $1 AND user_id = $2 AND notification_type = 'care_visit_invite'`,
+  [sameProVisit, newPro.user.id])).rows[0].id;
+  const unrelatedNotice = (await db.query(`SELECT id FROM app_notifications
+    WHERE entity_id = $1 AND user_id = $2 AND notification_type = 'care_visit_invite'`,
+  [visits[0], newPro.user.id])).rows[0].id;
+  assert.equal((await respond(unrelatedNotice)).status, 409);
+  const foreignNotice = randomUUID();
+  await db.query(`INSERT INTO app_notifications
+    (id, user_id, notification_type, title, message, entity_type, entity_id)
+    VALUES ($1, $2, 'care_visit_invite', 'Autre compte', 'Autre compte', 'care_visit', $3)`,
+  [foreignNotice, oldPro.user.id, sameProVisit]);
+  assert.equal((await respond(foreignNotice)).status, 409);
+  assert.equal((await request(`/api/notifications/${currentNotice}`, {
+    user: newPro, method: 'PATCH', body: { read: true }
+  })).status, 200);
+  const accepted = await respond(currentNotice);
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.data));
+  assert.equal(accepted.data.acceptanceStatus, 'accepted');
+  assert.equal((await request(`/api/planning/visits/${visits[1]}/response`, {
+    user: newPro, body: { acceptanceStatus: 'declined' }
+  })).status, 200);
 });
 
 test('service invitation responses reject stale choices and notify the account owner', async () => {

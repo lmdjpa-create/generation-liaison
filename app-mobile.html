@@ -11616,7 +11616,7 @@
             if (notification.type === 'care_visit_invite') {
                 await planningRequest(
                     `/api/planning/visits/${encodeURIComponent(notification.entityId)}/response`,
-                    { method: 'POST', body: { acceptanceStatus: invitationResponse } }
+                    { method: 'POST', body: { acceptanceStatus: invitationResponse, notificationId: notification.id } }
                 );
             } else {
                 await planningRequest(

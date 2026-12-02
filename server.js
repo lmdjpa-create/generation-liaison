@@ -3561,11 +3561,13 @@ app.patch('/api/admin/care-visits/:visitId', requireAuth, requireAdmin, async (r
     const { rows: currentRows } = await client.query(
       `SELECT visit.id, visit.organization_id, visit.recipient_id, visit.assigned_user_id, visit.scheduled_at,
               visit.visit_type, recipient.name AS recipient_name, recipient.senior_id,
+              senior_account.id AS senior_user_id,
               organization.coordinator_user_id
        FROM planning_visits visit
        JOIN planning_recipients recipient
          ON recipient.id = visit.recipient_id
         AND recipient.organization_id = visit.organization_id
+       LEFT JOIN app_users senior_account ON senior_account.senior_id = recipient.senior_id
        JOIN planning_organizations organization ON organization.id = visit.organization_id
        WHERE visit.id = $1
          AND recipient.consent_at IS NOT NULL
@@ -3616,11 +3618,12 @@ app.patch('/api/admin/care-visits/:visitId', requireAuth, requireAdmin, async (r
       targetUserId,
       'care_visit_invite',
       'Demande de rendez-vous à accepter',
-      `Une visite « ${currentVisit.visit_type} » pour ${currentVisit.recipient_name} est proposée le ${new Date(scheduledAt || currentVisit.scheduled_at).toLocaleString('fr-FR')}. Acceptez-la pour l’ajouter aux agendas.`,
+      `Une visite « ${currentVisit.visit_type} » pour ${currentVisit.recipient_name} est proposée le ${new Date(scheduledAt || currentVisit.scheduled_at).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' })} (heure de Paris). Acceptez-la pour l’ajouter aux agendas.`,
       'care_visit',
       currentVisit.id
     );
-    const notificationTargets = new Set([currentVisit.senior_id, currentVisit.coordinator_user_id]);
+    const notificationTargets = new Set([currentVisit.senior_user_id, currentVisit.coordinator_user_id]);
+    notificationTargets.delete(null);
     notificationTargets.delete(targetUserId);
     for (const userId of notificationTargets) {
       await insertAppNotification(
@@ -8048,9 +8051,13 @@ app.post('/api/planning/visits/:visitId/response', requireAuth, async (req, res)
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.visitId)) {
     return res.status(400).json({ error: 'Identifiant de rendez-vous invalide.' });
   }
-  const { acceptanceStatus } = req.body || {};
+  const { acceptanceStatus, notificationId } = req.body || {};
   if (!['accepted', 'declined'].includes(acceptanceStatus)) {
     return res.status(400).json({ error: 'Acceptez ou refusez la demande de rendez-vous.' });
+  }
+  if (notificationId !== undefined &&
+      (typeof notificationId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(notificationId))) {
+    return res.status(400).json({ error: 'Identifiant de notification invalide.' });
   }
 
   let client;
@@ -8088,6 +8095,18 @@ app.post('/api/planning/visits/:visitId/response', requireAuth, async (req, res)
     if (!visit) {
       await client.query('ROLLBACK');
       return res.status(404).json({ error: 'Demande introuvable, déjà traitée ou non affectée à votre compte.' });
+    }
+    if (notificationId !== undefined) {
+      const { rows: invitations } = await client.query(
+        `SELECT id FROM app_notifications
+         WHERE id = $1 AND user_id = $2 AND notification_type = 'care_visit_invite'
+           AND entity_type = 'care_visit' AND entity_id = $3`,
+        [notificationId, req.authUser.id, visit.id]
+      );
+      if (!invitations[0]) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'Cette invitation n’est plus à jour. Actualisez les notifications.' });
+      }
     }
 
     if (acceptanceStatus === 'accepted') {

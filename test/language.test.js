@@ -21,6 +21,7 @@ test('notification count refresh failures are translated', () => {
   assert.equal(translate('Impossible d’actualiser le compteur de notifications.'), 'Unable to refresh the notification count.');
   assert.equal(translate('Réponse enregistrée, mais impossible d’actualiser les données.'), 'Response saved, but data could not be refreshed.');
   assert.equal(translate('Cette invitation a déjà été traitée. Actualisez les notifications.'), 'This invitation has already been handled. Refresh notifications.');
+  assert.equal(translate('Cette invitation n’est plus à jour. Actualisez les notifications.'), 'This invitation is no longer up to date. Refresh notifications.');
   assert.equal(translate('Le statut attendu de l’invitation est invalide.'), 'The expected invitation status is invalid.');
 });
 
