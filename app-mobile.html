@@ -10749,6 +10749,19 @@
         }
     }
 
+    function actualiserLanguePropositionTache() {
+        if (!taskSuggestion) return;
+        const { role, dueDate } = taskSuggestion;
+        const t = value => window.generationLiaisonTranslate(value);
+        document.getElementById(`${role}-task-suggest-date`).textContent = dueDate
+            ? t('Date proposée : {date} (à vérifier)').replace('{date}',
+                new Date(`${dueDate}T00:00:00Z`).toLocaleDateString(window.generationLiaisonLocale(), {
+                    timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric'
+                }))
+            : t('Aucune date proposée : votre date reste inchangée.');
+        document.getElementById(`${role}-task-suggest-status`).textContent = t('Vérifiez la proposition avant de l’utiliser.');
+    }
+
     async function proposerTache(role) {
         if (!['senior', 'aidant'].includes(role) || connectedUser?.role !== role ||
             (role === 'aidant' && !activeSeniorProfileId)) return;
@@ -10792,11 +10805,8 @@
             }
             taskSuggestion = { ...result.suggestion, role, userId, seniorId, original, originalNote, originalDate };
             document.getElementById(`${role}-task-suggest-text`).textContent = result.suggestion.title;
-            document.getElementById(`${role}-task-suggest-date`).textContent = result.suggestion.dueDate
-                ? t('Date proposée : {date} (à vérifier)').replace('{date}', result.suggestion.dueDate)
-                : t('Aucune date proposée : votre date reste inchangée.');
+            actualiserLanguePropositionTache();
             document.getElementById(`${role}-task-suggest-result`).hidden = false;
-            status.textContent = t('Vérifiez la proposition avant de l’utiliser.');
         } catch (error) {
             if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de préparer une proposition.');
         } finally {
@@ -16076,6 +16086,7 @@
         window.addEventListener('generationliaisonlanguagechange', actualiserRecetteDuJour);
         window.addEventListener('generationliaisonlanguagechange', actualiserTextesEtapeInscription);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueBienEtre);
+        window.addEventListener('generationliaisonlanguagechange', actualiserLanguePropositionTache);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueAgenda);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueReglagesGoogle);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueNotifications);

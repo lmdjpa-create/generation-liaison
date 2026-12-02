@@ -173,6 +173,7 @@ test('AI task suggestions require confirmation and explicit application and reje
     connectedUser: { id: 'alice', role: 'aidant' }, activeSeniorProfileId: 'senior-1',
     document: { getElementById: element },
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message,
+      generationLiaisonLocale: () => 'fr-FR',
       confirm: message => { confirmations.push(message); return confirmed; } },
     Event: class { constructor(type) { this.type = type; } },
     annulerDicteeTache() {},
@@ -197,8 +198,24 @@ test('AI task suggestions require confirmation and explicit application and reje
   pending[0].resolve({ suggestion: { title: 'Acheter du pain', dueDate: '2028-07-16' } });
   await first;
   assert.equal(result.hidden, false);
+  assert.equal(element('aidant-task-suggest-date').textContent, 'Date proposée : 16 juillet 2028 (à vérifier)');
   assert.equal(title.value, 'Pain demain');
   assert.equal(date.value, '2028-07-14');
+  context.window.generationLiaisonLocale = () => 'en-US';
+  context.window.generationLiaisonTranslate = text => ({
+    'Date proposée : {date} (à vérifier)': 'Suggested date: {date} (check it)',
+    'Vérifiez la proposition avant de l’utiliser.': 'Check the suggestion before using it.',
+    'Aucune date proposée : votre date reste inchangée.': 'No date suggested: your date remains unchanged.'
+  })[text] || text;
+  context.actualiserLanguePropositionTache();
+  assert.equal(element('aidant-task-suggest-date').textContent, 'Suggested date: July 16, 2028 (check it)');
+  assert.equal(element('aidant-task-suggest-status').textContent, 'Check the suggestion before using it.');
+  assert.equal(title.value, 'Pain demain');
+  assert.equal(date.value, '2028-07-14');
+  context.window.generationLiaisonLocale = () => 'fr-FR';
+  context.window.generationLiaisonTranslate = text => text;
+  context.actualiserLanguePropositionTache();
+  assert.equal(element('aidant-task-suggest-date').textContent, 'Date proposée : 16 juillet 2028 (à vérifier)');
   context.appliquerPropositionTache('aidant');
   assert.equal(title.value, 'Acheter du pain');
   assert.equal(date.value, '2028-07-16');
@@ -235,9 +252,26 @@ test('AI task suggestions require confirmation and explicit application and reje
   const noteRequest = context.proposerTache('aidant');
   pending[5].resolve({ suggestion: { title: 'Acheter du lait', dueDate: null } });
   await noteRequest;
+  assert.equal(element('aidant-task-suggest-date').textContent, 'Aucune date proposée : votre date reste inchangée.');
+  context.window.generationLiaisonTranslate = text => text === 'Aucune date proposée : votre date reste inchangée.'
+    ? 'No date suggested: your date remains unchanged.' : text;
+  context.actualiserLanguePropositionTache();
+  assert.equal(element('aidant-task-suggest-date').textContent, 'No date suggested: your date remains unchanged.');
+  context.window.generationLiaisonTranslate = text => text;
   context.appliquerPropositionTache('aidant');
   assert.equal(title.value, 'Acheter du lait');
   assert.match(note.value, /Autre détail/);
+
+  context.window.generationLiaisonLocale = () => 'en-US';
+  const localized = context.proposerTache('aidant');
+  pending[6].resolve({ suggestion: { title: 'Buy milk', dueDate: '2028-01-01' } });
+  await localized;
+  assert.equal(element('aidant-task-suggest-date').textContent, 'Date proposée : January 1, 2028 (à vérifier)');
+  context.appliquerPropositionTache('aidant');
+  assert.equal(date.value, '2028-01-01');
+  context.actualiserLanguePropositionTache();
+  assert.equal(element('aidant-task-suggest-date').textContent, '');
+  assert.ok(source.includes("window.addEventListener('generationliaisonlanguagechange', actualiserLanguePropositionTache)"));
 });
 
 test('long task note dictation retains final fragments and ignores late results', () => {
