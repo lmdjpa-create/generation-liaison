@@ -14817,35 +14817,63 @@
     let establishmentContactsEditable = false;
     let establishmentContactId = null;
     let establishmentOverviewLoadId = 0;
+    let establishmentContactsLoadId = 0;
+    let establishmentProfileLoadId = 0;
+    const establishmentContactSaves = new Set();
+    const establishmentProfileSaves = new Set();
+    const establishmentAnnouncementSends = new Set();
+    let establishmentAnnouncementAuthorization = null;
 
     document.getElementById('establishment-announcement-form').addEventListener('submit', async event => {
         event.preventDefault();
         const form = event.currentTarget;
+        const session = capturerSessionEtablissement();
         const audience = document.getElementById('establishment-announcement-audience');
-        const title = document.getElementById('establishment-announcement-title').value.trim();
-        const message = document.getElementById('establishment-announcement-message').value.trim();
+        const titleField = document.getElementById('establishment-announcement-title');
+        const messageField = document.getElementById('establishment-announcement-message');
         const status = document.getElementById('establishment-announcement-status');
+        const button = form.querySelector('button[type="submit"]');
+        if (!session.current()) {
+            status.textContent = window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.');
+            return;
+        }
+        if (button.disabled || establishmentAnnouncementSends.has(session.headers.Authorization)) return;
+        const audienceValue = audience.value;
+        const titleValue = titleField.value;
+        const messageValue = messageField.value;
+        const title = titleValue.trim();
+        const message = messageValue.trim();
         if (!title || !message) {
             status.textContent = window.generationLiaisonTranslate('Renseignez un titre et un message.');
             return;
         }
         if (!confirm(window.generationLiaisonTranslate('Envoyer cette notification à : {audience} ?')
             .replace('{audience}', audience.options[audience.selectedIndex].text))) return;
-        const button = form.querySelector('button[type="submit"]');
+        if (!session.current()) return;
+        establishmentAnnouncementSends.add(session.headers.Authorization);
         button.disabled = true;
         status.textContent = window.generationLiaisonTranslate('Envoi en cours…');
         try {
-            const result = await planningRequest('/api/establishment/announcements', {
-                method: 'POST', body: { audience: audience.value, title, message }
-            });
+            const result = await readResponse(await fetch(`${SERVER_URL}/api/establishment/announcements`, {
+                method: 'POST', headers: { ...session.headers, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ audience: audienceValue, title, message })
+            }));
+            if (!session.current()) return;
             status.textContent = window.generationLiaisonTranslate('Notification enregistrée pour {count} compte(s).').replace('{count}', result.recipients);
-            document.getElementById('establishment-announcement-title').value = '';
-            document.getElementById('establishment-announcement-message').value = '';
+            if (audience.value === audienceValue && titleField.value === titleValue && messageField.value === messageValue) {
+                titleField.value = '';
+                messageField.value = '';
+            }
         } catch (error) {
+            if (!session.current()) {
+                console.error('Envoi de notification devenu obsolète :', error);
+                return;
+            }
             status.textContent = window.generationLiaisonTranslate('Envoi non confirmé : {error}. Vérifiez avant de réessayer.')
                 .replace('{error}', window.generationLiaisonTranslateError(error.message, 'erreur de connexion'));
         } finally {
-            button.disabled = false;
+            establishmentAnnouncementSends.delete(session.headers.Authorization);
+            if (session.current()) button.disabled = false;
         }
     });
 
@@ -15385,14 +15413,17 @@
     }
 
     async function chargerContactsEtablissement() {
-        const userId = connectedUser.id;
+        const session = capturerSessionEtablissement();
         const list = document.getElementById('establishment-contacts-list');
         const status = document.getElementById('establishment-contacts-status');
+        if (!session.current()) return;
+        const loadId = ++establishmentContactsLoadId;
+        const current = () => session.current() && loadId === establishmentContactsLoadId;
         list.replaceChildren();
         status.textContent = window.generationLiaisonTranslate('Chargement…');
         try {
-            const result = await readResponse(await fetch(`${SERVER_URL}/api/establishment/contacts`, { headers: authHeaders() }));
-            if (connectedUser?.id !== userId) return;
+            const result = await readResponse(await fetch(`${SERVER_URL}/api/establishment/contacts`, { headers: session.headers }));
+            if (!current()) return;
             status.textContent = result.contacts.length ? '' : window.generationLiaisonTranslate('Aucune coordonnée enregistrée.');
             for (const contact of result.contacts) {
                 const item = document.createElement('div');
@@ -15403,6 +15434,10 @@
                 edit.textContent = window.generationLiaisonTranslate('Modifier');
                 edit.disabled = !establishmentContactsEditable;
                 edit.addEventListener('click', () => {
+                    if (!current()) {
+                        showToast(window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.'), false);
+                        return;
+                    }
                     establishmentContactId = contact.id;
                     for (const field of ['category', 'name', 'phone', 'email']) {
                         document.getElementById(`establishment-contact-${field}`).value = contact[field];
@@ -15414,32 +15449,54 @@
                 remove.textContent = window.generationLiaisonTranslate('Supprimer');
                 remove.disabled = !establishmentContactsEditable;
                 remove.addEventListener('click', async () => {
+                    if (!current() || remove.disabled) return;
                     if (!confirm(window.generationLiaisonTranslate('Supprimer ces coordonnées ?'))) return;
+                    if (!current()) return;
+                    const fields = ['category', 'name', 'phone', 'email'].map(field =>
+                        document.getElementById(`establishment-contact-${field}`));
+                    const values = fields.map(field => field.value);
+                    const editingId = establishmentContactId;
                     remove.disabled = true;
                     try {
                         await readResponse(await fetch(`${SERVER_URL}/api/establishment/contacts/${contact.id}`, {
-                            method: 'DELETE', headers: authHeaders()
+                            method: 'DELETE', headers: session.headers
                         }));
-                        if (connectedUser?.id === userId) {
+                        if (!session.current()) return;
+                        if (editingId === contact.id && establishmentContactId === editingId &&
+                            fields.every((field, index) => field.value === values[index])) {
                             reinitialiserContactEtablissement();
-                            await chargerContactsEtablissement();
-                            await chargerTableauEtablissement();
                         }
+                        await chargerContactsEtablissement();
+                        if (!session.current()) return;
+                        await chargerTableauEtablissement();
                     } catch (error) {
-                        if (connectedUser?.id === userId) status.textContent = window.generationLiaisonTranslateError(error.message, 'Suppression impossible.');
-                        remove.disabled = false;
+                        if (session.current()) {
+                            status.textContent = window.generationLiaisonTranslateError(error.message, 'Suppression impossible.');
+                            if (current()) remove.disabled = false;
+                        } else console.error('Suppression des coordonnées devenue obsolète :', error);
                     }
                 });
                 item.append(label, edit, remove);
                 list.append(item);
             }
         } catch (error) {
-            if (connectedUser?.id === userId) status.textContent = window.generationLiaisonTranslateError(error.message, 'Chargement impossible.');
+            if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Chargement impossible.');
+            else console.error('Chargement des coordonnées devenu obsolète :', error);
         }
     }
 
     async function chargerEtablissement() {
-        const userId = connectedUser.id;
+        const session = capturerSessionEtablissement();
+        if (!session.current()) return;
+        if (establishmentAnnouncementAuthorization !== session.headers.Authorization) {
+            const announcementForm = document.getElementById('establishment-announcement-form');
+            announcementForm.reset();
+            announcementForm.querySelector('button[type="submit"]').disabled = false;
+            document.getElementById('establishment-announcement-status').textContent = '';
+            establishmentAnnouncementAuthorization = session.headers.Authorization;
+        }
+        const loadId = ++establishmentProfileLoadId;
+        const current = () => session.current() && loadId === establishmentProfileLoadId;
         const form = document.getElementById('establishment-form');
         form.reset();
         const status = document.getElementById('establishment-status');
@@ -15457,8 +15514,8 @@
         status.textContent = window.generationLiaisonTranslate('Chargement…');
         document.getElementById('establishment-subscription-status').textContent = window.generationLiaisonTranslate('Chargement de l’abonnement…');
         try {
-            const result = await readResponse(await fetch(`${SERVER_URL}/api/establishment`, { headers: authHeaders() }));
-            if (connectedUser?.id !== userId) return;
+            const result = await readResponse(await fetch(`${SERVER_URL}/api/establishment`, { headers: session.headers }));
+            if (!current()) return;
             for (const field of establishmentFields) {
                 document.getElementById(`establishment-${field}`).value = result.profile?.[field] || '';
             }
@@ -15479,22 +15536,31 @@
             status.textContent = `${window.generationLiaisonTranslate(result.active ? 'Abonnement actif.' : 'Abonnement inactif : consultez votre fiche ou contactez l’administration pour la modifier.')} ${count}`;
             document.getElementById('establishment-subscription-status').textContent = status.textContent;
             await chargerContactsEtablissement();
+            if (!current()) return;
             await chargerResidentsEtablissement();
+            if (!current()) return;
             await chargerTableauEtablissement();
+            if (!current()) return;
             await chargerSoignantsEtablissement();
         } catch (error) {
-            if (connectedUser?.id === userId) {
+            if (current()) {
                 status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger la fiche.');
                 document.getElementById('establishment-subscription-status').textContent = status.textContent;
-            }
+            } else console.error('Chargement de la fiche devenu obsolète :', error);
         }
     }
 
     document.getElementById('establishment-form').addEventListener('submit', async event => {
         event.preventDefault();
-        const userId = connectedUser?.id;
+        const session = capturerSessionEtablissement();
         const status = document.getElementById('establishment-status');
         const button = event.currentTarget.querySelector('[type="submit"]');
+        if (!session.current()) {
+            status.textContent = window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.');
+            return;
+        }
+        if (button.disabled || establishmentProfileSaves.has(session.headers.Authorization)) return;
+        establishmentProfileSaves.add(session.headers.Authorization);
         button.disabled = true;
         try {
             const body = Object.fromEntries(establishmentFields.map(field =>
@@ -15503,14 +15569,16 @@
             body.tablet_quantity = body.tablet_interest === 'none' ? null :
                 Number(document.getElementById('establishment-tablet-quantity').value);
             await readResponse(await fetch(`${SERVER_URL}/api/establishment`, {
-                method: 'PUT', headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+                method: 'PUT', headers: { ...session.headers, 'Content-Type': 'application/json' },
                 body: JSON.stringify(body)
             }));
-            if (connectedUser?.id === userId) status.textContent = window.generationLiaisonTranslate('Fiche enregistrée.');
+            if (session.current()) status.textContent = window.generationLiaisonTranslate('Fiche enregistrée.');
         } catch (error) {
-            if (connectedUser?.id === userId) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer la fiche.');
+            if (session.current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer la fiche.');
+            else console.error('Enregistrement de la fiche devenu obsolète :', error);
         } finally {
-            button.disabled = false;
+            establishmentProfileSaves.delete(session.headers.Authorization);
+            if (session.current()) button.disabled = !establishmentContactsEditable;
         }
     });
 
@@ -15558,27 +15626,40 @@
 
     document.getElementById('establishment-contact-form').addEventListener('submit', async event => {
         event.preventDefault();
-        const userId = connectedUser?.id;
+        const session = capturerSessionEtablissement();
         const status = document.getElementById('establishment-contacts-status');
         const button = event.currentTarget.querySelector('[type="submit"]');
-        const body = Object.fromEntries(['category', 'name', 'phone', 'email'].map(field =>
-            [field, document.getElementById(`establishment-contact-${field}`).value]));
-        const path = establishmentContactId ? `/api/establishment/contacts/${establishmentContactId}` : '/api/establishment/contacts';
+        if (!session.current()) {
+            status.textContent = window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.');
+            return;
+        }
+        if (button.disabled || establishmentContactSaves.has(session.headers.Authorization)) return;
+        const fieldNames = ['category', 'name', 'phone', 'email'];
+        const fields = fieldNames.map(field => document.getElementById(`establishment-contact-${field}`));
+        const values = fields.map(field => field.value);
+        const body = Object.fromEntries(fieldNames.map((field, index) => [field, values[index]]));
+        const contactId = establishmentContactId;
+        const path = contactId ? `/api/establishment/contacts/${contactId}` : '/api/establishment/contacts';
+        establishmentContactSaves.add(session.headers.Authorization);
         button.disabled = true;
         try {
             await readResponse(await fetch(`${SERVER_URL}${path}`, {
-                method: establishmentContactId ? 'PUT' : 'POST',
-                headers: { ...authHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+                method: contactId ? 'PUT' : 'POST',
+                headers: { ...session.headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body)
             }));
-            if (connectedUser?.id === userId) {
+            if (!session.current()) return;
+            if (establishmentContactId === contactId && fields.every((field, index) => field.value === values[index])) {
                 reinitialiserContactEtablissement();
-                await chargerContactsEtablissement();
-                await chargerTableauEtablissement();
             }
+            await chargerContactsEtablissement();
+            if (!session.current()) return;
+            await chargerTableauEtablissement();
         } catch (error) {
-            if (connectedUser?.id === userId) status.textContent = window.generationLiaisonTranslateError(error.message, 'Enregistrement impossible.');
+            if (session.current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Enregistrement impossible.');
+            else console.error('Enregistrement des coordonnées devenu obsolète :', error);
         } finally {
-            button.disabled = !establishmentContactsEditable;
+            establishmentContactSaves.delete(session.headers.Authorization);
+            if (session.current()) button.disabled = !establishmentContactsEditable;
         }
     });
 

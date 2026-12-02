@@ -566,6 +566,427 @@ test('late establishment overview cannot populate a newer session', async () => 
   assert.equal(element('establishment-overview-resident').children.length, 0);
 });
 
+function createContactManagement() {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const helperStart = source.indexOf('    function capturerSessionEtablissement()');
+  const helperEnd = source.indexOf('    let establishmentStaffLoadId', helperStart);
+  const listStart = source.indexOf('    function reinitialiserContactEtablissement()');
+  const listEnd = source.indexOf('    async function chargerEtablissement()', listStart);
+  const formStart = source.indexOf("    document.getElementById('establishment-contact-form').addEventListener");
+  const formEnd = source.indexOf("    document.getElementById('establishment-closure-form').addEventListener", formStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart && listEnd > listStart && formEnd > formStart);
+  let authorization = 'Bearer old', confirmation = () => true, finish, reject, getResult;
+  const pending = new Promise((resolve, fail) => { finish = resolve; reject = fail; });
+  const nodes = {}, calls = [];
+  const node = () => ({
+    children: [], handlers: {}, value: '', disabled: false, textContent: '',
+    append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; },
+    addEventListener(name, callback) { this.handlers[name] = callback; },
+    focus() {}
+  });
+  const element = id => nodes[id] || (nodes[id] = node());
+  const form = element('establishment-contact-form'), button = node();
+  form.querySelector = () => button;
+  form.reset = () => { form.resets = (form.resets || 0) + 1; };
+  const contact = { id: 'one', category: 'resident', name: 'Camille', phone: '123', email: 'a@example.test' };
+  const context = {
+    connectedUser: { id: 'director', role: 'establishment' },
+    notificationPreferencesSession: { userId: 'director', role: 'establishment', authorization },
+    establishmentContactsEditable: true, establishmentContactId: null,
+    establishmentContactsLoadId: 0, establishmentContactSaves: new Set(),
+    authHeaders: () => ({ Authorization: authorization }),
+    document: { getElementById: element, createElement: node },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    confirm: text => confirmation(text), showToast() {}, console: { error() {} },
+    SERVER_URL: '',
+    fetch: (url, options) => {
+      calls.push({ url, options });
+      if (options.method) return pending;
+      return getResult || Promise.resolve({ contacts: [contact] });
+    },
+    readResponse: async response => response,
+    chargerTableauEtablissement: async () => calls.push({ overview: true })
+  };
+  vm.runInNewContext(source.slice(helperStart, helperEnd) + source.slice(listStart, listEnd) +
+    source.slice(formStart, formEnd), context);
+  return {
+    context, element, form, button, calls, finish, reject,
+    load: () => context.chargerContactsEtablissement(),
+    submit: () => form.handlers.submit({ preventDefault() {}, currentTarget: form }),
+    setAuthorization: value => { authorization = value; },
+    setConfirmation: value => { confirmation = value; },
+    setGet: value => { getResult = value; }
+  };
+}
+
+test('establishment contact lists ignore outdated sessions and older loads', async () => {
+  const stale = createContactManagement();
+  let finish;
+  stale.setGet(new Promise(resolve => { finish = resolve; }));
+  const loading = stale.load();
+  stale.setAuthorization('Bearer new');
+  stale.element('establishment-contacts-status').textContent = 'new session';
+  finish({ contacts: [{ id: 'old', category: 'resident', name: 'Old' }] });
+  await loading;
+  assert.equal(stale.element('establishment-contacts-list').children.length, 0);
+  assert.equal(stale.element('establishment-contacts-status').textContent, 'new session');
+
+  const app = createContactManagement();
+  let firstFinish, secondFinish;
+  app.setGet(new Promise(resolve => { firstFinish = resolve; }));
+  const first = app.load();
+  app.setGet(new Promise(resolve => { secondFinish = resolve; }));
+  const second = app.load();
+  secondFinish({ contacts: [{ id: 'new', category: 'resident', name: 'New' }] });
+  await second;
+  firstFinish({ contacts: [{ id: 'old', category: 'resident', name: 'Old' }] });
+  await first;
+  assert.match(app.element('establishment-contacts-list').children[0].children[0].textContent, /New/);
+});
+
+test('obsolete contact controls cannot edit or delete under a different session', async () => {
+  for (const phase of ['before', 'confirmation']) {
+    const app = createContactManagement();
+    await app.load();
+    const item = app.element('establishment-contacts-list').children[0];
+    if (phase === 'before') {
+      app.setAuthorization('Bearer new');
+      item.children[1].handlers.click();
+      assert.equal(app.element('establishment-contact-name').value, '');
+    } else app.setConfirmation(() => { app.setAuthorization('Bearer new'); return true; });
+    await item.children[2].handlers.click();
+    assert.equal(app.calls.length, 1);
+  }
+});
+
+test('contact save preserves edited drafts and blocks duplicate submissions', async () => {
+  const app = createContactManagement();
+  app.element('establishment-contact-name').value = 'First';
+  const saving = app.submit();
+  app.button.disabled = false;
+  await app.submit();
+  assert.equal(app.calls.length, 1);
+  assert.equal(app.calls[0].options.headers.Authorization, 'Bearer old');
+  app.element('establishment-contact-name').value = 'New draft';
+  app.finish({});
+  await saving;
+  assert.equal(app.form.resets, undefined);
+  assert.equal(app.element('establishment-contact-name').value, 'New draft');
+  assert.equal(app.calls.length, 3);
+});
+
+test('late contact saves and deletes do not affect a newer session', async () => {
+  for (const action of ['save', 'delete']) {
+    for (const outcome of ['success', 'failure']) {
+      const app = createContactManagement();
+      let running;
+      if (action === 'delete') {
+        await app.load();
+        running = app.element('establishment-contacts-list').children[0].children[2].handlers.click();
+      } else running = app.submit();
+      const requestCount = app.calls.length;
+      assert.equal(app.calls[requestCount - 1].options.headers.Authorization, 'Bearer old');
+      app.setAuthorization('Bearer new');
+      app.element('establishment-contacts-status').textContent = 'new session';
+      app.element('establishment-contact-name').value = 'new draft';
+      if (outcome === 'success') app.finish({});
+      else app.reject(new Error('old error'));
+      await running;
+      assert.equal(app.calls.length, requestCount);
+      assert.equal(app.form.resets, undefined);
+      assert.equal(app.element('establishment-contact-name').value, 'new draft');
+      assert.equal(app.element('establishment-contacts-status').textContent, 'new session');
+    }
+  }
+});
+
+test('contact deletion preserves an edited draft and refreshes after a newer list load', async () => {
+  const app = createContactManagement();
+  await app.load();
+  const item = app.element('establishment-contacts-list').children[0];
+  item.children[1].handlers.click();
+  const deleting = item.children[2].handlers.click();
+  app.element('establishment-contact-name').value = 'New draft';
+  await app.load();
+  app.finish({});
+  await deleting;
+  assert.equal(app.form.resets, undefined);
+  assert.equal(app.element('establishment-contact-name').value, 'New draft');
+  assert.equal(app.calls.filter(call => call.overview).length, 1);
+  assert.equal(app.calls.filter(call => call.options && !call.options.method).length, 3);
+});
+
+test('obsolete contact form cannot submit with a new session', async () => {
+  const app = createContactManagement();
+  app.setAuthorization('Bearer new');
+  await app.submit();
+  assert.equal(app.calls.length, 0);
+  assert.match(app.element('establishment-contacts-status').textContent, /session a changé/);
+});
+
+test('establishment profile ignores stale and superseded responses', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const helperStart = source.indexOf('    function capturerSessionEtablissement()');
+  const helperEnd = source.indexOf('    let establishmentStaffLoadId', helperStart);
+  const start = source.indexOf('    async function chargerEtablissement()');
+  const end = source.indexOf("    document.getElementById('establishment-form').addEventListener", start);
+  let authorization = 'Bearer old';
+  const nodes = {}, pending = [], calls = [];
+  const element = id => nodes[id] || (nodes[id] = {
+    value: '', textContent: '', reset() {}, replaceChildren() {}, querySelectorAll: () => []
+  });
+  const context = {
+    connectedUser: { id: 'director', role: 'establishment' },
+    notificationPreferencesSession: { userId: 'director', role: 'establishment', authorization },
+    establishmentProfileLoadId: 0, establishmentContactsEditable: false,
+    establishmentAnnouncementAuthorization: 'Bearer old',
+    establishmentFields: ['name', 'description', 'address', 'phone', 'email'],
+    authHeaders: () => ({ Authorization: authorization }),
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    SERVER_URL: '', fetch: (url, options) => {
+      calls.push({ url, options });
+      return new Promise(resolve => pending.push(resolve));
+    },
+    readResponse: async response => response, reinitialiserContactEtablissement() {},
+    chargerContactsEtablissement: async () => calls.push('contacts'),
+    chargerResidentsEtablissement: async () => calls.push('residents'),
+    chargerTableauEtablissement: async () => calls.push('overview'),
+    chargerSoignantsEtablissement: async () => calls.push('staff'),
+    console: { error() {} }
+  };
+  vm.runInNewContext(source.slice(helperStart, helperEnd) + source.slice(start, end), context);
+  const first = context.chargerEtablissement();
+  const second = context.chargerEtablissement();
+  assert.equal(calls[0].options.headers.Authorization, 'Bearer old');
+  pending[1]({ profile: { name: 'New' }, active: true, userCount: 1 });
+  await second;
+  pending[0]({ profile: { name: 'Old' }, active: false, userCount: 0 });
+  await first;
+  assert.equal(element('establishment-name').value, 'New');
+  assert.equal(calls.filter(call => call === 'contacts').length, 1);
+  const third = context.chargerEtablissement();
+  authorization = 'Bearer new';
+  element('establishment-name').value = 'new session';
+  pending[2]({ profile: { name: 'Old' }, active: true, userCount: 1 });
+  await third;
+  assert.equal(element('establishment-name').value, 'new session');
+  assert.equal(calls.filter(call => call === 'contacts').length, 1);
+});
+
+test('profile loading stops chained requests after the session changes', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const helperStart = source.indexOf('    function capturerSessionEtablissement()');
+  const helperEnd = source.indexOf('    let establishmentStaffLoadId', helperStart);
+  const start = source.indexOf('    async function chargerEtablissement()');
+  const end = source.indexOf("    document.getElementById('establishment-form').addEventListener", start);
+  let authorization = 'Bearer old', finishContacts, contactsStarted;
+  const started = new Promise(resolve => { contactsStarted = resolve; });
+  const contacts = new Promise(resolve => { finishContacts = resolve; });
+  const nodes = {}, calls = [];
+  const element = id => nodes[id] || (nodes[id] = {
+    value: '', textContent: '', reset() {}, replaceChildren() {}, querySelectorAll: () => []
+  });
+  const context = {
+    connectedUser: { id: 'director', role: 'establishment' },
+    notificationPreferencesSession: { userId: 'director', role: 'establishment', authorization },
+    establishmentProfileLoadId: 0, establishmentContactsEditable: false,
+    establishmentAnnouncementAuthorization: 'Bearer old',
+    establishmentFields: ['name', 'description', 'address', 'phone', 'email'],
+    authHeaders: () => ({ Authorization: authorization }),
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    SERVER_URL: '', fetch: async () => ({ profile: {}, active: true, userCount: 1 }),
+    readResponse: async response => response, reinitialiserContactEtablissement() {},
+    chargerContactsEtablissement: () => { calls.push('contacts'); contactsStarted(); return contacts; },
+    chargerResidentsEtablissement: async () => calls.push('residents'),
+    chargerTableauEtablissement: async () => calls.push('overview'),
+    chargerSoignantsEtablissement: async () => calls.push('staff'),
+    console: { error() {} }
+  };
+  vm.runInNewContext(source.slice(helperStart, helperEnd) + source.slice(start, end), context);
+  const loading = context.chargerEtablissement();
+  await started;
+  authorization = 'Bearer new';
+  finishContacts();
+  await loading;
+  assert.deepEqual(calls, ['contacts']);
+});
+
+function createDirectorSubmission(kind) {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const helperStart = source.indexOf('    function capturerSessionEtablissement()');
+  const helperEnd = source.indexOf('    let establishmentStaffLoadId', helperStart);
+  const formId = kind === 'announcement' ? 'establishment-announcement-form' : 'establishment-form';
+  const start = source.indexOf(`    document.getElementById('${formId}').addEventListener`);
+  const end = source.indexOf(kind === 'announcement' ? '    function fermerActionsEtablissement()' :
+    "    document.getElementById('establishment-contact-cancel').addEventListener", start);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart && start >= 0 && end > start);
+  let authorization = 'Bearer old', confirmation = () => true, finish, reject;
+  const pending = new Promise((resolve, fail) => { finish = resolve; reject = fail; });
+  const nodes = {}, calls = [];
+  const element = id => nodes[id] || (nodes[id] = {
+    value: '', textContent: '', disabled: false, handlers: {},
+    addEventListener(name, callback) { this.handlers[name] = callback; }
+  });
+  const form = element(formId), button = { disabled: false };
+  form.querySelector = () => button;
+  element('establishment-announcement-audience').value = 'staff';
+  element('establishment-announcement-audience').options = [{ text: 'Soignants' }];
+  element('establishment-announcement-audience').selectedIndex = 0;
+  element('establishment-announcement-title').value = ' Titre ';
+  element('establishment-announcement-message').value = ' Message ';
+  element('establishment-name').value = 'Etablissement';
+  element('establishment-tablet-interest').value = 'none';
+  const context = {
+    connectedUser: { id: 'director', role: 'establishment' },
+    notificationPreferencesSession: { userId: 'director', role: 'establishment', authorization },
+    establishmentContactsEditable: true,
+    establishmentFields: ['name', 'description', 'address', 'phone', 'email'],
+    establishmentProfileSaves: new Set(), establishmentAnnouncementSends: new Set(),
+    authHeaders: () => ({ Authorization: authorization }),
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    confirm: text => confirmation(text), console: { error() {} },
+    SERVER_URL: '',
+    fetch: (url, options) => { calls.push({ url, options }); return pending; },
+    readResponse: async response => response
+  };
+  vm.runInNewContext(source.slice(helperStart, helperEnd) + source.slice(start, end), context);
+  return {
+    context, element, button, calls, finish, reject,
+    submit: () => form.handlers.submit({ preventDefault() {}, currentTarget: form }),
+    setAuthorization: value => { authorization = value; },
+    setConfirmation: value => { confirmation = value; }
+  };
+}
+
+test('stale profile saves and announcements cannot use a different session', async () => {
+  for (const kind of ['profile', 'announcement']) {
+    const app = createDirectorSubmission(kind);
+    app.setAuthorization('Bearer new');
+    await app.submit();
+    assert.equal(app.calls.length, 0);
+    const status = kind === 'profile' ? 'establishment-status' : 'establishment-announcement-status';
+    assert.match(app.element(status).textContent, /session a changé/);
+  }
+  const app = createDirectorSubmission('announcement');
+  app.setConfirmation(() => { app.setAuthorization('Bearer new'); return true; });
+  await app.submit();
+  assert.equal(app.calls.length, 0);
+});
+
+test('late profile saves and announcements leave the new session unchanged', async () => {
+  for (const kind of ['profile', 'announcement']) {
+    for (const outcome of ['success', 'failure']) {
+      const app = createDirectorSubmission(kind);
+      const running = app.submit();
+      assert.equal(app.calls[0].options.headers.Authorization, 'Bearer old');
+      app.setAuthorization('Bearer new');
+      const status = kind === 'profile' ? 'establishment-status' : 'establishment-announcement-status';
+      app.element(status).textContent = 'new session';
+      app.element('establishment-announcement-title').value = 'new title';
+      app.element('establishment-announcement-message').value = 'new message';
+      app.button.disabled = true;
+      if (outcome === 'success') app.finish({ recipients: 3 });
+      else app.reject(new Error('old error'));
+      await running;
+      assert.equal(app.element(status).textContent, 'new session');
+      assert.equal(app.element('establishment-announcement-title').value, 'new title');
+      assert.equal(app.element('establishment-announcement-message').value, 'new message');
+      assert.equal(app.button.disabled, true);
+    }
+  }
+});
+
+test('profile saves and announcements reject duplicate sends and retain edited text', async () => {
+  for (const kind of ['profile', 'announcement']) {
+    const app = createDirectorSubmission(kind);
+    const running = app.submit();
+    app.button.disabled = false;
+    await app.submit();
+    assert.equal(app.calls.length, 1);
+    if (kind === 'announcement') {
+      assert.deepEqual(JSON.parse(app.calls[0].options.body), {
+        audience: 'staff', title: 'Titre', message: 'Message'
+      });
+      app.element('establishment-announcement-message').value = 'Edited draft';
+    }
+    app.finish({ recipients: 3 });
+    await running;
+    if (kind === 'announcement') {
+      assert.equal(app.element('establishment-announcement-message').value, 'Edited draft');
+      assert.match(app.element('establishment-announcement-status').textContent, /3 compte/);
+    } else assert.equal(app.element('establishment-status').textContent, 'Fiche enregistrée.');
+    assert.equal(app.button.disabled, false);
+  }
+});
+
+test('announcement failure is reported and permits retry', async () => {
+  const app = createDirectorSubmission('announcement');
+  const running = app.submit();
+  app.reject(new Error('network error'));
+  await running;
+  assert.match(app.element('establishment-announcement-status').textContent, /Envoi non confirmé.*network error/);
+  assert.equal(app.element('establishment-announcement-title').value, ' Titre ');
+  assert.equal(app.button.disabled, false);
+});
+
+test('a successful announcement clears only its unchanged draft', async () => {
+  const app = createDirectorSubmission('announcement');
+  const running = app.submit();
+  app.finish({ recipients: 2 });
+  await running;
+  assert.equal(app.element('establishment-announcement-title').value, '');
+  assert.equal(app.element('establishment-announcement-message').value, '');
+  assert.match(app.element('establishment-announcement-status').textContent, /2 compte/);
+});
+
+test('profile save failure is shown without unlocking an inactive profile', async () => {
+  const app = createDirectorSubmission('profile');
+  const running = app.submit();
+  app.context.establishmentContactsEditable = false;
+  app.reject(new Error('save failed'));
+  await running;
+  assert.equal(app.element('establishment-status').textContent, 'save failed');
+  assert.equal(app.button.disabled, true);
+});
+
+test('a new establishment session resets announcement draft and unlocks its button', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const helperStart = source.indexOf('    function capturerSessionEtablissement()');
+  const helperEnd = source.indexOf('    let establishmentStaffLoadId', helperStart);
+  const start = source.indexOf('    async function chargerEtablissement()');
+  const end = source.indexOf("    document.getElementById('establishment-form').addEventListener", start);
+  const nodes = {}, button = { disabled: true };
+  const element = id => nodes[id] || (nodes[id] = {
+    value: '', textContent: '', resets: 0, reset() { this.resets++; },
+    replaceChildren() {}, querySelectorAll: () => [], querySelector: () => button
+  });
+  const context = {
+    connectedUser: { id: 'director', role: 'establishment' },
+    notificationPreferencesSession: { userId: 'director', role: 'establishment', authorization: 'Bearer new' },
+    establishmentProfileLoadId: 0, establishmentContactsEditable: false,
+    establishmentAnnouncementAuthorization: 'Bearer old',
+    establishmentFields: ['name', 'description', 'address', 'phone', 'email'],
+    authHeaders: () => ({ Authorization: 'Bearer new' }),
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    SERVER_URL: '', fetch: async () => ({ profile: {}, active: true, userCount: 1 }),
+    readResponse: async response => response, reinitialiserContactEtablissement() {},
+    chargerContactsEtablissement: async () => {}, chargerResidentsEtablissement: async () => {},
+    chargerTableauEtablissement: async () => {}, chargerSoignantsEtablissement: async () => {},
+    console: { error() {} }
+  };
+  vm.runInNewContext(source.slice(helperStart, helperEnd) + source.slice(start, end), context);
+  await context.chargerEtablissement();
+  assert.equal(element('establishment-announcement-form').resets, 1);
+  assert.equal(button.disabled, false);
+  await context.chargerEtablissement();
+  assert.equal(element('establishment-announcement-form').resets, 1);
+});
+
 test('home explanations for director and staff start closed without hiding actions', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
   const director = source.slice(source.indexOf('<div id="screen-establishment"'), source.indexOf('<div id="screen-staff"'));
