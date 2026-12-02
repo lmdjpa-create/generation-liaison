@@ -3520,7 +3520,7 @@ app.post('/api/admin/care-visits', requireAuth, requireAdmin, async (req, res) =
       rows[0].assigned_user_id,
       'care_visit_invite',
       'Demande de rendez-vous à accepter',
-      `Une visite « ${type} » pour ${rows[0].recipient_name} est proposée le ${new Date(scheduledAt).toLocaleString('fr-FR')}. Acceptez-la pour l’ajouter aux agendas.`,
+      `Une visite « ${type} » pour ${rows[0].recipient_name} est proposée le ${new Date(scheduledAt).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' })} (heure de Paris). Acceptez-la pour l’ajouter aux agendas.`,
       'care_visit',
       rows[0].id
     );
@@ -3622,7 +3622,11 @@ app.patch('/api/admin/care-visits/:visitId', requireAuth, requireAdmin, async (r
       'care_visit',
       currentVisit.id
     );
-    const notificationTargets = new Set([currentVisit.senior_user_id, currentVisit.coordinator_user_id]);
+    const notificationTargets = new Set([
+      currentVisit.senior_user_id,
+      currentVisit.coordinator_user_id,
+      currentVisit.assigned_user_id
+    ]);
     notificationTargets.delete(null);
     notificationTargets.delete(targetUserId);
     for (const userId of notificationTargets) {
@@ -3630,8 +3634,12 @@ app.patch('/api/admin/care-visits/:visitId', requireAuth, requireAdmin, async (r
         client,
         userId,
         'care_visit_changed',
-        'Rendez-vous modifié, en attente d’acceptation',
-        `La visite « ${currentVisit.visit_type} » pour ${currentVisit.recipient_name} a été modifiée et attend l’accord de l’intervenant.`,
+        userId === currentVisit.assigned_user_id
+          ? 'Rendez-vous réaffecté'
+          : 'Rendez-vous modifié, en attente d’acceptation',
+        userId === currentVisit.assigned_user_id
+          ? `La visite « ${currentVisit.visit_type} » pour ${currentVisit.recipient_name} ne vous est plus affectée.`
+          : `La visite « ${currentVisit.visit_type} » pour ${currentVisit.recipient_name} a été modifiée et attend l’accord de l’intervenant.`,
         'care_visit',
         currentVisit.id
       );
@@ -7054,11 +7062,8 @@ app.get('/api/planning/consents', requireAuth, requireAidantSeniorContext, async
     return res.status(403).json({ error: 'Cette page est réservée à la personne accompagnée et à son aidant.' });
   }
 
-  let client;
   try {
-    client = await pool.connect();
-    await client.query('BEGIN');
-    const { rows } = await client.query(
+    const { rows } = await pool.query(
       `SELECT recipient.id, recipient.name, organization.name AS organization_name,
               recipient.consent_at, recipient.consent_revoked_at
        FROM planning_recipients recipient

@@ -30,12 +30,17 @@ const sentRegistrationInvitations = [];
 const sentAdministrativeActivations = [];
 const sentTabletMails = [];
 let failTabletMail = false;
+let checkedOutClients = 0;
+let failConsentListing = false;
 
 before(async () => {
   db = new PGlite();
   await db.waitReady;
   pg.Pool = class {
     async query(sql, values) {
+      if (failConsentListing && sql.includes('SELECT recipient.id, recipient.name, organization.name AS organization_name')) {
+        throw new Error('test consent listing failure');
+      }
       if (sql.includes('CREATE TABLE IF NOT EXISTS senior_profiles')) {
         authSchemaSql = sql;
         await db.exec(sql);
@@ -44,7 +49,10 @@ before(async () => {
       const result = await db.query(sql, values);
       return { ...result, rowCount: result.affectedRows };
     }
-    async connect() { return { query: this.query.bind(this), release() {} }; }
+    async connect() {
+      checkedOutClients++;
+      return { query: this.query.bind(this), release() { checkedOutClients--; } };
+    }
   };
   process.env.DATABASE_URL = 'postgresql://isolated-test';
   process.env.ADMIN_EMAILS = 'admin@example.test,chat-admin@example.test,photo-admin@example.test,monitor-admin@example.test,establishment-admin@example.test,establishment-admin-2@example.test,care-admin@example.test,closure-admin@example.test,access-admin@example.test,provision-admin@example.test,overview-admin@example.test,broadcast-admin@example.test,tablet-admin@example.test,tablet-details-admin@example.test';
@@ -112,6 +120,32 @@ async function register(email, role, isLegalGuardian = false) {
   assert.equal(result.status, 201, JSON.stringify(result.data));
   return result.data;
 }
+
+test('listing planning consents does not retain database connections', async () => {
+  const senior = await register('consent-list-senior@example.test', 'senior');
+  const otherSenior = await register('consent-list-other@example.test', 'senior');
+  const organization = randomUUID();
+  const recipient = randomUUID();
+  await db.query('INSERT INTO planning_organizations (id, name, coordinator_user_id) VALUES ($1, $2, $3)',
+    [organization, 'Equipe test', senior.user.id]);
+  await db.query(`INSERT INTO planning_recipients (id, organization_id, senior_id, name, created_by)
+    VALUES ($1, $2, $3, $4, $5)`, [recipient, organization, senior.user.seniorId, 'Personne test', senior.user.id]);
+  const baseline = checkedOutClients;
+  for (let i = 0; i < 3; i++) {
+    const result = await request('/api/planning/consents', { user: senior });
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.data, [{ id: recipient, name: 'Personne test', organizationName: 'Equipe test', consented: false }]);
+    assert.equal(checkedOutClients, baseline);
+  }
+  assert.deepEqual((await request('/api/planning/consents', { user: otherSenior })).data, []);
+  failConsentListing = true;
+  try {
+    assert.equal((await request('/api/planning/consents', { user: senior })).status, 500);
+    assert.equal(checkedOutClients, baseline);
+  } finally {
+    failConsentListing = false;
+  }
+});
 
 test('external directory edits need full admin access, not a SIRET, and imports report rejected rows without truncation', async () => {
   const admin = await register('external-directory-admin@example.test', 'senior');
@@ -3381,7 +3415,7 @@ test('rescheduling visits notifies the account owner and replaces the old invita
   const unownedRecipient = randomUUID();
   const visits = [randomUUID(), randomUUID()];
   await db.query('INSERT INTO planning_organizations (id, name, coordinator_user_id) VALUES ($1, $2, $3)',
-    [organization, 'Equipe', oldPro.user.id]);
+    [organization, 'Equipe', admin.user.id]);
   for (const professional of [oldPro, newPro]) {
     await db.query("INSERT INTO planning_org_members (organization_id, user_id, role) VALUES ($1, $2, 'professional')",
       [organization, professional.user.id]);
@@ -3391,6 +3425,20 @@ test('rescheduling visits notifies the account owner and replaces the old invita
     VALUES ($1, $2, $3, 'Personne', CURRENT_TIMESTAMP, $4),
            ($5, $2, $6, 'Sans compte', CURRENT_TIMESTAMP, $4)`,
   [recipient, organization, senior.user.seniorId, oldPro.user.id, unownedRecipient, unownedProfile]);
+  for (const scheduledAt of ['2098-02-02T10:00:00Z', '2098-07-02T10:00:00Z']) {
+    const created = await request('/api/admin/care-visits', {
+      user: admin, admin: true, body: {
+        recipientId: recipient, organizationId: organization, assignedUserId: newPro.user.id,
+        scheduledAt, durationMinutes: 30, visitType: 'Visite'
+      }
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.data));
+    const invitation = (await db.query(`SELECT user_id, message FROM app_notifications
+      WHERE entity_id = $1 AND notification_type = 'care_visit_invite'`, [created.data.visitId])).rows[0];
+    assert.equal(invitation.user_id, newPro.user.id);
+    assert.ok(invitation.message.includes(new Date(scheduledAt).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' })));
+    assert.match(invitation.message, /heure de Paris/);
+  }
   for (const [index, visit] of visits.entries()) {
     await db.query(`INSERT INTO planning_visits
       (id, organization_id, recipient_id, assigned_user_id, scheduled_at, duration_minutes, visit_type, created_by, acceptance_status)
@@ -3413,14 +3461,17 @@ test('rescheduling visits notifies the account owner and replaces the old invita
     assert.equal(row.assigned_user_id, newPro.user.id);
     assert.equal(new Date(row.scheduled_at).toISOString(), new Date(scheduledAt).toISOString());
     assert.equal(row.acceptance_status, 'pending');
-    const notifications = (await db.query('SELECT user_id, notification_type, message FROM app_notifications WHERE entity_id = $1', [visit])).rows;
+    const notifications = (await db.query('SELECT user_id, notification_type, title, message FROM app_notifications WHERE entity_id = $1', [visit])).rows;
     const invite = notifications.filter(item => item.notification_type === 'care_visit_invite');
     assert.equal(invite.length, 1);
     assert.equal(invite[0].user_id, newPro.user.id);
     assert.ok(invite[0].message.includes(new Date(scheduledAt).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' })));
     assert.match(invite[0].message, /heure de Paris/);
     const changed = notifications.filter(item => item.notification_type === 'care_visit_changed').map(item => item.user_id).sort();
-    assert.deepEqual(changed, (index ? [oldPro.user.id] : [senior.user.id, oldPro.user.id]).sort());
+    assert.deepEqual(changed, (index ? [admin.user.id, oldPro.user.id] : [senior.user.id, admin.user.id, oldPro.user.id]).sort());
+    const formerProNotice = notifications.find(item => item.user_id === oldPro.user.id);
+    assert.equal(formerProNotice.title, 'Rendez-vous réaffecté');
+    assert.match(formerProNotice.message, /ne vous est plus affectée/);
   }
   const sameProVisit = randomUUID();
   const staleNotice = randomUUID();
@@ -3433,6 +3484,9 @@ test('rescheduling visits notifies the account owner and replaces the old invita
     VALUES ($1, $2, 'care_visit_invite', 'Ancienne invitation', 'Ancienne', 'care_visit', $3)`,
   [staleNotice, newPro.user.id, sameProVisit]);
   assert.equal((await update(sameProVisit, admin)).status, 200);
+  const sameProNotices = (await db.query(`SELECT notification_type FROM app_notifications
+    WHERE entity_id = $1 AND user_id = $2`, [sameProVisit, newPro.user.id])).rows;
+  assert.deepEqual(sameProNotices.map(item => item.notification_type), ['care_visit_invite']);
   const respond = notificationId => request(`/api/planning/visits/${sameProVisit}/response`, {
     user: newPro, body: { acceptanceStatus: 'accepted', notificationId }
   });
