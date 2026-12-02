@@ -344,6 +344,10 @@ test('monthly registrations and net confirmed tablet quantities survive erasure 
       const overview = async () => (await request('/api/admin/overview', { user: admin, admin: true })).data;
       await db.query("UPDATE app_users SET tablet_purchase_interest = 'purchase_premium' WHERE id = $1", [person.user.id]);
       const before = (await overview()).summary;
+      const monthCounts = (summary, month) => {
+        const row = summary.tabletTransactionMonths.find(item => item.month === month);
+        return row ? { sales: row.sales, rentals: row.rentals } : { sales: 0, rentals: 0 };
+      };
       const sale = { id: randomUUID(), kind: 'sale', quantity: 4, startedOn: '2020-01-01', confirmed: true };
       const post = body => request(base, { user: admin, admin: true, body });
       assert.equal((await request(base, { user: person, admin: true, body: sale })).status, 403);
@@ -353,7 +357,7 @@ test('monthly registrations and net confirmed tablet quantities survive erasure 
       assert.equal((await post(sale)).status, 201);
       assert.equal((await post(sale)).status, 200);
       assert.equal((await post({ ...sale, quantity: 5 })).status, 409);
-      const rental = { ...sale, id: randomUUID(), kind: 'rental', quantity: 3 };
+      const rental = { ...sale, id: randomUUID(), kind: 'rental', quantity: 3, startedOn: '2020-02-01' };
       assert.equal((await post(rental)).status, 201);
       let totals = (await overview()).summary;
       assert.deepEqual(totals.tabletTransactionRecords, {
@@ -363,9 +367,19 @@ test('monthly registrations and net confirmed tablet quantities survive erasure 
       });
       assert.equal(totals.tabletSales, before.tabletSales + 4);
       assert.equal(totals.tabletRentals, before.tabletRentals + 3);
+      assert.deepEqual(monthCounts(totals, '2020-01'), {
+        sales: monthCounts(before, '2020-01').sales + 1,
+        rentals: monthCounts(before, '2020-01').rentals
+      });
+      assert.deepEqual(monthCounts(totals, '2020-02'), {
+        sales: monthCounts(before, '2020-02').sales,
+        rentals: monthCounts(before, '2020-02').rentals + 1
+      });
+      assert.ok(totals.tabletTransactionMonths.every((row, i, rows) =>
+        Object.keys(row).sort().join(',') === 'month,rentals,sales' && (!i || rows[i - 1].month < row.month)));
       const change = (id, body) => request(`${base}/${id}`, { user: admin, admin: true, method: 'PATCH', body });
       assert.equal((await change(rental.id, { action: 'end', endedOn: '2019-12-31', confirmed: true })).status, 409);
-      assert.equal((await change(rental.id, { action: 'end', endedOn: '2020-01-02', confirmed: true })).status, 200);
+      assert.equal((await change(rental.id, { action: 'end', endedOn: '2020-02-02', confirmed: true })).status, 200);
       assert.equal((await change(sale.id, { action: 'cancel', confirmed: true })).status, 200);
       totals = (await overview()).summary;
       assert.deepEqual(totals.tabletTransactionRecords, {
@@ -375,12 +389,15 @@ test('monthly registrations and net confirmed tablet quantities survive erasure 
       });
       assert.equal(totals.tabletSales, before.tabletSales);
       assert.equal(totals.tabletRentals, before.tabletRentals);
+      assert.deepEqual(monthCounts(totals, '2020-01'), monthCounts(before, '2020-01'));
+      assert.equal(monthCounts(totals, '2020-02').rentals, monthCounts(before, '2020-02').rentals + 1);
       assert.equal((await request(`/api/admin/accounts/${person.user.id}/details`, { user: admin, admin: true })).data.tabletTransactions.length, 2);
       const closure = await request('/api/account/closure-request', {
         user: person, body: { password: 'a-test-password-123', confirmed: true }
       });
       assert.equal(closure.status, 200, JSON.stringify(closure.data));
       assert.equal((await db.query('SELECT id FROM app_admin_tablet_transactions WHERE user_id = $1', [person.user.id])).rows.length, 0);
+      assert.deepEqual((await overview()).summary.tabletTransactionMonths, before.tabletTransactionMonths);
     });
 
 test('recorded closure counts exclude suspensions, group Paris months and survive erasure and schema refresh', async () => {

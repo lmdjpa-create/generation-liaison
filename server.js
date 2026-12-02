@@ -2017,6 +2017,14 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
              (COUNT(*) FILTER (WHERE kind = 'sale' AND cancelled_at IS NULL))::int AS tablet_sale_record_count,
              (COUNT(*) FILTER (WHERE kind = 'rental' AND cancelled_at IS NULL))::int AS tablet_rental_record_count
            FROM app_admin_tablet_transactions
+         ),
+         tablet_months AS (
+           SELECT to_char(started_on, 'YYYY-MM') AS month,
+             (COUNT(*) FILTER (WHERE kind = 'sale'))::int AS sales,
+             (COUNT(*) FILTER (WHERE kind = 'rental'))::int AS rentals
+           FROM app_admin_tablet_transactions
+           WHERE cancelled_at IS NULL
+           GROUP BY to_char(started_on, 'YYYY-MM')
          )
          SELECT
            (SELECT COUNT(*)::int FROM app_users) AS account_count,
@@ -2037,6 +2045,8 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
            tablet_summary.tablet_transaction_count,
            tablet_summary.tablet_sale_record_count,
            tablet_summary.tablet_rental_record_count,
+           (SELECT COALESCE(json_agg(json_build_object('month', month, 'sales', sales, 'rentals', rentals)
+              ORDER BY month), '[]'::json) FROM tablet_months) AS tablet_transaction_months,
            (SELECT COALESCE(SUM(account_count), 0)::bigint FROM app_account_closure_monthly_counts) AS closure_total,
            (SELECT COALESCE(json_agg(json_build_object('month', to_char(month, 'YYYY-MM'), 'count', account_count)
               ORDER BY month DESC), '[]'::json) FROM app_account_closure_monthly_counts) AS closure_months
@@ -2216,6 +2226,7 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
           sales: summary.tablet_sale_record_count,
           rentals: summary.tablet_rental_record_count
         },
+        tabletTransactionMonths: summary.tablet_transaction_months,
         accountClosures: { total: Number(summary.closure_total), months: summary.closure_months }
       },
       accounts: usersResult.rows.map(row => ({

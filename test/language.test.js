@@ -6,6 +6,16 @@ const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8');
 
+test('sales and rental charts have English labels and states', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('Ventes par mois'), 'Sales by month');
+  assert.equal(translate('Locations par mois'), 'Rentals by month');
+  assert.equal(translate('Chargement des diagrammes…'), 'Loading charts…');
+  assert.equal(translate('Impossible de charger les diagrammes.'), 'Unable to load charts.');
+  assert.equal(translate('Aucun dossier conservé pour ce diagramme.'), 'No retained records for this chart.');
+  assert.match(translate('Diagrammes par mois de date confirmée : dossiers conservés non annulés, y compris les locations terminées. Les dossiers supprimés avec un compte et les mois sans dossier ne sont pas affichés.'), /completed rentals.*deleted with an account/);
+});
+
 test('example account workspace content has English translations', () => {
   const translate = setup('en').window.generationLiaisonTranslate;
   assert.equal(translate('Comptes exemples'), 'Example accounts');
@@ -1550,7 +1560,7 @@ test('English safety inbox translates the known automatic alert but not personal
       : { messages: [{ id: 'private', senderName: 'Alex', body: alert, createdAt: '2026-01-01' }] }
   };
   const start = page.indexOf('    function traduireMessageSecurite(body)');
-  const end = page.indexOf('    async function chargerCorrespondants(role)', start);
+  const end = page.indexOf('    async function chargerCorrespondants(role,', start);
   assert.ok(start >= 0 && end > start);
   vm.runInNewContext(page.slice(start, end), context);
   await context.chargerMessagesSecurite();
