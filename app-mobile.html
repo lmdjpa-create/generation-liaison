@@ -1173,7 +1173,7 @@
             <input type="email" id="auth-email" name="username" autocomplete="username" placeholder="Adresse e-mail" required>
             <label for="auth-password">Mot de passe</label>
             <input type="password" id="auth-password" name="password" autocomplete="current-password" placeholder="Mot de passe" required>
-            <button class="btn-submit" type="submit">Se connecter</button>
+            <button id="login-submit" class="btn-submit" type="submit">Se connecter</button>
             <p class="helper-text">Après connexion, votre navigateur peut proposer d’enregistrer vos identifiants. Le site ne conserve pas votre mot de passe.</p>
             <p><a href="/reset-password.html">Mot de passe oublié ?</a></p>
         </form>
@@ -14410,6 +14410,7 @@
         event.preventDefault();
         const status = document.getElementById('resident-login-status');
         const button = event.currentTarget.querySelector('[type="submit"]');
+        if (button.disabled) return;
         button.disabled = true;
         try {
             await requestSession('/api/auth/resident-login', {
@@ -15461,6 +15462,8 @@
     }
 
     async function connecterUtilisateur() {
+        const button = document.getElementById('login-submit');
+        if (button.disabled) return;
         const email = document.getElementById('auth-email').value.trim();
         const password = document.getElementById('auth-password').value;
 
@@ -15469,11 +15472,14 @@
             return;
         }
 
+        button.disabled = true;
         try {
             await requestSession('/api/auth/login', { email, password });
             showToast('Connexion réussie');
         } catch (error) {
             showToast(window.generationLiaisonTranslateError(error.message, 'Connexion impossible. Vérifiez le serveur.'), false, false);
+        } finally {
+            button.disabled = false;
         }
     }
 
@@ -16585,6 +16591,12 @@
             const authorization = authHeaders(false).Authorization;
             const isCurrentUser = () => connectedUser?.id === userId && connectedUser?.role === userRole &&
                 authHeaders(false).Authorization === authorization && notificationOpeningRevision === revision;
+            const clearNotificationLink = () => {
+                const url = new URL(window.location.href);
+                if (url.searchParams.get('notification') !== id) return;
+                url.searchParams.delete('notification');
+                window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+            };
             let notificationMissing = false;
             let openedCard;
             const notificationRequest = async (path, options) => {
@@ -16602,9 +16614,7 @@
                     document.getElementById('admin-announcements-details').open = true;
                     document.getElementById('admin-announcements').scrollIntoView({ behavior: 'smooth' });
                     pendingNotificationId = '';
-                    const url = new URL(window.location.href);
-                    url.searchParams.delete('notification');
-                    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+                    clearNotificationLink();
                     return;
                 }
                 if ((connectedUser.role === 'pro' && connectedUser.verificationStatus !== 'approved') ||
@@ -16665,9 +16675,7 @@
                     if (!isCurrentUser()) return;
                 }
                 pendingNotificationId = '';
-                const url = new URL(window.location.href);
-                url.searchParams.delete('notification');
-                window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+                clearNotificationLink();
             } catch (error) {
                 if (!isCurrentUser()) {
                     console.error('Ouverture de notification devenue obsolète :', error);
@@ -16676,11 +16684,7 @@
                 if (notificationMissing) {
                     openedCard?.remove();
                     pendingNotificationId = '';
-                    const url = new URL(window.location.href);
-                    if (url.searchParams.get('notification') === id) {
-                        url.searchParams.delete('notification');
-                        window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
-                    }
+                    clearNotificationLink();
                     showToast(window.generationLiaisonTranslateError(error.message, 'Notification introuvable.'), false, false);
                     try {
                         await chargerNotifications();

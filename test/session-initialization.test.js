@@ -261,6 +261,90 @@ test('an error while opening the account does not invalidate an authenticated se
   assert.equal(app.storage.get('generation-liaison-mobile-session'), 'valid-token');
 });
 
+test('sign-in prevents duplicate submissions and allows retry after failure', async () => {
+  for (const fail of [false, true]) {
+    let finish;
+    let reject;
+    const pending = new Promise((resolve, rejectRequest) => { finish = resolve; reject = rejectRequest; });
+    const button = { disabled: false };
+    const elements = {
+      'login-submit': button, 'auth-email': { value: ' person@example.test ' }, 'auth-password': { value: 'password' }
+    };
+    const requests = [];
+    const toasts = [];
+    const context = {
+      document: { getElementById: id => elements[id] },
+      requestSession: (path, credentials) => { requests.push({ path, credentials }); return pending; },
+      window: { generationLiaisonTranslateError: message => message },
+      showToast: (...args) => toasts.push(args)
+    };
+    const start = source.indexOf('    async function connecterUtilisateur()');
+    const end = source.indexOf('    async function inscrireUtilisateur()', start);
+    vm.runInNewContext(`${source.slice(start, end)}\nthis.login = connecterUtilisateur;`, context);
+    elements['auth-email'].value = '';
+    await context.login();
+    assert.equal(button.disabled, false);
+    assert.equal(requests.length, 0);
+    assert.equal(toasts.length, 1);
+    toasts.length = 0;
+    elements['auth-email'].value = ' person@example.test ';
+    const first = context.login();
+    assert.equal(button.disabled, true);
+    await context.login();
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].credentials.email, 'person@example.test');
+    if (fail) reject(new Error('Connexion impossible'));
+    else finish();
+    await first;
+    assert.equal(button.disabled, false);
+    assert.equal(toasts.length, 1);
+    assert.equal(toasts[0][0], fail ? 'Connexion impossible' : 'Connexion réussie');
+  }
+});
+
+test('resident sign-in ignores duplicate submissions and restores the button', async () => {
+  for (const fail of [false, true]) {
+    let finish;
+    let reject;
+    const pending = new Promise((resolve, rejectRequest) => { finish = resolve; reject = rejectRequest; });
+    const button = { disabled: false };
+    const status = { textContent: '' };
+    let resets = 0;
+    const form = {
+      querySelector: () => button, reset: () => { resets++; },
+      addEventListener(event, callback) { this[event] = callback; }
+    };
+    const elements = {
+      'resident-login-section': form, 'resident-login-status': status,
+      'resident-login-first-name': { value: ' Jeanne ' }, 'resident-login-last-name': { value: ' Martin ' },
+      'resident-login-birth-date': { value: '1940-01-01' },
+      'resident-login-identifier': { value: ' id ' }, 'resident-login-password': { value: 'password' }
+    };
+    const requests = [];
+    const context = {
+      document: { getElementById: id => elements[id] },
+      requestSession: (path, credentials) => { requests.push({ path, credentials }); return pending; },
+      window: { generationLiaisonTranslateError: message => message }
+    };
+    const start = source.indexOf("    document.getElementById('resident-login-section').addEventListener('submit'");
+    const end = source.indexOf("    document.getElementById('resident-password-form')", start);
+    vm.runInNewContext(source.slice(start, end), context);
+    const event = { preventDefault() {}, currentTarget: form };
+    const first = form.submit(event);
+    assert.equal(button.disabled, true);
+    await form.submit(event);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].credentials.firstName, 'Jeanne');
+    assert.equal(requests[0].credentials.identifier, 'id');
+    if (fail) reject(new Error('Connexion impossible'));
+    else finish();
+    await first;
+    assert.equal(button.disabled, false);
+    assert.equal(resets, fail ? 0 : 1);
+    assert.equal(status.textContent, fail ? 'Connexion impossible' : '');
+  }
+});
+
 function createLogout(push) {
   const storage = new Map([['session', 'old-token'], ['user', 'old-user']]);
   if (push) storage.set('push', JSON.stringify(push));

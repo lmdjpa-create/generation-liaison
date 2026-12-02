@@ -4467,6 +4467,54 @@ test('opening a professional notification shows it in today and marks it read', 
   assert.equal(requests[1][1].body.read, true);
 });
 
+test('opening a notification removes only its own link after success', async () => {
+  for (const kind of ['announcement', 'notification']) {
+    for (const newerLink of [false, true]) {
+      const id = '0b4a1f2c-1234-4567-8123-123456789abc';
+      const newerId = '0b4a1f2c-1234-4567-8123-123456789abd';
+      const replacements = [];
+      let finish;
+      let notifyStarted;
+      const started = new Promise(resolve => { notifyStarted = resolve; });
+      const pending = new Promise(resolve => { finish = resolve; });
+      const element = { replaceChildren() {}, scrollIntoView() {} };
+      const context = {
+        pendingNotificationId: id, notificationOpeningRevision: 0,
+        authHeaders: () => ({ Authorization: 'Bearer session' }),
+        connectedUser: { id: 'pro', role: 'pro', verificationStatus: 'approved' },
+        window: {
+          pendingPushNotificationId: '',
+          location: { href: `https://example.test/app-mobile.html?other=1&notification=${id}#today` },
+          history: { replaceState: (state, title, url) => replacements.push(url) },
+          generationLiaisonTranslateError: message => message
+        },
+        document: { getElementById: () => element, createElement: () => ({ append() {} }) },
+        URL, switchScreen() {}, makeTextElement: () => ({}), formatDateTime: () => '',
+        chargerMessagesAdministration: () => {
+          if (kind === 'announcement') { notifyStarted(); return pending; }
+          return Promise.resolve({ announcements: [] });
+        },
+        seniorLinksRequest: (path, options) => {
+          if (options) { notifyStarted(); return pending; }
+          return Promise.resolve({ type: 'other', title: 'Rappel', message: 'Information' });
+        },
+        chargerNotifications: async () => {},
+        showToast: message => { throw new Error(message); }
+      };
+      vm.runInNewContext(extract('        function contenuNotification(notification)', '        let pendingNotificationId') +
+        extract('        window.handlePendingNotification = async () => {',
+          "        window.addEventListener('generation-notification-opened'"), context);
+      const opening = context.window.handlePendingNotification();
+      await started;
+      if (newerLink) context.window.location.href = `https://example.test/app-mobile.html?other=1&notification=${newerId}#today`;
+      finish(kind === 'announcement' ? { announcements: [{ id }] } : {});
+      await opening;
+      assert.deepEqual(replacements, newerLink ? [] : ['/app-mobile.html?other=1#today']);
+      assert.equal(context.pendingNotificationId, '');
+    }
+  }
+});
+
 test('opening a removed notification clears only its stale link and keeps other failures retryable', async () => {
   for (const scenario of ['open-404', 'patch-404', 'open-500', 'refresh-404', 'newer-link']) {
     const id = '0b4a1f2c-1234-4567-8123-123456789abc';
@@ -4717,7 +4765,7 @@ test('a newer notification supersedes an earlier opening without losing its pend
       assert.deepEqual(screens, ['informations-pro']);
       assert.equal(requests.filter(path => path.includes('/open/')).length, 1);
       assert.ok(requests[0].includes(secondId));
-      assert.equal(clears, 1);
+      assert.equal(clears, 0);
       assert.deepEqual(errors, []);
       assert.equal(logged.length, rejectOld ? 1 : 0);
     }
