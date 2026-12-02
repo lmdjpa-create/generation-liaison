@@ -551,6 +551,30 @@ test('normal logout still clears the session and reports completion', async () =
   assert.equal(app.calls[0][0], 'Déconnexion réussie');
 });
 
+test('logout revokes the account session without a stale selected senior profile', async () => {
+  const app = createLogout({ platform: 'web', token: 'old-push' });
+  const requests = [];
+  app.context.authHeaders = includeSenior => ({
+    Authorization: 'Bearer old-token',
+    ...(includeSenior === false ? {} : { 'X-Senior-Profile-Id': 'stale-profile' })
+  });
+  app.context.fetch = async (url, options) => {
+    requests.push({ url, options });
+    return { ok: true };
+  };
+  await app.context.logout();
+  assert.deepEqual(requests.map(request => request.url), [
+    '/api/notifications/push-subscriptions', '/api/auth/logout'
+  ]);
+  for (const request of requests) {
+    assert.equal(request.options.headers.Authorization, 'Bearer old-token');
+    assert.equal(request.options.headers['X-Senior-Profile-Id'], undefined);
+  }
+  assert.equal(app.storage.has('session'), false);
+  assert.equal(app.storage.has('push'), false);
+  assert.equal(app.calls[0][0], 'Déconnexion réussie');
+});
+
 test('refreshing the same session does not cancel its pending logout', async () => {
   const app = createLogout({ platform: 'web', token: 'old-push' });
   let finishPush;

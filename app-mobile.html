@@ -9206,7 +9206,13 @@
     }
 
     async function demanderNotificationsAutomatiquement(user) {
-        const requestKey = `generation-liaison-push-requested-${user.id}`;
+        const userId = user.id;
+        const role = user.role;
+        const authorization = authHeaders(false).Authorization;
+        const isCurrentSession = () => connectedUser?.id === userId && connectedUser?.role === role &&
+            authHeaders(false).Authorization === authorization;
+        if (!isCurrentSession()) return;
+        const requestKey = `generation-liaison-push-requested-${userId}`;
         if (localStorage.getItem(requestKey) || localStorage.getItem('pushWasDisabled') ||
             localStorage.getItem(PUSH_TOKEN_KEY)) return;
         const platform = window.Capacitor?.getPlatform?.();
@@ -9216,16 +9222,16 @@
             !('serviceWorker' in navigator) || !('PushManager' in window) ||
             !('Notification' in window) || Notification.permission !== 'default') return;
         try {
-            const configuration = await planningRequest('/api/notifications/config');
-            if (connectedUser?.id !== user.id || localStorage.getItem(requestKey) ||
+            const configuration = await planningRequest('/api/notifications/config', { includeSenior: false });
+            if (!isCurrentSession() || localStorage.getItem(requestKey) ||
                 localStorage.getItem('pushWasDisabled') || localStorage.getItem(PUSH_TOKEN_KEY)) return;
             if (!(native ? configuration.channels.nativePush : configuration.channels.webPush)) return;
             localStorage.setItem(requestKey, '1');
             const permission = native
                 ? await window.requestNativePushPermission(true)
                 : await Notification.requestPermission();
-            if (connectedUser?.id !== user.id) return;
-            const status = document.querySelector(`#notification-settings-${user.role} .push-status`);
+            if (!isCurrentSession()) return;
+            const status = document.querySelector(`#notification-settings-${role} .push-status`);
             if (permission === 'granted') {
                 afficherTexteNotification(status, 'Autorisation accordée. Activez les notifications dans les réglages.');
                 showToast(status.textContent);
@@ -15422,7 +15428,7 @@
         messagesRecusSeniorCharges = false;
         messagesRecusSeniorHasMore = false;
         actualiserFiltreMessagesNonLusSenior();
-        const headers = authHeaders();
+        const headers = authHeaders(false);
         let revocationFailed = false;
         const storedPush = localStorage.getItem(PUSH_TOKEN_KEY);
         const registeredPush = JSON.parse(storedPush || 'null');

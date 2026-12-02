@@ -121,6 +121,28 @@ async function register(email, role, isLegalGuardian = false) {
   return result.data;
 }
 
+test('account logout and push removal do not require a selected senior', async () => {
+  const aidant = await register('logout-unlinked-aidant@example.test', 'aidant');
+  const staleSenior = randomUUID();
+  await db.query(
+    "INSERT INTO app_push_subscriptions (id, user_id, platform, token) VALUES ($1, $2, 'android', 'logout-test-token')",
+    [randomUUID(), aidant.user.id]
+  );
+  const body = { platform: 'android', token: 'logout-test-token' };
+  assert.equal((await request('/api/notifications/push-subscriptions', {
+    user: aidant, seniorId: staleSenior, method: 'DELETE', body
+  })).status, 403);
+  assert.equal((await request('/api/notifications/push-subscriptions', {
+    user: aidant, method: 'DELETE', body
+  })).status, 200);
+  assert.equal((await request('/api/auth/logout', { user: aidant, seniorId: staleSenior, body: {} })).status, 403);
+  const logout = await fetch(`${baseUrl}/api/auth/logout`, {
+    method: 'POST', headers: { Authorization: `Bearer ${aidant.token}` }
+  });
+  assert.equal(logout.status, 204);
+  assert.equal((await request('/api/auth/me', { user: aidant })).status, 401);
+});
+
 test('listing planning consents does not retain database connections', async () => {
   const senior = await register('consent-list-senior@example.test', 'senior');
   const otherSenior = await register('consent-list-other@example.test', 'senior');

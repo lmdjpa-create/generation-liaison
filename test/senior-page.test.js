@@ -3958,6 +3958,7 @@ test('notification permission is requested once only when supported and configur
   const notification = { permission: 'default', requestPermission: async () => { calls.push('permission'); return 'granted'; } };
   const context = {
     connectedUser: { id: 'user-1', role: 'senior' },
+    authHeaders: () => ({}),
     afficherTexteNotification: (element, text) => { element.textContent = text; },
     navigator: { serviceWorker: {} },
     window: { PushManager: {}, Notification: notification },
@@ -3999,6 +4000,52 @@ test('notification permission is requested once only when supported and configur
   };
   await context.requestAutomatically({ id: 'user-2', role: 'aidant' });
   assert.equal(calls.filter(item => item === 'permission').length, 1);
+});
+
+test('automatic notification permission ignores an earlier session of the same account', async () => {
+  for (const phase of ['configuration', 'permission']) {
+    let authorization = 'Bearer old';
+    let finishConfiguration, finishPermission;
+    const configuration = new Promise(resolve => { finishConfiguration = resolve; });
+    const permission = new Promise(resolve => { finishPermission = resolve; });
+    const stored = new Map(), calls = [], status = {};
+    const notification = {
+      permission: 'default',
+      requestPermission: () => { calls.push('permission'); return permission; }
+    };
+    const context = {
+      connectedUser: { id: 'user', role: 'senior' },
+      authHeaders: () => ({ Authorization: authorization }),
+      navigator: { serviceWorker: {} }, window: { PushManager: {}, Notification: notification },
+      Notification: notification, PUSH_TOKEN_KEY: 'push',
+      localStorage: { getItem: key => stored.get(key) || null, setItem: (key, value) => stored.set(key, value) },
+      planningRequest: (url, options) => {
+        assert.equal(url, '/api/notifications/config');
+        assert.equal(options.includeSenior, false);
+        return configuration;
+      },
+      document: { querySelector: () => status },
+      afficherTexteNotification: (element, text) => { element.textContent = text; },
+      showToast: message => calls.push(message), console: { error() {} }
+    };
+    vm.runInNewContext(
+      `${extract('    async function demanderNotificationsAutomatiquement(user)', '    async function synchroniserLangueAbonnementPush()')}\n` +
+      'globalThis.requestAutomatically = demanderNotificationsAutomatiquement;', context
+    );
+    const request = context.requestAutomatically(context.connectedUser);
+    if (phase === 'permission') {
+      finishConfiguration({ channels: { webPush: true } });
+      await new Promise(setImmediate);
+      assert.deepEqual(calls, ['permission']);
+    }
+    authorization = 'Bearer new';
+    if (phase === 'configuration') finishConfiguration({ channels: { webPush: true } });
+    else finishPermission('granted');
+    await request;
+    assert.deepEqual(calls, phase === 'configuration' ? [] : ['permission']);
+    assert.equal(status.textContent, undefined);
+    assert.equal(stored.has('generation-liaison-push-requested-user'), phase === 'permission');
+  }
 });
 
 test('automatic native permission requests respect previously refused permissions', async () => {
