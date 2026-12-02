@@ -7,6 +7,7 @@ const {
   generateWellbeingAssessment,
   generateWellbeingReply,
   suggestMessageRewrite,
+  suggestTask,
   reviewSiteMetrics
 } = require('../ai-assistant');
 
@@ -117,6 +118,37 @@ test('message rewrite sends only the draft with storage disabled and rejects ove
     assert.match(payload.instructions, /n'invente aucune information/);
     output = 'a'.repeat(2001);
     await assert.rejects(suggestMessageRewrite({ message: 'Bonjour', apiKey: 'test-key' }), error => error.status === 502);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test('task suggestion sends only confirmed text with no storage and rejects invalid structured output', async () => {
+  const originalFetch = global.fetch;
+  let payload;
+  let output = JSON.stringify({ title: 'Acheter du pain', dueDate: '2028-07-16' });
+  global.fetch = async (url, options) => {
+    payload = JSON.parse(options.body);
+    return new Response(JSON.stringify({ output_text: output }), { status: 200 });
+  };
+  try {
+    const result = await suggestTask({ text: 'Acheter du pain demain', today: '2028-07-15', apiKey: 'test-key' });
+    assert.deepEqual(result, { title: 'Acheter du pain', dueDate: '2028-07-16' });
+    assert.equal(payload.store, false);
+    assert.deepEqual(payload.input, [{ role: 'user', content: 'Acheter du pain demain' }]);
+    assert.match(payload.instructions, /Date de référence à Paris : 2028-07-15/);
+    assert.equal(payload.text.format.type, 'json_schema');
+    for (const invalid of ['{', JSON.stringify({ title: '', dueDate: null }),
+      JSON.stringify({ title: 'x'.repeat(121), dueDate: null }),
+      JSON.stringify({ title: 'Pain', dueDate: '2028-02-30' }),
+      JSON.stringify({ title: 'Pain', dueDate: null, extra: true })]) {
+      output = invalid;
+      await assert.rejects(suggestTask({ text: 'Pain', today: '2028-07-15', apiKey: 'test-key' }),
+        error => error.status === 502);
+    }
+    output = JSON.stringify({ title: ' Pain ', dueDate: null });
+    assert.deepEqual(await suggestTask({ text: 'Pain', today: '2028-07-15', apiKey: 'test-key' }),
+      { title: 'Pain', dueDate: null });
   } finally {
     global.fetch = originalFetch;
   }

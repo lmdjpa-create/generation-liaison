@@ -19,6 +19,7 @@ const {
   generateWellbeingAssessment,
   generatePersonalReply,
   suggestMessageRewrite,
+  suggestTask,
   reviewSiteMetrics
 } = require('./ai-assistant');
 const { createSiteMonitor, siteArea } = require('./site-monitor');
@@ -900,6 +901,37 @@ app.post('/api/messages/rewrite', requireAuth, async (req, res) => {
     const suggestion = await suggestMessageRewrite({
       message: message.trim(), apiKey: process.env.OPENAI_API_KEY,
       model: process.env.OPENAI_MODEL || 'gpt-4.1-mini'
+    });
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ suggestion });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    sendApiError(res, error, 'Impossible de préparer une proposition.');
+  }
+});
+
+app.post('/api/shared-tasks/suggestion', requireAuth, requireAidantSeniorContext, async (req, res) => {
+  if (!['senior', 'aidant'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Cette aide est réservée aux seniors et aux aidants.' });
+  }
+  const { text, confirmed } = req.body || {};
+  if (confirmed !== true) {
+    return res.status(400).json({ error: 'Confirmez l’envoi de votre brouillon à OpenAI.' });
+  }
+  if (typeof text !== 'string' || !text.trim() || text.length > 120) {
+    return res.status(400).json({ error: 'Écrivez une tâche de 1 à 120 caractères.' });
+  }
+  if (!limitAssistantMessages(req.authUser.id)) {
+    return res.status(429).json({ error: 'Vous avez fait plusieurs demandes. Réessayez dans une minute.' });
+  }
+  try {
+    const { rows } = await pool.query('SELECT enabled FROM app_ai_settings WHERE id = 1');
+    if (rows[0]?.enabled !== true) {
+      return res.status(503).json({ error: 'L’assistant IA est actuellement désactivé par l’équipe.' });
+    }
+    const suggestion = await suggestTask({
+      text: text.trim(), today: dateInTimeZone(new Date(), 'Europe/Paris'),
+      apiKey: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL || 'gpt-4.1-mini'
     });
     res.set('Cache-Control', 'private, no-store');
     res.json({ suggestion });

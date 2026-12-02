@@ -548,6 +548,7 @@ test('message dictation stops when the page becomes hidden', () => {
   let aborted = false;
   let taskCancelled = false;
   context.annulerDicteeTache = () => { taskCancelled = true; };
+  context.annulerPropositionTache = () => {};
   context.window.SpeechRecognition = function() {
     this.start = () => {};
     this.abort = () => { aborted = true; };
@@ -3141,6 +3142,7 @@ test('opening an inbox message loads correspondents only once while regular navi
       document: { getElementById: element, querySelectorAll: () => [] },
       annulerDicteeMessage() {},
       annulerDicteeTache() {},
+      annulerPropositionTache() {},
       annulerPropositionMessage() {},
       reinitialiserChargementConversationSenior() {},
       sauvegarderBrouillonMessage() {},

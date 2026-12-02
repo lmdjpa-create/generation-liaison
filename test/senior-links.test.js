@@ -1677,6 +1677,57 @@ test('wellbeing check-in validates language and sends the selected language to t
   }
 });
 
+test('task suggestion requires consent and an authorized profile without creating a task', async () => {
+  const senior = await register('task-suggest-senior@example.test', 'senior');
+  const aidant = await register('task-suggest-aidant@example.test', 'aidant');
+  const unlinked = await register('task-suggest-unlinked@example.test', 'aidant');
+  const pro = await register('task-suggest-pro@example.test', 'pro');
+  await db.query("UPDATE app_users SET verification_status = 'approved' WHERE id = $1", [pro.user.id]);
+  await db.query(`INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
+    VALUES ($1, $2, $1)`, [aidant.user.id, senior.user.seniorId]);
+  const originalFetch = global.fetch, oldKey = process.env.OPENAI_API_KEY;
+  const originalEnabled = (await db.query('SELECT enabled FROM app_ai_settings WHERE id = 1')).rows[0].enabled;
+  let payload, count = 0;
+  global.fetch = async (url, options) => {
+    if (url === 'https://api.openai.com/v1/responses') {
+      count++;
+      payload = JSON.parse(options.body);
+      return new Response(JSON.stringify({ output_text: JSON.stringify({ title: 'Acheter du pain', dueDate: null }) }), { status: 200 });
+    }
+    return originalFetch(url, options);
+  };
+  process.env.OPENAI_API_KEY = 'test-key';
+  const endpoint = '/api/shared-tasks/suggestion';
+  try {
+    assert.equal((await request(endpoint, { body: { text: 'Pain', confirmed: true } })).status, 401);
+    assert.equal((await request(endpoint, { user: pro, body: { text: 'Pain', confirmed: true } })).status, 403);
+    assert.equal((await request(endpoint, { user: unlinked, body: { text: 'Pain', confirmed: true } })).status, 409);
+    assert.equal((await request(endpoint, { user: unlinked, seniorId: senior.user.seniorId,
+      body: { text: 'Pain', confirmed: true } })).status, 403);
+    assert.equal((await request(endpoint, { user: senior, body: { text: 'Pain' } })).status, 400);
+    assert.equal((await request(endpoint, { user: senior, body: { text: 'x'.repeat(121), confirmed: true } })).status, 400);
+    assert.equal(count, 0);
+    await db.query('UPDATE app_ai_settings SET enabled = FALSE WHERE id = 1');
+    assert.equal((await request(endpoint, { user: senior, body: { text: 'Pain', confirmed: true } })).status, 503);
+    await db.query('UPDATE app_ai_settings SET enabled = TRUE WHERE id = 1');
+    const before = (await db.query('SELECT COUNT(*)::int AS count FROM app_shared_tasks')).rows[0].count;
+    for (const user of [senior, aidant]) {
+      const response = await request(endpoint, { user, seniorId: senior.user.seniorId,
+        body: { text: 'Acheter du pain', confirmed: true } });
+      assert.equal(response.status, 200, JSON.stringify(response.data));
+      assert.deepEqual(response.data.suggestion, { title: 'Acheter du pain', dueDate: null });
+      assert.equal(payload.store, false);
+      assert.deepEqual(payload.input, [{ role: 'user', content: 'Acheter du pain' }]);
+    }
+    assert.equal((await db.query('SELECT COUNT(*)::int AS count FROM app_shared_tasks')).rows[0].count, before);
+  } finally {
+    global.fetch = originalFetch;
+    if (oldKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = oldKey;
+    await db.query('UPDATE app_ai_settings SET enabled = $1 WHERE id = 1', [originalEnabled]);
+  }
+});
+
 test('message writing assistance requires explicit confirmation and never sends the draft', async () => {
   const senior = await register('rewrite-senior@example.test', 'senior');
   const aidant = await register('rewrite-aidant@example.test', 'aidant');

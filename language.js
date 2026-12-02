@@ -382,6 +382,9 @@
     'Ces vérifications de bien-être partagées sont réservées au compte aidant.': 'These shared wellbeing checks are restricted to the caregiver account.',
     'Cette aide est réservée au compte senior.': 'This assistance is restricted to the senior account.',
     'Cette aide est réservée aux seniors et aux intervenants.': 'This assistance is restricted to seniors and professionals.',
+    'Cette aide est réservée aux seniors et aux aidants.': 'This assistance is available to seniors and caregivers only.',
+    'Écrivez une tâche de 1 à 120 caractères.': 'Enter a task of 1 to 120 characters.',
+    'La proposition de tâche est invalide. Réessayez.': 'The task suggestion is invalid. Try again.',
     'Confirmez l’envoi de votre brouillon à OpenAI.': 'Confirm sending your draft to OpenAI.',
     'Écrivez un message de 1 à 2 000 caractères.': 'Write a message of 1 to 2,000 characters.',
     'Limite de 2 000 caractères atteinte.': 'Limit of 2,000 characters reached.',
@@ -3609,6 +3612,19 @@
     '🎙️ Dicter ma réponse': '🎙️ Dictate my answer',
     '🎙️ Dicter mon message': '🎙️ Dictate my message',
     '🎙️ Dicter la tâche': '🎙️ Dictate the task',
+    '✨ Proposer une tâche': '✨ Suggest a task',
+    'Après votre confirmation, le titre est envoyé à OpenAI pour proposer un titre et éventuellement une date. L’IA peut se tromper. Ne transmettez aucune donnée de santé ou information sensible.':
+      'After your confirmation, the title is sent to OpenAI to suggest a title and possibly a date. AI can make mistakes. Do not send health data or sensitive information.',
+    'Écrivez ou dictez une tâche avant de demander une proposition.': 'Type or dictate a task before requesting a suggestion.',
+    'Le titre sera envoyé à OpenAI. Ne transmettez aucune donnée de santé ou information sensible. Continuer ?':
+      'The title will be sent to OpenAI. Do not send health data or sensitive information. Continue?',
+    'La proposition de tâche est invalide. Réessayez.': 'The task suggestion is invalid. Try again.',
+    'Date proposée : {date} (à vérifier)': 'Suggested date: {date} (check it)',
+    'Aucune date proposée : votre date reste inchangée.': 'No date suggested: your date remains unchanged.',
+    'Cette aide est réservée aux seniors et aux aidants.': 'This assistance is available to seniors and caregivers only.',
+    'Écrivez une tâche de 1 à 120 caractères.': 'Enter a task of 1 to 120 characters.',
+    'Si vous demandez une proposition de tâche et confirmez, seul le titre saisi et la date du jour à Paris sont transmis à OpenAI avec le paramètre de non-stockage de l’API. Vérifiez le titre et la date proposés : aucune tâche n’est créée sans votre action.':
+      'If you request and confirm a task suggestion, only the entered title and today’s date in Paris are sent to OpenAI using the API’s non-storage setting. Check the suggested title and date: no task is created without your action.',
     'Tâche ajoutée.': 'Task added.',
     'Tâche ajoutée. Vos modifications restent à ajouter.': 'Task added. Your changes have not been added yet.',
     'La dictée dépend du navigateur : son fournisseur peut traiter votre voix. Vérifiez le titre avant d’ajouter la tâche. Évitez les informations médicales ou sensibles.':

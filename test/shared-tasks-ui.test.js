@@ -21,7 +21,7 @@ test('shared task loads clear old data and ignore responses from an earlier prof
   let calls = 0;
   const context = {
     sharedTasksLoadId: 0, sharedTasksContextRevision: 0, keyContactsLoadId: 0, shoppingListRevision: 0, shoppingListLoaded: false,
-    emergencyPassportRevision: 0, annulerDicteeTache() {},
+    emergencyPassportRevision: 0, annulerDicteeTache() {}, annulerPropositionTache() {},
     shoppingListServerRevision: 0, shoppingListSavedContent: '',
     sharedShoppingListLoadIds: { aidant: 0, pro: 0 },
     sharedShoppingListIntervals: { senior: null, aidant: null, pro: null },
@@ -66,7 +66,7 @@ test('adding a task preserves edits, prevents duplicates and retains errors', as
     sharedTasksContextRevision: 0, connectedUser: { id: 'alice', role: 'aidant' }, activeSeniorProfileId: 'senior-1',
     document: { getElementById: element },
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
-    annulerDicteeTache() {},
+    annulerDicteeTache() {}, annulerPropositionTache() {},
     planningRequest: (url, options) => new Promise((resolve, reject) => pending.push({ url, options, resolve, reject })),
     chargerTachesPartagees: async role => reloads.push(role)
   };
@@ -125,7 +125,7 @@ test('a late task save cannot alter another senior profile or re-enable its pend
     sharedTasksContextRevision: 0, connectedUser: { id: 'alice', role: 'aidant' }, activeSeniorProfileId: 'senior-1',
     document: { getElementById: element },
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
-    annulerDicteeTache() {},
+    annulerDicteeTache() {}, annulerPropositionTache() {},
     planningRequest: () => new Promise(resolve => pending.push(resolve)),
     chargerTachesPartagees: async role => reloads.push(role)
   };
@@ -151,6 +151,73 @@ test('a late task save cannot alter another senior profile or re-enable its pend
   assert.equal(title.value, '');
   assert.equal(button.disabled, false);
   assert.deepEqual(reloads, ['aidant']);
+});
+
+test('AI task suggestions require confirmation and explicit application and reject stale results', async () => {
+  const elements = new Map(), pending = [];
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {
+      value: '', textContent: '', disabled: false, hidden: false, open: false,
+      dispatchEvent() {}, focus() {}
+    });
+    return elements.get(id);
+  };
+  let confirmed = false;
+  const context = {
+    taskSuggestionRevision: 0, taskSuggestion: null,
+    connectedUser: { id: 'alice', role: 'aidant' }, activeSeniorProfileId: 'senior-1',
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message,
+      confirm: () => confirmed },
+    Event: class { constructor(type) { this.type = type; } },
+    annulerDicteeTache() {},
+    planningRequest: (url, options) => new Promise(resolve => pending.push({ url, options, resolve }))
+  };
+  const start = source.indexOf('    function annulerPropositionTache()');
+  const end = source.indexOf('    function annulerDicteeMessage()', start);
+  assert.ok(start >= 0 && end > start);
+  vm.runInNewContext(source.slice(start, end), context);
+  const title = element('aidant-task-title'), date = element('aidant-task-date');
+  const button = element('aidant-task-suggest'), result = element('aidant-task-suggest-result');
+  element('aidant-tasks-details').open = true;
+  title.value = 'Pain demain';
+  date.value = '2028-07-14';
+  await context.proposerTache('aidant');
+  assert.equal(pending.length, 0);
+  confirmed = true;
+  const first = context.proposerTache('aidant');
+  assert.equal(pending[0].url, '/api/shared-tasks/suggestion');
+  assert.equal(pending[0].options.body.text, 'Pain demain');
+  assert.equal(pending[0].options.body.confirmed, true);
+  pending[0].resolve({ suggestion: { title: 'Acheter du pain', dueDate: '2028-07-16' } });
+  await first;
+  assert.equal(result.hidden, false);
+  assert.equal(title.value, 'Pain demain');
+  assert.equal(date.value, '2028-07-14');
+  context.appliquerPropositionTache('aidant');
+  assert.equal(title.value, 'Acheter du pain');
+  assert.equal(date.value, '2028-07-16');
+  assert.equal(result.hidden, true);
+
+  const old = context.proposerTache('aidant');
+  context.annulerPropositionTache();
+  title.value = 'Acheter du lait';
+  const current = context.proposerTache('aidant');
+  pending[1].resolve({ suggestion: { title: 'Ancien', dueDate: null } });
+  await old;
+  assert.equal(button.disabled, true);
+  assert.equal(result.hidden, true);
+  pending[2].resolve({ suggestion: { title: 'Lait', dueDate: null } });
+  await current;
+  context.appliquerPropositionTache('aidant');
+  assert.equal(title.value, 'Lait');
+  assert.equal(date.value, '2028-07-16');
+  const staleProfile = context.proposerTache('aidant');
+  context.activeSeniorProfileId = 'senior-2';
+  pending[3].resolve({ suggestion: { title: 'Profil précédent', dueDate: null } });
+  await staleProfile;
+  assert.equal(result.hidden, true);
+  assert.equal(title.value, 'Lait');
 });
 
 test('task dictation keeps an editable draft and ignores cancelled or stale results', () => {
@@ -451,6 +518,7 @@ test('both task panels provide a manual refresh button that reloads the right li
         return elements.get(id);
       }
     },
+    annulerPropositionTache() {},
     chargerTachesPartagees: role => loaded.push(role),
     chargerTachesIntervenant() {}
   };

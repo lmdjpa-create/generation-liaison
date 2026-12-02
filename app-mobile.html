@@ -1941,6 +1941,16 @@
                 <button type="button" id="senior-task-dictation">🎙️ Dicter la tâche</button>
                 <p class="helper-text">La dictée dépend du navigateur : son fournisseur peut traiter votre voix. Vérifiez le titre avant d’ajouter la tâche. Évitez les informations médicales ou sensibles.</p>
                 <p id="senior-task-dictation-status" class="helper-text" role="status" aria-live="polite"></p>
+                <button type="button" id="senior-task-suggest">✨ Proposer une tâche</button>
+                <p class="helper-text">Après votre confirmation, le titre est envoyé à OpenAI pour proposer un titre et éventuellement une date. L’IA peut se tromper. Ne transmettez aucune donnée de santé ou information sensible.</p>
+                <p id="senior-task-suggest-status" class="helper-text" role="status" aria-live="polite"></p>
+                <div id="senior-task-suggest-result" hidden>
+                    <strong>Proposition à vérifier :</strong>
+                    <p id="senior-task-suggest-text"></p>
+                    <p id="senior-task-suggest-date"></p>
+                    <button type="button" id="senior-task-suggest-apply">Utiliser la proposition</button>
+                    <button type="button" id="senior-task-suggest-dismiss">Garder mon texte</button>
+                </div>
                 <label for="senior-task-date">Date prévue (facultative)</label>
                 <input id="senior-task-date" type="date" min="0001-01-01" max="9999-12-31">
                 <button type="submit" id="senior-task-submit">Ajouter</button>
@@ -2336,6 +2346,16 @@
             <button type="button" id="aidant-task-dictation">🎙️ Dicter la tâche</button>
             <p class="helper-text">La dictée dépend du navigateur : son fournisseur peut traiter votre voix. Vérifiez le titre avant d’ajouter la tâche. Évitez les informations médicales ou sensibles.</p>
             <p id="aidant-task-dictation-status" class="helper-text" role="status" aria-live="polite"></p>
+            <button type="button" id="aidant-task-suggest">✨ Proposer une tâche</button>
+            <p class="helper-text">Après votre confirmation, le titre est envoyé à OpenAI pour proposer un titre et éventuellement une date. L’IA peut se tromper. Ne transmettez aucune donnée de santé ou information sensible.</p>
+            <p id="aidant-task-suggest-status" class="helper-text" role="status" aria-live="polite"></p>
+            <div id="aidant-task-suggest-result" hidden>
+                <strong>Proposition à vérifier :</strong>
+                <p id="aidant-task-suggest-text"></p>
+                <p id="aidant-task-suggest-date"></p>
+                <button type="button" id="aidant-task-suggest-apply">Utiliser la proposition</button>
+                <button type="button" id="aidant-task-suggest-dismiss">Garder mon texte</button>
+            </div>
             <label for="aidant-task-date">Date prévue (facultative)</label>
             <input id="aidant-task-date" type="date" min="0001-01-01" max="9999-12-31">
             <button type="submit" id="aidant-task-submit">Ajouter</button>
@@ -3496,6 +3516,8 @@
     let nextVisitMessage = 'Chargement du prochain rendez-vous…';
     let sharedTasksLoadId = 0;
     let sharedTasksContextRevision = 0;
+    let taskSuggestionRevision = 0;
+    let taskSuggestion = null;
     let shoppingListRevision = 0;
     let shoppingListLoaded = false;
     let shoppingListServerRevision = 0;
@@ -3980,7 +4002,10 @@
 
         fermerAccueilLouis();
         stopReadAloud();
-        if (screenName !== (connectedUser.role === 'senior' ? 'more' : 'aidant')) annulerDicteeTache();
+        if (screenName !== (connectedUser.role === 'senior' ? 'more' : 'aidant')) {
+            annulerDicteeTache();
+            annulerPropositionTache();
+        }
         if (screenName !== 'messages') {
             annulerDicteeMessage();
             annulerPropositionMessage();
@@ -5671,6 +5696,7 @@
 
     function reinitialiserTachesPartagees() {
         annulerDicteeTache();
+        annulerPropositionTache();
         sharedTasksContextRevision++;
         sharedTasksLoadId++;
         keyContactsLoadId++;
@@ -10678,6 +10704,87 @@
         }
     }
 
+    function annulerPropositionTache() {
+        taskSuggestionRevision++;
+        taskSuggestion = null;
+        for (const role of ['senior', 'aidant']) {
+            document.getElementById(`${role}-task-suggest`).disabled = false;
+            document.getElementById(`${role}-task-suggest-status`).textContent = '';
+            document.getElementById(`${role}-task-suggest-text`).textContent = '';
+            document.getElementById(`${role}-task-suggest-date`).textContent = '';
+            document.getElementById(`${role}-task-suggest-result`).hidden = true;
+        }
+    }
+
+    async function proposerTache(role) {
+        if (!['senior', 'aidant'].includes(role) || connectedUser?.role !== role ||
+            (role === 'aidant' && !activeSeniorProfileId)) return;
+        const button = document.getElementById(`${role}-task-suggest`);
+        const input = document.getElementById(`${role}-task-title`);
+        const dateInput = document.getElementById(`${role}-task-date`);
+        const details = document.getElementById(`${role}-tasks-details`);
+        const status = document.getElementById(`${role}-task-suggest-status`);
+        const t = value => window.generationLiaisonTranslate(value);
+        if (button.disabled || !details.open || document.hidden) return;
+        if (!input.value.trim()) {
+            status.textContent = t('Écrivez ou dictez une tâche avant de demander une proposition.');
+            return;
+        }
+        if (!window.confirm(t('Le titre sera envoyé à OpenAI. Ne transmettez aucune donnée de santé ou information sensible. Continuer ?'))) return;
+        annulerDicteeTache();
+        annulerPropositionTache();
+        const revision = taskSuggestionRevision;
+        const userId = connectedUser.id;
+        const seniorId = role === 'aidant' ? activeSeniorProfileId : connectedUser.seniorId;
+        const original = input.value;
+        const originalDate = dateInput.value;
+        const current = () => revision === taskSuggestionRevision && connectedUser?.id === userId &&
+            connectedUser?.role === role && (role === 'aidant' ? activeSeniorProfileId : connectedUser.seniorId) === seniorId &&
+            !document.hidden && details.open && input.value === original && dateInput.value === originalDate;
+        button.disabled = true;
+        status.textContent = t('Préparation de la proposition…');
+        try {
+            const result = await planningRequest('/api/shared-tasks/suggestion', {
+                method: 'POST', body: { text: original, confirmed: true }
+            });
+            if (!current()) return;
+            if (!result.suggestion || typeof result.suggestion.title !== 'string' ||
+                !(result.suggestion.dueDate === null || typeof result.suggestion.dueDate === 'string')) {
+                throw new Error(t('La proposition de tâche est invalide. Réessayez.'));
+            }
+            taskSuggestion = { ...result.suggestion, role, userId, seniorId, original, originalDate };
+            document.getElementById(`${role}-task-suggest-text`).textContent = result.suggestion.title;
+            document.getElementById(`${role}-task-suggest-date`).textContent = result.suggestion.dueDate
+                ? t('Date proposée : {date} (à vérifier)').replace('{date}', result.suggestion.dueDate)
+                : t('Aucune date proposée : votre date reste inchangée.');
+            document.getElementById(`${role}-task-suggest-result`).hidden = false;
+            status.textContent = t('Vérifiez la proposition avant de l’utiliser.');
+        } catch (error) {
+            if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de préparer une proposition.');
+        } finally {
+            if (revision === taskSuggestionRevision) button.disabled = false;
+        }
+    }
+
+    function appliquerPropositionTache(role) {
+        const proposal = taskSuggestion;
+        const input = document.getElementById(`${role}-task-title`);
+        const dateInput = document.getElementById(`${role}-task-date`);
+        const seniorId = role === 'aidant' ? activeSeniorProfileId : connectedUser?.seniorId;
+        if (!proposal || proposal.role !== role || connectedUser?.role !== role ||
+            connectedUser?.id !== proposal.userId || seniorId !== proposal.seniorId ||
+            input.value !== proposal.original || dateInput.value !== proposal.originalDate ||
+            document.hidden || !document.getElementById(`${role}-tasks-details`).open) {
+            annulerPropositionTache();
+            return;
+        }
+        input.value = proposal.title;
+        if (proposal.dueDate !== null) dateInput.value = proposal.dueDate;
+        annulerPropositionTache();
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.focus();
+    }
+
     function annulerDicteeMessage() {
         const recognition = messageDictation;
         if (!recognition) return;
@@ -13269,6 +13376,7 @@
         const button = document.getElementById(`${role}-task-submit`);
         if (button.disabled) return;
         annulerDicteeTache();
+        annulerPropositionTache();
         const input = document.getElementById(`${role}-task-title`);
         const dateInput = document.getElementById(`${role}-task-date`);
         const status = document.getElementById(`${role}-task-submit-status`);
@@ -13338,9 +13446,18 @@
             const details = document.getElementById(`${role}-tasks-details`);
             details.addEventListener('toggle', () => {
                 if (details.open && connectedUser?.role === role) chargerTachesPartagees(role);
-                else if (!details.open && taskDictation?.taskRole === role) annulerDicteeTache();
+                else if (!details.open) {
+                    if (taskDictation?.taskRole === role) annulerDicteeTache();
+                    annulerPropositionTache();
+                }
             });
             document.getElementById(`${role}-task-dictation`).addEventListener('click', () => dicterTache(role));
+            document.getElementById(`${role}-task-suggest`).addEventListener('click', () => proposerTache(role));
+            document.getElementById(`${role}-task-suggest-apply`).addEventListener('click', () => appliquerPropositionTache(role));
+            document.getElementById(`${role}-task-suggest-dismiss`).addEventListener('click', annulerPropositionTache);
+            document.getElementById(`${role}-task-title`).addEventListener('input', annulerPropositionTache);
+            document.getElementById(`${role}-task-date`).addEventListener('input', annulerPropositionTache);
+            document.getElementById(`${role}-task-date`).addEventListener('change', annulerPropositionTache);
             document.getElementById(`${role}-tasks-refresh`).addEventListener('click', () => chargerTachesPartagees(role));
             document.getElementById(`${role}-tasks-form`).addEventListener('submit', event => ajouterTachePartagee(role, event));
         }
@@ -16189,6 +16306,7 @@
         if (document.hidden) {
             annulerDicteeMessage();
             annulerDicteeTache();
+            annulerPropositionTache();
         }
     });
 </script>
