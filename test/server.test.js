@@ -861,7 +861,7 @@ test('captures home positions with consent and shows approximate intervention di
   assert.match(source, /navigator\.geolocation\.getCurrentPosition/);
   assert.match(source, /La personne \(ou son aidant autorisé\) a donné son accord/);
   assert.match(source, /locationConsent: document\.getElementById\('contact-location-consent'\)\.checked/);
-  assert.match(source, /À environ \$\{distanceKm\} km de votre point de départ enregistré/);
+  assert.match(source, /generationLiaisonTranslate\('À environ \{distance\} km de votre point de départ enregistré \(distance à vol d’oiseau\)\.'\)\s*\.replace\('\{distance\}', distanceKm\)/);
   assert.match(source, /hors de votre rayon déclaré/);
   assert.match(serverSource, /app\.put\('\/api\/planning\/professional-location'/);
   assert.match(distanceSource, /6371 \* 2 \* Math\.atan2/);
@@ -1246,13 +1246,13 @@ test('closes an account only after confirming its password and records the erasu
     'app_shopping_list_shares',
     'app_shopping_lists',
     'app_user_contacts',
-    'planning_service_reviews',
     'establishment_care_audit',
     'establishment_care_consent',
     'establishment_care_entries',
     'establishment_contacts',
     'establishment_profiles',
-    'establishment_resident_accounts'
+    'establishment_resident_accounts',
+    'planning_service_reviews'
   ]);
 });
 
