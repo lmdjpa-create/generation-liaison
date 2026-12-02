@@ -14694,31 +14694,65 @@
     document.getElementById('resident-password-form').addEventListener('submit', async event => {
         event.preventDefault();
         const status = document.getElementById('resident-password-status');
+        const userId = connectedUser?.id;
+        const role = connectedUser?.role;
+        const sessionToken = localStorage.getItem(SESSION_KEY);
+        const isCurrentRequest = () => sessionToken && localStorage.getItem(SESSION_KEY) === sessionToken &&
+            connectedUser?.id === userId && connectedUser?.role === role &&
+            notificationPreferencesSession?.userId === userId && notificationPreferencesSession.role === role &&
+            notificationPreferencesSession.authorization === `Bearer ${sessionToken}`;
+        if (!userId || !isCurrentRequest()) {
+            status.textContent = window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.');
+            return;
+        }
         const newPassword = document.getElementById('resident-new-password').value;
         if (newPassword !== document.getElementById('resident-confirm-password').value) {
             status.textContent = window.generationLiaisonTranslate('Les deux nouveaux mots de passe ne correspondent pas.');
             return;
         }
         const button = event.currentTarget.querySelector('[type="submit"]');
+        if (button.disabled) return;
         button.disabled = true;
+        let newSessionToken = null;
+        const isCurrentResult = () => newSessionToken && localStorage.getItem(SESSION_KEY) === newSessionToken &&
+            connectedUser?.id === userId && connectedUser?.role === role;
         try {
             const result = await readResponse(await fetch(`${SERVER_URL}/api/auth/change-resident-password`, {
-                method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+                method: 'POST', headers: { Authorization: `Bearer ${sessionToken}`, 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     currentPassword: document.getElementById('resident-current-password').value,
                     newPassword, acceptedTerms: document.getElementById('resident-accept-terms').checked,
                     acceptedTermsVersion: '2026-11-03.1'
                 })
             }));
+            if (typeof result.token !== 'string' || !result.token || result.user?.id !== userId || result.user.role !== role) {
+                throw new Error('Réponse de changement de mot de passe invalide.');
+            }
+            if (!isCurrentRequest()) {
+                try {
+                    const response = await fetch(`${SERVER_URL}/api/auth/logout`, {
+                        method: 'POST', headers: { Authorization: `Bearer ${result.token}` }
+                    });
+                    if (!response.ok && response.status !== 401) throw new Error('Révocation non confirmée.');
+                } catch (error) {
+                    console.error('Révocation de la session issue du changement de mot de passe impossible :', error);
+                }
+                return;
+            }
+            newSessionToken = result.token;
             localStorage.setItem(SESSION_KEY, result.token);
             reinitialiserSuiviPartage();
             event.currentTarget.reset();
             status.textContent = '';
             await setAuthenticatedView(result.user);
-            if (result.user.role === 'senior') {
+            if (!isCurrentResult()) return;
+            if (role === 'senior') {
                 try {
-                    const consent = await readResponse(await fetch(`${SERVER_URL}/api/care/consent`, { headers: authHeaders() }));
-                    if (connectedUser?.id === result.user.id && consent.establishment && !consent.establishment.decided) {
+                    const consent = await readResponse(await fetch(`${SERVER_URL}/api/care/consent`, {
+                        headers: { Authorization: `Bearer ${newSessionToken}` }
+                    }));
+                    if (!isCurrentResult()) return;
+                    if (consent.establishment && !consent.establishment.decided) {
                         document.getElementById('care-onboarding-establishment').textContent = consent.establishment.establishment_name;
                         document.getElementById('care-onboarding-status').textContent = '';
                         document.querySelectorAll('.screen-container').forEach(screen => screen.classList.remove('active'));
@@ -14726,10 +14760,18 @@
                         document.getElementById('screen-care-onboarding').classList.add('active');
                     }
                 } catch (error) {
+                    if (!isCurrentResult()) {
+                        console.error('Chargement du partage devenu obsolète :', error);
+                        return;
+                    }
                     showToast('Votre mot de passe est enregistré, mais la demande de partage est indisponible. Réessayez dans le carnet de votre établissement.', false);
                 }
             }
         } catch (error) {
+            if (!(newSessionToken ? isCurrentResult() : isCurrentRequest())) {
+                console.error('Changement de mot de passe devenu obsolète :', error);
+                return;
+            }
             status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de modifier le mot de passe.');
         } finally {
             button.disabled = false;

@@ -345,6 +345,128 @@ test('resident sign-in ignores duplicate submissions and restores the button', a
   }
 });
 
+function createResidentPasswordChange(phase) {
+  let handler, finish, fail, signalStarted;
+  const started = new Promise(resolve => { signalStarted = resolve; });
+  const pending = new Promise((resolve, reject) => { finish = resolve; fail = reject; });
+  const storage = new Map([['session', 'old-token']]);
+  const requests = [], toasts = [];
+  const status = { textContent: '' }, button = { disabled: false };
+  const form = {
+    addEventListener: (_, listener) => { handler = listener; },
+    querySelector: () => button,
+    reset() { this.resets = (this.resets || 0) + 1; }
+  };
+  const nodes = {
+    'resident-password-form': form, 'resident-password-status': status,
+    'resident-new-password': { value: 'new-password' },
+    'resident-confirm-password': { value: 'new-password' },
+    'resident-current-password': { value: 'old-password' },
+    'resident-accept-terms': { checked: true },
+    'care-onboarding-establishment': { textContent: '' },
+    'care-onboarding-status': { textContent: '' },
+    'nav-bar': { style: {} },
+    'screen-care-onboarding': { classList: { add() { throw new Error('stale onboarding'); } } }
+  };
+  const result = { token: 'rotated-token', user: { id: 'resident', role: 'senior' } };
+  const context = {
+    connectedUser: { id: 'resident', role: 'senior' },
+    notificationPreferencesSession: { userId: 'resident', role: 'senior', authorization: 'Bearer old-token' },
+    localStorage: { getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value) },
+    SESSION_KEY: 'session', SERVER_URL: '',
+    document: { getElementById: id => nodes[id], querySelectorAll: () => [] },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    reinitialiserSuiviPartage() {},
+    setAuthenticatedView: async user => {
+      context.connectedUser = user;
+      context.notificationPreferencesSession = { userId: user.id, role: user.role, authorization: 'Bearer rotated-token' };
+      if (phase === 'view') { signalStarted(); await pending; }
+    },
+    fetch: async (url, options) => {
+      requests.push({ url, options });
+      if (url.endsWith('change-resident-password')) {
+        if (phase === 'response' || phase === 'failure') { signalStarted(); return pending; }
+        return { ok: true, json: () => {
+          if (phase === 'body') { signalStarted(); return pending; }
+          return Promise.resolve(result);
+        } };
+      }
+      if (url.endsWith('/logout')) return { ok: true, status: 204 };
+      if (url.endsWith('/consent')) {
+        if (phase === 'consent' || phase === 'consent-failure') { signalStarted(); return pending; }
+        return { ok: true, json: async () => ({ establishment: { decided: true } }) };
+      }
+      throw new Error('unexpected request');
+    },
+    readResponse: async response => {
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error);
+      return data;
+    },
+    showToast: (...args) => toasts.push(args),
+    console: { error() {} }
+  };
+  vm.runInNewContext(extract("    document.getElementById('resident-password-form').addEventListener", '    async function deciderPartageInitial(consented)'), context);
+  return { context, storage, requests, toasts, status, form, button, started, finish, fail, result,
+    submit: () => handler({ preventDefault() {}, currentTarget: form }) };
+}
+
+test('a late temporary-password change cannot replace a newer session', async () => {
+  for (const phase of ['response', 'body', 'failure', 'view', 'consent', 'consent-failure']) {
+    const app = createResidentPasswordChange(phase);
+    const changing = app.submit();
+    await app.started;
+    app.storage.set('session', 'new-session');
+    app.status.textContent = 'new-session-status';
+    if (phase === 'failure' || phase === 'consent-failure') app.fail(new Error('old failure'));
+    else if (phase === 'response') app.finish({ ok: true, json: async () => app.result });
+    else if (phase === 'body') app.finish(app.result);
+    else if (phase === 'consent') app.finish({ ok: true, json: async () => ({ establishment: { decided: false } }) });
+    else app.finish();
+    await changing;
+    assert.equal(app.storage.get('session'), 'new-session', phase);
+    assert.equal(app.status.textContent, 'new-session-status', phase);
+    assert.deepEqual(app.toasts, [], phase);
+    assert.equal(app.button.disabled, false, phase);
+    const cleanup = app.requests.filter(request => request.url.endsWith('/logout'));
+    assert.equal(cleanup.length, ['response', 'body'].includes(phase) ? 1 : 0, phase);
+    if (cleanup.length) assert.equal(cleanup[0].options.headers.Authorization, 'Bearer rotated-token');
+    if (phase === 'consent' || phase === 'consent-failure') {
+      assert.equal(app.requests[1].options.headers.Authorization, 'Bearer rotated-token');
+    }
+  }
+});
+
+test('temporary-password change installs the rotated session and checks consent', async () => {
+  const app = createResidentPasswordChange('normal');
+  await app.submit();
+  assert.equal(app.requests[0].options.headers.Authorization, 'Bearer old-token');
+  assert.equal(app.requests[0].options.headers['X-Senior-Profile-Id'], undefined);
+  assert.equal(app.storage.get('session'), 'rotated-token');
+  assert.equal(app.requests[1].options.headers.Authorization, 'Bearer rotated-token');
+  assert.equal(app.form.resets, 1);
+  assert.equal(app.button.disabled, false);
+});
+
+test('a stale resident view cannot change the password of another session', async () => {
+  const app = createResidentPasswordChange('normal');
+  app.storage.set('session', 'new-session');
+  await app.submit();
+  assert.equal(app.requests.length, 0);
+  assert.match(app.status.textContent, /session a changé/);
+});
+
+test('temporary-password changes cannot be submitted twice while pending', async () => {
+  const app = createResidentPasswordChange('response');
+  const changing = app.submit();
+  await app.started;
+  await app.submit();
+  assert.equal(app.requests.length, 1);
+  app.finish({ ok: true, json: async () => app.result });
+  await changing;
+  assert.equal(app.storage.get('session'), 'rotated-token');
+});
+
 test('sign-in and registration cannot overlap across forms', async () => {
   let finishFetch;
   let finishView;
