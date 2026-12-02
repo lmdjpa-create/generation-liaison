@@ -823,7 +823,7 @@
             :is(#main-app-senior, #screen-aidant) .action-tile { flex-direction: row; text-align: left; }
             #main-app-senior .next-visit-card { flex-wrap: wrap; }
         }
-        #weekly-print-root { display: none; }
+        #weekly-print-root, #emergency-passport-print-root { display: none; }
         .weekly-preview img { display: block; max-width: 100%; max-height: 260px; object-fit: contain; }
         #senior-game-section .game-choice {
             min-height: 56px; padding: 14px 18px; font-size: 1.125rem;
@@ -1093,6 +1093,12 @@
             body.gazette-printing #weekly-print-root { display: block; color: #000; background: #fff; }
             #weekly-print-root img { display: block; max-width: 100%; max-height: 240px; object-fit: contain; }
             #weekly-print-root article { break-inside: avoid; margin: 12px 0; }
+            body.passport-printing > :not(#emergency-passport-print-root) { display: none !important; }
+            body.passport-printing #emergency-passport-print-root { display: block; color: #000; background: #fff; }
+            #emergency-passport-print-root article { max-width: 800px; margin: 0 auto; padding: 18px; font: 14pt/1.4 Arial, sans-serif; }
+            #emergency-passport-print-root h1 { font-size: 24pt; }
+            #emergency-passport-print-root h2 { margin: 18px 0 6px; font-size: 16pt; }
+            #emergency-passport-print-root section { break-inside: avoid; border-top: 1px solid #444; padding-top: 8px; }
         }
         body.staff-mode #screen-settings > section:not(#louis-startup-settings):not(#staff-louis-panel) { display: none; }
         body.establishment-mode #screen-settings > section:not(#louis-startup-settings) { display: none; }
@@ -1122,6 +1128,7 @@
 </section>
 <a class="skip-link" href="#main-content" onclick="allerAuContenu(event)">Aller au contenu principal</a>
 <div id="weekly-print-root"></div>
+<div id="emergency-passport-print-root"></div>
 
 <div id="toast">✅ Action enregistrée !</div>
 
@@ -1523,6 +1530,24 @@
             </form>
             <p id="senior-key-contacts-status" role="status" aria-live="polite"></p>
             <div id="senior-key-contacts-list"></div>
+            <details id="senior-emergency-passport-details">
+              <summary>Passeport d’urgence imprimable</summary>
+              <p class="helper-text">Ajoutez les informations que vous souhaitez faire figurer. Elles restent dans cette page et ne sont pas enregistrées par l’application. Vérifiez le document et sa confidentialité avant de l’imprimer.</p>
+              <label for="senior-passport-address">Adresse du domicile</label>
+              <textarea id="senior-passport-address" maxlength="500" rows="2"></textarea>
+              <label for="senior-passport-allergies">Allergies ou alertes déclarées</label>
+              <textarea id="senior-passport-allergies" maxlength="800" rows="3"></textarea>
+              <label for="senior-passport-treatments">Traitements habituels (à vérifier)</label>
+              <textarea id="senior-passport-treatments" maxlength="800" rows="3"></textarea>
+              <label for="senior-passport-routines">Habitudes et informations utiles</label>
+              <textarea id="senior-passport-routines" maxlength="800" rows="3"></textarea>
+              <label for="senior-passport-providers">Professionnels et prestataires utiles</label>
+              <textarea id="senior-passport-providers" maxlength="800" rows="3"></textarea>
+              <button type="button" id="senior-passport-prepare">Préparer le passeport</button>
+              <button type="button" id="senior-passport-print" hidden>Imprimer / enregistrer en PDF</button>
+              <p id="senior-passport-status" role="status" aria-live="polite"></p>
+              <div id="senior-passport-preview" hidden></div>
+            </details>
           </details>
         </section>
         <section class="form-card" style="text-align:left;">
@@ -3422,6 +3447,7 @@
     let sharedShoppingListLoadIds = { aidant: 0, pro: 0 };
     let sharedShoppingListIntervals = { senior: null, aidant: null, pro: null };
     let sharedShoppingListLoading = { aidant: false, pro: false };
+    let emergencyPassportRevision = 0;
     let keyContactsLoadId = 0;
     let consentLoadId = 0;
     let sharedFollowingRevision = 0;
@@ -5617,6 +5643,14 @@
         document.getElementById('senior-shopping-share').open = false;
         document.getElementById('senior-shopping-collaborative-share').open = false;
         document.getElementById('senior-shopping-details').open = false;
+        emergencyPassportRevision++;
+        for (const id of ['senior-passport-address', 'senior-passport-allergies', 'senior-passport-treatments', 'senior-passport-routines', 'senior-passport-providers']) {
+            document.getElementById(id).value = '';
+        }
+        document.getElementById('senior-passport-preview').replaceChildren();
+        document.getElementById('senior-passport-preview').hidden = true;
+        document.getElementById('senior-passport-print').hidden = true;
+        document.getElementById('senior-passport-status').textContent = '';
         document.getElementById('pro-intervention-tasks-list').replaceChildren();
         document.getElementById('pro-intervention-tasks-status').textContent = '';
         document.getElementById('pro-intervention-tasks-details').open = false;
@@ -15014,6 +15048,98 @@
         }
     }
 
+    async function preparerPasseportUrgence() {
+        if (connectedUser?.role !== 'senior') return;
+        const revision = ++emergencyPassportRevision;
+        const userId = connectedUser.id;
+        const status = document.getElementById('senior-passport-status');
+        const prepare = document.getElementById('senior-passport-prepare');
+        const print = document.getElementById('senior-passport-print');
+        const preview = document.getElementById('senior-passport-preview');
+        prepare.disabled = true;
+        print.hidden = true;
+        preview.replaceChildren();
+        preview.hidden = true;
+        status.textContent = window.generationLiaisonTranslate('Chargement des informations utiles…');
+        try {
+            const result = await planningRequest('/api/key-contacts');
+            if (revision !== emergencyPassportRevision || connectedUser?.id !== userId || connectedUser?.role !== 'senior') return;
+            const passport = document.createElement('article');
+            passport.append(makeTextElement('h1', window.generationLiaisonTranslate('Passeport d’urgence')));
+            passport.append(makeTextElement('p', `${window.generationLiaisonTranslate('Pour')} : ${connectedUser.name || window.generationLiaisonTranslate('Senior')}`));
+            passport.append(makeTextElement('p', `${window.generationLiaisonTranslate('Préparé le')} ${new Date().toLocaleDateString(window.generationLiaisonLocale())}`));
+            passport.append(makeTextElement('p', window.generationLiaisonTranslate('En cas d’urgence en France : 15 ou 112. Ce document est indicatif et ne remplace pas les secours.')));
+
+            const addSection = (title, value) => {
+                const section = document.createElement('section');
+                section.append(makeTextElement('h2', title));
+                section.append(makeTextElement('p', value.trim() || window.generationLiaisonTranslate('Non renseigné')));
+                passport.append(section);
+            };
+            addSection(window.generationLiaisonTranslate('Adresse du domicile'),
+                document.getElementById('senior-passport-address').value);
+            addSection(window.generationLiaisonTranslate('Allergies ou alertes déclarées'),
+                document.getElementById('senior-passport-allergies').value);
+            addSection(window.generationLiaisonTranslate('Traitements habituels (à vérifier)'),
+                document.getElementById('senior-passport-treatments').value);
+            addSection(window.generationLiaisonTranslate('Habitudes et informations utiles'),
+                document.getElementById('senior-passport-routines').value);
+            addSection(window.generationLiaisonTranslate('Professionnels et prestataires utiles'),
+                document.getElementById('senior-passport-providers').value);
+
+            const contactsSection = document.createElement('section');
+            contactsSection.append(makeTextElement('h2', window.generationLiaisonTranslate('Contacts utiles')));
+            if (result.contacts?.length) {
+                for (const contact of result.contacts) {
+                    contactsSection.append(makeTextElement('p',
+                        `${contact.name} — ${contact.description} — ${contact.phone}`));
+                }
+            } else {
+                contactsSection.append(makeTextElement('p', window.generationLiaisonTranslate('Aucun contact pour le moment.')));
+            }
+            passport.append(contactsSection);
+            preview.replaceChildren(passport);
+            preview.hidden = false;
+            print.hidden = false;
+            status.textContent = window.generationLiaisonTranslate('Vérifiez les informations avant impression. Le contenu saisi ici n’est pas enregistré.');
+        } catch (error) {
+            if (revision === emergencyPassportRevision && connectedUser?.id === userId) {
+                status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de préparer le passeport.');
+            }
+        } finally {
+            if (revision === emergencyPassportRevision && connectedUser?.id === userId) prepare.disabled = false;
+        }
+    }
+
+    function imprimerPasseportUrgence() {
+        if (connectedUser?.role !== 'senior') return;
+        const preview = document.getElementById('senior-passport-preview');
+        if (!preview.firstElementChild) return;
+        const status = document.getElementById('senior-passport-status');
+        if (typeof window.print !== 'function') {
+            status.textContent = window.generationLiaisonTranslate('L’impression n’est pas disponible sur cet appareil.');
+            return;
+        }
+        document.getElementById('emergency-passport-print-root').replaceChildren(preview.firstElementChild.cloneNode(true));
+        document.body.classList.add('passport-printing');
+        try {
+            window.print();
+        } catch (error) {
+            document.body.classList.remove('passport-printing');
+            document.getElementById('emergency-passport-print-root').replaceChildren();
+            status.textContent = window.generationLiaisonTranslate('Impossible d’ouvrir l’impression.');
+        }
+    }
+
+    function configurerPasseportUrgence() {
+        document.getElementById('senior-passport-prepare').addEventListener('click', preparerPasseportUrgence);
+        document.getElementById('senior-passport-print').addEventListener('click', imprimerPasseportUrgence);
+        window.addEventListener('afterprint', () => {
+            document.body.classList.remove('passport-printing');
+            document.getElementById('emergency-passport-print-root').replaceChildren();
+        });
+    }
+
     function configurerAlbumJournal() {
         window.addEventListener('afterprint', () => {
             document.body.classList.remove('gazette-printing');
@@ -15220,6 +15346,7 @@
     async function initApp() {
         configurerTuilesAidant();
         configurerAlbumJournal();
+        configurerPasseportUrgence();
         configurerAccueilLouis();
         configurerDicteeMessagerie();
         for (const prefix of ['personal-louis', 'senior-louis', 'staff-louis']) {

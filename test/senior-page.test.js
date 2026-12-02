@@ -329,6 +329,57 @@ test('read-aloud button reports unsupported devices and synthesis errors', () =>
   assert.equal(failedButton.attributes['aria-pressed'], 'false');
 });
 
+test('emergency passport uses current contacts and keeps entered details client-side', async () => {
+  const elements = new Map();
+  function element(tag = '') {
+    return {
+      tag, value: '', textContent: '', hidden: false, disabled: false, children: [],
+      append(...children) { this.children.push(...children); },
+      replaceChildren(...children) { this.children = children; }
+    };
+  }
+  const getElementById = id => {
+    if (!elements.has(id)) elements.set(id, element(id));
+    return elements.get(id);
+  };
+  for (const [id, value] of [
+    ['senior-passport-address', '1 rue du Test'],
+    ['senior-passport-allergies', 'Arachides'],
+    ['senior-passport-treatments', 'Traitement à vérifier'],
+    ['senior-passport-routines', 'Appeler ma fille'],
+    ['senior-passport-providers', 'Pharmacie du quartier']
+  ]) getElementById(id).value = value;
+  const requests = [];
+  const context = {
+    emergencyPassportRevision: 0,
+    connectedUser: { id: 'senior-id', role: 'senior', name: 'Camille' },
+    window: {
+      generationLiaisonTranslate: value => value,
+      generationLiaisonTranslateError: (message, fallback) => message || fallback,
+      generationLiaisonLocale: () => 'fr-FR'
+    },
+    document: { getElementById, createElement: tag => element(tag) },
+    makeTextElement(tag, text) { const result = element(tag); result.textContent = text; return result; },
+    planningRequest: async (url, options) => {
+      requests.push({ url, options });
+      return { contacts: [{ name: 'Médecin', description: 'Médecin traitant', phone: '0102030405' }] };
+    }
+  };
+  const start = source.indexOf('    async function preparerPasseportUrgence()');
+  const end = source.indexOf('    function imprimerPasseportUrgence()', start);
+  assert.ok(start >= 0 && end > start);
+  vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.prepare = preparerPasseportUrgence;`, context);
+  await context.prepare();
+  assert.deepEqual(requests, [{ url: '/api/key-contacts', options: undefined }]);
+  assert.equal(getElementById('senior-passport-preview').hidden, false);
+  assert.equal(getElementById('senior-passport-print').hidden, false);
+  const rendered = JSON.stringify(getElementById('senior-passport-preview').children);
+  for (const value of ['Camille', '1 rue du Test', 'Arachides', 'Traitement à vérifier', 'Appeler ma fille', 'Pharmacie du quartier', '0102030405']) {
+    assert.ok(rendered.includes(value), `Missing passport detail: ${value}`);
+  }
+  assert.match(source, /Elles restent dans cette page et ne sont pas enregistrées par l’application/);
+});
+
 function voiceTestContext() {
   const elements = {};
   const element = id => elements[id] ||= {
