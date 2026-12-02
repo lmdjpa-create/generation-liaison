@@ -3545,6 +3545,7 @@
     'Vous pouvez préciser comment vous vous sentez.': 'You can say more about how you feel.',
     'Vous pouvez expliquer ce qui ne va pas. En cas d’urgence en France, appelez le 15 ou le 112. Dans un autre pays, contactez les secours locaux.': 'You can explain what is wrong. In an emergency in France, call 15 or 112. In another country, contact local emergency services.',
     'Votre choix sera envoyé seulement si vous confirmez. Vous pouvez ajouter un message.': 'Your choice will only be sent if you confirm. You can add a message.',
+    'Ne dictez pas de données de santé ou d’informations sensibles.': 'Do not dictate health data or sensitive information.',
     'Votre réponse doit contenir au maximum 1 200 caractères, choix compris.': 'Your answer must contain at most 1,200 characters, including your choice.',
     'Vous pouvez aussi agrandir tout l’affichage sur cet appareil, sans masquer de fonctions.': 'You can also enlarge the entire display on this device without hiding features.',
     'Agrandir tout l’affichage': 'Enlarge the entire display',

@@ -43,6 +43,14 @@ test('daily reassurance explains that selecting a mood does not notify caregiver
   );
 });
 
+test('professional voice dictation warns against sensitive information in English', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(
+    translate('Ne dictez pas de données de santé ou d’informations sensibles.'),
+    'Do not dictate health data or sensitive information.'
+  );
+});
+
 function setup(initialLanguage = 'fr', texts = ['Date de naissance', 'Chargement des messages…']) {
   const listeners = new Map();
   const nodes = texts.map(textContent => ({

@@ -2754,6 +2754,10 @@
                 </div>
                 <p class="message-character-count" id="message-count-pro" role="status" aria-live="polite">0 / 2 000</p>
                 <button type="button" class="secondary-message-action" onclick="effacerBrouillonMessage('pro')">Effacer mon texte</button>
+                <button id="message-dictation-pro" type="button">🎙️ Dicter mon message</button>
+                <p class="helper-text">La dictée dépend du navigateur : son fournisseur peut traiter votre voix. Vérifiez le texte avant de l’envoyer.</p>
+                <p class="helper-text">Ne dictez pas de données de santé ou d’informations sensibles.</p>
+                <p id="message-dictation-status-pro" class="helper-text" role="status" aria-live="polite"></p>
                 <button type="submit">Envoyer</button>
             </form>
             <p id="message-status-pro" class="helper-text" aria-live="polite"></p>
@@ -10558,10 +10562,11 @@
         const recognition = messageDictation;
         if (!recognition) return;
         messageDictation = null;
-        document.getElementById('message-dictation-senior').textContent =
+        const role = recognition.messageRole || 'senior';
+        document.getElementById(`message-dictation-${role}`).textContent =
             window.generationLiaisonTranslate('🎙️ Dicter mon message');
-        document.getElementById('message-dictation-senior').disabled = false;
-        document.getElementById('message-dictation-status').textContent = '';
+        document.getElementById(`message-dictation-${role}`).disabled = false;
+        document.getElementById(role === 'senior' ? 'message-dictation-status' : 'message-dictation-status-pro').textContent = '';
         try {
             recognition.abort();
         } catch (error) {
@@ -10570,11 +10575,15 @@
     }
 
     function dicterMessageSenior() {
-        if (connectedUser?.role !== 'senior') return;
-        const button = document.getElementById('message-dictation-senior');
-        const status = document.getElementById('message-dictation-status');
-        const input = document.getElementById('message-text-senior');
-        const select = document.getElementById('message-contact-senior');
+        dicterMessage('senior');
+    }
+
+    function dicterMessage(role) {
+        if (!['senior', 'pro'].includes(role) || connectedUser?.role !== role) return;
+        const button = document.getElementById(`message-dictation-${role}`);
+        const status = document.getElementById(role === 'senior' ? 'message-dictation-status' : 'message-dictation-status-pro');
+        const input = document.getElementById(`message-text-${role}`);
+        const select = document.getElementById(`message-contact-${role}`);
         const t = value => window.generationLiaisonTranslate(value);
         if (messageDictation) {
             try {
@@ -10598,6 +10607,7 @@
         try {
             if (window.speechSynthesis) window.speechSynthesis.cancel();
             recognition = new Recognition();
+            recognition.messageRole = role;
             messageDictation = recognition;
             recognition.lang = window.generationLiaisonLocale();
             recognition.interimResults = false;
@@ -10605,13 +10615,14 @@
             button.textContent = t('Arrêter la dictée');
             status.textContent = t('Écoute en cours. Parlez puis arrêtez la dictée.');
             recognition.onresult = event => {
-                if (messageDictation !== recognition || connectedUser?.id !== userId || select.value !== contactId) return;
+                if (messageDictation !== recognition || connectedUser?.id !== userId || connectedUser?.role !== role || select.value !== contactId) return;
                 const spoken = event.results[event.resultIndex][0].transcript.trim();
                 if (!spoken) return;
                 const separator = input.value && !/\s$/.test(input.value) ? ' ' : '';
                 const text = `${input.value}${separator}${spoken}`;
                 input.value = text.slice(0, input.maxLength);
-                annulerPropositionMessage();
+                if (role === 'senior') annulerPropositionMessage();
+                if (typeof input.dispatchEvent === 'function') input.dispatchEvent(new Event('input', { bubbles: true }));
                 finished = true;
                 status.textContent = t(text.length > input.maxLength
                     ? 'Le message est trop long : la fin de la dictée a été coupée. Vérifiez le texte.'
@@ -10808,6 +10819,7 @@
         const select = document.getElementById(`message-contact-${role}`);
         const status = document.getElementById(`message-status-${role}`);
         if (!input) return;
+        if (role === 'senior' || role === 'pro') annulerDicteeMessage();
         input.value = '';
         retirerBrouillonMessage(role, select?.value);
         mettreAJourCompteurMessage(role);
@@ -10831,8 +10843,8 @@
 
     function appliquerChangementCorrespondantMessage(role) {
         restaurerBrouillonMessage(role);
+        if (role === 'senior' || role === 'pro') annulerDicteeMessage();
         if (role === 'senior') {
-            annulerDicteeMessage();
             annulerPropositionMessage();
             reinitialiserChargementConversationSenior();
         }
@@ -10857,6 +10869,7 @@
 
     function configurerDicteeMessagerie() {
         document.getElementById('message-dictation-senior').addEventListener('click', dicterMessageSenior);
+        document.getElementById('message-dictation-pro').addEventListener('click', () => dicterMessage('pro'));
         document.getElementById('message-rewrite-senior').addEventListener('click', proposerReformulationMessage);
         document.getElementById('message-rewrite-dismiss').addEventListener('click', annulerPropositionMessage);
         document.getElementById('message-text-senior').addEventListener('input', annulerPropositionMessage);
@@ -10910,8 +10923,10 @@
                 'Envoyer une copie privée à : {names} ?'
             ).replace('{names}', names))) return;
         }
-        if (role === 'senior') {
+        if (role === 'senior' || role === 'pro') {
             annulerDicteeMessage();
+        }
+        if (role === 'senior') {
             annulerPropositionMessage();
         }
         const userId = connectedUser.id;

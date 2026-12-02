@@ -424,6 +424,42 @@ test('message dictation handles unsupported devices, microphone errors and stale
   assert.equal(element('message-text-senior').value, 'original');
 });
 
+test('professional dictation creates an editable draft and ignores results after a contact change', () => {
+  const { context, element } = voiceTestContext();
+  context.connectedUser = { id: 'professional', role: 'pro' };
+  element('message-contact-pro').value = 'contact';
+  let inputEvents = 0;
+  element('message-text-pro').dispatchEvent = event => {
+    assert.equal(event.type, 'input');
+    inputEvents++;
+  };
+  context.Event = class { constructor(type) { this.type = type; } };
+  let recognition;
+  context.window.SpeechRecognition = function() {
+    recognition = this;
+    this.start = () => {};
+    this.abort = () => { this.aborted = true; };
+  };
+  context.configurerDicteeMessagerie();
+  element('message-dictation-pro').handlers.click();
+  recognition.onresult({ resultIndex: 0, results: [[{ transcript: 'Bonjour' }]] });
+  assert.equal(element('message-text-pro').value, 'Bonjour');
+  assert.equal(inputEvents, 1);
+  assert.match(element('message-dictation-status-pro').textContent, /Vérifiez/);
+  element('message-contact-pro').value = 'another-contact';
+  context.restaurerBrouillonMessage = () => {};
+  element('message-list-pro').replaceChildren = () => {};
+  context.appliquerChangementCorrespondantMessage('pro');
+  assert.equal(recognition.aborted, true);
+  recognition.onresult({ resultIndex: 0, results: [[{ transcript: 'Trop tard' }]] });
+  assert.equal(element('message-text-pro').value, 'Bonjour');
+  assert.equal(element('message-dictation-pro').disabled, false);
+  assert.equal(element('message-dictation-status-pro').textContent, '');
+  const proForm = source.slice(source.indexOf('<form id="message-form-pro">'), source.indexOf('</form>', source.indexOf('<form id="message-form-pro">')));
+  assert.match(proForm, /fournisseur peut traiter votre voix/);
+  assert.match(proForm, /Ne dictez pas de données de santé ou d’informations sensibles/);
+});
+
 test('AI message suggestion requires confirmation and only applies after an explicit choice', async () => {
   const { context, element } = voiceTestContext();
   let calls = 0;
