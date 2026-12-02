@@ -203,13 +203,14 @@ test('director overview separates categories and distinguishes accounts from con
 
 test('establishment staff empty state follows the selected language', async () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
-  const start = source.indexOf('    async function chargerSoignantsEtablissement()');
+  const start = source.indexOf('    function capturerSessionEtablissement()');
   const end = source.indexOf("    document.getElementById('establishment-staff-form')", start);
   assert.ok(start >= 0 && end > start);
   const status = { textContent: '' };
   const list = { replaceChildren() {} };
   const context = {
-    connectedUser: { id: 'director' },
+    connectedUser: { id: 'director', role: 'establishment' },
+    notificationPreferencesSession: { userId: 'director', role: 'establishment', authorization: 'Bearer session' },
     establishmentContactsEditable: true,
     SERVER_URL: '',
     window: {
@@ -218,13 +219,170 @@ test('establishment staff empty state follows the selected language', async () =
       generationLiaisonTranslateError: message => message
     },
     document: { getElementById: id => id === 'establishment-staff-list' ? list : status },
-    authHeaders: () => ({}),
+    authHeaders: () => ({ Authorization: 'Bearer session' }),
     fetch: async () => ({ staff: [] }),
     readResponse: async response => response
   };
   vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.load = chargerSoignantsEtablissement;`, context);
   await context.load();
   assert.equal(status.textContent, 'No care staff accounts.');
+});
+
+function createAccountManagement(kind) {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const start = source.indexOf('    function capturerSessionEtablissement()');
+  const end = source.indexOf("    document.getElementById('establishment-staff-form')", start);
+  const residentStart = source.indexOf('    async function chargerResidentsEtablissement()');
+  const residentEnd = source.indexOf('    function reinitialiserContactEtablissement()', residentStart);
+  assert.ok(start >= 0 && end > start && residentStart > end && residentEnd > residentStart);
+  let authorization = 'Bearer old', confirm = () => true, getResult, finish, reject;
+  const pending = new Promise((resolve, fail) => { finish = resolve; reject = fail; });
+  const node = () => ({
+    children: [], handlers: {}, value: '', disabled: false, textContent: '',
+    append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; },
+    addEventListener(name, callback) { this.handlers[name] = callback; },
+    setAttribute() {}
+  });
+  const list = node(), status = node(), calls = [], toasts = [];
+  const context = {
+    connectedUser: { id: 'director', role: 'establishment' },
+    notificationPreferencesSession: { userId: 'director', role: 'establishment', authorization },
+    establishmentContactsEditable: true,
+    authHeaders: () => ({ Authorization: authorization }),
+    document: {
+      getElementById: id => id.endsWith('-list') ? list : status,
+      createElement: node
+    },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    confirm: text => confirm(text),
+    SERVER_URL: '',
+    fetch: (url, options) => {
+      calls.push({ url, options });
+      if (options.method === 'POST') return pending;
+      if (getResult) return getResult;
+      const person = { id: `${kind}-id`, first_name: 'Camille', last_name: 'Exemple', identifier: 'ABC' };
+      return Promise.resolve(kind === 'staff' ? { staff: [person] } : { residents: [person] });
+    },
+    readResponse: async response => response,
+    chargerTableauEtablissement: async () => calls.push({ overview: true }),
+    showToast: (...args) => toasts.push(args),
+    console: { error() {} }
+  };
+  vm.runInNewContext(source.slice(start, end) + source.slice(residentStart, residentEnd), context);
+  return {
+    context, list, status, calls, toasts, finish, reject,
+    setAuthorization: value => { authorization = value; }, setConfirm: value => { confirm = value; },
+    setGet: value => { getResult = value; },
+    load: () => kind === 'staff' ? context.chargerSoignantsEtablissement() : context.chargerResidentsEtablissement()
+  };
+}
+
+test('stale establishment account controls cannot reset or disable another session', async () => {
+  for (const [kind, action] of [['staff', 'reset'], ['staff', 'disable'], ['residents', 'reset']]) {
+    for (const phase of ['before', 'confirmation']) {
+      const app = createAccountManagement(kind);
+      await app.load();
+      const item = app.list.children[0], form = item.children[1], button = form.children[1];
+      form.children[0].value = 'temporary-password';
+      if (phase === 'before') app.setAuthorization('Bearer new');
+      else app.setConfirm(() => { app.setAuthorization('Bearer new'); return true; });
+      if (action === 'reset') await form.handlers.submit({ preventDefault() {} });
+      else await item.children[2].handlers.click();
+      assert.equal(app.calls.length, 1, `${kind} ${action} ${phase}`);
+      if (phase === 'before') assert.match(app.toasts[0][0], /session a changé/);
+      assert.equal(button.disabled, false);
+    }
+  }
+});
+
+test('late establishment account actions do not alter a newer session', async () => {
+  for (const [kind, action] of [['staff', 'reset'], ['staff', 'disable'], ['residents', 'reset']]) {
+    for (const outcome of ['success', 'failure']) {
+      const app = createAccountManagement(kind);
+      await app.load();
+      const item = app.list.children[0], form = item.children[1], password = form.children[0];
+      password.value = 'temporary-password';
+      const running = action === 'reset'
+        ? form.handlers.submit({ preventDefault() {} })
+        : item.children[2].handlers.click();
+      assert.equal(app.calls[1].options.headers.Authorization, 'Bearer old');
+      if (action === 'reset') assert.equal(JSON.parse(app.calls[1].options.body).password, 'temporary-password');
+      app.setAuthorization('Bearer new');
+      password.value = 'new-session-password';
+      app.status.textContent = 'new-session';
+      if (outcome === 'success') app.finish({});
+      else app.reject(new Error('old error'));
+      await running;
+      assert.equal(app.calls.length, 2, `${kind} ${action} ${outcome}`);
+      assert.equal(password.value, 'new-session-password');
+      assert.equal(app.status.textContent, 'new-session');
+    }
+  }
+});
+
+test('current establishment password reset preserves a newly edited password', async () => {
+  for (const kind of ['staff', 'residents']) {
+    const app = createAccountManagement(kind);
+    await app.load();
+    const form = app.list.children[0].children[1], password = form.children[0];
+    password.value = 'temporary-password';
+    const running = form.handlers.submit({ preventDefault() {} });
+    await form.handlers.submit({ preventDefault() {} });
+    assert.equal(app.calls.length, 2);
+    password.value = 'new draft';
+    app.finish({});
+    await running;
+    assert.equal(password.value, 'new draft');
+    assert.match(app.status.textContent, /Mot de passe/);
+  }
+});
+
+test('current staff disable refreshes the account list and overview', async () => {
+  const app = createAccountManagement('staff');
+  await app.load();
+  const running = app.list.children[0].children[2].handlers.click();
+  app.finish({});
+  await running;
+  assert.equal(app.calls.length, 4);
+  assert.match(app.calls[1].url, /\/staff\/staff-id\/disable$/);
+  assert.match(app.calls[2].url, /\/staff$/);
+  assert.equal(app.calls[3].overview, true);
+});
+
+test('establishment account lists ignore stale session responses', async () => {
+  for (const kind of ['staff', 'residents']) {
+    const app = createAccountManagement(kind);
+    let finish;
+    app.setGet(new Promise(resolve => { finish = resolve; }));
+    const loading = app.load();
+    app.setAuthorization('Bearer new');
+    app.status.textContent = 'new-session';
+    finish(kind === 'staff'
+      ? { staff: [{ id: 'old', first_name: 'Old', last_name: 'Staff', identifier: 'A' }] }
+      : { residents: [{ id: 'old', first_name: 'Old', last_name: 'Resident', identifier: 'B' }] });
+    await loading;
+    assert.equal(app.list.children.length, 0);
+    assert.equal(app.status.textContent, 'new-session');
+  }
+});
+
+test('newer establishment account lists win over earlier requests', async () => {
+  for (const kind of ['staff', 'residents']) {
+    const app = createAccountManagement(kind);
+    let finishFirst, finishSecond;
+    app.setGet(new Promise(resolve => { finishFirst = resolve; }));
+    const first = app.load();
+    app.setGet(new Promise(resolve => { finishSecond = resolve; }));
+    const second = app.load();
+    const record = id => ({ id, first_name: id, last_name: 'Exemple', identifier: id });
+    finishSecond(kind === 'staff' ? { staff: [record('new')] } : { residents: [record('new')] });
+    await second;
+    finishFirst(kind === 'staff' ? { staff: [record('old')] } : { residents: [record('old')] });
+    await first;
+    assert.equal(app.list.children.length, 1);
+    assert.match(app.list.children[0].children[0].textContent, /new/);
+  }
 });
 
 test('home explanations for director and staff start closed without hiding actions', () => {

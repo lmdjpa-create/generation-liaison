@@ -14944,15 +14944,36 @@
         }
     }
 
+    function capturerSessionEtablissement() {
+        const userId = connectedUser?.id;
+        const headers = authHeaders(false);
+        const authorization = headers.Authorization;
+        return {
+            headers,
+            current: () => Boolean(userId && authorization && connectedUser?.id === userId &&
+                connectedUser?.role === 'establishment' && authHeaders(false).Authorization === authorization &&
+                notificationPreferencesSession?.userId === userId && notificationPreferencesSession.role === 'establishment' &&
+                notificationPreferencesSession.authorization === authorization)
+        };
+    }
+
+    let establishmentStaffLoadId = 0;
+    let establishmentResidentLoadId = 0;
     async function chargerSoignantsEtablissement() {
-        const userId = connectedUser.id;
+        const session = capturerSessionEtablissement();
         const list = document.getElementById('establishment-staff-list');
         const status = document.getElementById('establishment-staff-status');
+        if (!session.current()) {
+            status.textContent = window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.');
+            return;
+        }
+        const loadId = ++establishmentStaffLoadId;
+        const current = () => session.current() && loadId === establishmentStaffLoadId;
         list.replaceChildren();
         status.textContent = window.generationLiaisonTranslate('Chargement des soignants…');
         try {
-            const result = await readResponse(await fetch(`${SERVER_URL}/api/establishment/staff`, { headers: authHeaders() }));
-            if (connectedUser?.id !== userId) return;
+            const result = await readResponse(await fetch(`${SERVER_URL}/api/establishment/staff`, { headers: session.headers }));
+            if (!current()) return;
             status.textContent = result.staff.length ? '' : window.generationLiaisonTranslate('Aucun compte soignant.');
             for (const staff of result.staff) {
                 const item = document.createElement('div');
@@ -14972,40 +14993,57 @@
                 form.append(password, reset);
                 form.addEventListener('submit', async event => {
                     event.preventDefault();
+                    if (reset.disabled) return;
+                    if (!current()) {
+                        showToast(window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.'), false);
+                        return;
+                    }
                     if (!confirm(window.generationLiaisonTranslate('Réinitialiser le mot de passe et déconnecter ce soignant ?'))) return;
+                    if (!current()) return;
+                    const submittedPassword = password.value;
                     reset.disabled = true;
                     try {
                         await readResponse(await fetch(`${SERVER_URL}/api/establishment/staff/${staff.id}/reset-password`, {
-                            method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ password: password.value })
+                            method: 'POST', headers: { ...session.headers, 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ password: submittedPassword })
                         }));
-                        password.value = '';
-                        if (connectedUser?.id === userId) status.textContent = window.generationLiaisonTranslate('Mot de passe réinitialisé. Remettez-le en privé.');
+                        if (current()) {
+                            if (password.value === submittedPassword) password.value = '';
+                            status.textContent = window.generationLiaisonTranslate('Mot de passe réinitialisé. Remettez-le en privé.');
+                        }
                     } catch (error) {
-                        if (connectedUser?.id === userId) status.textContent = window.generationLiaisonTranslateError(error.message, 'Réinitialisation impossible.');
+                        if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Réinitialisation impossible.');
+                        else console.error('Réinitialisation du soignant devenue obsolète :', error);
                     } finally { reset.disabled = !establishmentContactsEditable; }
                 });
                 disable.addEventListener('click', async () => {
+                    if (disable.disabled) return;
+                    if (!current()) {
+                        showToast(window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.'), false);
+                        return;
+                    }
                     if (!confirm(window.generationLiaisonTranslate('Désactiver ce compte soignant et fermer ses sessions ?'))) return;
+                    if (!current()) return;
                     disable.disabled = true;
                     try {
                         await readResponse(await fetch(`${SERVER_URL}/api/establishment/staff/${staff.id}/disable`, {
-                            method: 'POST', headers: authHeaders()
+                            method: 'POST', headers: session.headers
                         }));
-                        if (connectedUser?.id === userId) {
+                        if (current()) {
                             await chargerSoignantsEtablissement();
-                            await chargerTableauEtablissement();
+                            if (session.current()) await chargerTableauEtablissement();
                         }
                     } catch (error) {
-                        if (connectedUser?.id === userId) status.textContent = window.generationLiaisonTranslateError(error.message, 'Désactivation impossible.');
-                        disable.disabled = !establishmentContactsEditable;
-                    }
+                        if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Désactivation impossible.');
+                        else console.error('Désactivation du soignant devenue obsolète :', error);
+                    } finally { disable.disabled = !establishmentContactsEditable; }
                 });
                 item.append(label, form, disable);
                 list.append(item);
             }
         } catch (error) {
-            if (connectedUser?.id === userId) status.textContent = window.generationLiaisonTranslateError(error.message, 'Chargement impossible.');
+            if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Chargement impossible.');
+            else console.error('Chargement des soignants devenu obsolète :', error);
         }
     }
 
@@ -15036,8 +15074,10 @@
     });
 
     let careLoadId = 0;
+    let careResidentsLoadId = 0;
     function reinitialiserCarnetEtablissement() {
         careLoadId++;
+        careResidentsLoadId++;
         for (const role of ['senior', 'aidant', 'staff']) {
             document.getElementById(`care-${role}-entries`).replaceChildren();
             document.getElementById(`care-${role}-status`).textContent = '';
@@ -15053,16 +15093,28 @@
         const userId = connectedUser?.id;
         const select = document.getElementById('care-staff-resident');
         const status = document.getElementById('care-staff-status');
+        const headers = authHeaders(false);
+        const authorization = headers.Authorization;
+        const sessionCurrent = () => userId && authorization && connectedUser?.id === userId && connectedUser?.role === 'staff' &&
+            authHeaders(false).Authorization === authorization && notificationPreferencesSession?.userId === userId &&
+            notificationPreferencesSession.role === 'staff' && notificationPreferencesSession.authorization === authorization;
+        if (!sessionCurrent()) {
+            status.textContent = window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.');
+            return;
+        }
+        const loadId = ++careResidentsLoadId;
+        const current = () => sessionCurrent() && loadId === careResidentsLoadId;
         document.getElementById('care-staff-entries').replaceChildren();
         select.replaceChildren(new Option(window.generationLiaisonTranslate('Choisir un résident'), ''));
         status.textContent = window.generationLiaisonTranslate('Chargement des résidents autorisés…');
         try {
-            const result = await readResponse(await fetch(`${SERVER_URL}/api/care/residents`, { headers: authHeaders() }));
-            if (connectedUser?.id !== userId || connectedUser?.role !== 'staff') return;
+            const result = await readResponse(await fetch(`${SERVER_URL}/api/care/residents`, { headers }));
+            if (!current()) return;
             for (const resident of result.residents) select.add(new Option(resident.name, resident.id));
             status.textContent = window.generationLiaisonTranslate(result.residents.length ? 'Choisissez un résident.' : 'Aucun résident autorisé ou abonnement inactif.');
         } catch (error) {
-            if (connectedUser?.id === userId) status.textContent = window.generationLiaisonTranslateError(error.message, 'Chargement impossible.');
+            if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Chargement impossible.');
+            else console.error('Chargement des résidents devenu obsolète :', error);
         }
     }
 
@@ -15077,13 +15129,22 @@
     async function chargerCarnetEtablissement(role, before = '') {
         if (connectedUser?.role !== role) return;
         const userId = connectedUser.id;
+        const headers = authHeaders();
+        const authorization = headers.Authorization;
         const profileId = activeSeniorProfileId;
         const residentId = role === 'staff' ? document.getElementById('care-staff-resident').value : '';
-        const loadId = ++careLoadId;
         const status = document.getElementById(`care-${role}-status`);
+        const sessionCurrent = () => authorization && connectedUser?.id === userId && connectedUser?.role === role &&
+            authHeaders(false).Authorization === authorization && notificationPreferencesSession?.userId === userId &&
+            notificationPreferencesSession.role === role && notificationPreferencesSession.authorization === authorization;
+        if (!sessionCurrent()) {
+            status.textContent = window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.');
+            return;
+        }
+        const loadId = ++careLoadId;
         const entries = document.getElementById(`care-${role}-entries`);
         const consentBox = role === 'staff' ? null : document.getElementById(`care-${role}-consent`);
-        const current = () => connectedUser?.id === userId && connectedUser?.role === role && loadId === careLoadId &&
+        const current = () => sessionCurrent() && loadId === careLoadId &&
             (role !== 'aidant' || activeSeniorProfileId === profileId) &&
             (role !== 'staff' || document.getElementById('care-staff-resident').value === residentId);
         if (!before) {
@@ -15097,7 +15158,7 @@
         status.textContent = window.generationLiaisonTranslate('Chargement…');
         try {
             if (consentBox && !before) {
-                const response = await readResponse(await fetch(`${SERVER_URL}/api/care/consent`, { headers: authHeaders() }));
+                const response = await readResponse(await fetch(`${SERVER_URL}/api/care/consent`, { headers }));
                 if (!current()) return;
                 const establishment = response.establishment;
                 if (!establishment) { status.textContent = window.generationLiaisonTranslate('Aucun établissement associé à ce compte.'); return; }
@@ -15109,17 +15170,26 @@
                     button.type = 'button';
                     button.textContent = window.generationLiaisonTranslate(establishment.consented ? 'Retirer cet accord' : 'Autoriser le partage');
                     button.addEventListener('click', async () => {
+                        if (button.disabled) return;
+                        if (!current()) {
+                            showToast(window.generationLiaisonTranslate('Le carnet a changé. Actualisez-le avant de continuer.'), false);
+                            return;
+                        }
                         if (!confirm(window.generationLiaisonTranslate(establishment.consented ? 'Retirer l’accès au carnet de l’établissement ?' :
                             'Autoriser les soignants de cet établissement à accéder aux transmissions et les échanges privés entre proches et soignants ?'))) return;
+                        if (!current()) return;
                         button.disabled = true;
                         try {
                             await readResponse(await fetch(`${SERVER_URL}/api/care/consent`, {
-                                method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+                                method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
                                 body: JSON.stringify({ consented: !establishment.consented })
                             }));
                             if (current()) await chargerCarnetEtablissement(role);
                         } catch (error) {
-                            if (current()) { status.textContent = window.generationLiaisonTranslateError(error.message, 'Décision non enregistrée.'); button.disabled = false; }
+                            if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Décision non enregistrée.');
+                            else console.error('Décision de partage devenue obsolète :', error);
+                        } finally {
+                            button.disabled = false;
                         }
                     });
                     consentBox.append(button);
@@ -15130,7 +15200,7 @@
             if (residentId) params.set('residentId', residentId);
             if (before) params.set('before', before);
             const suffix = params.toString() ? `?${params}` : '';
-            const response = await readResponse(await fetch(`${SERVER_URL}/api/care/entries${suffix}`, { headers: authHeaders() }));
+            const response = await readResponse(await fetch(`${SERVER_URL}/api/care/entries${suffix}`, { headers }));
             if (!current()) return;
             entries.querySelector('[data-care-more]')?.remove();
             for (const entry of response.entries) {
@@ -15152,6 +15222,7 @@
             status.textContent = response.entries.length ? '' : window.generationLiaisonTranslate('Aucune transmission ou message.');
         } catch (error) {
             if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Chargement impossible.');
+            else console.error('Chargement du carnet devenu obsolète :', error);
         }
     }
 
@@ -15163,40 +15234,66 @@
         });
         document.getElementById(`care-${role}-form`).addEventListener('submit', async event => {
             event.preventDefault();
-            if (connectedUser?.role !== role) return;
+            const status = document.getElementById(`care-${role}-status`);
+            if (connectedUser?.role !== role) {
+                status.textContent = window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.');
+                return;
+            }
             const userId = connectedUser.id;
+            const headers = authHeaders();
+            const authorization = headers.Authorization;
             const profileId = activeSeniorProfileId;
             const residentId = role === 'staff' ? document.getElementById('care-staff-resident').value : null;
             const field = document.getElementById(`care-${role}-content`);
-            const status = document.getElementById(`care-${role}-status`);
+            const nonMedical = document.getElementById(`care-${role}-nonmedical`);
             const button = event.currentTarget.querySelector('[type="submit"]');
+            const current = () => authorization && connectedUser?.id === userId && connectedUser?.role === role &&
+                authHeaders(false).Authorization === authorization && notificationPreferencesSession?.userId === userId &&
+                notificationPreferencesSession.role === role && notificationPreferencesSession.authorization === authorization &&
+                (role !== 'aidant' || activeSeniorProfileId === profileId) &&
+                (role !== 'staff' || document.getElementById('care-staff-resident').value === residentId);
+            if (!current()) {
+                status.textContent = window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.');
+                return;
+            }
+            if (button.disabled) return;
+            const content = field.value;
+            const confirmedNonMedical = nonMedical.checked;
             button.disabled = true;
             try {
                 await readResponse(await fetch(`${SERVER_URL}/api/care/entries`, {
-                    method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ residentId, kind: role === 'staff' ? document.getElementById('care-staff-kind').value : 'message', content: field.value, nonMedical: document.getElementById(`care-${role}-nonmedical`).checked })
+                    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ residentId, kind: role === 'staff' ? document.getElementById('care-staff-kind').value : 'message', content, nonMedical: confirmedNonMedical })
                 }));
-                if (connectedUser?.id === userId && (role !== 'aidant' || activeSeniorProfileId === profileId) &&
-                    (role !== 'staff' || document.getElementById('care-staff-resident').value === residentId)) {
-                    field.value = '';
-                    document.getElementById(`care-${role}-nonmedical`).checked = false;
+                if (current()) {
+                    if (field.value === content && nonMedical.checked === confirmedNonMedical) {
+                        field.value = '';
+                        nonMedical.checked = false;
+                    }
                     await chargerCarnetEtablissement(role);
                 }
             } catch (error) {
-                if (connectedUser?.id === userId) status.textContent = window.generationLiaisonTranslateError(error.message, 'Envoi impossible.');
+                if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Envoi impossible.');
+                else console.error('Envoi au carnet devenu obsolète :', error);
             } finally { button.disabled = false; }
         });
     }
 
     async function chargerResidentsEtablissement() {
-        const userId = connectedUser.id;
+        const session = capturerSessionEtablissement();
         const list = document.getElementById('establishment-residents-list');
         const status = document.getElementById('establishment-residents-status');
+        if (!session.current()) {
+            status.textContent = window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.');
+            return;
+        }
+        const loadId = ++establishmentResidentLoadId;
+        const current = () => session.current() && loadId === establishmentResidentLoadId;
         list.replaceChildren();
         status.textContent = window.generationLiaisonTranslate('Chargement des accès…');
         try {
-            const { residents } = await readResponse(await fetch(`${SERVER_URL}/api/establishment/residents`, { headers: authHeaders() }));
-            if (connectedUser?.id !== userId) return;
+            const { residents } = await readResponse(await fetch(`${SERVER_URL}/api/establishment/residents`, { headers: session.headers }));
+            if (!current()) return;
             status.textContent = residents.length ? '' : window.generationLiaisonTranslate('Aucun accès résident.');
             for (const resident of residents) {
                 const item = document.createElement('div');
@@ -15218,17 +15315,27 @@
                 form.append(password, reset);
                 form.addEventListener('submit', async event => {
                     event.preventDefault();
+                    if (reset.disabled) return;
+                    if (!current()) {
+                        showToast(window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.'), false);
+                        return;
+                    }
                     if (!confirm(window.generationLiaisonTranslate('Réinitialiser ce mot de passe et déconnecter le résident ?'))) return;
+                    if (!current()) return;
+                    const submittedPassword = password.value;
                     reset.disabled = true;
                     try {
                         await readResponse(await fetch(`${SERVER_URL}/api/establishment/residents/${resident.id}/reset-password`, {
-                            method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ password: password.value })
+                            method: 'POST', headers: { ...session.headers, 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ password: submittedPassword })
                         }));
-                        password.value = '';
-                        if (connectedUser?.id === userId) status.textContent = window.generationLiaisonTranslate('Mot de passe provisoire enregistré. Remettez-le au résident en privé.');
+                        if (current()) {
+                            if (password.value === submittedPassword) password.value = '';
+                            status.textContent = window.generationLiaisonTranslate('Mot de passe provisoire enregistré. Remettez-le au résident en privé.');
+                        }
                     } catch (error) {
-                        if (connectedUser?.id === userId) status.textContent = window.generationLiaisonTranslateError(error.message, 'Réinitialisation impossible.');
+                        if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Réinitialisation impossible.');
+                        else console.error('Réinitialisation du résident devenue obsolète :', error);
                     } finally {
                         reset.disabled = !establishmentContactsEditable;
                     }
@@ -15237,7 +15344,8 @@
                 list.append(item);
             }
         } catch (error) {
-            if (connectedUser?.id === userId) status.textContent = window.generationLiaisonTranslateError(error.message, 'Chargement des accès impossible.');
+            if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Chargement des accès impossible.');
+            else console.error('Chargement des résidents devenu obsolète :', error);
         }
     }
 

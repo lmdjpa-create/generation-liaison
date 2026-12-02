@@ -768,6 +768,12 @@ test('stale session warning translates to English', () => {
     'The session has changed. Reload the page before continuing.');
 });
 
+test('stale journal warning translates to English', () => {
+  const app = setup('en');
+  assert.equal(app.window.generationLiaisonTranslate('Le carnet a changé. Actualisez-le avant de continuer.'),
+    'The journal has changed. Refresh it before continuing.');
+});
+
 test('senior access and removal queues translate their user-facing labels and errors', () => {
   const app = setup('en');
   for (const [french, english] of [
@@ -1400,7 +1406,8 @@ test('English facility journal preserves the consent choice and personal message
   const context = {
     window: app.window, document: { getElementById: element, createElement: node },
     connectedUser: { id: 'one', role: 'senior' }, activeSeniorProfileId: 'senior', careLoadId: 0,
-    SERVER_URL: '', URLSearchParams, Date, authHeaders: () => ({}),
+    notificationPreferencesSession: { userId: 'one', role: 'senior', authorization: 'Bearer session' },
+    SERVER_URL: '', URLSearchParams, Date, authHeaders: () => ({ Authorization: 'Bearer session' }),
     confirm: text => { confirmation = text; return false; },
     fetch: async url => url === '/api/care/consent'
       ? { establishment: { establishment_name: 'Maison du Parc', consented: allowed } }

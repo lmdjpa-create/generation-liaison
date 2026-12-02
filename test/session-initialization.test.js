@@ -546,6 +546,244 @@ test('initial consent failure remains visible and permits retry', async () => {
   assert.equal(app.buttons.every(button => !button.disabled), true);
 });
 
+function createCareJournal(role = 'senior') {
+  let authorization = 'Bearer old', getResult, postResult, entriesResult, confirming = () => true;
+  const nodes = {}, calls = [], toasts = [];
+  const node = () => ({
+    value: '', textContent: '', children: [], dataset: {}, handlers: {},
+    append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; },
+    querySelector() { return null; },
+    addEventListener(name, callback) { this.handlers[name] = callback; }
+  });
+  const element = id => nodes[id] || (nodes[id] = node());
+  const context = {
+    connectedUser: { id: 'user', role, isLegalGuardian: role === 'aidant', guardianVerificationStatus: 'approved' },
+    notificationPreferencesSession: { userId: 'user', role, authorization },
+    activeSeniorProfileId: 'senior-one', careLoadId: 0,
+    document: { getElementById: element, createElement: node },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    authHeaders: includeSenior => ({
+      Authorization: authorization,
+      ...(includeSenior !== false && role === 'aidant' ? { 'X-Senior-Profile-Id': context.activeSeniorProfileId } : {})
+    }),
+    confirm: text => confirming(text),
+    SERVER_URL: '', URLSearchParams,
+    fetch: async (url, options) => {
+      calls.push({ url, options });
+      if (options.method === 'POST') return postResult || {};
+      if (url.endsWith('/consent')) return getResult || { establishment: { establishment_name: 'Maison', consented: false } };
+      return entriesResult || { entries: [] };
+    },
+    readResponse: async response => response, showToast: (...args) => toasts.push(args),
+    console: { error() {} }
+  };
+  vm.runInNewContext(extract('    async function chargerCarnetEtablissement(role, before', "    for (const role of ['staff', 'aidant'])"), context);
+  return { context, element, calls, toasts, setAuthorization: value => { authorization = value; },
+    setGet: value => { getResult = value; }, setPost: value => { postResult = value; },
+    setEntries: value => { entriesResult = value; },
+    setConfirm: value => { confirming = value; } };
+}
+
+test('a late journal consent load cannot update a newer session', async () => {
+  const app = createCareJournal();
+  let finish;
+  app.setGet(new Promise(resolve => { finish = resolve; }));
+  const loading = app.context.chargerCarnetEtablissement('senior');
+  app.setAuthorization('Bearer new');
+  app.element('care-senior-status').textContent = 'new-session';
+  finish({ establishment: { establishment_name: 'Old', consented: false } });
+  await loading;
+  assert.equal(app.element('care-senior-status').textContent, 'new-session');
+  assert.equal(app.element('care-senior-consent').children.length, 0);
+});
+
+test('a late staff journal load cannot display entries in another session', async () => {
+  const app = createCareJournal('staff');
+  app.element('care-staff-resident').value = 'resident';
+  let finish;
+  app.setEntries(new Promise(resolve => { finish = resolve; }));
+  const loading = app.context.chargerCarnetEtablissement('staff');
+  app.setAuthorization('Bearer new');
+  app.element('care-staff-status').textContent = 'new-session';
+  finish({ entries: [{ content: 'Old private message' }] });
+  await loading;
+  assert.equal(app.element('care-staff-status').textContent, 'new-session');
+  assert.equal(app.element('care-staff-entries').children.length, 0);
+});
+
+test('a stale journal cannot submit consent for another session or senior', async () => {
+  for (const phase of ['before', 'confirmation-session', 'confirmation-profile']) {
+    const app = createCareJournal('aidant');
+    await app.context.chargerCarnetEtablissement('aidant');
+    const button = app.element('care-aidant-consent').children[1];
+    if (phase === 'before') app.setAuthorization('Bearer new');
+    else app.setConfirm(() => {
+      if (phase === 'confirmation-session') app.setAuthorization('Bearer new');
+      else app.context.activeSeniorProfileId = 'senior-two';
+      return true;
+    });
+    await button.handlers.click();
+    assert.equal(app.calls.length, 1, phase);
+    if (phase === 'before') assert.match(app.toasts[0][0], /carnet a changé/);
+  }
+});
+
+test('journal consent uses the captured session and senior and ignores a late response', async () => {
+  const app = createCareJournal('aidant');
+  await app.context.chargerCarnetEtablissement('aidant');
+  let finish;
+  app.setPost(new Promise(resolve => { finish = resolve; }));
+  const button = app.element('care-aidant-consent').children[1];
+  const deciding = button.handlers.click();
+  await button.handlers.click();
+  assert.equal(app.calls.length, 2);
+  assert.equal(app.calls[1].options.headers.Authorization, 'Bearer old');
+  assert.equal(app.calls[1].options.headers['X-Senior-Profile-Id'], 'senior-one');
+  assert.equal(JSON.parse(app.calls[1].options.body).consented, true);
+  app.setAuthorization('Bearer new');
+  app.element('care-aidant-status').textContent = 'new-session';
+  finish({});
+  await deciding;
+  assert.equal(app.calls.length, 2);
+  assert.equal(app.element('care-aidant-status').textContent, 'new-session');
+  assert.equal(button.disabled, false);
+});
+
+test('current journal consent refreshes the same senior after confirmation', async () => {
+  const app = createCareJournal('aidant');
+  await app.context.chargerCarnetEtablissement('aidant');
+  const button = app.element('care-aidant-consent').children[1];
+  await button.handlers.click();
+  assert.equal(app.calls.length, 3);
+  assert.equal(app.calls[2].options.headers['X-Senior-Profile-Id'], 'senior-one');
+  assert.equal(button.disabled, false);
+});
+
+function createCareMessage(role) {
+  let authorization = 'Bearer old', finish, fail;
+  const pending = new Promise((resolve, reject) => { finish = resolve; fail = reject; });
+  const nodes = {}, calls = [];
+  const element = id => nodes[id] || (nodes[id] = {
+    value: '', checked: false, textContent: '', handlers: {},
+    addEventListener(name, callback) { this.handlers[name] = callback; }
+  });
+  const button = { disabled: false };
+  element(`care-${role}-content`).value = 'Texte initial';
+  element(`care-${role}-nonmedical`).checked = true;
+  element('care-staff-resident').value = 'resident-one';
+  element('care-staff-kind').value = 'message';
+  const context = {
+    connectedUser: { id: 'user', role },
+    notificationPreferencesSession: { userId: 'user', role, authorization },
+    activeSeniorProfileId: 'senior-one',
+    authHeaders: includeSenior => ({
+      Authorization: authorization,
+      ...(includeSenior !== false && role === 'aidant' ? { 'X-Senior-Profile-Id': context.activeSeniorProfileId } : {})
+    }),
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    SERVER_URL: '',
+    fetch: (url, options) => { calls.push({ url, options }); return pending; },
+    readResponse: async response => response,
+    chargerCarnetEtablissement: async refreshedRole => calls.push({ refreshedRole }),
+    console: { error() {} }
+  };
+  const marker = source.indexOf("        document.getElementById(`care-message-filter-${role}`).addEventListener");
+  const start = source.lastIndexOf("    for (const role of ['staff', 'aidant'])", marker);
+  const end = source.indexOf('    async function chargerResidentsEtablissement()', marker);
+  assert.ok(marker > start && start >= 0 && end > marker);
+  vm.runInNewContext(source.slice(start, end), context);
+  return { context, element, button, calls, finish, fail, setAuthorization: value => { authorization = value; },
+    submit: () => element(`care-${role}-form`).handlers.submit({ preventDefault() {}, currentTarget: { querySelector: () => button } }) };
+}
+
+test('a stale journal form cannot send under a newer session', async () => {
+  for (const role of ['aidant', 'staff']) {
+    const app = createCareMessage(role);
+    app.setAuthorization('Bearer new');
+    await app.submit();
+    assert.equal(app.calls.length, 0);
+    assert.match(app.element(`care-${role}-status`).textContent, /session a changé/);
+    assert.equal(app.element(`care-${role}-content`).value, 'Texte initial');
+  }
+});
+
+test('late journal messages preserve another session or resident draft', async () => {
+  for (const role of ['aidant', 'staff']) {
+    for (const phase of ['session', 'recipient', 'failure']) {
+      const app = createCareMessage(role);
+      const sending = app.submit();
+      await app.submit();
+      assert.equal(app.calls.length, 1);
+      assert.equal(app.calls[0].options.headers.Authorization, 'Bearer old');
+      if (role === 'aidant') assert.equal(app.calls[0].options.headers['X-Senior-Profile-Id'], 'senior-one');
+      else assert.equal(JSON.parse(app.calls[0].options.body).residentId, 'resident-one');
+      if (phase === 'recipient') {
+        if (role === 'aidant') app.context.activeSeniorProfileId = 'senior-two';
+        else app.element('care-staff-resident').value = 'resident-two';
+      } else app.setAuthorization('Bearer new');
+      app.element(`care-${role}-content`).value = 'Nouveau brouillon';
+      app.element(`care-${role}-status`).textContent = 'new-session';
+      if (phase === 'failure') app.fail(new Error('old failure'));
+      else app.finish({});
+      await sending;
+      assert.equal(app.element(`care-${role}-content`).value, 'Nouveau brouillon');
+      assert.equal(app.element(`care-${role}-status`).textContent, 'new-session');
+      assert.equal(app.calls.length, 1);
+      assert.equal(app.button.disabled, false);
+    }
+  }
+});
+
+test('journal submission preserves text edited while sending', async () => {
+  for (const edited of [true, false]) {
+    const app = createCareMessage('aidant');
+    const sending = app.submit();
+    if (edited) app.element('care-aidant-content').value = 'Brouillon suivant';
+    app.finish({});
+    await sending;
+    assert.equal(app.element('care-aidant-content').value, edited ? 'Brouillon suivant' : '');
+    assert.equal(app.element('care-aidant-nonmedical').checked, edited);
+    assert.equal(app.calls[1].refreshedRole, 'aidant');
+  }
+});
+
+test('staff resident lists ignore old sessions and older requests', async () => {
+  let authorization = 'Bearer old';
+  const requests = [], pending = [], options = [], status = { textContent: '' };
+  const select = { replaceChildren: (...items) => { options.splice(0, options.length, ...items); }, add: item => options.push(item) };
+  const context = {
+    connectedUser: { id: 'staff', role: 'staff' },
+    notificationPreferencesSession: { userId: 'staff', role: 'staff', authorization },
+    careResidentsLoadId: 0,
+    authHeaders: () => ({ Authorization: authorization }),
+    document: { getElementById: id => id === 'care-staff-resident' ? select :
+      id === 'care-staff-status' ? status : { replaceChildren() {} } },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    Option: function(text, value) { this.text = text; this.value = value; },
+    SERVER_URL: '',
+    fetch: (url, options) => { requests.push({ url, options }); return new Promise(resolve => pending.push(resolve)); },
+    readResponse: async response => response, console: { error() {} }
+  };
+  vm.runInNewContext(extract('    async function chargerResidentsSoignant()', "    document.getElementById('care-staff-resident').addEventListener"), context);
+  const first = context.chargerResidentsSoignant();
+  const second = context.chargerResidentsSoignant();
+  pending[1]({ residents: [{ id: 'two', name: 'Second' }] });
+  await second;
+  pending[0]({ residents: [{ id: 'one', name: 'First' }] });
+  await first;
+  assert.deepEqual(options.map(option => option.value), ['', 'two']);
+  const third = context.chargerResidentsSoignant();
+  authorization = 'Bearer new';
+  status.textContent = 'new-session';
+  pending[2]({ residents: [{ id: 'old', name: 'Old' }] });
+  await third;
+  assert.equal(status.textContent, 'new-session');
+  assert.deepEqual(options.map(option => option.value), ['']);
+  assert.equal(requests[2].options.headers.Authorization, 'Bearer old');
+});
+
 test('sign-in and registration cannot overlap across forms', async () => {
   let finishFetch;
   let finishView;
