@@ -401,6 +401,57 @@ test('long task note dictation retains final fragments and ignores late results'
   resumed.onend();
 });
 
+test('switching task dictation targets preserves the active speech until stopped', () => {
+  const elements = new Map(), recognitions = [];
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {
+      value: '', textContent: '', disabled: false, maxLength: 1200, open: true,
+      dispatchEvent() {}, focus() {}
+    });
+    return elements.get(id);
+  };
+  class Recognition {
+    constructor() { recognitions.push(this); }
+    start() {}
+    stop() { this.stopped = true; }
+    abort() { this.aborted = true; }
+  }
+  const context = {
+    taskDictation: null, connectedUser: { id: 'alice', role: 'aidant' }, activeSeniorProfileId: 'senior-1',
+    document: { getElementById: element },
+    window: { SpeechRecognition: Recognition, generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
+    Event: class { constructor(type) { this.type = type; } }, console
+  };
+  const start = source.indexOf('    function annulerDicteeTache()');
+  const end = source.indexOf('    function annulerPropositionTache()', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  for (const [first, second] of [['title', 'note'], ['note', 'title']]) {
+    context.dicterTache('aidant', first);
+    const active = recognitions.at(-1), count = recognitions.length;
+    context.dicterTache('aidant', second);
+    assert.equal(recognitions.length, count);
+    assert.equal(active.aborted, undefined);
+    assert.match(element(`aidant-task-${second === 'note' ? 'note-' : ''}dictation-status`).textContent, /Arrêtez la dictée/);
+    active.onresult({ resultIndex: 0, results: [[{ transcript: 'Texte conservé' }]] });
+    assert.match(element(`aidant-task-${first}`).value, /Texte conservé/);
+    context.dicterTache('aidant', first);
+    assert.equal(active.stopped, true);
+    active.onend();
+    assert.equal(element(`aidant-task-${second === 'note' ? 'note-' : ''}dictation-status`).textContent, '');
+    context.dicterTache('aidant', second);
+    assert.equal(recognitions.length, count + 1);
+    context.dicterTache('aidant', first);
+    const firstStatus = element(`aidant-task-${first === 'note' ? 'note-' : ''}dictation-status`);
+    firstStatus.textContent = 'Autre information';
+    context.annulerDicteeTache();
+    assert.equal(firstStatus.textContent, 'Autre information');
+  }
+  context.dicterTache('aidant', 'title');
+  context.dicterTache('aidant', 'note');
+  context.annulerDicteeTache();
+  assert.equal(element('aidant-task-note-dictation-status').textContent, '');
+});
+
 test('task dictation does not split a Unicode character at the length limit', () => {
   const elements = new Map(), recognitions = [];
   const element = id => {

@@ -10646,6 +10646,7 @@
         const recognition = taskDictation;
         if (!recognition) return;
         taskDictation = null;
+        effacerAvertissementChangementDictee(recognition);
         const prefix = `${recognition.taskRole}-task-${recognition.taskTarget === 'note' ? 'note-' : ''}dictation`;
         const button = document.getElementById(prefix);
         button.disabled = false;
@@ -10656,6 +10657,12 @@
         } catch (error) {
             console.error('Impossible d’arrêter la dictée de tâche :', error);
         }
+    }
+
+    function effacerAvertissementChangementDictee(recognition) {
+        const warning = recognition.taskBlockedWarning;
+        if (warning && warning.element.textContent === warning.message) warning.element.textContent = '';
+        recognition.taskBlockedWarning = null;
     }
 
     function dicterTache(role, target = 'title') {
@@ -10672,8 +10679,13 @@
         const t = value => window.generationLiaisonTranslate(value);
         const buttonLabel = isNote ? '🎙️ Dicter la note' : '🎙️ Dicter la tâche';
         if (taskDictation) {
-            if (taskDictation.taskRole !== role || taskDictation.taskTarget !== target) {
+            if (taskDictation.taskRole !== role) {
                 annulerDicteeTache();
+            } else if (taskDictation.taskTarget !== target) {
+                const message = t('Arrêtez la dictée en cours avant d’en démarrer une autre.');
+                status.textContent = message;
+                taskDictation.taskBlockedWarning = { element: status, message };
+                return;
             } else {
                 try {
                     taskDictation.stop();
@@ -10767,6 +10779,7 @@
             recognition.onend = () => {
                 if (taskDictation !== recognition) return;
                 taskDictation = null;
+                effacerAvertissementChangementDictee(recognition);
                 button.disabled = false;
                 button.textContent = t(buttonLabel);
                 if (!finished) status.textContent = t(isNote ? 'Aucune parole reconnue. Vous pouvez réessayer ou écrire la note.' : 'Aucune parole reconnue. Vous pouvez réessayer ou écrire la tâche.');

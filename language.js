@@ -3620,6 +3620,7 @@
     'Arrêtez la dictée avant d’effacer la note.': 'Stop dictation before clearing the note.',
     'Arrêtez la dictée avant de demander une proposition.': 'Stop dictation before requesting a suggestion.',
     'Arrêtez la dictée avant d’ajouter la tâche.': 'Stop dictation before adding the task.',
+    'Arrêtez la dictée en cours avant d’en démarrer une autre.': 'Stop the current dictation before starting another.',
     'Effacer toute cette note ? Cette action est irréversible.': 'Clear this entire note? This cannot be undone.',
     'La note est déjà vide.': 'The note is already empty.',
     'Note effacée.': 'Note cleared.',
