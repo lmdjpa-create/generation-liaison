@@ -546,6 +546,8 @@ test('senior speech output is removed while dictation and emergency confirmation
 test('message dictation stops when the page becomes hidden', () => {
   const { context } = voiceTestContext();
   let aborted = false;
+  let taskCancelled = false;
+  context.annulerDicteeTache = () => { taskCancelled = true; };
   context.window.SpeechRecognition = function() {
     this.start = () => {};
     this.abort = () => { aborted = true; };
@@ -558,6 +560,7 @@ test('message dictation stops when the page becomes hidden', () => {
   context.document.hidden = true;
   context.document.visibilitychange();
   assert.equal(aborted, true);
+  assert.equal(taskCancelled, true);
 });
 
 test('message contacts show availability per contact rather than a premium requirement', async () => {
@@ -3137,6 +3140,7 @@ test('opening an inbox message loads correspondents only once while regular navi
       connectedUser: { id: role, role, verificationStatus: 'approved' },
       document: { getElementById: element, querySelectorAll: () => [] },
       annulerDicteeMessage() {},
+      annulerDicteeTache() {},
       annulerPropositionMessage() {},
       reinitialiserChargementConversationSenior() {},
       sauvegarderBrouillonMessage() {},

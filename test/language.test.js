@@ -51,6 +51,13 @@ test('professional voice dictation warns against sensitive information in Englis
   );
 });
 
+test('task dictation explains privacy and review in English', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('🎙️ Dicter la tâche'), '🎙️ Dictate the task');
+  assert.match(translate('La dictée dépend du navigateur : son fournisseur peut traiter votre voix. Vérifiez le titre avant d’ajouter la tâche. Évitez les informations médicales ou sensibles.'), /provider may process your voice.*Avoid medical or sensitive information/);
+  assert.match(translate('Dictée ajoutée. Vérifiez le titre avant d’ajouter la tâche.'), /Check the title/);
+});
+
 function setup(initialLanguage = 'fr', texts = ['Date de naissance', 'Chargement des messages…']) {
   const listeners = new Map();
   const nodes = texts.map(textContent => ({

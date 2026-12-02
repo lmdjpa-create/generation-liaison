@@ -1938,6 +1938,9 @@
             <form id="senior-tasks-form" class="form-grid">
                 <label for="senior-task-title">Nouvelle tâche</label>
                 <input id="senior-task-title" maxlength="120" placeholder="Ex. laver le sol, sortir les poubelles" required>
+                <button type="button" id="senior-task-dictation">🎙️ Dicter la tâche</button>
+                <p class="helper-text">La dictée dépend du navigateur : son fournisseur peut traiter votre voix. Vérifiez le titre avant d’ajouter la tâche. Évitez les informations médicales ou sensibles.</p>
+                <p id="senior-task-dictation-status" class="helper-text" role="status" aria-live="polite"></p>
                 <label for="senior-task-date">Date prévue (facultative)</label>
                 <input id="senior-task-date" type="date" min="0001-01-01" max="9999-12-31">
                 <button type="submit">Ajouter</button>
@@ -2329,6 +2332,9 @@
         <form id="aidant-tasks-form" class="form-grid">
             <label for="aidant-task-title">Nouvelle tâche</label>
             <input id="aidant-task-title" maxlength="120" placeholder="Ex. laver le sol, sortir les poubelles" required>
+            <button type="button" id="aidant-task-dictation">🎙️ Dicter la tâche</button>
+            <p class="helper-text">La dictée dépend du navigateur : son fournisseur peut traiter votre voix. Vérifiez le titre avant d’ajouter la tâche. Évitez les informations médicales ou sensibles.</p>
+            <p id="aidant-task-dictation-status" class="helper-text" role="status" aria-live="polite"></p>
             <label for="aidant-task-date">Date prévue (facultative)</label>
             <input id="aidant-task-date" type="date" min="0001-01-01" max="9999-12-31">
             <button type="submit">Ajouter</button>
@@ -3442,6 +3448,7 @@
     let contactPhotoUrls = [];
     let activeSeniorProfileId = localStorage.getItem('generation-liaison-active-senior') || '';
     let messageDictation = null;
+    let taskDictation = null;
     let messageRewriteRevision = 0;
     let messageRewriteOriginal = '';
     let familyAlbumRevision = 0;
@@ -3970,6 +3977,7 @@
 
         fermerAccueilLouis();
         stopReadAloud();
+        if (screenName !== (connectedUser.role === 'senior' ? 'more' : 'aidant')) annulerDicteeTache();
         if (screenName !== 'messages') {
             annulerDicteeMessage();
             annulerPropositionMessage();
@@ -5659,6 +5667,7 @@
     }
 
     function reinitialiserTachesPartagees() {
+        annulerDicteeTache();
         sharedTasksLoadId++;
         keyContactsLoadId++;
         shoppingListRevision++;
@@ -10567,6 +10576,102 @@
         }
     }
 
+    function annulerDicteeTache() {
+        const recognition = taskDictation;
+        if (!recognition) return;
+        taskDictation = null;
+        const button = document.getElementById(`${recognition.taskRole}-task-dictation`);
+        button.disabled = false;
+        button.textContent = window.generationLiaisonTranslate('🎙️ Dicter la tâche');
+        document.getElementById(`${recognition.taskRole}-task-dictation-status`).textContent = '';
+        try {
+            recognition.abort();
+        } catch (error) {
+            console.error('Impossible d’arrêter la dictée de tâche :', error);
+        }
+    }
+
+    function dicterTache(role) {
+        if (!['senior', 'aidant'].includes(role) || connectedUser?.role !== role ||
+            (role === 'aidant' && !activeSeniorProfileId)) return;
+        const button = document.getElementById(`${role}-task-dictation`);
+        const status = document.getElementById(`${role}-task-dictation-status`);
+        const input = document.getElementById(`${role}-task-title`);
+        const details = document.getElementById(`${role}-tasks-details`);
+        if (!details.open || document.hidden) return;
+        const t = value => window.generationLiaisonTranslate(value);
+        if (taskDictation) {
+            if (taskDictation.taskRole !== role) {
+                annulerDicteeTache();
+            } else {
+                try {
+                    taskDictation.stop();
+                    button.disabled = true;
+                } catch (error) {
+                    annulerDicteeTache();
+                    status.textContent = t('Impossible d’arrêter la dictée. Vous pouvez écrire la tâche.');
+                }
+                return;
+            }
+        }
+        const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!Recognition) {
+            status.textContent = t('La dictée n’est pas disponible sur cet appareil. Vous pouvez écrire la tâche.');
+            return;
+        }
+        const userId = connectedUser.id;
+        const seniorId = role === 'aidant' ? activeSeniorProfileId : connectedUser.seniorId;
+        let recognition;
+        let finished = false;
+        try {
+            if (window.speechSynthesis) window.speechSynthesis.cancel();
+            recognition = new Recognition();
+            recognition.taskRole = role;
+            taskDictation = recognition;
+            recognition.lang = window.generationLiaisonLocale();
+            recognition.interimResults = false;
+            recognition.maxAlternatives = 1;
+            button.textContent = t('Arrêter la dictée');
+            status.textContent = t('Écoute en cours. Parlez puis arrêtez la dictée.');
+            recognition.onresult = event => {
+                if (taskDictation !== recognition || document.hidden || !details.open ||
+                    connectedUser?.id !== userId || connectedUser?.role !== role ||
+                    (role === 'aidant' ? activeSeniorProfileId : connectedUser.seniorId) !== seniorId) return;
+                const spoken = event.results[event.resultIndex][0].transcript.trim();
+                if (!spoken) return;
+                const separator = input.value && !/\s$/.test(input.value) ? ' ' : '';
+                const text = `${input.value}${separator}${spoken}`;
+                input.value = text.slice(0, input.maxLength);
+                if (typeof input.dispatchEvent === 'function') input.dispatchEvent(new Event('input', { bubbles: true }));
+                finished = true;
+                status.textContent = t(text.length > input.maxLength
+                    ? 'La tâche est trop longue : la fin de la dictée a été coupée. Vérifiez le titre.'
+                    : 'Dictée ajoutée. Vérifiez le titre avant d’ajouter la tâche.');
+                input.focus();
+            };
+            recognition.onerror = event => {
+                if (taskDictation !== recognition) return;
+                finished = true;
+                status.textContent = t(event.error === 'not-allowed' || event.error === 'service-not-allowed'
+                    ? 'L’accès au microphone a été refusé. Vous pouvez écrire la tâche.'
+                    : 'La dictée a échoué. Vous pouvez écrire la tâche.');
+            };
+            recognition.onend = () => {
+                if (taskDictation !== recognition) return;
+                taskDictation = null;
+                button.disabled = false;
+                button.textContent = t('🎙️ Dicter la tâche');
+                if (!finished) status.textContent = t('Aucune parole reconnue. Vous pouvez réessayer ou écrire la tâche.');
+            };
+            recognition.start();
+        } catch (error) {
+            if (taskDictation === recognition) taskDictation = null;
+            button.disabled = false;
+            button.textContent = t('🎙️ Dicter la tâche');
+            status.textContent = t('Impossible de démarrer la dictée. Vous pouvez écrire la tâche.');
+        }
+    }
+
     function annulerDicteeMessage() {
         const recognition = messageDictation;
         if (!recognition) return;
@@ -13186,10 +13291,13 @@
             const details = document.getElementById(`${role}-tasks-details`);
             details.addEventListener('toggle', () => {
                 if (details.open && connectedUser?.role === role) chargerTachesPartagees(role);
+                else if (!details.open && taskDictation?.taskRole === role) annulerDicteeTache();
             });
+            document.getElementById(`${role}-task-dictation`).addEventListener('click', () => dicterTache(role));
             document.getElementById(`${role}-tasks-refresh`).addEventListener('click', () => chargerTachesPartagees(role));
             document.getElementById(`${role}-tasks-form`).addEventListener('submit', async event => {
                 event.preventDefault();
+                annulerDicteeTache();
                 const input = document.getElementById(`${role}-task-title`);
                 const dateInput = document.getElementById(`${role}-task-date`);
                 const button = event.currentTarget.querySelector('button[type="submit"]');
@@ -16056,6 +16164,9 @@
     window.addEventListener('DOMContentLoaded', configurerChoixTablette);
     window.addEventListener('DOMContentLoaded', initApp);
     document.addEventListener('visibilitychange', () => {
-        if (document.hidden) annulerDicteeMessage();
+        if (document.hidden) {
+            annulerDicteeMessage();
+            annulerDicteeTache();
+        }
     });
 </script>

@@ -21,6 +21,7 @@ test('shared task loads clear old data and ignore responses from an earlier prof
   let calls = 0;
   const context = {
     sharedTasksLoadId: 0, keyContactsLoadId: 0, shoppingListRevision: 0, shoppingListLoaded: false,
+    emergencyPassportRevision: 0, annulerDicteeTache() {},
     shoppingListServerRevision: 0, shoppingListSavedContent: '',
     sharedShoppingListLoadIds: { aidant: 0, pro: 0 },
     sharedShoppingListIntervals: { senior: null, aidant: null, pro: null },
@@ -52,6 +53,101 @@ test('shared task loads clear old data and ignore responses from an earlier prof
   await context.loadTasks('aidant');
   assert.equal(element('aidant-tasks-list').children.length, 0);
   assert.equal(element('aidant-tasks-status').textContent, 'Accès retiré');
+});
+
+test('task dictation keeps an editable draft and ignores cancelled or stale results', () => {
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {
+      value: '', textContent: '', disabled: false, maxLength: 120,
+      dispatchEvent() {}, focus() {}
+    });
+    return elements.get(id);
+  };
+  const recognitions = [];
+  class Recognition {
+    constructor() { recognitions.push(this); }
+    start() {}
+    stop() { this.stopped = true; }
+    abort() { this.aborted = true; }
+  }
+  const context = {
+    taskDictation: null, connectedUser: { id: 'alice', role: 'aidant' }, activeSeniorProfileId: 'senior-1',
+    document: { getElementById: element },
+    window: { SpeechRecognition: Recognition, generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
+    Event: class { constructor(type) { this.type = type; } },
+    console
+  };
+  const start = source.indexOf('    function annulerDicteeTache()');
+  const end = source.indexOf('    function annulerDicteeMessage()', start);
+  assert.ok(start >= 0 && end > start);
+  vm.runInNewContext(source.slice(start, end), context);
+  element('aidant-tasks-details').open = true;
+  element('senior-tasks-details').open = true;
+  const input = element('aidant-task-title');
+  input.value = 'Prévoir';
+  context.dicterTache('aidant');
+  const first = recognitions[0];
+  assert.equal(first.lang, 'fr-FR');
+  first.onresult({ resultIndex: 0, results: [[{ transcript: ' les courses ' }]] });
+  assert.equal(input.value, 'Prévoir les courses');
+  assert.match(element('aidant-task-dictation-status').textContent, /Vérifiez le titre/);
+  context.dicterTache('aidant');
+  assert.equal(first.stopped, true);
+  first.onend();
+
+  context.dicterTache('aidant');
+  const second = recognitions[1];
+  element('aidant-tasks-details').open = false;
+  second.onresult({ resultIndex: 0, results: [[{ transcript: 'fermé' }]] });
+  assert.equal(input.value, 'Prévoir les courses');
+  element('aidant-tasks-details').open = true;
+  context.activeSeniorProfileId = 'senior-2';
+  second.onresult({ resultIndex: 0, results: [[{ transcript: 'privé' }]] });
+  assert.equal(input.value, 'Prévoir les courses');
+  context.annulerDicteeTache();
+  assert.equal(second.aborted, true);
+  second.onresult({ resultIndex: 0, results: [[{ transcript: 'tardif' }]] });
+  assert.equal(input.value, 'Prévoir les courses');
+  assert.equal(element('aidant-task-dictation').disabled, false);
+
+  context.connectedUser = { id: 'sophie', role: 'senior', seniorId: 'senior-2' };
+  element('senior-task-title').value = 'a'.repeat(118);
+  context.dicterTache('senior');
+  recognitions[2].onresult({ resultIndex: 0, results: [[{ transcript: 'long texte' }]] });
+  assert.equal(element('senior-task-title').value.length, 120);
+  assert.match(element('senior-task-dictation-status').textContent, /coupée/);
+  context.annulerDicteeTache();
+});
+
+test('task dictation reports unsupported browsers and microphone refusal', () => {
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, { value: '', textContent: '', disabled: false, maxLength: 120 });
+    return elements.get(id);
+  };
+  let recognition;
+  const context = {
+    taskDictation: null, connectedUser: { id: 'sophie', role: 'senior', seniorId: 'senior-1' },
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
+    console
+  };
+  const start = source.indexOf('    function annulerDicteeTache()');
+  const end = source.indexOf('    function annulerDicteeMessage()', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  element('senior-tasks-details').open = true;
+  context.dicterTache('senior');
+  assert.match(element('senior-task-dictation-status').textContent, /pas disponible/);
+  context.window.SpeechRecognition = class {
+    constructor() { recognition = this; }
+    start() {}
+  };
+  context.dicterTache('senior');
+  recognition.onerror({ error: 'not-allowed' });
+  recognition.onend();
+  assert.match(element('senior-task-dictation-status').textContent, /refusé/);
+  assert.equal(element('senior-task-title').value, '');
 });
 
 test('shared task dates can be displayed, changed and cleared', async () => {

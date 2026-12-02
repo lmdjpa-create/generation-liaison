@@ -3608,6 +3608,19 @@
     'Votre réponse': 'Your answer',
     '🎙️ Dicter ma réponse': '🎙️ Dictate my answer',
     '🎙️ Dicter mon message': '🎙️ Dictate my message',
+    '🎙️ Dicter la tâche': '🎙️ Dictate the task',
+    'La dictée dépend du navigateur : son fournisseur peut traiter votre voix. Vérifiez le titre avant d’ajouter la tâche. Évitez les informations médicales ou sensibles.':
+      'Dictation depends on your browser: its provider may process your voice. Check the title before adding the task. Avoid medical or sensitive information.',
+    'La dictée n’est pas disponible sur cet appareil. Vous pouvez écrire la tâche.':
+      'Dictation is unavailable on this device. You can type the task.',
+    'La tâche est trop longue : la fin de la dictée a été coupée. Vérifiez le titre.':
+      'The task is too long: the end of the dictation was cut off. Check the title.',
+    'Dictée ajoutée. Vérifiez le titre avant d’ajouter la tâche.': 'Dictation added. Check the title before adding the task.',
+    'L’accès au microphone a été refusé. Vous pouvez écrire la tâche.': 'Microphone access was denied. You can type the task.',
+    'La dictée a échoué. Vous pouvez écrire la tâche.': 'Dictation failed. You can type the task.',
+    'Aucune parole reconnue. Vous pouvez réessayer ou écrire la tâche.': 'No speech was recognized. You can try again or type the task.',
+    'Impossible de démarrer la dictée. Vous pouvez écrire la tâche.': 'Unable to start dictation. You can type the task.',
+    'Impossible d’arrêter la dictée. Vous pouvez écrire la tâche.': 'Unable to stop dictation. You can type the task.',
     'Arrêter la dictée': 'Stop dictation',
     '✨ Aide à la rédaction': '✨ Writing assistance',
     'La dictée dépend du navigateur : son fournisseur peut traiter votre voix. Vérifiez le texte avant de l’envoyer.':
