@@ -1123,6 +1123,78 @@ test('iOS native push registration is rejected but existing registrations can be
   }
 });
 
+test('home visit QR codes reveal no profile data and record arrival only for the assigned professional', async () => {
+  const senior = await register('visit-qr-senior@example.test', 'senior');
+  const professional = await register('visit-qr-professional@example.test', 'pro');
+  const otherProfessional = await register('visit-qr-other@example.test', 'pro');
+  await db.query("UPDATE app_users SET verification_status = 'approved' WHERE id = ANY($1::uuid[])",
+    [[professional.user.id, otherProfessional.user.id]]);
+  const organizationId = randomUUID();
+  const recipientId = randomUUID();
+  const visitId = randomUUID();
+  await db.query('INSERT INTO planning_organizations (id, name, coordinator_user_id) VALUES ($1, $2, $3)',
+    [organizationId, 'QR visit team', professional.user.id]);
+  await db.query("INSERT INTO planning_org_members (organization_id, user_id, role) VALUES ($1, $2, 'professional')",
+    [organizationId, professional.user.id]);
+  await db.query(`INSERT INTO planning_recipients (id, organization_id, senior_id, name, consent_at, created_by)
+    VALUES ($1, $2, $3, 'QR profile fixture', CURRENT_TIMESTAMP, $4)`,
+  [recipientId, organizationId, senior.user.seniorId, professional.user.id]);
+  await db.query(`INSERT INTO planning_visits
+    (id, organization_id, recipient_id, assigned_user_id, scheduled_at, duration_minutes, visit_type, created_by, acceptance_status)
+    VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP, 30, 'Visite', $4, 'accepted')`,
+  [visitId, organizationId, recipientId, professional.user.id]);
+
+  assert.equal((await request('/api/home-visit-qr/rotate', { user: professional, method: 'POST' })).status, 403);
+  const rotated = await request('/api/home-visit-qr/rotate', { user: senior, method: 'POST' });
+  assert.equal(rotated.status, 200, JSON.stringify(rotated.data));
+  assert.equal(rotated.data.token.length, 43);
+  assert.equal(rotated.data.token.includes(senior.user.id), false);
+  assert.equal(rotated.data.token.includes(senior.user.seniorId), false);
+  const storedTokenHash = (await db.query(
+    'SELECT token_hash FROM app_home_visit_qr_tokens WHERE senior_user_id = $1', [senior.user.id]
+  )).rows[0].token_hash.trim();
+  assert.match(storedTokenHash, /^[a-f0-9]{64}$/);
+  assert.notEqual(storedTokenHash, rotated.data.token);
+  assert.equal((await request('/api/planning/visits/qr-arrival', {
+    user: senior, method: 'POST', body: { token: rotated.data.token }
+  })).status, 403);
+  assert.equal((await request('/api/planning/visits/qr-arrival', {
+    user: professional, method: 'POST', body: { token: 'bad' }
+  })).status, 400);
+  assert.equal((await request('/api/planning/visits/qr-arrival', {
+    user: otherProfessional, method: 'POST', body: { token: rotated.data.token }
+  })).status, 409);
+
+  const concurrentArrivals = await Promise.all([
+    request('/api/planning/visits/qr-arrival', {
+      user: professional, method: 'POST', body: { token: rotated.data.token }
+    }),
+    request('/api/planning/visits/qr-arrival', {
+      user: professional, method: 'POST', body: { token: rotated.data.token }
+    })
+  ]);
+  assert.deepEqual(concurrentArrivals.map(result => result.status).sort(), [200, 409]);
+  assert.deepEqual(concurrentArrivals.find(result => result.status === 200).data, { stage: 'arrived' });
+  assert.equal((await db.query(
+    `SELECT practical_note FROM planning_visit_events WHERE visit_id = $1 AND event_type = 'arrived'`,
+    [visitId]
+  )).rows[0].practical_note, null);
+  assert.equal((await request('/api/planning/visits/qr-arrival', {
+    user: professional, method: 'POST', body: { token: rotated.data.token }
+  })).status, 409);
+
+  const oldToken = rotated.data.token;
+  const replaced = await request('/api/home-visit-qr/rotate', { user: senior, method: 'POST' });
+  assert.equal(replaced.status, 200);
+  assert.equal((await request('/api/planning/visits/qr-arrival', {
+    user: professional, method: 'POST', body: { token: oldToken }
+  })).status, 404);
+  assert.equal((await request('/api/home-visit-qr', { user: senior, method: 'DELETE' })).data.revoked, true);
+  assert.equal((await request('/api/planning/visits/qr-arrival', {
+    user: professional, method: 'POST', body: { token: replaced.data.token }
+  })).status, 404);
+});
+
 test('visit comments stay private from seniors and are shared with authorized colleagues only by choice', async () => {
   const senior = await register('team-progress-senior@example.test', 'senior');
   const otherSenior = await register('team-progress-other-senior@example.test', 'senior');

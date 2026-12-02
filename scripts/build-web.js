@@ -101,6 +101,14 @@ esbuild.buildSync({
   platform: 'browser',
   target: ['es2020']
 });
+esbuild.buildSync({
+  entryPoints: [path.join(root, 'scripts', 'qr-client.js')],
+  outfile: path.join(output, 'qr-client.js'),
+  bundle: true,
+  format: 'iife',
+  platform: 'browser',
+  target: ['es2020']
+});
 fs.copyFileSync(
   path.join(root, 'push-service-worker.js'),
   path.join(output, 'push-service-worker.js')

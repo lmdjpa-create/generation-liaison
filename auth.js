@@ -881,6 +881,11 @@ function createAuthService(pool) {
           created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
           UNIQUE (visit_id, event_type)
         );
+        CREATE TABLE IF NOT EXISTS app_home_visit_qr_tokens (
+          senior_user_id UUID PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+          token_hash CHAR(64) NOT NULL UNIQUE,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
         ALTER TABLE planning_visit_events
           ADD COLUMN IF NOT EXISTS share_with_team BOOLEAN NOT NULL DEFAULT FALSE;
         CREATE TABLE IF NOT EXISTS planning_visit_evaluations (
@@ -1720,6 +1725,7 @@ function createAuthService(pool) {
       await client.query('UPDATE app_logs SET author_user_id = NULL WHERE author_user_id = $1', [userId]);
       await client.query('DELETE FROM app_shopping_lists WHERE user_id = $1', [userId]);
       await client.query('DELETE FROM app_shopping_list_shares WHERE owner_user_id = $1 OR recipient_user_id = $1', [userId]);
+      await client.query('DELETE FROM app_home_visit_qr_tokens WHERE senior_user_id = $1', [userId]);
       await client.query('DELETE FROM app_louis_daily_entries WHERE user_id = $1', [userId]);
       await client.query('DELETE FROM app_admin_account_metadata WHERE user_id = $1', [userId]);
       await client.query('DELETE FROM app_admin_tablet_transactions WHERE user_id = $1', [userId]);

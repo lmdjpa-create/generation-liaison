@@ -2969,6 +2969,42 @@ test('emergency calls require confirmation and can be confirmed again after a co
   assert.equal(context.window.location.href, 'tel:15');
 });
 
+test('professional QR check-in validates the token format before recording an assigned visit', async () => {
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, { disabled: false, value: '', textContent: '' });
+    return elements.get(id);
+  };
+  const requests = [];
+  let refreshed = 0;
+  const context = {
+    connectedUser: { role: 'pro', id: 'professional-id' },
+    document: { getElementById: element },
+    window: {
+      generationLiaisonTranslate: text => text,
+      generationLiaisonTranslateError: error => error
+    },
+    planningRequest: async (url, options) => {
+      requests.push({ url, options });
+      return { stage: 'arrived' };
+    },
+    chargerPlanningPro: async () => { refreshed++; }
+  };
+  vm.runInNewContext(
+    extract('    async function validerArriveeParQr(rawCode)', '    async function demarrerScanQrVisite()'),
+    context
+  );
+  await context.validerArriveeParQr('not-a-qr');
+  assert.equal(requests.length, 0);
+  assert.match(element('pro-home-visit-qr-status').textContent, /QR non reconnu/);
+  await context.validerArriveeParQr(`GLV1:${'a'.repeat(43)}`);
+  assert.equal(requests[0].url, '/api/planning/visits/qr-arrival');
+  assert.equal(requests[0].options.body.token, 'a'.repeat(43));
+  assert.equal(element('pro-home-visit-qr-code').value, '');
+  assert.equal(element('pro-home-visit-qr-status').textContent, 'Arrivée enregistrée pour votre visite.');
+  assert.equal(refreshed, 1);
+});
+
 test('professional messages shortcut stays separate from today', () => {
   assert.match(source, /#pro-notifications-tile\s*\{\s*width:\s*100%;\s*\}/);
   assert.match(source, /id="home-informations-pro"/);

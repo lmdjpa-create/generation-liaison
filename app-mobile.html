@@ -7,6 +7,7 @@
     <script src="/language.js"></script>
     <script defer src="/help-bubbles.js"></script>
     <script src="/geolocation-client.js"></script>
+    <script defer src="/qr-client.js"></script>
 
     <!-- 📲 CONFIGURATION DU RACCOURCI MOBILE -->
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -823,7 +824,7 @@
             :is(#main-app-senior, #screen-aidant) .action-tile { flex-direction: row; text-align: left; }
             #main-app-senior .next-visit-card { flex-wrap: wrap; }
         }
-        #weekly-print-root, #emergency-passport-print-root { display: none; }
+        #weekly-print-root, #emergency-passport-print-root, #home-visit-qr-print-root { display: none; }
         .weekly-preview img { display: block; max-width: 100%; max-height: 260px; object-fit: contain; }
         #senior-game-section .game-choice {
             min-height: 56px; padding: 14px 18px; font-size: 1.125rem;
@@ -1099,6 +1100,11 @@
             #emergency-passport-print-root h1 { font-size: 24pt; }
             #emergency-passport-print-root h2 { margin: 18px 0 6px; font-size: 16pt; }
             #emergency-passport-print-root section { break-inside: avoid; border-top: 1px solid #444; padding-top: 8px; }
+            body.home-visit-qr-printing > :not(#home-visit-qr-print-root) { display: none !important; }
+            body.home-visit-qr-printing #home-visit-qr-print-root { display: block; color: #000; background: #fff; text-align: center; }
+            #home-visit-qr-print-root article { max-width: 600px; margin: 0 auto; padding: 24px; font: 16pt/1.4 Arial, sans-serif; }
+            #home-visit-qr-print-root img { display: block; width: min(80vw, 360px); height: auto; margin: 24px auto; }
+            #home-visit-qr-print-root code { display: block; overflow-wrap: anywhere; font-size: 10pt; }
         }
         body.staff-mode #screen-settings > section:not(#louis-startup-settings):not(#staff-louis-panel) { display: none; }
         body.establishment-mode #screen-settings > section:not(#louis-startup-settings) { display: none; }
@@ -1129,6 +1135,7 @@
 <a class="skip-link" href="#main-content" onclick="allerAuContenu(event)">Aller au contenu principal</a>
 <div id="weekly-print-root"></div>
 <div id="emergency-passport-print-root"></div>
+<div id="home-visit-qr-print-root"></div>
 
 <div id="toast">✅ Action enregistrée !</div>
 
@@ -1547,6 +1554,18 @@
               <button type="button" id="senior-passport-print" hidden>Imprimer / enregistrer en PDF</button>
               <p id="senior-passport-status" role="status" aria-live="polite"></p>
               <div id="senior-passport-preview" hidden></div>
+            </details>
+            <details id="senior-home-visit-qr-details">
+              <summary>QR de validation des visites à domicile</summary>
+              <p class="helper-text">Le QR ne contient pas votre nom ni d’information personnelle. Un intervenant vérifié ne peut confirmer une arrivée que pour une visite acceptée qui lui est attribuée, autour de l’heure prévue. La génération remplace le QR précédent ; désactivez-le si vous n’en avez plus besoin. Le code est secret : gardez le papier dans un endroit sûr.</p>
+              <button type="button" id="senior-home-visit-qr-generate">Créer ou remplacer mon QR</button>
+              <button type="button" id="senior-home-visit-qr-revoke">Désactiver mon QR</button>
+              <button type="button" id="senior-home-visit-qr-print" hidden>Imprimer / enregistrer en PDF</button>
+              <p id="senior-home-visit-qr-status" role="status" aria-live="polite"></p>
+              <div id="senior-home-visit-qr-preview" hidden>
+                <img id="senior-home-visit-qr-image" alt="QR secret de validation des visites">
+                <code id="senior-home-visit-qr-code"></code>
+              </div>
             </details>
           </details>
         </section>
@@ -2478,6 +2497,19 @@
       </details>
     </section>
     <div class="schedule-notice"><strong>Suivi de visite uniquement.</strong><br>Les étapes et notes pratiques ne constituent pas un dossier médical. N’y saisissez aucune donnée clinique ni information d’urgence.</div>
+    <section class="form-card" id="pro-home-visit-qr-section">
+        <details class="senior-disclosure senior-tab-disclosure" id="pro-home-visit-qr-details">
+            <summary><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">▦</span>Valider une arrivée par QR</summary>
+            <p class="helper-text">Scannez le QR affiché par le senior. Seule l’arrivée d’une visite acceptée qui vous est attribuée est enregistrée, dans la fenêtre prévue. Aucun nom ni profil ne sera révélé.</p>
+            <button type="button" id="pro-home-visit-qr-start">Ouvrir la caméra</button>
+            <button type="button" id="pro-home-visit-qr-stop" hidden>Fermer la caméra</button>
+            <video id="pro-home-visit-qr-video" playsinline muted hidden aria-label="Caméra de lecture du QR"></video>
+            <label for="pro-home-visit-qr-code">Ou saisir le code affiché sous le QR</label>
+            <input id="pro-home-visit-qr-code" type="text" maxlength="48" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <button type="button" id="pro-home-visit-qr-submit">Valider l’arrivée</button>
+            <p id="pro-home-visit-qr-status" role="status" aria-live="polite"></p>
+        </details>
+    </section>
     <p class="helper-text">Les dates et heures des rendez-vous du planning sont indiquées à l’heure de Paris.</p>
     <div class="schedule-controls" aria-label="Navigation dans l’agenda">
         <button id="planning-previous-day" type="button" aria-label="Jour précédent">← Précédent</button>
@@ -14275,6 +14307,15 @@
         sessionAlreadyRevoked = false,
         successMessage = 'Déconnexion réussie'
     } = {}) {
+        homeVisitQrRevision++;
+        arreterScanQrVisite();
+        document.getElementById('senior-home-visit-qr-image').removeAttribute('src');
+        document.getElementById('senior-home-visit-qr-code').textContent = '';
+        document.getElementById('senior-home-visit-qr-preview').hidden = true;
+        document.getElementById('senior-home-visit-qr-print').hidden = true;
+        document.getElementById('senior-home-visit-qr-status').textContent = '';
+        document.getElementById('pro-home-visit-qr-code').value = '';
+        document.getElementById('pro-home-visit-qr-status').textContent = '';
         fermerAccueilLouis();
         annulerPreparationInscription();
         louisPermissionRevision++;
@@ -15140,6 +15181,243 @@
         });
     }
 
+    let homeVisitQrRevision = 0;
+    let homeVisitQrStream = null;
+    let homeVisitQrScanGeneration = 0;
+    let homeVisitQrScanTimer = null;
+
+    async function creerQrVisiteDomicile() {
+        if (connectedUser?.role !== 'senior') return;
+        const revision = ++homeVisitQrRevision;
+        const userId = connectedUser.id;
+        const generate = document.getElementById('senior-home-visit-qr-generate');
+        const revoke = document.getElementById('senior-home-visit-qr-revoke');
+        const status = document.getElementById('senior-home-visit-qr-status');
+        const preview = document.getElementById('senior-home-visit-qr-preview');
+        const print = document.getElementById('senior-home-visit-qr-print');
+        generate.disabled = true;
+        revoke.disabled = true;
+        preview.hidden = true;
+        print.hidden = true;
+        status.textContent = window.generationLiaisonTranslate('Création du QR…');
+        let tokenCreated = false;
+        try {
+            const result = await planningRequest('/api/home-visit-qr/rotate', { method: 'POST' });
+            if (revision !== homeVisitQrRevision || connectedUser?.id !== userId || connectedUser?.role !== 'senior') return;
+            tokenCreated = true;
+            if (!window.generationLiaisonQRCode?.toDataURL) throw new Error('Le générateur QR est indisponible.');
+            const payload = `GLV1:${result.token}`;
+            const dataUrl = await window.generationLiaisonQRCode.toDataURL(payload, {
+                errorCorrectionLevel: 'M',
+                margin: 2,
+                width: 360
+            });
+            if (revision !== homeVisitQrRevision || connectedUser?.id !== userId || connectedUser?.role !== 'senior') return;
+            document.getElementById('senior-home-visit-qr-image').src = dataUrl;
+            document.getElementById('senior-home-visit-qr-code').textContent = payload;
+            preview.hidden = false;
+            print.hidden = false;
+            status.textContent = window.generationLiaisonTranslate('QR créé. Tout QR imprimé auparavant est maintenant désactivé.');
+        } catch (error) {
+            if (revision === homeVisitQrRevision && connectedUser?.id === userId && connectedUser?.role === 'senior') {
+                if (tokenCreated) {
+                    try {
+                        await planningRequest('/api/home-visit-qr', { method: 'DELETE' });
+                    } catch (revokeError) {
+                        status.textContent = `${window.generationLiaisonTranslateError(error.message, 'Impossible de créer le QR du domicile.')} ${window.generationLiaisonTranslateError(revokeError.message, 'Le QR est peut-être encore actif. Désactivez-le avant de réessayer.')}`;
+                        return;
+                    }
+                }
+                status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de créer le QR du domicile.');
+            }
+        } finally {
+            if (revision === homeVisitQrRevision && connectedUser?.id === userId) {
+                generate.disabled = false;
+                revoke.disabled = false;
+            }
+        }
+    }
+
+    async function desactiverQrVisiteDomicile() {
+        if (connectedUser?.role !== 'senior') return;
+        const revision = ++homeVisitQrRevision;
+        const userId = connectedUser.id;
+        const status = document.getElementById('senior-home-visit-qr-status');
+        const generate = document.getElementById('senior-home-visit-qr-generate');
+        const revoke = document.getElementById('senior-home-visit-qr-revoke');
+        generate.disabled = true;
+        revoke.disabled = true;
+        status.textContent = window.generationLiaisonTranslate('Désactivation du QR…');
+        try {
+            const result = await planningRequest('/api/home-visit-qr', { method: 'DELETE' });
+            if (revision !== homeVisitQrRevision || connectedUser?.id !== userId || connectedUser?.role !== 'senior') return;
+            document.getElementById('senior-home-visit-qr-image').removeAttribute('src');
+            document.getElementById('senior-home-visit-qr-code').textContent = '';
+            document.getElementById('senior-home-visit-qr-preview').hidden = true;
+            document.getElementById('senior-home-visit-qr-print').hidden = true;
+            status.textContent = window.generationLiaisonTranslate(result.revoked
+                ? 'QR désactivé. Les copies imprimées ne peuvent plus valider une arrivée.'
+                : 'Aucun QR actif à désactiver.');
+        } catch (error) {
+            if (revision === homeVisitQrRevision && connectedUser?.id === userId) {
+                status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de désactiver le QR du domicile.');
+            }
+        } finally {
+            if (revision === homeVisitQrRevision && connectedUser?.id === userId) {
+                generate.disabled = false;
+                revoke.disabled = false;
+            }
+        }
+    }
+
+    function imprimerQrVisiteDomicile() {
+        if (connectedUser?.role !== 'senior') return;
+        const image = document.getElementById('senior-home-visit-qr-image');
+        if (!image.src) return;
+        const printRoot = document.getElementById('home-visit-qr-print-root');
+        const article = document.createElement('article');
+        article.append(makeTextElement('h1', window.generationLiaisonTranslate('QR de validation des visites')));
+        article.append(makeTextElement('p', window.generationLiaisonTranslate('Présentez ce QR à l’intervenant qui effectue une visite prévue. Gardez ce code secret.')));
+        const printImage = document.createElement('img');
+        printImage.src = image.src;
+        printImage.alt = window.generationLiaisonTranslate('QR secret de validation des visites');
+        article.append(printImage);
+        const code = document.createElement('code');
+        code.textContent = document.getElementById('senior-home-visit-qr-code').textContent;
+        article.append(code);
+        printRoot.replaceChildren(article);
+        document.body.classList.add('home-visit-qr-printing');
+        try {
+            if (typeof window.print !== 'function') throw new Error('L’impression n’est pas disponible sur cet appareil.');
+            window.print();
+        } catch (error) {
+            document.body.classList.remove('home-visit-qr-printing');
+            printRoot.replaceChildren();
+            document.getElementById('senior-home-visit-qr-status').textContent =
+                window.generationLiaisonTranslateError(error.message, 'Impossible d’ouvrir l’impression.');
+        }
+    }
+
+    function arreterScanQrVisite() {
+        homeVisitQrScanGeneration++;
+        if (homeVisitQrScanTimer !== null) {
+            clearTimeout(homeVisitQrScanTimer);
+            homeVisitQrScanTimer = null;
+        }
+        homeVisitQrStream?.getTracks().forEach(track => track.stop());
+        homeVisitQrStream = null;
+        const video = document.getElementById('pro-home-visit-qr-video');
+        if (video) {
+            video.pause();
+            video.srcObject = null;
+            video.hidden = true;
+        }
+        const stop = document.getElementById('pro-home-visit-qr-stop');
+        if (stop) stop.hidden = true;
+    }
+
+    async function validerArriveeParQr(rawCode) {
+        if (connectedUser?.role !== 'pro') return;
+        const status = document.getElementById('pro-home-visit-qr-status');
+        const submit = document.getElementById('pro-home-visit-qr-submit');
+        const payload = String(rawCode || '').trim();
+        const token = payload.startsWith('GLV1:') ? payload.slice(5) : payload;
+        if (!/^[A-Za-z0-9_-]{43}$/.test(token)) {
+            status.textContent = window.generationLiaisonTranslate('QR non reconnu. Scannez le QR du senior ou vérifiez le code.');
+            return;
+        }
+        const userId = connectedUser.id;
+        submit.disabled = true;
+        status.textContent = window.generationLiaisonTranslate('Vérification de la visite…');
+        try {
+            await planningRequest('/api/planning/visits/qr-arrival', {
+                method: 'POST',
+                body: { token }
+            });
+            if (connectedUser?.id !== userId || connectedUser?.role !== 'pro') return;
+            document.getElementById('pro-home-visit-qr-code').value = '';
+            status.textContent = window.generationLiaisonTranslate('Arrivée enregistrée pour votre visite.');
+            await chargerPlanningPro();
+        } catch (error) {
+            if (connectedUser?.id === userId && connectedUser?.role === 'pro') {
+                status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer l’arrivée par QR.');
+            }
+        } finally {
+            if (connectedUser?.id === userId) submit.disabled = false;
+        }
+    }
+
+    async function demarrerScanQrVisite() {
+        if (connectedUser?.role !== 'pro') return;
+        const status = document.getElementById('pro-home-visit-qr-status');
+        if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) {
+            status.textContent = window.generationLiaisonTranslate('Le scan caméra n’est pas disponible ici. Saisissez le code affiché sous le QR.');
+            return;
+        }
+        arreterScanQrVisite();
+        const generation = homeVisitQrScanGeneration;
+        const video = document.getElementById('pro-home-visit-qr-video');
+        try {
+            const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+            homeVisitQrStream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: { ideal: 'environment' } },
+                audio: false
+            });
+            if (generation !== homeVisitQrScanGeneration || connectedUser?.role !== 'pro') {
+                homeVisitQrStream.getTracks().forEach(track => track.stop());
+                homeVisitQrStream = null;
+                return;
+            }
+            video.srcObject = homeVisitQrStream;
+            video.hidden = false;
+            document.getElementById('pro-home-visit-qr-stop').hidden = false;
+            await video.play();
+            const detect = async () => {
+                if (generation !== homeVisitQrScanGeneration || !homeVisitQrStream) return;
+                try {
+                    const codes = await detector.detect(video);
+                    if (generation !== homeVisitQrScanGeneration) return;
+                    if (codes.length) {
+                        const rawValue = codes[0].rawValue;
+                        if (/^GLV1:[A-Za-z0-9_-]{43}$/.test(rawValue)) {
+                            arreterScanQrVisite();
+                            await validerArriveeParQr(rawValue);
+                            return;
+                        }
+                        status.textContent = window.generationLiaisonTranslate('QR non reconnu. Scannez le QR affiché par le senior.');
+                    }
+                    homeVisitQrScanTimer = setTimeout(detect, 300);
+                } catch (error) {
+                    if (generation === homeVisitQrScanGeneration) {
+                        arreterScanQrVisite();
+                        status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de lire ce QR avec la caméra.');
+                    }
+                }
+            };
+            detect();
+        } catch (error) {
+            arreterScanQrVisite();
+            status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’ouvrir la caméra. Saisissez le code affiché sous le QR.');
+        }
+    }
+
+    function configurerQrVisiteDomicile() {
+        document.getElementById('senior-home-visit-qr-generate').addEventListener('click', creerQrVisiteDomicile);
+        document.getElementById('senior-home-visit-qr-revoke').addEventListener('click', desactiverQrVisiteDomicile);
+        document.getElementById('senior-home-visit-qr-print').addEventListener('click', imprimerQrVisiteDomicile);
+        document.getElementById('pro-home-visit-qr-start').addEventListener('click', demarrerScanQrVisite);
+        document.getElementById('pro-home-visit-qr-stop').addEventListener('click', arreterScanQrVisite);
+        document.getElementById('pro-home-visit-qr-submit').addEventListener('click', () =>
+            validerArriveeParQr(document.getElementById('pro-home-visit-qr-code').value));
+        document.getElementById('pro-home-visit-qr-details').addEventListener('toggle', event => {
+            if (!event.currentTarget.open) arreterScanQrVisite();
+        });
+        window.addEventListener('afterprint', () => {
+            document.body.classList.remove('home-visit-qr-printing');
+            document.getElementById('home-visit-qr-print-root').replaceChildren();
+        });
+    }
+
     function configurerAlbumJournal() {
         window.addEventListener('afterprint', () => {
             document.body.classList.remove('gazette-printing');
@@ -15347,6 +15625,7 @@
         configurerTuilesAidant();
         configurerAlbumJournal();
         configurerPasseportUrgence();
+        configurerQrVisiteDomicile();
         configurerAccueilLouis();
         configurerDicteeMessagerie();
         for (const prefix of ['personal-louis', 'senior-louis', 'staff-louis']) {

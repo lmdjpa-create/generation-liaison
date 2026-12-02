@@ -287,6 +287,16 @@ test('privacy notice describes minimized AI-assisted account-closure review and 
   assert.match(policy, /<strong>OpenAI :<\/strong>/);
 });
 
+test('privacy notice explains home visit QR token storage, check-in limits, and retention', () => {
+  const policy = fs.readFileSync(path.join(projectRoot, 'privacy-policy.html'), 'utf8')
+    .replace(/\s+/g, ' ');
+  assert.match(policy, /empreinte cryptographique du code actif/);
+  assert.match(policy, /le code en clair n’est pas conservé par le serveur/);
+  assert.match(policy, /n’enregistre qu’une étape d’arrivée lorsqu’une visite acceptée/);
+  assert.match(policy, /aucune image n’est envoyée par l’application/);
+  assert.match(policy, /jusqu’à son remplacement, sa désactivation ou la clôture du compte senior/);
+});
+
 test('privacy notice documents wellbeing check-ins, sharing, dictation, and 30-day retention', () => {
   const policy = fs.readFileSync(path.join(projectRoot, 'privacy-policy.html'), 'utf8')
     .replace(/\s+/g, ' ');
@@ -1228,6 +1238,7 @@ test('closes an account only after confirming its password and records the erasu
     'app_admin_tablet_transactions',
     'app_family_photos',
     'app_google_calendar_oauth_states',
+    'app_home_visit_qr_tokens',
     'app_key_contacts',
     'app_louis_daily_entries',
     'app_push_subscriptions',

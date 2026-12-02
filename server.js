@@ -9593,6 +9593,146 @@ app.post('/api/planning/visits/:visitId/progress', requireAuth, async (req, res)
   }
 });
 
+app.post('/api/home-visit-qr/rotate', requireAuth, async (req, res) => {
+  if (req.authUser.role !== 'senior') {
+    return res.status(403).json({ error: 'Le code QR du domicile est réservé au senior.' });
+  }
+  const token = randomBytes(32).toString('base64url');
+  const tokenHash = createHash('sha256').update(token).digest('hex');
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const active = await client.query(
+      "SELECT id FROM app_users WHERE id = $1 AND role = 'senior' AND is_active = TRUE FOR UPDATE",
+      [req.authUser.id]
+    );
+    if (!active.rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'Ce compte n’est plus disponible.' });
+    }
+    const { rows } = await client.query(
+      `INSERT INTO app_home_visit_qr_tokens (senior_user_id, token_hash)
+       VALUES ($1, $2)
+       ON CONFLICT (senior_user_id) DO UPDATE
+         SET token_hash = EXCLUDED.token_hash, created_at = CURRENT_TIMESTAMP
+       RETURNING created_at`,
+      [req.authUser.id, tokenHash]
+    );
+    await client.query('COMMIT');
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ token, createdAt: rows[0].created_at });
+  } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    sendApiError(res, error, 'Impossible de créer le code QR du domicile.');
+  } finally {
+    if (client) client.release();
+  }
+});
+
+app.delete('/api/home-visit-qr', requireAuth, async (req, res) => {
+  if (req.authUser.role !== 'senior') {
+    return res.status(403).json({ error: 'Le code QR du domicile est réservé au senior.' });
+  }
+  try {
+    const result = await pool.query(
+      'DELETE FROM app_home_visit_qr_tokens WHERE senior_user_id = $1 RETURNING senior_user_id',
+      [req.authUser.id]
+    );
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ revoked: result.rows.length > 0 });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de désactiver le code QR du domicile.');
+  }
+});
+
+app.post('/api/planning/visits/qr-arrival', requireAuth, async (req, res) => {
+  if (req.authUser.role !== 'pro') {
+    return res.status(403).json({ error: 'Le scan du code QR est réservé aux intervenants.' });
+  }
+  const token = req.body?.token;
+  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
+    return res.status(400).json({ error: 'Code QR invalide.' });
+  }
+  const tokenHash = createHash('sha256').update(token).digest('hex');
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const authorization = await client.query(
+      `SELECT senior.id AS "seniorUserId", senior.senior_id AS "seniorProfileId"
+       FROM app_home_visit_qr_tokens qr
+       JOIN app_users senior ON senior.id = qr.senior_user_id
+         AND senior.role = 'senior' AND senior.is_active = TRUE
+       WHERE qr.token_hash = $1
+       FOR SHARE OF qr, senior`,
+      [tokenHash]
+    );
+    if (!authorization.rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Code QR inconnu ou désactivé.' });
+    }
+    const { rows: visits } = await client.query(
+      `SELECT visit.id, visit.organization_id, visit.recipient_id
+       FROM planning_visits visit
+       JOIN planning_recipients recipient ON recipient.id = visit.recipient_id
+         AND recipient.organization_id = visit.organization_id
+         AND recipient.senior_id = $1
+         AND recipient.consent_at IS NOT NULL AND recipient.consent_revoked_at IS NULL
+       JOIN planning_org_members member ON member.organization_id = visit.organization_id
+         AND member.user_id = visit.assigned_user_id AND member.role = 'professional'
+       JOIN app_users professional ON professional.id = visit.assigned_user_id
+         AND professional.role = 'pro' AND professional.is_active = TRUE
+         AND professional.verification_status = 'approved'
+       WHERE visit.assigned_user_id = $2
+         AND visit.acceptance_status = 'accepted'
+         AND visit.status = 'scheduled'
+         AND visit.scheduled_at <= CURRENT_TIMESTAMP + INTERVAL '15 minutes'
+         AND visit.scheduled_at + (visit.duration_minutes * INTERVAL '1 minute') >= CURRENT_TIMESTAMP - INTERVAL '60 minutes'
+       ORDER BY visit.scheduled_at DESC, visit.id
+       LIMIT 2
+       FOR UPDATE OF visit, recipient`,
+      [authorization.rows[0].seniorProfileId, req.authUser.id]
+    );
+    if (!visits.length) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Aucune visite admissible pour ce code QR à cette heure.' });
+    }
+    if (visits.length > 1) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Plusieurs visites correspondent. Utilisez le suivi manuel de visite.' });
+    }
+    const visit = visits[0];
+    const previousArrival = await client.query(
+      "SELECT 1 FROM planning_visit_events WHERE visit_id = $1 AND event_type = 'arrived' LIMIT 1",
+      [visit.id]
+    );
+    if (previousArrival.rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Aucune visite admissible pour ce code QR à cette heure.' });
+    }
+    await client.query(
+      `INSERT INTO planning_visit_events
+         (id, visit_id, organization_id, recipient_id, user_id, event_type, practical_note, share_with_team)
+       VALUES ($1, $2, $3, $4, $5, 'arrived', NULL, FALSE)`,
+      [randomUUID(), visit.id, visit.organization_id, visit.recipient_id, req.authUser.id]
+    );
+    await client.query(
+      `INSERT INTO planning_access_audit (organization_id, recipient_id, user_id, action)
+       VALUES ($1, $2, $3, 'visit_arrived_qr')`,
+      [visit.organization_id, visit.recipient_id, req.authUser.id]
+    );
+    await client.query('COMMIT');
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ stage: 'arrived' });
+  } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    sendApiError(res, error, 'Impossible d’enregistrer l’arrivée par QR.');
+  } finally {
+    if (client) client.release();
+  }
+});
+
 app.post('/api/logs', requireAuth, requireAidantSeniorContext, async (req, res) => {
   const { content, log_type: logType } = req.body || {};
   const authorIds = { senior: 1, aidant: 2, pro: 3 };
