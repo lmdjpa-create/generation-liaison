@@ -345,6 +345,66 @@ test('resident sign-in ignores duplicate submissions and restores the button', a
   }
 });
 
+test('sign-in and registration cannot overlap across forms', async () => {
+  let finishFetch;
+  let finishView;
+  let notifyViewStarted;
+  const viewStarted = new Promise(resolve => { notifyViewStarted = resolve; });
+  const requests = [];
+  const storage = new Map();
+  const context = {
+    sessionRequestPending: false, SESSION_KEY: 'session', USER_KEY: 'user', SERVER_URL: '',
+    fetch: (url, options) => {
+      requests.push({ url, options });
+      return new Promise(resolve => { finishFetch = resolve; });
+    },
+    readResponse: async response => response,
+    localStorage: { setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },
+    reinitialiserSuiviPartage() {}, appliquerReglagesInscription() {},
+    setAuthenticatedView: () => new Promise(resolve => { finishView = resolve; notifyViewStarted(); })
+  };
+  const start = source.indexOf('    async function requestSession(');
+  const end = source.indexOf('    async function deconnecterUtilisateur(', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  const first = context.requestSession('/api/auth/login', {});
+  await assert.rejects(context.requestSession('/api/auth/resident-login', {}), /déjà en cours/);
+  assert.equal(requests.length, 1);
+  finishFetch({ token: 'token', user: { id: 'one', role: 'senior' } });
+  await viewStarted;
+  await assert.rejects(context.requestSession('/api/auth/register', {}), /déjà en cours/);
+  assert.equal(requests.length, 1);
+  finishView();
+  await first;
+  assert.equal(storage.get('session'), 'token');
+  const retry = context.requestSession('/api/auth/resident-login', {});
+  assert.equal(requests.length, 2);
+  finishFetch({ token: 'new-token', user: { id: 'two', role: 'senior' } });
+  await new Promise(resolve => setImmediate(resolve));
+  finishView();
+  await retry;
+  assert.equal(storage.get('session'), 'new-token');
+});
+
+test('failed sign-in releases the shared authentication lock', async () => {
+  for (const phase of ['fetch', 'view']) {
+    const context = {
+      sessionRequestPending: false, SESSION_KEY: 'session', USER_KEY: 'user', SERVER_URL: '',
+      fetch: async () => {
+        if (phase === 'fetch') throw new Error('Connexion impossible');
+        return { token: 'token', user: { id: 'one' } };
+      },
+      readResponse: async response => response,
+      localStorage: { setItem() {}, removeItem() {} }, reinitialiserSuiviPartage() {},
+      setAuthenticatedView: async () => { throw new Error('Affichage impossible'); }
+    };
+    const start = source.indexOf('    async function requestSession(');
+    const end = source.indexOf('    async function deconnecterUtilisateur(', start);
+    vm.runInNewContext(source.slice(start, end), context);
+    await assert.rejects(context.requestSession('/api/auth/login', {}), /impossible/);
+    assert.equal(context.sessionRequestPending, false);
+  }
+});
+
 function createLogout(push) {
   const storage = new Map([['session', 'old-token'], ['user', 'old-user']]);
   if (push) storage.set('push', JSON.stringify(push));

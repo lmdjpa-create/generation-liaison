@@ -1,6 +1,7 @@
 (() => {
   const storageKey = 'generation-liaison-language';
   const knownErrorTranslations = {
+    'Une connexion ou création de compte est déjà en cours.': 'A sign-in or account creation is already in progress.',
     'Vos droits administratifs ne permettent pas cette action.': 'Your administrative permissions do not allow this action.',
     'Choisissez une période mensuelle valide.': 'Choose a valid monthly period.',
     'Impossible d’exporter les statistiques mensuelles.': 'Unable to export monthly statistics.',

@@ -3527,6 +3527,7 @@
     const invitationResponsesPending = new Map();
     let inboxLoadId = 0;
     let associationLoadId = 0;
+    let sessionRequestPending = false;
     let authenticatedViewRevision = 0;
     let associationFormSession = null;
     let associationFormRevision = 0;
@@ -15164,17 +15165,27 @@
     }
 
     async function requestSession(path, credentials) {
-        const response = await fetch(`${SERVER_URL}${path}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(credentials)
-        });
-        const result = await readResponse(response);
-        if (path === '/api/auth/register') appliquerReglagesInscription(result.user);
-        localStorage.setItem(SESSION_KEY, result.token);
-        localStorage.removeItem(USER_KEY);
-        reinitialiserSuiviPartage();
-        await setAuthenticatedView(result.user);
+        if (sessionRequestPending) {
+            const error = new Error('Une connexion ou création de compte est déjà en cours.');
+            error.code = 'AUTH_REQUEST_IN_PROGRESS';
+            throw error;
+        }
+        sessionRequestPending = true;
+        try {
+            const response = await fetch(`${SERVER_URL}${path}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(credentials)
+            });
+            const result = await readResponse(response);
+            if (path === '/api/auth/register') appliquerReglagesInscription(result.user);
+            localStorage.setItem(SESSION_KEY, result.token);
+            localStorage.removeItem(USER_KEY);
+            reinitialiserSuiviPartage();
+            await setAuthenticatedView(result.user);
+        } finally {
+            sessionRequestPending = false;
+        }
     }
 
     async function deconnecterUtilisateur({
@@ -15641,9 +15652,9 @@
                 ? window.generationLiaisonTranslate('Compte créé. Votre dossier est en attente de vérification.')
                 : 'Compte créé avec succès');
         } catch (error) {
-            showToast((connectedUser?.role === 'pro' && connectedUser.verificationStatus !== 'approved') ||
+            showToast(error.code !== 'AUTH_REQUEST_IN_PROGRESS' && ((connectedUser?.role === 'pro' && connectedUser.verificationStatus !== 'approved') ||
                 (connectedUser?.role === 'aidant' && connectedUser.isLegalGuardian &&
-                    connectedUser.guardianVerificationStatus !== 'approved')
+                    connectedUser.guardianVerificationStatus !== 'approved'))
                 ? `${window.generationLiaisonTranslate('Compte créé, mais justificatifs à envoyer :')} ${window.generationLiaisonTranslateError(error.message)}`
                 : window.generationLiaisonTranslateError(error.message, 'Création du compte impossible.'), false, false);
         }

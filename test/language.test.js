@@ -749,6 +749,12 @@ test('account closure API fallback errors translate to English', () => {
   }
 });
 
+test('concurrent authentication error translates to English', () => {
+  const app = setup('en');
+  assert.equal(app.window.generationLiaisonTranslateError('Une connexion ou création de compte est déjà en cours.'),
+    'A sign-in or account creation is already in progress.');
+});
+
 test('senior access and removal queues translate their user-facing labels and errors', () => {
   const app = setup('en');
   for (const [french, english] of [

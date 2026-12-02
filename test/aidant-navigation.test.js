@@ -1437,6 +1437,7 @@ test('establishment staff open their restricted workspace', async () => {
 test('staff sign-in completes and opens Louis while its optional profile is still loading', async () => {
   const user = { id: 'staff', role: 'staff', isPremium: true };
   const { context, element, calls } = createView({ token: 'session-token', user });
+  context.sessionRequestPending = false;
   const storage = new Map([['old-user', 'previous account']]);
   context.SESSION_KEY = 'session';
   context.USER_KEY = 'old-user';

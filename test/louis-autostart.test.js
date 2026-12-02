@@ -375,6 +375,7 @@ test('registration prepares all requested device accesses and applies confirmed 
   assert.match(view.element('reg-device-settings-status').textContent, /Son : Test du son terminé/);
   const created = { id: 'new-account', role: 'senior', isPremium: true };
   view.context.SESSION_KEY = 'session';
+  view.context.sessionRequestPending = false;
   view.context.USER_KEY = 'user';
   view.context.SERVER_URL = '';
   view.context.fetch = async () => ({ user: created, token: 'test-session' });

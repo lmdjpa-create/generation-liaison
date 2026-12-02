@@ -231,6 +231,25 @@ test('registration sends a municipality only when the French option is chosen', 
   }
 });
 
+test('a concurrent sign-in does not claim the registration was created', async () => {
+  const app = createRegistration('senior');
+  app.get('reg-account-location').value = 'other';
+  app.get('reg-terms-accepted').checked = true;
+  app.context.connectedUser = { role: 'pro', verificationStatus: 'pending' };
+  app.context.window.generationLiaisonTranslateError = message => message;
+  const messages = [];
+  app.context.showToast = message => messages.push(message);
+  app.context.requestSession = async () => {
+    throw Object.assign(new Error('Une connexion ou création de compte est déjà en cours.'),
+      { code: 'AUTH_REQUEST_IN_PROGRESS' });
+  };
+  const start = source.indexOf('    async function soumettreInscription()');
+  const end = source.indexOf('    function reinitialiserAlbumJournal()', start);
+  vm.runInNewContext(source.slice(start, end), app.context);
+  await app.context.soumettreInscription();
+  assert.deepEqual(messages, ['Une connexion ou création de compte est déjà en cours.']);
+});
+
 test('submission cannot bypass confirmation and rechecks changes before sending', async () => {
   const app = createRegistration('establishment');
   await app.context.inscrireUtilisateur();
