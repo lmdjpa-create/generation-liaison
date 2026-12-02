@@ -1941,6 +1941,7 @@
     'non lues': 'unread',
     'Accepter le rendez-vous': 'Accept the appointment',
     'Impossible de marquer la notification comme lue.': 'Unable to mark the notification as read.',
+    'Réponse enregistrée, mais impossible d’actualiser les données.': 'Response saved, but data could not be refreshed.',
     'Impossible d’actualiser le compteur de notifications.': 'Unable to refresh the notification count.',
     'Aucun message pour le moment.': 'No messages yet.',
     'Ce message n’est plus disponible.': 'This message is no longer available.',

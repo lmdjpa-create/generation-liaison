@@ -2721,7 +2721,7 @@ test('only pending invitations appear in today, retain actions and are read when
     const badge = {};
     const rect = { top: 0, bottom: 100, left: 0, right: 100, width: 100, height: 100 };
     const node = tag => ({
-      tag, children: [], listeners: {}, isConnected: true, rect: { ...rect },
+      tag, children: [], listeners: {}, dataset: {}, isConnected: true, rect: { ...rect },
       append(...items) { this.children.push(...items); },
       replaceChildren(...items) { this.children = items; },
       addEventListener(event, callback) { this.listeners[event] = callback; },
@@ -2734,6 +2734,7 @@ test('only pending invitations appear in today, retain actions and are read when
     const context = {
       connectedUser: { id: 'user', role },
       notificationLoadId: 0, notificationCountLoadId: 0, notificationReadEntries: [],
+      invitationResponsesPending: new Map(), authHeaders: () => ({ Authorization: 'Bearer session' }),
       document: {
         hidden: true,
         getElementById: id => id === 'notification-unread-count' || id.startsWith('home-notification-count-')
@@ -2766,6 +2767,7 @@ test('only pending invitations appear in today, retain actions and are read when
       `${extract('    function actualiserCompteurNotifications(count)', '    async function chargerCorrespondants(role,')}\n` +
       'globalThis.load = chargerNotifications; globalThis.check = surveillerNotificationsVisibles;', context
     );
+    context.invitationResponsesPending.set('invite', { userId: 'user', role, authorization: 'Bearer session' });
     await context.load();
     assert.equal(badge.textContent, '3 non lues');
     assert.equal(timers.size, 0);
@@ -2779,6 +2781,8 @@ test('only pending invitations appear in today, retain actions and are read when
     assert.equal(firstMetadata.children[0].textContent, 'Non lu');
     assert.equal(firstInvitation.children.find(child => child.className === 'notification-actions').children.length, 2);
     assert.equal(invitation.children.find(child => child.className === 'notification-actions').children.length, 2);
+    assert.ok(invitation.children.find(child => child.className === 'notification-actions').children.every(button => button.disabled));
+    assert.ok(firstInvitation.children.find(child => child.className === 'notification-actions').children.every(button => !button.disabled));
 
     invitation.rect = { ...rect, top: 150, bottom: 250 };
     context.document.hidden = false;
@@ -2966,6 +2970,240 @@ test('notification count ignores older responses and reports current failures', 
   await Promise.all([stale, current]);
   assert.deepEqual(errors, ['offline']);
   assert.equal(logs.length, 1);
+});
+
+test('notification loading errors cannot update a different account or role', async () => {
+  for (const change of ['account', 'role', 'none']) {
+    let rejectLoad;
+    const pending = new Promise((resolve, reject) => { rejectLoad = reject; });
+    const container = { children: [], replaceChildren(...children) { this.children = children; } };
+    const logs = [];
+    const context = {
+      connectedUser: { id: 'old', role: 'pro' }, notificationLoadId: 0, notificationCountLoadId: 0,
+      document: { getElementById: () => container },
+      planningRequest: () => pending,
+      makeTextElement: (tag, text) => ({ tag, text }),
+      window: { generationLiaisonTranslateError: message => message },
+      console: { error: (...args) => logs.push(args) }
+    };
+    vm.runInNewContext(`${extract('    async function chargerNotifications()', '    function traduireMessageSecurite(')}\nthis.load = chargerNotifications;`, context);
+    const loading = context.load();
+    if (change === 'account') context.connectedUser = { id: 'new', role: 'pro' };
+    if (change === 'role') context.connectedUser = { id: 'old', role: 'aidant' };
+    rejectLoad(new Error('offline'));
+    await loading;
+    assert.equal(container.children.length, change === 'none' ? 1 : 0);
+    assert.equal(logs.length, change === 'none' ? 0 : 1);
+    if (change === 'none') assert.equal(container.children[0].text, 'offline');
+  }
+});
+
+test('an in-flight invitation response disables both actions even after a card refresh', async () => {
+  for (const fail of [false, true]) {
+    let finish;
+    let reject;
+    const pending = new Promise((resolve, rejectPromise) => { finish = resolve; reject = rejectPromise; });
+    const groups = [];
+    const group = () => {
+      const actions = [{ disabled: false }, { disabled: false }];
+      const result = { dataset: { notificationId: 'notice' }, querySelectorAll: () => actions };
+      actions.forEach(button => { button.closest = () => result; });
+      return { result, actions };
+    };
+    const old = group();
+    groups.push(old.result);
+    const requests = [];
+    const context = {
+      connectedUser: { id: 'user', role: 'senior' }, invitationResponsesPending: new Map(),
+      document: { getElementById: () => ({ querySelectorAll: () => groups }) },
+      authHeaders: () => ({ Authorization: 'Bearer session' }),
+      planningRequest: (url, options) => {
+        requests.push({ url, options });
+        return requests.length === 1 ? pending : Promise.resolve({});
+      },
+      chargerNotifications: async () => {}, chargerPlanningPro: async () => {}, chargerPlanningServices: async () => {},
+      window: { generationLiaisonTranslateError: message => message }, showToast() {}
+    };
+    vm.runInNewContext(extract('    function definirActionsInvitation(', '    function formatDateTime('), context);
+    const notification = { id: 'notice', type: 'care_visit_invite', entityId: 'visit' };
+    const first = context.repondreInvitation(notification, 'accepted', old.actions[0]);
+    assert.ok(old.actions.every(button => button.disabled));
+    const replacement = group();
+    replacement.actions.forEach(button => { button.disabled = true; });
+    groups.splice(0, groups.length, replacement.result);
+    const second = context.repondreInvitation(notification, 'declined', replacement.actions[1]);
+    await second;
+    assert.equal(requests.length, 1);
+    if (fail) reject(new Error('offline'));
+    else finish({});
+    await first;
+    assert.equal(context.invitationResponsesPending.size, 0);
+    assert.ok(old.actions.every(button => button.disabled === !fail));
+    assert.ok(replacement.actions.every(button => button.disabled === !fail));
+    assert.equal(requests.length, fail ? 1 : 2);
+  }
+});
+
+test('an old invitation response cannot unlock a newer session response', async () => {
+  for (const failOld of [false, true]) {
+    let token = 'Bearer old';
+    const deferred = [];
+    const group = () => {
+      const buttons = [{ disabled: false }, { disabled: false }];
+      const actions = { dataset: { notificationId: 'notice' }, querySelectorAll: () => buttons };
+      buttons.forEach(button => { button.closest = () => actions; });
+      return { actions, buttons };
+    };
+    const old = group();
+    const current = group();
+    const visible = [old.actions];
+    const context = {
+      connectedUser: { id: 'user', role: 'senior' }, invitationResponsesPending: new Map(),
+      document: { getElementById: () => ({ querySelectorAll: () => visible }) },
+      authHeaders: () => ({ Authorization: token }),
+      planningRequest: () => new Promise((resolve, reject) => deferred.push({ resolve, reject })),
+      chargerNotifications: async () => {}, chargerPlanningPro: async () => {}, chargerPlanningServices: async () => {},
+      window: { generationLiaisonTranslateError: message => message }, showToast() {}, console: { error() {} }
+    };
+    vm.runInNewContext(extract('    function definirActionsInvitation(', '    function formatDateTime('), context);
+    const notification = { id: 'notice', type: 'care_visit_invite', entityId: 'visit' };
+    const first = context.repondreInvitation(notification, 'accepted', old.buttons[0]);
+    token = 'Bearer new';
+    visible.splice(0, visible.length, current.actions);
+    const second = context.repondreInvitation(notification, 'declined', current.buttons[1]);
+    assert.equal(deferred.length, 2);
+    if (failOld) deferred[0].reject(new Error('old error'));
+    else deferred[0].resolve({});
+    await first;
+    assert.equal(context.invitationResponsesPending.size, 1);
+    assert.ok(current.buttons.every(button => button.disabled));
+    deferred[1].reject(new Error('new error'));
+    await second;
+    assert.equal(context.invitationResponsesPending.size, 0);
+    assert.ok(current.buttons.every(button => !button.disabled));
+  }
+});
+
+test('invitation responses report saved and failed operations accurately', async () => {
+  for (const kind of ['care_visit_invite', 'service_booking_invite']) {
+    for (const failure of ['none', 'answer', 'read', 'refresh']) {
+      const requests = [];
+      const toasts = [];
+      const logs = [];
+      const button = { disabled: false };
+      const context = {
+        connectedUser: { id: 'user', role: 'senior' }, invitationResponsesPending: new Map(),
+        document: { getElementById: () => null },
+        authHeaders: () => ({ Authorization: 'Bearer session' }),
+        planningRequest: async (url, options) => {
+          requests.push({ url, options });
+          if (requests.length === 1 && failure === 'answer') throw new Error('answer failed');
+          if (requests.length === 2 && failure === 'read') throw new Error('read failed');
+        },
+        chargerNotifications: async () => { if (failure === 'refresh') throw new Error('refresh failed'); },
+        chargerPlanningPro: async () => {}, chargerPlanningServices: async () => {},
+        window: { generationLiaisonTranslateError: message => message },
+        console: { error: (...args) => logs.push(args) },
+        showToast: (...args) => toasts.push(args)
+      };
+      vm.runInNewContext(extract('    function definirActionsInvitation(', '    function formatDateTime('), context);
+      await context.repondreInvitation({ type: kind, entityId: 'visit', id: 'notice' }, 'accepted', button);
+      assert.match(requests[0].url, kind === 'care_visit_invite' ? /visits\/visit\/response/ : /bookings\/visit/);
+      assert.equal(button.disabled, failure !== 'answer');
+      if (failure === 'answer') {
+        assert.equal(requests.length, 1);
+        assert.equal(toasts[0][0], 'answer failed');
+      } else {
+        assert.equal(requests.length, 2);
+        assert.equal(toasts[0][0], failure === 'read'
+          ? 'Réponse enregistrée, mais la notification n’a pas pu être marquée comme lue.'
+          : failure === 'refresh' ? 'Réponse enregistrée, mais impossible d’actualiser les données.'
+            : 'Rendez-vous accepté et ajouté à votre agenda.');
+      }
+      assert.equal(logs.length, ['read', 'refresh'].includes(failure) ? 1 : 0);
+    }
+  }
+});
+
+test('invitation refusal uses the correct status and requires a connected account', async () => {
+  for (const kind of ['care_visit_invite', 'service_booking_invite']) {
+    const requests = [];
+    const toasts = [];
+    const context = {
+      connectedUser: null, invitationResponsesPending: new Map(), document: { getElementById: () => null },
+      authHeaders: () => ({ Authorization: 'Bearer session' }),
+      planningRequest: async (url, options) => { requests.push({ url, options }); },
+      chargerNotifications: async () => {}, chargerPlanningPro: async () => {}, chargerPlanningServices: async () => {},
+      window: { generationLiaisonTranslateError: message => message }, showToast: (...args) => toasts.push(args)
+    };
+    vm.runInNewContext(extract('    function definirActionsInvitation(', '    function formatDateTime('), context);
+    const notification = { type: kind, entityId: 'visit', id: 'notice' };
+    const button = { disabled: false };
+    await context.repondreInvitation(notification, 'declined', button);
+    assert.equal(requests.length, 0);
+    assert.equal(button.disabled, false);
+    assert.equal(toasts[0][0], 'Veuillez vous connecter pour continuer.');
+    context.connectedUser = { id: 'user', role: 'senior' };
+    await context.repondreInvitation(notification, 'declined', button);
+    assert.equal(kind === 'care_visit_invite' ? requests[0].options.body.acceptanceStatus : requests[0].options.body.status,
+      kind === 'care_visit_invite' ? 'declined' : 'cancelled');
+    assert.equal(toasts[1][0], 'Demande de rendez-vous refusée.');
+  }
+});
+
+test('invitation responses stop when account, role or session changes', async () => {
+  for (const phase of ['answer', 'answer-error', 'read', 'read-error', 'refresh', 'refresh-error']) {
+    for (const change of ['account', 'role', 'token']) {
+      let token = 'Bearer old';
+      let entered;
+      let resolveDeferred;
+      let rejectDeferred;
+      const waiting = new Promise(resolve => { entered = resolve; });
+      const deferred = new Promise((resolve, reject) => { resolveDeferred = resolve; rejectDeferred = reject; });
+      const requests = [];
+      const toasts = [];
+      const logs = [];
+      let refreshes = 0;
+      const context = {
+        connectedUser: { id: 'old', role: 'senior' }, invitationResponsesPending: new Map(),
+        document: { getElementById: () => null },
+        authHeaders: () => ({ Authorization: token }),
+        planningRequest: (url, options) => {
+          requests.push({ url, options });
+          if ((phase.startsWith('answer') && requests.length === 1) ||
+              (phase.startsWith('read') && requests.length === 2)) {
+            entered();
+            return deferred;
+          }
+          return Promise.resolve({});
+        },
+        chargerNotifications: () => {
+          refreshes++;
+          if (phase.startsWith('refresh')) { entered(); return deferred; }
+          return Promise.resolve();
+        },
+        chargerPlanningPro: async () => {}, chargerPlanningServices: async () => {},
+        window: { generationLiaisonTranslateError: message => message },
+        console: { error: (...args) => logs.push(args) },
+        showToast: (...args) => toasts.push(args)
+      };
+      vm.runInNewContext(extract('    function definirActionsInvitation(', '    function formatDateTime('), context);
+      const response = context.repondreInvitation(
+        { type: 'care_visit_invite', entityId: 'visit', id: 'notice' }, 'accepted', { disabled: false }
+      );
+      await waiting;
+      if (change === 'account') context.connectedUser = { id: 'new', role: 'senior' };
+      if (change === 'role') context.connectedUser = { id: 'old', role: 'aidant' };
+      if (change === 'token') token = 'Bearer new';
+      if (phase.endsWith('error')) rejectDeferred(new Error('late error'));
+      else resolveDeferred({});
+      await response;
+      assert.equal(requests.length, phase.startsWith('answer') ? 1 : 2, `${phase}/${change}`);
+      assert.equal(refreshes, phase.startsWith('refresh') ? 1 : 0, `${phase}/${change}`);
+      assert.deepEqual(toasts, [], `${phase}/${change}`);
+      assert.equal(logs.length, phase.endsWith('error') ? 1 : 0, `${phase}/${change}`);
+    }
+  }
 });
 
 test('read receipts refresh only for the open and visible conversation', () => {

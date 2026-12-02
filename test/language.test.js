@@ -19,6 +19,7 @@ test('sales and rental charts have English labels and states', () => {
 test('notification count refresh failures are translated', () => {
   const translate = setup('en').window.generationLiaisonTranslate;
   assert.equal(translate('Impossible d’actualiser le compteur de notifications.'), 'Unable to refresh the notification count.');
+  assert.equal(translate('Réponse enregistrée, mais impossible d’actualiser les données.'), 'Response saved, but data could not be refreshed.');
 });
 
 test('example account workspace content has English translations', () => {
@@ -1627,7 +1628,7 @@ test('English appointment invitations translate actions and read state without c
   const app = setup('en');
   const rect = { top: 0, bottom: 100, left: 0, right: 100, width: 100, height: 100 };
   const node = () => ({
-    children: [], textContent: '', isConnected: true, listeners: {},
+    children: [], textContent: '', isConnected: true, listeners: {}, dataset: {},
     classList: { contains: () => true, remove() {} },
     getBoundingClientRect: () => rect,
     append(...items) { this.children.push(...items); },
@@ -1643,6 +1644,7 @@ test('English appointment invitations translate actions and read state without c
   const context = {
     window: app.window, connectedUser: { id: 'alice', role: 'aidant' },
     notificationLoadId: 0, notificationCountLoadId: 0, notificationReadEntries: [],
+    invitationResponsesPending: new Map(), authHeaders: () => ({ Authorization: 'Bearer session' }),
     document: { hidden: false, getElementById: element, createElement: node, querySelectorAll: () => [] },
     setTimeout: (callback, delay) => { assert.equal(delay, 2000); timer = callback; return 1; },
     clearTimeout() {}, formatDateTime: () => 'date',

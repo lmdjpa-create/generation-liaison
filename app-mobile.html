@@ -3524,6 +3524,7 @@
     let announcementLoadId = 0;
     let notificationLoadId = 0;
     let notificationCountLoadId = 0;
+    const invitationResponsesPending = new Map();
     let inboxLoadId = 0;
     let associationLoadId = 0;
     let notificationReadEntries = [];
@@ -9479,6 +9480,7 @@
                 }
                 const actions = document.createElement('div');
                 actions.className = 'notification-actions';
+                actions.dataset.notificationId = notification.id;
                 const accept = document.createElement('button');
                 accept.type = 'button';
                 accept.textContent = window.generationLiaisonTranslate('Accepter le rendez-vous');
@@ -9488,6 +9490,12 @@
                 decline.className = 'decline';
                 decline.textContent = window.generationLiaisonTranslate('Refuser');
                 decline.addEventListener('click', () => repondreInvitation(notification, 'declined', decline));
+                const pending = invitationResponsesPending.get(notification.id);
+                if (pending && pending.userId === userId && pending.role === role &&
+                    pending.authorization === authHeaders(false).Authorization) {
+                    accept.disabled = true;
+                    decline.disabled = true;
+                }
                 actions.append(accept, decline);
                 card.append(actions);
                 container.append(card);
@@ -9495,7 +9503,10 @@
             surveillerNotificationsVisibles();
             return result;
         } catch (error) {
-            if (connectedUser?.id !== userId || loadId !== notificationLoadId) return;
+            if (connectedUser?.id !== userId || connectedUser?.role !== role || loadId !== notificationLoadId) {
+                console.error('Chargement des notifications devenu obsolète :', error);
+                return;
+            }
             container.replaceChildren(makeTextElement(
                 'p',
                 window.generationLiaisonTranslateError(error.message, 'Impossible de charger les notifications.'),
@@ -11570,9 +11581,37 @@
         }
     }
 
+    function definirActionsInvitation(notificationId, role, disabled, button) {
+        const groups = new Set();
+        const original = button.closest?.('.notification-actions');
+        if (original) groups.add(original);
+        document.getElementById(`notifications-${role}`)?.querySelectorAll('.notification-actions')
+            .forEach(group => groups.add(group));
+        groups.forEach(group => {
+            if (group.dataset.notificationId === notificationId) {
+                group.querySelectorAll('button').forEach(action => { action.disabled = disabled; });
+            }
+        });
+        button.disabled = disabled;
+    }
+
     async function repondreInvitation(notification, response, button) {
-        button.disabled = true;
+        if (!connectedUser) {
+            showToast('Veuillez vous connecter pour continuer.', false);
+            return;
+        }
+        const userId = connectedUser.id;
+        const role = connectedUser.role;
+        const authorization = authHeaders(false).Authorization;
+        const isCurrentSession = () => connectedUser?.id === userId && connectedUser?.role === role &&
+            authHeaders(false).Authorization === authorization;
+        const existing = invitationResponsesPending.get(notification.id);
+        if (existing && existing.userId === userId && existing.role === role && existing.authorization === authorization) return;
+        const pending = { userId, role, authorization };
+        invitationResponsesPending.set(notification.id, pending);
+        definirActionsInvitation(notification.id, role, true, button);
         const invitationResponse = response === 'accepted' ? 'accepted' : 'declined';
+        let responseSaved = false;
         try {
             if (notification.type === 'care_visit_invite') {
                 await planningRequest(
@@ -11588,6 +11627,8 @@
                     }
                 );
             }
+            responseSaved = true;
+            if (!isCurrentSession()) return;
 
             let notificationUpdateFailed = false;
             try {
@@ -11599,7 +11640,9 @@
                 notificationUpdateFailed = true;
                 console.error('Réponse enregistrée, mais impossible de marquer la notification comme lue :', error);
             }
+            if (!isCurrentSession()) return;
             await Promise.all([chargerNotifications(), chargerPlanningPro(), chargerPlanningServices()]);
+            if (!isCurrentSession()) return;
             showToast(
                 notificationUpdateFailed
                     ? 'Réponse enregistrée, mais la notification n’a pas pu être marquée comme lue.'
@@ -11609,8 +11652,21 @@
                 !notificationUpdateFailed
             );
         } catch (error) {
-            button.disabled = false;
+            if (!isCurrentSession()) {
+                console.error('Réponse à une invitation devenue obsolète :', error);
+                return;
+            }
+            if (responseSaved) {
+                console.error('Réponse enregistrée, mais actualisation impossible :', error);
+                showToast('Réponse enregistrée, mais impossible d’actualiser les données.', false);
+                return;
+            }
             showToast(window.generationLiaisonTranslateError(error.message, 'Impossible de répondre à cette demande.'), false, false);
+        } finally {
+            if (invitationResponsesPending.get(notification.id) === pending) {
+                invitationResponsesPending.delete(notification.id);
+                if (!responseSaved && isCurrentSession()) definirActionsInvitation(notification.id, role, false, button);
+            }
         }
     }
 
@@ -15128,6 +15184,7 @@
         document.getElementById('safety-messages-aidant').replaceChildren();
         notificationLoadId++;
         notificationCountLoadId++;
+        invitationResponsesPending.clear();
         inboxLoadId++;
         notificationReadEntries.forEach(entry => clearTimeout(entry.timer));
         notificationReadEntries = [];
