@@ -1869,6 +1869,84 @@ test('professional planning uses the Paris date and time when the browser is on 
     'Appointment dates and times in the schedule are shown in Paris time.');
 });
 
+test('families can submit one verified rating only after a service booking is completed', async () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const start = page.indexOf('    async function chargerServicesFamiliaux(role)');
+  const end = page.indexOf('    function afficherPartenairesServices(partners)', start);
+  assert.ok(start >= 0 && end > start);
+  const makeElement = tag => ({
+    tag, children: [], listeners: {}, attributes: {}, value: '', textContent: '',
+    append(...items) { this.children.push(...items); },
+    replaceChildren(...items) { this.children = items; },
+    addEventListener(type, handler) { this.listeners[type] = handler; },
+    setAttribute(name, value) { this.attributes[name] = value; }
+  });
+  const container = makeElement('container');
+  const elements = { 'senior-service-area': container };
+  let familyRating = null;
+  const requests = [];
+  const context = {
+    connectedUser: { id: 'senior-account', role: 'senior' },
+    serviceFamilyLoadIds: { senior: 0, aidant: 0 },
+    document: {
+      getElementById: id => elements[id] || (elements[id] = makeElement(id)),
+      createElement: makeElement
+    },
+    window: {
+      generationLiaisonTranslate: text => text,
+      generationLiaisonTranslateError: message => message
+    },
+    makeTextElement: (tag, textContent, className = '') => Object.assign(makeElement(tag), { textContent, className }),
+    serviceLabel: () => 'Coiffure',
+    serviceBookingStatus: () => 'Terminé',
+    formatDateTime: () => 'Demain',
+    dateTimeInputValue: () => '2026-12-03T12:00',
+    planningRequest: async (url, options = {}) => {
+      requests.push({ url, options });
+      if (url === '/api/planning/services/catalog') {
+        return { partners: [{
+          id: 'partner-id', displayName: 'Partenaire', serviceType: 'hairdresser',
+          organizationName: 'Equipe', recipientName: 'Senior', ratingAverage: 4.5, ratingCount: 2
+        }] };
+      }
+      if (url === '/api/planning/services/bookings') {
+        return { bookings: [{
+          id: 'completed-booking', partnerName: 'Partenaire', serviceType: 'hairdresser',
+          scheduledAt: '2026-12-03T12:00:00Z', status: 'completed', familyRating
+        }] };
+      }
+      if (url.endsWith('/review')) {
+        familyRating = options.body.rating;
+        return { rating: familyRating, verified: true };
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    }
+  };
+  vm.runInNewContext(page.slice(start, end), context);
+  await context.chargerServicesFamiliaux('senior');
+  const allElements = root => [root, ...root.children.flatMap(allElements)];
+  const rendered = allElements(container);
+  assert.ok(rendered.some(node => node.textContent === 'Note moyenne : 4.5/5 · 2 avis vérifiés'));
+  const reviewForm = rendered.find(node => node.tag === 'form' &&
+    node.children.some(child => child.tag === 'select' && child.attributes['aria-label'] === 'Votre note de 1 à 5'));
+  assert.ok(reviewForm, 'a completed, unrated booking gets a family rating form');
+  const ratingSelect = reviewForm.children.find(child => child.tag === 'select');
+  ratingSelect.value = '4';
+  await reviewForm.listeners.submit({ preventDefault() {} });
+  const submit = requests.find(request => request.url.endsWith('/review'));
+  assert.equal(submit.url, '/api/planning/services/bookings/completed-booking/review');
+  assert.equal(submit.options.body.rating, 4);
+  assert.equal(familyRating, 4);
+  assert.ok(allElements(container).some(node => node.textContent === 'Note vérifiée de la famille : 4/5'));
+});
+
+test('service rating privacy disclosures have English translations', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.match(translate('Pour les avis sur les services : note de 1 à 5, réservation concernée, profil senior et compte auteur ; aucun commentaire n’est demandé ;'), /For service ratings/);
+  assert.match(translate('Permettre au senior et à ses aidants associés d’évaluer une prestation après que le partenaire l’a marquée comme terminée. La note est liée à une réservation réelle ; le catalogue ne présente aux familles autorisées que la moyenne et le nombre d’avis, sans nom ni commentaire ;'), /Allow the senior/);
+  assert.match(translate('Les notes de service sont supprimées avec la réservation, le profil senior ou le compte qui les a déposées ; leur moyenne et leur nombre sont recalculés à partir des notes restantes.'), /Service ratings are deleted/);
+});
+
 test('professional planning reset clears personal data and rejects old service results', async () => {
   const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
   const elements = {};

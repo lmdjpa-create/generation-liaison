@@ -7302,9 +7302,22 @@ app.get('/api/planning/services/catalog', requireAuth, requireAidantSeniorContex
     const { rows } = await pool.query(
       `SELECT partner.id, partner.display_name, partner.service_type, partner.service_area,
               organization.name AS organization_name,
+              ratings.rating_count, ratings.rating_average,
               recipient.id AS recipient_id, recipient.name AS recipient_name
        FROM planning_service_partners partner
        JOIN planning_organizations organization ON organization.id = partner.organization_id
+       LEFT JOIN (
+         SELECT booking.partner_id, COUNT(review.booking_id)::int AS rating_count,
+                ROUND(AVG(review.rating)::numeric, 1) AS rating_average
+         FROM planning_service_reviews review
+         JOIN planning_service_bookings booking
+           ON booking.id = review.booking_id AND booking.status = 'completed'
+         JOIN planning_recipients reviewed_recipient
+           ON reviewed_recipient.id = review.recipient_id
+          AND reviewed_recipient.consent_at IS NOT NULL
+          AND reviewed_recipient.consent_revoked_at IS NULL
+         GROUP BY booking.partner_id
+       ) ratings ON ratings.partner_id = partner.id
        JOIN planning_org_members member
          ON member.organization_id = partner.organization_id
         AND member.user_id = partner.user_id
@@ -7329,6 +7342,8 @@ app.get('/api/planning/services/catalog', requireAuth, requireAidantSeniorContex
         serviceType: row.service_type,
         serviceArea: row.service_area,
         organizationName: row.organization_name,
+        ratingCount: row.rating_count || 0,
+        ratingAverage: row.rating_average === null ? null : Number(row.rating_average),
         recipientId: row.recipient_id,
         recipientName: row.recipient_name
       }))
@@ -7436,6 +7451,7 @@ app.get('/api/planning/services/bookings', requireAuth, requireAidantSeniorConte
     await client.query('BEGIN');
     const { rows } = await client.query(
       `SELECT booking.id, booking.requested_at, booking.status, booking.request_note,
+              CASE WHEN $2 IN ('senior', 'aidant') THEN service_review.rating ELSE NULL END AS family_rating,
               partner.display_name, partner.service_type, partner.service_area,
               recipient.id AS recipient_id, recipient.name AS recipient_name,
               CASE WHEN booking.status IN ('confirmed', 'completed')
@@ -7458,6 +7474,8 @@ app.get('/api/planning/services/bookings', requireAuth, requireAidantSeniorConte
        JOIN planning_recipients recipient
          ON recipient.id = booking.recipient_id
         AND recipient.organization_id = booking.organization_id
+       LEFT JOIN planning_service_reviews service_review
+         ON service_review.booking_id = booking.id
        LEFT JOIN app_users professional
          ON professional.id = $3 AND $2 = 'pro'
        WHERE recipient.consent_at IS NOT NULL
@@ -7512,6 +7530,7 @@ app.get('/api/planning/services/bookings', requireAuth, requireAidantSeniorConte
         scheduledAt: row.requested_at,
         status: row.status,
         requestNote: row.request_note,
+        familyRating: row.family_rating === null ? null : Number(row.family_rating),
         serviceType: row.service_type,
         partnerName: row.display_name,
         serviceArea: row.service_area,
@@ -7660,6 +7679,67 @@ app.patch('/api/planning/services/bookings/:bookingId', requireAuth, requireAida
   } catch (error) {
     if (client) await client.query('ROLLBACK');
     sendApiError(res, error, 'Impossible de modifier le rendez-vous.');
+  } finally {
+    if (client) client.release();
+  }
+});
+
+app.post('/api/planning/services/bookings/:bookingId/review', requireAuth, requireAidantSeniorContext, async (req, res) => {
+  if (!['senior', 'aidant'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Seule la personne accompagnée ou son aidant peut noter une prestation.' });
+  }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.bookingId)) {
+    return res.status(400).json({ error: 'Identifiant de rendez-vous invalide.' });
+  }
+  const { rating } = req.body || {};
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+    return res.status(400).json({ error: 'Choisissez une note entre 1 et 5.' });
+  }
+
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `SELECT booking.id, booking.organization_id, booking.recipient_id
+       FROM planning_service_bookings booking
+       JOIN planning_recipients recipient
+         ON recipient.id = booking.recipient_id
+        AND recipient.organization_id = booking.organization_id
+       WHERE booking.id = $1
+         AND booking.status = 'completed'
+         AND recipient.senior_id = $2
+         AND recipient.consent_at IS NOT NULL
+         AND recipient.consent_revoked_at IS NULL
+       FOR UPDATE OF booking, recipient`,
+      [req.params.bookingId, req.authUser.seniorId]
+    );
+    if (!rows[0]) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Prestation terminée introuvable ou évaluation non autorisée.' });
+    }
+    const review = await client.query(
+      `INSERT INTO planning_service_reviews
+         (booking_id, organization_id, recipient_id, rated_by, rating)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (booking_id) DO NOTHING
+       RETURNING rating`,
+      [rows[0].id, rows[0].organization_id, rows[0].recipient_id, req.authUser.id, rating]
+    );
+    if (!review.rows[0]) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Une note a déjà été enregistrée pour cette prestation.' });
+    }
+    await client.query(
+      `INSERT INTO planning_access_audit (organization_id, recipient_id, user_id, action)
+       VALUES ($1, $2, $3, 'service_review')`,
+      [rows[0].organization_id, rows[0].recipient_id, req.authUser.id]
+    );
+    await client.query('COMMIT');
+    res.status(201).json({ rating: review.rows[0].rating, verified: true });
+  } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    sendApiError(res, error, 'Impossible d’enregistrer votre avis.');
   } finally {
     if (client) client.release();
   }

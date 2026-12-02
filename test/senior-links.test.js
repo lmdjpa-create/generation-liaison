@@ -1123,6 +1123,76 @@ test('iOS native push registration is rejected but existing registrations can be
   }
 });
 
+test('service ratings require a completed shared booking and publish only aggregate verified scores', async () => {
+  const senior = await register('service-review-senior@example.test', 'senior');
+  const otherSenior = await register('service-review-other@example.test', 'senior');
+  const professional = await register('service-review-pro@example.test', 'pro');
+  await db.query("UPDATE app_users SET verification_status = 'approved' WHERE id = $1", [professional.user.id]);
+  const organizationId = randomUUID();
+  const partnerId = randomUUID();
+  const recipientIds = [randomUUID(), randomUUID()];
+  const bookingIds = [randomUUID(), randomUUID(), randomUUID()];
+  await db.query('INSERT INTO planning_organizations (id, name, coordinator_user_id) VALUES ($1, $2, $3)',
+    [organizationId, 'Service review team', professional.user.id]);
+  await db.query("INSERT INTO planning_org_members (organization_id, user_id, role) VALUES ($1, $2, 'professional')",
+    [organizationId, professional.user.id]);
+  await db.query(`INSERT INTO planning_recipients (id, organization_id, senior_id, name, consent_at, created_by)
+    VALUES ($1, $2, $3, 'Review senior', CURRENT_TIMESTAMP, $5),
+           ($4, $2, $6, 'Other review senior', CURRENT_TIMESTAMP, $5)`,
+  [recipientIds[0], organizationId, senior.user.seniorId, recipientIds[1], professional.user.id, otherSenior.user.seniorId]);
+  await db.query(`INSERT INTO planning_service_partners
+    (id, organization_id, user_id, service_type, display_name)
+    VALUES ($1, $2, $3, 'hairdresser', 'Service review provider')`,
+  [partnerId, organizationId, professional.user.id]);
+  await db.query(`INSERT INTO planning_service_bookings
+    (id, organization_id, recipient_id, partner_id, created_by, requested_at, status)
+    VALUES ($1, $2, $3, $6, $4, CURRENT_TIMESTAMP, 'completed'),
+           ($5, $2, $7, $6, $8, CURRENT_TIMESTAMP, 'completed'),
+           ($9, $2, $3, $6, $4, CURRENT_TIMESTAMP, 'requested')`,
+  [bookingIds[0], organizationId, recipientIds[0], senior.user.id, bookingIds[1], partnerId,
+    recipientIds[1], otherSenior.user.id, bookingIds[2]]);
+
+  assert.equal((await request(`/api/planning/services/bookings/${bookingIds[0]}/review`, {
+    user: senior, body: { rating: 0 }
+  })).status, 400);
+  const review = await request(`/api/planning/services/bookings/${bookingIds[0]}/review`, {
+    user: senior, body: { rating: 5 }
+  });
+  assert.equal(review.status, 201, JSON.stringify(review.data));
+  assert.deepEqual(review.data, { rating: 5, verified: true });
+  assert.equal((await request(`/api/planning/services/bookings/${bookingIds[0]}/review`, {
+    user: senior, body: { rating: 4 }
+  })).status, 409);
+  assert.equal((await request(`/api/planning/services/bookings/${bookingIds[2]}/review`, {
+    user: senior, body: { rating: 3 }
+  })).status, 404);
+  assert.equal((await request(`/api/planning/services/bookings/${bookingIds[0]}/review`, {
+    user: otherSenior, body: { rating: 1 }
+  })).status, 404);
+  assert.equal((await request(`/api/planning/services/bookings/${bookingIds[0]}/review`, {
+    user: professional, body: { rating: 1 }
+  })).status, 403);
+
+  let catalog = await request('/api/planning/services/catalog', { user: senior });
+  assert.equal(catalog.data.partners[0].ratingAverage, 5);
+  assert.equal(catalog.data.partners[0].ratingCount, 1);
+  assert.equal(JSON.stringify(catalog.data.partners[0]).includes('service-review-senior'), false);
+  const bookings = await request('/api/planning/services/bookings', { user: senior });
+  assert.equal(bookings.data.bookings.find(item => item.id === bookingIds[0]).familyRating, 5);
+
+  assert.equal((await request(`/api/planning/services/bookings/${bookingIds[1]}/review`, {
+    user: otherSenior, body: { rating: 1 }
+  })).status, 201);
+  catalog = await request('/api/planning/services/catalog', { user: senior });
+  assert.equal(catalog.data.partners[0].ratingAverage, 3);
+  assert.equal(catalog.data.partners[0].ratingCount, 2);
+  await db.query('UPDATE planning_recipients SET consent_revoked_at = CURRENT_TIMESTAMP WHERE id = $1',
+    [recipientIds[1]]);
+  catalog = await request('/api/planning/services/catalog', { user: senior });
+  assert.equal(catalog.data.partners[0].ratingAverage, 5);
+  assert.equal(catalog.data.partners[0].ratingCount, 1);
+});
+
 test('home visit QR codes reveal no profile data and record arrival only for the assigned professional', async () => {
   const senior = await register('visit-qr-senior@example.test', 'senior');
   const professional = await register('visit-qr-professional@example.test', 'pro');

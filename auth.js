@@ -846,6 +846,16 @@ function createAuthService(pool) {
           created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
+        CREATE TABLE IF NOT EXISTS planning_service_reviews (
+          booking_id UUID PRIMARY KEY REFERENCES planning_service_bookings(id) ON DELETE CASCADE,
+          organization_id UUID NOT NULL REFERENCES planning_organizations(id) ON DELETE CASCADE,
+          recipient_id UUID NOT NULL REFERENCES planning_recipients(id) ON DELETE CASCADE,
+          rated_by UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          rating SMALLINT NOT NULL CHECK (rating BETWEEN 1 AND 5),
+          created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS planning_service_reviews_org_rating_idx
+          ON planning_service_reviews (organization_id, rating);
         CREATE TABLE IF NOT EXISTS planning_google_events (
           id UUID PRIMARY KEY,
           professional_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
@@ -1726,6 +1736,14 @@ function createAuthService(pool) {
       await client.query('DELETE FROM app_shopping_lists WHERE user_id = $1', [userId]);
       await client.query('DELETE FROM app_shopping_list_shares WHERE owner_user_id = $1 OR recipient_user_id = $1', [userId]);
       await client.query('DELETE FROM app_home_visit_qr_tokens WHERE senior_user_id = $1', [userId]);
+      await client.query(
+        `DELETE FROM planning_service_reviews
+         WHERE rated_by = $1 OR recipient_id IN (
+           SELECT id FROM planning_recipients
+           WHERE senior_id = (SELECT senior_id FROM app_users WHERE id = $1 AND role = 'senior')
+         )`,
+        [userId]
+      );
       await client.query('DELETE FROM app_louis_daily_entries WHERE user_id = $1', [userId]);
       await client.query('DELETE FROM app_admin_account_metadata WHERE user_id = $1', [userId]);
       await client.query('DELETE FROM app_admin_tablet_transactions WHERE user_id = $1', [userId]);

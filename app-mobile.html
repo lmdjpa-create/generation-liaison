@@ -12494,6 +12494,11 @@
             container.replaceChildren();
             const directory = document.createElement('div');
             directory.append(makeTextElement('h4', window.generationLiaisonTranslate('Prestataires disponibles')));
+            directory.append(makeTextElement(
+                'p',
+                window.generationLiaisonTranslate('Seules les prestations terminées peuvent être notées. Les autres familles voient uniquement la moyenne et le nombre d’avis, sans nom ni commentaire.'),
+                'helper-text'
+            ));
             if (!catalog.partners.length) {
                 directory.append(makeTextElement(
                     'p',
@@ -12510,6 +12515,11 @@
                     `${serviceLabel(partner.serviceType)} · ${partner.organizationName}${partner.serviceArea ? ` · ${partner.serviceArea}` : ''}`,
                     'visit-kind'
                 ));
+                card.append(makeTextElement('p', partner.ratingCount
+                    ? window.generationLiaisonTranslate('Note moyenne : {rating}/5 · {count} avis vérifiés')
+                        .replace('{rating}', Number(partner.ratingAverage).toFixed(1))
+                        .replace('{count}', partner.ratingCount)
+                    : window.generationLiaisonTranslate('Pas encore d’avis vérifié.'), 'helper-text'));
                 card.append(makeTextElement('p', window.generationLiaisonTranslate('Pour : {name}')
                     .replace('{name}', () => partner.recipientName), 'helper-text'));
 
@@ -12585,6 +12595,56 @@
                     cancel.textContent = window.generationLiaisonTranslate('Annuler ma demande');
                     cancel.addEventListener('click', () => modifierStatutService(booking.id, 'cancelled', cancel));
                     item.append(cancel);
+                }
+                if (booking.status === 'completed') {
+                    if (booking.familyRating !== null) {
+                        item.append(makeTextElement('p', window.generationLiaisonTranslate('Note vérifiée de la famille : {rating}/5')
+                            .replace('{rating}', booking.familyRating), 'helper-text'));
+                    } else {
+                        const reviewForm = document.createElement('form');
+                        reviewForm.className = 'form-grid';
+                        const rating = document.createElement('select');
+                        rating.required = true;
+                        rating.setAttribute('aria-label', window.generationLiaisonTranslate('Votre note de 1 à 5'));
+                        const placeholder = document.createElement('option');
+                        placeholder.value = '';
+                        placeholder.textContent = window.generationLiaisonTranslate('Choisir une note');
+                        rating.append(placeholder);
+                        for (let value = 1; value <= 5; value++) {
+                            const option = document.createElement('option');
+                            option.value = String(value);
+                            option.textContent = `${value} / 5`;
+                            rating.append(option);
+                        }
+                        const submitReview = document.createElement('button');
+                        submitReview.type = 'submit';
+                        submitReview.textContent = window.generationLiaisonTranslate('Envoyer une note vérifiée');
+                        const reviewStatus = document.createElement('p');
+                        reviewStatus.setAttribute('role', 'status');
+                        reviewStatus.setAttribute('aria-live', 'polite');
+                        reviewForm.append(rating, submitReview, reviewStatus);
+                        reviewForm.addEventListener('submit', async event => {
+                            event.preventDefault();
+                            if (!rating.value) return;
+                            const userId = connectedUser?.id;
+                            submitReview.disabled = true;
+                            reviewStatus.textContent = window.generationLiaisonTranslate('Enregistrement de votre note…');
+                            try {
+                                await planningRequest(`/api/planning/services/bookings/${encodeURIComponent(booking.id)}/review`, {
+                                    method: 'POST',
+                                    body: { rating: Number(rating.value) }
+                                });
+                                if (connectedUser?.id !== userId || connectedUser?.role !== role) return;
+                                await chargerServicesFamiliaux(role);
+                            } catch (error) {
+                                if (connectedUser?.id === userId && connectedUser?.role === role) {
+                                    reviewStatus.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer votre avis.');
+                                    submitReview.disabled = false;
+                                }
+                            }
+                        });
+                        item.append(reviewForm);
+                    }
                 }
                 bookings.append(item);
             });

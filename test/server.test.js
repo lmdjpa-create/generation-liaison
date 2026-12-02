@@ -1246,6 +1246,7 @@ test('closes an account only after confirming its password and records the erasu
     'app_shopping_list_shares',
     'app_shopping_lists',
     'app_user_contacts',
+    'planning_service_reviews',
     'establishment_care_audit',
     'establishment_care_consent',
     'establishment_care_entries',

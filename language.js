@@ -114,6 +114,11 @@
     'Aucune visite admissible pour ce code QR à cette heure.': 'No eligible visit for this QR code at this time.',
     'Plusieurs visites correspondent. Utilisez le suivi manuel de visite.': 'Several visits match. Use manual visit tracking.',
     'Impossible d’enregistrer l’arrivée par QR.': 'Unable to record arrival using the QR code.',
+    'Seule la personne accompagnée ou son aidant peut noter une prestation.': 'Only the person receiving support or their caregiver can rate a service.',
+    'Choisissez une note entre 1 et 5.': 'Choose a rating from 1 to 5.',
+    'Prestation terminée introuvable ou évaluation non autorisée.': 'Completed service not found or review not authorized.',
+    'Une note a déjà été enregistrée pour cette prestation.': 'A rating has already been submitted for this service.',
+    'Impossible d’enregistrer votre avis.': 'Unable to save your rating.',
     'L’événement Google a changé depuis cette demande. Actualisez l’agenda.': 'The Google event changed since this request. Refresh the calendar.',
     'Vous avez déjà validé cette modification.': 'You have already approved this change.',
     'Ce créneau chevauche un autre événement occupé dans Google Calendar.': 'This slot overlaps another busy event in Google Calendar.',
@@ -1943,6 +1948,12 @@
     'Créer ou remplacer mon QR': 'Create or replace my QR',
     'Désactiver mon QR': 'Deactivate my QR',
     'QR de validation des visites': 'Visit check-in QR',
+    'Permettre au senior de créer, remplacer ou désactiver un QR secret pour valider l’arrivée d’un intervenant vérifié. Le serveur ne conserve qu’une empreinte du code. Un scan n’enregistre qu’une étape d’arrivée lorsqu’une visite acceptée est attribuée à cet intervenant et que l’horaire est admissible ; il ne révèle au scanner ni le nom ni le profil du senior. La caméra est utilisée sur l’appareil avec votre autorisation et aucune image n’est envoyée par l’application ;':
+      'Allow the senior to create, replace or deactivate a secret QR code to confirm the arrival of a verified professional. The server stores only a fingerprint of the code. A scan records only an arrival step when an accepted visit is assigned to that professional and the time is eligible; it does not reveal the senior’s name or profile to the scanner. The camera is used on your device with your permission and no image is sent by the application;',
+    'Le code QR de validation reste actif sous forme d’empreinte jusqu’à son remplacement, sa désactivation ou la clôture du compte senior. Chaque arrivée validée est ajoutée au suivi de la visite et à sa trace d’accès ; ces données suivent les règles de conservation des interventions ci-dessus. Protégez toute copie imprimée : une personne qui la photographie pourrait tenter de l’utiliser, mais seul un intervenant vérifié auquel une visite admissible est attribuée peut valider une arrivée.':
+      'The check-in QR code remains active as a fingerprint until it is replaced, deactivated or the senior’s account is closed. Each confirmed arrival is added to the visit tracking and its access log; this data follows the retention rules for visits above. Protect any printed copy: someone who photographs it could try to use it, but only a verified professional assigned an eligible visit can confirm an arrival.',
+    'Pour le QR facultatif de validation des visites à domicile : empreinte cryptographique du code actif, dates de création et de remplacement, et trace de l’arrivée enregistrée lors d’une visite admissible ; le code en clair n’est pas conservé par le serveur ;':
+      'For the optional home visit check-in QR code: cryptographic fingerprint of the active code, creation and replacement dates, and a record of arrival during an eligible visit; the server does not retain the plain-text code;',
     'Présentez ce QR à l’intervenant qui effectue une visite prévue. Gardez ce code secret.':
       'Show this QR code to the professional making a scheduled visit. Keep this code secret.',
     'QR secret de validation des visites': 'Secret visit check-in QR code',
@@ -2683,6 +2694,21 @@
     'Précision pratique :': 'Practical detail:',
     'Prestataires disponibles': 'Available providers',
     'Aucun partenaire disponible pour le moment. Les services proposés apparaîtront après autorisation du partage avec une équipe qui les référence.': 'No partners are currently available. Offered services will appear after sharing is authorized with a team that lists them.',
+    'Seules les prestations terminées peuvent être notées. Les autres familles voient uniquement la moyenne et le nombre d’avis, sans nom ni commentaire.':
+      'Only completed services can be rated. Other families see only the average and number of verified ratings, without names or comments.',
+    'Note moyenne : {rating}/5 · {count} avis vérifiés': 'Average rating: {rating}/5 · {count} verified ratings',
+    'Pas encore d’avis vérifié.': 'No verified ratings yet.',
+    'Note vérifiée de la famille : {rating}/5': 'Verified family rating: {rating}/5',
+    'Votre note de 1 à 5': 'Your rating from 1 to 5',
+    'Choisir une note': 'Choose a rating',
+    'Envoyer une note vérifiée': 'Submit verified rating',
+    'Enregistrement de votre note…': 'Saving your rating…',
+    'Pour les avis sur les services : note de 1 à 5, réservation concernée, profil senior et compte auteur ; aucun commentaire n’est demandé ;':
+      'For service ratings: a score from 1 to 5, the related booking, the senior profile and the submitting account; no comment is requested;',
+    'Permettre au senior et à ses aidants associés d’évaluer une prestation après que le partenaire l’a marquée comme terminée. La note est liée à une réservation réelle ; le catalogue ne présente aux familles autorisées que la moyenne et le nombre d’avis, sans nom ni commentaire ;':
+      'Allow the senior and their linked caregivers to rate a service after the partner marks it complete. The rating is linked to a real booking; the directory shows authorized families only the average and number of ratings, without names or comments;',
+    'Les notes de service sont supprimées avec la réservation, le profil senior ou le compte qui les a déposées ; leur moyenne et leur nombre sont recalculés à partir des notes restantes.':
+      'Service ratings are deleted with the booking, senior profile or account that submitted them; their average and count are recalculated from the remaining ratings.',
     'Date et heure souhaitées': 'Preferred date and time',
     'Mes demandes et rendez-vous': 'My requests and appointments',
     'Aucune demande de service pour le moment.': 'No service requests at the moment.',
