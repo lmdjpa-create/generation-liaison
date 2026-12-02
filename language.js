@@ -383,7 +383,7 @@
     'Cette aide est réservée au compte senior.': 'This assistance is restricted to the senior account.',
     'Cette aide est réservée aux seniors et aux intervenants.': 'This assistance is restricted to seniors and professionals.',
     'Cette aide est réservée aux seniors et aux aidants.': 'This assistance is available to seniors and caregivers only.',
-    'Écrivez une tâche de 1 à 120 caractères.': 'Enter a task of 1 to 120 characters.',
+    'Écrivez une note de 1 à 1 200 caractères.': 'Enter a note of 1 to 1,200 characters.',
     'La proposition de tâche est invalide. Réessayez.': 'The task suggestion is invalid. Try again.',
     'Confirmez l’envoi de votre brouillon à OpenAI.': 'Confirm sending your draft to OpenAI.',
     'Écrivez un message de 1 à 2 000 caractères.': 'Write a message of 1 to 2,000 characters.',
@@ -3612,19 +3612,35 @@
     '🎙️ Dicter ma réponse': '🎙️ Dictate my answer',
     '🎙️ Dicter mon message': '🎙️ Dictate my message',
     '🎙️ Dicter la tâche': '🎙️ Dictate the task',
+    '🎙️ Dicter la note': '🎙️ Dictate the note',
+    'Décrire ou dicter une note plus longue (facultatif)': 'Describe or dictate a longer note (optional)',
+    'Note pour préparer la tâche': 'Note to prepare the task',
+    'Effacer ma note': 'Clear my note',
+    'La note reste dans ce formulaire et n’est pas enregistrée avec la tâche. La dictée peut être traitée par le fournisseur du navigateur. Évitez les informations médicales ou sensibles.':
+      'The note stays in this form and is not saved with the task. Dictation may be processed by the browser provider. Avoid medical or sensitive information.',
+    'La note est trop longue : la fin de la dictée a été coupée. Vérifiez le texte.': 'The note is too long: the end of the dictation was cut off. Check the text.',
+    'Dictée ajoutée. Vérifiez la note avant de demander une proposition.': 'Dictation added. Check the note before requesting a suggestion.',
+    'Impossible d’arrêter la dictée. Vous pouvez écrire la note.': 'Unable to stop dictation. You can type the note.',
+    'La dictée n’est pas disponible sur cet appareil. Vous pouvez écrire la note.': 'Dictation is unavailable on this device. You can type the note.',
+    'L’accès au microphone a été refusé. Vous pouvez écrire la note.': 'Microphone access was denied. You can type the note.',
+    'La dictée a échoué. Vous pouvez écrire la note.': 'Dictation failed. You can type the note.',
+    'Aucune parole reconnue. Vous pouvez réessayer ou écrire la note.': 'No speech was recognized. You can try again or type the note.',
+    'Impossible de démarrer la dictée. Vous pouvez écrire la note.': 'Unable to start dictation. You can type the note.',
     '✨ Proposer une tâche': '✨ Suggest a task',
-    'Après votre confirmation, le titre est envoyé à OpenAI pour proposer un titre et éventuellement une date. L’IA peut se tromper. Ne transmettez aucune donnée de santé ou information sensible.':
-      'After your confirmation, the title is sent to OpenAI to suggest a title and possibly a date. AI can make mistakes. Do not send health data or sensitive information.',
+    'Après votre confirmation, la note si elle est renseignée, sinon le titre, et la date du jour à Paris sont envoyés à OpenAI pour proposer un titre et éventuellement une date. L’IA peut se tromper. Ne transmettez aucune donnée de santé ou information sensible.':
+      'After your confirmation, the note if provided, otherwise the title, and today’s date in Paris are sent to OpenAI to suggest a title and possibly a date. AI can make mistakes. Do not send health data or sensitive information.',
     'Écrivez ou dictez une tâche avant de demander une proposition.': 'Type or dictate a task before requesting a suggestion.',
-    'Le titre sera envoyé à OpenAI. Ne transmettez aucune donnée de santé ou information sensible. Continuer ?':
-      'The title will be sent to OpenAI. Do not send health data or sensitive information. Continue?',
+    'Le titre et la date du jour à Paris seront envoyés à OpenAI. Ne transmettez aucune donnée de santé ou information sensible. Continuer ?':
+      'The title and today’s date in Paris will be sent to OpenAI. Do not send health data or sensitive information. Continue?',
+    'La note, et non le titre, ainsi que la date du jour à Paris seront envoyés à OpenAI. Ne transmettez aucune donnée de santé ou information sensible. Continuer ?':
+      'The note, not the title, and today’s date in Paris will be sent to OpenAI. Do not send health data or sensitive information. Continue?',
     'La proposition de tâche est invalide. Réessayez.': 'The task suggestion is invalid. Try again.',
     'Date proposée : {date} (à vérifier)': 'Suggested date: {date} (check it)',
     'Aucune date proposée : votre date reste inchangée.': 'No date suggested: your date remains unchanged.',
     'Cette aide est réservée aux seniors et aux aidants.': 'This assistance is available to seniors and caregivers only.',
-    'Écrivez une tâche de 1 à 120 caractères.': 'Enter a task of 1 to 120 characters.',
-    'Si vous demandez une proposition de tâche et confirmez, seul le titre saisi et la date du jour à Paris sont transmis à OpenAI avec le paramètre de non-stockage de l’API. Vérifiez le titre et la date proposés : aucune tâche n’est créée sans votre action.':
-      'If you request and confirm a task suggestion, only the entered title and today’s date in Paris are sent to OpenAI using the API’s non-storage setting. Check the suggested title and date: no task is created without your action.',
+    'Écrivez une note de 1 à 1 200 caractères.': 'Enter a note of 1 to 1,200 characters.',
+    'Si vous demandez une proposition de tâche et confirmez, seule la note saisie (ou, si elle est vide, le titre) et la date du jour à Paris sont transmis à OpenAI avec le paramètre de non-stockage de l’API. Vérifiez le titre et la date proposés : aucune tâche n’est créée sans votre action.':
+      'If you request and confirm a task suggestion, only the entered note (or the title if the note is empty) and today’s date in Paris are sent to OpenAI using the API’s non-storage setting. Check the suggested title and date: no task is created without your action.',
     'Tâche ajoutée.': 'Task added.',
     'Tâche ajoutée. Vos modifications restent à ajouter.': 'Task added. Your changes have not been added yet.',
     'La dictée dépend du navigateur : son fournisseur peut traiter votre voix. Vérifiez le titre avant d’ajouter la tâche. Évitez les informations médicales ou sensibles.':

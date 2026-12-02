@@ -918,8 +918,8 @@ app.post('/api/shared-tasks/suggestion', requireAuth, requireAidantSeniorContext
   if (confirmed !== true) {
     return res.status(400).json({ error: 'Confirmez l’envoi de votre brouillon à OpenAI.' });
   }
-  if (typeof text !== 'string' || !text.trim() || text.length > 120) {
-    return res.status(400).json({ error: 'Écrivez une tâche de 1 à 120 caractères.' });
+  if (typeof text !== 'string' || !text.trim() || text.length > 1200) {
+    return res.status(400).json({ error: 'Écrivez une note de 1 à 1 200 caractères.' });
   }
   if (!limitAssistantMessages(req.authUser.id)) {
     return res.status(429).json({ error: 'Vous avez fait plusieurs demandes. Réessayez dans une minute.' });

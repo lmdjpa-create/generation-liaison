@@ -44,8 +44,12 @@ test('shared task loads clear old data and ignore responses from an earlier prof
     globalThis.resetTasks = reinitialiserTachesPartagees;
     globalThis.loadTasks = chargerTachesPartagees;`, context);
   const first = context.loadTasks('aidant');
+  element('aidant-task-note').value = 'Note privée';
+  element('aidant-task-note-details').open = true;
   context.resetTasks();
   assert.equal(element('aidant-task-submit').disabled, false);
+  assert.equal(element('aidant-task-note').value, '');
+  assert.equal(element('aidant-task-note-details').open, false);
   await context.loadTasks('aidant');
   resolveFirst({ tasks: [{ id: 'old', title: 'Ancien profil', completed: false }] });
   await first;
@@ -163,12 +167,13 @@ test('AI task suggestions require confirmation and explicit application and reje
     return elements.get(id);
   };
   let confirmed = false;
+  const confirmations = [];
   const context = {
     taskSuggestionRevision: 0, taskSuggestion: null,
     connectedUser: { id: 'alice', role: 'aidant' }, activeSeniorProfileId: 'senior-1',
     document: { getElementById: element },
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message,
-      confirm: () => confirmed },
+      confirm: message => { confirmations.push(message); return confirmed; } },
     Event: class { constructor(type) { this.type = type; } },
     annulerDicteeTache() {},
     planningRequest: (url, options) => new Promise(resolve => pending.push({ url, options, resolve }))
@@ -218,6 +223,69 @@ test('AI task suggestions require confirmation and explicit application and reje
   await staleProfile;
   assert.equal(result.hidden, true);
   assert.equal(title.value, 'Lait');
+  const note = element('aidant-task-note');
+  note.value = 'Penser à prendre du lait, ' + 'car il en manque. '.repeat(12);
+  const staleNote = context.proposerTache('aidant');
+  assert.match(confirmations.at(-1), /La note, et non le titre/);
+  assert.equal(pending[4].options.body.text, note.value);
+  note.value += ' Autre détail.';
+  pending[4].resolve({ suggestion: { title: 'Ancienne note', dueDate: null } });
+  await staleNote;
+  assert.equal(result.hidden, true);
+  const noteRequest = context.proposerTache('aidant');
+  pending[5].resolve({ suggestion: { title: 'Acheter du lait', dueDate: null } });
+  await noteRequest;
+  context.appliquerPropositionTache('aidant');
+  assert.equal(title.value, 'Acheter du lait');
+  assert.match(note.value, /Autre détail/);
+});
+
+test('long task note dictation retains final fragments and ignores late results', () => {
+  const elements = new Map(), recognitions = [];
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {
+      value: '', textContent: '', disabled: false, maxLength: 1200, open: false,
+      dispatchEvent() {}, focus() {}
+    });
+    return elements.get(id);
+  };
+  class Recognition {
+    constructor() { recognitions.push(this); }
+    start() {}
+    stop() {}
+    abort() { this.aborted = true; }
+  }
+  const context = {
+    taskDictation: null, connectedUser: { id: 'alice', role: 'aidant' }, activeSeniorProfileId: 'senior-1',
+    document: { getElementById: element },
+    window: { SpeechRecognition: Recognition, generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
+    Event: class { constructor(type) { this.type = type; } }, console
+  };
+  const start = source.indexOf('    function annulerDicteeTache()');
+  const end = source.indexOf('    function annulerPropositionTache()', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  element('aidant-tasks-details').open = true;
+  const noteDetails = element('aidant-task-note-details');
+  noteDetails.open = true;
+  const note = element('aidant-task-note');
+  context.dicterTache('aidant', 'note');
+  const recognition = recognitions[0];
+  assert.equal(recognition.continuous, true);
+  const interim = [{ transcript: 'incomplet' }];
+  interim.isFinal = false;
+  recognition.onresult({ resultIndex: 0, results: [[{ transcript: 'Prévoir les courses' }], interim, [{ transcript: 'pour demain' }]] });
+  assert.equal(note.value, 'Prévoir les courses pour demain');
+  recognition.onresult({ resultIndex: 2, results: [[], [], [{ transcript: 'et du pain' }]] });
+  assert.equal(note.value, 'Prévoir les courses pour demain et du pain');
+  note.value = 'a'.repeat(1198);
+  recognition.onresult({ resultIndex: 0, results: [[{ transcript: 'un texte long' }]] });
+  assert.equal(note.value.length, 1200);
+  assert.match(element('aidant-task-note-dictation-status').textContent, /coupée/);
+  noteDetails.open = false;
+  recognition.onresult({ resultIndex: 0, results: [[{ transcript: 'tardif' }]] });
+  assert.doesNotMatch(note.value, /tardif/);
+  context.annulerDicteeTache();
+  assert.equal(recognition.aborted, true);
 });
 
 test('task dictation keeps an editable draft and ignores cancelled or stale results', () => {

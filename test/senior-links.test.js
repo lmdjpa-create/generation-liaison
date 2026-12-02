@@ -1705,7 +1705,7 @@ test('task suggestion requires consent and an authorized profile without creatin
     assert.equal((await request(endpoint, { user: unlinked, seniorId: senior.user.seniorId,
       body: { text: 'Pain', confirmed: true } })).status, 403);
     assert.equal((await request(endpoint, { user: senior, body: { text: 'Pain' } })).status, 400);
-    assert.equal((await request(endpoint, { user: senior, body: { text: 'x'.repeat(121), confirmed: true } })).status, 400);
+    assert.equal((await request(endpoint, { user: senior, body: { text: 'x'.repeat(1201), confirmed: true } })).status, 400);
     assert.equal(count, 0);
     await db.query('UPDATE app_ai_settings SET enabled = FALSE WHERE id = 1');
     assert.equal((await request(endpoint, { user: senior, body: { text: 'Pain', confirmed: true } })).status, 503);
@@ -1719,6 +1719,10 @@ test('task suggestion requires consent and an authorized profile without creatin
       assert.equal(payload.store, false);
       assert.deepEqual(payload.input, [{ role: 'user', content: 'Acheter du pain' }]);
     }
+    const longNote = 'x'.repeat(1200);
+    const longResponse = await request(endpoint, { user: senior, body: { text: longNote, confirmed: true } });
+    assert.equal(longResponse.status, 200);
+    assert.deepEqual(payload.input, [{ role: 'user', content: longNote }]);
     assert.equal((await db.query('SELECT COUNT(*)::int AS count FROM app_shared_tasks')).rows[0].count, before);
   } finally {
     global.fetch = originalFetch;
