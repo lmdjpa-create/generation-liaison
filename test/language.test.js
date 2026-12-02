@@ -16,6 +16,11 @@ test('sales and rental charts have English labels and states', () => {
   assert.match(translate('Diagrammes par mois de date confirmée : dossiers conservés non annulés, y compris les locations terminées. Les dossiers supprimés avec un compte et les mois sans dossier ne sont pas affichés.'), /completed rentals.*deleted with an account/);
 });
 
+test('notification count refresh failures are translated', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('Impossible d’actualiser le compteur de notifications.'), 'Unable to refresh the notification count.');
+});
+
 test('example account workspace content has English translations', () => {
   const translate = setup('en').window.generationLiaisonTranslate;
   assert.equal(translate('Comptes exemples'), 'Example accounts');
@@ -1637,7 +1642,7 @@ test('English appointment invitations translate actions and read state without c
   app.window.innerHeight = 100;
   const context = {
     window: app.window, connectedUser: { id: 'alice', role: 'aidant' },
-    notificationLoadId: 0, notificationReadEntries: [],
+    notificationLoadId: 0, notificationCountLoadId: 0, notificationReadEntries: [],
     document: { hidden: false, getElementById: element, createElement: node, querySelectorAll: () => [] },
     setTimeout: (callback, delay) => { assert.equal(delay, 2000); timer = callback; return 1; },
     clearTimeout() {}, formatDateTime: () => 'date',

@@ -2728,11 +2728,12 @@ test('only pending invitations appear in today, retain actions and are read when
       getBoundingClientRect() { return this.rect; },
       classList: { remove(name) { this.removed = name; } }
     });
+
     const container = node('div');
     const screen = { active: false, classList: { contains: () => screen.active }, getBoundingClientRect: () => rect };
     const context = {
       connectedUser: { id: 'user', role },
-      notificationLoadId: 0, notificationReadEntries: [],
+      notificationLoadId: 0, notificationCountLoadId: 0, notificationReadEntries: [],
       document: {
         hidden: true,
         getElementById: id => id === 'notification-unread-count' || id.startsWith('home-notification-count-')
@@ -2748,7 +2749,7 @@ test('only pending invitations appear in today, retain actions and are read when
       planningRequest: async (url, options) => {
         requests.push({ url, options });
         if (url === '/api/notifications') return {
-          unreadCount: 2,
+          unreadCount: requests.some(item => item.options?.method === 'PATCH' && item.url.endsWith('first')) ? 2 : 3,
           notifications: [
             { id: 'message', type: 'private_message', senderUserId: 'other', title: 'Message', message: 'Bonjour', read: false },
             { id: 'first', type: 'service_booking_invite', entityStatus: 'requested', title: 'Demande', message: 'Service', read: false },
@@ -2766,7 +2767,7 @@ test('only pending invitations appear in today, retain actions and are read when
       'globalThis.load = chargerNotifications; globalThis.check = surveillerNotificationsVisibles;', context
     );
     await context.load();
-    assert.equal(badge.textContent, '2 non lues');
+    assert.equal(badge.textContent, '3 non lues');
     assert.equal(timers.size, 0);
     assert.equal(container.children.length, 2);
     const [firstInvitation, invitation] = container.children;
@@ -2790,7 +2791,7 @@ test('only pending invitations appear in today, retain actions and are read when
     timers.clear();
     await first();
     assert.equal(firstMetadata.children[0].textContent, 'Lu');
-    assert.equal(badge.textContent, '1 non lue');
+    assert.equal(badge.textContent, '2 non lues');
     assert.equal(requests.filter(item => item.options?.method === 'PATCH').length, 1);
 
     invitation.rect = { ...rect };
@@ -2806,6 +2807,165 @@ test('only pending invitations appear in today, retain actions and are read when
     assert.equal(errors[0], 'Lecture impossible');
     assert.equal(invitationMetadata.children[0].textContent, 'Non lu');
   }
+});
+
+test('late notification read responses never update or alert another account or role', async () => {
+  for (const [fail, change] of [[false, 'account'], [true, 'account'], [false, 'role'], [true, 'role'], [false, 'replaced'], [true, 'replaced']]) {
+    let timer;
+    let resolveRequest;
+    let rejectRequest;
+    const request = new Promise((resolve, reject) => { resolveRequest = resolve; rejectRequest = reject; });
+    const errors = [];
+    const logs = [];
+    const status = { textContent: 'Non lu' };
+    const card = { isConnected: true, classList: { remove() { throw new Error('stale update'); } } };
+    const entry = { id: 'notice', userId: 'old', role: 'pro', card, status };
+    let refreshes = 0;
+    const context = {
+      connectedUser: { id: 'old', role: 'pro' }, notificationLoadId: 0, notificationReadEntries: [entry],
+      notificationVisible: () => true,
+      setTimeout: callback => { timer = callback; return 1; }, clearTimeout() {},
+      planningRequest: () => request, rafraichirCompteurNotifications: () => { refreshes++; },
+      showToast: message => errors.push(message),
+      console: { error: (...args) => logs.push(args) },
+      window: { generationLiaisonTranslateError: message => message }
+    };
+    vm.runInNewContext(`${extract('    function surveillerNotificationsVisibles()', '    async function chargerMessagesAdministration()')}\nthis.check = surveillerNotificationsVisibles;`, context);
+    context.check();
+    const pending = timer();
+    if (change === 'account') context.connectedUser = { id: 'new', role: 'pro' };
+    if (change === 'role') context.connectedUser = { id: 'old', role: 'aidant' };
+    if (change === 'replaced') context.notificationReadEntries = [];
+    if (fail) rejectRequest(new Error('late error'));
+    else resolveRequest({});
+    await pending;
+    assert.equal(status.textContent, 'Non lu');
+    assert.equal(refreshes, change === 'replaced' && !fail ? 1 : 0);
+    assert.deepEqual(errors, []);
+    assert.equal(logs.length, fail ? 1 : 0);
+  }
+});
+
+test('a confirmed read updates a replacement card and cancels its pending timer', async () => {
+  let timer;
+  let finishRead;
+  const pending = new Promise(resolve => { finishRead = resolve; });
+  const oldCard = { isConnected: false };
+  const oldEntry = { id: 'notice', userId: 'user', role: 'pro', card: oldCard, status: {} };
+  const status = { textContent: 'Non lu' };
+  const removed = [];
+  const cleared = [];
+  const newEntry = {
+    id: 'notice', userId: 'user', role: 'pro', timer: 12, status,
+    card: { isConnected: true, classList: { remove: value => removed.push(value) } }
+  };
+  const otherEntry = { id: 'other', userId: 'user', role: 'pro' };
+  let refreshed = 0;
+  const context = {
+    connectedUser: { id: 'user', role: 'pro' }, notificationLoadId: 7, notificationReadEntries: [oldEntry],
+    notificationVisible: () => true, setTimeout: callback => { timer = callback; return 1; },
+    clearTimeout: id => cleared.push(id), planningRequest: () => pending,
+    rafraichirCompteurNotifications: () => { refreshed++; },
+    window: { generationLiaisonTranslate: text => text }
+  };
+  vm.runInNewContext(`${extract('    function surveillerNotificationsVisibles()', '    async function chargerMessagesAdministration()')}\nthis.check = surveillerNotificationsVisibles;`, context);
+  context.check();
+  const reading = timer();
+  context.notificationReadEntries = [newEntry, otherEntry];
+  finishRead({});
+  await reading;
+  assert.equal(status.textContent, 'Lu');
+  assert.deepEqual(removed, ['unread']);
+  assert.deepEqual(cleared, [12]);
+  assert.equal(context.notificationReadEntries.length, 1);
+  assert.equal(context.notificationReadEntries[0], otherEntry);
+  assert.equal(context.notificationLoadId, 8);
+  assert.equal(refreshed, 1);
+});
+
+test('a list requested before a confirmed read cannot restore unread cards', async () => {
+  let timer;
+  let finishList;
+  let listRequests = 0;
+  const badge = {};
+  const container = { updates: 0, replaceChildren() { this.updates++; } };
+  const status = { textContent: 'Non lu' };
+  const card = { isConnected: true, classList: { remove() {} } };
+  const entry = { id: 'notice', userId: 'user', role: 'pro', card, status };
+  const context = {
+    connectedUser: { id: 'user', role: 'pro' }, notificationLoadId: 0,
+    notificationCountLoadId: 0, notificationReadEntries: [entry],
+    document: { getElementById: id => id === 'notifications-pro' ? container : badge },
+    window: { generationLiaisonTranslate: text => text },
+    setTimeout: callback => { timer = callback; return 1; }, clearTimeout() {},
+    planningRequest: (url, options) => {
+      if (options) return Promise.resolve({});
+      if (++listRequests === 1) return new Promise(resolve => { finishList = resolve; });
+      return Promise.resolve({ unreadCount: 1 });
+    }
+  };
+  vm.runInNewContext(`${extract('    function actualiserCompteurNotifications(count)', '    async function chargerCorrespondants(role,')}\nthis.load = chargerNotifications; this.check = surveillerNotificationsVisibles;`, context);
+  context.notificationVisible = () => true;
+  context.check();
+  const oldList = context.load();
+  await timer();
+  finishList({ unreadCount: 2, notifications: [{ id: 'notice', type: 'care_visit_invite', entityStatus: 'pending', read: false }] });
+  await oldList;
+  assert.equal(status.textContent, 'Lu');
+  assert.equal(container.updates, 0);
+  assert.equal(badge.textContent, '1 non lue');
+});
+
+test('an older notification list cannot overwrite a newer unread count', async () => {
+  const pending = [];
+  const badge = {};
+  const container = { replaceChildren() {} };
+  const context = {
+    connectedUser: { id: 'user', role: 'pro' }, notificationLoadId: 0,
+    notificationCountLoadId: 0, notificationReadEntries: [],
+    document: {
+      getElementById: id => id === 'notifications-pro' ? container : badge
+    },
+    window: { generationLiaisonTranslate: text => text },
+    planningRequest: () => new Promise(resolve => pending.push(resolve))
+  };
+  vm.runInNewContext(`${extract('    function actualiserCompteurNotifications(count)', '    async function chargerCorrespondants(role,')}\nthis.load = chargerNotifications; this.refresh = rafraichirCompteurNotifications;`, context);
+  const oldList = context.load();
+  const newCount = context.refresh('user', 'pro');
+  pending[1]({ unreadCount: 1 });
+  await newCount;
+  pending[0]({ unreadCount: 2, notifications: [] });
+  await oldList;
+  assert.equal(badge.textContent, '1 non lue');
+});
+
+test('notification count ignores older responses and reports current failures', async () => {
+  const pending = [];
+  const counts = [];
+  const errors = [];
+  const logs = [];
+  const context = {
+    connectedUser: { id: 'user', role: 'pro' }, notificationCountLoadId: 0,
+    planningRequest: () => new Promise((resolve, reject) => pending.push({ resolve, reject })),
+    actualiserCompteurNotifications: count => counts.push(count),
+    showToast: message => errors.push(message), console: { error: (...args) => logs.push(args) },
+    window: { generationLiaisonTranslateError: (message, fallback) => message || fallback }
+  };
+  vm.runInNewContext(`${extract('    async function rafraichirCompteurNotifications(userId, role)', '    function surveillerNotificationsVisibles()')}\nthis.refresh = rafraichirCompteurNotifications;`, context);
+  const first = context.refresh('user', 'pro');
+  const second = context.refresh('user', 'pro');
+  pending[1].resolve({ unreadCount: 2 });
+  await second;
+  pending[0].resolve({ unreadCount: 3 });
+  await first;
+  assert.deepEqual(counts, [2]);
+  const stale = context.refresh('user', 'pro');
+  const current = context.refresh('user', 'pro');
+  pending[2].reject(new Error('old error'));
+  pending[3].reject(new Error('offline'));
+  await Promise.all([stale, current]);
+  assert.deepEqual(errors, ['offline']);
+  assert.equal(logs.length, 1);
 });
 
 test('read receipts refresh only for the open and visible conversation', () => {

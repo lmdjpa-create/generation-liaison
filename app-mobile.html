@@ -3523,6 +3523,7 @@
     let announcementRefreshTimer = null;
     let announcementLoadId = 0;
     let notificationLoadId = 0;
+    let notificationCountLoadId = 0;
     let inboxLoadId = 0;
     let associationLoadId = 0;
     let notificationReadEntries = [];
@@ -9334,6 +9335,21 @@
             height >= Math.min(rect.height, viewport.height) / 2;
     }
 
+    async function rafraichirCompteurNotifications(userId, role) {
+        const loadId = ++notificationCountLoadId;
+        try {
+            const result = await planningRequest('/api/notifications');
+            if (connectedUser?.id !== userId || connectedUser?.role !== role || loadId !== notificationCountLoadId) return;
+            actualiserCompteurNotifications(result.unreadCount);
+        } catch (error) {
+            if (connectedUser?.id !== userId || connectedUser?.role !== role || loadId !== notificationCountLoadId) {
+                console.error('Actualisation du compteur de notifications devenue obsolète :', error);
+                return;
+            }
+            showToast(window.generationLiaisonTranslateError(error.message, 'Impossible d’actualiser le compteur de notifications.'), false, false);
+        }
+    }
+
     function surveillerNotificationsVisibles() {
         notificationReadEntries.forEach(entry => {
             if (!notificationVisible(entry)) {
@@ -9350,14 +9366,24 @@
                     await planningRequest(`/api/notifications/${encodeURIComponent(entry.id)}`, {
                         method: 'PATCH', body: { read: true }
                     });
-                    if (connectedUser?.id !== entry.userId || !entry.card.isConnected) return;
-                    entry.card.classList.remove('unread');
-                    entry.status.textContent = window.generationLiaisonTranslate('Lu');
-                    notificationReadEntries = notificationReadEntries.filter(item => item !== entry);
-                    actualiserCompteurNotifications(document.querySelectorAll(
-                        `#notifications-${entry.role} .notification-card.unread`
-                    ).length);
+                    if (connectedUser?.id !== entry.userId || connectedUser?.role !== entry.role) return;
+                    notificationLoadId++;
+                    notificationReadEntries = notificationReadEntries.filter(current => {
+                        if (current.id !== entry.id || current.userId !== entry.userId || current.role !== entry.role) return true;
+                        clearTimeout(current.timer);
+                        if (current.card.isConnected) {
+                            current.card.classList.remove('unread');
+                            current.status.textContent = window.generationLiaisonTranslate('Lu');
+                        }
+                        return false;
+                    });
+                    await rafraichirCompteurNotifications(entry.userId, entry.role);
                 } catch (error) {
+                    if (connectedUser?.id !== entry.userId || connectedUser?.role !== entry.role ||
+                        !notificationReadEntries.includes(entry) || !entry.card.isConnected) {
+                        console.error('Lecture de notification devenue obsolète :', error);
+                        return;
+                    }
                     entry.failed = true;
                     showToast(window.generationLiaisonTranslateError(error.message, 'Impossible de marquer la notification comme lue.'), false, false);
                 } finally {
@@ -9426,13 +9452,14 @@
         const loadId = ++notificationLoadId;
         const container = document.getElementById(`notifications-${role}`);
         if (!container) return;
+        const countLoadId = ++notificationCountLoadId;
         try {
             const result = await planningRequest('/api/notifications');
             if (connectedUser?.id !== userId || connectedUser?.role !== role || loadId !== notificationLoadId) return;
             notificationReadEntries.forEach(entry => clearTimeout(entry.timer));
             notificationReadEntries = [];
             container.replaceChildren();
-            actualiserCompteurNotifications(result.unreadCount);
+            if (countLoadId === notificationCountLoadId) actualiserCompteurNotifications(result.unreadCount);
             result.notifications.forEach(notification => {
                 const careInvitationPending = notification.type === 'care_visit_invite' &&
                     notification.entityStatus === 'pending';
@@ -15100,6 +15127,7 @@
         });
         document.getElementById('safety-messages-aidant').replaceChildren();
         notificationLoadId++;
+        notificationCountLoadId++;
         inboxLoadId++;
         notificationReadEntries.forEach(entry => clearTimeout(entry.timer));
         notificationReadEntries = [];
