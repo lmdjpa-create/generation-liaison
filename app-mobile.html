@@ -15471,9 +15471,15 @@
         sessionAlreadyRevoked = false,
         successMessage = 'Déconnexion réussie'
     } = {}) {
+        const sessionToken = localStorage.getItem(SESSION_KEY);
+        const displayedSession = notificationPreferencesSession;
+        if (sessionToken && (!displayedSession || displayedSession.authorization !== `Bearer ${sessionToken}` ||
+            displayedSession.userId !== connectedUser?.id || displayedSession.role !== connectedUser?.role)) {
+            showToast(window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.'), false);
+            return;
+        }
         if (videoCallState.active) terminerAppelVideo(false, false);
         authenticatedViewRevision++;
-        const sessionToken = localStorage.getItem(SESSION_KEY);
         const isCurrentLogout = () => localStorage.getItem(SESSION_KEY) === sessionToken;
         actualiserSessionDemandeAssociation(null);
         actualiserSessionPreferencesNotification(null);
@@ -15504,10 +15510,19 @@
         messagesRecusSeniorCharges = false;
         messagesRecusSeniorHasMore = false;
         actualiserFiltreMessagesNonLusSenior();
-        const headers = authHeaders(false);
+        const headers = sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {};
         let revocationFailed = false;
         const storedPush = localStorage.getItem(PUSH_TOKEN_KEY);
-        const registeredPush = JSON.parse(storedPush || 'null');
+        let registeredPush;
+        try {
+            registeredPush = JSON.parse(storedPush || 'null');
+        } catch (error) {
+            console.error('Lecture de l’inscription push impossible pendant la déconnexion :', error);
+            revocationFailed = true;
+            if (isCurrentLogout() && localStorage.getItem(PUSH_TOKEN_KEY) === storedPush) {
+                localStorage.removeItem(PUSH_TOKEN_KEY);
+            }
+        }
         const revoquerSessionServeur = async () => {
             if (!headers.Authorization || sessionAlreadyRevoked) return;
             try {

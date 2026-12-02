@@ -447,6 +447,8 @@ function createLogout(push) {
     navigator: {}, console: { error() {} },
     SESSION_KEY: 'session', USER_KEY: 'user', PUSH_TOKEN_KEY: 'push', SERVER_URL: '',
     videoCallState: { active: false },
+    connectedUser: { id: 'old-user', role: 'senior' },
+    notificationPreferencesSession: { userId: 'old-user', role: 'senior', authorization: 'Bearer old-token' },
     authHeaders: () => ({ Authorization: 'Bearer old-token' }),
     authenticatedViewRevision: 0, homeVisitQrRevision: 0, louisPermissionRevision: 0,
     planningRefreshTimer: null, announcementRefreshTimer: null, announcementLoadId: 0,
@@ -486,6 +488,39 @@ test('a late push cleanup cannot erase a newly connected session', async () => {
   assert.equal(requests[1].url, '/api/auth/logout');
   assert.equal(requests[1].options.headers.Authorization, 'Bearer old-token');
   assert.deepEqual(app.calls, []);
+});
+
+test('a stale tab cannot log out or unsubscribe a newly connected session', async () => {
+  for (const sessionAlreadyRevoked of [false, true]) {
+    const app = createLogout({ platform: 'web', token: 'new-push' });
+    app.storage.set('session', 'new-token');
+    app.storage.set('user', 'new-user');
+    app.context.videoCallState.active = true;
+    app.context.terminerAppelVideo = () => { throw new Error('must not close the new session call'); };
+    app.context.fetch = () => { throw new Error('must not send a request'); };
+    const revision = app.context.authenticatedViewRevision;
+    await app.context.logout({ sessionAlreadyRevoked });
+    assert.equal(app.storage.get('session'), 'new-token');
+    assert.equal(app.storage.get('user'), 'new-user');
+    assert.equal(JSON.parse(app.storage.get('push')).token, 'new-push');
+    assert.equal(app.context.authenticatedViewRevision, revision);
+    assert.match(app.calls[0][0], /session a changé/);
+    assert.equal(app.calls[0][1], false);
+  }
+});
+
+test('a corrupt push record does not prevent server logout', async () => {
+  const app = createLogout();
+  app.storage.set('push', '{invalid');
+  const requests = [];
+  app.context.fetch = async (url, options) => { requests.push({ url, options }); return { ok: true }; };
+  await app.context.logout();
+  assert.deepEqual(requests.map(request => request.url), ['/api/auth/logout']);
+  assert.equal(requests[0].options.headers.Authorization, 'Bearer old-token');
+  assert.equal(app.storage.has('session'), false);
+  assert.equal(app.storage.has('push'), false);
+  assert.match(app.calls[0][0], /désactivation push/);
+  assert.equal(app.calls[0][1], false);
 });
 
 test('a late account closure response cannot log out or alter a new session', async () => {
