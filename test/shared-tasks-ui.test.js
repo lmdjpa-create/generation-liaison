@@ -286,7 +286,7 @@ test('long task note dictation retains final fragments and ignores late results'
   class Recognition {
     constructor() { recognitions.push(this); }
     start() {}
-    stop() {}
+    stop() { this.stopped = true; }
     abort() { this.aborted = true; }
   }
   const context = {
@@ -315,11 +315,71 @@ test('long task note dictation retains final fragments and ignores late results'
   recognition.onresult({ resultIndex: 0, results: [[{ transcript: 'un texte long' }]] });
   assert.equal(note.value.length, 1200);
   assert.match(element('aidant-task-note-dictation-status').textContent, /coupée/);
+  assert.equal(recognition.stopped, true);
+  assert.equal(element('aidant-task-note-dictation').disabled, true);
+  note.value = 'Texte corrigé';
+  recognition.onresult({ resultIndex: 0, results: [[{ transcript: 'fragment tardif' }]] });
+  assert.equal(note.value, 'Texte corrigé');
+  recognition.onerror({ error: 'network' });
+  assert.match(element('aidant-task-note-dictation-status').textContent, /coupée.*échoué/);
+  recognition.onend();
+  assert.equal(element('aidant-task-note-dictation').disabled, false);
+  assert.match(element('aidant-task-note-dictation-status').textContent, /coupée/);
+  context.dicterTache('aidant', 'note');
+  const next = recognitions[1];
   noteDetails.open = false;
-  recognition.onresult({ resultIndex: 0, results: [[{ transcript: 'tardif' }]] });
+  next.onresult({ resultIndex: 0, results: [[{ transcript: 'tardif' }]] });
   assert.doesNotMatch(note.value, /tardif/);
   context.annulerDicteeTache();
-  assert.equal(recognition.aborted, true);
+  assert.equal(next.aborted, true);
+
+  noteDetails.open = true;
+  note.value = 'a'.repeat(1198);
+  context.dicterTache('aidant', 'note');
+  const manual = recognitions[2];
+  context.dicterTache('aidant', 'note');
+  manual.stop = () => { throw new Error('Already stopping'); };
+  manual.onresult({ resultIndex: 0, results: [[{ transcript: 'un texte long' }]] });
+  assert.match(element('aidant-task-note-dictation-status').textContent, /coupée/);
+  manual.onend();
+  assert.equal(element('aidant-task-note-dictation').disabled, false);
+
+  note.value = 'a'.repeat(1198);
+  context.dicterTache('aidant', 'note');
+  const exact = recognitions[3];
+  exact.onresult({ resultIndex: 0, results: [[{ transcript: 'a' }]] });
+  assert.equal(note.value.length, 1200);
+  assert.equal(exact.stopped, true);
+  assert.match(element('aidant-task-note-dictation-status').textContent, /atteint 1 200 caractères/);
+  assert.doesNotMatch(element('aidant-task-note-dictation-status').textContent, /coupée/);
+  exact.onend();
+
+  note.value = 'a'.repeat(1198);
+  context.dicterTache('aidant', 'note');
+  const failedStop = recognitions[4];
+  failedStop.stop = () => { throw new Error('stop failed'); };
+  const originalConsole = context.console;
+  context.console = { error() {} };
+  failedStop.onresult({ resultIndex: 0, results: [[{ transcript: 'a' }]] });
+  context.console = originalConsole;
+  assert.equal(failedStop.aborted, true);
+  assert.equal(element('aidant-task-note-dictation').disabled, false);
+  assert.match(element('aidant-task-note-dictation-status').textContent, /atteint.*Impossible d’arrêter/);
+
+  note.value = 'a'.repeat(1200);
+  context.dicterTache('aidant', 'note');
+  assert.equal(recognitions.length, 5);
+  assert.match(element('aidant-task-note-dictation-status').textContent, /pleine.*Effacez/);
+  note.value = 'a'.repeat(1199);
+  context.dicterTache('aidant', 'note');
+  assert.equal(recognitions.length, 5);
+  note.value = 'a'.repeat(1198) + ' ';
+  context.dicterTache('aidant', 'note');
+  const resumed = recognitions[5];
+  resumed.onresult({ resultIndex: 0, results: [[{ transcript: 'a' }]] });
+  assert.equal(note.value.length, 1200);
+  assert.equal(resumed.stopped, true);
+  resumed.onend();
 });
 
 test('task dictation keeps an editable draft and ignores cancelled or stale results', () => {

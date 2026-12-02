@@ -10671,6 +10671,11 @@
                 return;
             }
         }
+        const separatorLength = input.value && !/\s$/.test(input.value) ? 1 : 0;
+        if (isNote && input.value.length + separatorLength >= input.maxLength) {
+            status.textContent = t('La note est pleine. Effacez du texte avant de reprendre la dictée.');
+            return;
+        }
         const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!Recognition) {
             status.textContent = t(isNote ? 'La dictée n’est pas disponible sur cet appareil. Vous pouvez écrire la note.' : 'La dictée n’est pas disponible sur cet appareil. Vous pouvez écrire la tâche.');
@@ -10680,6 +10685,7 @@
         const seniorId = role === 'aidant' ? activeSeniorProfileId : connectedUser.seniorId;
         let recognition;
         let finished = false;
+        let noteLimitMessage = '';
         try {
             if (window.speechSynthesis) window.speechSynthesis.cancel();
             recognition = new Recognition();
@@ -10693,7 +10699,7 @@
             button.textContent = t('Arrêter la dictée');
             status.textContent = t('Écoute en cours. Parlez puis arrêtez la dictée.');
             recognition.onresult = event => {
-                if (taskDictation !== recognition || document.hidden || !details.open || (isNote && !noteDetails.open) ||
+                if (taskDictation !== recognition || noteLimitMessage || document.hidden || !details.open || (isNote && !noteDetails.open) ||
                     connectedUser?.id !== userId || connectedUser?.role !== role ||
                     (role === 'aidant' ? activeSeniorProfileId : connectedUser.seniorId) !== seniorId) return;
                 const fragments = [];
@@ -10707,19 +10713,39 @@
                 input.value = text.slice(0, input.maxLength);
                 if (typeof input.dispatchEvent === 'function') input.dispatchEvent(new Event('input', { bubbles: true }));
                 finished = true;
-                status.textContent = t(text.length > input.maxLength
+                if (isNote && text.length >= input.maxLength) {
+                    noteLimitMessage = text.length > input.maxLength
+                        ? 'La note est trop longue : la fin de la dictée a été coupée. Vérifiez le texte.'
+                        : 'La note a atteint 1 200 caractères. Vérifiez le texte.';
+                }
+                status.textContent = t(noteLimitMessage || (text.length > input.maxLength
                     ? (isNote ? 'La note est trop longue : la fin de la dictée a été coupée. Vérifiez le texte.'
                         : 'La tâche est trop longue : la fin de la dictée a été coupée. Vérifiez le titre.')
                     : (isNote ? 'Dictée ajoutée. Vérifiez la note avant de demander une proposition.'
-                        : 'Dictée ajoutée. Vérifiez le titre avant d’ajouter la tâche.'));
+                        : 'Dictée ajoutée. Vérifiez le titre avant d’ajouter la tâche.')));
+                if (noteLimitMessage) {
+                    if (!button.disabled) {
+                        try {
+                            button.disabled = true;
+                            recognition.stop();
+                        } catch (error) {
+                            console.error('Impossible d’arrêter la dictée de tâche :', error);
+                            annulerDicteeTache();
+                            status.textContent = `${t(noteLimitMessage)} ${t('Impossible d’arrêter la dictée. Vous pouvez écrire la note.')}`;
+                        }
+                    }
+                }
                 if (!isNote) input.focus();
             };
             recognition.onerror = event => {
                 if (taskDictation !== recognition) return;
                 finished = true;
-                status.textContent = t(event.error === 'not-allowed' || event.error === 'service-not-allowed'
+                const message = t(event.error === 'not-allowed' || event.error === 'service-not-allowed'
                     ? (isNote ? 'L’accès au microphone a été refusé. Vous pouvez écrire la note.' : 'L’accès au microphone a été refusé. Vous pouvez écrire la tâche.')
                     : (isNote ? 'La dictée a échoué. Vous pouvez écrire la note.' : 'La dictée a échoué. Vous pouvez écrire la tâche.'));
+                status.textContent = noteLimitMessage
+                    ? `${t(noteLimitMessage)} ${message}`
+                    : message;
             };
             recognition.onend = () => {
                 if (taskDictation !== recognition) return;

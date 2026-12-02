@@ -3619,6 +3619,8 @@
     'La note reste dans ce formulaire et n’est pas enregistrée avec la tâche. La dictée peut être traitée par le fournisseur du navigateur. Évitez les informations médicales ou sensibles.':
       'The note stays in this form and is not saved with the task. Dictation may be processed by the browser provider. Avoid medical or sensitive information.',
     'La note est trop longue : la fin de la dictée a été coupée. Vérifiez le texte.': 'The note is too long: the end of the dictation was cut off. Check the text.',
+    'La note a atteint 1 200 caractères. Vérifiez le texte.': 'The note has reached 1,200 characters. Check the text.',
+    'La note est pleine. Effacez du texte avant de reprendre la dictée.': 'The note is full. Delete some text before resuming dictation.',
     'Dictée ajoutée. Vérifiez la note avant de demander une proposition.': 'Dictation added. Check the note before requesting a suggestion.',
     'Impossible d’arrêter la dictée. Vous pouvez écrire la note.': 'Unable to stop dictation. You can type the note.',
     'La dictée n’est pas disponible sur cet appareil. Vous pouvez écrire la note.': 'Dictation is unavailable on this device. You can type the note.',
