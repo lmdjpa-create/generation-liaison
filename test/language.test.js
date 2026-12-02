@@ -58,6 +58,7 @@ test('task dictation explains privacy and review in English', () => {
   assert.match(translate('Dictée ajoutée. Vérifiez le titre avant d’ajouter la tâche.'), /Check the title/);
   assert.equal(translate('La note a atteint 1 200 caractères. Vérifiez le texte.'), 'The note has reached 1,200 characters. Check the text.');
   assert.equal(translate('La note est pleine. Effacez du texte avant de reprendre la dictée.'), 'The note is full. Delete some text before resuming dictation.');
+  assert.equal(translate('Caractères utilisés : {count} / {max}'), 'Characters used: {count} / {max}');
   assert.equal(translate('Tâche ajoutée. Vos modifications restent à ajouter.'), 'Task added. Your changes have not been added yet.');
   assert.match(translate('Après votre confirmation, la note si elle est renseignée, sinon le titre, et la date du jour à Paris sont envoyés à OpenAI pour proposer un titre et éventuellement une date. L’IA peut se tromper. Ne transmettez aucune donnée de santé ou information sensible.'), /sent to OpenAI.*Do not send health data/);
   assert.match(translate('Si vous demandez une proposition de tâche et confirmez, seule la note saisie (ou, si elle est vide, le titre) et la date du jour à Paris sont transmis à OpenAI avec le paramètre de non-stockage de l’API. Vérifiez le titre et la date proposés : aucune tâche n’est créée sans votre action.'), /no task is created without your action/);

@@ -3615,6 +3615,7 @@
     '🎙️ Dicter la note': '🎙️ Dictate the note',
     'Décrire ou dicter une note plus longue (facultatif)': 'Describe or dictate a longer note (optional)',
     'Note pour préparer la tâche': 'Note to prepare the task',
+    'Caractères utilisés : {count} / {max}': 'Characters used: {count} / {max}',
     'Effacer ma note': 'Clear my note',
     'La note reste dans ce formulaire et n’est pas enregistrée avec la tâche. La dictée peut être traitée par le fournisseur du navigateur. Évitez les informations médicales ou sensibles.':
       'The note stays in this form and is not saved with the task. Dictation may be processed by the browser provider. Avoid medical or sensitive information.',

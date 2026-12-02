@@ -10,7 +10,7 @@ test('shared task loads clear old data and ignore responses from an earlier prof
   const elements = new Map();
   function element(id) {
     if (!elements.has(id)) elements.set(id, {
-      textContent: '', value: '', open: false, children: [],
+      textContent: '', value: '', maxLength: 1200, open: false, children: [],
       replaceChildren(...children) { this.children = children; },
       append(...children) { this.children.push(...children); },
       setAttribute() {}, addEventListener() {}, reset() {}
@@ -37,7 +37,7 @@ test('shared task loads clear old data and ignore responses from an earlier prof
       return Promise.reject(new Error('Accès retiré'));
     }
   };
-  const start = source.indexOf('    function reinitialiserTachesPartagees()');
+  const start = source.indexOf('    function actualiserCompteurNoteTache(role)');
   const end = source.indexOf('    async function seniorLinksRequest', start);
   assert.ok(start >= 0 && end > start);
   vm.runInNewContext(`${source.slice(start, end)}
@@ -49,6 +49,7 @@ test('shared task loads clear old data and ignore responses from an earlier prof
   context.resetTasks();
   assert.equal(element('aidant-task-submit').disabled, false);
   assert.equal(element('aidant-task-note').value, '');
+  assert.equal(element('aidant-task-note-count').textContent, 'Caractères utilisés : 0 / 1200');
   assert.equal(element('aidant-task-note-details').open, false);
   await context.loadTasks('aidant');
   resolveFirst({ tasks: [{ id: 'old', title: 'Ancien profil', completed: false }] });
@@ -382,6 +383,49 @@ test('long task note dictation retains final fragments and ignores late results'
   resumed.onend();
 });
 
+test('task dictation does not split a Unicode character at the length limit', () => {
+  const elements = new Map(), recognitions = [];
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {
+      value: '', textContent: '', disabled: false, maxLength: id.endsWith('-note') ? 1200 : 120,
+      open: true, dispatchEvent() {}, focus() {}
+    });
+    return elements.get(id);
+  };
+  class Recognition {
+    constructor() { recognitions.push(this); }
+    start() {}
+    stop() {}
+    abort() {}
+  }
+  const context = {
+    taskDictation: null, connectedUser: { id: 'alice', role: 'senior', seniorId: 'senior-1' },
+    document: { getElementById: element },
+    window: { SpeechRecognition: Recognition, generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
+    Event: class { constructor(type) { this.type = type; } }, console
+  };
+  const start = source.indexOf('    function annulerDicteeTache()');
+  const end = source.indexOf('    function annulerPropositionTache()', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  const symbol = String.fromCodePoint(0x1f60a);
+  for (const [target, length] of [['note', 1200], ['title', 120]]) {
+    const input = element(`senior-task-${target}`);
+    input.value = 'a'.repeat(length - 2);
+    context.dicterTache('senior', target);
+    const recognition = recognitions.at(-1);
+    recognition.onresult({ resultIndex: 0, results: [[{ transcript: symbol }]] });
+    assert.equal(input.value, 'a'.repeat(length - 2) + ' ');
+    assert.match(element(`senior-task-${target === 'note' ? 'note-' : ''}dictation-status`).textContent, /coupée/);
+    recognition.onend();
+    input.value = 'a'.repeat(length - 3);
+    context.dicterTache('senior', target);
+    const fitting = recognitions.at(-1);
+    fitting.onresult({ resultIndex: 0, results: [[{ transcript: symbol }]] });
+    assert.equal(input.value, 'a'.repeat(length - 3) + ' ' + symbol);
+    fitting.onend();
+  }
+});
+
 test('task dictation keeps an editable draft and ignores cancelled or stale results', () => {
   const elements = new Map();
   const element = id => {
@@ -667,6 +711,7 @@ test('the date used for task status follows Paris across midnight', () => {
 test('both task panels provide a manual refresh button that reloads the right list', () => {
   for (const role of ['senior', 'aidant']) {
     assert.match(source, new RegExp(`<button type="button" id="${role}-tasks-refresh">Actualiser les tâches</button>`));
+    assert.match(source, new RegExp(`<textarea id="${role}-task-note" maxlength="1200" aria-describedby="${role}-task-note-count">`));
   }
   const elements = new Map();
   const loaded = [];
@@ -674,23 +719,41 @@ test('both task panels provide a manual refresh button that reloads the right li
     document: {
       getElementById(id) {
         if (!elements.has(id)) elements.set(id, {
-          events: {},
+          events: {}, value: '', maxLength: 1200,
           addEventListener(type, handler) { this.events[type] = handler; }
         });
         return elements.get(id);
       }
     },
+    window: { generationLiaisonTranslate: text => text },
+    taskDictation: null,
     annulerPropositionTache() {},
     chargerTachesPartagees: role => loaded.push(role),
     chargerTachesIntervenant() {}
   };
   const start = source.indexOf('        for (const role of [\'senior\', \'aidant\']) {', source.indexOf('    function configurerFormulairesCoordination()'));
   const end = source.indexOf("        document.getElementById('reg-role')", start);
+  const helperStart = source.indexOf('    function actualiserCompteurNoteTache(role)');
+  const helperEnd = source.indexOf('    function reinitialiserTachesPartagees()', helperStart);
   assert.ok(start >= 0 && end > start);
-  vm.runInNewContext(source.slice(start, end), context);
+  vm.runInNewContext(source.slice(helperStart, helperEnd) + source.slice(start, end), context);
   elements.get('senior-tasks-refresh').events.click();
   elements.get('aidant-tasks-refresh').events.click();
   assert.deepEqual(loaded, ['senior', 'aidant']);
+  assert.equal(elements.get('senior-task-note-count').textContent, 'Caractères utilisés : 0 / 1200');
+  const note = elements.get('aidant-task-note');
+  note.value = 'Texte';
+  note.events.input();
+  assert.equal(elements.get('aidant-task-note-count').textContent, 'Caractères utilisés : 5 / 1200');
+  context.window.generationLiaisonTranslate = text => text === 'Caractères utilisés : {count} / {max}'
+    ? 'Characters used: {count} / {max}' : text;
+  context.actualiserCompteursNotesTache();
+  assert.equal(elements.get('aidant-task-note-count').textContent, 'Characters used: 5 / 1200');
+  assert.equal(note.value, 'Texte');
+  elements.get('aidant-task-note-clear').events.click();
+  assert.equal(note.value, '');
+  assert.equal(elements.get('aidant-task-note-count').textContent, 'Characters used: 0 / 1200');
+  assert.ok(source.includes("window.addEventListener('generationliaisonlanguagechange', actualiserCompteursNotesTache)"));
 });
 
 test('professional sees only returned assignments and can update their state', async () => {

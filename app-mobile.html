@@ -1944,7 +1944,8 @@
                 <details id="senior-task-note-details">
                     <summary>Décrire ou dicter une note plus longue (facultatif)</summary>
                     <label for="senior-task-note">Note pour préparer la tâche</label>
-                    <textarea id="senior-task-note" maxlength="1200"></textarea>
+                    <textarea id="senior-task-note" maxlength="1200" aria-describedby="senior-task-note-count"></textarea>
+                    <p id="senior-task-note-count" class="helper-text">Caractères utilisés : 0 / 1200</p>
                     <button type="button" id="senior-task-note-dictation">🎙️ Dicter la note</button>
                     <button type="button" id="senior-task-note-clear">Effacer ma note</button>
                     <p class="helper-text">La note reste dans ce formulaire et n’est pas enregistrée avec la tâche. La dictée peut être traitée par le fournisseur du navigateur. Évitez les informations médicales ou sensibles.</p>
@@ -2358,7 +2359,8 @@
             <details id="aidant-task-note-details">
                 <summary>Décrire ou dicter une note plus longue (facultatif)</summary>
                 <label for="aidant-task-note">Note pour préparer la tâche</label>
-                <textarea id="aidant-task-note" maxlength="1200"></textarea>
+                <textarea id="aidant-task-note" maxlength="1200" aria-describedby="aidant-task-note-count"></textarea>
+                <p id="aidant-task-note-count" class="helper-text">Caractères utilisés : 0 / 1200</p>
                 <button type="button" id="aidant-task-note-dictation">🎙️ Dicter la note</button>
                 <button type="button" id="aidant-task-note-clear">Effacer ma note</button>
                 <p class="helper-text">La note reste dans ce formulaire et n’est pas enregistrée avec la tâche. La dictée peut être traitée par le fournisseur du navigateur. Évitez les informations médicales ou sensibles.</p>
@@ -5712,6 +5714,17 @@
         }
     }
 
+    function actualiserCompteurNoteTache(role) {
+        const note = document.getElementById(`${role}-task-note`);
+        document.getElementById(`${role}-task-note-count`).textContent =
+            window.generationLiaisonTranslate('Caractères utilisés : {count} / {max}')
+                .replace('{count}', note.value.length).replace('{max}', note.maxLength);
+    }
+
+    function actualiserCompteursNotesTache() {
+        for (const role of ['senior', 'aidant']) actualiserCompteurNoteTache(role);
+    }
+
     function reinitialiserTachesPartagees() {
         annulerDicteeTache();
         annulerPropositionTache();
@@ -5762,6 +5775,7 @@
             document.getElementById(`${role}-tasks-status`).textContent = '';
             document.getElementById(`${role}-task-title`).value = '';
             document.getElementById(`${role}-task-note`).value = '';
+            actualiserCompteurNoteTache(role);
             document.getElementById(`${role}-task-note-details`).open = false;
             document.getElementById(`${role}-task-date`).value = '';
             document.getElementById(`${role}-task-submit`).disabled = false;
@@ -10711,6 +10725,9 @@
                 const separator = input.value && !/\s$/.test(input.value) ? ' ' : '';
                 const text = `${input.value}${separator}${spoken}`;
                 input.value = text.slice(0, input.maxLength);
+                if (/[\uD800-\uDBFF]$/.test(input.value) && /[\uDC00-\uDFFF]/.test(text.charAt(input.maxLength))) {
+                    input.value = input.value.slice(0, -1);
+                }
                 if (typeof input.dispatchEvent === 'function') input.dispatchEvent(new Event('input', { bubbles: true }));
                 finished = true;
                 if (isNote && text.length >= input.maxLength) {
@@ -13535,13 +13552,18 @@
             document.getElementById(`${role}-task-note-clear`).addEventListener('click', () => {
                 if (taskDictation?.taskRole === role && taskDictation.taskTarget === 'note') annulerDicteeTache();
                 document.getElementById(`${role}-task-note`).value = '';
+                actualiserCompteurNoteTache(role);
                 annulerPropositionTache();
             });
             document.getElementById(`${role}-task-suggest`).addEventListener('click', () => proposerTache(role));
             document.getElementById(`${role}-task-suggest-apply`).addEventListener('click', () => appliquerPropositionTache(role));
             document.getElementById(`${role}-task-suggest-dismiss`).addEventListener('click', annulerPropositionTache);
             document.getElementById(`${role}-task-title`).addEventListener('input', annulerPropositionTache);
-            document.getElementById(`${role}-task-note`).addEventListener('input', annulerPropositionTache);
+            document.getElementById(`${role}-task-note`).addEventListener('input', () => {
+                actualiserCompteurNoteTache(role);
+                annulerPropositionTache();
+            });
+            actualiserCompteurNoteTache(role);
             document.getElementById(`${role}-task-date`).addEventListener('input', annulerPropositionTache);
             document.getElementById(`${role}-task-date`).addEventListener('change', annulerPropositionTache);
             document.getElementById(`${role}-tasks-refresh`).addEventListener('click', () => chargerTachesPartagees(role));
@@ -16113,6 +16135,7 @@
         window.addEventListener('generationliaisonlanguagechange', actualiserTextesEtapeInscription);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueBienEtre);
         window.addEventListener('generationliaisonlanguagechange', actualiserLanguePropositionTache);
+        window.addEventListener('generationliaisonlanguagechange', actualiserCompteursNotesTache);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueAgenda);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueReglagesGoogle);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueNotifications);
