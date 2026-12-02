@@ -1064,6 +1064,19 @@ app.get('/api/assistant/conversation', requireAuth, async (req, res) => {
   }
 });
 
+const videoInvitationStatusSql = `
+  SELECT call.status FROM app_video_calls call
+  WHERE call.id = notification.entity_id AND call.callee_user_id = notification.user_id
+    AND call.created_at > CURRENT_TIMESTAMP - INTERVAL '5 minutes'
+    AND EXISTS (
+      SELECT 1 FROM app_user_contacts c JOIN app_users caller ON caller.id = c.user_id
+      WHERE c.user_id = call.caller_user_id AND c.contact_user_id = call.callee_user_id
+        AND caller.is_active = TRUE
+        AND caller.role IN ('senior', 'aidant', 'pro')
+        AND (caller.role <> 'pro' OR caller.verification_status = 'approved')
+        AND (caller.role <> 'aidant' OR NOT caller.is_legal_guardian OR caller.guardian_verification_status = 'approved')
+    )`;
+
 async function buildAssistantTodayContext(user, language = 'fr') {
   const today = dateInTimeZone(new Date(), 'Europe/Paris');
   const tomorrow = new Date(`${today}T12:00:00Z`);
@@ -1140,7 +1153,9 @@ async function buildAssistantTodayContext(user, language = 'fr') {
   }
 
   const notifications = await pool.query(
-    `SELECT count(*)::integer AS count FROM app_notifications WHERE user_id = $1 AND read_at IS NULL`,
+    `SELECT count(*)::integer AS count FROM app_notifications notification
+     WHERE notification.user_id = $1 AND notification.read_at IS NULL
+       AND (notification.notification_type <> 'video_call_invite' OR (${videoInvitationStatusSql}) = 'ringing')`,
     [user.id]
   );
   const inbox = await pool.query(
@@ -6858,17 +6873,7 @@ app.get('/api/notifications', requireAuth, async (req, res) => {
                   WHERE booking.id = notification.entity_id
                 )
                 WHEN notification.entity_type = 'video_call' THEN (
-                  SELECT call.status FROM app_video_calls call
-                  WHERE call.id = notification.entity_id AND call.callee_user_id = notification.user_id
-                    AND call.created_at > CURRENT_TIMESTAMP - INTERVAL '5 minutes'
-                    AND EXISTS (
-                      SELECT 1 FROM app_user_contacts c JOIN app_users caller ON caller.id = c.user_id
-                      WHERE c.user_id = call.caller_user_id AND c.contact_user_id = call.callee_user_id
-                        AND caller.is_active = TRUE
-                        AND caller.role IN ('senior', 'aidant', 'pro')
-                        AND (caller.role <> 'pro' OR caller.verification_status = 'approved')
-                        AND (caller.role <> 'aidant' OR NOT caller.is_legal_guardian OR caller.guardian_verification_status = 'approved')
-                    )
+                  ${videoInvitationStatusSql}
                 )
                 ELSE NULL
               END AS entity_status
@@ -6879,7 +6884,8 @@ app.get('/api/notifications', requireAuth, async (req, res) => {
       [req.authUser.id]
     );
     res.json({
-      unreadCount: rows.filter(row => !row.read_at).length,
+      unreadCount: rows.filter(row => !row.read_at &&
+        (row.notification_type !== 'video_call_invite' || row.entity_status === 'ringing')).length,
       notifications: rows.map(row => ({
         id: row.id,
         type: row.notification_type,

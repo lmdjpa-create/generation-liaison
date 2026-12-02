@@ -3153,6 +3153,52 @@ test('video invitations allow only the intended contact to join an active privat
   }
 });
 
+test('unread counts exclude video invitations that can no longer be answered', async () => {
+  const caller = await register('video-count-caller@example.test', 'aidant');
+  const callee = await register('video-count-callee@example.test', 'senior');
+  await db.query("UPDATE app_users SET premium_status = 'active', premium_until = NULL WHERE id = $1", [callee.user.id]);
+  await request('/api/contacts', { user: caller, body: { contactUserId: callee.user.id } });
+  const callId = randomUUID();
+  const inviteId = randomUUID();
+  await db.query(
+    `INSERT INTO app_video_calls (id, caller_user_id, callee_user_id, room_name, status)
+     VALUES ($1, $2, $3, 'test-room', 'ringing')`, [callId, caller.user.id, callee.user.id]
+  );
+  await db.query(
+    `INSERT INTO app_notifications (id, user_id, notification_type, title, message, entity_type, entity_id)
+     VALUES ($1, $2, 'video_call_invite', 'Appel', 'Invitation', 'video_call', $3)`,
+    [inviteId, callee.user.id, callId]
+  );
+  await db.query(
+    `INSERT INTO app_notifications (id, user_id, notification_type, title, message)
+     VALUES ($1, $2, 'care_visit_changed', 'Rendez-vous', 'Modifié')`,
+    [randomUUID(), callee.user.id]
+  );
+  async function checkCount(count) {
+    const list = await request('/api/notifications', { user: callee });
+    assert.equal(list.status, 200);
+    assert.equal(list.data.unreadCount, count);
+    const context = await request('/api/assistant/context/today', { user: callee });
+    assert.equal(context.status, 200);
+    assert.match(context.data.text, new RegExp(`${count} notification\\(s\\) non lue\\(s\\)`));
+    return list.data.notifications.find(item => item.id === inviteId);
+  }
+  assert.equal((await checkCount(2)).entityStatus, 'ringing');
+  await db.query('UPDATE app_notifications SET read_at = CURRENT_TIMESTAMP WHERE id = $1', [inviteId]);
+  await checkCount(1);
+  await db.query('UPDATE app_notifications SET read_at = NULL WHERE id = $1', [inviteId]);
+  await db.query("UPDATE app_video_calls SET status = 'connected' WHERE id = $1", [callId]);
+  assert.equal((await checkCount(1)).entityStatus, 'connected');
+  await db.query("UPDATE app_video_calls SET status = 'ended' WHERE id = $1", [callId]);
+  await checkCount(1);
+  await db.query("UPDATE app_video_calls SET status = 'ringing', created_at = CURRENT_TIMESTAMP - INTERVAL '6 minutes' WHERE id = $1", [callId]);
+  assert.equal((await checkCount(1)).entityStatus, null);
+  await db.query("UPDATE app_video_calls SET created_at = CURRENT_TIMESTAMP WHERE id = $1", [callId]);
+  await checkCount(2);
+  await request(`/api/contacts/${callee.user.id}`, { user: caller, method: 'DELETE' });
+  assert.equal((await checkCount(1)).entityStatus, null);
+});
+
 test('removing a contact while Daily creates a room cancels the invitation and closes that room', async () => {
   const caller = await register('video-race-caller@example.test', 'senior');
   const callee = await register('video-race-callee@example.test', 'aidant');
