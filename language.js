@@ -197,6 +197,8 @@
     'Modification du rendez-vous non autorisée.': 'Appointment modification is not authorized.',
     'Rendez-vous introuvable ou accès non autorisé.': 'Appointment not found or access not authorized.',
     'Ce changement n’est pas possible pour le statut actuel du rendez-vous.': 'This change is not possible for the current appointment status.',
+    'Cette invitation a déjà été traitée. Actualisez les notifications.': 'This invitation has already been handled. Refresh notifications.',
+    'Le statut attendu de l’invitation est invalide.': 'The expected invitation status is invalid.',
     'Aucun compte professionnel actif ne correspond à cette adresse.': 'No active professional account matches this address.',
     'Cet intervenant doit d’abord faire valider son dossier.': 'This provider must first have their application approved.',
     'Le compte coordinateur ne peut pas être ajouté comme intervenant.': 'The coordinator account cannot be added as a provider.',

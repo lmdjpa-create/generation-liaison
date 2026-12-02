@@ -52,7 +52,7 @@ before(async () => {
   process.env.ADMIN_READONLY_EMAILS = 'rights-read@example.test,rights-pending@example.test';
   process.env.ADMIN_ACCOUNTS_EMAILS = 'rights-accounts@example.test';
   process.env.ADMIN_TABLETS_EMAILS = 'rights-tablets@example.test';
-  process.env.ADMIN_EMAILS += ',external-directory-admin@example.test';
+  process.env.ADMIN_EMAILS += ',external-directory-admin@example.test,service-race-admin@example.test';
   process.env.ADMIN_READONLY_EMAILS += ',external-directory-read@example.test';
   process.env.PLANNING_COORDINATOR_EMAILS = 'paris-coordinator@example.test';
   process.env.VISUAL_CROSSING_API_KEY = '';
@@ -3365,6 +3365,62 @@ test('association refuses an existing conflict with an unidentified legacy booki
   assert.equal((await request(`/api/admin/accounts/${aidant.user.id}/senior-links/${senior.user.seniorId}`,
     { user: admin.data, admin: true, method: 'DELETE' })).status, 200);
   await check();
+});
+
+test('service invitation responses reject stale choices and notify the account owner', async () => {
+  const senior = await register('service-race-senior@example.test', 'senior');
+  const pro = await register('service-race-pro@example.test', 'pro');
+  const outsider = await register('service-race-outsider@example.test', 'senior');
+  const admin = await register('service-race-admin@example.test', 'senior');
+  await db.query("UPDATE app_users SET verification_status = 'approved' WHERE id = $1", [pro.user.id]);
+  const organization = randomUUID();
+  const partner = randomUUID();
+  const recipient = randomUUID();
+  const unownedProfile = randomUUID();
+  const unownedRecipient = randomUUID();
+  const bookings = Array.from({ length: 4 }, () => randomUUID());
+  await db.query('INSERT INTO planning_organizations (id, name, coordinator_user_id) VALUES ($1, $2, $3)',
+    [organization, 'Service team', pro.user.id]);
+  await db.query("INSERT INTO planning_org_members (organization_id, user_id, role) VALUES ($1, $2, 'professional')",
+    [organization, pro.user.id]);
+  await db.query('INSERT INTO senior_profiles (id, name) VALUES ($1, $2)', [unownedProfile, 'Sans compte']);
+  await db.query(`INSERT INTO planning_recipients (id, organization_id, senior_id, name, consent_at, created_by)
+    VALUES ($1, $2, $3, 'Personne', CURRENT_TIMESTAMP, $4),
+           ($5, $2, $6, 'Sans compte', CURRENT_TIMESTAMP, $4)`,
+  [recipient, organization, senior.user.seniorId, pro.user.id, unownedRecipient, unownedProfile]);
+  await db.query(`INSERT INTO planning_service_partners (id, organization_id, user_id, service_type, display_name)
+    VALUES ($1, $2, $3, 'hairdresser', 'Service')`, [partner, organization, pro.user.id]);
+  for (const [index, id] of bookings.entries()) {
+    await db.query(`INSERT INTO planning_service_bookings
+      (id, organization_id, recipient_id, partner_id, created_by, requested_at, status)
+      VALUES ($1, $2, $3, $4, $5, $6, 'requested')`,
+    [id, organization, index === 3 ? unownedRecipient : recipient, partner,
+      index === 3 ? pro.user.id : senior.user.id, `2098-01-${String(10 + index).padStart(2, '0')}T10:00:00Z`]);
+  }
+  const update = (id, user, body) => request(`/api/planning/services/bookings/${id}`, { user, method: 'PATCH', body });
+  assert.equal((await update(bookings[0], pro, { status: 'confirmed', expectedStatus: null })).status, 400);
+  assert.equal((await update(bookings[0], outsider, { status: 'cancelled', expectedStatus: 'requested' })).status, 404);
+  const accepted = await update(bookings[0], pro, { status: 'confirmed', expectedStatus: 'requested' });
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.data));
+  assert.deepEqual((await db.query('SELECT user_id FROM app_notifications WHERE entity_id = $1', [bookings[0]])).rows
+    .map(row => row.user_id), [senior.user.id]);
+  const staleDecline = await update(bookings[0], pro, { status: 'cancelled', expectedStatus: 'requested' });
+  assert.equal(staleDecline.status, 409);
+  assert.match(staleDecline.data.error, /déjà été traitée/);
+  assert.equal((await db.query('SELECT status FROM planning_service_bookings WHERE id = $1', [bookings[0]])).rows[0].status, 'confirmed');
+  assert.equal((await db.query('SELECT id FROM app_notifications WHERE entity_id = $1', [bookings[0]])).rows.length, 1);
+  assert.equal((await update(bookings[0], pro, { status: 'cancelled' })).status, 200);
+  assert.equal((await update(bookings[1], pro, { status: 'cancelled', expectedStatus: 'requested' })).status, 200);
+  assert.equal((await update(bookings[1], pro, { status: 'confirmed', expectedStatus: 'requested' })).status, 409);
+  const adminUpdate = await request(`/api/admin/service-bookings/${bookings[2]}`, {
+    user: admin, admin: true, method: 'PATCH', body: { status: 'confirmed' }
+  });
+  assert.equal(adminUpdate.status, 200, JSON.stringify(adminUpdate.data));
+  const notified = (await db.query('SELECT user_id FROM app_notifications WHERE entity_id = $1', [bookings[2]])).rows.map(row => row.user_id).sort();
+  assert.deepEqual(notified, [senior.user.id, pro.user.id].sort());
+  const unowned = await update(bookings[3], pro, { status: 'cancelled', expectedStatus: 'requested' });
+  assert.equal(unowned.status, 200, JSON.stringify(unowned.data));
+  assert.equal((await db.query('SELECT id FROM app_notifications WHERE entity_id = $1', [bookings[3]])).rows.length, 0);
 });
 
 test('visit decisions notify the profile owner, or nobody when the profile has no account', async () => {

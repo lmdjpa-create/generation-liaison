@@ -11623,7 +11623,7 @@
                     `/api/planning/services/bookings/${encodeURIComponent(notification.entityId)}`,
                     {
                         method: 'PATCH',
-                        body: { status: response === 'accepted' ? 'confirmed' : 'cancelled' }
+                        body: { status: response === 'accepted' ? 'confirmed' : 'cancelled', expectedStatus: 'requested' }
                     }
                 );
             }
@@ -11660,6 +11660,14 @@
                 console.error('Réponse enregistrée, mais actualisation impossible :', error);
                 showToast('Réponse enregistrée, mais impossible d’actualiser les données.', false);
                 return;
+            }
+            if (error.status === 404 || error.status === 409) {
+                try {
+                    await chargerNotifications();
+                } catch (refreshError) {
+                    console.error('Actualisation des notifications impossible après une réponse refusée :', refreshError);
+                }
+                if (!isCurrentSession()) return;
             }
             showToast(window.generationLiaisonTranslateError(error.message, 'Impossible de répondre à cette demande.'), false, false);
         } finally {

@@ -3695,6 +3695,7 @@ app.patch('/api/admin/service-bookings/:bookingId', requireAuth, requireAdmin, a
       `SELECT booking.id, booking.status, booking.organization_id, booking.recipient_id, booking.requested_at,
               booking.created_by, partner.user_id, partner.display_name,
               recipient.senior_id, recipient.name AS recipient_name,
+              senior_account.id AS senior_user_id,
               organization.coordinator_user_id
        FROM planning_service_bookings booking
        JOIN planning_service_partners partner
@@ -3703,6 +3704,7 @@ app.patch('/api/admin/service-bookings/:bookingId', requireAuth, requireAdmin, a
        JOIN planning_recipients recipient
          ON recipient.id = booking.recipient_id
         AND recipient.organization_id = booking.organization_id
+       LEFT JOIN app_users senior_account ON senior_account.senior_id = recipient.senior_id
        JOIN planning_organizations organization ON organization.id = booking.organization_id
        WHERE booking.id = $1
          AND recipient.consent_at IS NOT NULL
@@ -3739,11 +3741,12 @@ app.patch('/api/admin/service-bookings/:bookingId', requireAuth, requireAdmin, a
     );
     if (status === 'confirmed' || status === 'cancelled') {
       const notificationTargets = new Set([
-        booking.senior_id,
+        booking.senior_user_id,
         booking.created_by,
         booking.coordinator_user_id,
         booking.user_id
       ]);
+      notificationTargets.delete(null);
       notificationTargets.delete(req.authUser.id);
       const declined = status === 'cancelled' && booking.status === 'requested';
       for (const userId of notificationTargets) {
@@ -7629,9 +7632,12 @@ app.patch('/api/planning/services/bookings/:bookingId', requireAuth, requireAida
   if (!uuidPattern.test(req.params.bookingId)) {
     return res.status(400).json({ error: 'Identifiant de rendez-vous invalide.' });
   }
-  const { status } = req.body || {};
+  const { status, expectedStatus } = req.body || {};
   if (!['confirmed', 'completed', 'cancelled'].includes(status)) {
     return res.status(400).json({ error: 'Choisissez un statut de rendez-vous valide.' });
+  }
+  if (expectedStatus !== undefined && expectedStatus !== 'requested') {
+    return res.status(400).json({ error: 'Le statut attendu de l’invitation est invalide.' });
   }
 
   let client;
@@ -7642,6 +7648,7 @@ app.patch('/api/planning/services/bookings/:bookingId', requireAuth, requireAida
       `SELECT booking.id, booking.status, booking.organization_id, booking.recipient_id, booking.requested_at,
               booking.created_by, partner.user_id, partner.display_name,
               recipient.senior_id, recipient.name AS recipient_name,
+              senior_account.id AS senior_user_id,
               organization.coordinator_user_id
        FROM planning_service_bookings booking
        JOIN planning_service_partners partner
@@ -7650,6 +7657,7 @@ app.patch('/api/planning/services/bookings/:bookingId', requireAuth, requireAida
        JOIN planning_recipients recipient
          ON recipient.id = booking.recipient_id
         AND recipient.organization_id = booking.organization_id
+       LEFT JOIN app_users senior_account ON senior_account.senior_id = recipient.senior_id
        JOIN planning_organizations organization ON organization.id = booking.organization_id
        WHERE booking.id = $1
          AND recipient.consent_at IS NOT NULL
@@ -7674,6 +7682,10 @@ app.patch('/api/planning/services/bookings/:bookingId', requireAuth, requireAida
     if (!booking) {
       await client.query('ROLLBACK');
       return res.status(404).json({ error: 'Rendez-vous introuvable ou accès non autorisé.' });
+    }
+    if (expectedStatus === 'requested' && booking.status !== 'requested') {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Cette invitation a déjà été traitée. Actualisez les notifications.' });
     }
     const isFamily = ['senior', 'aidant'].includes(req.authUser.role);
     const isAssignedPartner = req.authUser.role === 'pro' && booking.user_id === req.authUser.id;
@@ -7703,11 +7715,12 @@ app.patch('/api/planning/services/bookings/:bookingId', requireAuth, requireAida
       [booking.id, status]
     );
     const notificationTargets = new Set([
-      booking.senior_id,
+      booking.senior_user_id,
       booking.created_by,
       booking.coordinator_user_id,
       booking.user_id
     ]);
+    notificationTargets.delete(null);
     notificationTargets.delete(req.authUser.id);
     const isRefused = status === 'cancelled' && booking.status === 'requested' && isAssignedPartner;
     if (status === 'confirmed' || isRefused) {

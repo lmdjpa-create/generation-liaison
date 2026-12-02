@@ -20,6 +20,8 @@ test('notification count refresh failures are translated', () => {
   const translate = setup('en').window.generationLiaisonTranslate;
   assert.equal(translate('Impossible d’actualiser le compteur de notifications.'), 'Unable to refresh the notification count.');
   assert.equal(translate('Réponse enregistrée, mais impossible d’actualiser les données.'), 'Response saved, but data could not be refreshed.');
+  assert.equal(translate('Cette invitation a déjà été traitée. Actualisez les notifications.'), 'This invitation has already been handled. Refresh notifications.');
+  assert.equal(translate('Le statut attendu de l’invitation est invalide.'), 'The expected invitation status is invalid.');
 });
 
 test('example account workspace content has English translations', () => {

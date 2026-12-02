@@ -3109,6 +3109,7 @@ test('invitation responses report saved and failed operations accurately', async
       vm.runInNewContext(extract('    function definirActionsInvitation(', '    function formatDateTime('), context);
       await context.repondreInvitation({ type: kind, entityId: 'visit', id: 'notice' }, 'accepted', button);
       assert.match(requests[0].url, kind === 'care_visit_invite' ? /visits\/visit\/response/ : /bookings\/visit/);
+      if (kind === 'service_booking_invite') assert.equal(requests[0].options.body.expectedStatus, 'requested');
       assert.equal(button.disabled, failure !== 'answer');
       if (failure === 'answer') {
         assert.equal(requests.length, 1);
@@ -3147,8 +3148,56 @@ test('invitation refusal uses the correct status and requires a connected accoun
     await context.repondreInvitation(notification, 'declined', button);
     assert.equal(kind === 'care_visit_invite' ? requests[0].options.body.acceptanceStatus : requests[0].options.body.status,
       kind === 'care_visit_invite' ? 'declined' : 'cancelled');
+    if (kind === 'service_booking_invite') assert.equal(requests[0].options.body.expectedStatus, 'requested');
     assert.equal(toasts[1][0], 'Demande de rendez-vous refusée.');
   }
+});
+
+test('stale invitation errors refresh the list without hiding the original error', async () => {
+  for (const [status, refreshFailure] of [[404, false], [409, false], [409, true], [500, false]]) {
+    let refreshes = 0;
+    const toasts = [];
+    const logs = [];
+    const button = { disabled: false };
+    const context = {
+      connectedUser: { id: 'user', role: 'pro' }, invitationResponsesPending: new Map(),
+      document: { getElementById: () => null }, authHeaders: () => ({ Authorization: 'Bearer session' }),
+      planningRequest: async () => { const error = new Error('answer rejected'); error.status = status; throw error; },
+      chargerNotifications: async () => { refreshes++; if (refreshFailure) throw new Error('refresh failed'); },
+      window: { generationLiaisonTranslateError: message => message },
+      showToast: (...args) => toasts.push(args), console: { error: (...args) => logs.push(args) }
+    };
+    vm.runInNewContext(extract('    function definirActionsInvitation(', '    function formatDateTime('), context);
+    await context.repondreInvitation({ type: 'service_booking_invite', entityId: 'visit', id: 'notice' }, 'declined', button);
+    assert.equal(refreshes, status === 500 ? 0 : 1);
+    assert.equal(toasts[0][0], 'answer rejected');
+    assert.equal(logs.length, refreshFailure ? 1 : 0);
+    assert.equal(button.disabled, false);
+  }
+});
+
+test('an invitation conflict refresh cannot alert a different session', async () => {
+  let token = 'Bearer old';
+  let entered;
+  let finish;
+  const waiting = new Promise(resolve => { entered = resolve; });
+  const refresh = new Promise(resolve => { finish = resolve; });
+  const toasts = [];
+  const context = {
+    connectedUser: { id: 'user', role: 'pro' }, invitationResponsesPending: new Map(),
+    document: { getElementById: () => null }, authHeaders: () => ({ Authorization: token }),
+    planningRequest: async () => { const error = new Error('already handled'); error.status = 409; throw error; },
+    chargerNotifications: () => { entered(); return refresh; },
+    window: { generationLiaisonTranslateError: message => message }, showToast: (...args) => toasts.push(args)
+  };
+  vm.runInNewContext(extract('    function definirActionsInvitation(', '    function formatDateTime('), context);
+  const result = context.repondreInvitation({ type: 'care_visit_invite', entityId: 'visit', id: 'notice' }, 'declined', { disabled: false });
+  await waiting;
+  token = 'Bearer new';
+  finish();
+  await result;
+  assert.deepEqual(toasts, []);
+  assert.equal(context.invitationResponsesPending.size, 0);
 });
 
 test('invitation responses stop when account, role or session changes', async () => {
