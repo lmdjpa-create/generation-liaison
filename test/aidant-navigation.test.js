@@ -239,6 +239,100 @@ test('removal confirmation only reports success to the originating session', asy
   }
 });
 
+test('association request replies cannot change a new session or its pending request', async () => {
+  const login = source.slice(source.indexOf('    async function setAuthenticatedView(user)'), source.indexOf('        connectedUser = user;'));
+  const logoutStart = source.indexOf('    async function deconnecterUtilisateur(');
+  const logout = source.slice(logoutStart, source.indexOf('        connectedUser = null;', logoutStart));
+  assert.match(login, /actualiserSessionDemandeAssociation\(user\)/);
+  assert.match(logout, /actualiserSessionDemandeAssociation\(null\)/);
+  for (const fail of [false, true]) {
+    let authorization = 'Bearer old';
+    const button = { disabled: false };
+    const email = { value: '' };
+    const status = { textContent: '' };
+    const form = {
+      querySelector: () => button,
+      addEventListener(event, callback) { this[event] = callback; }
+    };
+    const elements = { 'aidant-link-form': form, 'aidant-link-email': email, 'aidant-link-status': status };
+    const pending = [];
+    const logs = [];
+    const context = {
+      connectedUser: { id: 'aidant', role: 'aidant' }, associationFormSession: null, associationFormRevision: 0,
+      authHeaders: () => ({ Authorization: authorization }),
+      document: { getElementById: id => elements[id] },
+      window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+      seniorLinksRequest: (url, options) => new Promise((resolve, reject) => pending.push({ url, options, resolve, reject })),
+      console: { error: (...args) => logs.push(args) }
+    };
+    const sessionStart = source.indexOf('    function actualiserSessionDemandeAssociation(user)');
+    const sessionEnd = source.indexOf('    async function chargerGestionAssociations()', sessionStart);
+    const formStart = source.indexOf("        document.getElementById('aidant-link-form').addEventListener('submit'");
+    const formEnd = source.indexOf("        document.getElementById('senior-links-refresh')", formStart);
+    vm.runInNewContext(`${source.slice(sessionStart, sessionEnd)}\n${source.slice(formStart, formEnd)}\nthis.setSession = actualiserSessionDemandeAssociation;`, context);
+    context.setSession(context.connectedUser);
+    email.value = 'old@example.test';
+    const oldRequest = form.submit({ preventDefault() {}, currentTarget: form });
+    context.setSession(context.connectedUser);
+    assert.equal(button.disabled, true);
+    assert.equal(email.value, 'old@example.test');
+    authorization = 'Bearer new';
+    context.setSession(context.connectedUser);
+    assert.equal(button.disabled, false);
+    assert.equal(email.value, '');
+    assert.equal(status.textContent, '');
+    email.value = 'new@example.test';
+    const newRequest = form.submit({ preventDefault() {}, currentTarget: form });
+    if (fail) pending[0].reject(new Error('old session'));
+    else pending[0].resolve({ message: 'ancienne réponse' });
+    await oldRequest;
+    assert.equal(button.disabled, true);
+    assert.equal(email.value, 'new@example.test');
+    assert.equal(status.textContent, 'Envoi de la demande…');
+    assert.equal(logs.length, fail ? 1 : 0);
+    assert.equal(pending[1].options.body.email, 'new@example.test');
+    pending[1].resolve({ message: 'Demande envoyée' });
+    await newRequest;
+    assert.equal(status.textContent, 'Demande envoyée');
+    assert.equal(button.disabled, false);
+    assert.equal(email.value, '');
+    email.value = 'draft@example.test';
+    context.setSession(null);
+    assert.equal(email.value, '');
+    assert.equal(status.textContent, '');
+  }
+});
+
+test('association request errors are shown and edited emails are preserved', async () => {
+  for (const fail of [false, true]) {
+    let complete;
+    let reject;
+    const button = { disabled: false };
+    const email = { value: 'original@example.test' };
+    const status = { textContent: '' };
+    const form = { querySelector: () => button, addEventListener(event, callback) { this[event] = callback; } };
+    const elements = { 'aidant-link-form': form, 'aidant-link-email': email, 'aidant-link-status': status };
+    const context = {
+      connectedUser: { id: 'aidant', role: 'aidant' }, associationFormRevision: 0,
+      authHeaders: () => ({ Authorization: 'Bearer test' }),
+      document: { getElementById: id => elements[id] },
+      window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+      seniorLinksRequest: () => new Promise((resolve, rejectRequest) => { complete = resolve; reject = rejectRequest; })
+    };
+    const start = source.indexOf("        document.getElementById('aidant-link-form').addEventListener('submit'");
+    const end = source.indexOf("        document.getElementById('senior-links-refresh')", start);
+    vm.runInNewContext(source.slice(start, end), context);
+    const request = form.submit({ preventDefault() {}, currentTarget: form });
+    email.value = 'edited@example.test';
+    if (fail) reject(new Error('Connexion impossible'));
+    else complete({ message: 'Demande envoyée' });
+    await request;
+    assert.equal(status.textContent, fail ? 'Connexion impossible' : 'Demande envoyée');
+    assert.equal(email.value, 'edited@example.test');
+    assert.equal(button.disabled, false);
+  }
+});
+
 test('inclusive account label preserves the existing senior role', () => {
   const registration = source.slice(source.indexOf('id="register-section"'), source.indexOf('id="legal-guardian-verification-panel"'));
   assert.match(registration, /<option value="senior">🧑 Personne accompagnée<\/option>/);
@@ -1119,6 +1213,7 @@ function createView(response) {
     connectedUser: null,
     currentUser: null,
     activeSeniorProfileId: '',
+    authenticatedViewRevision: 0,
     directoryLoadId: 0,
     associationLoadId: 0,
     establishmentOverviewLoadId: 0,
@@ -1142,6 +1237,7 @@ function createView(response) {
     stopReadAloud() {},
     interrompreConfirmationVocaleUrgence() {},
     reinitialiserConfirmationUrgence() {},
+    actualiserSessionDemandeAssociation() {},
     chargerProfilLouis() {},
     proposerAutorisationsAppareil() {},
     ouvrirLouisAuDemarrage() {},
@@ -1179,6 +1275,66 @@ function createView(response) {
   );
   return { context, element, calls, bodyClasses, tabDisclosures, featureDisclosures, weatherDisclosures, respite, explanation };
 }
+
+test('older accompanied-profile loads cannot alter a newer authenticated view', async () => {
+  for (const change of ['refresh', 'reconnect', 'account']) {
+    for (const fail of [false, true]) {
+      const { context, element, calls } = createView();
+      const pending = [];
+      const storage = new Map();
+      let authorization = 'Bearer old';
+      context.authHeaders = () => ({ Authorization: authorization });
+      context.localStorage = {
+        getItem: key => storage.get(key) || null,
+        setItem: (key, value) => storage.set(key, value),
+        removeItem: key => storage.delete(key)
+      };
+      context.fetch = () => new Promise((resolve, reject) => pending.push({ resolve, reject }));
+      const first = context.openView({ id: 'old-user', role: 'aidant' });
+      if (change === 'reconnect') authorization = 'Bearer new';
+      const second = context.openView({ id: change === 'account' ? 'new-user' : 'old-user', role: 'aidant' });
+      pending[1].resolve({ seniors: [{ id: 'new-profile', name: 'Nouveau profil' }] });
+      await second;
+      const callCount = calls.length;
+      const select = element('aidant-senior-select');
+      assert.equal(select.value, 'new-profile');
+      assert.equal(context.activeSeniorProfileId, 'new-profile');
+      if (fail) pending[0].reject(new Error('ancienne requête'));
+      else pending[0].resolve({ seniors: [{ id: 'old-profile', name: 'Ancien profil' }] });
+      await first;
+      assert.equal(context.activeSeniorProfileId, 'new-profile');
+      assert.equal(select.value, 'new-profile');
+      assert.equal(select.options[0].text, 'Nouveau profil');
+      assert.equal(storage.get('generation-liaison-active-senior'), 'new-profile');
+      assert.equal(element('senior-name-aidant').textContent, 'Nouveau profil');
+      assert.equal(calls.length, callCount);
+    }
+  }
+});
+
+test('old staff and establishment views do not reopen notifications after reconnection', async () => {
+  for (const role of ['staff', 'establishment']) {
+    const { context } = createView();
+    const pending = [];
+    let authorization = 'Bearer old';
+    let opened = 0;
+    let profiles = 0;
+    context.authHeaders = () => ({ Authorization: authorization });
+    context.window.handlePendingNotification = () => { opened++; };
+    context.chargerProfilLouisSoignant = () => { profiles++; };
+    context[role === 'staff' ? 'chargerResidentsSoignant' : 'chargerEtablissement'] =
+      () => new Promise(resolve => pending.push(resolve));
+    const oldView = context.openView({ id: 'user', role });
+    authorization = 'Bearer new';
+    const newView = context.openView({ id: 'user', role });
+    pending[1]();
+    await newView;
+    pending[0]();
+    await oldView;
+    assert.equal(opened, 1);
+    assert.equal(profiles, role === 'staff' ? 1 : 0);
+  }
+});
 
 test('example account workspace is read-only and reachable for every signed-in role', () => {
   const screenStart = source.indexOf('<div id="screen-account-examples"');

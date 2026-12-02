@@ -3527,6 +3527,9 @@
     const invitationResponsesPending = new Map();
     let inboxLoadId = 0;
     let associationLoadId = 0;
+    let authenticatedViewRevision = 0;
+    let associationFormSession = null;
+    let associationFormRevision = 0;
     let notificationReadEntries = [];
     let openMessageConversations = {};
     let planningLoadId = 0;
@@ -4866,6 +4869,11 @@
     }
 
     async function setAuthenticatedView(user) {
+        const viewRevision = ++authenticatedViewRevision;
+        const authorization = authHeaders(false).Authorization;
+        const isCurrentView = () => authenticatedViewRevision === viewRevision && connectedUser?.id === user.id &&
+            connectedUser?.role === user.role && authHeaders(false).Authorization === authorization;
+        actualiserSessionDemandeAssociation(user);
         if (connectedUser?.id !== user.id || connectedUser?.role !== user.role) reinitialiserConfirmationUrgence();
         const openingAccountSession = connectedUser?.id !== user.id || connectedUser?.role !== user.role ||
             (connectedUser && !connectedUser.isPremium && user.isPremium) ||
@@ -4956,6 +4964,7 @@
             document.getElementById('screen-establishment').classList.add('active');
             if (openingAccountSession) ouvrirLouisAuDemarrage(user);
             await chargerEtablissement();
+            if (!isCurrentView()) return;
             window.handlePendingNotification?.();
             return;
         }
@@ -4966,6 +4975,7 @@
             document.getElementById('screen-staff').classList.add('active');
             if (openingAccountSession) ouvrirLouisAuDemarrage(user);
             await chargerResidentsSoignant();
+            if (!isCurrentView()) return;
             if (typeof chargerProfilLouisSoignant === 'function') void chargerProfilLouisSoignant();
             window.handlePendingNotification?.();
             return;
@@ -5061,12 +5071,12 @@
             let hasSenior = false;
             let loadError = null;
             try {
-                hasSenior = await chargerAidantSeniors();
+                hasSenior = await chargerAidantSeniors(isCurrentView);
             } catch (error) {
                 loadError = error;
                 console.error('Chargement des profils seniors impossible :', error);
             }
-            if (connectedUser?.id !== user.id || connectedUser?.role !== 'aidant') return;
+            if (!isCurrentView()) return;
             document.getElementById('aidant-home-links').hidden = !!loadError || hasSenior;
             document.getElementById('aidant-senior-selector').style.display = hasSenior ? 'block' : 'none';
             document.getElementById('aidant-daily-summary').hidden = !hasSenior;
@@ -5162,13 +5172,14 @@
         updatePlanningDateTitle();
     }
 
-    async function chargerAidantSeniors() {
+    async function chargerAidantSeniors(isCurrentView) {
         const previousProfileId = activeSeniorProfileId;
         try {
             const response = await fetch(`${SERVER_URL}/api/aidant/seniors`, {
                 headers: authHeaders(false)
             });
             const result = await readResponse(response);
+            if (!isCurrentView()) return false;
             const select = document.getElementById('aidant-senior-select');
             select.replaceChildren(...result.seniors.map(senior => new Option(senior.name, senior.id)));
             if (!result.seniors.length) {
@@ -5186,10 +5197,10 @@
                 result.seniors.find(senior => senior.id === activeSeniorProfileId).name;
             return true;
         } catch (error) {
-            activeSeniorProfileId = '';
+            if (isCurrentView()) activeSeniorProfileId = '';
             throw error;
         } finally {
-            if (activeSeniorProfileId !== previousProfileId) reinitialiserSuiviPartage();
+            if (isCurrentView() && activeSeniorProfileId !== previousProfileId) reinitialiserSuiviPartage();
         }
     }
 
@@ -6269,6 +6280,17 @@
             requestOptions.body = JSON.stringify(options.body);
         }
         return readResponse(await fetch(`${SERVER_URL}${path}`, requestOptions));
+    }
+
+    function actualiserSessionDemandeAssociation(user) {
+        const authorization = user ? authHeaders(false).Authorization : null;
+        if (user && associationFormSession?.userId === user.id &&
+            associationFormSession.role === user.role && associationFormSession.authorization === authorization) return;
+        associationFormRevision++;
+        associationFormSession = user ? { userId: user.id, role: user.role, authorization } : null;
+        document.getElementById('aidant-link-email').value = '';
+        document.getElementById('aidant-link-status').textContent = '';
+        document.getElementById('aidant-link-form').querySelector('button[type="submit"]').disabled = false;
     }
 
     async function chargerGestionAssociations() {
@@ -14041,19 +14063,32 @@
         document.getElementById('aidant-link-form').addEventListener('submit', async event => {
             event.preventDefault();
             const button = event.currentTarget.querySelector('button[type="submit"]');
+            if (!connectedUser || connectedUser.role !== 'aidant' || button.disabled) return;
+            const userId = connectedUser.id;
+            const authorization = authHeaders(false).Authorization;
+            const revision = ++associationFormRevision;
+            const isCurrentSession = () => connectedUser?.id === userId && connectedUser?.role === 'aidant' &&
+                authHeaders(false).Authorization === authorization && revision === associationFormRevision;
             const status = document.getElementById('aidant-link-status');
+            const email = document.getElementById('aidant-link-email');
+            const submittedEmail = email.value;
             button.disabled = true;
             status.textContent = window.generationLiaisonTranslate('Envoi de la demande…');
             try {
                 const result = await seniorLinksRequest('/api/senior-links/requests', {
-                    method: 'POST', body: { email: document.getElementById('aidant-link-email').value }
+                    method: 'POST', body: { email: submittedEmail }
                 });
-                document.getElementById('aidant-link-email').value = '';
+                if (!isCurrentSession()) return;
+                if (email.value === submittedEmail) email.value = '';
                 status.textContent = window.generationLiaisonTranslate(result.message);
             } catch (error) {
+                if (!isCurrentSession()) {
+                    console.error('Demande d’association devenue obsolète :', error);
+                    return;
+                }
                 status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’envoyer la demande.');
             } finally {
-                button.disabled = false;
+                if (isCurrentSession()) button.disabled = false;
             }
         });
         document.getElementById('senior-links-refresh').addEventListener('click', chargerGestionAssociations);
@@ -15145,6 +15180,10 @@
         sessionAlreadyRevoked = false,
         successMessage = 'Déconnexion réussie'
     } = {}) {
+        authenticatedViewRevision++;
+        const sessionToken = localStorage.getItem(SESSION_KEY);
+        const isCurrentLogout = () => localStorage.getItem(SESSION_KEY) === sessionToken;
+        actualiserSessionDemandeAssociation(null);
         reinitialiserConfirmationUrgence();
         homeVisitQrRevision++;
         arreterScanQrVisite();
@@ -15174,7 +15213,18 @@
         actualiserFiltreMessagesNonLusSenior();
         const headers = authHeaders();
         let revocationFailed = false;
-        const registeredPush = JSON.parse(localStorage.getItem(PUSH_TOKEN_KEY) || 'null');
+        const storedPush = localStorage.getItem(PUSH_TOKEN_KEY);
+        const registeredPush = JSON.parse(storedPush || 'null');
+        const revoquerSessionServeur = async () => {
+            if (!headers.Authorization || sessionAlreadyRevoked) return;
+            try {
+                const response = await fetch(`${SERVER_URL}/api/auth/logout`, { method: 'POST', headers });
+                if (!response.ok) throw new Error(window.generationLiaisonTranslate('Le serveur n’a pas confirmé la fermeture de session.'));
+            } catch (error) {
+                console.error('Révocation de session impossible :', error);
+                revocationFailed = true;
+            }
+        };
         if (headers.Authorization && registeredPush && !sessionAlreadyRevoked) {
             try {
                 const response = await fetch(`${SERVER_URL}/api/notifications/push-subscriptions`, {
@@ -15183,7 +15233,9 @@
                     body: JSON.stringify(registeredPush)
                 });
                 if (!response.ok) throw new Error(window.generationLiaisonTranslate('Le serveur n’a pas confirmé la désactivation des notifications push.'));
-                localStorage.removeItem(PUSH_TOKEN_KEY);
+                if (isCurrentLogout() && localStorage.getItem(PUSH_TOKEN_KEY) === storedPush) {
+                    localStorage.removeItem(PUSH_TOKEN_KEY);
+                }
             } catch (error) {
                 console.error('Désactivation des notifications push impossible :', error);
                 revocationFailed = true;
@@ -15194,8 +15246,9 @@
             if (registeredPush?.platform === 'web') {
                 try {
                     const registration = await navigator.serviceWorker.getRegistration('/push-service-worker.js');
+                    if (!isCurrentLogout()) return;
                     const subscription = await registration?.pushManager.getSubscription();
-                    await subscription?.unsubscribe();
+                    if (isCurrentLogout()) await subscription?.unsubscribe();
                 } catch (error) {
                     console.error('Désactivation locale des notifications push impossible :', error);
                     revocationFailed = true;
@@ -15208,6 +15261,10 @@
                     revocationFailed = true;
                 }
             }
+        }
+        if (!isCurrentLogout()) {
+            await revoquerSessionServeur();
+            return;
         }
         localStorage.removeItem(SESSION_KEY);
         localStorage.removeItem(USER_KEY);
@@ -15306,15 +15363,8 @@
         document.getElementById('legal-guardian-verification-panel').style.display = 'none';
         document.getElementById('aidant-no-senior-panel').style.display = 'none';
         document.getElementById('aidant-senior-selector').style.display = 'none';
-        if (headers.Authorization && !sessionAlreadyRevoked) {
-            try {
-                const response = await fetch(`${SERVER_URL}/api/auth/logout`, { method: 'POST', headers });
-                if (!response.ok) throw new Error(window.generationLiaisonTranslate('Le serveur n’a pas confirmé la fermeture de session.'));
-            } catch (error) {
-                console.error('Révocation de session impossible :', error);
-                revocationFailed = true;
-            }
-        }
+        await revoquerSessionServeur();
+        if (localStorage.getItem(SESSION_KEY) !== null) return;
 
         document.getElementById('auth-box').style.display = 'block';
         document.getElementById('establishment-form').reset();
@@ -16802,8 +16852,9 @@
         document.getElementById('calendar-google-sync-toggle').addEventListener('click', modifierSynchronisationGoogle);
         document.getElementById('calendar-google-same').addEventListener('click', event => confirmerReconnexionGoogle(event.currentTarget));
         document.getElementById('calendar-google-new').addEventListener('click', event => changerAgendaGoogle(event.currentTarget));
+        const token = localStorage.getItem(SESSION_KEY);
+        let sessionRejected = false;
         try {
-            const token = localStorage.getItem(SESSION_KEY);
             localStorage.removeItem(USER_KEY);
             if (!token) {
                 document.getElementById('auth-box').style.display = 'block';
@@ -16814,13 +16865,17 @@
             const response = await fetch(`${SERVER_URL}/api/auth/me`, {
                 headers: { Authorization: `Bearer ${token}` }
             });
+            sessionRejected = !response.ok && response.status === 401;
             const result = await readResponse(response);
+            sessionRejected = false;
+            if (localStorage.getItem(SESSION_KEY) !== token) return;
             await setAuthenticatedView(result.user);
         } catch (error) {
             console.error('Restauration de session impossible :', error);
+            if (localStorage.getItem(SESSION_KEY) !== token) return;
             document.getElementById('nav-bar').style.display = 'none';
             document.getElementById('auth-box').style.display = 'block';
-            if (error.message.includes('session a expiré')) {
+            if (sessionRejected) {
                 localStorage.removeItem(SESSION_KEY);
                 afficherConnexionInitiale();
             }

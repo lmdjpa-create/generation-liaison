@@ -22,7 +22,7 @@ function createApp(response) {
       elements.set(id, {
         style: {}, value: '', textContent: '', listeners: {},
         addEventListener(type, handler) { this.listeners[type] = handler; },
-        querySelector() { return { disabled: false }; },
+        querySelector() { return { disabled: false, focus() {} }; },
         replaceChildren() {}
       });
     }
@@ -36,6 +36,7 @@ function createApp(response) {
     navigator: {},
     localStorage: {
       getItem: key => storage.get(key) || null,
+      setItem: (key, value) => storage.set(key, value),
       removeItem: key => storage.delete(key)
     },
     console: { error() {} },
@@ -52,6 +53,8 @@ function createApp(response) {
     showToast: (message, success) => calls.push({ message, success }),
     configurerFormulairesCoordination() {},
     configurerAlbumJournal() {},
+    configurerPasseportUrgence() {},
+    configurerQrVisiteDomicile() {},
     configurerAccueilLouis() {},
     configurerDicteeMessagerie() {},
     configurerLectureSenior() {},
@@ -62,7 +65,11 @@ function createApp(response) {
     configurerAnnuaire() {},
     configurerExplicationsSenior() {},
     afficherChampsInscriptionProfessionnel() { calls.push({ registrationRole: element('reg-role').value }); },
-    afficherProchainRendezVous() {}, traduireTextesJeux() {}, actualiserTextesEtapeInscription() {}, actualiserLangueBienEtre() {}, actualiserLangueAgenda() {}, actualiserLangueReglagesGoogle() {}, actualiserLangueNotifications() {},
+    afficherProchainRendezVous() {}, refreshReadAloudButtons() {}, traduireTextesJeux() {},
+    actualiserRecetteDuJour() {}, actualiserTextesEtapeInscription() {}, actualiserLangueBienEtre() {},
+    actualiserLanguePropositionTache() {}, actualiserCompteursNotesTache() {}, actualiserLangueAgenda() {},
+    actualiserLangueReglagesGoogle() {}, actualiserLangueNotifications() {}, actualiserLangueAvisVisites() {},
+    synchroniserLangueAbonnementPush() {},
     surveillerNotificationsVisibles() {},
     modifierSynchronisationGoogle() {}
   };
@@ -109,7 +116,7 @@ test('audience links preselect a registration role without overriding a connecte
   assert.equal(connected.calls[1].user.role, 'aidant');
   assert.notEqual(connected.element('reg-role').value, 'senior');
 
-  const expired = createApp({ ok: false, json: async () => ({ error: 'Votre session a expiré. Reconnectez-vous.' }) });
+  const expired = createApp({ ok: false, status: 401, json: async () => ({ error: 'Votre session a expiré. Reconnectez-vous.' }) });
   expired.context.window.location.search = '?profil=senior';
   await expired.context.start();
   assert.equal(expired.storage.has('generation-liaison-mobile-session'), false);
@@ -177,7 +184,7 @@ test('registration link opens the form only for visitors without a session', asy
   assert.equal(visitor.element('login-section').style.display, 'none');
   assert.equal(visitor.calls.length, 0);
 
-  const expired = createApp({ ok: false, json: async () => ({ error: 'Votre session a expiré. Reconnectez-vous.' }) });
+  const expired = createApp({ ok: false, status: 401, json: async () => ({ error: 'Votre session a expiré. Reconnectez-vous.' }) });
   expired.context.window.location.hash = '#inscription';
   await expired.context.start();
   assert.equal(expired.storage.has('generation-liaison-mobile-session'), false);
@@ -199,7 +206,8 @@ test('registration link opens the form only for visitors without a session', asy
 
 test('startup removes an expired session but retains it on a temporary failure', async () => {
   for (const [response, retained] of [
-    [{ ok: false, json: async () => ({ error: 'Votre session a expiré. Reconnectez-vous.' }) }, false],
+    [{ ok: false, status: 401, json: async () => ({ error: 'Unauthorized' }) }, false],
+    [{ ok: false, status: 500, json: async () => ({ error: 'Votre session a expiré. Reconnectez-vous.' }) }, true],
     [{ ok: false, status: 500, json: async () => ({ error: 'Impossible de vérifier la session.' }) }, true],
     [new Error('Serveur inaccessible'), true]
   ]) {
@@ -210,6 +218,208 @@ test('startup removes an expired session but retains it on a temporary failure',
     assert.equal(app.element('nav-bar').style.display, 'none');
     assert.equal(app.calls.some(call => call.user), false);
   }
+});
+
+test('a late session check cannot replace or remove a newer session', async () => {
+  for (const outcome of ['success', 'unauthorized', 'network', 'late-body']) {
+    let resolveFetch;
+    let rejectFetch;
+    let finishBody;
+    let bodyStarted;
+    const bodyPending = new Promise(resolve => { bodyStarted = resolve; });
+    const app = createApp();
+    app.context.fetch = () => new Promise((resolve, reject) => { resolveFetch = resolve; rejectFetch = reject; });
+    const startup = app.context.start();
+    if (outcome === 'late-body') {
+      resolveFetch({ ok: false, status: 401, json: () => {
+        bodyStarted();
+        return new Promise(resolve => { finishBody = resolve; });
+      } });
+      await bodyPending;
+    }
+    app.storage.set('generation-liaison-mobile-session', 'new-token');
+    app.element('auth-box').style.display = 'new-session';
+    app.element('nav-bar').style.display = 'new-session';
+    if (outcome === 'network') rejectFetch(new Error('Serveur inaccessible'));
+    if (outcome === 'success') resolveFetch({ ok: true, json: async () => ({ user: { id: 'old', role: 'senior' } }) });
+    if (outcome === 'unauthorized') resolveFetch({ ok: false, status: 401, json: async () => ({ error: 'Unauthorized' }) });
+    if (outcome === 'late-body') finishBody({ error: 'Unauthorized' });
+    await startup;
+    assert.equal(app.storage.get('generation-liaison-mobile-session'), 'new-token');
+    assert.equal(app.element('auth-box').style.display, 'new-session');
+    assert.equal(app.element('nav-bar').style.display, 'new-session');
+    assert.equal(app.calls.length, 0);
+  }
+});
+
+test('an error while opening the account does not invalidate an authenticated session', async () => {
+  const app = createApp({ ok: true, json: async () => ({ user: { id: 'senior', role: 'senior' } }) });
+  app.context.setAuthenticatedView = async () => {
+    throw Object.assign(new Error('Votre session a expiré. Reconnectez-vous.'), { status: 401 });
+  };
+  await app.context.start();
+  assert.equal(app.storage.get('generation-liaison-mobile-session'), 'valid-token');
+});
+
+function createLogout(push) {
+  const storage = new Map([['session', 'old-token'], ['user', 'old-user']]);
+  if (push) storage.set('push', JSON.stringify(push));
+  const nodes = new Map();
+  const element = id => {
+    if (!nodes.has(id)) nodes.set(id, {
+      style: {}, value: '', textContent: '', classList: { add() {}, remove() {} },
+      removeAttribute() {}, replaceChildren() {}, reset() {}, closest() { return null; }
+    });
+    return nodes.get(id);
+  };
+  const calls = [];
+  const noops = [
+    'actualiserSessionDemandeAssociation', 'reinitialiserConfirmationUrgence', 'arreterScanQrVisite',
+    'fermerAccueilLouis', 'annulerPreparationInscription', 'reinitialiserChoixTablette',
+    'effacerBrouillonsMessages', 'actualiserFiltreMessagesNonLusSenior', 'stopReadAloud',
+    'reinitialiserCalendrier', 'reinitialiserPartagesAgenda', 'reinitialiserSuiviPartage',
+    'reinitialiserCheckinBienEtre', 'reinitialiserCentresInteret', 'reinitialiserCarnetEtablissement',
+    'fermerActionsEtablissement', 'reinitialiserChiffresEtablissement', 'reinitialiserPlanningProfessionnel',
+    'reinitialiserMeteo', 'annulerDicteeMessage', 'annulerPropositionMessage',
+    'reinitialiserChargementConversationSenior', 'reinitialiserFiltresMessages', 'reinitialiserAlbumJournal',
+    'reinitialiserPhotosContacts', 'reinitialiserPhotoMessages', 'reinitialiserProfil',
+    'afficherProchainRendezVous', 'reinitialiserTachesPartagees', 'reinitialiserAnnuairePartage',
+    'actualiserCompteurNotifications', 'reinitialiserContactEtablissement', 'actualiserConfirmationInscription',
+    'afficherEtapeInscription', 'actualiserLieuInscription', 'reinitialiserCommuneCompte',
+    'afficherChampsInscriptionProfessionnel', 'basculerFormulaire'
+  ];
+  const context = {
+    ...Object.fromEntries(noops.map(name => [name, () => {}])),
+    document: {
+      getElementById: element, querySelectorAll: () => [],
+      body: { classList: { remove() {} } }
+    },
+    localStorage: {
+      getItem: key => storage.get(key) || null,
+      setItem: (key, value) => storage.set(key, value),
+      removeItem: key => storage.delete(key)
+    },
+    window: { generationLiaisonTranslate: text => text },
+    navigator: {}, console: { error() {} },
+    SESSION_KEY: 'session', USER_KEY: 'user', PUSH_TOKEN_KEY: 'push', SERVER_URL: '',
+    authHeaders: () => ({ Authorization: 'Bearer old-token' }),
+    authenticatedViewRevision: 0, homeVisitQrRevision: 0, louisPermissionRevision: 0,
+    planningRefreshTimer: null, announcementRefreshTimer: null, announcementLoadId: 0,
+    associationLoadId: 0, establishmentOverviewLoadId: 0, wellbeingLoadId: 0, aidantSummaryLoadId: 0,
+    historyLoadId: 0, nextVisitLoadId: 0, directoryLoadId: 0, notificationLoadId: 0,
+    notificationCountLoadId: 0, inboxLoadId: 0, notificationReadEntries: [],
+    invitationResponsesPending: new Map(), communeSearches: {},
+    clearInterval() {}, clearTimeout() {}, showToast: (...args) => calls.push(args),
+    fetch: () => { throw new Error('unexpected request'); }
+  };
+  const start = source.indexOf('    async function deconnecterUtilisateur(');
+  const end = source.indexOf('    async function connecterUtilisateur()', start);
+  vm.runInNewContext(`${source.slice(start, end)}\nthis.logout = deconnecterUtilisateur;`, context);
+  return { context, storage, element, calls };
+}
+
+test('a late push cleanup cannot erase a newly connected session', async () => {
+  const app = createLogout({ platform: 'web', token: 'old-push' });
+  let finishPush;
+  const requests = [];
+  app.context.fetch = (url, options) => {
+    requests.push({ url, options });
+    if (url.endsWith('push-subscriptions')) return new Promise(resolve => { finishPush = resolve; });
+    return Promise.resolve({ ok: true });
+  };
+  const logout = app.context.logout();
+  app.storage.set('session', 'new-token');
+  app.storage.set('push', JSON.stringify({ platform: 'web', token: 'new-push' }));
+  app.context.authenticatedViewRevision++;
+  app.element('auth-box').style.display = 'new-session';
+  finishPush({ ok: true });
+  await logout;
+  assert.equal(app.storage.get('session'), 'new-token');
+  assert.equal(JSON.parse(app.storage.get('push')).token, 'new-push');
+  assert.equal(app.element('auth-box').style.display, 'new-session');
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1].url, '/api/auth/logout');
+  assert.equal(requests[1].options.headers.Authorization, 'Bearer old-token');
+  assert.deepEqual(app.calls, []);
+});
+
+test('a late server logout does not return a newly connected user to login', async () => {
+  const app = createLogout();
+  let finishLogout;
+  app.context.fetch = () => new Promise(resolve => { finishLogout = resolve; });
+  const logout = app.context.logout();
+  assert.equal(app.storage.has('session'), false);
+  app.storage.set('session', 'new-token');
+  app.context.authenticatedViewRevision++;
+  app.element('auth-box').style.display = 'new-session';
+  app.element('nav-bar').style.display = 'new-session';
+  finishLogout({ ok: true });
+  await logout;
+  assert.equal(app.storage.get('session'), 'new-token');
+  assert.equal(app.element('auth-box').style.display, 'new-session');
+  assert.equal(app.element('nav-bar').style.display, 'new-session');
+  assert.deepEqual(app.calls, []);
+});
+
+test('revoked-session push cleanup stops when another session connects', async () => {
+  for (const phase of ['registration', 'subscription']) {
+    const app = createLogout({ platform: 'web', token: 'old-push' });
+    let finishRegistration;
+    let finishSubscription;
+    let notifySubscriptionStarted;
+    const subscriptionStarted = new Promise(resolve => { notifySubscriptionStarted = resolve; });
+    let unsubscribed = 0;
+    const registration = { pushManager: {
+      getSubscription: () => new Promise(resolve => { finishSubscription = resolve; notifySubscriptionStarted(); })
+    } };
+    app.context.navigator.serviceWorker = {
+      getRegistration: () => new Promise(resolve => { finishRegistration = resolve; })
+    };
+    const logout = app.context.logout({ sessionAlreadyRevoked: true });
+    if (phase === 'subscription') {
+      finishRegistration(registration);
+      await subscriptionStarted;
+    }
+    app.storage.set('session', 'new-token');
+    app.storage.set('push', JSON.stringify({ platform: 'web', token: 'new-push' }));
+    app.context.authenticatedViewRevision++;
+    app.element('auth-box').style.display = 'new-session';
+    if (phase === 'registration') finishRegistration(registration);
+    else finishSubscription({ unsubscribe: () => { unsubscribed++; } });
+    await logout;
+    assert.equal(unsubscribed, 0);
+    assert.equal(app.storage.get('session'), 'new-token');
+    assert.equal(JSON.parse(app.storage.get('push')).token, 'new-push');
+    assert.equal(app.element('auth-box').style.display, 'new-session');
+    assert.deepEqual(app.calls, []);
+  }
+});
+
+test('normal logout still clears the session and reports completion', async () => {
+  const app = createLogout();
+  app.context.fetch = async () => ({ ok: true });
+  await app.context.logout();
+  assert.equal(app.storage.has('session'), false);
+  assert.equal(app.element('auth-box').style.display, 'block');
+  assert.equal(app.element('nav-bar').style.display, 'none');
+  assert.equal(app.calls.length, 1);
+  assert.equal(app.calls[0][0], 'Déconnexion réussie');
+});
+
+test('refreshing the same session does not cancel its pending logout', async () => {
+  const app = createLogout({ platform: 'web', token: 'old-push' });
+  let finishPush;
+  app.context.fetch = url => url.endsWith('push-subscriptions')
+    ? new Promise(resolve => { finishPush = resolve; })
+    : Promise.resolve({ ok: true });
+  const logout = app.context.logout();
+  app.context.authenticatedViewRevision++;
+  finishPush({ ok: true });
+  await logout;
+  assert.equal(app.storage.has('session'), false);
+  assert.equal(app.storage.has('push'), false);
+  assert.equal(app.element('auth-box').style.display, 'block');
+  assert.equal(app.calls[0][0], 'Déconnexion réussie');
 });
 
 test('establishment sign-in link opens only without an active session', async () => {
