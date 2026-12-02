@@ -381,6 +381,7 @@
     'Cette vérification est réservée au compte senior.': 'This check is restricted to the senior account.',
     'Ces vérifications de bien-être partagées sont réservées au compte aidant.': 'These shared wellbeing checks are restricted to the caregiver account.',
     'Cette aide est réservée au compte senior.': 'This assistance is restricted to the senior account.',
+    'Cette aide est réservée aux seniors et aux intervenants.': 'This assistance is restricted to seniors and professionals.',
     'Confirmez l’envoi de votre brouillon à OpenAI.': 'Confirm sending your draft to OpenAI.',
     'Écrivez un message de 1 à 2 000 caractères.': 'Write a message of 1 to 2,000 characters.',
     'Limite de 2 000 caractères atteinte.': 'Limit of 2,000 characters reached.',
@@ -3613,6 +3614,8 @@
       'Dictation depends on your browser: its provider may process your voice. Check the text before sending it.',
     'L’aide à la rédaction envoie votre brouillon à OpenAI après votre confirmation. Elle peut faire des erreurs.':
       'Writing assistance sends your draft to OpenAI after your confirmation. It can make mistakes.',
+    'L’aide à la rédaction envoie votre brouillon à OpenAI après votre confirmation. Elle peut faire des erreurs. Ne transmettez aucune donnée de santé ou information sensible.':
+      'Writing assistance sends your draft to OpenAI after your confirmation. It can make mistakes. Do not send health data or sensitive information.',
     'Proposition à vérifier :': 'Suggestion to check:',
     'Utiliser la proposition': 'Use suggestion',
     'Garder mon texte': 'Keep my text',
@@ -3635,6 +3638,8 @@
       'Type or dictate a message before requesting a suggestion.',
     'Votre brouillon sera envoyé à OpenAI pour proposer une reformulation. Évitez les informations sensibles. Continuer ?':
       'Your draft will be sent to OpenAI to suggest a rewrite. Avoid sensitive information. Continue?',
+    'Votre brouillon sera envoyé à OpenAI. Ne transmettez aucune donnée de santé ou information sensible. Continuer ?':
+      'Your draft will be sent to OpenAI. Do not send health data or sensitive information. Continue?',
     'Préparation de la proposition…': 'Preparing the suggestion…',
     'Vérifiez la proposition avant de l’utiliser.': 'Check the suggestion before using it.',
     'Impossible de préparer une proposition.': 'Unable to prepare a suggestion.',

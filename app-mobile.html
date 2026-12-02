@@ -2758,6 +2758,15 @@
                 <p class="helper-text">La dictée dépend du navigateur : son fournisseur peut traiter votre voix. Vérifiez le texte avant de l’envoyer.</p>
                 <p class="helper-text">Ne dictez pas de données de santé ou d’informations sensibles.</p>
                 <p id="message-dictation-status-pro" class="helper-text" role="status" aria-live="polite"></p>
+                <button id="message-rewrite-pro" type="button">✨ Aide à la rédaction</button>
+                <p class="helper-text">L’aide à la rédaction envoie votre brouillon à OpenAI après votre confirmation. Elle peut faire des erreurs. Ne transmettez aucune donnée de santé ou information sensible.</p>
+                <p id="message-rewrite-status-pro" class="helper-text" role="status" aria-live="polite"></p>
+                <div id="message-rewrite-result-pro" hidden>
+                    <p>Proposition à vérifier :</p>
+                    <p id="message-rewrite-text-pro"></p>
+                    <button id="message-rewrite-apply-pro" type="button">Utiliser la proposition</button>
+                    <button id="message-rewrite-dismiss-pro" type="button">Garder mon texte</button>
+                </div>
                 <button type="submit">Envoyer</button>
             </form>
             <p id="message-status-pro" class="helper-text" aria-live="polite"></p>
@@ -10621,7 +10630,7 @@
                 const separator = input.value && !/\s$/.test(input.value) ? ' ' : '';
                 const text = `${input.value}${separator}${spoken}`;
                 input.value = text.slice(0, input.maxLength);
-                if (role === 'senior') annulerPropositionMessage();
+                annulerPropositionMessage();
                 if (typeof input.dispatchEvent === 'function') input.dispatchEvent(new Event('input', { bubbles: true }));
                 finished = true;
                 status.textContent = t(text.length > input.maxLength
@@ -10655,23 +10664,36 @@
     function annulerPropositionMessage() {
         messageRewriteRevision++;
         messageRewriteOriginal = '';
-        document.getElementById('message-rewrite-result').hidden = true;
-        document.getElementById('message-rewrite-text').textContent = '';
-        document.getElementById('message-rewrite-status').textContent = '';
+        for (const role of ['senior', 'pro']) {
+            const suffix = role === 'senior' ? '' : '-pro';
+            const result = document.getElementById(`message-rewrite-result${suffix}`);
+            const text = document.getElementById(`message-rewrite-text${suffix}`);
+            const status = document.getElementById(`message-rewrite-status${suffix}`);
+            const button = document.getElementById(`message-rewrite-${role}`);
+            if (result) result.hidden = true;
+            if (text) text.textContent = '';
+            if (status) status.textContent = '';
+            if (button) button.disabled = false;
+        }
     }
 
-    async function proposerReformulationMessage() {
-        if (connectedUser?.role !== 'senior') return;
-        const input = document.getElementById('message-text-senior');
-        const status = document.getElementById('message-rewrite-status');
-        const button = document.getElementById('message-rewrite-senior');
-        const select = document.getElementById('message-contact-senior');
+    async function proposerReformulationMessage(role = 'senior') {
+        if (!['senior', 'pro'].includes(role) || connectedUser?.role !== role) return;
+        const suffix = role === 'senior' ? '' : '-pro';
+        const input = document.getElementById(`message-text-${role}`);
+        const status = document.getElementById(`message-rewrite-status${suffix}`);
+        const button = document.getElementById(`message-rewrite-${role}`);
+        const select = document.getElementById(`message-contact-${role}`);
         const t = value => window.generationLiaisonTranslate(value);
+        if (button.disabled) return;
         if (!input.value.trim()) {
             status.textContent = t('Écrivez ou dictez un message avant de demander une proposition.');
             return;
         }
-        if (!window.confirm(t('Votre brouillon sera envoyé à OpenAI pour proposer une reformulation. Évitez les informations sensibles. Continuer ?'))) return;
+        const confirmation = role === 'pro'
+            ? 'Votre brouillon sera envoyé à OpenAI. Ne transmettez aucune donnée de santé ou information sensible. Continuer ?'
+            : 'Votre brouillon sera envoyé à OpenAI pour proposer une reformulation. Évitez les informations sensibles. Continuer ?';
+        if (!window.confirm(t(confirmation))) return;
         annulerDicteeMessage();
         annulerPropositionMessage();
         const revision = messageRewriteRevision;
@@ -10684,18 +10706,18 @@
             const result = await seniorLinksRequest('/api/messages/rewrite', {
                 method: 'POST', body: { message: original, confirmed: true }
             });
-            if (revision !== messageRewriteRevision || connectedUser?.id !== userId ||
+            if (revision !== messageRewriteRevision || connectedUser?.id !== userId || connectedUser?.role !== role ||
                 select.value !== contactId || input.value !== original) return;
             messageRewriteOriginal = original;
-            document.getElementById('message-rewrite-text').textContent = result.suggestion;
-            document.getElementById('message-rewrite-result').hidden = false;
+            document.getElementById(`message-rewrite-text${suffix}`).textContent = result.suggestion;
+            document.getElementById(`message-rewrite-result${suffix}`).hidden = false;
             status.textContent = t('Vérifiez la proposition avant de l’utiliser.');
         } catch (error) {
-            if (revision === messageRewriteRevision && connectedUser?.id === userId) {
+            if (revision === messageRewriteRevision && connectedUser?.id === userId && connectedUser?.role === role) {
                 status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de préparer une proposition.');
             }
         } finally {
-            button.disabled = false;
+            if (revision === messageRewriteRevision) button.disabled = false;
         }
     }
 
@@ -10724,7 +10746,7 @@
                 input.setSelectionRange(debut + emoji.length, debut + emoji.length);
             }
         }
-        if (role === 'senior' && typeof annulerPropositionMessage === 'function') {
+        if ((role === 'senior' || role === 'pro') && typeof annulerPropositionMessage === 'function') {
             annulerPropositionMessage();
         }
         input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -10824,7 +10846,7 @@
         retirerBrouillonMessage(role, select?.value);
         mettreAJourCompteurMessage(role);
         if (status) status.textContent = '';
-        if (role === 'senior') annulerPropositionMessage();
+        if (role === 'senior' || role === 'pro') annulerPropositionMessage();
         input.focus();
     }
 
@@ -10843,9 +10865,11 @@
 
     function appliquerChangementCorrespondantMessage(role) {
         restaurerBrouillonMessage(role);
-        if (role === 'senior' || role === 'pro') annulerDicteeMessage();
-        if (role === 'senior') {
+        if (role === 'senior' || role === 'pro') {
+            annulerDicteeMessage();
             annulerPropositionMessage();
+        }
+        if (role === 'senior') {
             reinitialiserChargementConversationSenior();
         }
         document.getElementById(`message-list-${role}`).replaceChildren();
@@ -10870,19 +10894,23 @@
     function configurerDicteeMessagerie() {
         document.getElementById('message-dictation-senior').addEventListener('click', dicterMessageSenior);
         document.getElementById('message-dictation-pro').addEventListener('click', () => dicterMessage('pro'));
-        document.getElementById('message-rewrite-senior').addEventListener('click', proposerReformulationMessage);
-        document.getElementById('message-rewrite-dismiss').addEventListener('click', annulerPropositionMessage);
-        document.getElementById('message-text-senior').addEventListener('input', annulerPropositionMessage);
-        document.getElementById('message-rewrite-apply').addEventListener('click', () => {
-            const input = document.getElementById('message-text-senior');
-            if (input.value !== messageRewriteOriginal || !messageRewriteOriginal) {
+        for (const role of ['senior', 'pro']) {
+            const suffix = role === 'senior' ? '' : '-pro';
+            document.getElementById(`message-rewrite-${role}`).addEventListener('click', () => proposerReformulationMessage(role));
+            document.getElementById(`message-rewrite-dismiss${suffix}`).addEventListener('click', annulerPropositionMessage);
+            document.getElementById(`message-text-${role}`).addEventListener('input', annulerPropositionMessage);
+            document.getElementById(`message-rewrite-apply${suffix}`).addEventListener('click', () => {
+                const input = document.getElementById(`message-text-${role}`);
+                if (connectedUser?.role !== role || input.value !== messageRewriteOriginal || !messageRewriteOriginal) {
+                    annulerPropositionMessage();
+                    return;
+                }
+                input.value = document.getElementById(`message-rewrite-text${suffix}`).textContent;
                 annulerPropositionMessage();
-                return;
-            }
-            input.value = document.getElementById('message-rewrite-text').textContent;
-            annulerPropositionMessage();
-            input.focus();
-        });
+                if (typeof input.dispatchEvent === 'function') input.dispatchEvent(new Event('input', { bubbles: true }));
+                input.focus();
+            });
+        }
     }
 
     function rafraichirConversationVisible() {
@@ -10926,7 +10954,7 @@
         if (role === 'senior' || role === 'pro') {
             annulerDicteeMessage();
         }
-        if (role === 'senior') {
+        if (role === 'senior' || role === 'pro') {
             annulerPropositionMessage();
         }
         const userId = connectedUser.id;

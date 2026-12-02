@@ -1637,6 +1637,7 @@ test('wellbeing check-in validates language and sends the selected language to t
 test('message writing assistance requires explicit confirmation and never sends the draft', async () => {
   const senior = await register('rewrite-senior@example.test', 'senior');
   const aidant = await register('rewrite-aidant@example.test', 'aidant');
+  const professional = await register('rewrite-pro@example.test', 'pro');
   const originalFetch = global.fetch;
   const oldKey = process.env.OPENAI_API_KEY;
   let sentPayload;
@@ -1652,6 +1653,9 @@ test('message writing assistance requires explicit confirmation and never sends 
     const path = '/api/messages/rewrite';
     assert.equal((await request(path, { user: aidant, body: { message: 'Bonjour', confirmed: true } })).status, 403);
     assert.equal((await request(path, { user: senior, body: { message: 'Bonjour' } })).status, 400);
+    assert.equal((await request(path, { user: professional, body: { message: 'Bonjour', confirmed: true } })).status, 403);
+    await db.query("UPDATE app_users SET verification_status = 'approved' WHERE id = $1", [professional.user.id]);
+    assert.equal((await request(path, { user: professional, body: { message: 'Bonjour' } })).status, 400);
     assert.equal((await request(path, { user: senior, body: { message: 'a'.repeat(2001), confirmed: true } })).status, 400);
     await db.query('UPDATE app_ai_settings SET enabled = FALSE WHERE id = 1');
     assert.equal((await request(path, { user: senior, body: { message: 'Bonjour', confirmed: true } })).status, 503);
@@ -1661,6 +1665,11 @@ test('message writing assistance requires explicit confirmation and never sends 
     assert.equal(result.data.suggestion, 'Bonjour, comment allez-vous ?');
     assert.equal(sentPayload.store, false);
     assert.deepEqual(sentPayload.input, [{ role: 'user', content: 'Bonjour, ça va ?' }]);
+    const proResult = await request(path, { user: professional, body: { message: 'Je passe demain.', confirmed: true } });
+    assert.equal(proResult.status, 200);
+    assert.equal(proResult.data.suggestion, 'Bonjour, comment allez-vous ?');
+    assert.equal(sentPayload.store, false);
+    assert.deepEqual(sentPayload.input, [{ role: 'user', content: 'Je passe demain.' }]);
     assert.equal((await db.query('SELECT COUNT(*)::int AS count FROM app_private_messages')).rows[0].count, 0);
   } finally {
     global.fetch = originalFetch;

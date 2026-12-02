@@ -879,8 +879,8 @@ function limitAssistantMessages(userId) {
 }
 
 app.post('/api/messages/rewrite', requireAuth, async (req, res) => {
-  if (req.authUser.role !== 'senior') {
-    return res.status(403).json({ error: 'Cette aide est réservée au compte senior.' });
+  if (!['senior', 'pro'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Cette aide est réservée aux seniors et aux intervenants.' });
   }
   const { message, confirmed } = req.body || {};
   if (confirmed !== true) {

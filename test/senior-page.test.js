@@ -489,6 +489,52 @@ test('AI message suggestion requires confirmation and only applies after an expl
   assert.equal(element('message-rewrite-result').hidden, true);
 });
 
+test('professional writing assistance requires consent and discards suggestions after a contact change', async () => {
+  const { context, element } = voiceTestContext();
+  context.connectedUser = { id: 'professional', role: 'pro' };
+  element('message-contact-pro').value = 'contact';
+  element('message-text-pro').value = 'Je passe demain';
+  let resolve;
+  const requests = [];
+  context.seniorLinksRequest = async (url, options) => {
+    requests.push({ url, options });
+    return new Promise(done => { resolve = done; });
+  };
+  let confirmation;
+  context.window.confirm = text => { confirmation = text; return false; };
+  context.configurerDicteeMessagerie();
+  await element('message-rewrite-pro').handlers.click();
+  assert.equal(requests.length, 0);
+  assert.match(confirmation, /OpenAI/);
+  assert.match(confirmation, /donnée de santé/);
+  context.window.confirm = () => true;
+  const pending = element('message-rewrite-pro').handlers.click();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].options.body.confirmed, true);
+  assert.equal(requests[0].options.body.message, 'Je passe demain');
+  element('message-contact-pro').value = 'other';
+  context.restaurerBrouillonMessage = () => {};
+  element('message-list-pro').replaceChildren = () => {};
+  context.appliquerChangementCorrespondantMessage('pro');
+  const resolveOld = resolve;
+  const next = element('message-rewrite-pro').handlers.click();
+  resolveOld({ suggestion: 'Proposition périmée' });
+  await pending;
+  assert.equal(element('message-rewrite-result-pro').hidden, true);
+  assert.equal(element('message-rewrite-pro').disabled, true);
+  resolve({ suggestion: 'Je passerai demain.' });
+  await next;
+  assert.equal(element('message-text-pro').value, 'Je passe demain');
+  assert.equal(element('message-rewrite-result-pro').hidden, false);
+  let dispatched = false;
+  context.Event = class { constructor(type) { this.type = type; } };
+  element('message-text-pro').dispatchEvent = event => { dispatched = event.type === 'input'; };
+  element('message-rewrite-apply-pro').handlers.click();
+  assert.equal(element('message-text-pro').value, 'Je passerai demain.');
+  assert.equal(dispatched, true);
+  assert.equal(element('message-rewrite-result-pro').hidden, true);
+});
+
 test('senior speech output is removed while dictation and emergency confirmation remain available', () => {
   assert.doesNotMatch(source, /settings-senior-voice|wellbeing-question-speak/);
   assert.match(source, /SpeechSynthesisUtterance/);
