@@ -9369,7 +9369,7 @@
                     const permission = await Notification.requestPermission();
                     if (permission !== 'granted') throw new Error(window.generationLiaisonTranslate('Autorisez les notifications dans les réglages du navigateur.'));
                 }
-                const configuration = await planningRequest('/api/notifications/config');
+                const configuration = await planningRequest('/api/notifications/config', { includeSenior: false });
                 if (!configuration.webPushPublicKey) {
                     throw new Error(window.generationLiaisonTranslate('La clé publique Web Push n’est pas configurée sur le serveur.'));
                 }
@@ -9381,6 +9381,7 @@
                     });
                 await planningRequest('/api/notifications/push-subscriptions', {
                     method: 'POST',
+                    includeSenior: false,
                     body: {
                         platform: 'web',
                         token: JSON.stringify(subscription.toJSON()),
@@ -9510,6 +9511,7 @@
             if (registered) {
                 await planningRequest('/api/notifications/push-subscriptions', {
                     method: 'DELETE',
+                    includeSenior: false,
                     body: registered
                 });
                 if (registered.platform === 'web') {

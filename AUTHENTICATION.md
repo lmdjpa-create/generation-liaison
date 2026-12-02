@@ -173,7 +173,7 @@ SMS and e-mail preferences belong to the account, not the selected senior profil
 
 Automatic notification permission checks are tied to the requesting session; a late result does not update a new session. A device permission prompt already opened by the browser or operating system cannot be cancelled by the app.
 
-Logging out and removing the device's push subscription are account actions and do not require a selected senior profile.
+Logging out and enabling or removing the device's push subscription are account actions and do not require a selected senior profile.
 
 Administrators can send an in-app announcement to all active accounts or one account role. An active establishment director can send one to active resident and/or staff accounts created for that establishment; directory contacts are not recipients. The server enforces the membership restriction, and recipients can read and mark announcements in their own account. The same optional external notification preferences apply: e-mail, SMS, or push alerts contain generic text and link to the authenticated app, not the announcement text. External delivery is not guaranteed.
 

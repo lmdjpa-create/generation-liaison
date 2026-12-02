@@ -4090,6 +4090,36 @@ test('iOS native push registration does not request permission or register a tok
   assert.equal(requests, 0);
 });
 
+test('web push activation uses account scope rather than the selected senior', async () => {
+  const stored = new Map(), calls = [], status = {};
+  const button = { dataset: { role: 'aidant' } };
+  const subscription = { toJSON: () => ({ endpoint: 'https://push.example.test/device' }) };
+  const context = {
+    window: { PushManager: {}, Notification: {}, generationLiaisonTranslate: text => text },
+    Notification: { permission: 'granted' },
+    navigator: { serviceWorker: { register: async () => ({
+      pushManager: { getSubscription: async () => subscription }
+    }) } },
+    document: { documentElement: { lang: 'fr' }, querySelector: () => status },
+    localStorage: { getItem: key => stored.get(key) || null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
+    PUSH_TOKEN_KEY: 'push',
+    planningRequest: async (url, options) => {
+      calls.push({ url, options });
+      return url.endsWith('/config') ? { webPushPublicKey: 'key' } : {};
+    },
+    afficherTexteNotification: (element, text) => { element.textContent = text; },
+    chargerPreferencesNotification: async () => {}, showToast() {}
+  };
+  vm.runInNewContext(
+    `${extract('    async function activerNotificationsPush(button)', '    function configurerPreferencesNotification()')}\n` +
+    'cleVapidVersOctets = () => []; globalThis.enablePush = activerNotificationsPush;', context
+  );
+  await context.enablePush(button);
+  assert.deepEqual(calls.map(call => call.url), ['/api/notifications/config', '/api/notifications/push-subscriptions']);
+  assert.ok(calls.every(call => call.options.includeSenior === false));
+  assert.equal(JSON.parse(stored.get('push')).platform, 'web');
+});
+
 test('removing a legacy iOS push registration leaves activation disabled', async () => {
   const stored = new Map([['push', JSON.stringify({ platform: 'ios', token: 'legacy-token' })]]);
   const status = {};
@@ -4109,7 +4139,7 @@ test('removing a legacy iOS push registration leaves activation disabled', async
       removeItem: key => stored.delete(key)
     },
     PUSH_TOKEN_KEY: 'push',
-    planningRequest: async (path, options) => calls.push({ path, method: options.method, body: options.body }),
+    planningRequest: async (path, options) => calls.push({ path, method: options.method, body: options.body, includeSenior: options.includeSenior }),
     chargerPreferencesNotification: async () => {},
     showToast: () => {}
   };
@@ -4119,6 +4149,7 @@ test('removing a legacy iOS push registration leaves activation disabled', async
   );
   await context.disablePush(button);
   assert.equal(calls[0].method, 'DELETE');
+  assert.equal(calls[0].includeSenior, false);
   assert.equal(calls[0].body.platform, 'ios');
   assert.equal(calls[1], 'unregister');
   assert.equal(stored.has('push'), false);
