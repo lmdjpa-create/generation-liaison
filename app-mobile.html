@@ -3526,6 +3526,7 @@
     let notificationLoadId = 0;
     let notificationCountLoadId = 0;
     const invitationResponsesPending = new Map();
+    const associationResponsesPending = new Map();
     let inboxLoadId = 0;
     let associationLoadId = 0;
     let sessionRequestPending = false;
@@ -6397,24 +6398,40 @@
                 const item = document.createElement('div');
                 item.className = 'consent-item';
                 item.append(makeTextElement('strong', `${request.aidant_name} (${request.aidant_email})`));
+                const buttons = [];
+                const existing = associationResponsesPending.get(request.id);
+                const sameSession = pending => pending && pending.userId === userId && pending.role === role &&
+                    pending.authorization === authorization;
                 for (const [decision, label] of [['accept', 'Accepter'], ['decline', 'Refuser']]) {
                     const button = makeTextElement('button', window.generationLiaisonTranslate(label));
                     button.type = 'button';
+                    buttons.push(button);
+                    if (sameSession(existing)) {
+                        button.disabled = true;
+                        existing.buttons.push(button);
+                    }
                     button.addEventListener('click', async () => {
                         if (!isCurrentLoad()) return;
-                        button.disabled = true;
+                        if (sameSession(associationResponsesPending.get(request.id))) return;
+                        const pending = { userId, role, authorization, buttons: [...buttons] };
+                        associationResponsesPending.set(request.id, pending);
+                        pending.buttons.forEach(action => { action.disabled = true; });
                         try {
                             await seniorLinksRequest(`/api/senior-links/requests/${encodeURIComponent(request.id)}/decision`, {
                                 method: 'POST', body: { decision }
                             });
                             if (isCurrentSession()) await chargerGestionAssociations();
                         } catch (error) {
-                            if (!isCurrentLoad()) {
+                            if (!isCurrentSession()) {
                                 console.error('Réponse à une demande d’association devenue obsolète :', error);
                                 return;
                             }
-                            button.disabled = false;
                             showToast(window.generationLiaisonTranslateError(error.message, 'Impossible de traiter la demande.'), false, false);
+                        } finally {
+                            if (associationResponsesPending.get(request.id) === pending) {
+                                associationResponsesPending.delete(request.id);
+                                if (isCurrentSession()) pending.buttons.forEach(action => { action.disabled = false; });
+                            }
                         }
                     });
                     item.append(button);

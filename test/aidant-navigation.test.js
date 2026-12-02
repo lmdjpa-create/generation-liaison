@@ -67,7 +67,7 @@ test('the senior link prompt reflects active associations and stays current afte
   let result = { links: [], requests: [{ id: 'request', aidant_name: 'Aidant', aidant_email: 'a@example.test' }] };
   const context = {
     connectedUser: { id: 'senior-1', role: 'senior' },
-    associationLoadId: 0,
+    associationLoadId: 0, associationResponsesPending: new Map(),
     authHeaders: () => ({ Authorization: 'Bearer test' }),
     document: { getElementById: element, createElement: makeNode },
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: (message, fallback) => message || fallback },
@@ -107,6 +107,98 @@ test('the senior link prompt reflects active associations and stays current afte
   assert.equal(element('senior-home-links').hidden, false);
 });
 
+test('association decisions cannot be submitted twice while a request is pending', async () => {
+  for (const fail of [false, true]) {
+    let resolveDecision, rejectDecision;
+    const pending = new Promise((resolve, reject) => { resolveDecision = resolve; rejectDecision = reject; });
+    const node = () => ({
+      children: [], textContent: '', hidden: false,
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; },
+      addEventListener(event, callback) { this[event] = callback; }
+    });
+    const nodes = new Map();
+    const element = id => { if (!nodes.has(id)) nodes.set(id, node()); return nodes.get(id); };
+    const requests = [];
+    const toasts = [];
+    let result = { links: [], requests: [{ id: 'request', aidant_name: 'Aidant', aidant_email: 'a@example.test' }] };
+    const context = {
+      connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0, associationResponsesPending: new Map(),
+      authHeaders: () => ({ Authorization: 'Bearer session' }),
+      document: { getElementById: element, createElement: node },
+      window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+      makeTextElement: (tag, text) => Object.assign(node(), { textContent: text }),
+      seniorLinksRequest: (url, options) => {
+        if (!options) return Promise.resolve(result);
+        requests.push(options.body.decision);
+        return pending;
+      },
+      showToast: message => toasts.push(message), console: { error() {} }
+    };
+    const start = source.indexOf('    async function chargerGestionAssociations()');
+    const end = source.indexOf("    document.getElementById('local-emergency-form')", start);
+    vm.runInNewContext(`${source.slice(start, end)}\nthis.load = chargerGestionAssociations;`, context);
+    await context.load();
+    const first = element('senior-link-management').children[0].children.slice(1);
+    const operation = first[0].click();
+    assert.ok(first.every(button => button.disabled));
+    await first[1].click();
+    await context.load();
+    const refreshed = element('senior-link-management').children[0].children.slice(1);
+    assert.ok(refreshed.every(button => button.disabled));
+    await refreshed[1].click();
+    assert.deepEqual(requests, ['accept']);
+    if (fail) rejectDecision(new Error('Impossible de répondre'));
+    else { result = { links: [], requests: [] }; resolveDecision({}); }
+    await operation;
+    assert.equal(context.associationResponsesPending.size, 0);
+    if (fail) {
+      assert.ok(refreshed.every(button => !button.disabled));
+      assert.deepEqual(toasts, ['Impossible de répondre']);
+    }
+  }
+});
+
+test('a late association decision cannot unlock a new session’s decision', async () => {
+  let authorization = 'Bearer old';
+  const pending = [];
+  const node = () => ({
+    children: [], textContent: '', hidden: false,
+    append(...items) { this.children.push(...items); },
+    replaceChildren(...items) { this.children = items; },
+    addEventListener(event, callback) { this[event] = callback; }
+  });
+  const nodes = new Map();
+  const element = id => { if (!nodes.has(id)) nodes.set(id, node()); return nodes.get(id); };
+  const context = {
+    connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0, associationResponsesPending: new Map(),
+    authHeaders: () => ({ Authorization: authorization }),
+    document: { getElementById: element, createElement: node },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    makeTextElement: (tag, text) => Object.assign(node(), { textContent: text }),
+    seniorLinksRequest: (url, options) => options
+      ? new Promise(resolve => pending.push(resolve))
+      : Promise.resolve({ links: [], requests: [{ id: 'request', aidant_name: 'Aidant', aidant_email: 'a@example.test' }] }),
+    showToast() {}, console: { error() {} }
+  };
+  const start = source.indexOf('    async function chargerGestionAssociations()');
+  const end = source.indexOf("    document.getElementById('local-emergency-form')", start);
+  vm.runInNewContext(`${source.slice(start, end)}\nthis.load = chargerGestionAssociations;`, context);
+  await context.load();
+  const old = element('senior-link-management').children[0].children[1].click();
+  authorization = 'Bearer new';
+  await context.load();
+  const currentButtons = element('senior-link-management').children[0].children.slice(1);
+  const current = currentButtons[1].click();
+  pending[0]({});
+  await old;
+  assert.ok(currentButtons.every(button => button.disabled));
+  assert.equal(context.associationResponsesPending.get('request').authorization, 'Bearer new');
+  pending[1]({});
+  await current;
+  assert.equal(context.associationResponsesPending.size, 0);
+});
+
 test('association lists ignore responses from an earlier session of the same account', async () => {
   for (const fail of [false, true]) {
     let authorization = 'Bearer old';
@@ -120,7 +212,7 @@ test('association lists ignore responses from an earlier session of the same acc
     };
     const logs = [];
     const context = {
-      connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0,
+      connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0, associationResponsesPending: new Map(),
       authHeaders: () => ({ Authorization: authorization }),
       document: { getElementById: element },
       window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
@@ -163,7 +255,7 @@ test('association actions cannot affect a reconnected session', async () => {
         : { requests: [], links: [{ aidant_name: 'Aidant', aidant_user_id: 'aidant',
           ...(action === 'confirm' ? { removal_id: 'removal', requested_by: 'senior' } : {}) }] };
       const context = {
-        connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0,
+        connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0, associationResponsesPending: new Map(),
         authHeaders: () => ({ Authorization: authorization }),
         document: { getElementById: element, createElement: node },
         window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message, confirm: () => true },
@@ -211,7 +303,7 @@ test('removal confirmation only reports success to the originating session', asy
     const element = id => { if (!nodes.has(id)) nodes.set(id, node()); return nodes.get(id); };
     const toasts = [];
     const context = {
-      connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0,
+      connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0, associationResponsesPending: new Map(),
       authHeaders: () => ({ Authorization: authorization }),
       document: { getElementById: element, createElement: node },
       window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
