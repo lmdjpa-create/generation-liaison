@@ -9347,8 +9347,16 @@
     }
 
     async function activerNotificationsPush(button) {
-        button.disabled = true;
         const role = button.dataset.role;
+        if (!connectedUser || connectedUser.role !== role) return;
+        const userId = connectedUser.id;
+        const authorization = authHeaders(false).Authorization;
+        const isCurrentSession = () => connectedUser?.id === userId && connectedUser?.role === role &&
+            authHeaders(false).Authorization === authorization &&
+            notificationPreferencesSession && notificationPreferencesSession.userId === userId &&
+            notificationPreferencesSession.role === role && notificationPreferencesSession.authorization === authorization;
+        if (!isCurrentSession()) return;
+        button.disabled = true;
         const status = document.querySelector(`#notification-settings-${role} .push-status`);
         const platform = window.Capacitor?.getPlatform?.();
         try {
@@ -9359,7 +9367,8 @@
                 if (typeof window.registerNativePush !== 'function') {
                     throw new Error(window.generationLiaisonTranslate('Le module de notifications mobiles n’est pas chargé.'));
                 }
-                const registered = await window.registerNativePush(SERVER_URL, localStorage.getItem(SESSION_KEY));
+                const registered = await window.registerNativePush(SERVER_URL, localStorage.getItem(SESSION_KEY), isCurrentSession);
+                if (!isCurrentSession()) return;
                 localStorage.setItem(PUSH_TOKEN_KEY, JSON.stringify(registered));
             } else {
                 if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
@@ -9367,18 +9376,22 @@
                 }
                 if (Notification.permission !== 'granted') {
                     const permission = await Notification.requestPermission();
+                    if (!isCurrentSession()) return;
                     if (permission !== 'granted') throw new Error(window.generationLiaisonTranslate('Autorisez les notifications dans les réglages du navigateur.'));
                 }
                 const configuration = await planningRequest('/api/notifications/config', { includeSenior: false });
+                if (!isCurrentSession()) return;
                 if (!configuration.webPushPublicKey) {
                     throw new Error(window.generationLiaisonTranslate('La clé publique Web Push n’est pas configurée sur le serveur.'));
                 }
                 const registration = await navigator.serviceWorker.register('/push-service-worker.js');
+                if (!isCurrentSession()) return;
                 const subscription = await registration.pushManager.getSubscription() ||
                     await registration.pushManager.subscribe({
                         userVisibleOnly: true,
                         applicationServerKey: cleVapidVersOctets(configuration.webPushPublicKey)
                     });
+                if (!isCurrentSession()) return;
                 await planningRequest('/api/notifications/push-subscriptions', {
                     method: 'POST',
                     includeSenior: false,
@@ -9388,6 +9401,7 @@
                         language: document.documentElement.lang === 'en' ? 'en' : 'fr'
                     }
                 });
+                if (!isCurrentSession()) return;
                 localStorage.setItem(PUSH_TOKEN_KEY, JSON.stringify({
                     platform: 'web',
                     token: JSON.stringify(subscription.toJSON())
@@ -9396,12 +9410,17 @@
             localStorage.removeItem('pushWasDisabled');
             afficherTexteNotification(status, 'Notifications push activées sur cet appareil.');
             await chargerPreferencesNotification();
+            if (!isCurrentSession()) return;
             showToast(window.generationLiaisonTranslate('Notifications push activées'));
         } catch (error) {
+            if (!isCurrentSession()) {
+                console.error('Activation des notifications devenue obsolète :', error);
+                return;
+            }
             status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’activer les notifications push.');
             showToast(status.textContent, false);
         } finally {
-            button.disabled = platform === 'ios' && !localStorage.getItem(PUSH_TOKEN_KEY);
+            if (isCurrentSession()) button.disabled = platform === 'ios' && !localStorage.getItem(PUSH_TOKEN_KEY);
         }
     }
 
@@ -9503,8 +9522,16 @@
     }
 
     async function desactiverNotificationsPush(button) {
-        button.disabled = true;
         const role = button.dataset.role;
+        if (!connectedUser || connectedUser.role !== role) return;
+        const userId = connectedUser.id;
+        const authorization = authHeaders(false).Authorization;
+        const isCurrentSession = () => connectedUser?.id === userId && connectedUser?.role === role &&
+            authHeaders(false).Authorization === authorization &&
+            notificationPreferencesSession && notificationPreferencesSession.userId === userId &&
+            notificationPreferencesSession.role === role && notificationPreferencesSession.authorization === authorization;
+        if (!isCurrentSession()) return;
+        button.disabled = true;
         const status = document.querySelector(`#notification-settings-${role} .push-status`);
         try {
             const registered = JSON.parse(localStorage.getItem(PUSH_TOKEN_KEY) || 'null');
@@ -9514,25 +9541,34 @@
                     includeSenior: false,
                     body: registered
                 });
+                if (!isCurrentSession()) return;
                 if (registered.platform === 'web') {
                     const registration = await navigator.serviceWorker.getRegistration('/push-service-worker.js');
+                    if (!isCurrentSession()) return;
                     const subscription = await registration?.pushManager.getSubscription();
+                    if (!isCurrentSession()) return;
                     await subscription?.unsubscribe();
                 } else if (window.Capacitor?.isNativePlatform?.()) {
                     await window.unregisterNativePush?.();
                 }
+                if (!isCurrentSession()) return;
                 localStorage.removeItem(PUSH_TOKEN_KEY);
             }
             localStorage.setItem('pushWasDisabled', '1');
             afficherTexteNotification(status, 'Notifications push désactivées sur cet appareil.');
             await chargerPreferencesNotification();
+            if (!isCurrentSession()) return;
             afficherTexteNotification(status, 'Notifications push désactivées sur cet appareil.');
             showToast(window.generationLiaisonTranslate('Notifications push désactivées'));
         } catch (error) {
+            if (!isCurrentSession()) {
+                console.error('Désactivation des notifications devenue obsolète :', error);
+                return;
+            }
             status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de désactiver les notifications push.');
             showToast(status.textContent, false);
         } finally {
-            button.disabled = window.Capacitor?.getPlatform?.() === 'ios' && !localStorage.getItem(PUSH_TOKEN_KEY);
+            if (isCurrentSession()) button.disabled = window.Capacitor?.getPlatform?.() === 'ios' && !localStorage.getItem(PUSH_TOKEN_KEY);
         }
     }
 

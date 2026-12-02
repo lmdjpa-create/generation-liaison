@@ -18,13 +18,14 @@ window.requestNativePushPermission = async (automatic = false) => {
   return permission.receive;
 };
 
-window.registerNativePush = async (serverUrl, sessionToken) => {
+window.registerNativePush = async (serverUrl, sessionToken, isCurrentSession = () => true) => {
   if (window.Capacitor?.getPlatform?.() === 'ios') {
     throw new Error('Les notifications sur l’application iPhone ne sont pas encore disponibles.');
   }
   if (await window.requestNativePushPermission() !== 'granted') {
     throw new Error('Autorisez les notifications dans les réglages de votre appareil.');
   }
+  if (!isCurrentSession()) throw new Error('La session a changé pendant l’activation des notifications.');
 
   return new Promise(async (resolve, reject) => {
     let registrationListener;
@@ -42,6 +43,7 @@ window.registerNativePush = async (serverUrl, sessionToken) => {
       registrationListener = await PushNotifications.addListener('registration', async ({ value }) => {
         await cleanup();
         try {
+          if (!isCurrentSession()) throw new Error('La session a changé pendant l’activation des notifications.');
           const response = await fetch(`${serverUrl}/api/notifications/push-subscriptions`, {
             method: 'POST',
             headers: {

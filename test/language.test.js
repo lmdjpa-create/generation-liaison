@@ -1007,8 +1007,9 @@ test('notification availability and permission failures are clear in English', a
     document: { querySelector: selector => selector.startsWith('.notification-preferences-form') ? form
       : selector.startsWith('.enable-push-button') ? button
       : selector.endsWith('.push-status') ? status : channels },
-    connectedUser: { role: 'senior' },
+    connectedUser: { id: 'user', role: 'senior' },
     authHeaders: () => ({}), notificationPreferencesRevision: 0, notificationPreferencesSaving: null,
+    notificationPreferencesSession: { userId: 'user', role: 'senior', authorization: undefined },
     localStorage: { getItem: key => key === 'push' ? token : null },
     PUSH_TOKEN_KEY: 'push',
     planningRequest: async url => url.endsWith('/preferences')

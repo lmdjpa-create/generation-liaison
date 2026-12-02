@@ -4090,11 +4090,86 @@ test('iOS native push registration does not request permission or register a tok
   assert.equal(requests, 0);
 });
 
+test('web push activation stops local updates when its session changes', async () => {
+  for (const phase of ['permission', 'configuration', 'browser-registration', 'subscription', 'post']) {
+    let authorization = 'Bearer old', finish;
+    const pending = new Promise(resolve => { finish = resolve; });
+    const calls = [], stored = new Map(), status = {};
+    const button = { dataset: { role: 'aidant' } };
+    const subscription = { toJSON: () => ({ endpoint: 'https://push.example.test/device' }) };
+    const context = {
+      connectedUser: { id: 'user', role: 'aidant' },
+      authHeaders: () => ({ Authorization: authorization }),
+      notificationPreferencesSession: { userId: 'user', role: 'aidant', authorization },
+      window: { PushManager: {}, Notification: {}, generationLiaisonTranslate: text => text },
+      Notification: { permission: phase === 'permission' ? 'default' : 'granted',
+        requestPermission: () => pending },
+      navigator: { serviceWorker: { register: async () => phase === 'browser-registration'
+        ? pending : { pushManager: { getSubscription: async () => phase === 'subscription' ? pending : subscription } } } },
+      document: { documentElement: { lang: 'fr' }, querySelector: () => status },
+      localStorage: { getItem: key => stored.get(key) || null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
+      PUSH_TOKEN_KEY: 'push',
+      planningRequest: async (url, options) => {
+        calls.push({ url, options });
+        if (url.endsWith('/config')) return phase === 'configuration' ? pending : { webPushPublicKey: 'key' };
+        if (phase === 'post') return pending;
+        throw new Error('registration should not be sent');
+      },
+      afficherTexteNotification: (element, text) => { element.textContent = text; },
+      chargerPreferencesNotification: async () => {}, showToast: () => { throw new Error('stale toast'); }, console: { error() {} }
+    };
+    vm.runInNewContext(
+      `${extract('    async function activerNotificationsPush(button)', '    function configurerPreferencesNotification()')}\n` +
+      'cleVapidVersOctets = () => []; globalThis.enablePush = activerNotificationsPush;', context
+    );
+    const activating = context.enablePush(button);
+    await new Promise(setImmediate);
+    authorization = 'Bearer new';
+    finish(phase === 'permission' ? 'granted' : phase === 'configuration'
+      ? { webPushPublicKey: 'key' } : phase === 'post' ? {} : phase === 'subscription'
+        ? subscription : { pushManager: { getSubscription: async () => subscription } });
+    await activating;
+    assert.equal(calls.some(call => call.url.endsWith('/push-subscriptions')), phase === 'post');
+    assert.equal(stored.has('push'), false);
+    assert.equal(status.textContent, undefined);
+  }
+});
+
+test('native push does not post a token after its session changes', async () => {
+  const client = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'push-client.js'), 'utf8');
+  const start = client.indexOf('window.registerNativePush = async');
+  const end = client.indexOf('window.unregisterNativePush = async', start);
+  let current = true, registration, posted = false;
+  const context = {
+    window: { Capacitor: { getPlatform: () => 'android' }, requestNativePushPermission: async () => 'granted' },
+    PushNotifications: {
+      addListener: async (event, callback) => {
+        if (event === 'registration') registration = callback;
+        return { remove: async () => {} };
+      },
+      register: async () => {}
+    },
+    fetch: async () => { posted = true; }, document: { documentElement: { lang: 'fr' } },
+    setTimeout: () => 1, clearTimeout() {}
+  };
+  vm.runInNewContext(client.slice(start, end), context);
+  const request = context.window.registerNativePush('', 'token', () => current);
+  const rejected = assert.rejects(request, /session a changé/);
+  await new Promise(setImmediate);
+  current = false;
+  await registration({ value: 'token' });
+  await rejected;
+  assert.equal(posted, false);
+});
+
 test('web push activation uses account scope rather than the selected senior', async () => {
   const stored = new Map(), calls = [], status = {};
   const button = { dataset: { role: 'aidant' } };
   const subscription = { toJSON: () => ({ endpoint: 'https://push.example.test/device' }) };
   const context = {
+    connectedUser: { id: 'user', role: 'aidant' },
+    authHeaders: () => ({ Authorization: 'Bearer session' }),
+    notificationPreferencesSession: { userId: 'user', role: 'aidant', authorization: 'Bearer session' },
     window: { PushManager: {}, Notification: {}, generationLiaisonTranslate: text => text },
     Notification: { permission: 'granted' },
     navigator: { serviceWorker: { register: async () => ({
@@ -4120,12 +4195,53 @@ test('web push activation uses account scope rather than the selected senior', a
   assert.equal(JSON.parse(stored.get('push')).platform, 'web');
 });
 
+test('a late push deactivation does not change the new session on this device', async () => {
+  for (const phase of ['server', 'registration', 'subscription']) {
+    let authorization = 'Bearer old', finish;
+    const pending = new Promise(resolve => { finish = resolve; });
+    const stored = new Map([['push', JSON.stringify({ platform: 'web', token: 'old-token' })]]);
+    const subscription = { unsubscribe: async () => { throw new Error('must not unsubscribe'); } };
+    const registration = { pushManager: { getSubscription: async () => phase === 'subscription' ? pending : subscription } };
+    const status = {}, button = { dataset: { role: 'aidant' } };
+    const context = {
+      connectedUser: { id: 'user', role: 'aidant' },
+      authHeaders: () => ({ Authorization: authorization }),
+      notificationPreferencesSession: { userId: 'user', role: 'aidant', authorization },
+      window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+      navigator: { serviceWorker: { getRegistration: async () => phase === 'registration' ? pending : registration } },
+      document: { querySelector: () => status },
+      localStorage: { getItem: key => stored.get(key) || null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
+      PUSH_TOKEN_KEY: 'push',
+      planningRequest: async () => phase === 'server' ? pending : {},
+      afficherTexteNotification: (element, text) => { element.textContent = text; },
+      chargerPreferencesNotification: async () => {}, showToast: () => { throw new Error('stale toast'); }, console: { error() {} }
+    };
+    vm.runInNewContext(
+      `${extract('    async function desactiverNotificationsPush(button)', '    function actualiserCompteurNotifications(count)')}\n` +
+      'globalThis.disablePush = desactiverNotificationsPush;', context
+    );
+    const disabling = context.disablePush(button);
+    await new Promise(setImmediate);
+    authorization = 'Bearer new';
+    const newPush = JSON.stringify({ platform: 'web', token: 'new-token' });
+    stored.set('push', newPush);
+    finish(phase === 'server' ? {} : phase === 'registration' ? registration : subscription);
+    await disabling;
+    assert.equal(stored.get('push'), newPush);
+    assert.equal(stored.has('pushWasDisabled'), false);
+    assert.equal(status.textContent, undefined);
+  }
+});
+
 test('removing a legacy iOS push registration leaves activation disabled', async () => {
   const stored = new Map([['push', JSON.stringify({ platform: 'ios', token: 'legacy-token' })]]);
   const status = {};
   const button = { dataset: { role: 'senior' } };
   const calls = [];
   const context = {
+    connectedUser: { id: 'user', role: 'senior' },
+    authHeaders: () => ({ Authorization: 'Bearer session' }),
+    notificationPreferencesSession: { userId: 'user', role: 'senior', authorization: 'Bearer session' },
     window: {
       Capacitor: { getPlatform: () => 'ios', isNativePlatform: () => true },
       unregisterNativePush: async () => calls.push('unregister'),
