@@ -554,6 +554,30 @@
         .next-visit-text { margin: 0; font-size: 0.9rem; opacity: 0.95; }
         .next-visit-card button { flex: 0 0 auto; border: 0; border-radius: 12px; padding: 10px 14px; background: white; color: var(--brand-dark); font-weight: 700; cursor: pointer; }
         .action-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px; }
+        .account-examples-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+        .account-example-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: #e8f1fb; font-size: 1.65rem; }
+        .account-example-card { border-top: 5px solid #8ab7a2; }
+        .account-example-card--caregiver { border-top-color: #69a984; }
+        .account-example-card--senior { border-top-color: #d6a64b; }
+        .account-example-card--staff { border-top-color: #a68ac3; }
+        .account-example-preview { display: grid; align-content: center; gap: 10px; min-height: 122px; margin-bottom: 12px; padding: 14px; border-radius: 12px; background: linear-gradient(135deg, #e8f4ee, #f8fbf9); }
+        .account-example-preview--caregiver { background: linear-gradient(135deg, #e8f3e8, #f8fbf8); }
+        .account-example-preview--senior { background: linear-gradient(135deg, #fff4dc, #fffaf0); }
+        .account-example-preview--staff { background: linear-gradient(135deg, #f3eafb, #fbf8fd); }
+        .account-example-preview-row { display: flex; align-items: center; gap: 9px; }
+        .account-example-preview-avatar { display: grid; place-items: center; width: 38px; height: 38px; flex: 0 0 auto; border-radius: 50%; background: #fff; font-size: 1.3rem; }
+        .account-example-preview-lines { display: grid; flex: 1; gap: 6px; }
+        .account-example-preview-lines i { display: block; height: 7px; border-radius: 6px; background: #a9c5b7; }
+        .account-example-preview-lines i:first-child { width: 76%; }
+        .account-example-preview-lines i:last-child { width: 52%; opacity: 0.65; }
+        .account-example-preview-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+        .account-example-preview-tiles span { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 42px; border-radius: 9px; background: #fff; font-size: 1.05rem; }
+        .account-example-preview-tiles small { color: #35584a; font-size: 0.68rem; font-weight: 700; line-height: 1.1; text-align: center; }
+        .account-example-preview--senior .account-example-preview-tiles { grid-template-columns: repeat(2, 1fr); }
+        .account-example-preview--senior .account-example-preview-tiles span { min-height: 44px; }
+        .account-example-preview-task { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 7px 8px; border-radius: 8px; background: #fff; color: #35584a; font-size: 0.76rem; font-weight: 700; }
+        .account-example-preview-task > span:first-child { color: #438260; font-weight: 700; }
+        .account-example-preview-task .account-example-preview-lines i { height: 6px; }
         .action-tile { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 8px; border: 1px solid #e3eee9; border-radius: 18px; background: white; color: var(--ink); font-size: 0.95rem; font-weight: 700; box-shadow: 0 6px 18px rgba(31, 58, 77, 0.07); cursor: pointer; }
         #pro-notifications-tile { width: 100%; }
         .tile-icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; font-size: 1.6rem; }
@@ -2650,6 +2674,11 @@
     <nav class="section-navigation" aria-label="Navigation"><button type="button" onclick="switchScreen(connectedUser.role)">← Retour à l’accueil</button></nav>
     <h1>Réglages</h1>
     <button id="settings-logout" type="button" onclick="deconnecterUtilisateur()">Se déconnecter</button>
+    <div class="form-card" id="settings-account-examples">
+        <h2>Comptes exemples</h2>
+        <p>Découvrez les espaces à partir de profils fictifs, sans modifier votre compte.</p>
+        <button type="button" onclick="switchScreen('account-examples')">Voir les comptes exemples</button>
+    </div>
     <section class="form-card" id="louis-startup-settings">
       <details class="senior-tab-disclosure">
         <summary>Louis et autorisations de cet appareil</summary>
@@ -3195,6 +3224,71 @@
     </div>
 </div>
 
+<div id="screen-account-examples" class="screen-container">
+    <nav class="section-navigation" aria-label="Navigation"><button type="button" onclick="switchScreen(connectedUser.role)">← Retour à l’accueil</button></nav>
+    <header class="header-mobile"><h1>Comptes exemples</h1></header>
+    <p class="form-card">Ces profils sont entièrement fictifs et disponibles en lecture seule. Aucune action ne crée de compte, ne modifie votre compte ni n’accède à des données réelles.</p>
+    <div class="account-examples-grid">
+        <article class="form-card account-example-card">
+            <div class="account-example-preview" aria-hidden="true">
+                <div class="account-example-preview-row">
+                    <span class="account-example-preview-avatar">🏢</span>
+                    <span class="account-example-preview-lines"><i></i><i></i></span>
+                </div>
+                <div class="account-example-preview-tiles">
+                    <span>👵<small>Résidents</small></span>
+                    <span>💚<small>Aidants</small></span>
+                    <span>🩺<small>Soignants</small></span>
+                </div>
+            </div>
+            <h2><span class="account-example-icon" aria-hidden="true">🏢</span>Entreprise / résidence</h2>
+            <p><strong>Résidence des Lilas — espace directeur</strong></p>
+            <p>Exemple avec un profil senior, un aidant associé et un compte soignant. La direction gère les accès sans consulter les messages ni les carnets privés.</p>
+        </article>
+        <article class="form-card account-example-card account-example-card--caregiver">
+            <div class="account-example-preview account-example-preview--caregiver" aria-hidden="true">
+                <div class="account-example-preview-row">
+                    <span class="account-example-preview-avatar">👵</span>
+                    <span class="account-example-preview-lines"><i></i><i></i></span>
+                    <span>💚</span>
+                </div>
+                <div class="account-example-preview-task"><span>✓</span><strong>Prochain rendez-vous</strong></div>
+            </div>
+            <h2><span class="account-example-icon" aria-hidden="true">💚</span>Aidant</h2>
+            <p><strong>Marc accompagne Jeanne</strong></p>
+            <p>Le profil senior de Jeanne est présenté comme exemple. Dans l’application réelle, un aidant accède au profil uniquement après autorisation.</p>
+        </article>
+        <article class="form-card account-example-card account-example-card--senior">
+            <div class="account-example-preview account-example-preview--senior" aria-hidden="true">
+                <div class="account-example-preview-row">
+                    <span class="account-example-preview-avatar">👵</span>
+                    <span class="account-example-preview-lines"><i></i><i></i></span>
+                </div>
+                <div class="account-example-preview-tiles">
+                    <span>💬<small>Messages</small></span>
+                    <span>📅<small>Agenda</small></span>
+                </div>
+            </div>
+            <h2><span class="account-example-icon" aria-hidden="true">👵</span>Senior</h2>
+            <p><strong>Jeanne — personne accompagnée</strong></p>
+            <p>Exemple d’accueil senior avec ses rendez-vous et messages. La personne garde le contrôle sur les autorisations de partage.</p>
+        </article>
+        <article class="form-card account-example-card account-example-card--staff">
+            <div class="account-example-preview account-example-preview--staff" aria-hidden="true">
+                <div class="account-example-preview-row">
+                    <span class="account-example-preview-avatar">🩺</span>
+                    <span class="account-example-preview-lines"><i></i><i></i></span>
+                </div>
+                <div class="account-example-preview-task"><span>✓</span><strong>Visite du jour</strong></div>
+                <div class="account-example-preview-task"><span>✓</span><strong>Note du quotidien</strong></div>
+            </div>
+            <h2><span class="account-example-icon" aria-hidden="true">🩺</span>Soignant en établissement</h2>
+            <p><strong>Camille — Résidence des Lilas</strong></p>
+            <p>Exemple de partage de nouvelles du quotidien, uniquement avec l’accord de la personne accompagnée. Aucune donnée de santé n’est affichée.</p>
+        </article>
+    </div>
+</div>
+
 <!-- 🧭 BARRE DE NAVIGATION -->
 <nav class="nav-bar" id="nav-bar" aria-label="Navigation principale" style="display:none;">
     <button id="nav-senior" class="nav-item active" onclick="switchScreen('senior')">
@@ -3677,8 +3771,9 @@
         const messagesAllowed = screenName === 'messages' &&
             ['senior', 'aidant', 'pro'].includes(connectedUser?.role);
         const moreAllowed = ['more', 'senior-pro'].includes(screenName) && connectedUser?.role === 'senior';
-        if (!connectedUser || (screenName !== connectedUser.role && !directoryAllowed && !contactsAllowed && !settingsAllowed && !agendaAllowed && !messagesAllowed && !moreAllowed) ||
-            (pendingAccess && screenName !== connectedUser.role && !settingsAllowed)) {
+        const accountExamplesAllowed = screenName === 'account-examples' && Boolean(connectedUser);
+        if (!connectedUser || (screenName !== connectedUser.role && !directoryAllowed && !contactsAllowed && !settingsAllowed && !agendaAllowed && !messagesAllowed && !moreAllowed && !accountExamplesAllowed) ||
+            (pendingAccess && screenName !== connectedUser.role && !settingsAllowed && !accountExamplesAllowed)) {
             return;
         }
 
@@ -3694,10 +3789,14 @@
         });
         const screenId = pendingGuardian && screenName === 'aidant' ? 'senior' : screenName;
         document.getElementById(`screen-${screenId}`).classList.add('active');
-        const activeNav = document.getElementById(`nav-${screenName === 'messages' ? 'notifications' : screenName === 'more' ? 'proche' : screenName === 'senior-pro' ? 'senior' : screenName}`);
+        const activeNav = document.getElementById(`nav-${screenName === 'account-examples' ? 'settings' : screenName === 'messages' ? 'notifications' : screenName === 'more' ? 'proche' : screenName === 'senior-pro' ? 'senior' : screenName}`);
         activeNav?.classList.add('active');
         if (activeNav && typeof activeNav.setAttribute === 'function') {
             activeNav.setAttribute('aria-current', 'page');
+        }
+        if (screenName === 'account-examples') {
+            document.getElementById('screen-account-examples').scrollTop = 0;
+            return;
         }
         if (connectedUser.role === 'staff') {
             if (screenName === 'settings') {

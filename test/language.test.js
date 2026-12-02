@@ -6,6 +6,23 @@ const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8');
 
+test('example account workspace content has English translations', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('Comptes exemples'), 'Example accounts');
+  assert.equal(translate('Voir les comptes exemples'), 'View example accounts');
+  assert.equal(
+    translate('Ces profils sont entièrement fictifs et disponibles en lecture seule. Aucune action ne crée de compte, ne modifie votre compte ni n’accède à des données réelles.'),
+    'These profiles are entirely fictional and read-only. No action creates an account, changes your account or accesses real data.'
+  );
+  assert.equal(
+    translate('Le profil senior de Jeanne est présenté comme exemple. Dans l’application réelle, un aidant accède au profil uniquement après autorisation.'),
+    'Jeanne’s senior profile is shown as an example. In the real app, a caregiver can access a profile only after authorization.'
+  );
+  assert.equal(translate('Prochain rendez-vous'), 'Next appointment');
+  assert.equal(translate('Visite du jour'), 'Today’s visit');
+  assert.equal(translate('Note du quotidien'), 'Daily update');
+});
+
 function setup(initialLanguage = 'fr', texts = ['Date de naissance', 'Chargement des messages…']) {
   const listeners = new Map();
   const nodes = texts.map(textContent => ({

@@ -2082,6 +2082,28 @@
     'Informations sur les espaces': 'About the workspaces',
     'Choisissez votre espace': 'Choose your workspace',
     'Génération Liaison aide les personnes accompagnées, leurs proches et les intervenants à partager des nouvelles et organiser le quotidien.': 'Génération Liaison helps people receiving support, their families and service providers share updates and organize everyday life.',
+    'Comptes exemples': 'Example accounts',
+    'Découvrez les espaces à partir de profils fictifs, sans modifier votre compte.': 'Explore the workspaces using fictional profiles without changing your account.',
+    'Voir les comptes exemples': 'View example accounts',
+    'Ces profils sont entièrement fictifs et disponibles en lecture seule. Aucune action ne crée de compte, ne modifie votre compte ni n’accède à des données réelles.':
+      'These profiles are entirely fictional and read-only. No action creates an account, changes your account or accesses real data.',
+    'Résidence des Lilas — espace directeur': 'Lilac Residence — manager workspace',
+    'Exemple avec un profil senior, un aidant associé et un compte soignant. La direction gère les accès sans consulter les messages ni les carnets privés.':
+      'Example with a senior profile, a linked caregiver and a care staff account. Management handles access without viewing private messages or journals.',
+    'Marc accompagne Jeanne': 'Marc supports Jeanne',
+    'Le profil senior de Jeanne est présenté comme exemple. Dans l’application réelle, un aidant accède au profil uniquement après autorisation.':
+      'Jeanne’s senior profile is shown as an example. In the real app, a caregiver can access a profile only after authorization.',
+    'Jeanne — personne accompagnée': 'Jeanne — person receiving support',
+    'Exemple d’accueil senior avec ses rendez-vous et messages. La personne garde le contrôle sur les autorisations de partage.':
+      'Example senior home page with appointments and messages. The person stays in control of sharing permissions.',
+    'Camille — Résidence des Lilas': 'Camille — Lilac Residence',
+    'Exemple de partage de nouvelles du quotidien, uniquement avec l’accord de la personne accompagnée. Aucune donnée de santé n’est affichée.':
+      'Example of sharing everyday updates, only with the person’s consent. No health data is displayed.',
+    'Aidants': 'Caregivers',
+    'Messages': 'Messages',
+    'Prochain rendez-vous': 'Next appointment',
+    'Visite du jour': 'Today’s visit',
+    'Note du quotidien': 'Daily update',
     'Voir des exemples du quotidien': 'See everyday examples',
     'Ces exemples sont fictifs. Les informations visibles dépendent des autorisations de chacun.': 'These examples are fictional. What each person can see depends on their permissions.',
     'Un message': 'A message',

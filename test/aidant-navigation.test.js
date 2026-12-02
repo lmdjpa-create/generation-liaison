@@ -948,7 +948,7 @@ function createView(response) {
         if (selector === '.screen-container details') return [
           ...tabDisclosures, ...Object.values(featureDisclosures).flat(), ...weatherDisclosures, ...respite, explanation
         ];
-        if (selector === '.screen-container') return ['senior', 'aidant', 'pro', 'informations-senior', 'informations-aidant', 'informations-pro', 'settings', 'agenda', 'directory', 'contacts', 'messages'].map(name => element(`screen-${name}`));
+        if (selector === '.screen-container') return ['senior', 'aidant', 'pro', 'informations-senior', 'informations-aidant', 'informations-pro', 'settings', 'agenda', 'directory', 'contacts', 'messages', 'account-examples'].map(name => element(`screen-${name}`));
         if (selector === '.nav-item') return ['senior', 'aidant', 'pro', 'settings', 'agenda', 'directory', 'contacts', 'notifications', 'logout'].map(name => element(`nav-${name}`));
         if (selector === '#aidant-respite > details:not(.senior-explanation)') return respite;
         const match = selector.match(/^#screen-(.+) details:not\(\.senior-explanation\)$/);
@@ -1032,6 +1032,36 @@ function createView(response) {
   );
   return { context, element, calls, bodyClasses, tabDisclosures, featureDisclosures, weatherDisclosures, respite, explanation };
 }
+
+test('example account workspace is read-only and reachable for every signed-in role', () => {
+  const screenStart = source.indexOf('<div id="screen-account-examples"');
+  const screenEnd = source.indexOf('<!-- 🧭 BARRE DE NAVIGATION -->', screenStart);
+  const screen = source.slice(screenStart, screenEnd);
+  assert.ok(screenStart >= 0 && screenEnd > screenStart);
+  assert.match(screen, /Résidence des Lilas/);
+  assert.match(screen, /Marc accompagne Jeanne/);
+  assert.match(screen, /Jeanne — personne accompagnée/);
+  assert.match(screen, /Camille — Résidence des Lilas/);
+  assert.equal((screen.match(/class="account-example-preview(?: account-example-preview--[a-z]+)?"/g) || []).length, 4);
+  assert.doesNotMatch(screen, /<form\b/);
+  assert.equal((screen.match(/onclick=/g) || []).length, 1, 'only the return-to-home control is interactive');
+
+  for (const role of ['senior', 'aidant', 'pro', 'staff', 'establishment']) {
+    const { context, element, calls } = createView({ seniors: [] });
+    context.connectedUser = {
+      id: `example-${role}`, role, verificationStatus: 'pending',
+      isLegalGuardian: role === 'aidant', guardianVerificationStatus: 'pending'
+    };
+    context.openScreen('account-examples');
+    assert.ok(element('screen-account-examples').classList.contains('active'), role);
+    assert.ok(element('nav-settings').classList.contains('active'), role);
+    assert.ok(!calls.includes('chargerNotifications'), role);
+  }
+
+  const { context, element } = createView({ seniors: [] });
+  context.openScreen('account-examples');
+  assert.ok(!element('screen-account-examples').classList.contains('active'));
+});
 
 test('refreshing the same account keeps shared drafts while account changes clear them', async () => {
   const { context, calls } = createView({ seniors: [] });
