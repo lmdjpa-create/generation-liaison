@@ -774,6 +774,12 @@ test('stale journal warning translates to English', () => {
     'The journal has changed. Refresh it before continuing.');
 });
 
+test('account creation refresh warning translates to English', () => {
+  const app = setup('en');
+  assert.equal(app.window.generationLiaisonTranslate('Compte créé. Identifiant : {identifier}. Actualisation impossible ; vérifiez la liste avant de réessayer.'),
+    'Account created. Identifier: {identifier}. Refresh failed; check the list before trying again.');
+});
+
 test('senior access and removal queues translate their user-facing labels and errors', () => {
   const app = setup('en');
   for (const [french, english] of [

@@ -14879,19 +14879,24 @@
     }
 
     async function chargerTableauEtablissement() {
-        const userId = connectedUser?.id;
-        const loadId = ++establishmentOverviewLoadId;
+        const session = capturerSessionEtablissement();
         const categories = ['resident', 'caregiver', 'intervenant'];
         const status = document.getElementById('establishment-overview-status');
+        if (!session.current()) {
+            status.textContent = window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.');
+            return;
+        }
+        const loadId = ++establishmentOverviewLoadId;
+        const current = () => session.current() && loadId === establishmentOverviewLoadId;
         categories.forEach(category => document.getElementById(`establishment-overview-${category}`).replaceChildren());
         reinitialiserChiffresEtablissement();
         status.textContent = window.generationLiaisonTranslate('Chargement du tableau…');
         try {
             const [contacts, residents, staff] = await Promise.all(
                 ['/api/establishment/contacts', '/api/establishment/residents', '/api/establishment/staff']
-                    .map(async path => readResponse(await fetch(`${SERVER_URL}${path}`, { headers: authHeaders() })))
+                    .map(async path => readResponse(await fetch(`${SERVER_URL}${path}`, { headers: session.headers })))
             );
-            if (connectedUser?.id !== userId || loadId !== establishmentOverviewLoadId) return;
+            if (!current()) return;
             document.getElementById('establishment-count-residents').textContent = String(residents.residents.length);
             document.getElementById('establishment-count-staff').textContent = String(staff.staff.length);
             for (const category of categories) {
@@ -14937,10 +14942,12 @@
             status.textContent = rows.length
                 ? `${rows.length} ${window.generationLiaisonTranslate(rows.length === 1 ? 'ligne' : 'lignes')}.`
                 : window.generationLiaisonTranslate('Aucune personne enregistrée.');
+            return true;
         } catch (error) {
-            if (connectedUser?.id === userId && loadId === establishmentOverviewLoadId) {
+            if (current()) {
                 status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger le tableau.');
-            }
+            } else console.error('Chargement du tableau devenu obsolète :', error);
+            return false;
         }
     }
 
@@ -14959,6 +14966,8 @@
 
     let establishmentStaffLoadId = 0;
     let establishmentResidentLoadId = 0;
+    const establishmentStaffCreations = new Set();
+    const establishmentResidentCreations = new Set();
     async function chargerSoignantsEtablissement() {
         const session = capturerSessionEtablissement();
         const list = document.getElementById('establishment-staff-list');
@@ -15041,36 +15050,55 @@
                 item.append(label, form, disable);
                 list.append(item);
             }
+            return true;
         } catch (error) {
             if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Chargement impossible.');
             else console.error('Chargement des soignants devenu obsolète :', error);
+            return false;
         }
     }
 
     document.getElementById('establishment-staff-form').addEventListener('submit', async event => {
         event.preventDefault();
-        const userId = connectedUser?.id;
+        const session = capturerSessionEtablissement();
         const button = event.currentTarget.querySelector('[type="submit"]');
         const status = document.getElementById('establishment-staff-status');
+        if (!session.current()) {
+            status.textContent = window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.');
+            return;
+        }
+        if (button.disabled || establishmentStaffCreations.has(session.headers.Authorization)) return;
+        const fields = ['staff-first-name', 'staff-last-name', 'staff-birth-date', 'staff-password']
+            .map(id => document.getElementById(id));
+        const values = fields.map(field => field.value);
+        establishmentStaffCreations.add(session.headers.Authorization);
         button.disabled = true;
+        let created = null;
         try {
-            const result = await readResponse(await fetch(`${SERVER_URL}/api/establishment/staff`, {
-                method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-                body: JSON.stringify({ firstName: document.getElementById('staff-first-name').value.trim(),
-                    lastName: document.getElementById('staff-last-name').value.trim(),
-                    birthDate: document.getElementById('staff-birth-date').value,
-                    password: document.getElementById('staff-password').value })
+            created = await readResponse(await fetch(`${SERVER_URL}/api/establishment/staff`, {
+                method: 'POST', headers: { ...session.headers, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ firstName: values[0].trim(), lastName: values[1].trim(),
+                    birthDate: values[2], password: values[3] })
             }));
-            event.currentTarget.reset();
-            if (connectedUser?.id === userId) {
-                await chargerSoignantsEtablissement();
-                await chargerTableauEtablissement();
-                await chargerTableauEtablissement();
-                status.textContent = window.generationLiaisonTranslate('Compte créé. Identifiant à remettre au soignant : {identifier}.').replace('{identifier}', result.identifier);
-            }
+            if (!session.current()) return;
+            if (fields.every((field, index) => field.value === values[index])) event.currentTarget.reset();
+            const listLoaded = await chargerSoignantsEtablissement();
+            if (!session.current()) return;
+            if (!listLoaded) throw new Error('Actualisation des soignants impossible.');
+            const overviewLoaded = await chargerTableauEtablissement();
+            if (!session.current()) return;
+            if (!overviewLoaded) throw new Error('Actualisation du tableau impossible.');
+            status.textContent = window.generationLiaisonTranslate('Compte créé. Identifiant à remettre au soignant : {identifier}.').replace('{identifier}', created.identifier);
         } catch (error) {
-            if (connectedUser?.id === userId) status.textContent = window.generationLiaisonTranslateError(error.message, 'Création impossible.');
-        } finally { button.disabled = !establishmentContactsEditable; }
+            if (session.current()) {
+                status.textContent = created
+                    ? window.generationLiaisonTranslate('Compte créé. Identifiant : {identifier}. Actualisation impossible ; vérifiez la liste avant de réessayer.').replace('{identifier}', created.identifier)
+                    : window.generationLiaisonTranslateError(error.message, 'Création impossible.');
+            } else console.error('Création du soignant devenue obsolète :', error);
+        } finally {
+            establishmentStaffCreations.delete(session.headers.Authorization);
+            if (session.current()) button.disabled = !establishmentContactsEditable;
+        }
     });
 
     let careLoadId = 0;
@@ -15343,9 +15371,11 @@
                 item.append(label, form);
                 list.append(item);
             }
+            return true;
         } catch (error) {
             if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Chargement des accès impossible.');
             else console.error('Chargement des résidents devenu obsolète :', error);
+            return false;
         }
     }
 
@@ -15487,29 +15517,42 @@
     document.getElementById('establishment-contact-cancel').addEventListener('click', reinitialiserContactEtablissement);
     document.getElementById('establishment-resident-form').addEventListener('submit', async event => {
         event.preventDefault();
-        const userId = connectedUser?.id;
+        const session = capturerSessionEtablissement();
         const button = event.currentTarget.querySelector('[type="submit"]');
         const status = document.getElementById('establishment-residents-status');
+        if (!session.current()) {
+            status.textContent = window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.');
+            return;
+        }
+        if (button.disabled || establishmentResidentCreations.has(session.headers.Authorization)) return;
+        const fields = ['establishment-resident-first-name', 'establishment-resident-last-name',
+            'establishment-resident-birth-date', 'establishment-resident-password'].map(id => document.getElementById(id));
+        const values = fields.map(field => field.value);
+        establishmentResidentCreations.add(session.headers.Authorization);
         button.disabled = true;
+        let created = null;
         try {
-            const result = await readResponse(await fetch(`${SERVER_URL}/api/establishment/residents`, {
-                method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+            created = await readResponse(await fetch(`${SERVER_URL}/api/establishment/residents`, {
+                method: 'POST', headers: { ...session.headers, 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    firstName: document.getElementById('establishment-resident-first-name').value.trim(),
-                    lastName: document.getElementById('establishment-resident-last-name').value.trim(),
-                    birthDate: document.getElementById('establishment-resident-birth-date').value,
-                    password: document.getElementById('establishment-resident-password').value
+                    firstName: values[0].trim(), lastName: values[1].trim(), birthDate: values[2], password: values[3]
                 })
             }));
-            event.currentTarget.reset();
-            if (connectedUser?.id === userId) {
-                await chargerResidentsEtablissement();
-                status.textContent = window.generationLiaisonTranslate('Accès créé. Identifiant à remettre au résident : {identifier}.').replace('{identifier}', result.identifier);
-            }
+            if (!session.current()) return;
+            if (fields.every((field, index) => field.value === values[index])) event.currentTarget.reset();
+            const listLoaded = await chargerResidentsEtablissement();
+            if (!session.current()) return;
+            if (!listLoaded) throw new Error('Actualisation des résidents impossible.');
+            status.textContent = window.generationLiaisonTranslate('Accès créé. Identifiant à remettre au résident : {identifier}.').replace('{identifier}', created.identifier);
         } catch (error) {
-            if (connectedUser?.id === userId) status.textContent = window.generationLiaisonTranslateError(error.message, 'Création impossible.');
+            if (session.current()) {
+                status.textContent = created
+                    ? window.generationLiaisonTranslate('Compte créé. Identifiant : {identifier}. Actualisation impossible ; vérifiez la liste avant de réessayer.').replace('{identifier}', created.identifier)
+                    : window.generationLiaisonTranslateError(error.message, 'Création impossible.');
+            } else console.error('Création du résident devenue obsolète :', error);
         } finally {
-            button.disabled = !establishmentContactsEditable;
+            establishmentResidentCreations.delete(session.headers.Authorization);
+            if (session.current()) button.disabled = !establishmentContactsEditable;
         }
     });
 

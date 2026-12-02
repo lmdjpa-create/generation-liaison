@@ -165,12 +165,15 @@ test('director overview separates categories and distinguishes accounts from con
     ['ligne', 'row'], ['lignes', 'rows'], ['Aucune personne enregistrée.', 'No people registered.']
   ]);
   const context = {
-    connectedUser: { id: 'director' }, establishmentOverviewLoadId: 0, SERVER_URL: '',
+    connectedUser: { id: 'director', role: 'establishment' },
+    notificationPreferencesSession: { userId: 'director', role: 'establishment', authorization: 'Bearer session' },
+    establishmentOverviewLoadId: 0, SERVER_URL: '',
     window: {
       generationLiaisonTranslate: value => translations.get(value) || value,
       generationLiaisonTranslateError: (message, fallback) => message || fallback
     },
-    authHeaders: () => ({}), fetch: async url => values[url], readResponse: async response => response,
+    authHeaders: () => ({ Authorization: 'Bearer session' }),
+    fetch: async url => values[url], readResponse: async response => response,
     document: {
       getElementById(id) { if (!elements.has(id)) elements.set(id, element()); return elements.get(id); },
       createElement: element
@@ -383,6 +386,184 @@ test('newer establishment account lists win over earlier requests', async () => 
     assert.equal(app.list.children.length, 1);
     assert.match(app.list.children[0].children[0].textContent, /new/);
   }
+});
+
+function createAccountForm(kind, phase) {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const helperStart = source.indexOf('    function capturerSessionEtablissement()');
+  const helperEnd = source.indexOf('    let establishmentStaffLoadId', helperStart);
+  const formId = `establishment-${kind === 'staff' ? 'staff' : 'resident'}-form`;
+  const start = source.indexOf(`    document.getElementById('${formId}').addEventListener`);
+  const end = source.indexOf(kind === 'staff' ? '    let careLoadId' :
+    "    document.getElementById('establishment-contact-form').addEventListener", start);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart && start > helperEnd && end > start);
+  let authorization = 'Bearer old', finish, reject, started;
+  const startedPromise = new Promise(resolve => { started = resolve; });
+  const pending = new Promise((resolve, fail) => { finish = resolve; reject = fail; });
+  const nodes = {}, calls = [];
+  const node = () => ({
+    value: '', textContent: '', disabled: false, handlers: {},
+    addEventListener(name, callback) { this.handlers[name] = callback; }
+  });
+  const element = id => nodes[id] || (nodes[id] = node());
+  const button = node();
+  const form = element(formId);
+  form.querySelector = () => button;
+  form.reset = () => { form.resets = (form.resets || 0) + 1; };
+  const prefix = kind === 'staff' ? 'staff' : 'establishment-resident';
+  for (const [field, value] of [['first-name', ' Camille '], ['last-name', ' Exemple '],
+    ['birth-date', '1940-01-01'], ['password', 'temporary-password']]) element(`${prefix}-${field}`).value = value;
+  const context = {
+    connectedUser: { id: 'director', role: 'establishment' },
+    notificationPreferencesSession: { userId: 'director', role: 'establishment', authorization },
+    establishmentContactsEditable: true,
+    establishmentStaffCreations: new Set(), establishmentResidentCreations: new Set(),
+    authHeaders: () => ({ Authorization: authorization }),
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    SERVER_URL: '',
+    fetch: (url, options) => {
+      calls.push({ url, options });
+      if (phase === 'response' || phase === 'failure') { started(); return pending; }
+      return Promise.resolve({ identifier: 'ABC' });
+    },
+    readResponse: async response => response,
+    chargerSoignantsEtablissement: async () => {
+      calls.push({ refresh: 'staff' });
+      if (phase === 'list') { started(); return pending; }
+      if (phase === 'refresh-failure') return false;
+      return true;
+    },
+    chargerResidentsEtablissement: async () => {
+      calls.push({ refresh: 'resident' });
+      if (phase === 'list') { started(); return pending; }
+      if (phase === 'refresh-failure') return false;
+      return true;
+    },
+    chargerTableauEtablissement: async () => {
+      calls.push({ refresh: 'overview' });
+      if (phase === 'overview') { started(); return pending; }
+      if (phase === 'overview-failure') return false;
+      return true;
+    },
+    console: { error() {} }
+  };
+  vm.runInNewContext(source.slice(helperStart, helperEnd) + source.slice(start, end), context);
+  return { context, element, button, form, calls, finish, reject, started: startedPromise, prefix,
+    setAuthorization: value => { authorization = value; },
+    submit: () => form.handlers.submit({ preventDefault() {}, currentTarget: form }) };
+}
+
+test('stale establishment creation forms cannot use another session', async () => {
+  for (const kind of ['staff', 'resident']) {
+    const app = createAccountForm(kind, 'normal');
+    app.setAuthorization('Bearer new');
+    await app.submit();
+    assert.equal(app.calls.length, 0);
+    assert.match(app.element(`establishment-${kind === 'staff' ? 'staff' : 'residents'}-status`).textContent, /session a changé/);
+  }
+});
+
+test('late establishment creation cannot alter a newer session', async () => {
+  for (const kind of ['staff', 'resident']) {
+    const phases = kind === 'staff' ? ['response', 'failure', 'list', 'overview'] : ['response', 'failure', 'list'];
+    for (const phase of phases) {
+      const app = createAccountForm(kind, phase);
+      const creating = app.submit();
+      await app.started;
+      app.setAuthorization('Bearer new');
+      app.element(`${app.prefix}-first-name`).value = 'New draft';
+      const status = app.element(`establishment-${kind === 'staff' ? 'staff' : 'residents'}-status`);
+      status.textContent = 'new-session';
+      const requestsBefore = app.calls.length;
+      if (phase === 'failure') app.reject(new Error('old error'));
+      else if (phase === 'response') app.finish({ identifier: 'ABC' });
+      else app.finish(true);
+      await creating;
+      assert.equal(app.calls.length, requestsBefore, `${kind} ${phase}`);
+      assert.equal(status.textContent, 'new-session');
+      assert.equal(app.element(`${app.prefix}-first-name`).value, 'New draft');
+      assert.equal(app.calls[0].options.headers.Authorization, 'Bearer old');
+    }
+  }
+});
+
+test('establishment creation preserves edited drafts and prevents duplicate submissions', async () => {
+  for (const kind of ['staff', 'resident']) {
+    const app = createAccountForm(kind, 'response');
+    const creating = app.submit();
+    await app.started;
+    app.button.disabled = false;
+    await app.submit();
+    assert.equal(app.calls.length, 1);
+    app.element(`${app.prefix}-first-name`).value = 'New draft';
+    app.finish({ identifier: 'ABC' });
+    await creating;
+    assert.equal(app.form.resets, undefined);
+    assert.equal(app.element(`${app.prefix}-first-name`).value, 'New draft');
+    assert.match(app.element(`establishment-${kind === 'staff' ? 'staff' : 'residents'}-status`).textContent, /ABC/);
+    assert.equal(app.button.disabled, false);
+  }
+});
+
+test('created account identifier remains visible if list refresh fails', async () => {
+  for (const kind of ['staff', 'resident']) {
+    const app = createAccountForm(kind, 'refresh-failure');
+    await app.submit();
+    const status = app.element(`establishment-${kind === 'staff' ? 'staff' : 'residents'}-status`).textContent;
+    assert.match(status, /ABC/);
+    assert.match(status, /Actualisation impossible/);
+    assert.equal(app.button.disabled, false);
+  }
+  const app = createAccountForm('staff', 'overview-failure');
+  await app.submit();
+  assert.match(app.element('establishment-staff-status').textContent, /ABC.*Actualisation impossible/);
+});
+
+test('failed account creation keeps the form and reports the error', async () => {
+  for (const kind of ['staff', 'resident']) {
+    const app = createAccountForm(kind, 'failure');
+    const creating = app.submit();
+    await app.started;
+    app.reject(new Error('Création refusée'));
+    await creating;
+    assert.equal(app.form.resets, undefined);
+    assert.equal(app.element(`${app.prefix}-first-name`).value, ' Camille ');
+    assert.equal(app.element(`establishment-${kind === 'staff' ? 'staff' : 'residents'}-status`).textContent, 'Création refusée');
+    assert.equal(app.button.disabled, false);
+  }
+});
+
+test('late establishment overview cannot populate a newer session', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const start = source.indexOf('    function reinitialiserChiffresEtablissement()');
+  const end = source.indexOf('    async function chargerSoignantsEtablissement()', start);
+  let authorization = 'Bearer old';
+  const pending = [], nodes = new Map();
+  const element = id => {
+    if (!nodes.has(id)) nodes.set(id, { children: [], textContent: '', replaceChildren() { this.children = []; }, append(...items) { this.children.push(...items); } });
+    return nodes.get(id);
+  };
+  const context = {
+    connectedUser: { id: 'director', role: 'establishment' },
+    notificationPreferencesSession: { userId: 'director', role: 'establishment', authorization },
+    establishmentOverviewLoadId: 0, SERVER_URL: '',
+    authHeaders: () => ({ Authorization: authorization }),
+    document: { getElementById: element, createElement: () => ({ append() {} }) },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    fetch: () => new Promise(resolve => pending.push(resolve)),
+    readResponse: async response => response, console: { error() {} }
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  const loading = context.chargerTableauEtablissement();
+  authorization = 'Bearer new';
+  element('establishment-overview-status').textContent = 'new-session';
+  pending[0]({ contacts: [] });
+  pending[1]({ residents: [{ first_name: 'Old', last_name: 'Resident' }] });
+  pending[2]({ staff: [] });
+  await loading;
+  assert.equal(element('establishment-overview-status').textContent, 'new-session');
+  assert.equal(element('establishment-overview-resident').children.length, 0);
 });
 
 test('home explanations for director and staff start closed without hiding actions', () => {
