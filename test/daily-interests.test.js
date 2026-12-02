@@ -167,6 +167,7 @@ test('late responses cannot display one account’s choices in another', async (
 test('recipe preferences affect daily choices without changing the default recipe', () => {
   const nodes = new Map();
   const context = {
+    window: { generationLiaisonLocale: () => 'fr-FR', generationLiaisonTranslate: text => text },
     document: { getElementById(id) {
       if (!nodes.has(id)) nodes.set(id, { textContent: '' });
       return nodes.get(id);
@@ -229,6 +230,7 @@ test('the daily background follows the photo, resets on logout and allows conten
 test('written ingredients select recipes containing the requested ingredient', () => {
   const nodes = new Map();
   const context = {
+    window: { generationLiaisonLocale: () => 'fr-FR', generationLiaisonTranslate: text => text },
     document: { getElementById(id) {
       if (!nodes.has(id)) nodes.set(id, { textContent: '' });
       return nodes.get(id);

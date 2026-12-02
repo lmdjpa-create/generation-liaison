@@ -1355,6 +1355,7 @@ test('account closure rows update their translations when the language changes',
   let loadCount = 0;
   let seniorQueueRefreshCount = 0;
   let removalQueueRefreshCount = 0;
+  let chartRefreshCount = 0;
   const requests = [{
     id: 'closure-id', name: 'Élodie Martin', email: 'elodie@example.test', role: 'staff',
     status: 'pending', premiumStatus: 'active', requestedAt: '2026-01-01T12:00:00Z',
@@ -1371,6 +1372,8 @@ test('account closure rows update their translations when the language changes',
       }
     },
     adminCan: () => true,
+    accountingChartState: { months: null, loading: true },
+    renderAccountingCharts: () => { chartRefreshCount++; },
     loadSeniorLinkRequests: async () => { seniorQueueRefreshCount++; },
     loadSeniorLinkRemovals: async () => { removalQueueRefreshCount++; },
     adminRequest: async () => { loadCount++; return { requests }; },
@@ -1411,6 +1414,7 @@ test('account closure rows update their translations when the language changes',
   assert.equal(loadCount, 2);
   assert.equal(seniorQueueRefreshCount, 1);
   assert.equal(removalQueueRefreshCount, 1);
+  assert.equal(chartRefreshCount, 1);
   assert.equal(search.value, 'elodie');
   assert.equal(row().children[3].textContent, 'Facility care staff');
   assert.equal(row().children[4].textContent, 'Needs review');

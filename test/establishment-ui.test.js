@@ -73,7 +73,7 @@ test('the indicative monthly price follows each approved tier', () => {
   const start = source.indexOf('    function establishmentTariff(count)');
   const end = source.indexOf('    async function loadEstablishments()', start);
   assert.ok(start >= 0 && end > start);
-  const context = {};
+  const context = { window: { generationLiaisonTranslate: text => text } };
   vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.tariff = establishmentTariff;`, context);
   for (const [count, expected] of [
     [null, 'Nombre non renseigné'], [1, '29 € HT / mois'], [10, '29 € HT / mois'],
@@ -457,6 +457,7 @@ test('administrative closure requires a reason and confirmation before requestin
   let confirmed = false;
   let overviewLoaded = true;
   const context = {
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
     prompt: () => 'Motif administratif suffisamment détaillé',
     confirm: () => confirmed,
     adminRequest: async (...args) => { requests.push(args); },
