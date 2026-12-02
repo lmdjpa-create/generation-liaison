@@ -9692,13 +9692,13 @@
         }
     }
 
-    async function chargerCorrespondants(role) {
+    async function chargerCorrespondants(role, isCurrent = () => true) {
         const select = document.getElementById(`message-contact-${role}`);
         const status = document.getElementById(`message-status-${role}`);
         const userId = connectedUser?.id;
         try {
             const result = await seniorLinksRequest('/api/messages/contacts');
-            if (connectedUser?.id !== userId || connectedUser?.role !== role) return false;
+            if (connectedUser?.id !== userId || connectedUser?.role !== role || !isCurrent()) return false;
             const previous = select.value;
             select.replaceChildren(new Option(window.generationLiaisonTranslate('Choisissez un correspondant'), ''));
             result.contacts.forEach(contact => select.add(new Option(
@@ -9723,6 +9723,10 @@
             status.textContent = result.contacts.length ? '' : window.generationLiaisonTranslate('Aucun contact pour le moment. Ajoutez-en dans Contacts.');
             return true;
         } catch (error) {
+            if (connectedUser?.id !== userId || connectedUser?.role !== role || !isCurrent()) {
+                console.error('Chargement des correspondants devenu obsolète :', error);
+                return false;
+            }
             status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les correspondants.');
             return false;
         }
@@ -9755,7 +9759,7 @@
         }
     }
 
-    async function ouvrirConversation(role, focusId = '') {
+    async function ouvrirConversation(role, focusId = '', isCurrent = () => true) {
         const select = document.getElementById(`message-contact-${role}`);
         const contactId = select.value;
         const container = document.getElementById(`message-list-${role}`);
@@ -9769,7 +9773,7 @@
         try {
             const focus = focusId ? `?focus=${encodeURIComponent(focusId)}` : '';
             const result = await seniorLinksRequest(`/api/messages/${encodeURIComponent(contactId)}${focus}`);
-            if (connectedUser?.id !== userId || connectedUser?.role !== role || select.value !== contactId) return false;
+            if (connectedUser?.id !== userId || connectedUser?.role !== role || select.value !== contactId || !isCurrent()) return false;
             if (focusId && !result.messages.some(message => message.id === focusId && !message.mine)) {
                 status.textContent = window.generationLiaisonTranslate('Ce message n’est plus disponible.');
                 return false;
@@ -9814,15 +9818,17 @@
                 await seniorLinksRequest(`/api/messages/${encodeURIComponent(contactId)}/read`, {
                     method: 'PATCH', body: { ids: unread }
                 });
-                if (connectedUser?.id !== userId || connectedUser?.role !== role || select.value !== contactId) return false;
+                if (connectedUser?.id !== userId || connectedUser?.role !== role || select.value !== contactId || !isCurrent()) return false;
                 chargerNotifications();
             }
             openMessageConversations[role] = contactId;
             status.textContent = '';
             return true;
         } catch (error) {
-            if (connectedUser?.id === userId && connectedUser?.role === role && select.value === contactId) {
+            if (connectedUser?.id === userId && connectedUser?.role === role && select.value === contactId && isCurrent()) {
                 status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les messages.');
+            } else {
+                console.error('Chargement de conversation devenu obsolète :', error);
             }
             return false;
         }
@@ -16322,15 +16328,20 @@
             };
         }
         let pendingNotificationId = new URLSearchParams(window.location.search).get('notification') || '';
+        let notificationOpeningRevision = 0;
         window.handlePendingNotification = async () => {
             const id = window.pendingPushNotificationId || pendingNotificationId;
             if (!id || !connectedUser || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) return;
+            const revision = ++notificationOpeningRevision;
             pendingNotificationId = id;
             window.pendingPushNotificationId = '';
             const userId = connectedUser.id;
+            const userRole = connectedUser.role;
+            const isCurrentUser = () => connectedUser?.id === userId && connectedUser?.role === userRole &&
+                notificationOpeningRevision === revision;
             try {
                 const announcements = await chargerMessagesAdministration();
-                if (connectedUser?.id !== userId) return;
+                if (!isCurrentUser()) return;
                 if (announcements?.announcements.some(item => item.id === id)) {
                     document.getElementById('admin-announcements-details').open = true;
                     document.getElementById('admin-announcements').scrollIntoView({ behavior: 'smooth' });
@@ -16344,7 +16355,7 @@
                     (connectedUser.role === 'aidant' && connectedUser.isLegalGuardian &&
                      connectedUser.guardianVerificationStatus !== 'approved')) return;
                 const notification = await seniorLinksRequest(`/api/notifications/open/${encodeURIComponent(id)}`);
-                if (connectedUser?.id !== userId) return;
+                if (!isCurrentUser()) return;
                 const opened = document.getElementById(`notification-opened-${connectedUser.role}`);
                 const card = document.createElement('article');
                 card.className = 'notification-card';
@@ -16358,7 +16369,7 @@
                     const role = connectedUser.role;
                     switchScreen('messages', true);
                     sauvegarderBrouillonMessage(role);
-                    if (!await chargerCorrespondants(role) || connectedUser?.id !== userId || connectedUser?.role !== role) return;
+                    if (!await chargerCorrespondants(role, isCurrentUser) || !isCurrentUser()) return;
                     sauvegarderBrouillonMessage(role);
                     const select = document.getElementById(`message-contact-${role}`);
                     select.value = notification.senderUserId;
@@ -16368,7 +16379,7 @@
                         showToast('Ce correspondant n’est plus associé à votre compte.', false);
                         return;
                     }
-                    if (!await ouvrirConversation(role, notification.entityId)) return;
+                    if (!await ouvrirConversation(role, notification.entityId, isCurrentUser) || !isCurrentUser()) return;
                     document.getElementById(`message-details-${role}`).open = true;
                     document.getElementById(`messages-${role}`).scrollIntoView({ behavior: 'smooth' });
                 } else if (connectedUser.role === 'aidant' && notification.safetyMessageId) {
@@ -16378,7 +16389,9 @@
                     await seniorLinksRequest(`/api/notifications/${encodeURIComponent(id)}`, {
                         method: 'PATCH', body: { read: true }
                     });
+                    if (!isCurrentUser()) return;
                     await chargerNotifications();
+                    if (!isCurrentUser()) return;
                 } else {
                     opened.replaceChildren(card);
                     switchScreen(`informations-${connectedUser.role}`);
@@ -16386,13 +16399,19 @@
                     await seniorLinksRequest(`/api/notifications/${encodeURIComponent(id)}`, {
                         method: 'PATCH', body: { read: true }
                     });
+                    if (!isCurrentUser()) return;
                     await chargerNotifications();
+                    if (!isCurrentUser()) return;
                 }
                 pendingNotificationId = '';
                 const url = new URL(window.location.href);
                 url.searchParams.delete('notification');
                 window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
             } catch (error) {
+                if (!isCurrentUser()) {
+                    console.error('Ouverture de notification devenue obsolète :', error);
+                    return;
+                }
                 showToast(window.generationLiaisonTranslateError(error.message, 'Impossible de confirmer l’ouverture de la notification.'), false, false);
             }
         };

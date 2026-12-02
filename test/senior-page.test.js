@@ -809,7 +809,7 @@ test('message contacts show availability per contact rather than a premium requi
     })
   };
   vm.runInNewContext(
-    `${extract('    async function chargerCorrespondants(role)', '    async function ouvrirConversation(')}\n` +
+    `${extract('    async function chargerCorrespondants(role,', '    async function ouvrirConversation(')}\n` +
     'globalThis.loadContacts = chargerCorrespondants;', context
   );
   assert.equal(await context.loadContacts('senior'), true);
@@ -818,6 +818,99 @@ test('message contacts show availability per contact rather than a premium requi
   assert.equal(list.children[0].children[0].disabled, false);
   assert.equal(list.children[2].children[0].disabled, true);
   assert.equal(status.textContent, '');
+});
+
+test('superseded contact requests do not replace the current account UI or show late errors', async () => {
+  for (const [fail, changeAccount] of [[false, false], [true, false], [false, true], [true, true]]) {
+    let active = true;
+    let resolveRequest;
+    let rejectRequest;
+    const request = new Promise((resolve, reject) => { resolveRequest = resolve; rejectRequest = reject; });
+    const status = { textContent: 'current' };
+    const select = { value: '', replaceChildren() { throw new Error('stale update'); } };
+    const logged = [];
+    const context = {
+      connectedUser: { id: 'user', role: 'pro' },
+      document: { getElementById: id => id.startsWith('message-contact-') ? select : status },
+      window: { generationLiaisonTranslateError: message => message },
+      console: { error: (...args) => logged.push(args) },
+      seniorLinksRequest: () => request
+    };
+    vm.runInNewContext(`${extract('    async function chargerCorrespondants(role,', '    function appliquerFiltreMessages(')}\nthis.load = chargerCorrespondants;`, context);
+    const loading = context.load('pro', () => active);
+    if (changeAccount) context.connectedUser = { id: 'new-user', role: 'pro' };
+    else active = false;
+    if (fail) rejectRequest(new Error('late error'));
+    else resolveRequest({ contacts: [{ id: 'old', name: 'Old' }] });
+    assert.equal(await loading, false);
+    assert.equal(status.textContent, 'current');
+    assert.equal(logged.length, fail ? 1 : 0);
+  }
+});
+
+test('a late read confirmation does not finalize a superseded conversation', async () => {
+  let active = true;
+  let finishRead;
+  let enteredRead;
+  const entered = new Promise(resolve => { enteredRead = resolve; });
+  const read = new Promise(resolve => { finishRead = resolve; });
+  const select = { value: 'contact', options: [{ value: 'contact' }], selectedOptions: [{ text: 'Contact' }] };
+  const status = { textContent: 'current' };
+  const container = { replaceChildren() {}, append() {} };
+  let refreshes = 0;
+  const context = {
+    connectedUser: { id: 'user', role: 'pro' }, openMessageConversations: {},
+    document: {
+      getElementById: id => id.startsWith('message-contact-') ? select
+        : id.startsWith('message-list-') ? container : id.startsWith('message-filter-') ? { value: 'all' } : status,
+      createElement: () => ({ style: { setProperty() {} }, setAttribute() {}, append() {} })
+    },
+    window: { generationLiaisonTranslate: text => text },
+    stopReadAloud() {}, reinitialiserPhotoMessages() {}, chargerPhotoMessages() {},
+    makeTextElement: () => ({}), formatDateTime: () => '', createReadAloudButton: () => ({}),
+    appliquerFiltreMessages() {}, chargerNotifications: () => { refreshes++; },
+    seniorLinksRequest: async (url, options) => {
+      if (options) { enteredRead(); return read; }
+      return { messages: [{ id: 'message', mine: false, body: 'Bonjour', readAt: null }] };
+    }
+  };
+  vm.runInNewContext(`${extract('    async function ouvrirConversation(role, focusId', '    let seniorConversationLoadingRevision')}\nthis.open = ouvrirConversation;`, context);
+  const opening = context.open('pro', 'message', () => active);
+  await entered;
+  active = false;
+  finishRead({});
+  assert.equal(await opening, false);
+  assert.equal(context.openMessageConversations.pro, undefined);
+  assert.equal(status.textContent, 'current');
+  assert.equal(refreshes, 0);
+});
+
+test('superseded message requests do not render or report errors to the current view', async () => {
+  for (const fail of [false, true]) {
+    let active = true;
+    let resolveRequest;
+    let rejectRequest;
+    const request = new Promise((resolve, reject) => { resolveRequest = resolve; rejectRequest = reject; });
+    const status = { textContent: 'current' };
+    const select = { value: 'contact' };
+    const container = { replaceChildren() { throw new Error('stale update'); } };
+    const logged = [];
+    const context = {
+      connectedUser: { id: 'user', role: 'pro' },
+      document: { getElementById: id => id.startsWith('message-contact-') ? select : id.startsWith('message-list-') ? container : status },
+      window: { generationLiaisonTranslateError: message => message },
+      console: { error: (...args) => logged.push(args) },
+      stopReadAloud() {}, seniorLinksRequest: () => request
+    };
+    vm.runInNewContext(`${extract('    async function ouvrirConversation(role, focusId', '    let seniorConversationLoadingRevision')}\nthis.open = ouvrirConversation;`, context);
+    const opening = context.open('pro', 'message', () => active);
+    active = false;
+    if (fail) rejectRequest(new Error('late error'));
+    else resolveRequest({ messages: [{ id: 'message', mine: false }] });
+    assert.equal(await opening, false);
+    assert.equal(status.textContent, 'current');
+    assert.equal(logged.length, fail ? 1 : 0);
+  }
 });
 
 test('shopping-list empty contact state follows the selected language', async () => {
@@ -2669,7 +2762,7 @@ test('only pending invitations appear in today, retain actions and are read when
       repondreInvitation() {}
     };
     vm.runInNewContext(
-      `${extract('    function actualiserCompteurNotifications(count)', '    async function chargerCorrespondants(role)')}\n` +
+      `${extract('    function actualiserCompteurNotifications(count)', '    async function chargerCorrespondants(role,')}\n` +
       'globalThis.load = chargerNotifications; globalThis.check = surveillerNotificationsVisibles;', context
     );
     await context.load();
@@ -3607,12 +3700,13 @@ test('opening a senior message notification opens the separate page and conversa
   const id = '0b4a1f2c-1234-4567-8123-123456789abc';
   const calls = [];
   const context = {
-    pendingNotificationId: id,
-    connectedUser: { role: 'senior' },
+    pendingNotificationId: id, notificationOpeningRevision: 0,
+    connectedUser: { id: 'senior', role: 'senior' },
     window: {
       pendingPushNotificationId: '',
       location: { href: `https://example.test/app-mobile.html?notification=${id}` },
-      history: { replaceState() {} }
+      history: { replaceState() {} },
+      generationLiaisonTranslateError: message => message
     },
     document: {
       getElementById: element,
@@ -3636,6 +3730,7 @@ test('opening a senior message notification opens the separate page and conversa
   };
   vm.runInNewContext(
     extract('    function mettreAJourCompteurMessage(role)', '    function configurerCompteursMessages()') +
+    extract('        function contenuNotification(notification)', '        let pendingNotificationId') +
     extract('        window.handlePendingNotification = async () => {',
       "        window.addEventListener('generation-notification-opened'"), context
   );
@@ -3680,9 +3775,9 @@ test('opening a professional notification shows it in today and marks it read', 
   const id = '0b4a1f2c-1234-4567-8123-123456789abc';
   const requests = [];
   const context = {
-    pendingNotificationId: id,
-    connectedUser: { role: 'pro', verificationStatus: 'approved' },
-    window: { pendingPushNotificationId: '', location: { href: `https://example.test/?notification=${id}` }, history: { replaceState() {} } },
+    pendingNotificationId: id, notificationOpeningRevision: 0,
+    connectedUser: { id: 'pro', role: 'pro', verificationStatus: 'approved' },
+    window: { pendingPushNotificationId: '', location: { href: `https://example.test/?notification=${id}` }, history: { replaceState() {} }, generationLiaisonTranslateError: message => message },
     document: { getElementById: element, createElement: () => ({ append() {} }) },
     URL, switchScreen() {}, makeTextElement: () => ({}), formatDateTime: () => '',
     chargerMessagesAdministration: async () => ({ announcements: [] }),
@@ -3693,7 +3788,8 @@ test('opening a professional notification shows it in today and marks it read', 
     chargerNotifications: async () => {},
     showToast: message => { throw new Error(message); }
   };
-  vm.runInNewContext(extract('        window.handlePendingNotification = async () => {',
+  vm.runInNewContext(extract('        function contenuNotification(notification)', '        let pendingNotificationId') +
+    extract('        window.handlePendingNotification = async () => {',
     "        window.addEventListener('generation-notification-opened'"), context);
   await context.window.handlePendingNotification();
   assert.equal(element('notification-opened-pro').scrolled, true);
@@ -3711,9 +3807,9 @@ test('opening a safety message notification goes to the automatic messages inbox
   const id = '0b4a1f2c-1234-4567-8123-123456789abc';
   const screens = [];
   const context = {
-    pendingNotificationId: id,
-    connectedUser: { role: 'aidant' },
-    window: { pendingPushNotificationId: '', location: { href: `https://example.test/?notification=${id}` }, history: { replaceState() {} } },
+    pendingNotificationId: id, notificationOpeningRevision: 0,
+    connectedUser: { id: 'aidant', role: 'aidant' },
+    window: { pendingPushNotificationId: '', location: { href: `https://example.test/?notification=${id}` }, history: { replaceState() {} }, generationLiaisonTranslateError: message => message },
     document: { getElementById: element, createElement: () => ({ append() {} }) },
     URL, switchScreen: screen => screens.push(screen), makeTextElement: () => ({}), formatDateTime: () => '',
     chargerMessagesAdministration: async () => ({ announcements: [] }),
@@ -3721,12 +3817,140 @@ test('opening a safety message notification goes to the automatic messages inbox
     chargerNotifications: async () => {},
     showToast: message => { throw new Error(message); }
   };
-  vm.runInNewContext(extract('        window.handlePendingNotification = async () => {',
+  vm.runInNewContext(extract('        function contenuNotification(notification)', '        let pendingNotificationId') +
+    extract('        window.handlePendingNotification = async () => {',
     "        window.addEventListener('generation-notification-opened'"), context);
   await context.window.handlePendingNotification();
   assert.deepEqual(screens, ['messages']);
   assert.equal(element('safety-messages-details').open, true);
   assert.equal(element('safety-messages-details').scrolled, true);
+});
+
+test('notification opening ignores late results and errors after an account or role change', async () => {
+  for (const phase of ['conversation', 'safety-patch', 'other-patch', 'refresh', 'patch-error']) {
+    const elements = new Map();
+    const element = id => {
+      if (!elements.has(id)) elements.set(id, {
+        open: false, value: '', replaceChildren() {}, scrollIntoView() { this.scrolled = true; }
+      });
+      return elements.get(id);
+    };
+    const id = '0b4a1f2c-1234-4567-8123-123456789abc';
+    const role = phase === 'conversation' ? 'senior' : phase === 'safety-patch' ? 'aidant' : 'pro';
+    let resolveDeferred;
+    let rejectDeferred;
+    let entered;
+    const waiting = new Promise(resolve => { entered = resolve; });
+    const deferred = new Promise((resolve, reject) => { resolveDeferred = resolve; rejectDeferred = reject; });
+    let refreshes = 0;
+    let navigationClears = 0;
+    const errors = [];
+    const loggedErrors = [];
+    const context = {
+      pendingNotificationId: id, notificationOpeningRevision: 0,
+      connectedUser: { id: 'old', role, verificationStatus: 'approved' },
+      window: {
+        pendingPushNotificationId: '', location: { href: `https://example.test/?notification=${id}` },
+        history: { replaceState() { navigationClears++; } }, generationLiaisonTranslateError: message => message
+      },
+      document: { getElementById: element, createElement: () => ({ append() {} }) },
+      URL, console: { error: (...args) => loggedErrors.push(args) },
+      switchScreen() {}, makeTextElement: () => ({}), formatDateTime: () => '',
+      chargerMessagesAdministration: async () => ({ announcements: [] }),
+      seniorLinksRequest: async (path, options) => {
+        if (!options) return phase === 'conversation'
+          ? { type: 'private_message', senderUserId: 'contact', entityId: 'message' }
+          : phase === 'safety-patch' ? { type: 'wellbeing_safety_check', safetyMessageId: 'message' }
+            : { type: 'other' };
+        if (phase.endsWith('patch') || phase === 'patch-error') { entered(); return deferred; }
+        return {};
+      },
+      chargerNotifications: async () => {
+        refreshes++;
+        if (phase === 'refresh') { entered(); return deferred; }
+      },
+      sauvegarderBrouillonMessage() {}, appliquerChangementCorrespondantMessage() {},
+      chargerCorrespondants: async () => true,
+      ouvrirConversation: async () => { entered(); return deferred; },
+      showToast: message => errors.push(message)
+    };
+    vm.runInNewContext(extract('        function contenuNotification(notification)', '        let pendingNotificationId') +
+      extract('        window.handlePendingNotification = async () => {',
+        "        window.addEventListener('generation-notification-opened'"), context);
+    const opening = context.window.handlePendingNotification();
+    await waiting;
+    context.connectedUser = phase === 'patch-error'
+      ? { id: 'old', role: 'aidant' } : { id: 'new', role };
+    if (phase === 'patch-error') rejectDeferred(new Error('Ancien compte'));
+    else resolveDeferred(true);
+    await opening;
+    assert.equal(navigationClears, 0, phase);
+    assert.equal(context.pendingNotificationId, id, phase);
+    assert.deepEqual(errors, [], phase);
+    assert.equal(loggedErrors.length, phase === 'patch-error' ? 1 : 0, phase);
+    if (phase === 'conversation') {
+      assert.equal(element('message-details-senior').open, false);
+      assert.equal(element('messages-senior').scrolled, undefined);
+    }
+    if (phase.endsWith('patch') || phase === 'patch-error') assert.equal(refreshes, 0, phase);
+  }
+});
+
+test('a newer notification supersedes an earlier opening without losing its pending state', async () => {
+  for (const newerFinishesFirst of [false, true]) {
+    for (const rejectOld of [false, true]) {
+      const firstId = '0b4a1f2c-1234-4567-8123-123456789abc';
+      const secondId = '1b4a1f2c-1234-4567-8123-123456789abc';
+      const deferred = [];
+      const screens = [];
+      const requests = [];
+      const errors = [];
+      const logged = [];
+      let clears = 0;
+      const context = {
+        pendingNotificationId: firstId, notificationOpeningRevision: 0,
+        connectedUser: { id: 'user', role: 'pro', verificationStatus: 'approved' },
+        window: {
+          pendingPushNotificationId: '', location: { href: `https://example.test/?notification=${firstId}` },
+          history: { replaceState() { clears++; } }, generationLiaisonTranslateError: message => message
+        },
+        document: { getElementById: () => ({ replaceChildren() {}, scrollIntoView() {} }), createElement: () => ({ append() {} }) },
+        URL, console: { error: (...args) => logged.push(args) },
+        chargerMessagesAdministration: () => new Promise((resolve, reject) => deferred.push({ resolve, reject })),
+        seniorLinksRequest: async path => { requests.push(path); return { type: 'other' }; },
+        chargerNotifications: async () => {},
+        switchScreen: screen => screens.push(screen), makeTextElement: () => ({}), formatDateTime: () => '',
+        showToast: message => errors.push(message)
+      };
+      vm.runInNewContext(extract('        function contenuNotification(notification)', '        let pendingNotificationId') +
+        extract('        window.handlePendingNotification = async () => {',
+          "        window.addEventListener('generation-notification-opened'"), context);
+      const oldOpening = context.window.handlePendingNotification();
+      context.window.pendingPushNotificationId = secondId;
+      const newOpening = context.window.handlePendingNotification();
+      const finishOld = async () => {
+        if (rejectOld) deferred[0].reject(new Error('ancienne ouverture'));
+        else deferred[0].resolve({ announcements: [] });
+        await oldOpening;
+      };
+      const finishNew = async () => { deferred[1].resolve({ announcements: [] }); await newOpening; };
+      if (newerFinishesFirst) {
+        await finishNew();
+        await finishOld();
+      } else {
+        await finishOld();
+        assert.equal(context.pendingNotificationId, secondId);
+        assert.equal(clears, 0);
+        await finishNew();
+      }
+      assert.deepEqual(screens, ['informations-pro']);
+      assert.equal(requests.filter(path => path.includes('/open/')).length, 1);
+      assert.ok(requests[0].includes(secondId));
+      assert.equal(clears, 1);
+      assert.deepEqual(errors, []);
+      assert.equal(logged.length, rejectOld ? 1 : 0);
+    }
+  }
 });
 
 test('opening an announcement notification works in the staff workspace', async () => {
@@ -3737,7 +3961,7 @@ test('opening an announcement notification works in the staff workspace', async 
   };
   const id = '0b4a1f2c-1234-4567-8123-123456789abc';
   const context = {
-    pendingNotificationId: id,
+    pendingNotificationId: id, notificationOpeningRevision: 0,
     connectedUser: { id: 'staff-1', role: 'staff' },
     window: { pendingPushNotificationId: '', location: { href: `https://example.test/?notification=${id}` }, history: { replaceState() {} } },
     document: { getElementById: element },
@@ -3796,7 +4020,7 @@ test('today inbox shows received messages and opens the selected conversation', 
     ouvrirConversation: async (role, id) => { opened.push([role, id]); return true; },
     showToast: message => { throw new Error(message); }
   };
-  vm.runInNewContext(extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role)'), context);
+  vm.runInNewContext(extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role,'), context);
   await context.chargerBoiteReception('aidant');
   const [card, safety, other, limitNotice] = element('aidant-today-inbox').children;
   assert.equal(safety.children[0].textContent, 'Message automatique pour Marie');
@@ -3869,7 +4093,7 @@ test('senior inbox filters unread conversations without hiding older-message lim
     makeTextElement: (tag, text) => ({ tag, textContent: text }),
     formatDateTime: value => value
   };
-  vm.runInNewContext(extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role)'), context);
+  vm.runInNewContext(extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role,'), context);
   await context.chargerBoiteReception('senior');
   let cards = element('senior-today-inbox').children.filter(card =>
     typeof card.className === 'string' && card.className.includes('today-inbox-item'));
@@ -3917,7 +4141,7 @@ test('today inbox distinguishes failed conversations from automatic messages', a
     },
     makeTextElement: (tag, text) => ({ tag, textContent: text })
   };
-  vm.runInNewContext(extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role)'), context);
+  vm.runInNewContext(extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role,'), context);
   await context.chargerBoiteReception('aidant');
   const children = element('aidant-today-inbox').children;
   assert.equal(children[0].textContent, 'Les conversations n’ont pas pu être chargées.');
@@ -3949,7 +4173,7 @@ test('English inbox translates interface text without changing message content',
     traduireMessageSecurite: text => text,
     formatDateTime: value => value
   };
-  vm.runInNewContext(extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role)'), context);
+  vm.runInNewContext(extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role,'), context);
   await context.chargerBoiteReception('aidant');
   const [conversation, automatic] = element('aidant-today-inbox').children;
   assert.equal(conversation.children[1].textContent, 'Bonjour');
@@ -3986,7 +4210,7 @@ test('SMS-style inbox groups private messages by correspondent for every messagi
       ouvrirConversation: async () => true,
       showToast() {}
     };
-    vm.runInNewContext(extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role)'), context);
+    vm.runInNewContext(extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role,'), context);
     await context.chargerBoiteReception(role);
     const inbox = element(`${role}-today-inbox`);
     assert.equal(inbox.children.length, 1, `${role} should show one thread per correspondent`);
