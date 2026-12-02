@@ -488,6 +488,180 @@ test('a late push cleanup cannot erase a newly connected session', async () => {
   assert.deepEqual(app.calls, []);
 });
 
+test('a late account closure response cannot log out or alter a new session', async () => {
+  for (const outcome of ['success', 'failure']) {
+    let authorization = 'Bearer old', finish, reject;
+    const pending = new Promise((resolve, fail) => { finish = resolve; reject = fail; });
+    const password = { value: 'old-password' }, status = { textContent: '' };
+    const button = { dataset: { closeAccount: 'senior' } };
+    const calls = [];
+    const context = {
+      connectedUser: { id: 'one', role: 'senior' },
+      notificationPreferencesSession: { userId: 'one', role: 'senior', authorization: 'Bearer old' },
+      authHeaders: () => ({ Authorization: authorization }),
+      document: { getElementById: () => password, querySelector: () => status },
+      window: { confirm: () => true, generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+      planningRequest: () => pending,
+      deconnecterUtilisateur: async options => calls.push(options),
+      showToast: (...args) => calls.push(args),
+      console: { error() {} }
+    };
+    vm.runInNewContext(extract('    async function demanderClotureCompte(button)', '    async function desactiverNotificationsPush(button)'), context);
+    const closing = context.demanderClotureCompte(button);
+    authorization = 'Bearer new';
+    password.value = 'new-password';
+    status.textContent = 'new-session';
+    if (outcome === 'success') finish({ message: 'Closed' });
+    else reject(new Error('Old failure'));
+    await closing;
+    assert.deepEqual(calls, []);
+    assert.equal(password.value, 'new-password');
+    assert.equal(status.textContent, 'new-session');
+    assert.equal(button.disabled, false);
+  }
+});
+
+test('a late establishment closure response cannot log out or alter a new session', async () => {
+  for (const outcome of ['success', 'failure']) {
+    let authorization = 'Bearer old', finish, reject, handler;
+    const pending = new Promise((resolve, fail) => { finish = resolve; reject = fail; });
+    const status = { textContent: '' }, button = {}, calls = [];
+    const form = { addEventListener: (_, listener) => { handler = listener; } };
+    const context = {
+      connectedUser: { id: 'one', role: 'establishment' },
+      notificationPreferencesSession: { userId: 'one', role: 'establishment', authorization: 'Bearer old' },
+      authHeaders: () => ({ Authorization: authorization }),
+      document: { getElementById: id => ({
+        'establishment-closure-form': form,
+        'establishment-closure-status': status,
+        'establishment-closure-password': { value: 'password' }
+      })[id] },
+      window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+      confirm: () => true, SERVER_URL: '',
+      fetch: () => pending, readResponse: async response => response,
+      deconnecterUtilisateur: async options => calls.push(options),
+      console: { error() {} }
+    };
+    vm.runInNewContext(extract("    document.getElementById('establishment-closure-form').addEventListener", '    function afficherConnexionInitiale()'), context);
+    const closing = handler({ preventDefault() {}, currentTarget: { querySelector: () => button } });
+    authorization = 'Bearer new';
+    status.textContent = 'new-session';
+    if (outcome === 'success') finish({});
+    else reject(new Error('Old failure'));
+    await closing;
+    assert.deepEqual(calls, []);
+    assert.equal(status.textContent, 'new-session');
+    assert.equal(button.disabled, false);
+  }
+});
+
+test('account closure logs out the session that requested it', async () => {
+  const calls = [], requests = [];
+  const password = { value: 'password' }, status = {};
+  const button = { dataset: { closeAccount: 'senior' } };
+  const context = {
+    connectedUser: { id: 'one', role: 'senior' },
+    notificationPreferencesSession: { userId: 'one', role: 'senior', authorization: 'Bearer current' },
+    authHeaders: () => ({ Authorization: 'Bearer current' }),
+    document: { getElementById: () => password, querySelector: () => status },
+    window: { confirm: () => true, generationLiaisonTranslate: text => text },
+    planningRequest: async (url, options) => { requests.push({ url, options }); return { message: 'Closed' }; },
+    deconnecterUtilisateur: async options => calls.push(options)
+  };
+  vm.runInNewContext(extract('    async function demanderClotureCompte(button)', '    async function desactiverNotificationsPush(button)'), context);
+  await context.demanderClotureCompte(button);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].sessionAlreadyRevoked, true);
+  assert.equal(requests[0].options.includeSenior, false);
+  assert.equal(password.value, '');
+  assert.equal(button.disabled, false);
+});
+
+test('a stale account view cannot submit closure under another session', async () => {
+  for (const role of ['senior', 'establishment']) {
+    let handler, requests = 0;
+    const calls = [];
+    const form = { addEventListener: (_, listener) => { handler = listener; } };
+    const context = {
+      connectedUser: { id: 'one', role },
+      notificationPreferencesSession: { userId: 'one', role, authorization: 'Bearer old' },
+      authHeaders: () => ({ Authorization: 'Bearer new' }),
+      document: { getElementById: () => form },
+      window: { generationLiaisonTranslate: text => text },
+      showToast: (...args) => calls.push(args),
+      planningRequest: () => { requests++; },
+      fetch: () => { requests++; }
+    };
+    if (role === 'senior') {
+      vm.runInNewContext(extract('    async function demanderClotureCompte(button)', '    async function desactiverNotificationsPush(button)'), context);
+      await context.demanderClotureCompte({ dataset: { closeAccount: role } });
+    } else {
+      vm.runInNewContext(extract("    document.getElementById('establishment-closure-form').addEventListener", '    function afficherConnexionInitiale()'), context);
+      await handler({ preventDefault() {} });
+    }
+    assert.equal(requests, 0);
+    assert.match(calls[0][0], /session a changé/);
+    assert.equal(calls[0][1], false);
+  }
+});
+
+test('a session changed during closure confirmation cannot submit the request', async () => {
+  for (const role of ['senior', 'establishment']) {
+    let authorization = 'Bearer old', handler, requests = 0;
+    const calls = [];
+    const confirm = () => { authorization = 'Bearer new'; return true; };
+    const form = { addEventListener: (_, listener) => { handler = listener; } };
+    const context = {
+      connectedUser: { id: 'one', role },
+      notificationPreferencesSession: { userId: 'one', role, authorization: 'Bearer old' },
+      authHeaders: () => ({ Authorization: authorization }),
+      document: { getElementById: id => id === 'establishment-closure-form' ? form : { value: 'password' }, querySelector: () => ({}) },
+      window: { generationLiaisonTranslate: text => text, confirm },
+      confirm, showToast: (...args) => calls.push(args),
+      planningRequest: () => { requests++; },
+      fetch: () => { requests++; }
+    };
+    if (role === 'senior') {
+      vm.runInNewContext(extract('    async function demanderClotureCompte(button)', '    async function desactiverNotificationsPush(button)'), context);
+      await context.demanderClotureCompte({ dataset: { closeAccount: role } });
+    } else {
+      vm.runInNewContext(extract("    document.getElementById('establishment-closure-form').addEventListener", '    function afficherConnexionInitiale()'), context);
+      await handler({ preventDefault() {} });
+    }
+    assert.equal(requests, 0);
+    assert.match(calls[0][0], /session a changé/);
+  }
+});
+
+test('establishment closure logs out the session that requested it', async () => {
+  let handler;
+  const calls = [], requests = [], button = {};
+  const form = { addEventListener: (_, listener) => { handler = listener; } };
+  const context = {
+    connectedUser: { id: 'one', role: 'establishment' },
+    notificationPreferencesSession: { userId: 'one', role: 'establishment', authorization: 'Bearer current' },
+    authHeaders: includeSenior => ({
+      Authorization: 'Bearer current',
+      ...(includeSenior === false ? {} : { 'X-Senior-Profile-Id': 'stale-profile' })
+    }),
+    document: { getElementById: id => ({
+      'establishment-closure-form': form,
+      'establishment-closure-status': {},
+      'establishment-closure-password': { value: 'password' }
+    })[id] },
+    window: { generationLiaisonTranslate: text => text },
+    confirm: () => true, SERVER_URL: '',
+    fetch: async (url, options) => { requests.push({ url, options }); return {}; }, readResponse: async response => response,
+    deconnecterUtilisateur: async options => calls.push(options)
+  };
+  vm.runInNewContext(extract("    document.getElementById('establishment-closure-form').addEventListener", '    function afficherConnexionInitiale()'), context);
+  await handler({ preventDefault() {}, currentTarget: { querySelector: () => button } });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].sessionAlreadyRevoked, true);
+  assert.equal(requests[0].options.headers['X-Senior-Profile-Id'], undefined);
+  assert.equal(button.disabled, false);
+});
+
 test('logout preserves a device registration reassigned to another session', async () => {
   const app = createLogout({ platform: 'web', token: 'shared-push' });
   const requests = [];

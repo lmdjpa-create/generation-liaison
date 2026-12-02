@@ -762,6 +762,12 @@ test('push session conflict translates to English', () => {
   ), 'This device is used by another session. Sign in again before changing notifications.');
 });
 
+test('stale session warning translates to English', () => {
+  const app = setup('en');
+  assert.equal(app.window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.'),
+    'The session has changed. Reload the page before continuing.');
+});
+
 test('senior access and removal queues translate their user-facing labels and errors', () => {
   const app = setup('en');
   for (const [french, english] of [

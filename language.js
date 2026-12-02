@@ -182,6 +182,7 @@
     'Saisissez un numéro mobile au format international, par exemple +33612345678.': 'Enter a mobile number in international format, for example +33612345678.',
     'Le canal demandé n’est pas encore configuré par l’administrateur.': 'The requested channel has not yet been configured by the administrator.',
     'Inscription push invalide.': 'Invalid push registration.',
+    'La session a changé. Rechargez la page avant de continuer.': 'The session has changed. Reload the page before continuing.',
     'Cet appareil est utilisé par une autre session. Reconnectez-vous avant de modifier les notifications.': 'This device is used by another session. Sign in again before changing notifications.',
     'Les notifications push de l’application iPhone ne sont pas encore disponibles.': 'Push notifications for the iPhone app are not yet available.',
     'Les notifications push ne sont pas encore configurées pour cet appareil.': 'Push notifications are not yet configured for this device.',

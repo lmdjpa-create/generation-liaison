@@ -9488,6 +9488,15 @@
 
     async function demanderClotureCompte(button) {
         const role = button.dataset.closeAccount;
+        const userId = connectedUser?.id;
+        const authorization = authHeaders(false).Authorization;
+        const isCurrentSession = () => connectedUser?.id === userId && connectedUser?.role === role &&
+            authHeaders(false).Authorization === authorization && notificationPreferencesSession?.userId === userId &&
+            notificationPreferencesSession.role === role && notificationPreferencesSession.authorization === authorization;
+        if (!userId || !authorization || !isCurrentSession()) {
+            showToast(window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.'), false);
+            return;
+        }
         const passwordInput = document.getElementById(`close-account-password-${role}`);
         const status = document.querySelector(`[data-close-account-status="${role}"]`);
         const password = passwordInput.value;
@@ -9501,22 +9510,33 @@
         ))) {
             return;
         }
+        if (!isCurrentSession()) {
+            showToast(window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.'), false);
+            return;
+        }
 
         button.disabled = true;
         status.textContent = window.generationLiaisonTranslate('Enregistrement de votre demande…');
         try {
             const result = await planningRequest('/api/account/closure-request', {
                 method: 'POST',
+                includeSenior: false,
                 body: { password }
             });
+            if (!isCurrentSession()) return;
             passwordInput.value = '';
             await deconnecterUtilisateur({
                 sessionAlreadyRevoked: true,
                 successMessage: result.message
             });
         } catch (error) {
+            if (!isCurrentSession()) {
+                console.error('Demande de clôture devenue obsolète :', error);
+                return;
+            }
             status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer la demande de clôture.');
             showToast(status.textContent, false);
+        } finally {
             button.disabled = false;
         }
     }
@@ -15356,17 +15376,35 @@
 
     document.getElementById('establishment-closure-form').addEventListener('submit', async event => {
         event.preventDefault();
+        const userId = connectedUser?.id;
+        const authorization = authHeaders(false).Authorization;
+        const isCurrentSession = () => connectedUser?.id === userId && connectedUser?.role === 'establishment' &&
+            authHeaders(false).Authorization === authorization && notificationPreferencesSession?.userId === userId &&
+            notificationPreferencesSession.role === 'establishment' && notificationPreferencesSession.authorization === authorization;
+        if (!userId || !authorization || !isCurrentSession()) {
+            showToast(window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.'), false);
+            return;
+        }
         if (!confirm(window.generationLiaisonTranslate('Désactiver votre compte et demander sa clôture ?'))) return;
+        if (!isCurrentSession()) {
+            showToast(window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.'), false);
+            return;
+        }
         const status = document.getElementById('establishment-closure-status');
         const button = event.currentTarget.querySelector('button');
         button.disabled = true;
         try {
             await readResponse(await fetch(`${SERVER_URL}/api/account/closure-request`, {
-                method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+                method: 'POST', headers: { ...authHeaders(false), 'Content-Type': 'application/json' },
                 body: JSON.stringify({ password: document.getElementById('establishment-closure-password').value })
             }));
+            if (!isCurrentSession()) return;
             await deconnecterUtilisateur({ sessionAlreadyRevoked: true, successMessage: 'Demande de clôture enregistrée.' });
         } catch (error) {
+            if (!isCurrentSession()) {
+                console.error('Demande de clôture devenue obsolète :', error);
+                return;
+            }
             status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de demander la clôture.');
         } finally {
             button.disabled = false;
