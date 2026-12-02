@@ -28,6 +28,7 @@ test('message and appointment read-aloud controls translate and explain the audi
   assert.equal(translate('🔊 Écouter'), '🔊 Listen');
   assert.equal(translate('Écouter le message'), 'Listen to the message');
   assert.equal(translate('Écouter le rendez-vous'), 'Listen to the appointment');
+  assert.equal(translate('Arrêtez la dictée avant de lancer la lecture.'), 'Stop dictation before starting playback.');
   assert.equal(
     translate('La lecture démarre uniquement lorsque vous appuyez sur « Écouter ». Les personnes à proximité peuvent entendre le contenu.'),
     'Playback starts only when you tap “Listen”. People nearby may hear the content.'

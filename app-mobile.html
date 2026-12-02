@@ -3491,6 +3491,7 @@
     let activeSeniorProfileId = localStorage.getItem('generation-liaison-active-senior') || '';
     let messageDictation = null;
     let taskDictation = null;
+    let wellbeingDictation = null;
     let messageRewriteRevision = 0;
     let messageRewriteOriginal = '';
     let familyAlbumRevision = 0;
@@ -3599,22 +3600,25 @@
 
     let activeReadAloud = null;
 
+    function resetReadAloudButton(button) {
+        button.textContent = window.generationLiaisonTranslate('🔊 Écouter');
+        button.setAttribute('aria-label', window.generationLiaisonTranslate(button.dataset.readAloudAriaLabel));
+        button.setAttribute('aria-pressed', 'false');
+    }
+
     function finishReadAloud(reading) {
         if (activeReadAloud !== reading) return;
         activeReadAloud = null;
-        reading.button.textContent = reading.buttonLabel;
-        reading.button.setAttribute('aria-label', reading.ariaLabel);
-        reading.button.setAttribute('aria-pressed', 'false');
+        resetReadAloudButton(reading.button);
     }
 
     function stopReadAloud() {
         const reading = activeReadAloud;
         if (!reading) return;
         activeReadAloud = null;
-        reading.button.textContent = reading.buttonLabel;
-        reading.button.setAttribute('aria-label', reading.ariaLabel);
-        reading.button.setAttribute('aria-pressed', 'false');
+        resetReadAloudButton(reading.button);
         window.speechSynthesis?.cancel();
+        return true;
     }
 
     function refreshReadAloudButtons() {
@@ -3634,8 +3638,6 @@
         button.textContent = window.generationLiaisonTranslate('🔊 Écouter');
         button.setAttribute('aria-label', window.generationLiaisonTranslate(ariaLabel));
         button.setAttribute('aria-pressed', 'false');
-        const buttonLabel = button.textContent;
-        const translatedAriaLabel = button.getAttribute('aria-label');
         button.addEventListener('click', () => {
             if (activeReadAloud?.button === button) {
                 stopReadAloud();
@@ -3648,11 +3650,15 @@
                 showToast('La lecture vocale n’est pas disponible sur cet appareil.', false);
                 return;
             }
+            if (messageDictation || taskDictation || wellbeingDictation) {
+                showToast('Arrêtez la dictée avant de lancer la lecture.', false);
+                return;
+            }
             if (louisAccueil) arreterAccueilLouis('Louis est arrêté pour la lecture à voix haute.');
             let reading;
             try {
                 const utterance = new SpeechSynthesisUtterance(spokenText);
-                reading = { button, buttonLabel, ariaLabel: translatedAriaLabel, utterance };
+                reading = { button, utterance };
                 utterance.lang = window.generationLiaisonLocale();
                 utterance.onend = () => finishReadAloud(reading);
                 utterance.onerror = event => {
@@ -6850,6 +6856,7 @@
         const status = document.getElementById('wellbeing-dictation-status');
         const input = document.getElementById('wellbeing-checkin-response');
         const button = event.currentTarget;
+        if (wellbeingDictation) return;
         if (!Recognition) {
             status.textContent = window.generationLiaisonTranslate('La dictée n’est pas disponible sur cet appareil. Vous pouvez écrire votre réponse.');
             button.disabled = true;
@@ -6857,7 +6864,9 @@
         }
         let recognition;
         try {
+            if (window.speechSynthesis && !stopReadAloud()) window.speechSynthesis.cancel();
             recognition = new Recognition();
+            wellbeingDictation = recognition;
             recognition.lang = window.generationLiaisonLocale();
             recognition.interimResults = false;
             recognition.maxAlternatives = 1;
@@ -6877,13 +6886,14 @@
             };
             recognition.onend = () => {
                 window.generationLiaisonListenings?.delete(recognition);
+                if (wellbeingDictation === recognition) wellbeingDictation = null;
                 button.disabled = false;
             };
-            window.speechSynthesis?.cancel();
             (window.generationLiaisonListenings ||= new Set()).add(recognition);
             recognition.start();
         } catch (error) {
             window.generationLiaisonListenings?.delete(recognition);
+            if (wellbeingDictation === recognition) wellbeingDictation = null;
             button.disabled = false;
             status.textContent = window.generationLiaisonTranslate('Impossible de démarrer la dictée. Vous pouvez écrire votre réponse.');
         }
@@ -10659,18 +10669,25 @@
         }
     }
 
-    function afficherAvertissementDicteeTache(status, message) {
-        status.textContent = message;
+    function afficherAvertissementDicteeTache(status, message, restorePrevious = false) {
         if (!taskDictation.taskBlockedWarnings) taskDictation.taskBlockedWarnings = [];
         const warnings = taskDictation.taskBlockedWarnings;
         const existing = warnings.find(warning => warning.element === status);
-        if (existing) existing.message = message;
-        else warnings.push({ element: status, message });
+        if (existing) {
+            if (status.textContent !== existing.message) existing.previous = status.textContent;
+            existing.message = message;
+            existing.restorePrevious = existing.restorePrevious || restorePrevious;
+        } else {
+            warnings.push({ element: status, message, previous: status.textContent, restorePrevious });
+        }
+        status.textContent = message;
     }
 
     function effacerAvertissementsDicteeTache(recognition) {
         for (const warning of recognition.taskBlockedWarnings || []) {
-            if (warning.element.textContent === warning.message) warning.element.textContent = '';
+            if (warning.element.textContent === warning.message) {
+                warning.element.textContent = warning.restorePrevious ? warning.previous : '';
+            }
         }
         recognition.taskBlockedWarnings = [];
     }
@@ -10721,7 +10738,7 @@
         let finished = false;
         let noteLimitMessage = '';
         try {
-            if (window.speechSynthesis) window.speechSynthesis.cancel();
+            if (window.speechSynthesis && !stopReadAloud()) window.speechSynthesis.cancel();
             recognition = new Recognition();
             recognition.taskRole = role;
             recognition.taskTarget = target;
@@ -10949,7 +10966,7 @@
         let recognition;
         let finished = false;
         try {
-            if (window.speechSynthesis) window.speechSynthesis.cancel();
+            if (window.speechSynthesis && !stopReadAloud()) window.speechSynthesis.cancel();
             recognition = new Recognition();
             recognition.messageRole = role;
             messageDictation = recognition;
@@ -13582,7 +13599,7 @@
                 const note = document.getElementById(`${role}-task-note`);
                 const status = document.getElementById(`${role}-task-note-dictation-status`);
                 if (taskDictation?.taskRole === role && taskDictation.taskTarget === 'note') {
-                    afficherAvertissementDicteeTache(status, window.generationLiaisonTranslate('Arrêtez la dictée avant d’effacer la note.'));
+                    afficherAvertissementDicteeTache(status, window.generationLiaisonTranslate('Arrêtez la dictée avant d’effacer la note.'), true);
                     return;
                 }
                 if (!note.value) {

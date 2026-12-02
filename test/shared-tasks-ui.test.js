@@ -405,6 +405,25 @@ test('long task note dictation retains final fragments and ignores late results'
   assert.equal(note.value.length, 1200);
   assert.equal(resumed.stopped, true);
   resumed.onend();
+
+  note.value = '';
+  context.dicterTache('aidant', 'note');
+  const withWarning = recognitions[6];
+  withWarning.onresult({ resultIndex: 0, results: [[{ transcript: 'Texte dicté' }]] });
+  const status = element('aidant-task-note-dictation-status');
+  const resultMessage = status.textContent;
+  context.afficherAvertissementDicteeTache(status, 'Arrêtez la dictée', true);
+  context.afficherAvertissementDicteeTache(status, 'Arrêtez la dictée', true);
+  context.dicterTache('aidant', 'note');
+  withWarning.onend();
+  assert.equal(status.textContent, resultMessage);
+
+  context.dicterTache('aidant', 'note');
+  const errorAfterWarning = recognitions[7];
+  context.afficherAvertissementDicteeTache(status, 'Arrêtez la dictée', true);
+  errorAfterWarning.onerror({ error: 'network' });
+  errorAfterWarning.onend();
+  assert.match(status.textContent, /échoué/);
 });
 
 test('switching task dictation targets preserves the active speech until stopped', () => {
@@ -805,7 +824,7 @@ test('both task panels provide a manual refresh button that reloads the right li
     document: {
       getElementById(id) {
         if (!elements.has(id)) elements.set(id, {
-          events: {}, value: '', maxLength: 1200, focused: false,
+          events: {}, value: '', textContent: '', maxLength: 1200, focused: false,
           addEventListener(type, handler) { this.events[type] = handler; },
           focus() { this.focused = true; }
         });

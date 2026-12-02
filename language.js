@@ -3712,6 +3712,7 @@
     'Choisir une voix': 'Choose a voice',
     'Voix de l’appareil': 'Device voice',
     'Arrêter la lecture': 'Stop reading',
+    'Arrêtez la dictée avant de lancer la lecture.': 'Stop dictation before starting playback.',
     'La lecture vocale n’est pas disponible sur cet appareil.': 'Speech is not available on this device.',
     'La lecture a échoué. Vérifiez le son et les réglages de votre appareil.':
       'Reading failed. Check your device sound and settings.',

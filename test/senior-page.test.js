@@ -287,6 +287,9 @@ function readAloudTestContext(supported = true) {
       constructor(text) { this.text = text; }
     } : undefined,
     showToast: (...args) => toasts.push(args),
+    messageDictation: null,
+    taskDictation: null,
+    wellbeingDictation: null,
     louisAccueil: null,
     console
   };
@@ -327,6 +330,165 @@ test('read-aloud button reports unsupported devices and synthesis errors', () =>
   failed.utterances[0].onerror({ error: 'synthesis-failed' });
   assert.equal(failed.toasts[0][0], 'La lecture a échoué. Vérifiez le son et les réglages de votre appareil.');
   assert.equal(failedButton.attributes['aria-pressed'], 'false');
+});
+
+test('read-aloud controls keep the current language after ending or stopping', () => {
+  const { context, utterances } = readAloudTestContext();
+  const button = context.createReadAloudButton('Bonjour', 'Écouter le message');
+  context.window.generationLiaisonTranslate = text => ({
+    '🔊 Écouter': '🔊 Listen',
+    'Écouter le message': 'Listen to the message',
+    'Arrêter la lecture': 'Stop reading'
+  })[text] || text;
+  context.window.generationLiaisonLocale = () => 'en-US';
+  context.refreshReadAloudButtons();
+  button.listeners.click();
+  assert.equal(utterances[0].lang, 'en-US');
+  utterances[0].onend();
+  assert.equal(button.textContent, '🔊 Listen');
+  assert.equal(button.attributes['aria-label'], 'Listen to the message');
+  button.listeners.click();
+  button.listeners.click();
+  assert.equal(button.textContent, '🔊 Listen');
+  assert.equal(button.attributes['aria-label'], 'Listen to the message');
+  button.listeners.click();
+  context.window.generationLiaisonTranslate = text => text;
+  context.refreshReadAloudButtons();
+  assert.equal(button.textContent, '🔊 Écouter');
+  assert.equal(button.attributes['aria-label'], 'Écouter le message');
+  utterances[2].onend();
+  assert.equal(button.textContent, '🔊 Écouter');
+});
+
+test('starting message or task dictation resets any active read-aloud button', () => {
+  const testContext = readAloudTestContext();
+  const { context, utterances } = testContext;
+  const elements = new Map();
+  context.document.getElementById = id => {
+    if (!elements.has(id)) elements.set(id, {
+      value: '', textContent: '', disabled: false, maxLength: 1200, open: true
+    });
+    return elements.get(id);
+  };
+  context.connectedUser = { id: 'alice', role: 'senior', seniorId: 'senior-1' };
+  context.messageDictation = null;
+  context.taskDictation = null;
+  context.window.SpeechRecognition = class {
+    start() {}
+    abort() {}
+  };
+  vm.runInNewContext(extract('    function annulerDicteeMessage()', '    function annulerPropositionMessage()'), context);
+  vm.runInNewContext(extract('    function annulerDicteeTache()', '    function annulerPropositionTache()'), context);
+  const button = context.createReadAloudButton('Bonjour', 'Écouter le message');
+
+  button.listeners.click();
+  context.dicterMessage('senior');
+  assert.equal(button.attributes['aria-pressed'], 'false');
+  assert.equal(button.textContent, '🔊 Écouter');
+  assert.equal(testContext.cancelCount, 1);
+  utterances[0].onend();
+  assert.equal(button.attributes['aria-pressed'], 'false');
+  context.annulerDicteeMessage();
+
+  button.listeners.click();
+  context.dicterTache('senior');
+  assert.equal(button.attributes['aria-pressed'], 'false');
+  assert.equal(testContext.cancelCount, 2);
+  context.annulerDicteeTache();
+  context.dicterTache('senior');
+  assert.equal(testContext.cancelCount, 3);
+  context.annulerDicteeTache();
+});
+
+test('read-aloud waits until message or task dictation has finished', () => {
+  const { context, utterances, toasts } = readAloudTestContext();
+  const elements = new Map();
+  context.document.getElementById = id => {
+    if (!elements.has(id)) elements.set(id, {
+      value: '', textContent: '', disabled: false, maxLength: 1200, open: true, focus() {}
+    });
+    return elements.get(id);
+  };
+  context.connectedUser = { id: 'alice', role: 'senior', seniorId: 'senior-1' };
+  const recognitions = [];
+  context.window.SpeechRecognition = class {
+    constructor() { recognitions.push(this); }
+    start() {}
+    stop() {}
+  };
+  context.annulerPropositionMessage = () => {};
+  vm.runInNewContext(extract('    function annulerDicteeMessage()', '    function annulerPropositionMessage()'), context);
+  vm.runInNewContext(extract('    function annulerDicteeTache()', '    function annulerPropositionTache()'), context);
+  const button = context.createReadAloudButton('Bonjour', 'Écouter le message');
+
+  for (const [start, stop, inputId] of [
+    [() => context.dicterMessage('senior'), () => context.dicterMessage('senior'), 'message-text-senior'],
+    [() => context.dicterTache('senior', 'note'), () => context.dicterTache('senior', 'note'), 'senior-task-note']
+  ]) {
+    start();
+    const recognition = recognitions[recognitions.length - 1];
+    button.listeners.click();
+    assert.equal(utterances.length, 0);
+    assert.equal(button.attributes['aria-pressed'], 'false');
+    assert.equal(toasts[toasts.length - 1][0], 'Arrêtez la dictée avant de lancer la lecture.');
+    stop();
+    button.listeners.click();
+    assert.equal(utterances.length, 0);
+    recognition.onresult({ resultIndex: 0, results: [{ 0: { transcript: 'Texte dicté' }, isFinal: true }] });
+    assert.equal(context.document.getElementById(inputId).value, 'Texte dicté');
+    recognition.onend();
+  }
+  button.listeners.click();
+  assert.equal(utterances.length, 1);
+  assert.equal(button.attributes['aria-pressed'], 'true');
+});
+
+test('wellbeing dictation and read-aloud do not play over each other', () => {
+  const testContext = readAloudTestContext();
+  const { context, utterances, toasts } = testContext;
+  const elements = new Map();
+  context.document.getElementById = id => {
+    if (!elements.has(id)) elements.set(id, {
+      value: '', textContent: '', disabled: false, listeners: {},
+      addEventListener(name, callback) { this.listeners[name] = callback; },
+      focus() {}
+    });
+    return elements.get(id);
+  };
+  let recognition;
+  context.window.SpeechRecognition = class {
+    constructor() { recognition = this; }
+    start() {}
+  };
+  vm.runInNewContext(extract("    document.getElementById('wellbeing-dictation-button').addEventListener", "    document.getElementById('wellbeing-checkin-form').addEventListener"), context);
+  const button = context.createReadAloudButton('Bonjour', 'Écouter le message');
+  const dictationButton = context.document.getElementById('wellbeing-dictation-button');
+
+  button.listeners.click();
+  dictationButton.listeners.click({ currentTarget: dictationButton });
+  assert.equal(button.attributes['aria-pressed'], 'false');
+  assert.equal(testContext.cancelCount, 1);
+  utterances[0].onend();
+  button.listeners.click();
+  assert.equal(utterances.length, 1);
+  assert.equal(toasts[toasts.length - 1][0], 'Arrêtez la dictée avant de lancer la lecture.');
+  recognition.onresult({ results: [[{ transcript: 'Tout va bien' }]] });
+  assert.equal(context.document.getElementById('wellbeing-checkin-response').value, 'Tout va bien');
+  recognition.onend();
+  button.listeners.click();
+  assert.equal(utterances.length, 2);
+  assert.equal(button.attributes['aria-pressed'], 'true');
+  utterances[1].onend();
+  dictationButton.listeners.click({ currentTarget: dictationButton });
+  recognition.onerror({ error: 'not-allowed' });
+  button.listeners.click();
+  assert.equal(utterances.length, 2);
+  recognition.onend();
+  context.window.SpeechRecognition = class { start() { throw new Error('start failed'); } };
+  dictationButton.listeners.click({ currentTarget: dictationButton });
+  assert.equal(dictationButton.disabled, false);
+  button.listeners.click();
+  assert.equal(utterances.length, 3);
 });
 
 test('emergency passport uses current contacts and keeps entered details client-side', async () => {
