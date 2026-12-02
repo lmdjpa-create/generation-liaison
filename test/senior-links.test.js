@@ -32,12 +32,16 @@ const sentTabletMails = [];
 let failTabletMail = false;
 let checkedOutClients = 0;
 let failConsentListing = false;
+let beforePushInsert = null;
 
 before(async () => {
   db = new PGlite();
   await db.waitReady;
   pg.Pool = class {
     async query(sql, values) {
+      if (beforePushInsert && sql.includes('INSERT INTO app_push_subscriptions') && sql.includes('session_token_hash')) {
+        await beforePushInsert();
+      }
       if (failConsentListing && sql.includes('SELECT recipient.id, recipient.name, organization.name AS organization_name')) {
         throw new Error('test consent listing failure');
       }
@@ -1193,6 +1197,85 @@ test('iOS native push registration is rejected but existing registrations can be
     assert.equal(removed.data.registered, false);
   } finally {
     delivery.isConfigured = previous;
+  }
+});
+
+test('push subscriptions follow the session that last registered the device', async () => {
+  const email = 'session-push-owner@example.test';
+  const first = await register(email, 'senior');
+  const login = await request('/api/auth/login', { body: { email, password: 'a-test-password-123' } });
+  assert.equal(login.status, 200);
+  const second = login.data;
+  const original = delivery.isConfigured;
+  delivery.isConfigured = () => ({ nativePush: true });
+  const body = { platform: 'android', token: 'session-device' };
+  const subscription = async () => (await db.query(
+    'SELECT user_id, session_token_hash FROM app_push_subscriptions WHERE platform = $1 AND token = $2',
+    [body.platform, body.token]
+  )).rows;
+  try {
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: first, body })).status, 201);
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: second, body })).status, 201);
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: first, method: 'DELETE', body })).status, 200);
+    assert.equal((await subscription()).length, 1);
+    const logoutFirst = await fetch(`${baseUrl}/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${first.token}` } });
+    assert.equal(logoutFirst.status, 204);
+    assert.equal((await subscription()).length, 1);
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: first, body })).status, 401);
+    const logoutSecond = await fetch(`${baseUrl}/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${second.token}` } });
+    assert.equal(logoutSecond.status, 204);
+    assert.equal((await subscription()).length, 0);
+  } finally {
+    delivery.isConfigured = original;
+  }
+});
+
+test('a push registration arriving after logout cannot restore the subscription', async () => {
+  const user = await register('push-late-logout@example.test', 'senior');
+  const original = delivery.isConfigured;
+  delivery.isConfigured = () => ({ nativePush: true });
+  let release, reached;
+  const blocked = new Promise(resolve => { release = resolve; });
+  const atInsert = new Promise(resolve => { reached = resolve; });
+  beforePushInsert = async () => { reached(); await blocked; };
+  try {
+    const registration = request('/api/notifications/push-subscriptions', {
+      user, body: { platform: 'android', token: 'late-device' }
+    });
+    await atInsert;
+    const logout = await fetch(`${baseUrl}/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${user.token}` } });
+    assert.equal(logout.status, 204);
+    release();
+    assert.equal((await registration).status, 401);
+    assert.equal((await db.query('SELECT id FROM app_push_subscriptions WHERE token = $1', ['late-device'])).rows.length, 0);
+  } finally {
+    release();
+    beforePushInsert = null;
+    delivery.isConfigured = original;
+  }
+});
+
+test('revoking all sessions removes their push subscriptions but keeps legacy subscriptions', async () => {
+  const user = await register('push-revoke-all@example.test', 'senior');
+  const original = delivery.isConfigured;
+  delivery.isConfigured = () => ({ nativePush: true });
+  try {
+    assert.equal((await request('/api/notifications/push-subscriptions', {
+      user, body: { platform: 'android', token: 'bound-device' }
+    })).status, 201);
+    await db.query(
+      `INSERT INTO app_push_subscriptions (id, user_id, platform, token)
+       VALUES ($1, $2, 'android', 'legacy-device')`,
+      [randomUUID(), user.user.id]
+    );
+    await db.query('DELETE FROM app_sessions WHERE user_id = $1', [user.user.id]);
+    const remaining = await db.query(
+      'SELECT token FROM app_push_subscriptions WHERE user_id = $1 ORDER BY token',
+      [user.user.id]
+    );
+    assert.deepEqual(remaining.rows.map(row => row.token), ['legacy-device']);
+  } finally {
+    delivery.isConfigured = original;
   }
 });
 

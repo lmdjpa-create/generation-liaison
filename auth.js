@@ -560,6 +560,12 @@ function createAuthService(pool) {
           expires_at TIMESTAMPTZ NOT NULL,
           created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
+        ALTER TABLE app_push_subscriptions
+          ADD COLUMN IF NOT EXISTS session_token_hash CHAR(64)
+          REFERENCES app_sessions(token_hash) ON DELETE CASCADE;
+        CREATE INDEX IF NOT EXISTS app_push_subscriptions_session_idx
+          ON app_push_subscriptions (session_token_hash)
+          WHERE session_token_hash IS NOT NULL;
         CREATE TABLE IF NOT EXISTS app_password_resets (
           user_id UUID PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
           token_hash CHAR(64) NOT NULL UNIQUE,

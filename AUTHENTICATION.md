@@ -173,7 +173,7 @@ SMS and e-mail preferences belong to the account, not the selected senior profil
 
 Automatic notification permission checks are tied to the requesting session; a late result does not update a new session. A device permission prompt already opened by the browser or operating system cannot be cancelled by the app.
 
-Manual push setup stops local changes and avoids starting a registration after a session change. An already-started server request or device unsubscription cannot be cancelled reliably and may still affect the subscription after a session change.
+Manual push setup stops local changes and avoids starting a registration after a session change. New server registrations are tied to the session that last registered the device: revoking that session removes its registration, and a late registration cannot survive its revocation. Removing a registration from an older session does not remove one reassigned to another session. Older registrations without a session remain until explicitly removed or re-registered. Expiry alone does not delete a session row or its registration. An already-started device unsubscription cannot be cancelled reliably and may still affect a later subscription on the same device.
 
 Logging out and enabling or removing the device's push subscription are account actions and do not require a selected senior profile.
 

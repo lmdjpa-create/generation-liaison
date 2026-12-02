@@ -7122,16 +7122,24 @@ app.post('/api/notifications/push-subscriptions', requireAuth, async (req, res) 
     return res.status(400).json({ error: 'Abonnement Web Push invalide ou fournisseur non autorisé.' });
   }
   try {
-    await pool.query(
-      `INSERT INTO app_push_subscriptions (id, user_id, platform, token, language)
-       VALUES ($1, $2, $3, $4, $5)
+    const sessionHash = createHash('sha256').update(req.authToken).digest('hex');
+    const result = await pool.query(
+      `INSERT INTO app_push_subscriptions (id, user_id, platform, token, language, session_token_hash)
+       SELECT $1, $2, $3, $4, $5, session.token_hash
+       FROM app_sessions session
+       WHERE session.token_hash = $6 AND session.user_id = $2 AND session.expires_at > CURRENT_TIMESTAMP
        ON CONFLICT (platform, token)
        DO UPDATE SET user_id = EXCLUDED.user_id, language = EXCLUDED.language,
-         created_at = CURRENT_TIMESTAMP`,
-      [randomUUID(), req.authUser.id, platform, normalizedToken, language]
+         session_token_hash = EXCLUDED.session_token_hash, created_at = CURRENT_TIMESTAMP
+       RETURNING id`,
+      [randomUUID(), req.authUser.id, platform, normalizedToken, language, sessionHash]
     );
+    if (!result.rows.length) return res.status(401).json({ error: 'Votre session a expiré. Reconnectez-vous.' });
     res.status(201).json({ registered: true });
   } catch (error) {
+    if (error.code === '23503' && error.constraint === 'app_push_subscriptions_session_token_hash_fkey') {
+      return res.status(401).json({ error: 'Votre session a expiré. Reconnectez-vous.' });
+    }
     sendApiError(res, error, 'Impossible d’enregistrer cet appareil pour les notifications.');
   }
 });
@@ -7145,8 +7153,9 @@ app.delete('/api/notifications/push-subscriptions', requireAuth, async (req, res
   try {
     await pool.query(
       `DELETE FROM app_push_subscriptions
-       WHERE user_id = $1 AND platform = $2 AND token = $3`,
-      [req.authUser.id, platform, token.trim()]
+       WHERE user_id = $1 AND platform = $2 AND token = $3
+         AND (session_token_hash = $4 OR session_token_hash IS NULL)`,
+      [req.authUser.id, platform, token.trim(), createHash('sha256').update(req.authToken).digest('hex')]
     );
     res.json({ registered: false });
   } catch (error) {
