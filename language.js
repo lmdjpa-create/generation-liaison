@@ -989,6 +989,15 @@
     'L’application est gratuite. Le futur carnet de soins Premium est envisagé à 9,90 € TTC par mois, mais n’est pas encore disponible ; ses modalités restent à préciser. Ces conditions ne créent aucun abonnement ni paiement ; une offre payante nécessitera une information et une acceptation distinctes.': 'The app is free. A future Premium care journal is planned at €9.90 including tax per month, but is not yet available; its terms remain to be specified. These terms create no subscription or payment; a paid offer will require separate information and acceptance.',
     'L’application est gratuite. Le futur carnet de soins Premium est envisagé à 9,90 € TTC par mois, mais n’est pas encore disponible ; ses modalités restent à préciser et aucun paiement n’est actuellement activé dans l’application. La disponibilité permanente ne peut être garantie, notamment en cas de maintenance, d’incident réseau ou de défaillance d’un prestataire technique.': 'The app is free. A future Premium care journal is planned at €9.90 including tax per month, but is not yet available; its terms remain to be specified and no payment is currently enabled. Continuous availability cannot be guaranteed, particularly during maintenance, network incidents or technical provider failures.',
     'Offres et paiements : ce qui est prévu': 'Offers and payments: what is planned',
+    'Feuille de route des offres': 'Offers roadmap',
+    'Aucune date de lancement n’est confirmée pour ces projets. Les étapes ci-dessous ne constituent pas une promesse de disponibilité.':
+      'No launch date has been confirmed for these projects. The steps below are not a promise of availability.',
+    'Paiements : configurer et vérifier les moyens de paiement, la facturation et la résiliation avant toute souscription en ligne.':
+      'Payments: configure and verify payment methods, invoicing and cancellation before any online subscription.',
+    'Carnet de soins : définir les fonctions et vérifier les exigences de sécurité, de protection des données de santé et d’hébergement HDS avant tout lancement. Aucune certification HDS n’est revendiquée.':
+      'Care journal: define the features and check security, health data protection and HDS hosting requirements before any launch. No HDS certification is claimed.',
+    'Tablettes : confirmer les partenaires, les prix et les conditions de livraison avant toute commande.':
+      'Tablets: confirm partners, prices and delivery terms before accepting any orders.',
     'Des informations claires avant toute souscription': 'Clear information before subscribing',
     'Aucun paiement ni abonnement payant en ligne n’est actuellement activé. Les projets ci-dessous ne constituent ni une commande ni un engagement.': 'No online payment or paid subscription is currently enabled. The plans below do not constitute an order or commitment.',
     'Les comptes senior et proches sont actuellement gratuits.': 'Senior and family accounts are currently free.',

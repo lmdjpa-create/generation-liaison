@@ -19,6 +19,11 @@ test('future paid offers are clearly distinguished from available services', () 
   assert.match(offers, /carnet actuel ne doit pas contenir de données de santé/);
   assert.match(offers, /exprimer son intérêt ne crée ni commande ni paiement/);
   assert.match(offers, /leurs tarifs et modalités restent à préciser/);
+  assert.match(offers, /<h3>Feuille de route des offres<\/h3>/);
+  assert.match(offers, /Aucune date de lancement n’est confirmée/);
+  assert.match(offers, /Paiements : configurer et vérifier les moyens de paiement, la facturation et la résiliation/);
+  assert.match(offers, /Carnet de soins : définir les fonctions[\s\S]*Aucune certification HDS n’est revendiquée/);
+  assert.match(offers, /Tablettes : confirmer les partenaires, les prix et les conditions de livraison/);
   const louisOffer = 'Une option payante Louis pour les professionnels de santé est à l’étude, par exemple pour signaler une allergie médicamenteuse possible. Cette fonction n’existe pas encore ; sa faisabilité, sa sécurité et son statut réglementaire doivent être évalués avec des professionnels avant toute mise en service. Son prix n’est pas défini. Ne saisissez aucune donnée de patient.';
   assert.ok(offers.includes(louisOffer));
   assert.ok(mobileSource.includes(louisOffer));
@@ -29,6 +34,11 @@ test('future paid offers are clearly distinguished from available services', () 
   assert.match(window.generationLiaisonTranslate(louisOffer), /does not yet exist/);
   for (const text of [
     'Offres et paiements : ce qui est prévu',
+    'Feuille de route des offres',
+    'Aucune date de lancement n’est confirmée pour ces projets. Les étapes ci-dessous ne constituent pas une promesse de disponibilité.',
+    'Paiements : configurer et vérifier les moyens de paiement, la facturation et la résiliation avant toute souscription en ligne.',
+    'Carnet de soins : définir les fonctions et vérifier les exigences de sécurité, de protection des données de santé et d’hébergement HDS avant tout lancement. Aucune certification HDS n’est revendiquée.',
+    'Tablettes : confirmer les partenaires, les prix et les conditions de livraison avant toute commande.',
     'Des informations claires avant toute souscription',
     'Aucun paiement ni abonnement payant en ligne n’est actuellement activé. Les projets ci-dessous ne constituent ni une commande ni un engagement.',
     'Les comptes senior et proches sont actuellement gratuits.',
