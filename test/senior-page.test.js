@@ -2830,7 +2830,7 @@ test('visit change notifications appear in today without response buttons and be
     const requests = [];
     const context = {
       connectedUser: { id: 'user', role }, notificationLoadId: 0, notificationCountLoadId: 0,
-      notificationReadEntries: [], invitationResponsesPending: new Map(),
+      notificationReadEntries: [], invitationResponsesPending: new Map(), authHeaders: () => ({}),
       document: {
         hidden: false,
         getElementById: id => id === `screen-${role}` ? screen : id === `notifications-${role}` ? container : badge,
@@ -2889,6 +2889,7 @@ test('late notification read responses never update or alert another account or 
     let refreshes = 0;
     const context = {
       connectedUser: { id: 'old', role: 'pro' }, notificationLoadId: 0, notificationReadEntries: [entry],
+      authHeaders: () => ({}),
       notificationVisible: () => true,
       setTimeout: callback => { timer = callback; return 1; }, clearTimeout() {},
       planningRequest: () => request, rafraichirCompteurNotifications: () => { refreshes++; },
@@ -2912,6 +2913,51 @@ test('late notification read responses never update or alert another account or 
   }
 });
 
+test('a removed notification refreshes the current list without affecting another account', async () => {
+  for (const scenario of ['current', 'replacement', 'account', 'already-refreshing', 'refresh-error', 'other-error']) {
+    let timer;
+    let rejectRead;
+    const request = new Promise((resolve, reject) => { rejectRead = reject; });
+    const status = { textContent: 'Non lu' };
+    const card = { isConnected: true, classList: { remove() {} } };
+    const entry = { id: 'notice', userId: 'old', role: 'pro', card, status };
+    const toasts = [];
+    const logs = [];
+    let refreshes = 0;
+    const context = {
+      connectedUser: { id: 'old', role: 'pro' }, notificationReadEntries: [entry],
+      authHeaders: () => ({}),
+      notificationVisible: () => true,
+      setTimeout: callback => { timer = callback; return 1; }, clearTimeout() {},
+      planningRequest: () => request,
+      chargerNotifications: async () => {
+        refreshes++;
+        if (scenario === 'refresh-error') throw new Error('Refresh failed');
+      },
+      showToast: message => toasts.push(message),
+      console: { error: (...args) => logs.push(args) },
+      window: { generationLiaisonTranslateError: message => message }
+    };
+    vm.runInNewContext(`${extract('    function surveillerNotificationsVisibles()', '    async function chargerMessagesAdministration()')}\nthis.check = surveillerNotificationsVisibles;`, context);
+    context.check();
+    const pending = timer();
+    if (scenario === 'replacement') {
+      context.notificationReadEntries = [{ ...entry, card: { isConnected: true }, timer: 12 }];
+    }
+    if (scenario === 'account') context.connectedUser = { id: 'new', role: 'pro' };
+    if (scenario === 'already-refreshing') entry.failed = true;
+    const error = new Error('Notification introuvable.');
+    error.status = scenario === 'other-error' ? 500 : 404;
+    rejectRead(error);
+    await pending;
+    assert.equal(refreshes, ['current', 'replacement', 'refresh-error'].includes(scenario) ? 1 : 0);
+    assert.deepEqual(toasts, scenario === 'refresh-error' ? ['Refresh failed']
+      : scenario === 'other-error' ? ['Notification introuvable.'] : []);
+    assert.equal(status.textContent, 'Non lu');
+    assert.equal(logs.length, ['account', 'refresh-error'].includes(scenario) ? 1 : 0);
+  }
+});
+
 test('a confirmed read updates a replacement card and cancels its pending timer', async () => {
   let timer;
   let finishRead;
@@ -2929,6 +2975,7 @@ test('a confirmed read updates a replacement card and cancels its pending timer'
   let refreshed = 0;
   const context = {
     connectedUser: { id: 'user', role: 'pro' }, notificationLoadId: 7, notificationReadEntries: [oldEntry],
+    authHeaders: () => ({}),
     notificationVisible: () => true, setTimeout: callback => { timer = callback; return 1; },
     clearTimeout: id => cleared.push(id), planningRequest: () => pending,
     rafraichirCompteurNotifications: () => { refreshed++; },
@@ -2961,6 +3008,7 @@ test('a list requested before a confirmed read cannot restore unread cards', asy
   const context = {
     connectedUser: { id: 'user', role: 'pro' }, notificationLoadId: 0,
     notificationCountLoadId: 0, notificationReadEntries: [entry],
+    authHeaders: () => ({}),
     document: { getElementById: id => id === 'notifications-pro' ? container : badge },
     window: { generationLiaisonTranslate: text => text },
     setTimeout: callback => { timer = callback; return 1; }, clearTimeout() {},
@@ -2989,6 +3037,7 @@ test('an older notification list cannot overwrite a newer unread count', async (
   const context = {
     connectedUser: { id: 'user', role: 'pro' }, notificationLoadId: 0,
     notificationCountLoadId: 0, notificationReadEntries: [],
+    authHeaders: () => ({}),
     document: {
       getElementById: id => id === 'notifications-pro' ? container : badge
     },
@@ -3012,12 +3061,13 @@ test('notification count ignores older responses and reports current failures', 
   const logs = [];
   const context = {
     connectedUser: { id: 'user', role: 'pro' }, notificationCountLoadId: 0,
+    authHeaders: () => ({}),
     planningRequest: () => new Promise((resolve, reject) => pending.push({ resolve, reject })),
     actualiserCompteurNotifications: count => counts.push(count),
     showToast: message => errors.push(message), console: { error: (...args) => logs.push(args) },
     window: { generationLiaisonTranslateError: (message, fallback) => message || fallback }
   };
-  vm.runInNewContext(`${extract('    async function rafraichirCompteurNotifications(userId, role)', '    function surveillerNotificationsVisibles()')}\nthis.refresh = rafraichirCompteurNotifications;`, context);
+  vm.runInNewContext(`${extract('    async function rafraichirCompteurNotifications(userId, role,', '    function surveillerNotificationsVisibles()')}\nthis.refresh = rafraichirCompteurNotifications;`, context);
   const first = context.refresh('user', 'pro');
   const second = context.refresh('user', 'pro');
   pending[1].resolve({ unreadCount: 2 });
@@ -3042,6 +3092,7 @@ test('notification loading errors cannot update a different account or role', as
     const logs = [];
     const context = {
       connectedUser: { id: 'old', role: 'pro' }, notificationLoadId: 0, notificationCountLoadId: 0,
+      authHeaders: () => ({}),
       document: { getElementById: () => container },
       planningRequest: () => pending,
       makeTextElement: (tag, text) => ({ tag, text }),
@@ -3058,6 +3109,115 @@ test('notification loading errors cannot update a different account or role', as
     assert.equal(logs.length, change === 'none' ? 0 : 1);
     if (change === 'none') assert.equal(container.children[0].text, 'offline');
   }
+});
+
+test('notification lists and counters ignore responses from an earlier session', async () => {
+  for (const kind of ['list', 'counter']) {
+    for (const fail of [false, true]) {
+      let authorization = 'Bearer old';
+      let resolveRequest;
+      let rejectRequest;
+      const pending = new Promise((resolve, reject) => { resolveRequest = resolve; rejectRequest = reject; });
+      const container = { updates: 0, replaceChildren() { this.updates++; } };
+      const badge = { textContent: 'current' };
+      const logs = [];
+      const toasts = [];
+      const context = {
+        connectedUser: { id: 'user', role: 'pro' }, notificationLoadId: 0,
+        notificationCountLoadId: 0, notificationReadEntries: [],
+        authHeaders: () => ({ Authorization: authorization }),
+        document: { getElementById: id => id === 'notifications-pro' ? container : badge },
+        planningRequest: () => pending,
+        console: { error: (...args) => logs.push(args) },
+        showToast: message => toasts.push(message),
+        window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message }
+      };
+      vm.runInNewContext(`${extract('    function actualiserCompteurNotifications(count)', '    async function chargerCorrespondants(role,')}\nthis.load = chargerNotifications; this.refresh = rafraichirCompteurNotifications;`, context);
+      const loading = kind === 'list' ? context.load() : context.refresh('user', 'pro');
+      authorization = 'Bearer new';
+      if (fail) rejectRequest(new Error('old session'));
+      else resolveRequest({ unreadCount: 4, notifications: [] });
+      await loading;
+      assert.equal(container.updates, 0);
+      assert.equal(badge.textContent, 'current');
+      assert.deepEqual(toasts, []);
+      assert.equal(logs.length, fail ? 1 : 0);
+    }
+  }
+});
+
+test('notification read timers and replies cannot affect a reconnected session', async () => {
+  for (const phase of ['before-timer', 'success', 'missing', 'failure']) {
+    let authorization = 'Bearer old';
+    let timer;
+    let resolveRead;
+    let rejectRead;
+    let requests = 0;
+    let refreshes = 0;
+    const pending = new Promise((resolve, reject) => { resolveRead = resolve; rejectRead = reject; });
+    const status = { textContent: 'Non lu' };
+    const entry = { id: 'notice', userId: 'user', role: 'pro', authorization, status,
+      card: { isConnected: true, classList: { remove() { throw new Error('stale update'); } } } };
+    const toasts = [];
+    const logs = [];
+    const context = {
+      connectedUser: { id: 'user', role: 'pro' }, notificationReadEntries: [entry],
+      authHeaders: () => ({ Authorization: authorization }), notificationVisible: () => true,
+      setTimeout: callback => { timer = callback; return 1; }, clearTimeout() {},
+      planningRequest: () => { requests++; return pending; },
+      rafraichirCompteurNotifications: () => { refreshes++; },
+      chargerNotifications: () => { refreshes++; },
+      showToast: message => toasts.push(message), console: { error: (...args) => logs.push(args) },
+      window: { generationLiaisonTranslateError: message => message }
+    };
+    vm.runInNewContext(`${extract('    function surveillerNotificationsVisibles()', '    async function chargerMessagesAdministration()')}\nthis.check = surveillerNotificationsVisibles;`, context);
+    context.check();
+    if (phase === 'before-timer') authorization = 'Bearer new';
+    const reading = timer();
+    authorization = 'Bearer new';
+    if (phase === 'missing' || phase === 'failure') {
+      rejectRead(Object.assign(new Error('old session'), { status: phase === 'missing' ? 404 : 500 }));
+    } else resolveRead({});
+    await reading;
+    assert.equal(requests, phase === 'before-timer' ? 0 : 1);
+    assert.equal(refreshes, 0);
+    assert.equal(status.textContent, 'Non lu');
+    assert.deepEqual(toasts, []);
+    assert.equal(logs.length, ['missing', 'failure'].includes(phase) ? 1 : 0);
+  }
+});
+
+test('invitation buttons from an old session cannot submit in the new session', async () => {
+  let authorization = 'Bearer old';
+  const node = () => ({
+    children: [], dataset: {}, isConnected: true,
+    append(...items) { this.children.push(...items); },
+    replaceChildren(...items) { this.children = items; },
+    addEventListener(event, callback) { this[event] = callback; }
+  });
+  const container = node();
+  const badge = {};
+  const responses = [];
+  const context = {
+    connectedUser: { id: 'user', role: 'pro' }, notificationLoadId: 0, notificationCountLoadId: 0,
+    notificationReadEntries: [], invitationResponsesPending: new Map(),
+    authHeaders: () => ({ Authorization: authorization }),
+    document: { getElementById: id => id === 'notifications-pro' ? container : badge, createElement: node },
+    window: { generationLiaisonTranslate: text => text }, clearTimeout() {},
+    planningRequest: async () => ({ unreadCount: 0, notifications: [
+      { id: 'invite', type: 'care_visit_invite', entityStatus: 'pending', read: true }
+    ] }),
+    makeTextElement: () => node(), formatDateTime: () => '',
+    repondreInvitation: (...args) => responses.push(args)
+  };
+  vm.runInNewContext(`${extract('    function actualiserCompteurNotifications(count)', '    async function chargerCorrespondants(role,')}\nthis.load = chargerNotifications;`, context);
+  context.surveillerNotificationsVisibles = () => {};
+  await context.load();
+  const actions = container.children[0].children[3].children;
+  authorization = 'Bearer new';
+  actions[0].click();
+  actions[1].click();
+  assert.deepEqual(responses, []);
 });
 
 test('an in-flight invitation response disables both actions even after a card refresh', async () => {
@@ -4211,7 +4371,7 @@ test('opening a senior message notification opens the separate page and conversa
   const id = '0b4a1f2c-1234-4567-8123-123456789abc';
   const calls = [];
   const context = {
-    pendingNotificationId: id, notificationOpeningRevision: 0,
+    pendingNotificationId: id, notificationOpeningRevision: 0, authHeaders: () => ({ Authorization: 'Bearer session' }),
     connectedUser: { id: 'senior', role: 'senior' },
     window: {
       pendingPushNotificationId: '',
@@ -4286,7 +4446,7 @@ test('opening a professional notification shows it in today and marks it read', 
   const id = '0b4a1f2c-1234-4567-8123-123456789abc';
   const requests = [];
   const context = {
-    pendingNotificationId: id, notificationOpeningRevision: 0,
+    pendingNotificationId: id, notificationOpeningRevision: 0, authHeaders: () => ({ Authorization: 'Bearer session' }),
     connectedUser: { id: 'pro', role: 'pro', verificationStatus: 'approved' },
     window: { pendingPushNotificationId: '', location: { href: `https://example.test/?notification=${id}` }, history: { replaceState() {} }, generationLiaisonTranslateError: message => message },
     document: { getElementById: element, createElement: () => ({ append() {} }) },
@@ -4307,6 +4467,54 @@ test('opening a professional notification shows it in today and marks it read', 
   assert.equal(requests[1][1].body.read, true);
 });
 
+test('opening a removed notification clears only its stale link and keeps other failures retryable', async () => {
+  for (const scenario of ['open-404', 'patch-404', 'open-500', 'refresh-404', 'newer-link']) {
+    const id = '0b4a1f2c-1234-4567-8123-123456789abc';
+    const newerId = '0b4a1f2c-1234-4567-8123-123456789abd';
+    const errors = [];
+    const replacements = [];
+    let removed = 0;
+    let refreshes = 0;
+    const missing = Object.assign(new Error('Notification introuvable.'), { status: 404 });
+    const element = { replaceChildren() {}, scrollIntoView() {} };
+    const context = {
+      pendingNotificationId: id, notificationOpeningRevision: 0, authHeaders: () => ({ Authorization: 'Bearer session' }),
+      connectedUser: { id: 'pro', role: 'pro', verificationStatus: 'approved' },
+      window: {
+        pendingPushNotificationId: '',
+        location: { href: `https://example.test/app-mobile.html?other=1&notification=${scenario === 'newer-link' ? newerId : id}#today` },
+        history: { replaceState: (state, title, url) => replacements.push(url) },
+        generationLiaisonTranslateError: message => message
+      },
+      document: { getElementById: () => element, createElement: () => ({ append() {}, remove() { removed++; } }) },
+      URL, switchScreen() {}, makeTextElement: () => ({}), formatDateTime: () => '',
+      chargerMessagesAdministration: async () => ({ announcements: [] }),
+      seniorLinksRequest: async (path, options) => {
+        if (!options && (scenario === 'open-404' || scenario === 'newer-link')) throw missing;
+        if (!options && scenario === 'open-500') throw Object.assign(new Error('Erreur serveur.'), { status: 500 });
+        if (options && scenario === 'patch-404') throw missing;
+        return { type: 'other', title: 'Rappel', message: 'Information' };
+      },
+      chargerNotifications: async () => {
+        refreshes++;
+        if (scenario === 'refresh-404') throw missing;
+      },
+      showToast: message => errors.push(message)
+    };
+    vm.runInNewContext(extract('        function contenuNotification(notification)', '        let pendingNotificationId') +
+      extract('        window.handlePendingNotification = async () => {',
+        "        window.addEventListener('generation-notification-opened'"), context);
+    await context.window.handlePendingNotification();
+    const removedNotification = ['open-404', 'patch-404', 'newer-link'].includes(scenario);
+    assert.equal(context.pendingNotificationId, removedNotification ? '' : id, scenario);
+    assert.equal(refreshes, removedNotification || scenario === 'refresh-404' ? 1 : 0, scenario);
+    assert.deepEqual(replacements, removedNotification && scenario !== 'newer-link' ? ['/app-mobile.html?other=1#today'] : [], scenario);
+    assert.equal(removed, scenario === 'patch-404' ? 1 : 0, scenario);
+    assert.equal(errors.length, 1, scenario);
+    assert.equal(errors[0], scenario === 'open-500' ? 'Erreur serveur.' : 'Notification introuvable.', scenario);
+  }
+});
+
 test('opening a safety message notification goes to the automatic messages inbox', async () => {
   const elements = new Map();
   const element = id => {
@@ -4318,7 +4526,7 @@ test('opening a safety message notification goes to the automatic messages inbox
   const id = '0b4a1f2c-1234-4567-8123-123456789abc';
   const screens = [];
   const context = {
-    pendingNotificationId: id, notificationOpeningRevision: 0,
+    pendingNotificationId: id, notificationOpeningRevision: 0, authHeaders: () => ({ Authorization: 'Bearer session' }),
     connectedUser: { id: 'aidant', role: 'aidant' },
     window: { pendingPushNotificationId: '', location: { href: `https://example.test/?notification=${id}` }, history: { replaceState() {} }, generationLiaisonTranslateError: message => message },
     document: { getElementById: element, createElement: () => ({ append() {} }) },
@@ -4358,7 +4566,7 @@ test('notification opening ignores late results and errors after an account or r
     const errors = [];
     const loggedErrors = [];
     const context = {
-      pendingNotificationId: id, notificationOpeningRevision: 0,
+      pendingNotificationId: id, notificationOpeningRevision: 0, authHeaders: () => ({ Authorization: 'Bearer session' }),
       connectedUser: { id: 'old', role, verificationStatus: 'approved' },
       window: {
         pendingPushNotificationId: '', location: { href: `https://example.test/?notification=${id}` },
@@ -4392,7 +4600,7 @@ test('notification opening ignores late results and errors after an account or r
     await waiting;
     context.connectedUser = phase === 'patch-error'
       ? { id: 'old', role: 'aidant' } : { id: 'new', role };
-    if (phase === 'patch-error') rejectDeferred(new Error('Ancien compte'));
+    if (phase === 'patch-error') rejectDeferred(Object.assign(new Error('Ancien compte'), { status: 404 }));
     else resolveDeferred(true);
     await opening;
     assert.equal(navigationClears, 0, phase);
@@ -4404,6 +4612,58 @@ test('notification opening ignores late results and errors after an account or r
       assert.equal(element('messages-senior').scrolled, undefined);
     }
     if (phase.endsWith('patch') || phase === 'patch-error') assert.equal(refreshes, 0, phase);
+  }
+});
+
+test('notification opening stops after the same account reconnects with another session', async () => {
+  for (const phase of ['announcement', 'open', 'patch', 'refresh', 'open-404']) {
+    let authorization = 'Bearer old';
+    let resolveDeferred;
+    let rejectDeferred;
+    let started;
+    const waiting = new Promise(resolve => { started = resolve; });
+    const deferred = new Promise((resolve, reject) => { resolveDeferred = resolve; rejectDeferred = reject; });
+    const id = '0b4a1f2c-1234-4567-8123-123456789abc';
+    const events = [];
+    const logs = [];
+    const element = { replaceChildren() { events.push('render'); }, scrollIntoView() {} };
+    const context = {
+      pendingNotificationId: id, notificationOpeningRevision: 0,
+      authHeaders: () => ({ Authorization: authorization }),
+      connectedUser: { id: 'user', role: 'pro', verificationStatus: 'approved' },
+      window: { pendingPushNotificationId: '', location: { href: `https://example.test/?notification=${id}` },
+        history: { replaceState() { events.push('clear'); } }, generationLiaisonTranslateError: message => message },
+      document: { getElementById: () => element, createElement: () => ({ append() {}, remove() { events.push('remove'); } }) },
+      URL, console: { error: (...args) => logs.push(args) },
+      switchScreen: () => events.push('navigate'), makeTextElement: () => ({}), formatDateTime: () => '',
+      chargerMessagesAdministration: async () => {
+        if (phase === 'announcement') { started(); return deferred; }
+        return { announcements: [] };
+      },
+      seniorLinksRequest: async (path, options) => {
+        if (!options && (phase === 'open' || phase === 'open-404')) { started(); return deferred; }
+        if (options && phase === 'patch') { started(); return deferred; }
+        return { type: 'other', title: 'Rappel', message: 'Information' };
+      },
+      chargerNotifications: async () => {
+        events.push('refresh');
+        if (phase === 'refresh') { started(); return deferred; }
+      },
+      showToast: () => events.push('toast')
+    };
+    vm.runInNewContext(extract('        function contenuNotification(notification)', '        let pendingNotificationId') +
+      extract('        window.handlePendingNotification = async () => {',
+        "        window.addEventListener('generation-notification-opened'"), context);
+    const opening = context.window.handlePendingNotification();
+    await waiting;
+    const before = events.slice();
+    authorization = 'Bearer new';
+    if (phase === 'open-404') rejectDeferred(Object.assign(new Error('Introuvable'), { status: 404 }));
+    else resolveDeferred(phase === 'announcement' ? { announcements: [] } : { type: 'other' });
+    await opening;
+    assert.deepEqual(events, before, phase);
+    assert.equal(context.pendingNotificationId, id, phase);
+    assert.equal(logs.length, phase === 'open-404' ? 1 : 0, phase);
   }
 });
 
@@ -4419,7 +4679,7 @@ test('a newer notification supersedes an earlier opening without losing its pend
       const logged = [];
       let clears = 0;
       const context = {
-        pendingNotificationId: firstId, notificationOpeningRevision: 0,
+        pendingNotificationId: firstId, notificationOpeningRevision: 0, authHeaders: () => ({ Authorization: 'Bearer session' }),
         connectedUser: { id: 'user', role: 'pro', verificationStatus: 'approved' },
         window: {
           pendingPushNotificationId: '', location: { href: `https://example.test/?notification=${firstId}` },
@@ -4472,7 +4732,7 @@ test('opening an announcement notification works in the staff workspace', async 
   };
   const id = '0b4a1f2c-1234-4567-8123-123456789abc';
   const context = {
-    pendingNotificationId: id, notificationOpeningRevision: 0,
+    pendingNotificationId: id, notificationOpeningRevision: 0, authHeaders: () => ({ Authorization: 'Bearer session' }),
     connectedUser: { id: 'staff-1', role: 'staff' },
     window: { pendingPushNotificationId: '', location: { href: `https://example.test/?notification=${id}` }, history: { replaceState() {} } },
     document: { getElementById: element },

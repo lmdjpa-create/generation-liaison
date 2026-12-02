@@ -1753,6 +1753,7 @@ test('English announcements translate controls and preserve messages from staff'
     type: 'establishment_announcement', read: false, createdAt: '2026-01-01' };
   const context = {
     window: app.window, connectedUser: { id: 'resident' }, announcementLoadId: 0,
+    authHeaders: () => ({ Authorization: 'Bearer session' }),
     document: { getElementById: element, createElement: node },
     makeTextElement: (tag, text) => Object.assign(node(), { tag, textContent: text }),
     formatDateTime: value => value,

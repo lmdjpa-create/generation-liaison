@@ -9354,14 +9354,16 @@
             height >= Math.min(rect.height, viewport.height) / 2;
     }
 
-    async function rafraichirCompteurNotifications(userId, role) {
+    async function rafraichirCompteurNotifications(userId, role, authorization = authHeaders(false).Authorization) {
         const loadId = ++notificationCountLoadId;
+        const isCurrentSession = () => connectedUser?.id === userId && connectedUser?.role === role &&
+            authHeaders(false).Authorization === authorization && loadId === notificationCountLoadId;
         try {
             const result = await planningRequest('/api/notifications');
-            if (connectedUser?.id !== userId || connectedUser?.role !== role || loadId !== notificationCountLoadId) return;
+            if (!isCurrentSession()) return;
             actualiserCompteurNotifications(result.unreadCount);
         } catch (error) {
-            if (connectedUser?.id !== userId || connectedUser?.role !== role || loadId !== notificationCountLoadId) {
+            if (!isCurrentSession()) {
                 console.error('Actualisation du compteur de notifications devenue obsolète :', error);
                 return;
             }
@@ -9371,7 +9373,9 @@
 
     function surveillerNotificationsVisibles() {
         notificationReadEntries.forEach(entry => {
-            if (!notificationVisible(entry)) {
+            const isCurrentSession = () => connectedUser?.id === entry.userId && connectedUser?.role === entry.role &&
+                authHeaders(false).Authorization === entry.authorization;
+            if (!isCurrentSession() || !notificationVisible(entry)) {
                 clearTimeout(entry.timer);
                 entry.timer = null;
                 return;
@@ -9379,16 +9383,17 @@
             if (entry.timer || entry.pending || entry.failed) return;
             entry.timer = setTimeout(async () => {
                 entry.timer = null;
-                if (!notificationVisible(entry)) return;
+                if (!isCurrentSession() || !notificationVisible(entry)) return;
                 entry.pending = true;
                 try {
                     await planningRequest(`/api/notifications/${encodeURIComponent(entry.id)}`, {
                         method: 'PATCH', body: { read: true }
                     });
-                    if (connectedUser?.id !== entry.userId || connectedUser?.role !== entry.role) return;
+                    if (!isCurrentSession()) return;
                     notificationLoadId++;
                     notificationReadEntries = notificationReadEntries.filter(current => {
-                        if (current.id !== entry.id || current.userId !== entry.userId || current.role !== entry.role) return true;
+                        if (current.id !== entry.id || current.userId !== entry.userId ||
+                            current.role !== entry.role || current.authorization !== entry.authorization) return true;
                         clearTimeout(current.timer);
                         if (current.card.isConnected) {
                             current.card.classList.remove('unread');
@@ -9399,10 +9404,30 @@
                         }
                         return false;
                     });
-                    await rafraichirCompteurNotifications(entry.userId, entry.role);
+                    await rafraichirCompteurNotifications(entry.userId, entry.role, entry.authorization);
                 } catch (error) {
-                    if (connectedUser?.id !== entry.userId || connectedUser?.role !== entry.role ||
-                        !notificationReadEntries.includes(entry) || !entry.card.isConnected) {
+                    if (error.status === 404 && isCurrentSession()) {
+                        const currentEntries = notificationReadEntries.filter(current =>
+                            current.id === entry.id && current.userId === entry.userId &&
+                            current.role === entry.role && current.authorization === entry.authorization && current.card.isConnected);
+                        if (currentEntries.length) {
+                            if (currentEntries.every(current => current.failed)) return;
+                            currentEntries.forEach(current => {
+                                current.failed = true;
+                                clearTimeout(current.timer);
+                            });
+                            try {
+                                await chargerNotifications();
+                            } catch (refreshError) {
+                                console.error('Actualisation des notifications impossible après une lecture périmée :', refreshError);
+                                if (isCurrentSession()) {
+                                    showToast(window.generationLiaisonTranslateError(refreshError.message, 'Impossible de charger les notifications.'), false, false);
+                                }
+                            }
+                            return;
+                        }
+                    }
+                    if (!isCurrentSession() || !notificationReadEntries.includes(entry) || !entry.card.isConnected) {
                         console.error('Lecture de notification devenue obsolète :', error);
                         return;
                     }
@@ -9418,12 +9443,16 @@
     async function chargerMessagesAdministration() {
         if (!connectedUser || connectedUser.passwordChangeRequired) return;
         const userId = connectedUser.id;
+        const role = connectedUser.role;
+        const authorization = authHeaders(false).Authorization;
         const loadId = ++announcementLoadId;
+        const isCurrentSession = () => connectedUser?.id === userId && connectedUser?.role === role &&
+            authHeaders(false).Authorization === authorization && loadId === announcementLoadId;
         const list = document.getElementById('admin-announcements-list');
         const status = document.getElementById('admin-announcements-status');
         try {
             const result = await seniorLinksRequest('/api/announcements');
-            if (connectedUser?.id !== userId || loadId !== announcementLoadId) return;
+            if (!isCurrentSession()) return;
             list.replaceChildren();
             const unread = result.announcements.filter(item => !item.read).length;
             document.getElementById('admin-announcements-summary').textContent =
@@ -9444,13 +9473,18 @@
                     button.type = 'button';
                     button.textContent = window.generationLiaisonTranslate('Marquer comme lu');
                     button.addEventListener('click', async () => {
+                        if (!isCurrentSession()) return;
                         button.disabled = true;
                         try {
                             await seniorLinksRequest(`/api/announcements/${encodeURIComponent(item.id)}`, {
                                 method: 'PATCH', body: { read: true }
                             });
-                            await chargerMessagesAdministration();
+                            if (isCurrentSession()) await chargerMessagesAdministration();
                         } catch (error) {
+                            if (!isCurrentSession()) {
+                                console.error('Lecture de message administratif devenue obsolète :', error);
+                                return;
+                            }
                             status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de marquer le message comme lu.');
                             button.disabled = false;
                         }
@@ -9461,8 +9495,10 @@
             });
             return result;
         } catch (error) {
-            if (connectedUser?.id === userId && loadId === announcementLoadId) {
+            if (isCurrentSession()) {
                 status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les messages de l’administration.');
+            } else {
+                console.error('Chargement des messages administratifs devenu obsolète :', error);
             }
         }
     }
@@ -9471,13 +9507,16 @@
         if (!connectedUser) return;
         const role = connectedUser.role;
         const userId = connectedUser.id;
+        const authorization = authHeaders(false).Authorization;
+        const isCurrentSession = () => connectedUser?.id === userId && connectedUser?.role === role &&
+            authHeaders(false).Authorization === authorization;
         const loadId = ++notificationLoadId;
         const container = document.getElementById(`notifications-${role}`);
         if (!container) return;
         const countLoadId = ++notificationCountLoadId;
         try {
             const result = await planningRequest('/api/notifications');
-            if (connectedUser?.id !== userId || connectedUser?.role !== role || loadId !== notificationLoadId) return;
+            if (!isCurrentSession() || loadId !== notificationLoadId) return;
             notificationReadEntries.forEach(entry => clearTimeout(entry.timer));
             notificationReadEntries = [];
             container.replaceChildren();
@@ -9504,7 +9543,7 @@
                 metadata.append(readStatus);
                 card.append(metadata);
                 if (!notification.read) {
-                    notificationReadEntries.push({ id: notification.id, userId, role, card, status: readStatus });
+                    notificationReadEntries.push({ id: notification.id, userId, role, authorization, card, status: readStatus });
                 }
                 if (careVisitChanged) {
                     container.append(card);
@@ -9516,12 +9555,16 @@
                 const accept = document.createElement('button');
                 accept.type = 'button';
                 accept.textContent = window.generationLiaisonTranslate('Accepter le rendez-vous');
-                accept.addEventListener('click', () => repondreInvitation(notification, 'accepted', accept));
+                accept.addEventListener('click', () => {
+                    if (isCurrentSession()) repondreInvitation(notification, 'accepted', accept);
+                });
                 const decline = document.createElement('button');
                 decline.type = 'button';
                 decline.className = 'decline';
                 decline.textContent = window.generationLiaisonTranslate('Refuser');
-                decline.addEventListener('click', () => repondreInvitation(notification, 'declined', decline));
+                decline.addEventListener('click', () => {
+                    if (isCurrentSession()) repondreInvitation(notification, 'declined', decline);
+                });
                 const pending = invitationResponsesPending.get(notification.id);
                 if (pending && pending.userId === userId && pending.role === role &&
                     pending.authorization === authHeaders(false).Authorization) {
@@ -9535,7 +9578,7 @@
             surveillerNotificationsVisibles();
             return result;
         } catch (error) {
-            if (connectedUser?.id !== userId || connectedUser?.role !== role || loadId !== notificationLoadId) {
+            if (!isCurrentSession() || loadId !== notificationLoadId) {
                 console.error('Chargement des notifications devenu obsolète :', error);
                 return;
             }
@@ -16466,8 +16509,19 @@
             window.pendingPushNotificationId = '';
             const userId = connectedUser.id;
             const userRole = connectedUser.role;
+            const authorization = authHeaders(false).Authorization;
             const isCurrentUser = () => connectedUser?.id === userId && connectedUser?.role === userRole &&
-                notificationOpeningRevision === revision;
+                authHeaders(false).Authorization === authorization && notificationOpeningRevision === revision;
+            let notificationMissing = false;
+            let openedCard;
+            const notificationRequest = async (path, options) => {
+                try {
+                    return await seniorLinksRequest(path, options);
+                } catch (error) {
+                    if (error.status === 404) notificationMissing = true;
+                    throw error;
+                }
+            };
             try {
                 const announcements = await chargerMessagesAdministration();
                 if (!isCurrentUser()) return;
@@ -16483,10 +16537,11 @@
                 if ((connectedUser.role === 'pro' && connectedUser.verificationStatus !== 'approved') ||
                     (connectedUser.role === 'aidant' && connectedUser.isLegalGuardian &&
                      connectedUser.guardianVerificationStatus !== 'approved')) return;
-                const notification = await seniorLinksRequest(`/api/notifications/open/${encodeURIComponent(id)}`);
+                const notification = await notificationRequest(`/api/notifications/open/${encodeURIComponent(id)}`);
                 if (!isCurrentUser()) return;
                 const opened = document.getElementById(`notification-opened-${connectedUser.role}`);
                 const card = document.createElement('article');
+                openedCard = card;
                 card.className = 'notification-card';
                 const content = contenuNotification(notification);
                 if (notification.type === 'care_visit_changed') {
@@ -16519,7 +16574,7 @@
                     switchScreen('messages');
                     document.getElementById('safety-messages-details').open = true;
                     document.getElementById('safety-messages-details').scrollIntoView({ behavior: 'smooth' });
-                    await seniorLinksRequest(`/api/notifications/${encodeURIComponent(id)}`, {
+                    await notificationRequest(`/api/notifications/${encodeURIComponent(id)}`, {
                         method: 'PATCH', body: { read: true }
                     });
                     if (!isCurrentUser()) return;
@@ -16529,7 +16584,7 @@
                     opened.replaceChildren(card);
                     switchScreen(`informations-${connectedUser.role}`);
                     opened.scrollIntoView({ behavior: 'smooth' });
-                    await seniorLinksRequest(`/api/notifications/${encodeURIComponent(id)}`, {
+                    await notificationRequest(`/api/notifications/${encodeURIComponent(id)}`, {
                         method: 'PATCH', body: { read: true }
                     });
                     if (!isCurrentUser()) return;
@@ -16543,6 +16598,25 @@
             } catch (error) {
                 if (!isCurrentUser()) {
                     console.error('Ouverture de notification devenue obsolète :', error);
+                    return;
+                }
+                if (notificationMissing) {
+                    openedCard?.remove();
+                    pendingNotificationId = '';
+                    const url = new URL(window.location.href);
+                    if (url.searchParams.get('notification') === id) {
+                        url.searchParams.delete('notification');
+                        window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+                    }
+                    showToast(window.generationLiaisonTranslateError(error.message, 'Notification introuvable.'), false, false);
+                    try {
+                        await chargerNotifications();
+                    } catch (refreshError) {
+                        console.error('Actualisation des notifications impossible après une ouverture périmée :', refreshError);
+                        if (isCurrentUser()) {
+                            showToast(window.generationLiaisonTranslateError(refreshError.message, 'Impossible de charger les notifications.'), false, false);
+                        }
+                    }
                     return;
                 }
                 showToast(window.generationLiaisonTranslateError(error.message, 'Impossible de confirmer l’ouverture de la notification.'), false, false);
