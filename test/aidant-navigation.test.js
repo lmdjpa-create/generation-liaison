@@ -68,6 +68,7 @@ test('the senior link prompt reflects active associations and stays current afte
   const context = {
     connectedUser: { id: 'senior-1', role: 'senior' },
     associationLoadId: 0,
+    authHeaders: () => ({ Authorization: 'Bearer test' }),
     document: { getElementById: element, createElement: makeNode },
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: (message, fallback) => message || fallback },
     makeTextElement: (tag, text) => Object.assign(makeNode(), { tag, textContent: text }),
@@ -104,6 +105,138 @@ test('the senior link prompt reflects active associations and stays current afte
   pending[0]({ links: [{ aidant_name: 'Ancien aidant', suspended_at: null }], requests: [] });
   await previous;
   assert.equal(element('senior-home-links').hidden, false);
+});
+
+test('association lists ignore responses from an earlier session of the same account', async () => {
+  for (const fail of [false, true]) {
+    let authorization = 'Bearer old';
+    let resolveRequest;
+    let rejectRequest;
+    const pending = new Promise((resolve, reject) => { resolveRequest = resolve; rejectRequest = reject; });
+    const nodes = new Map();
+    const element = id => {
+      if (!nodes.has(id)) nodes.set(id, { textContent: '', hidden: false, replaceChildren() { throw new Error('stale render'); } });
+      return nodes.get(id);
+    };
+    const logs = [];
+    const context = {
+      connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0,
+      authHeaders: () => ({ Authorization: authorization }),
+      document: { getElementById: element },
+      window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+      seniorLinksRequest: () => pending, console: { error: (...args) => logs.push(args) }
+    };
+    const start = source.indexOf('    async function chargerGestionAssociations()');
+    const end = source.indexOf("    document.getElementById('local-emergency-form')", start);
+    vm.runInNewContext(`${source.slice(start, end)}\nthis.load = chargerGestionAssociations;`, context);
+    const loading = context.load();
+    authorization = 'Bearer new';
+    if (fail) rejectRequest(new Error('old session'));
+    else resolveRequest({ links: [{ suspended_at: null }], requests: [] });
+    await loading;
+    assert.equal(element('senior-home-links').hidden, false);
+    assert.equal(element('senior-link-management').textContent, 'Chargement des profils…');
+    assert.equal(logs.length, fail ? 1 : 0);
+  }
+});
+
+test('association actions cannot affect a reconnected session', async () => {
+  for (const action of ['accept', 'decline', 'remove', 'confirm']) {
+    for (const phase of ['before', 'success', 'failure']) {
+      let authorization = 'Bearer old';
+      let resolveAction;
+      let rejectAction;
+      const pending = new Promise((resolve, reject) => { resolveAction = resolve; rejectAction = reject; });
+      const node = () => ({
+        children: [], textContent: '', hidden: false,
+        append(...items) { this.children.push(...items); },
+        replaceChildren(...items) { this.children = items; },
+        addEventListener(event, callback) { this[event] = callback; }
+      });
+      const nodes = new Map();
+      const element = id => { if (!nodes.has(id)) nodes.set(id, node()); return nodes.get(id); };
+      const requests = [];
+      const toasts = [];
+      const logs = [];
+      const result = action === 'accept' || action === 'decline'
+        ? { requests: [{ id: 'request', aidant_name: 'Aidant', aidant_email: 'a@example.test' }], links: [] }
+        : { requests: [], links: [{ aidant_name: 'Aidant', aidant_user_id: 'aidant',
+          ...(action === 'confirm' ? { removal_id: 'removal', requested_by: 'senior' } : {}) }] };
+      const context = {
+        connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0,
+        authHeaders: () => ({ Authorization: authorization }),
+        document: { getElementById: element, createElement: node },
+        window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message, confirm: () => true },
+        makeTextElement: (tag, text) => Object.assign(node(), { tag, textContent: text }),
+        seniorLinksRequest: (url, options) => {
+          requests.push({ url, options });
+          return options ? pending : Promise.resolve(result);
+        },
+        showToast: message => toasts.push(message), console: { error: (...args) => logs.push(args) }
+      };
+      const start = source.indexOf('    async function chargerGestionAssociations()');
+      const end = source.indexOf("    document.getElementById('local-emergency-form')", start);
+      vm.runInNewContext(`${source.slice(start, end)}\nthis.load = chargerGestionAssociations;`, context);
+      await context.load();
+      const item = element('senior-link-management').children[0];
+      const target = action === 'confirm' ? item.children.find(child => child.submit) :
+        item.children.find(child => child.textContent === ({ accept: 'Accepter', decline: 'Refuser', remove: 'Demander le retrait' })[action]);
+      if (phase === 'before') authorization = 'Bearer new';
+      const operation = action === 'confirm' ? target.submit({ preventDefault() {} }) : target.click();
+      authorization = 'Bearer new';
+      if (phase === 'failure') rejectAction(new Error('old session'));
+      else resolveAction({});
+      await operation;
+      assert.equal(requests.length, phase === 'before' ? 1 : 2);
+      assert.deepEqual(toasts, []);
+      assert.equal(logs.length, phase === 'failure' ? 1 : 0);
+    }
+  }
+});
+
+test('removal confirmation only reports success to the originating session', async () => {
+  for (const reconnect of [false, true]) {
+    let authorization = 'Bearer old';
+    let finishRefresh;
+    let notifyRefreshStarted;
+    const refreshStarted = new Promise(resolve => { notifyRefreshStarted = resolve; });
+    let loadCount = 0;
+    const node = () => ({
+      children: [], textContent: '',
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; },
+      addEventListener(event, callback) { this[event] = callback; }
+    });
+    const nodes = new Map();
+    const element = id => { if (!nodes.has(id)) nodes.set(id, node()); return nodes.get(id); };
+    const toasts = [];
+    const context = {
+      connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0,
+      authHeaders: () => ({ Authorization: authorization }),
+      document: { getElementById: element, createElement: node },
+      window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+      makeTextElement: (tag, text) => Object.assign(node(), { tag, textContent: text }),
+      seniorLinksRequest: (url, options) => {
+        if (options) return Promise.resolve({});
+        if (++loadCount === 1) return Promise.resolve({
+          requests: [], links: [{ aidant_name: 'Aidant', removal_id: 'removal', requested_by: 'senior' }]
+        });
+        return new Promise(resolve => { finishRefresh = resolve; notifyRefreshStarted(); });
+      },
+      showToast: message => toasts.push(message)
+    };
+    const start = source.indexOf('    async function chargerGestionAssociations()');
+    const end = source.indexOf("    document.getElementById('local-emergency-form')", start);
+    vm.runInNewContext(`${source.slice(start, end)}\nthis.load = chargerGestionAssociations;`, context);
+    await context.load();
+    const form = element('senior-link-management').children[0].children.find(child => child.submit);
+    const operation = form.submit({ preventDefault() {} });
+    await refreshStarted;
+    if (reconnect) authorization = 'Bearer new';
+    finishRefresh({ requests: [], links: [] });
+    await operation;
+    assert.deepEqual(toasts, reconnect ? [] : ['Retrait confirmé.']);
+  }
 });
 
 test('inclusive account label preserves the existing senior role', () => {

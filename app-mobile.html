@@ -6275,12 +6275,16 @@
         if (!connectedUser || !['senior', 'aidant'].includes(connectedUser.role)) return;
         const role = connectedUser.role;
         const userId = connectedUser.id;
+        const authorization = authHeaders(false).Authorization;
         const loadId = ++associationLoadId;
+        const isCurrentSession = () => connectedUser?.id === userId && connectedUser?.role === role &&
+            authHeaders(false).Authorization === authorization;
+        const isCurrentLoad = () => isCurrentSession() && loadId === associationLoadId;
         const container = document.getElementById(`${role}-link-management`);
         container.textContent = window.generationLiaisonTranslate('Chargement des profils…');
         try {
             const result = await seniorLinksRequest('/api/senior-links');
-            if (loadId !== associationLoadId || connectedUser?.id !== userId || connectedUser?.role !== role) return;
+            if (!isCurrentLoad()) return;
             if (role === 'senior') {
                 document.getElementById('senior-home-links').hidden = result.links.some(link => !link.suspended_at);
                 document.getElementById('senior-home-links-status').textContent = '';
@@ -6297,13 +6301,18 @@
                     const button = makeTextElement('button', window.generationLiaisonTranslate(label));
                     button.type = 'button';
                     button.addEventListener('click', async () => {
+                        if (!isCurrentLoad()) return;
                         button.disabled = true;
                         try {
                             await seniorLinksRequest(`/api/senior-links/requests/${encodeURIComponent(request.id)}/decision`, {
                                 method: 'POST', body: { decision }
                             });
-                            await chargerGestionAssociations();
+                            if (isCurrentSession()) await chargerGestionAssociations();
                         } catch (error) {
+                            if (!isCurrentLoad()) {
+                                console.error('Réponse à une demande d’association devenue obsolète :', error);
+                                return;
+                            }
                             button.disabled = false;
                             showToast(window.generationLiaisonTranslateError(error.message, 'Impossible de traiter la demande.'), false, false);
                         }
@@ -6337,15 +6346,21 @@
                     form.append(label, button);
                     form.addEventListener('submit', async event => {
                         event.preventDefault();
+                        if (!isCurrentLoad()) return;
                         button.disabled = true;
                         try {
                             await seniorLinksRequest(`/api/senior-links/removals/${encodeURIComponent(link.removal_id)}/confirm`, {
                                 method: 'POST', body: { code: input.value }
                             });
+                            if (!isCurrentSession()) return;
                             input.value = '';
                             await chargerGestionAssociations();
-                            showToast(window.generationLiaisonTranslate('Retrait confirmé.'));
+                            if (isCurrentSession()) showToast(window.generationLiaisonTranslate('Retrait confirmé.'));
                         } catch (error) {
+                            if (!isCurrentLoad()) {
+                                console.error('Confirmation de retrait devenue obsolète :', error);
+                                return;
+                            }
                             button.disabled = false;
                             showToast(window.generationLiaisonTranslateError(error.message, 'Impossible de confirmer le retrait.'), false, false);
                         }
@@ -6355,18 +6370,23 @@
                     const button = makeTextElement('button', window.generationLiaisonTranslate('Demander le retrait'));
                     button.type = 'button';
                     button.addEventListener('click', async () => {
+                        if (!isCurrentLoad()) return;
                         const message = role === 'senior'
                             ? 'Suspendre immédiatement l’accès de cet aidant et demander un code à l’administration ?'
                             : 'Demander à l’administration de retirer ce profil ?';
-                        if (!window.confirm(window.generationLiaisonTranslate(message))) return;
+                        if (!window.confirm(window.generationLiaisonTranslate(message)) || !isCurrentLoad()) return;
                         button.disabled = true;
                         try {
                             await seniorLinksRequest('/api/senior-links/removals', {
                                 method: 'POST',
                                 body: { otherUserId: role === 'senior' ? link.aidant_user_id : link.senior_user_id }
                             });
-                            await chargerGestionAssociations();
+                            if (isCurrentSession()) await chargerGestionAssociations();
                         } catch (error) {
+                            if (!isCurrentLoad()) {
+                                console.error('Demande de retrait devenue obsolète :', error);
+                                return;
+                            }
                             button.disabled = false;
                             showToast(window.generationLiaisonTranslateError(error.message, 'Impossible de demander le retrait.'), false, false);
                         }
@@ -6376,7 +6396,10 @@
                 container.append(item);
             }
         } catch (error) {
-            if (loadId !== associationLoadId || connectedUser?.id !== userId || connectedUser?.role !== role) return;
+            if (!isCurrentLoad()) {
+                console.error('Chargement des associations devenu obsolète :', error);
+                return;
+            }
             container.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les associations.');
             if (role === 'senior') {
                 document.getElementById('senior-home-links-status').textContent =
