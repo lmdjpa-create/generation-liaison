@@ -1232,6 +1232,7 @@ test('closes an account only after confirming its password and records the erasu
     'app_louis_daily_entries',
     'app_push_subscriptions',
     'app_sessions',
+    'app_shopping_list_shares',
     'app_shopping_lists',
     'app_user_contacts',
     'establishment_care_audit',

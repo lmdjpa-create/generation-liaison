@@ -23,6 +23,17 @@ test('example account workspace content has English translations', () => {
   assert.equal(translate('Note du quotidien'), 'Daily update');
 });
 
+test('message and appointment read-aloud controls translate and explain the audible output', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('🔊 Écouter'), '🔊 Listen');
+  assert.equal(translate('Écouter le message'), 'Listen to the message');
+  assert.equal(translate('Écouter le rendez-vous'), 'Listen to the appointment');
+  assert.equal(
+    translate('La lecture démarre uniquement lorsque vous appuyez sur « Écouter ». Les personnes à proximité peuvent entendre le contenu.'),
+    'Playback starts only when you tap “Listen”. People nearby may hear the content.'
+  );
+});
+
 function setup(initialLanguage = 'fr', texts = ['Date de naissance', 'Chargement des messages…']) {
   const listeners = new Map();
   const nodes = texts.map(textContent => ({
@@ -1683,6 +1694,8 @@ test('English calendar translates dates, empty states and deletion confirmation'
       scheduledAt: '2026-03-29T01:30:00Z', durationMinutes: 30, recurrence: 'weekly' }],
     connectedUser: { role: 'senior' },
     document: { getElementById: element, createElement: node, querySelectorAll: () => [] },
+    stopReadAloud() {},
+    createReadAloudButton: (text, ariaLabel) => ({ tag: 'button', textContent: text, ariaLabel }),
     makeTextElement: (tag, text, className) => ({ tag, textContent: text, className }),
     planningRequest() { throw new Error('Deletion was not confirmed'); },
     Intl, Date
@@ -1695,8 +1708,9 @@ test('English calendar translates dates, empty states and deletion confirmation'
   assert.match(element('calendar-title').textContent, /^Schedule for Sunday, March 29, 2026$/);
   const details = element('calendar-selected-day').children;
   assert.match(details[0].textContent, /03:30.*Votre réponse/);
-  assert.equal(details[1].textContent, 'Delete all appointments in this series');
-  await details[1].listeners.click();
+  const remove = details.find(item => item.textContent === 'Delete all appointments in this series');
+  assert.ok(remove);
+  await remove.listeners.click();
   assert.equal(confirmation, 'Delete all appointments in this series?');
   context.calendarEvents = [];
   context.calendarView = 'week';

@@ -21,6 +21,11 @@ test('shared task loads clear old data and ignore responses from an earlier prof
   let calls = 0;
   const context = {
     sharedTasksLoadId: 0, keyContactsLoadId: 0, shoppingListRevision: 0, shoppingListLoaded: false,
+    shoppingListServerRevision: 0, shoppingListSavedContent: '',
+    sharedShoppingListLoadIds: { aidant: 0, pro: 0 },
+    sharedShoppingListIntervals: { senior: null, aidant: null, pro: null },
+    sharedShoppingListLoading: { aidant: false, pro: false },
+    clearInterval() {},
     window: { generationLiaisonTranslate: value => value, generationLiaisonTranslateError: (message, fallback) => message || fallback },
     document: { getElementById: element, createElement: () => element(Symbol()) },
     dateCheckinBienEtre: () => '2028-02-28',
@@ -303,7 +308,8 @@ test('shopping list loading ignores a response after logout', async () => {
   const elements = new Map();
   let resolve;
   const context = {
-    shoppingListRevision: 0, shoppingListLoaded: false, connectedUser: { id: 'senior', role: 'senior' },
+    shoppingListRevision: 0, shoppingListLoaded: false, shoppingListServerRevision: 0,
+    shoppingListSavedContent: '', connectedUser: { id: 'senior', role: 'senior' },
     window: { generationLiaisonTranslate: value => value },
     document: { getElementById(id) {
       if (!elements.has(id)) elements.set(id, { value: '', textContent: '', disabled: false });
@@ -318,7 +324,7 @@ test('shopping list loading ignores a response after logout', async () => {
   assert.equal(context.document.getElementById('senior-shopping-content').disabled, true);
   context.shoppingListRevision++;
   context.connectedUser = null;
-  resolve({ content: 'Contenu privé' });
+  resolve({ content: 'Contenu privé', revision: 1 });
   await loading;
   assert.equal(context.document.getElementById('senior-shopping-content').value, '');
 });
@@ -351,4 +357,88 @@ test('shopping list is sent only to selected contacts and not automatically save
   assert.equal(requests[0].options.body.message, 'Liste de courses :\nPain\nPommes');
   assert.deepEqual(Array.from(requests[0].options.body.recipients), ['chosen']);
   assert.equal(element('senior-shopping-status').textContent, 'Liste envoyée par message.');
+});
+
+test('shared shopping lists synchronize revisions without replacing an unsaved draft', async () => {
+  class Element {
+    constructor(tag = '') {
+      this.tag = tag;
+      this.children = [];
+      this.dataset = {};
+      this.events = {};
+      this.value = '';
+      this.textContent = '';
+      this.disabled = false;
+      this.parentElement = null;
+    }
+    append(...children) {
+      for (const child of children) {
+        if (child instanceof Element) child.parentElement = this;
+        this.children.push(child);
+      }
+    }
+    replaceChildren(...children) { this.children = []; this.append(...children); }
+    setAttribute() {}
+    addEventListener(type, handler) { this.events[type] = handler; }
+    querySelector(selector) {
+      const tags = { h3: 'h3', textarea: 'textarea', button: 'button', '[role="status"]': 'p' };
+      return this.children.find(child => child instanceof Element && child.tag === tags[selector]);
+    }
+    remove() {
+      if (this.parentElement) this.parentElement.children = this.parentElement.children.filter(child => child !== this);
+    }
+  }
+  const elements = new Map();
+  const getElementById = id => {
+    if (!elements.has(id)) elements.set(id, new Element(id));
+    return elements.get(id);
+  };
+  const responses = [
+    { lists: [{ ownerUserId: 'owner', ownerName: 'Senior', content: 'Pain', revision: 1 }] },
+    { saved: true, revision: 2 },
+    { lists: [{ ownerUserId: 'owner', ownerName: 'Senior', content: 'Pain\nLait', revision: 3 }] }
+  ];
+  const requests = [];
+  const context = {
+    connectedUser: { id: 'caregiver', role: 'aidant' },
+    sharedShoppingListLoadIds: { aidant: 0, pro: 0 },
+    sharedShoppingListLoading: { aidant: false, pro: false },
+    window: {
+      generationLiaisonTranslate: value => value,
+      generationLiaisonTranslateError: (message, fallback) => message || fallback,
+      confirm: () => true
+    },
+    document: {
+      getElementById,
+      createElement: tag => new Element(tag),
+      createTextNode: value => value
+    },
+    planningRequest: async (url, options) => {
+      requests.push({ url, options });
+      return responses.shift();
+    }
+  };
+  const start = source.indexOf('    function creerCarteListeCoursesPartagee(');
+  const end = source.indexOf('    async function seniorLinksRequest', start);
+  assert.ok(start >= 0 && end > start);
+  vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.loadSharedShopping = chargerListesCoursesPartagees;`, context);
+
+  await context.loadSharedShopping('aidant');
+  const card = getElementById('aidant-shared-shopping-lists').children[0];
+  const textarea = card.querySelector('textarea');
+  assert.equal(textarea.value, 'Pain');
+  assert.equal(textarea.dataset.revision, '1');
+  textarea.value = 'Pain\nPommes';
+  await card.querySelector('button').events.click();
+  assert.equal(requests[1].url, '/api/shopping-list/shared/owner');
+  assert.deepEqual(JSON.parse(JSON.stringify(requests[1].options.body)), {
+    content: 'Pain\nPommes', expectedRevision: 1
+  });
+  assert.equal(textarea.dataset.revision, '2');
+  textarea.value = 'Brouillon local';
+
+  await context.loadSharedShopping('aidant');
+  assert.equal(textarea.value, 'Brouillon local');
+  assert.equal(card.querySelector('[role="status"]').textContent,
+    'Une nouvelle version existe. Votre brouillon est conservé; actualisez pour la charger.');
 });

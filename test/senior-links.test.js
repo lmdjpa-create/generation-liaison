@@ -2068,7 +2068,7 @@ test('shared task assignment only targets active associated accounts and does no
   assert.equal(task.assigned, false);
 });
 
-test('a senior shopping list remains private until a copy is sent', async () => {
+test('a senior shopping list is private by default and supports explicitly shared, versioned access', async () => {
   const senior = await register('shopping-senior@example.test', 'senior');
   const other = await register('shopping-other@example.test', 'senior');
   const aidant = await register('shopping-aidant@example.test', 'aidant');
@@ -2077,20 +2077,50 @@ test('a senior shopping list remains private until a copy is sent', async () => 
   assert.equal((await request('/api/shopping-list')).status, 401);
   assert.equal((await request('/api/shopping-list', { user: aidant, seniorId: senior.user.seniorId })).status, 403);
   assert.equal((await request('/api/shopping-list', { user: senior, method: 'PUT', body: { content: 'x'.repeat(1801) } })).status, 400);
-  assert.equal((await request('/api/shopping-list', { user: senior, method: 'PUT', body: { content: 'Pain\nPommes' } })).status, 200);
+  assert.deepEqual((await request('/api/shopping-list/shared', { user: aidant })).data.lists, []);
+  await request('/api/contacts', { user: senior, body: { contactUserId: aidant.user.id } });
+  const saved = await request('/api/shopping-list', { user: senior, method: 'PUT', body: { content: 'Pain\nPommes', expectedRevision: 0 } });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.data.revision, 1);
   assert.equal((await request('/api/shopping-list', { user: senior })).data.content, 'Pain\nPommes');
   assert.equal((await request('/api/shopping-list', { user: other })).data.content, '');
+  assert.equal((await request('/api/shopping-list/shares', { user: aidant })).status, 403);
+  assert.equal((await request('/api/shopping-list/shares', { user: senior, method: 'PUT', body: { recipientIds: [other.user.id] } })).status, 403);
+  const shared = await request('/api/shopping-list/shares', { user: senior, method: 'PUT', body: { recipientIds: [aidant.user.id] } });
+  assert.equal(shared.status, 200, JSON.stringify(shared.data));
+  assert.deepEqual(shared.data.recipientIds, [aidant.user.id]);
+  const aidantLists = await request('/api/shopping-list/shared', { user: aidant });
+  assert.equal(aidantLists.status, 200);
+  assert.equal(aidantLists.data.lists[0].content, 'Pain\nPommes');
+  assert.equal(aidantLists.data.lists[0].revision, 1);
+  const collaborativeEdit = await request(`/api/shopping-list/shared/${senior.user.id}`, {
+    user: aidant, method: 'PUT', body: { content: 'Pain\nPommes\nLait', expectedRevision: 1 }
+  });
+  assert.equal(collaborativeEdit.status, 200);
+  assert.equal(collaborativeEdit.data.revision, 2);
+  assert.equal((await request('/api/shopping-list', { user: senior })).data.content, 'Pain\nPommes\nLait');
+  assert.equal((await request('/api/shopping-list', {
+    user: senior, method: 'PUT', body: { content: 'Pain', expectedRevision: 1 }
+  })).status, 409);
+  assert.equal((await request('/api/shopping-list/shares', {
+    user: senior, method: 'PUT', body: { recipientIds: [] }
+  })).status, 200);
+  assert.deepEqual((await request('/api/shopping-list/shared', { user: aidant })).data.lists, []);
+  assert.equal((await request(`/api/shopping-list/shared/${senior.user.id}`, {
+    user: aidant, method: 'PUT', body: { content: 'Lait', expectedRevision: 2 }
+  })).status, 403);
   const sent = await request('/api/messages/multiple', { user: senior, body: {
-    recipients: [aidant.user.id], message: 'Liste de courses :\nPain\nPommes'
+    recipients: [aidant.user.id], message: 'Liste de courses :\nPain\nPommes\nLait'
   } });
   assert.equal(sent.status, 201);
-  assert.equal((await request('/api/shopping-list', { user: senior, method: 'PUT', body: { content: 'Lait' } })).status, 200);
+  assert.equal((await request('/api/shopping-list', { user: senior, method: 'PUT', body: { content: 'Thé', expectedRevision: 2 } })).status, 200);
   const messages = await request(`/api/messages/${senior.user.id}`, { user: aidant });
-  assert.equal(messages.data.messages[0].body, 'Liste de courses :\nPain\nPommes');
+  assert.equal(messages.data.messages[0].body, 'Liste de courses :\nPain\nPommes\nLait');
   assert.equal((await request('/api/account/closure-request', {
     user: senior, body: { password: 'a-test-password-123' }
   })).status, 200);
   assert.equal((await db.query('SELECT user_id FROM app_shopping_lists WHERE user_id = $1', [senior.user.id])).rows.length, 0);
+  assert.equal((await db.query('SELECT owner_user_id FROM app_shopping_list_shares WHERE owner_user_id = $1', [senior.user.id])).rows.length, 0);
 });
 
 test('only tasks explicitly assigned to an available saved professional are shared', async () => {

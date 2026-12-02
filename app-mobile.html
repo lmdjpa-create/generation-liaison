@@ -504,6 +504,16 @@
         }
         .message-bubble[hidden] { display: none; }
         .message-bubble p { margin: 6px 0; white-space: pre-wrap; }
+        .speech-read-button {
+            min-height: 44px;
+            margin: 6px 0;
+            padding: 8px 12px;
+            border: 1px solid #17684f;
+            border-radius: 12px;
+            background: #fff;
+            color: #14543f;
+            font-size: 1rem;
+        }
         .message-author { display: flex; align-items: center; gap: 8px; }
         .message-avatar {
             display: inline-grid;
@@ -1518,13 +1528,20 @@
         <section class="form-card" style="text-align:left;">
           <details class="senior-disclosure" id="senior-shopping-details">
             <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">🛒</span>Ma liste de courses</summary>
-            <p class="helper-text">Votre liste reste privée jusqu’à ce que vous décidiez de l’envoyer. Enregistrez-la pour la retrouver plus tard.</p>
+            <p class="helper-text">Votre liste est privée par défaut. Vous pouvez partager l’accès avec des contacts choisis : ils pourront consulter et modifier la liste. Vous pouvez retirer leur accès à tout moment.</p>
             <label for="senior-shopping-content">Articles à acheter (un par ligne)</label>
             <textarea id="senior-shopping-content" maxlength="1800" rows="6" placeholder="Pain&#10;Lait&#10;Pommes"></textarea>
             <button type="button" id="senior-shopping-save">Enregistrer ma liste</button>
+            <button type="button" id="senior-shopping-refresh">Actualiser la liste</button>
+            <details id="senior-shopping-collaborative-share">
+              <summary>Partager et gérer l’accès à la liste</summary>
+              <p class="helper-text">Les personnes sélectionnées verront les changements et pourront aussi modifier la liste. Décochez un contact pour lui retirer l’accès.</p>
+              <div id="senior-shopping-share-contacts"></div>
+              <button type="button" id="senior-shopping-sharing-save">Enregistrer les accès</button>
+            </details>
             <details id="senior-shopping-share">
-              <summary>Envoyer une copie à des personnes choisies</summary>
-              <p class="helper-text">Choisissez vos correspondants. Une copie de la liste affichée sera envoyée par message ; les modifications suivantes ne changeront pas le message envoyé.</p>
+              <summary>Envoyer une copie par message</summary>
+              <p class="helper-text">Une copie de la liste affichée sera envoyée par message et ne sera pas synchronisée avec la liste partagée.</p>
               <div id="senior-shopping-contacts"></div>
               <button type="button" id="senior-shopping-send">Envoyer la liste</button>
             </details>
@@ -2145,6 +2162,14 @@
         </div>
     </div>
     <div id="home-informations-aidant">
+        <section class="form-card">
+          <details class="senior-disclosure" id="aidant-shared-shopping-details">
+            <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">🛒</span>Listes de courses partagées</summary>
+            <p class="helper-text">Les seniors vous ont autorisé à consulter et modifier ces listes. Les changements sont synchronisés avec les autres personnes autorisées.</p>
+            <p id="aidant-shared-shopping-status" role="status" aria-live="polite"></p>
+            <div id="aidant-shared-shopping-lists"></div>
+          </details>
+        </section>
         <section class="form-card weather-widget" id="aidant-weather-card" aria-labelledby="aidant-weather-title">
             <h2 id="aidant-weather-title">Météo</h2>
             <div class="weather-hero" id="aidant-weather-hero" hidden><span class="weather-icon" id="aidant-weather-icon" aria-hidden="true"></span><span class="weather-temp" id="aidant-weather-temp"></span></div>
@@ -2380,6 +2405,14 @@
         <h3 style="margin:0;">Espace intervenants <button type="button" class="account-avatar" aria-label="Ajouter ou modifier ma photo de profil" onclick="ouvrirPhotoProfil()"><img alt="" hidden><span aria-hidden="true">🧑</span></button></h3>
     </div>
     <div id="home-informations-pro">
+        <section class="form-card">
+          <details class="senior-disclosure" id="pro-shared-shopping-details">
+            <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">🛒</span>Listes de courses partagées</summary>
+            <p class="helper-text">Les seniors vous ont autorisé à consulter et modifier ces listes. Les changements sont synchronisés avec les autres personnes autorisées.</p>
+            <p id="pro-shared-shopping-status" role="status" aria-live="polite"></p>
+            <div id="pro-shared-shopping-lists"></div>
+          </details>
+        </section>
         <h2>Mes informations du jour</h2>
         <section class="form-card" id="pro-daily-summary" aria-labelledby="pro-daily-summary-title">
             <h3 id="pro-daily-summary-title">Aujourd’hui</h3>
@@ -2526,6 +2559,7 @@
 <div id="screen-messages" class="screen-container">
     <nav class="section-navigation" aria-label="Navigation"><button type="button" onclick="switchScreen(connectedUser.role)">← Retour à l’accueil</button></nav>
     <h1>Messages</h1>
+    <p class="helper-text">La lecture démarre uniquement lorsque vous appuyez sur « Écouter ». Les personnes à proximité peuvent entendre le contenu.</p>
     <section class="form-card" id="notifications-panel-senior" style="display:none;">
       <details class="senior-tab-disclosure" id="message-details-senior">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">💬</span>Messages avec mes contacts</summary>
@@ -3050,6 +3084,7 @@
 <div id="screen-agenda" class="screen-container" style="background-color:var(--senior-bg);">
     <nav class="section-navigation" aria-label="Navigation"><button type="button" onclick="switchScreen(connectedUser.role)">← Retour à l’accueil</button></nav>
     <div class="header-mobile"><h3 style="margin:0;">Agenda</h3><span>Vos rendez-vous autorisés, heure de Paris</span></div>
+    <p class="helper-text">La lecture démarre uniquement lorsque vous appuyez sur « Écouter ». Les personnes à proximité peuvent entendre le contenu.</p>
     <p id="agenda-senior-context" class="helper-text" hidden></p>
     <section class="form-card">
       <details class="senior-tab-disclosure" id="agenda-calendar-details">
@@ -3382,6 +3417,11 @@
     let sharedTasksLoadId = 0;
     let shoppingListRevision = 0;
     let shoppingListLoaded = false;
+    let shoppingListServerRevision = 0;
+    let shoppingListSavedContent = '';
+    let sharedShoppingListLoadIds = { aidant: 0, pro: 0 };
+    let sharedShoppingListIntervals = { senior: null, aidant: null, pro: null };
+    let sharedShoppingListLoading = { aidant: false, pro: false };
     let keyContactsLoadId = 0;
     let consentLoadId = 0;
     let sharedFollowingRevision = 0;
@@ -3431,6 +3471,85 @@
         showToast.timer = setTimeout(() => {
             toast.style.display = 'none';
         }, 2200);
+    }
+
+    let activeReadAloud = null;
+
+    function finishReadAloud(reading) {
+        if (activeReadAloud !== reading) return;
+        activeReadAloud = null;
+        reading.button.textContent = reading.buttonLabel;
+        reading.button.setAttribute('aria-label', reading.ariaLabel);
+        reading.button.setAttribute('aria-pressed', 'false');
+    }
+
+    function stopReadAloud() {
+        const reading = activeReadAloud;
+        if (!reading) return;
+        activeReadAloud = null;
+        reading.button.textContent = reading.buttonLabel;
+        reading.button.setAttribute('aria-label', reading.ariaLabel);
+        reading.button.setAttribute('aria-pressed', 'false');
+        window.speechSynthesis?.cancel();
+    }
+
+    function refreshReadAloudButtons() {
+        stopReadAloud();
+        document.querySelectorAll('.speech-read-button').forEach(button => {
+            button.textContent = window.generationLiaisonTranslate('🔊 Écouter');
+            button.setAttribute('aria-label',
+                window.generationLiaisonTranslate(button.dataset.readAloudAriaLabel));
+        });
+    }
+
+    function createReadAloudButton(text, ariaLabel) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'speech-read-button';
+        button.dataset.readAloudAriaLabel = ariaLabel;
+        button.textContent = window.generationLiaisonTranslate('🔊 Écouter');
+        button.setAttribute('aria-label', window.generationLiaisonTranslate(ariaLabel));
+        button.setAttribute('aria-pressed', 'false');
+        const buttonLabel = button.textContent;
+        const translatedAriaLabel = button.getAttribute('aria-label');
+        button.addEventListener('click', () => {
+            if (activeReadAloud?.button === button) {
+                stopReadAloud();
+                return;
+            }
+            stopReadAloud();
+            const spokenText = String(text || '').trim();
+            if (!spokenText) return;
+            if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
+                showToast('La lecture vocale n’est pas disponible sur cet appareil.', false);
+                return;
+            }
+            if (louisAccueil) arreterAccueilLouis('Louis est arrêté pour la lecture à voix haute.');
+            let reading;
+            try {
+                const utterance = new SpeechSynthesisUtterance(spokenText);
+                reading = { button, buttonLabel, ariaLabel: translatedAriaLabel, utterance };
+                utterance.lang = window.generationLiaisonLocale();
+                utterance.onend = () => finishReadAloud(reading);
+                utterance.onerror = event => {
+                    if (activeReadAloud !== reading) return;
+                    finishReadAloud(reading);
+                    if (!['canceled', 'interrupted'].includes(event.error)) {
+                        showToast('La lecture a échoué. Vérifiez le son et les réglages de votre appareil.', false);
+                    }
+                };
+                activeReadAloud = reading;
+                button.textContent = window.generationLiaisonTranslate('Arrêter la lecture');
+                button.setAttribute('aria-label', window.generationLiaisonTranslate('Arrêter la lecture'));
+                button.setAttribute('aria-pressed', 'true');
+                window.speechSynthesis.speak(utterance);
+            } catch (error) {
+                console.error('Lecture à voix haute impossible :', error);
+                if (reading) finishReadAloud(reading);
+                showToast('La lecture a échoué. Vérifiez le son et les réglages de votre appareil.', false);
+            }
+        });
+        return button;
     }
 
     const videoCallState = {
@@ -3778,6 +3897,7 @@
         }
 
         fermerAccueilLouis();
+        stopReadAloud();
         if (screenName !== 'messages') {
             annulerDicteeMessage();
             annulerPropositionMessage();
@@ -5470,14 +5590,32 @@
         sharedTasksLoadId++;
         keyContactsLoadId++;
         shoppingListRevision++;
+        shoppingListServerRevision = 0;
+        shoppingListSavedContent = '';
         shoppingListLoaded = false;
+        for (const role of ['senior', 'aidant', 'pro']) {
+            if (role !== 'senior') {
+                sharedShoppingListLoadIds[role]++;
+                sharedShoppingListLoading[role] = false;
+            }
+            if (sharedShoppingListIntervals[role]) clearInterval(sharedShoppingListIntervals[role]);
+            sharedShoppingListIntervals[role] = null;
+        }
+        for (const role of ['aidant', 'pro']) {
+            document.getElementById(`${role}-shared-shopping-lists`).replaceChildren();
+            document.getElementById(`${role}-shared-shopping-status`).textContent = '';
+            document.getElementById(`${role}-shared-shopping-details`).open = false;
+        }
         document.getElementById('senior-shopping-content').value = '';
         document.getElementById('senior-shopping-content').disabled = false;
         document.getElementById('senior-shopping-save').disabled = false;
+        document.getElementById('senior-shopping-refresh').disabled = false;
         document.getElementById('senior-shopping-send').disabled = false;
         document.getElementById('senior-shopping-status').textContent = '';
         document.getElementById('senior-shopping-contacts').replaceChildren();
+        document.getElementById('senior-shopping-share-contacts').replaceChildren();
         document.getElementById('senior-shopping-share').open = false;
+        document.getElementById('senior-shopping-collaborative-share').open = false;
         document.getElementById('senior-shopping-details').open = false;
         document.getElementById('pro-intervention-tasks-list').replaceChildren();
         document.getElementById('pro-intervention-tasks-status').textContent = '';
@@ -5758,23 +5896,34 @@
         const content = document.getElementById('senior-shopping-content');
         const status = document.getElementById('senior-shopping-status');
         const save = document.getElementById('senior-shopping-save');
+        const refresh = document.getElementById('senior-shopping-refresh');
         const send = document.getElementById('senior-shopping-send');
         content.value = '';
+        shoppingListSavedContent = '';
+        shoppingListServerRevision = 0;
         content.disabled = true;
         save.disabled = true;
+        refresh.disabled = true;
         send.disabled = true;
         status.textContent = window.generationLiaisonTranslate('Chargement de votre liste…');
         try {
             const result = await planningRequest('/api/shopping-list');
             if (revision !== shoppingListRevision || connectedUser?.id !== userId || connectedUser?.role !== 'senior') return;
-            content.value = result.content;
+            content.value = result.content || '';
+            shoppingListSavedContent = content.value;
+            shoppingListServerRevision = Number(result.revision || 0);
             shoppingListLoaded = true;
             content.disabled = false;
             save.disabled = false;
+            refresh.disabled = false;
             send.disabled = false;
             status.textContent = '';
         } catch (error) {
             if (revision === shoppingListRevision) status.textContent = `${window.generationLiaisonTranslateError(error.message, 'Impossible de charger votre liste.')} ${window.generationLiaisonTranslate('Fermez et rouvrez cette rubrique pour réessayer.')}`;
+            content.disabled = false;
+            refresh.disabled = false;
+            send.disabled = false;
+            save.disabled = false;
         }
     }
 
@@ -5782,23 +5931,151 @@
         const revision = shoppingListRevision;
         const userId = connectedUser?.id;
         const list = document.getElementById('senior-shopping-contacts');
+        const shareList = document.getElementById('senior-shopping-share-contacts');
         const status = document.getElementById('senior-shopping-status');
         list.replaceChildren();
+        shareList.replaceChildren();
         status.textContent = window.generationLiaisonTranslate('Chargement des correspondants…');
         try {
-            const result = await seniorLinksRequest('/api/messages/contacts');
+            const [result, shareResult] = await Promise.all([
+                seniorLinksRequest('/api/messages/contacts'),
+                planningRequest('/api/shopping-list/shares')
+            ]);
             if (revision !== shoppingListRevision || connectedUser?.id !== userId || connectedUser?.role !== 'senior') return;
+            const sharedWith = new Set(shareResult.recipientIds || []);
             for (const contact of result.contacts) {
-                const label = document.createElement('label');
-                const input = document.createElement('input');
-                input.type = 'checkbox';
-                input.value = contact.id;
-                label.append(input, document.createTextNode(` ${contact.name}`));
-                list.append(label);
+                for (const [container, checked] of [[list, false], [shareList, sharedWith.has(contact.id)]]) {
+                    const label = document.createElement('label');
+                    const input = document.createElement('input');
+                    input.type = 'checkbox';
+                    input.value = contact.id;
+                    input.checked = checked;
+                    label.append(input, document.createTextNode(` ${contact.name}`));
+                    container.append(label);
+                }
             }
             status.textContent = result.contacts.length ? '' : window.generationLiaisonTranslate('Aucun correspondant disponible dans votre messagerie.');
         } catch (error) {
             if (revision === shoppingListRevision) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les correspondants.');
+        }
+    }
+
+    async function actualiserListeCourses(force = false) {
+        const userId = connectedUser?.id;
+        const content = document.getElementById('senior-shopping-content');
+        const status = document.getElementById('senior-shopping-status');
+        const hasDraft = content.value !== shoppingListSavedContent;
+        if (force && hasDraft && !window.confirm(window.generationLiaisonTranslate('Actualiser remplacera vos modifications non enregistrées. Continuer ?'))) return;
+        const revision = shoppingListRevision;
+        try {
+            const result = await planningRequest('/api/shopping-list');
+            if (revision !== shoppingListRevision || connectedUser?.id !== userId || connectedUser?.role !== 'senior') return;
+            const latestContent = result.content || '';
+            const latestRevision = Number(result.revision || 0);
+            if (latestRevision === shoppingListServerRevision) {
+                if (force) status.textContent = window.generationLiaisonTranslate('La liste est déjà à jour.');
+                return;
+            }
+            if (content.value !== shoppingListSavedContent && !force) {
+                status.textContent = window.generationLiaisonTranslate('Une nouvelle version existe. Votre brouillon est conservé; enregistrez-le ou actualisez pour le remplacer.');
+                return;
+            }
+            content.value = latestContent;
+            shoppingListSavedContent = latestContent;
+            shoppingListServerRevision = latestRevision;
+            status.textContent = window.generationLiaisonTranslate('Liste actualisée.');
+        } catch (error) {
+            if (revision === shoppingListRevision) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’actualiser votre liste.');
+        }
+    }
+
+    function creerCarteListeCoursesPartagee(role, item) {
+        const card = document.createElement('article');
+        card.dataset.shoppingOwner = item.ownerUserId;
+        const heading = document.createElement('h3');
+        heading.textContent = item.ownerName;
+        const textarea = document.createElement('textarea');
+        textarea.maxLength = 1800;
+        textarea.rows = 6;
+        textarea.setAttribute('aria-label', window.generationLiaisonTranslate('Articles à acheter (un par ligne)'));
+        const status = document.createElement('p');
+        status.setAttribute('role', 'status');
+        status.setAttribute('aria-live', 'polite');
+        const save = document.createElement('button');
+        save.type = 'button';
+        save.textContent = window.generationLiaisonTranslate('Enregistrer les changements');
+        save.addEventListener('click', async () => {
+            const currentUserId = connectedUser?.id;
+            const content = textarea.value;
+            save.disabled = true;
+            try {
+                const result = await planningRequest(`/api/shopping-list/shared/${encodeURIComponent(item.ownerUserId)}`, {
+                    method: 'PUT',
+                    body: { content, expectedRevision: Number(textarea.dataset.revision || 0) }
+                });
+                if (connectedUser?.id !== currentUserId) return;
+                textarea.dataset.revision = String(result.revision);
+                textarea.dataset.savedContent = content;
+                status.textContent = textarea.value === content
+                    ? window.generationLiaisonTranslate('Liste enregistrée.')
+                    : window.generationLiaisonTranslate('La version précédente a été enregistrée. Enregistrez vos nouvelles modifications.');
+            } catch (error) {
+                status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer les changements à cette liste.');
+            } finally {
+                save.disabled = false;
+            }
+        });
+        const refresh = document.createElement('button');
+        refresh.type = 'button';
+        refresh.textContent = window.generationLiaisonTranslate('Actualiser la liste');
+        refresh.addEventListener('click', async () => {
+            const dirty = textarea.value !== (textarea.dataset.savedContent || '');
+            if (dirty && !window.confirm(window.generationLiaisonTranslate('Actualiser remplacera vos modifications non enregistrées. Continuer ?'))) return;
+            await chargerListesCoursesPartagees(role, true);
+        });
+        card.append(heading, textarea, save, refresh, status);
+        return card;
+    }
+
+    async function chargerListesCoursesPartagees(role, force = false) {
+        if (!['aidant', 'pro'].includes(role) || (sharedShoppingListLoading[role] && !force)) return;
+        const root = document.getElementById(`${role}-shared-shopping-lists`);
+        const status = document.getElementById(`${role}-shared-shopping-status`);
+        const userId = connectedUser?.id;
+        const loadId = ++sharedShoppingListLoadIds[role];
+        sharedShoppingListLoading[role] = true;
+        if (!root.children.length) status.textContent = window.generationLiaisonTranslate('Chargement des listes partagées…');
+        try {
+            const result = await planningRequest('/api/shopping-list/shared');
+            if (loadId !== sharedShoppingListLoadIds[role] || connectedUser?.id !== userId || connectedUser?.role !== role) return;
+            const lists = result.lists || [];
+            const existing = new Map(Array.from(root.children, card => [card.dataset.shoppingOwner, card]));
+            for (const item of lists) {
+                let card = existing.get(item.ownerUserId);
+                if (!card) {
+                    card = creerCarteListeCoursesPartagee(role, item);
+                    root.append(card);
+                }
+                existing.delete(item.ownerUserId);
+                card.querySelector('h3').textContent = item.ownerName;
+                const textarea = card.querySelector('textarea');
+                const latestContent = item.content || '';
+                const latestRevision = Number(item.revision || 0);
+                if (textarea.value === (textarea.dataset.savedContent || '') || force) {
+                    textarea.value = latestContent;
+                    textarea.dataset.savedContent = latestContent;
+                    textarea.dataset.revision = String(latestRevision);
+                    card.querySelector('[role="status"]').textContent = '';
+                } else if (latestRevision !== Number(textarea.dataset.revision || 0)) {
+                    card.querySelector('[role="status"]').textContent = window.generationLiaisonTranslate('Une nouvelle version existe. Votre brouillon est conservé; actualisez pour la charger.');
+                }
+            }
+            for (const card of existing.values()) card.remove();
+            status.textContent = lists.length ? '' : window.generationLiaisonTranslate('Aucune liste ne vous est actuellement partagée.');
+        } catch (error) {
+            if (loadId === sharedShoppingListLoadIds[role]) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les listes partagées.');
+        } finally {
+            if (loadId === sharedShoppingListLoadIds[role]) sharedShoppingListLoading[role] = false;
         }
     }
 
@@ -9205,6 +9482,7 @@
             status.textContent = window.generationLiaisonTranslate('Choisissez un correspondant.');
             return false;
         }
+        stopReadAloud();
         const userId = connectedUser?.id;
         try {
             const focus = focusId ? `?focus=${encodeURIComponent(focusId)}` : '';
@@ -9242,6 +9520,7 @@
                 item.append(author);
                 item.append(makeTextElement('p', message.body));
                 item.append(makeTextElement('small', `${formatDateTime(message.createdAt)}${message.mine ? ` · ${window.generationLiaisonTranslate(message.readAt ? 'Lu' : 'Non lu')}` : ''}`, 'helper-text'));
+                item.append(createReadAloudButton(message.body, 'Écouter le message'));
                 container.append(item);
             });
             const filter = document.getElementById(`message-filter-${role}`);
@@ -11008,6 +11287,7 @@
 
     function afficherProchainRendezVous() {
         const text = document.getElementById('senior-next-visit-text');
+        document.getElementById('senior-next-visit-read')?.remove();
         if (!nextVisitEvent) {
             text.textContent = window.generationLiaisonTranslate(nextVisitMessage);
             return;
@@ -11016,7 +11296,11 @@
             timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long',
             year: 'numeric', hour: '2-digit', minute: '2-digit'
         }).format(new Date(nextVisitEvent.scheduledAt));
-        text.textContent = `${date} — ${nextVisitEvent.title}`;
+        const label = `${date} — ${nextVisitEvent.title}`;
+        text.textContent = label;
+        const button = createReadAloudButton(label, 'Écouter le rendez-vous');
+        button.id = 'senior-next-visit-read';
+        text.after(button);
     }
 
     async function chargerProchainRendezVous() {
@@ -11039,6 +11323,7 @@
     }
 
     function renderCalendar() {
+        stopReadAloud();
         const { start, end } = calendarBounds();
         const grid = document.getElementById('calendar-grid');
         const selected = new Date(`${calendarDate}T12:00:00`);
@@ -11067,8 +11352,10 @@
                     weekday: 'long', day: 'numeric', month: 'long'
                 })));
                 dayEvents.forEach(event => {
-                    summaryContent.append(makeTextElement('p', `${calendarEventLabel(event)} · ${event.durationMinutes} min`,
+                    const label = `${calendarEventLabel(event)} · ${event.durationMinutes} min`;
+                    summaryContent.append(makeTextElement('p', label,
                         `calendar-event${event.status === 'pending' ? ' pending' : ''}`));
+                    summaryContent.append(createReadAloudButton(label, 'Écouter le rendez-vous'));
                 });
             }
             if (!hasEvents) summaryContent.append(makeTextElement('p',
@@ -11109,7 +11396,9 @@
         const events = calendarEvents.filter(event => calendarEventDate(event.scheduledAt) === calendarDate);
         if (!events.length) details.append(makeTextElement('p', window.generationLiaisonTranslate('Aucun rendez-vous pour cette date.'), 'helper-text'));
         events.forEach(event => {
-            details.append(makeTextElement('p', `${calendarEventLabel(event)} · ${event.durationMinutes} min`, 'calendar-event'));
+            const label = `${calendarEventLabel(event)} · ${event.durationMinutes} min`;
+            details.append(makeTextElement('p', label, 'calendar-event'));
+            details.append(createReadAloudButton(label, 'Écouter le rendez-vous'));
             if (event.kind === 'personal') {
                 const remove = document.createElement('button');
                 remove.type = 'button';
@@ -12743,12 +13032,43 @@
             if (event.currentTarget.open && connectedUser?.role === 'pro') chargerTachesIntervenant();
         });
         document.getElementById('pro-intervention-tasks-refresh').addEventListener('click', chargerTachesIntervenant);
+        for (const role of ['aidant', 'pro']) {
+            document.getElementById(`${role}-shared-shopping-details`).addEventListener('toggle', event => {
+                if (event.currentTarget.open && connectedUser?.role === role) {
+                    chargerListesCoursesPartagees(role);
+                    if (!sharedShoppingListIntervals[role]) {
+                        const details = event.currentTarget;
+                        sharedShoppingListIntervals[role] = setInterval(() => {
+                            if (details.open) chargerListesCoursesPartagees(role);
+                        }, 10000);
+                    }
+                } else if (sharedShoppingListIntervals[role]) {
+                    clearInterval(sharedShoppingListIntervals[role]);
+                    sharedShoppingListIntervals[role] = null;
+                }
+            });
+        }
         document.getElementById('senior-shopping-details').addEventListener('toggle', event => {
-            if (event.currentTarget.open && connectedUser?.role === 'senior' && !shoppingListLoaded) chargerListeCourses();
+            if (event.currentTarget.open && connectedUser?.role === 'senior') {
+                if (!shoppingListLoaded) chargerListeCourses();
+                if (!sharedShoppingListIntervals.senior) {
+                    const details = event.currentTarget;
+                    sharedShoppingListIntervals.senior = setInterval(() => {
+                        if (details.open && shoppingListLoaded) actualiserListeCourses();
+                    }, 10000);
+                }
+            } else if (sharedShoppingListIntervals.senior) {
+                clearInterval(sharedShoppingListIntervals.senior);
+                sharedShoppingListIntervals.senior = null;
+            }
         });
         document.getElementById('senior-shopping-share').addEventListener('toggle', event => {
             if (event.currentTarget.open && connectedUser?.role === 'senior') chargerDestinatairesCourses();
         });
+        document.getElementById('senior-shopping-collaborative-share').addEventListener('toggle', event => {
+            if (event.currentTarget.open && connectedUser?.role === 'senior') chargerDestinatairesCourses();
+        });
+        document.getElementById('senior-shopping-refresh').addEventListener('click', () => actualiserListeCourses(true));
         document.getElementById('senior-shopping-save').addEventListener('click', async event => {
             const revision = shoppingListRevision;
             const userId = connectedUser?.id;
@@ -12756,15 +13076,36 @@
             const content = document.getElementById('senior-shopping-content').value;
             event.currentTarget.disabled = true;
             try {
-                await planningRequest('/api/shopping-list', {
-                    method: 'PUT', body: { content }
+                const result = await planningRequest('/api/shopping-list', {
+                    method: 'PUT', body: { content, expectedRevision: shoppingListServerRevision }
                 });
                 if (revision === shoppingListRevision && connectedUser?.id === userId) {
+                    shoppingListServerRevision = Number(result.revision);
+                    shoppingListSavedContent = content;
                     status.textContent = document.getElementById('senior-shopping-content').value === content
                         ? 'Liste enregistrée.' : 'La version précédente a été enregistrée. Enregistrez vos nouvelles modifications.';
                 }
             } catch (error) {
                 if (revision === shoppingListRevision) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer votre liste.');
+            } finally {
+                event.currentTarget.disabled = false;
+            }
+        });
+        document.getElementById('senior-shopping-sharing-save').addEventListener('click', async event => {
+            const revision = shoppingListRevision;
+            const userId = connectedUser?.id;
+            const status = document.getElementById('senior-shopping-status');
+            const recipientIds = Array.from(document.querySelectorAll('#senior-shopping-share-contacts input:checked'), input => input.value);
+            event.currentTarget.disabled = true;
+            try {
+                await planningRequest('/api/shopping-list/shares', {
+                    method: 'PUT', body: { recipientIds }
+                });
+                if (revision === shoppingListRevision && connectedUser?.id === userId) {
+                    status.textContent = window.generationLiaisonTranslate('Accès à la liste mis à jour.');
+                }
+            } catch (error) {
+                if (revision === shoppingListRevision) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de mettre à jour le partage de la liste.');
             } finally {
                 event.currentTarget.disabled = false;
             }
@@ -13971,6 +14312,7 @@
         document.getElementById('senior-home-links').hidden = true;
         document.getElementById('senior-home-links-status').textContent = '';
         document.getElementById('aidant-home-links').hidden = true;
+        stopReadAloud();
         connectedUser = null;
         reinitialiserCalendrier(true);
         reinitialiserPartagesAgenda();
@@ -14903,6 +15245,10 @@
         document.addEventListener('visibilitychange', surveillerNotificationsVisibles);
         window.addEventListener('resize', surveillerNotificationsVisibles);
         window.addEventListener('generationliaisonlanguagechange', afficherProchainRendezVous);
+        window.addEventListener('generationliaisonlanguagechange', refreshReadAloudButtons);
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) stopReadAloud();
+        });
         window.addEventListener('generationliaisonlanguagechange', traduireTextesJeux);
         window.addEventListener('generationliaisonlanguagechange', actualiserRecetteDuJour);
         window.addEventListener('generationliaisonlanguagechange', actualiserTextesEtapeInscription);

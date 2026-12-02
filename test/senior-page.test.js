@@ -247,6 +247,88 @@ function extract(start, end) {
   return source.slice(first, last);
 }
 
+test('message bubbles and calendar appointments offer explicit read-aloud controls', () => {
+  assert.match(source, /item\.append\(createReadAloudButton\(message\.body, 'Écouter le message'\)\)/);
+  assert.match(source, /summaryContent\.append\(createReadAloudButton\(label, 'Écouter le rendez-vous'\)\)/);
+  assert.match(source, /details\.append\(createReadAloudButton\(label, 'Écouter le rendez-vous'\)\)/);
+  assert.match(source, /window\.addEventListener\('generationliaisonlanguagechange', refreshReadAloudButtons\)/);
+  assert.match(source, /if \(document\.hidden\) stopReadAloud\(\)/);
+  assert.match(source, /Les personnes à proximité peuvent entendre le contenu/);
+});
+
+function readAloudTestContext(supported = true) {
+  const buttons = [];
+  const utterances = [];
+  const toasts = [];
+  let cancelCount = 0;
+  const context = {
+    document: {
+      createElement: () => {
+        const button = {
+          dataset: {}, attributes: {}, listeners: {},
+          setAttribute(name, value) { this.attributes[name] = value; },
+          getAttribute(name) { return this.attributes[name] || null; },
+          addEventListener(name, callback) { this.listeners[name] = callback; }
+        };
+        buttons.push(button);
+        return button;
+      },
+      querySelectorAll: () => buttons
+    },
+    window: {
+      speechSynthesis: supported ? {
+        speak: utterance => utterances.push(utterance),
+        cancel: () => { cancelCount++; }
+      } : null,
+      generationLiaisonTranslate: value => value,
+      generationLiaisonLocale: () => 'fr-FR'
+    },
+    SpeechSynthesisUtterance: supported ? class {
+      constructor(text) { this.text = text; }
+    } : undefined,
+    showToast: (...args) => toasts.push(args),
+    louisAccueil: null,
+    console
+  };
+  vm.runInNewContext(extract('    let activeReadAloud = null;', '    const videoCallState = {'), context);
+  return { context, buttons, utterances, toasts, get cancelCount() { return cancelCount; } };
+}
+
+test('read-aloud button starts, stops and resets speech state', () => {
+  const testContext = readAloudTestContext();
+  const { context, utterances } = testContext;
+  const button = context.createReadAloudButton('Bonjour Jeanne', 'Écouter le message');
+  assert.equal(button.textContent, '🔊 Écouter');
+  assert.equal(button.attributes['aria-pressed'], 'false');
+  button.listeners.click();
+  assert.equal(utterances[0].text, 'Bonjour Jeanne');
+  assert.equal(utterances[0].lang, 'fr-FR');
+  assert.equal(button.textContent, 'Arrêter la lecture');
+  assert.equal(button.attributes['aria-pressed'], 'true');
+  utterances[0].onend();
+  assert.equal(button.textContent, '🔊 Écouter');
+  assert.equal(button.attributes['aria-pressed'], 'false');
+  button.listeners.click();
+  button.listeners.click();
+  assert.equal(utterances.length, 2);
+  assert.equal(button.attributes['aria-pressed'], 'false');
+  assert.equal(testContext.cancelCount, 1);
+});
+
+test('read-aloud button reports unsupported devices and synthesis errors', () => {
+  const unsupported = readAloudTestContext(false);
+  const unsupportedButton = unsupported.context.createReadAloudButton('Bonjour', 'Écouter le message');
+  unsupportedButton.listeners.click();
+  assert.equal(unsupported.toasts[0][0], 'La lecture vocale n’est pas disponible sur cet appareil.');
+
+  const failed = readAloudTestContext();
+  const failedButton = failed.context.createReadAloudButton('Bonjour', 'Écouter le message');
+  failedButton.listeners.click();
+  failed.utterances[0].onerror({ error: 'synthesis-failed' });
+  assert.equal(failed.toasts[0][0], 'La lecture a échoué. Vérifiez le son et les réglages de votre appareil.');
+  assert.equal(failedButton.attributes['aria-pressed'], 'false');
+});
+
 function voiceTestContext() {
   const elements = {};
   const element = id => elements[id] ||= {
@@ -388,6 +470,7 @@ test('shopping-list empty contact state follows the selected language', async ()
   assert.ok(start >= 0 && end > start);
   const status = { textContent: '' };
   const list = { replaceChildren() {}, append() {} };
+  const shareList = { replaceChildren() {}, append() {} };
   const context = {
     shoppingListRevision: 0,
     connectedUser: { id: 'senior', role: 'senior' },
@@ -396,9 +479,13 @@ test('shopping-list empty contact state follows the selected language', async ()
         ? 'No contacts are available for messaging.' : text
     },
     document: {
-      getElementById: id => id === 'senior-shopping-contacts' ? list : status
+      getElementById: id => id === 'senior-shopping-contacts' ? list
+        : id === 'senior-shopping-share-contacts' ? shareList : status,
+      createElement: () => ({ append() {} }),
+      createTextNode: value => value
     },
-    seniorLinksRequest: async () => ({ contacts: [] })
+    seniorLinksRequest: async () => ({ contacts: [] }),
+    planningRequest: async () => ({ recipientIds: [] })
   };
   vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.load = chargerDestinatairesCourses;`, context);
   await context.load();
@@ -1592,13 +1679,18 @@ test('senior settings remain accessible from navigation and the association shor
 
 test('next appointment displays Paris time, handles empty and failed loads, and ignores stale responses', async () => {
   const text = { textContent: '' };
+  const readButton = { remove() {} };
+  const readButtons = [];
+  text.after = button => readButtons.push(button);
   let response = { events: [{ title: 'Médecin', scheduledAt: '2026-03-29T08:30:00Z' }] };
   let resolveRequest;
   const context = {
     connectedUser: { id: 'senior', role: 'senior' },
     nextVisitLoadId: 0, nextVisitEvent: null, nextVisitMessage: '',
-    document: { getElementById: () => text },
+    document: { getElementById: id => id === 'senior-next-visit-read' ? readButton : text },
     window: { generationLiaisonTranslate: value => value, generationLiaisonLocale: () => 'fr-FR' },
+    createReadAloudButton: (label, ariaLabel) => ({ label, ariaLabel }),
+    stopReadAloud() {},
     planningRequest: async path => {
       assert.equal(path, '/api/planning/calendar?next=1');
       if (response instanceof Error) throw response;
@@ -1626,6 +1718,8 @@ test('next appointment displays Paris time, handles empty and failed loads, and 
   resolveRequest({ events: [{ title: 'Ancien compte', scheduledAt: '2026-03-29T08:30:00Z' }] });
   await old;
   assert.equal(text.textContent, 'Impossible de charger le prochain rendez-vous.');
+  assert.equal(readButtons.length, 1);
+  assert.equal(readButtons[0].ariaLabel, 'Écouter le rendez-vous');
 });
 
 test('companionship and daily services have one control each on the senior home', () => {
@@ -1799,6 +1893,8 @@ test('day view displays only the selected day and preserves week and month views
     ],
     connectedUser: { role: 'senior' },
     window: { generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
+    stopReadAloud() {},
+    createReadAloudButton: (text, ariaLabel) => ({ tag: 'button', textContent: text, ariaLabel }),
     document: { getElementById: element, createElement: node },
     makeTextElement: (tag, text, className) => ({ tag, textContent: text, className }),
     Date, Intl
@@ -1814,6 +1910,7 @@ test('day view displays only the selected day and preserves week and month views
   assert.match(element('calendar-title').textContent, /29 mars 2026/);
   const details = element('calendar-selected-day').children;
   assert.equal(details.filter(item => item.tag === 'p').length, 2);
+  assert.equal(details.filter(item => item.tag === 'button').length, 2);
   assert.ok(details.some(item => item.textContent?.includes('Médecin')));
   assert.ok(details.some(item => item.textContent?.includes('en attente')));
   assert.ok(details.some(item => item.textContent === 'Supprimer ce rendez-vous'));
@@ -1860,6 +1957,8 @@ test('weekly summary orders authorized events by Paris day and time', () => {
     ],
     connectedUser: { role: 'senior' },
     window: { generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
+    stopReadAloud() {},
+    createReadAloudButton: (text, ariaLabel) => ({ tag: 'button', textContent: text, ariaLabel }),
     document: { getElementById: element, createElement: node },
     makeTextElement: (tag, text, className) => ({ tag, textContent: text, className }),
     Date, Intl
@@ -1871,11 +1970,12 @@ test('weekly summary orders authorized events by Paris day and time', () => {
   context.render();
   const children = element('calendar-week-summary-content').children;
   assert.equal(element('calendar-week-summary').hidden, false);
-  assert.equal(children.length, 4);
+  assert.equal(children.filter(item => item.tag === 'button').length, 3);
   assert.match(children[0].textContent, /dimanche 29 mars/);
-  assert.match(children[1].textContent, /00:30.*Minuit/);
-  assert.match(children[2].textContent, /10:00.*À confirmer.*en attente/);
-  assert.match(children[3].textContent, /12:00.*Dernier/);
+  const appointmentLabels = children.filter(item => item.tag === 'p');
+  assert.match(appointmentLabels[0].textContent, /00:30.*Minuit/);
+  assert.match(appointmentLabels[1].textContent, /10:00.*À confirmer.*en attente/);
+  assert.match(appointmentLabels[2].textContent, /12:00.*Dernier/);
   assert.ok(children.every(item => !item.textContent?.includes('Hors semaine')));
 });
 
@@ -2318,6 +2418,8 @@ test('opening a conversation marks received messages read and displays the sende
   const context = {
     connectedUser: { id: 'senior', role: 'senior' },
     openMessageConversations: {},
+    stopReadAloud() {},
+    createReadAloudButton: (text, ariaLabel) => ({ text, ariaLabel }),
     window: { generationLiaisonTranslate: text => text },
     accountPhotoObjectUrl: null, messagePhotoObjectUrl: null, messagePhotoLoadId: 0,
     SERVER_URL: '', authHeaders: () => ({}), fetch: async () => ({ status: 404 }),
@@ -2401,6 +2503,8 @@ test('message bubbles distinguish participants and keep contact colours when opt
     const context = {
       connectedUser: { id: 'user', role },
       openMessageConversations: {},
+      stopReadAloud() {},
+      createReadAloudButton: (text, ariaLabel) => ({ text, ariaLabel }),
       window: { generationLiaisonTranslate: text => text },
       accountPhotoObjectUrl: null, messagePhotoObjectUrl: null, messagePhotoLoadId: 0,
       SERVER_URL: '', authHeaders: () => ({}), fetch: async () => ({ status: 404 }),
@@ -2429,6 +2533,8 @@ test('message bubbles distinguish participants and keep contact colours when opt
     assert.equal(container.children[1].className, 'message-bubble');
     assert.equal(container.children[0].children[0].children[0].textContent, '🧑');
     assert.equal(container.children[1].children[0].children[0].textContent, '🧑');
+    assert.equal(container.children[0].children[3].ariaLabel, 'Écouter le message');
+    assert.equal(container.children[1].children[3].ariaLabel, 'Écouter le message');
     const aliceColour = container.children[1].style['--message-background'];
     assert.match(aliceColour, /^hsl\(/);
     select.options.reverse();
@@ -2866,6 +2972,7 @@ test('opening an inbox message loads correspondents only once while regular navi
       appliquerChangementCorrespondantMessage() {},
       arreterAccueilLouis() {},
       fermerAccueilLouis() {},
+      stopReadAloud() {},
       chargerNotifications() {},
       chargerMessagesSecurite() {},
       chargerCorrespondants: async () => { contactLoads++; return true; },

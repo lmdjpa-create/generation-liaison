@@ -415,7 +415,7 @@ test('homepage describes daily tasks and shopping list sharing accurately', () =
   const block = source.slice(source.indexOf('aria-labelledby="features-title"'), source.indexOf('aria-labelledby="daily-life-title"'));
   assert.match(block, /Les informations du jour[\s\S]*bulles colorées/);
   assert.match(block, /Tâches du quotidien[\s\S]*annuaire partagé[\s\S]*notification dans l’application[\s\S]*ne voit que les tâches qui lui sont confiées/);
-  assert.match(block, /Liste de courses[\s\S]*liste de courses privée[\s\S]*copie par message aux personnes choisies[\s\S]*ne se met pas à jour automatiquement/);
+  assert.match(block, /Liste de courses[\s\S]*privée par défaut[\s\S]*autoriser certains contacts à la consulter et à la modifier[\s\S]*copie par message[\s\S]*ne se synchronise pas/);
 });
 
 test('homepage keeps direct application access and the emergency warning visible', () => {

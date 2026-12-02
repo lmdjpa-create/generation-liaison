@@ -8589,9 +8589,13 @@ app.delete('/api/shared-tasks/:id/claim', requireAuth, (req, res) => {
 app.get('/api/shopping-list', requireAuth, async (req, res) => {
   if (req.authUser.role !== 'senior') return res.status(403).json({ error: 'Cette liste est privée et réservée au senior.' });
   try {
-    const { rows } = await pool.query('SELECT content FROM app_shopping_lists WHERE user_id = $1', [req.authUser.id]);
+    const { rows } = await pool.query('SELECT content, revision, updated_at FROM app_shopping_lists WHERE user_id = $1', [req.authUser.id]);
     res.set('Cache-Control', 'private, no-store');
-    res.json({ content: rows[0]?.content || '' });
+    res.json({
+      content: rows[0]?.content || '',
+      revision: Number(rows[0]?.revision || 0),
+      updatedAt: rows[0]?.updated_at || null
+    });
   } catch (error) {
     sendApiError(res, error, 'Impossible de charger votre liste de courses.');
   }
@@ -8602,27 +8606,190 @@ app.put('/api/shopping-list', requireAuth, async (req, res) => {
   if (typeof req.body?.content !== 'string' || req.body.content.length > 1800) {
     return res.status(400).json({ error: 'La liste ne doit pas dépasser 1 800 caractères.' });
   }
+  const expectedRevision = req.body.expectedRevision;
+  if (expectedRevision !== undefined && (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0)) {
+    return res.status(400).json({ error: 'Version de liste invalide.' });
+  }
   let client;
   try {
     client = await pool.connect();
     await client.query('BEGIN');
-    const active = await client.query("SELECT id FROM app_users WHERE id = $1 AND role = 'senior' AND is_active = TRUE FOR SHARE", [req.authUser.id]);
+    const active = await client.query("SELECT id FROM app_users WHERE id = $1 AND role = 'senior' AND is_active = TRUE FOR UPDATE", [req.authUser.id]);
     if (!active.rows.length) {
       await client.query('ROLLBACK');
       return res.status(403).json({ error: 'Ce compte n’est plus disponible.' });
     }
-    if (req.body.content.trim()) {
-      await client.query(`INSERT INTO app_shopping_lists (user_id, content) VALUES ($1, $2)
-        ON CONFLICT (user_id) DO UPDATE SET content = EXCLUDED.content`, [req.authUser.id, req.body.content]);
-    } else {
-      await client.query('DELETE FROM app_shopping_lists WHERE user_id = $1', [req.authUser.id]);
+    const current = await client.query('SELECT revision FROM app_shopping_lists WHERE user_id = $1 FOR UPDATE', [req.authUser.id]);
+    const currentRevision = Number(current.rows[0]?.revision || 0);
+    if (expectedRevision !== undefined && expectedRevision !== currentRevision) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'La liste a changé depuis son chargement. Actualisez-la avant de réessayer.' });
     }
+    const revision = currentRevision + 1;
+    await client.query(`INSERT INTO app_shopping_lists (user_id, content, revision, updated_at) VALUES ($1, $2, $3, CURRENT_TIMESTAMP)
+      ON CONFLICT (user_id) DO UPDATE SET content = EXCLUDED.content, revision = EXCLUDED.revision, updated_at = EXCLUDED.updated_at`,
+    [req.authUser.id, req.body.content, revision]);
     await client.query('COMMIT');
     res.set('Cache-Control', 'private, no-store');
-    res.json({ saved: true });
+    res.json({ saved: true, revision });
   } catch (error) {
     if (client) await client.query('ROLLBACK');
     sendApiError(res, error, 'Impossible d’enregistrer votre liste de courses.');
+  } finally {
+    if (client) client.release();
+  }
+});
+
+app.get('/api/shopping-list/shares', requireAuth, async (req, res) => {
+  if (req.authUser.role !== 'senior') return res.status(403).json({ error: 'Seul le senior peut gérer le partage de cette liste.' });
+  try {
+    const { rows } = await pool.query(
+      `SELECT share.recipient_user_id AS id
+       FROM app_shopping_list_shares share
+       JOIN app_user_contacts contact
+         ON contact.user_id = share.owner_user_id AND contact.contact_user_id = share.recipient_user_id
+       JOIN app_users recipient
+         ON recipient.id = share.recipient_user_id AND recipient.is_active = TRUE AND recipient.role <> 'establishment'
+       WHERE share.owner_user_id = $1
+       ORDER BY recipient.name, recipient.id`,
+      [req.authUser.id]
+    );
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ recipientIds: rows.map(row => row.id) });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de charger les personnes autorisées.');
+  }
+});
+
+app.put('/api/shopping-list/shares', requireAuth, async (req, res) => {
+  if (req.authUser.role !== 'senior') return res.status(403).json({ error: 'Seul le senior peut gérer le partage de cette liste.' });
+  const recipientIds = req.body?.recipientIds;
+  if (!Array.isArray(recipientIds) || recipientIds.length > 100 ||
+      recipientIds.some(id => typeof id !== 'string' || !isValidUuid(id)) ||
+      new Set(recipientIds).size !== recipientIds.length) {
+    return res.status(400).json({ error: 'Sélection de contacts invalide.' });
+  }
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const active = await client.query("SELECT id FROM app_users WHERE id = $1 AND role = 'senior' AND is_active = TRUE FOR UPDATE", [req.authUser.id]);
+    if (!active.rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'Ce compte n’est plus disponible.' });
+    }
+    if (recipientIds.length) {
+      const eligible = await client.query(
+        `SELECT contact.contact_user_id
+         FROM app_user_contacts contact
+         JOIN app_users recipient ON recipient.id = contact.contact_user_id
+           AND recipient.is_active = TRUE AND recipient.role <> 'establishment'
+         WHERE contact.user_id = $1 AND contact.contact_user_id = ANY($2::uuid[])
+         FOR SHARE OF recipient`,
+        [req.authUser.id, recipientIds]
+      );
+      if (eligible.rows.length !== recipientIds.length) {
+        await client.query('ROLLBACK');
+        return res.status(403).json({ error: 'Vous ne pouvez partager cette liste qu’avec vos contacts actifs.' });
+      }
+    }
+    await client.query('DELETE FROM app_shopping_list_shares WHERE owner_user_id = $1', [req.authUser.id]);
+    if (recipientIds.length) {
+      await client.query(
+        `INSERT INTO app_shopping_list_shares (owner_user_id, recipient_user_id)
+         SELECT $1, contact.contact_user_id
+         FROM app_user_contacts contact
+         WHERE contact.user_id = $1 AND contact.contact_user_id = ANY($2::uuid[])`,
+        [req.authUser.id, recipientIds]
+      );
+    }
+    await client.query('COMMIT');
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ saved: true, recipientIds });
+  } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    sendApiError(res, error, 'Impossible de mettre à jour le partage de la liste.');
+  } finally {
+    if (client) client.release();
+  }
+});
+
+app.get('/api/shopping-list/shared', requireAuth, async (req, res) => {
+  if (!['senior', 'aidant', 'pro'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Accès réservé aux comptes personnels.' });
+  }
+  try {
+    const { rows } = await pool.query(
+      `SELECT owner.id AS "ownerUserId", owner.name AS "ownerName",
+              COALESCE(list.content, '') AS content, COALESCE(list.revision, 0) AS revision,
+              list.updated_at AS "updatedAt"
+       FROM app_shopping_list_shares share
+       JOIN app_users owner ON owner.id = share.owner_user_id
+         AND owner.role = 'senior' AND owner.is_active = TRUE
+       JOIN app_user_contacts contact ON contact.user_id = owner.id
+         AND contact.contact_user_id = share.recipient_user_id
+       LEFT JOIN app_shopping_lists list ON list.user_id = owner.id
+       WHERE share.recipient_user_id = $1
+       ORDER BY owner.name, owner.id`,
+      [req.authUser.id]
+    );
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ lists: rows.map(row => ({ ...row, revision: Number(row.revision) })) });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de charger les listes partagées avec vous.');
+  }
+});
+
+app.put('/api/shopping-list/shared/:ownerUserId', requireAuth, async (req, res) => {
+  if (!['senior', 'aidant', 'pro'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Accès réservé aux comptes personnels.' });
+  }
+  if (!isValidUuid(req.params.ownerUserId) || req.params.ownerUserId === req.authUser.id ||
+      typeof req.body?.content !== 'string' || req.body.content.length > 1800 ||
+      !Number.isSafeInteger(req.body?.expectedRevision) || req.body.expectedRevision < 0) {
+    return res.status(400).json({ error: 'Liste ou version invalide.' });
+  }
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const owner = await client.query(
+      "SELECT id FROM app_users WHERE id = $1 AND role = 'senior' AND is_active = TRUE FOR UPDATE",
+      [req.params.ownerUserId]
+    );
+    if (!owner.rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Cette liste partagée n’est plus disponible.' });
+    }
+    const permission = await client.query(
+      `SELECT share.owner_user_id
+       FROM app_shopping_list_shares share
+       JOIN app_user_contacts contact ON contact.user_id = share.owner_user_id
+         AND contact.contact_user_id = share.recipient_user_id
+       WHERE share.owner_user_id = $1 AND share.recipient_user_id = $2
+       FOR UPDATE OF share`,
+      [req.params.ownerUserId, req.authUser.id]
+    );
+    if (!permission.rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'Le senior ne partage plus cette liste avec vous.' });
+    }
+    const current = await client.query('SELECT revision FROM app_shopping_lists WHERE user_id = $1 FOR UPDATE', [req.params.ownerUserId]);
+    const currentRevision = Number(current.rows[0]?.revision || 0);
+    if (req.body.expectedRevision !== currentRevision) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'La liste a été modifiée. Actualisez-la avant de réessayer.' });
+    }
+    const revision = currentRevision + 1;
+    await client.query(`INSERT INTO app_shopping_lists (user_id, content, revision, updated_at) VALUES ($1, $2, $3, CURRENT_TIMESTAMP)
+      ON CONFLICT (user_id) DO UPDATE SET content = EXCLUDED.content, revision = EXCLUDED.revision, updated_at = EXCLUDED.updated_at`,
+    [req.params.ownerUserId, req.body.content, revision]);
+    await client.query('COMMIT');
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ saved: true, revision });
+  } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    sendApiError(res, error, 'Impossible d’enregistrer les changements à cette liste.');
   } finally {
     if (client) client.release();
   }

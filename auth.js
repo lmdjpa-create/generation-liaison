@@ -411,8 +411,22 @@ function createAuthService(pool) {
           ON app_safety_messages (notification_id);
         CREATE TABLE IF NOT EXISTS app_shopping_lists (
           user_id UUID PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
-          content VARCHAR(1800) NOT NULL
+          content VARCHAR(1800) NOT NULL,
+          revision BIGINT NOT NULL DEFAULT 1,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
+        ALTER TABLE app_shopping_lists
+          ADD COLUMN IF NOT EXISTS revision BIGINT NOT NULL DEFAULT 1,
+          ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP;
+        CREATE TABLE IF NOT EXISTS app_shopping_list_shares (
+          owner_user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          recipient_user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          granted_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (owner_user_id, recipient_user_id),
+          CHECK (owner_user_id <> recipient_user_id)
+        );
+        CREATE INDEX IF NOT EXISTS app_shopping_list_shares_recipient_idx
+          ON app_shopping_list_shares (recipient_user_id, owner_user_id);
         CREATE TABLE IF NOT EXISTS app_google_calendar_oauth_states (
           state_hash CHAR(64) PRIMARY KEY,
           user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
@@ -1705,6 +1719,7 @@ function createAuthService(pool) {
       await client.query('UPDATE establishment_care_audit SET user_id = NULL WHERE user_id = $1', [userId]);
       await client.query('UPDATE app_logs SET author_user_id = NULL WHERE author_user_id = $1', [userId]);
       await client.query('DELETE FROM app_shopping_lists WHERE user_id = $1', [userId]);
+      await client.query('DELETE FROM app_shopping_list_shares WHERE owner_user_id = $1 OR recipient_user_id = $1', [userId]);
       await client.query('DELETE FROM app_louis_daily_entries WHERE user_id = $1', [userId]);
       await client.query('DELETE FROM app_admin_account_metadata WHERE user_id = $1', [userId]);
       await client.query('DELETE FROM app_admin_tablet_transactions WHERE user_id = $1', [userId]);
