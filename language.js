@@ -3617,6 +3617,10 @@
     'Note pour préparer la tâche': 'Note to prepare the task',
     'Caractères utilisés : {count} / {max}': 'Characters used: {count} / {max}',
     'Effacer ma note': 'Clear my note',
+    'Arrêtez la dictée avant d’effacer la note.': 'Stop dictation before clearing the note.',
+    'Effacer toute cette note ? Cette action est irréversible.': 'Clear this entire note? This cannot be undone.',
+    'La note est déjà vide.': 'The note is already empty.',
+    'Note effacée.': 'Note cleared.',
     'La note reste dans ce formulaire et n’est pas enregistrée avec la tâche. La dictée peut être traitée par le fournisseur du navigateur. Évitez les informations médicales ou sensibles.':
       'The note stays in this form and is not saved with the task. Dictation may be processed by the browser provider. Avoid medical or sensitive information.',
     'La note est trop longue : la fin de la dictée a été coupée. Vérifiez le texte.': 'The note is too long: the end of the dictation was cut off. Check the text.',

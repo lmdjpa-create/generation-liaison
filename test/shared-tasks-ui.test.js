@@ -714,20 +714,25 @@ test('both task panels provide a manual refresh button that reloads the right li
     assert.match(source, new RegExp(`<textarea id="${role}-task-note" maxlength="1200" aria-describedby="${role}-task-note-count">`));
   }
   const elements = new Map();
-  const loaded = [];
+  const loaded = [], confirmations = [];
+  let confirmed = false, cancellations = 0;
   const context = {
     document: {
       getElementById(id) {
         if (!elements.has(id)) elements.set(id, {
-          events: {}, value: '', maxLength: 1200,
-          addEventListener(type, handler) { this.events[type] = handler; }
+          events: {}, value: '', maxLength: 1200, focused: false,
+          addEventListener(type, handler) { this.events[type] = handler; },
+          focus() { this.focused = true; }
         });
         return elements.get(id);
       }
     },
-    window: { generationLiaisonTranslate: text => text },
+    window: {
+      generationLiaisonTranslate: text => text,
+      confirm: message => { confirmations.push(message); return confirmed; }
+    },
     taskDictation: null,
-    annulerPropositionTache() {},
+    annulerPropositionTache() { cancellations++; },
     chargerTachesPartagees: role => loaded.push(role),
     chargerTachesIntervenant() {}
   };
@@ -750,9 +755,30 @@ test('both task panels provide a manual refresh button that reloads the right li
   context.actualiserCompteursNotesTache();
   assert.equal(elements.get('aidant-task-note-count').textContent, 'Characters used: 5 / 1200');
   assert.equal(note.value, 'Texte');
+  context.taskDictation = { taskRole: 'aidant', taskTarget: 'note' };
+  elements.get('aidant-task-note-clear').events.click();
+  assert.equal(note.value, 'Texte');
+  assert.match(elements.get('aidant-task-note-dictation-status').textContent, /Arrêtez la dictée/);
+  assert.equal(confirmations.length, 0);
+  assert.equal(cancellations, 1);
+  context.taskDictation = null;
+  elements.get('aidant-task-note-clear').events.click();
+  assert.equal(note.value, 'Texte');
+  assert.equal(cancellations, 1);
+  assert.match(confirmations[0], /irréversible/);
+  confirmed = true;
   elements.get('aidant-task-note-clear').events.click();
   assert.equal(note.value, '');
   assert.equal(elements.get('aidant-task-note-count').textContent, 'Characters used: 0 / 1200');
+  assert.equal(elements.get('aidant-task-note-dictation-status').textContent, 'Note effacée.');
+  assert.equal(note.focused, true);
+  assert.equal(cancellations, 2);
+  note.focused = false;
+  elements.get('aidant-task-note-clear').events.click();
+  assert.equal(elements.get('aidant-task-note-dictation-status').textContent, 'La note est déjà vide.');
+  assert.equal(note.focused, true);
+  assert.equal(confirmations.length, 2);
+  assert.equal(cancellations, 2);
   assert.ok(source.includes("window.addEventListener('generationliaisonlanguagechange', actualiserCompteursNotesTache)"));
 });
 

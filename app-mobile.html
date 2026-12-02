@@ -13550,10 +13550,23 @@
             });
             document.getElementById(`${role}-task-note-dictation`).addEventListener('click', () => dicterTache(role, 'note'));
             document.getElementById(`${role}-task-note-clear`).addEventListener('click', () => {
-                if (taskDictation?.taskRole === role && taskDictation.taskTarget === 'note') annulerDicteeTache();
-                document.getElementById(`${role}-task-note`).value = '';
+                const note = document.getElementById(`${role}-task-note`);
+                const status = document.getElementById(`${role}-task-note-dictation-status`);
+                if (taskDictation?.taskRole === role && taskDictation.taskTarget === 'note') {
+                    status.textContent = window.generationLiaisonTranslate('Arrêtez la dictée avant d’effacer la note.');
+                    return;
+                }
+                if (!note.value) {
+                    status.textContent = window.generationLiaisonTranslate('La note est déjà vide.');
+                    note.focus();
+                    return;
+                }
+                if (!window.confirm(window.generationLiaisonTranslate('Effacer toute cette note ? Cette action est irréversible.'))) return;
+                note.value = '';
                 actualiserCompteurNoteTache(role);
                 annulerPropositionTache();
+                status.textContent = window.generationLiaisonTranslate('Note effacée.');
+                note.focus();
             });
             document.getElementById(`${role}-task-suggest`).addEventListener('click', () => proposerTache(role));
             document.getElementById(`${role}-task-suggest-apply`).addEventListener('click', () => appliquerPropositionTache(role));
