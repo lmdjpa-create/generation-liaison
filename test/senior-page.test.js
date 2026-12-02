@@ -4233,6 +4233,38 @@ test('a late push deactivation does not change the new session on this device', 
   }
 });
 
+test('a push ownership conflict does not unsubscribe the device', async () => {
+  const stored = new Map([['push', JSON.stringify({ platform: 'web', token: 'shared-token' })]]);
+  const status = {}, button = { dataset: { role: 'aidant' } }, toasts = [];
+  let unsubscribed = false;
+  const context = {
+    connectedUser: { id: 'user', role: 'aidant' },
+    authHeaders: () => ({ Authorization: 'Bearer old' }),
+    notificationPreferencesSession: { userId: 'user', role: 'aidant', authorization: 'Bearer old' },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    navigator: { serviceWorker: { getRegistration: async () => {
+      unsubscribed = true;
+      throw new Error('device must not be touched');
+    } } },
+    document: { querySelector: () => status },
+    localStorage: { getItem: key => stored.get(key) || null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
+    PUSH_TOKEN_KEY: 'push',
+    planningRequest: async () => { throw new Error('Cet appareil est utilisé par une autre session.'); },
+    afficherTexteNotification: (element, text) => { element.textContent = text; },
+    showToast: (...args) => toasts.push(args)
+  };
+  vm.runInNewContext(
+    `${extract('    async function desactiverNotificationsPush(button)', '    function actualiserCompteurNotifications(count)')}\n` +
+    'globalThis.disablePush = desactiverNotificationsPush;', context
+  );
+  await context.disablePush(button);
+  assert.equal(unsubscribed, false);
+  assert.equal(stored.has('push'), true);
+  assert.equal(stored.has('pushWasDisabled'), false);
+  assert.match(status.textContent, /autre session/);
+  assert.equal(toasts[0][1], false);
+});
+
 test('removing a legacy iOS push registration leaves activation disabled', async () => {
   const stored = new Map([['push', JSON.stringify({ platform: 'ios', token: 'legacy-token' })]]);
   const status = {};

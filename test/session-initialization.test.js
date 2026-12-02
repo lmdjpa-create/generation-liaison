@@ -488,6 +488,21 @@ test('a late push cleanup cannot erase a newly connected session', async () => {
   assert.deepEqual(app.calls, []);
 });
 
+test('logout preserves a device registration reassigned to another session', async () => {
+  const app = createLogout({ platform: 'web', token: 'shared-push' });
+  const requests = [];
+  app.context.fetch = async (url, options) => {
+    requests.push({ url, options });
+    return url.endsWith('push-subscriptions') ? { ok: false, status: 409 } : { ok: true };
+  };
+  await app.context.logout();
+  assert.equal(app.storage.has('session'), false);
+  assert.equal(JSON.parse(app.storage.get('push')).token, 'shared-push');
+  assert.equal(requests[1].url, '/api/auth/logout');
+  assert.equal(app.calls.length, 1);
+  assert.match(app.calls[0][0], /Déconnexion réussie/);
+});
+
 test('a late server logout does not return a newly connected user to login', async () => {
   const app = createLogout();
   let finishLogout;

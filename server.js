@@ -7151,12 +7151,22 @@ app.delete('/api/notifications/push-subscriptions', requireAuth, async (req, res
     return res.status(400).json({ error: 'Inscription push invalide.' });
   }
   try {
-    await pool.query(
+    const result = await pool.query(
       `DELETE FROM app_push_subscriptions
        WHERE user_id = $1 AND platform = $2 AND token = $3
-         AND (session_token_hash = $4 OR session_token_hash IS NULL)`,
+         AND (session_token_hash = $4 OR session_token_hash IS NULL)
+       RETURNING id`,
       [req.authUser.id, platform, token.trim(), createHash('sha256').update(req.authToken).digest('hex')]
     );
+    if (!result.rows.length) {
+      const existing = await pool.query(
+        'SELECT id FROM app_push_subscriptions WHERE platform = $1 AND token = $2',
+        [platform, token.trim()]
+      );
+      if (existing.rows.length) {
+        return res.status(409).json({ error: 'Cet appareil est utilisé par une autre session. Reconnectez-vous avant de modifier les notifications.' });
+      }
+    }
     res.json({ registered: false });
   } catch (error) {
     sendApiError(res, error, 'Impossible de désactiver les notifications sur cet appareil.');

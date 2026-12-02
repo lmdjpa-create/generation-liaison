@@ -1216,7 +1216,9 @@ test('push subscriptions follow the session that last registered the device', as
   try {
     assert.equal((await request('/api/notifications/push-subscriptions', { user: first, body })).status, 201);
     assert.equal((await request('/api/notifications/push-subscriptions', { user: second, body })).status, 201);
-    assert.equal((await request('/api/notifications/push-subscriptions', { user: first, method: 'DELETE', body })).status, 200);
+    const staleRemoval = await request('/api/notifications/push-subscriptions', { user: first, method: 'DELETE', body });
+    assert.equal(staleRemoval.status, 409);
+    assert.match(staleRemoval.data.error, /autre session/);
     assert.equal((await subscription()).length, 1);
     const logoutFirst = await fetch(`${baseUrl}/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${first.token}` } });
     assert.equal(logoutFirst.status, 204);
@@ -1225,6 +1227,23 @@ test('push subscriptions follow the session that last registered the device', as
     const logoutSecond = await fetch(`${baseUrl}/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${second.token}` } });
     assert.equal(logoutSecond.status, 204);
     assert.equal((await subscription()).length, 0);
+  } finally {
+    delivery.isConfigured = original;
+  }
+});
+
+test('push removal protects a device reassigned to another account and remains idempotent', async () => {
+  const first = await register('push-first-account@example.test', 'senior');
+  const second = await register('push-second-account@example.test', 'senior');
+  const original = delivery.isConfigured;
+  delivery.isConfigured = () => ({ nativePush: true });
+  const body = { platform: 'android', token: 'shared-device' };
+  try {
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: first, body })).status, 201);
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: second, body })).status, 201);
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: first, method: 'DELETE', body })).status, 409);
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: second, method: 'DELETE', body })).status, 200);
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: first, method: 'DELETE', body })).status, 200);
   } finally {
     delivery.isConfigured = original;
   }

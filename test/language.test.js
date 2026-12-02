@@ -755,6 +755,13 @@ test('concurrent authentication error translates to English', () => {
     'A sign-in or account creation is already in progress.');
 });
 
+test('push session conflict translates to English', () => {
+  const app = setup('en');
+  assert.equal(app.window.generationLiaisonTranslateError(
+    'Cet appareil est utilisé par une autre session. Reconnectez-vous avant de modifier les notifications.'
+  ), 'This device is used by another session. Sign in again before changing notifications.');
+});
+
 test('senior access and removal queues translate their user-facing labels and errors', () => {
   const app = setup('en');
   for (const [french, english] of [

@@ -15487,8 +15487,8 @@
                     headers: { ...headers, 'Content-Type': 'application/json' },
                     body: JSON.stringify(registeredPush)
                 });
-                if (!response.ok) throw new Error(window.generationLiaisonTranslate('Le serveur n’a pas confirmé la désactivation des notifications push.'));
-                if (isCurrentLogout() && localStorage.getItem(PUSH_TOKEN_KEY) === storedPush) {
+                if (!response.ok && response.status !== 409) throw new Error(window.generationLiaisonTranslate('Le serveur n’a pas confirmé la désactivation des notifications push.'));
+                if (response.ok && isCurrentLogout() && localStorage.getItem(PUSH_TOKEN_KEY) === storedPush) {
                     localStorage.removeItem(PUSH_TOKEN_KEY);
                 }
             } catch (error) {
