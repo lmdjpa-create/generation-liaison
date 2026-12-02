@@ -2769,6 +2769,7 @@ test('pending invitations retain actions and are read when visible', async () =>
     );
     context.invitationResponsesPending.set('invite', { userId: 'user', role, authorization: 'Bearer session' });
     await context.load();
+    assert.equal(requests[0].options.includeSenior, false);
     assert.equal(badge.textContent, '3 non lues');
     assert.equal(timers.size, 0);
     assert.equal(container.children.length, 2);
@@ -2797,6 +2798,8 @@ test('pending invitations retain actions and are read when visible', async () =>
     assert.equal(firstMetadata.children[0].textContent, 'Lu');
     assert.equal(badge.textContent, '2 non lues');
     assert.equal(requests.filter(item => item.options?.method === 'PATCH').length, 1);
+    assert.equal(requests.find(item => item.options?.method === 'PATCH').options.includeSenior, false);
+    assert.equal(requests.filter(item => item.url === '/api/notifications').at(-1).options.includeSenior, false);
 
     invitation.rect = { ...rect };
     context.check();
@@ -2810,6 +2813,51 @@ test('pending invitations retain actions and are read when visible', async () =>
     await [...timers.values()][0]();
     assert.equal(errors[0], 'Lecture impossible');
     assert.equal(invitationMetadata.children[0].textContent, 'Non lu');
+  }
+});
+
+test('association notices can be read in the app and open the correct settings', async () => {
+  for (const [role, type] of [['senior', 'senior_link_request'], ['senior', 'senior_link_decision'], ['aidant', 'senior_link_decision']]) {
+    let authorization = 'Bearer session';
+    const node = () => ({
+      children: [], dataset: {}, classList: { remove() {} },
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; },
+      addEventListener(event, callback) { this[event] = callback; }
+    });
+    const container = node();
+    const details = {};
+    const screens = [];
+    const context = {
+      connectedUser: { id: 'user', role }, notificationLoadId: 0, notificationCountLoadId: 0,
+      notificationReadEntries: [], invitationResponsesPending: new Map(),
+      authHeaders: () => ({ Authorization: authorization }),
+      document: { getElementById: id => id === `notifications-${role}` ? container : details, createElement: node },
+      window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+      clearTimeout() {}, surveillerNotificationsVisibles() {}, actualiserCompteurNotifications() {},
+      formatDateTime: () => 'date',
+      makeTextElement: (tag, text) => Object.assign(node(), { textContent: text }),
+      afficherTexteNotification: (element, text) => { element.textContent = text; },
+      switchScreen: screen => screens.push(screen),
+      planningRequest: async () => ({ unreadCount: 1, notifications: [{
+        id: 'notice', type, title: 'Réponse', message: 'Une demande vous attend.', read: false
+      }] })
+    };
+    vm.runInNewContext(`${extract('    async function chargerNotifications()', '    function traduireMessageSecurite(body)')}\nglobalThis.load = chargerNotifications;`, context);
+    await context.load();
+    assert.equal(container.children.length, 1);
+    assert.equal(context.notificationReadEntries[0].id, 'notice');
+    const card = container.children[0];
+    if (type === 'senior_link_request') assert.match(card.children[1].textContent, /a été reçue/);
+    const button = card.children.at(-1);
+    assert.equal(button.textContent, 'Gérer mes associations');
+    authorization = 'Bearer new';
+    button.click();
+    assert.deepEqual(screens, []);
+    authorization = 'Bearer session';
+    button.click();
+    assert.deepEqual(screens, ['settings']);
+    assert.equal(details.open, true);
   }
 });
 
@@ -3013,7 +3061,7 @@ test('a list requested before a confirmed read cannot restore unread cards', asy
     window: { generationLiaisonTranslate: text => text },
     setTimeout: callback => { timer = callback; return 1; }, clearTimeout() {},
     planningRequest: (url, options) => {
-      if (options) return Promise.resolve({});
+      if (options?.method === 'PATCH') return Promise.resolve({});
       if (++listRequests === 1) return new Promise(resolve => { finishList = resolve; });
       return Promise.resolve({ unreadCount: 1 });
     }

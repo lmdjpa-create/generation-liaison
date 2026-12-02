@@ -6420,11 +6420,21 @@
                             await seniorLinksRequest(`/api/senior-links/requests/${encodeURIComponent(request.id)}/decision`, {
                                 method: 'POST', body: { decision }
                             });
-                            if (isCurrentSession()) await chargerGestionAssociations();
+                            if (!isCurrentSession()) return;
+                            await chargerGestionAssociations();
+                            if (isCurrentSession()) {
+                                showToast(window.generationLiaisonTranslate(decision === 'accept'
+                                    ? 'Demande d’association acceptée.'
+                                    : 'Demande d’association refusée.'));
+                            }
                         } catch (error) {
                             if (!isCurrentSession()) {
                                 console.error('Réponse à une demande d’association devenue obsolète :', error);
                                 return;
+                            }
+                            if (error.status === 404) {
+                                await chargerGestionAssociations();
+                                if (!isCurrentSession()) return;
                             }
                             showToast(window.generationLiaisonTranslateError(error.message, 'Impossible de traiter la demande.'), false, false);
                         } finally {
@@ -9499,7 +9509,7 @@
         const isCurrentSession = () => connectedUser?.id === userId && connectedUser?.role === role &&
             authHeaders(false).Authorization === authorization && loadId === notificationCountLoadId;
         try {
-            const result = await planningRequest('/api/notifications');
+            const result = await planningRequest('/api/notifications', { includeSenior: false });
             if (!isCurrentSession()) return;
             actualiserCompteurNotifications(result.unreadCount);
         } catch (error) {
@@ -9527,7 +9537,7 @@
                 entry.pending = true;
                 try {
                     await planningRequest(`/api/notifications/${encodeURIComponent(entry.id)}`, {
-                        method: 'PATCH', body: { read: true }
+                        method: 'PATCH', body: { read: true }, includeSenior: false
                     });
                     if (!isCurrentSession()) return;
                     notificationLoadId++;
@@ -9655,7 +9665,7 @@
         if (!container) return;
         const countLoadId = ++notificationCountLoadId;
         try {
-            const result = await planningRequest('/api/notifications');
+            const result = await planningRequest('/api/notifications', { includeSenior: false });
             if (!isCurrentSession() || loadId !== notificationLoadId) return;
             notificationReadEntries.forEach(entry => clearTimeout(entry.timer));
             notificationReadEntries = [];
@@ -9669,7 +9679,9 @@
                 const videoInvitationPending = notification.type === 'video_call_invite' &&
                     notification.entityStatus === 'ringing';
                 const careVisitChanged = notification.type === 'care_visit_changed';
-                if (!careInvitationPending && !serviceInvitationPending && !careVisitChanged && !videoInvitationPending) return;
+                const associationNotice = ['senior', 'aidant'].includes(role) &&
+                    ['senior_link_request', 'senior_link_decision'].includes(notification.type);
+                if (!careInvitationPending && !serviceInvitationPending && !careVisitChanged && !videoInvitationPending && !associationNotice) return;
                 const card = document.createElement('article');
                 card.className = `notification-card notification-bubble${notification.read ? '' : ' unread'}`;
                 const content = careVisitChanged ? window.generationLiaisonTranslateVisitNotice(notification) : notification;
@@ -9678,8 +9690,15 @@
                     card.dataset.visitNoticeMessage = notification.message;
                     card.dataset.visitNoticeRead = String(notification.read);
                 }
-                card.append(makeTextElement('strong', content.title));
-                card.append(makeTextElement('p', content.message, 'helper-text'));
+                const title = makeTextElement('strong', content.title);
+                const message = makeTextElement('p', content.message, 'helper-text');
+                if (associationNotice) {
+                    afficherTexteNotification(title, content.title);
+                    afficherTexteNotification(message, notification.type === 'senior_link_request'
+                        ? 'Une demande d’accès à votre profil a été reçue. Consultez vos associations.'
+                        : content.message);
+                }
+                card.append(title, message);
                 const metadata = makeTextElement('small', `${formatDateTime(notification.createdAt)} · `, 'helper-text');
                 const readStatus = makeTextElement('span', window.generationLiaisonTranslate(notification.read ? 'Lu' : 'Non lu'));
                 metadata.append(readStatus);
@@ -9688,6 +9707,19 @@
                     notificationReadEntries.push({ id: notification.id, userId, role, authorization, card, status: readStatus });
                 }
                 if (careVisitChanged) {
+                    container.append(card);
+                    return;
+                }
+                if (associationNotice) {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    afficherTexteNotification(button, 'Gérer mes associations');
+                    button.addEventListener('click', () => {
+                        if (!isCurrentSession()) return;
+                        switchScreen('settings');
+                        document.getElementById(`${role}-links-details`).open = true;
+                    });
+                    card.append(button);
                     container.append(card);
                     return;
                 }
@@ -11870,7 +11902,8 @@
             try {
                 await planningRequest(`/api/notifications/${encodeURIComponent(notification.id)}`, {
                     method: 'PATCH',
-                    body: { read: true }
+                    body: { read: true },
+                    includeSenior: false
                 });
             } catch (error) {
                 notificationUpdateFailed = true;

@@ -159,6 +159,58 @@ test('association decisions cannot be submitted twice while a request is pending
   }
 });
 
+test('association decisions report success and refresh requests already handled elsewhere', async () => {
+  for (const scenario of ['accepted', 'declined', 'refresh-failed', 'already-handled']) {
+    const node = () => ({
+      children: [], textContent: '', hidden: false,
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; },
+      addEventListener(event, callback) { this[event] = callback; }
+    });
+    const nodes = new Map();
+    const element = id => { if (!nodes.has(id)) nodes.set(id, node()); return nodes.get(id); };
+    const toasts = [];
+    let loads = 0;
+    const context = {
+      connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0, associationResponsesPending: new Map(),
+      authHeaders: () => ({ Authorization: 'Bearer session' }),
+      document: { getElementById: element, createElement: node },
+      window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+      makeTextElement: (tag, text) => Object.assign(node(), { textContent: text }),
+      seniorLinksRequest: async (url, options) => {
+        if (options) {
+          if (scenario === 'already-handled') throw Object.assign(new Error('Demande déjà traitée.'), { status: 404 });
+          return {};
+        }
+        loads++;
+        if (loads === 2 && scenario === 'refresh-failed') throw new Error('Actualisation impossible.');
+        return loads === 1
+          ? { links: [], requests: [{ id: 'request', aidant_name: 'Aidant', aidant_email: 'a@example.test' }] }
+          : { links: [], requests: [] };
+      },
+      showToast: (message, success) => toasts.push([message, success]), console: { error() {} }
+    };
+    const start = source.indexOf('    async function chargerGestionAssociations()');
+    const end = source.indexOf("    document.getElementById('local-emergency-form')", start);
+    vm.runInNewContext(`${source.slice(start, end)}\nthis.load = chargerGestionAssociations;`, context);
+    await context.load();
+    const buttons = element('senior-link-management').children[0].children.slice(1);
+    await buttons[scenario === 'declined' ? 1 : 0].click();
+    assert.equal(loads, 2);
+    if (scenario === 'already-handled') {
+      assert.deepEqual(toasts, [['Demande déjà traitée.', false]]);
+      assert.equal(element('senior-link-management').children[0].textContent, 'Aucune association ou demande en cours.');
+    } else {
+      assert.deepEqual(toasts, [[scenario === 'declined'
+        ? 'Demande d’association refusée.' : 'Demande d’association acceptée.', undefined]]);
+      if (scenario === 'refresh-failed') {
+        assert.equal(element('senior-link-management').textContent, 'Actualisation impossible.');
+        assert.match(element('senior-home-links-status').textContent, /Impossible de vérifier/);
+      }
+    }
+  }
+});
+
 test('a late association decision cannot unlock a new session’s decision', async () => {
   let authorization = 'Bearer old';
   const pending = [];
