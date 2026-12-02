@@ -467,6 +467,85 @@ test('temporary-password changes cannot be submitted twice while pending', async
   assert.equal(app.storage.get('session'), 'rotated-token');
 });
 
+function createInitialConsent() {
+  let authorization = 'Bearer old', finish, fail;
+  const pending = new Promise((resolve, reject) => { finish = resolve; fail = reject; });
+  const buttons = [{ disabled: false }, { disabled: false }];
+  const status = { textContent: '' };
+  const screens = {
+    'screen-care-onboarding': { classList: { remove: value => screens.actions.push(`remove:${value}`) } },
+    'screen-senior': { classList: { add: value => screens.actions.push(`add:${value}`) } },
+    'nav-bar': { style: {} }, actions: []
+  };
+  const calls = [];
+  const context = {
+    connectedUser: { id: 'resident', role: 'senior' },
+    notificationPreferencesSession: { userId: 'resident', role: 'senior', authorization },
+    authHeaders: () => ({ Authorization: authorization }),
+    document: {
+      getElementById: id => id === 'care-onboarding-status' ? status : screens[id],
+      querySelectorAll: () => buttons
+    },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    SERVER_URL: '',
+    fetch: (url, options) => { calls.push({ url, options }); return pending; },
+    readResponse: async response => response,
+    ouvrirLouisAuDemarrage: user => calls.push({ louisUser: user.id }),
+    console: { error() {} }
+  };
+  vm.runInNewContext(extract('    async function deciderPartageInitial(consented)', '    const establishmentFields ='), context);
+  return { context, buttons, status, screens, calls, finish, fail, setAuthorization: value => { authorization = value; } };
+}
+
+test('a late initial consent response does not navigate a new session', async () => {
+  for (const outcome of ['success', 'failure']) {
+    const app = createInitialConsent();
+    const deciding = app.context.deciderPartageInitial(true);
+    app.setAuthorization('Bearer new');
+    app.status.textContent = 'new-session';
+    if (outcome === 'success') app.finish({});
+    else app.fail(new Error('old failure'));
+    await deciding;
+    assert.equal(app.status.textContent, 'new-session');
+    assert.deepEqual(app.screens.actions, []);
+    assert.equal(app.screens['nav-bar'].style.display, undefined);
+    assert.equal(app.calls.length, 1);
+    assert.equal(app.calls[0].options.headers.Authorization, 'Bearer old');
+    assert.equal(app.buttons.every(button => !button.disabled), true);
+  }
+});
+
+test('initial consent cannot be submitted by a stale session or twice in parallel', async () => {
+  const stale = createInitialConsent();
+  stale.setAuthorization('Bearer new');
+  await stale.context.deciderPartageInitial(true);
+  assert.equal(stale.calls.length, 0);
+  assert.match(stale.status.textContent, /session a changé/);
+  for (const accepted of [true, false]) {
+    const app = createInitialConsent();
+    const deciding = app.context.deciderPartageInitial(accepted);
+    await app.context.deciderPartageInitial(!accepted);
+    assert.equal(app.calls.length, 1);
+    assert.equal(JSON.parse(app.calls[0].options.body).consented, accepted);
+    app.finish({});
+    await deciding;
+    assert.deepEqual(app.screens.actions, ['remove:active', 'add:active']);
+    assert.equal(app.screens['nav-bar'].style.display, 'flex');
+    assert.equal(app.calls[1].louisUser, 'resident');
+    assert.equal(app.buttons.every(button => !button.disabled), true);
+  }
+});
+
+test('initial consent failure remains visible and permits retry', async () => {
+  const app = createInitialConsent();
+  const deciding = app.context.deciderPartageInitial(true);
+  app.fail(new Error('Serveur indisponible'));
+  await deciding;
+  assert.equal(app.status.textContent, 'Serveur indisponible');
+  assert.deepEqual(app.screens.actions, []);
+  assert.equal(app.buttons.every(button => !button.disabled), true);
+});
+
 test('sign-in and registration cannot overlap across forms', async () => {
   let finishFetch;
   let finishView;

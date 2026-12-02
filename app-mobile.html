@@ -14780,18 +14780,33 @@
 
     async function deciderPartageInitial(consented) {
         const status = document.getElementById('care-onboarding-status');
+        const userId = connectedUser?.id;
+        const authorization = authHeaders(false).Authorization;
+        const isCurrentSession = () => connectedUser?.id === userId && connectedUser?.role === 'senior' &&
+            authHeaders(false).Authorization === authorization && notificationPreferencesSession?.userId === userId &&
+            notificationPreferencesSession.role === 'senior' && notificationPreferencesSession.authorization === authorization;
+        if (!userId || !authorization || !isCurrentSession()) {
+            status.textContent = window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.');
+            return;
+        }
         const buttons = document.querySelectorAll('#screen-care-onboarding button');
+        if (Array.from(buttons).some(button => button.disabled)) return;
         buttons.forEach(button => { button.disabled = true; });
         try {
             await readResponse(await fetch(`${SERVER_URL}/api/care/consent`, {
-                method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+                method: 'POST', headers: { Authorization: authorization, 'Content-Type': 'application/json' },
                 body: JSON.stringify({ consented })
             }));
+            if (!isCurrentSession()) return;
             document.getElementById('screen-care-onboarding').classList.remove('active');
             document.getElementById('screen-senior').classList.add('active');
             document.getElementById('nav-bar').style.display = 'flex';
             ouvrirLouisAuDemarrage(connectedUser);
         } catch (error) {
+            if (!isCurrentSession()) {
+                console.error('Décision de partage devenue obsolète :', error);
+                return;
+            }
             status.textContent = window.generationLiaisonTranslateError(error.message, 'Décision non enregistrée. Réessayez.');
         } finally {
             buttons.forEach(button => { button.disabled = false; });
