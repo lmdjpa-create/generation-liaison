@@ -6513,7 +6513,10 @@
         callLink.href = `tel:${number}`;
         callLink.textContent = window.generationLiaisonTranslate('Continuer vers l’appel au {number}').replace('{number}', number);
         confirmation.hidden = true;
-        confirmation.querySelectorAll('button').forEach(button => { button.disabled = false; });
+        const voiceButton = document.getElementById('emergency-call-confirm-voice');
+        confirmation.querySelectorAll('button').forEach(button => {
+            button.disabled = button === voiceButton && Boolean(emergencyVoiceRecognition);
+        });
         nextAction.hidden = false;
         if (!outcome) {
             status.textContent = window.generationLiaisonTranslate('La demande d’alerte est encore en cours. Vous pouvez ouvrir le composeur sans attendre ; l’application poursuit l’envoi.');
@@ -6615,7 +6618,7 @@
                 emergencyVoiceRecognition = null;
                 emergencyVoiceStopRequested = false;
                 emergencyVoiceStopTimedOut = false;
-                if (!emergencyAlertStarted) button.disabled = false;
+                if (!emergencyAlertStarted || document.getElementById('emergency-call-confirmation').hidden) button.disabled = false;
                 const waitingMessages = ['Arrêt du micro en cours. Vous pouvez confirmer avec le bouton.',
                     'L’arrêt du micro n’a pas été confirmé. Désactivez-le dans votre navigateur. Vous pouvez confirmer avec le bouton.'];
                 if (emergencyNumberSelected && !emergencyAlertStarted &&

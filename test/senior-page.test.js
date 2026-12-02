@@ -503,7 +503,7 @@ test('emergency voice confirmation stops and blocks read-aloud until recognition
   const elements = new Map();
   context.document.getElementById = id => {
     if (!elements.has(id)) elements.set(id, {
-      textContent: '', disabled: false, listeners: {},
+      textContent: '', disabled: false, hidden: false, listeners: {},
       addEventListener(name, callback) { this.listeners[name] = callback; }
     });
     return elements.get(id);
@@ -3290,7 +3290,10 @@ test('emergency calls require confirmation and can be confirmed again after a co
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(requests[1], { url: '/api/emergency-alert', number: '15', confirmed: false });
   assert.equal(context.window.location.href, 'tel:15');
+  assert.equal(element('emergency-call-confirm-voice').disabled, true);
+  assert.equal(element('emergency-call-confirm-click').disabled, false);
   recognition.onend();
+  assert.equal(element('emergency-call-confirm-voice').disabled, false);
 
   context.window.location.href = '';
   context.document.addEventListener = (name, handler) => { context.document[name] = handler; };
@@ -3372,7 +3375,25 @@ test('emergency calls require confirmation and can be confirmed again after a co
   element('emergency-call-confirm-click').listeners.click();
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(requests[2], { url: '/api/emergency-alert', number: '15', confirmed: true });
+  assert.equal(element('emergency-call-confirm-voice').disabled, true);
+  assert.equal(element('emergency-call-confirm-click').disabled, false);
   cancelledRecognition.onend();
+  assert.equal(element('emergency-call-confirm-voice').disabled, false);
+
+  let resolveSlowRequest;
+  context.planningRequest = () => new Promise(resolve => { resolveSlowRequest = resolve; });
+  numbers[1].listeners.click();
+  element('emergency-call-confirm-voice').listeners.click({ currentTarget: element('emergency-call-confirm-voice') });
+  recognition.onresult({ results: [[{ transcript: 'Je confirme l’appel d’urgence' }]] });
+  const [requestTimerId, requestTimer] = [...timers.entries()].reverse().find(([, timer]) => timer.delay === 1500);
+  timers.delete(requestTimerId);
+  requestTimer.callback();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(element('emergency-call-confirm-voice').disabled, true);
+  recognition.onend();
+  assert.equal(element('emergency-call-confirm-voice').disabled, false);
+  resolveSlowRequest({ notificationsQueued: 0 });
+  await new Promise(resolve => setImmediate(resolve));
 
   context.window.location.href = '';
   numbers[1].listeners.click();

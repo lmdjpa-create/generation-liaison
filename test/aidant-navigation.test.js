@@ -137,7 +137,11 @@ test('the recipe changes each day and is identical across profiles', () => {
     return nodes.get(id);
   };
   let date = '2026-03-28';
-  const context = { document: { getElementById: element }, dateCheckinBienEtre: () => date, Date, Math };
+  const context = {
+    document: { getElementById: element },
+    window: { generationLiaisonLocale: () => 'fr-FR', generationLiaisonTranslate: text => text },
+    dateCheckinBienEtre: () => date, Date, Math
+  };
   const start = source.indexOf("    let dateRecetteAffichee = '';");
   const end = source.indexOf('    function authHeaders(', start);
   vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.refresh = actualiserRecetteDuJour;`, context);
@@ -893,7 +897,13 @@ test('the login screen offers a registration button that opens the registration 
   const start = source.indexOf('    function basculerFormulaire(estInscription)');
   const end = source.indexOf('    function afficherChampsInscriptionProfessionnel()', start);
   assert.ok(start >= 0 && end > start);
-  const elements = { 'login-section': { style: {} }, 'register-section': { style: {} }, 'reg-device-settings-accepted': { checked: false } };
+  const heading = { focus() {} };
+  const elements = {
+    'login-section': { style: {}, querySelector: () => heading },
+    'register-section': { style: {} },
+    'reg-step-1': { querySelector: () => heading },
+    'reg-device-settings-accepted': { checked: false }
+  };
   const context = { document: { getElementById: id => elements[id] } };
   vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.toggle = basculerFormulaire;`, context);
   context.toggle(true);
@@ -994,7 +1004,9 @@ function createView(response) {
     updatePlanningDateTitle() {},
     actualiserReglageOuvertureLouis() {},
     arreterAccueilLouis() {},
+    arreterLouisAvecConfirmation() {},
     fermerAccueilLouis() {},
+    stopReadAloud() {},
     interrompreConfirmationVocaleUrgence() {},
     reinitialiserConfirmationUrgence() {},
     chargerProfilLouis() {},
@@ -1015,7 +1027,7 @@ function createView(response) {
       'chargerCentresInteret', 'afficherDecouvertesDuJour',
       'chargerEtablissement',
       'chargerResidentsSoignant', 'reinitialiserCarnetEtablissement', 'fermerActionsEtablissement', 'reinitialiserChiffresEtablissement',
-      'annulerDicteeMessage', 'annulerPropositionMessage', 'reinitialiserChargementConversationSenior', 'reinitialiserFiltresMessages', 'initialiserLectureSenior', 'initialiserVueSenior', 'initialiserPresentation', 'planifierLectureSenior'
+      'annulerDicteeMessage', 'annulerDicteeTache', 'annulerPropositionTache', 'annulerPropositionMessage', 'reinitialiserChargementConversationSenior', 'reinitialiserFiltresMessages', 'initialiserLectureSenior', 'initialiserVueSenior', 'initialiserPresentation', 'planifierLectureSenior'
     ].map(name => [name, () => { calls.push(name); }])),
     dateCheckinBienEtre: () => '2026-01-01',
     definirVueCalendrier: view => { context.calendarView = view; calls.push('definirVueCalendrier'); },
@@ -1067,12 +1079,27 @@ test('example account workspace is read-only and reachable for every signed-in r
 
 test('refreshing the same account keeps shared drafts while account changes clear them', async () => {
   const { context, calls } = createView({ seniors: [] });
+  context.reinitialiserConfirmationUrgence = () => calls.push('reinitialiserConfirmationUrgence');
   await context.openView({ id: 'one', role: 'senior', seniorId: 'profile-one' });
+  assert.ok(calls.includes('reinitialiserConfirmationUrgence'));
   calls.length = 0;
   await context.openView({ id: 'one', role: 'senior', seniorId: 'profile-one' });
   assert.ok(!calls.includes('reinitialiserSuiviPartage'));
+  assert.ok(!calls.includes('reinitialiserConfirmationUrgence'));
   await context.openView({ id: 'two', role: 'senior', seniorId: 'profile-two' });
   assert.ok(calls.includes('reinitialiserSuiviPartage'));
+  assert.ok(calls.includes('reinitialiserConfirmationUrgence'));
+});
+
+test('leaving the senior screen interrupts emergency voice confirmation', async () => {
+  const { context } = createView({ seniors: [] });
+  await context.openView({ id: 'one', role: 'senior', seniorId: 'profile-one' });
+  let interruptions = 0;
+  context.interrompreConfirmationVocaleUrgence = () => { interruptions++; };
+  context.openScreen('senior');
+  assert.equal(interruptions, 0);
+  context.openScreen('settings');
+  assert.equal(interruptions, 1);
 });
 
 test('establishment accounts open only their dedicated workspace', async () => {
