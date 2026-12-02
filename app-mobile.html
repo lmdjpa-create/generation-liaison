@@ -11139,7 +11139,12 @@
     }
 
     function dateTimeInputValue(date) {
-        return `${dateInputValue(date)}T${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+        const parts = new Intl.DateTimeFormat('en-GB', {
+            timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit',
+            hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+        }).formatToParts(date);
+        const fields = Object.fromEntries(parts.filter(part => part.type !== 'literal').map(part => [part.type, part.value]));
+        return `${fields.year}-${fields.month}-${fields.day}T${fields.hour}:${fields.minute}`;
     }
 
     function definirVueCalendrier(view) {
@@ -12581,14 +12586,17 @@
                 appointment.type = 'datetime-local';
                 appointment.required = true;
                 appointment.min = dateTimeInputValue(new Date());
-                appointment.setAttribute('aria-label', window.generationLiaisonTranslate('Date et heure souhaitées'));
+                appointment.setAttribute('aria-label', window.generationLiaisonTranslate('Date et heure de Paris'));
+                const appointmentLabel = document.createElement('label');
+                appointmentLabel.textContent = window.generationLiaisonTranslate('Date et heure de Paris');
+                appointmentLabel.append(appointment);
                 const note = document.createElement('textarea');
                 note.maxLength = 500;
                 note.placeholder = window.generationLiaisonTranslate('Précision pratique facultative, sans information médicale');
                 const submit = document.createElement('button');
                 submit.type = 'submit';
                 submit.textContent = window.generationLiaisonTranslate('Demander un rendez-vous');
-                form.append(appointment, note, submit);
+                form.append(appointmentLabel, note, submit);
                 form.addEventListener('submit', async event => {
                     event.preventDefault();
                     submit.disabled = true;
@@ -12597,7 +12605,7 @@
                             method: 'POST',
                             body: {
                                 partnerId: partner.id,
-                                scheduledAt: new Date(appointment.value).toISOString(),
+                                scheduledAt: appointment.value,
                                 requestNote: note.value.trim()
                             }
                         });
@@ -12624,7 +12632,7 @@
                 item.append(makeTextElement('strong', booking.partnerName));
                 item.append(makeTextElement(
                     'p',
-                    `${serviceLabel(booking.serviceType)} · ${formatDateTime(booking.scheduledAt)}`,
+                    `${serviceLabel(booking.serviceType)} · ${formatDateTime(booking.scheduledAt, 'Europe/Paris')}`,
                     'visit-kind'
                 ));
                 item.append(makeTextElement('p', window.generationLiaisonTranslate('Statut : {status}')

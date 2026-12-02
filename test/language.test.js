@@ -1886,6 +1886,17 @@ test('professional planning uses the Paris date and time when the browser is on 
     'Appointment dates and times in the schedule are shown in Paris time.');
 });
 
+test('service booking minimum is expressed in Paris time', () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const start = page.indexOf('    function dateTimeInputValue(date)');
+  const end = page.indexOf('    function definirVueCalendrier', start);
+  assert.ok(start >= 0 && end > start);
+  const context = {};
+  vm.runInNewContext(page.slice(start, end), context);
+  assert.equal(context.dateTimeInputValue(new Date('2028-01-15T09:00:00Z')), '2028-01-15T10:00');
+  assert.equal(context.dateTimeInputValue(new Date('2028-07-15T08:00:00Z')), '2028-07-15T10:00');
+});
+
 test('families can submit one verified rating only after a service booking is completed', async () => {
   const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
   const start = page.indexOf('    async function chargerServicesFamiliaux(role)');
@@ -1902,6 +1913,7 @@ test('families can submit one verified rating only after a service booking is co
   const elements = { 'senior-service-area': container };
   let familyRating = null;
   const requests = [];
+  const displayTimeZones = [];
   const context = {
     connectedUser: { id: 'senior-account', role: 'senior' },
     serviceFamilyLoadIds: { senior: 0, aidant: 0 },
@@ -1916,8 +1928,9 @@ test('families can submit one verified rating only after a service booking is co
     makeTextElement: (tag, textContent, className = '') => Object.assign(makeElement(tag), { textContent, className }),
     serviceLabel: () => 'Coiffure',
     serviceBookingStatus: () => 'Terminé',
-    formatDateTime: () => 'Demain',
+    formatDateTime: (value, timeZone) => { displayTimeZones.push(timeZone); return 'Demain'; },
     dateTimeInputValue: () => '2026-12-03T12:00',
+    showToast: () => {},
     planningRequest: async (url, options = {}) => {
       requests.push({ url, options });
       if (url === '/api/planning/services/catalog') {
@@ -1927,6 +1940,7 @@ test('families can submit one verified rating only after a service booking is co
         }] };
       }
       if (url === '/api/planning/services/bookings') {
+        if (options.method === 'POST') return { status: 'requested' };
         return { bookings: [{
           id: 'completed-booking', partnerName: 'Partenaire', serviceType: 'hairdresser',
           scheduledAt: '2026-12-03T12:00:00Z', status: 'completed', familyRating
@@ -1941,10 +1955,21 @@ test('families can submit one verified rating only after a service booking is co
   };
   vm.runInNewContext(page.slice(start, end), context);
   await context.chargerServicesFamiliaux('senior');
+  assert.ok(displayTimeZones.includes('Europe/Paris'));
   const allElements = root => [root, ...root.children.flatMap(allElements)];
   const rendered = allElements(container);
   assert.ok(rendered.some(node => node.textContent === 'Note moyenne : 4.5/5 · 2 avis vérifiés'));
-  const reviewForm = rendered.find(node => node.tag === 'form' &&
+  const appointment = rendered.find(node => node.attributes['aria-label'] === 'Date et heure de Paris');
+  assert.ok(appointment);
+  appointment.value = '2028-07-15T10:00';
+  const bookingForm = rendered.find(node => node.tag === 'form' &&
+    allElements(node).includes(appointment));
+  await bookingForm.listeners.submit({ preventDefault() {} });
+  const bookingRequest = requests.find(request => request.url === '/api/planning/services/bookings' &&
+    request.options.method === 'POST');
+  assert.equal(bookingRequest.options.body.scheduledAt, '2028-07-15T10:00');
+  const updated = allElements(container);
+  const reviewForm = updated.find(node => node.tag === 'form' &&
     node.children.some(child => child.tag === 'select' && child.attributes['aria-label'] === 'Votre note de 1 à 5'));
   assert.ok(reviewForm, 'a completed, unrated booking gets a family rating form');
   const ratingSelect = reviewForm.children.find(child => child.tag === 'select');

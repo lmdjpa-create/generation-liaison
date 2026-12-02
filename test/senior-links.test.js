@@ -1123,6 +1123,49 @@ test('iOS native push registration is rejected but existing registrations can be
   }
 });
 
+test('service booking times use Paris time and preserve explicit offsets', async () => {
+  const senior = await register('paris-service-senior@example.test', 'senior');
+  const professional = await register('paris-service-pro@example.test', 'pro');
+  await db.query("UPDATE app_users SET verification_status = 'approved' WHERE id = $1", [professional.user.id]);
+  const organizationId = randomUUID();
+  const partnerId = randomUUID();
+  await db.query('INSERT INTO planning_organizations (id, name, coordinator_user_id) VALUES ($1, $2, $3)',
+    [organizationId, 'Paris service team', professional.user.id]);
+  await db.query("INSERT INTO planning_org_members (organization_id, user_id, role) VALUES ($1, $2, 'professional')",
+    [organizationId, professional.user.id]);
+  await db.query(`INSERT INTO planning_recipients (id, organization_id, senior_id, name, consent_at, created_by)
+    VALUES ($1, $2, $3, 'Personne', CURRENT_TIMESTAMP, $4)`,
+  [randomUUID(), organizationId, senior.user.seniorId, professional.user.id]);
+  await db.query(`INSERT INTO planning_service_partners (id, organization_id, user_id, service_type, display_name)
+    VALUES ($1, $2, $3, 'hairdresser', 'Coiffure')`, [partnerId, organizationId, professional.user.id]);
+  const year = new Date().getUTCFullYear() + 2;
+  for (const [scheduledAt, expected] of [
+    [`${year}-01-15T10:00`, `${year}-01-15T09:00:00.000Z`],
+    [`${year}-07-15T10:00`, `${year}-07-15T08:00:00.000Z`],
+    [`${year}-07-15T10:00:00+05:00`, `${year}-07-15T05:00:00.000Z`]
+  ]) {
+    const result = await request('/api/planning/services/bookings', { user: senior, body: { partnerId, scheduledAt } });
+    assert.equal(result.status, 201, JSON.stringify(result.data));
+    const row = (await db.query('SELECT requested_at FROM planning_service_bookings WHERE id = $1',
+      [result.data.bookingId])).rows[0];
+    assert.equal(new Date(row.requested_at).toISOString(), expected);
+    const notification = (await db.query('SELECT message FROM app_notifications WHERE entity_id = $1',
+      [result.data.bookingId])).rows[0];
+    assert.match(notification.message, /heure de Paris/);
+  }
+  const marchSunday = 31 - new Date(Date.UTC(year, 2, 31)).getUTCDay();
+  const octoberSunday = 31 - new Date(Date.UTC(year, 9, 31)).getUTCDay();
+  for (const scheduledAt of [`${year}-03-${marchSunday}T02:30`, `${year}-10-${octoberSunday}T02:30`,
+    `${year}-02-30T10:00`, `${year}-01-15T25:00`, '2000-01-15T10:00']) {
+    const result = await request('/api/planning/services/bookings', { user: senior, body: { partnerId, scheduledAt } });
+    assert.equal(result.status, 400, scheduledAt);
+  }
+  const explicit = await request('/api/planning/services/bookings', {
+    user: senior, body: { partnerId, scheduledAt: `${year}-10-${octoberSunday}T02:30:00+02:00` }
+  });
+  assert.equal(explicit.status, 201);
+});
+
 test('service ratings require a completed shared booking and publish only aggregate verified scores', async () => {
   const senior = await register('service-review-senior@example.test', 'senior');
   const otherSenior = await register('service-review-other@example.test', 'senior');

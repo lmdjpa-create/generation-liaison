@@ -7353,6 +7353,33 @@ app.get('/api/planning/services/catalog', requireAuth, requireAidantSeniorContex
   }
 });
 
+function parseFutureParisAppointment(scheduledAt) {
+  const localStart = typeof scheduledAt === 'string' &&
+    /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):([0-5]\d)$/.exec(scheduledAt);
+  const zonedStart = typeof scheduledAt === 'string' &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(scheduledAt);
+  const startsAt = localStart && isValidIsoDate(localStart[1])
+    ? zonedDateTimeToUtc(localStart[1], `${localStart[2]}:${localStart[3]}`, 'Europe/Paris')
+    : zonedStart ? new Date(scheduledAt) : null;
+  if (!startsAt || !Number.isFinite(startsAt.getTime()) || startsAt.getTime() <= Date.now()) {
+    throw new AuthError(400, 'Choisissez une date et une heure futures valides (heure de Paris).');
+  }
+  if (localStart) {
+    const timeFormatter = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+    });
+    const ambiguous = [-3600000, 3600000].some(offset => {
+      const other = new Date(startsAt.getTime() + offset);
+      return dateInTimeZone(other, 'Europe/Paris') === localStart[1] &&
+        timeFormatter.format(other) === `${localStart[2]}:${localStart[3]}`;
+    });
+    if (ambiguous) {
+      throw new AuthError(400, 'Cette heure existe deux fois à Paris lors du changement d’heure. Choisissez une autre heure.');
+    }
+  }
+  return startsAt;
+}
+
 app.post('/api/planning/services/bookings', requireAuth, requireAidantSeniorContext, async (req, res) => {
   if (!['senior', 'aidant'].includes(req.authUser.role)) {
     return res.status(403).json({ error: 'Seule la personne accompagnée ou son aidant peut demander un service.' });
@@ -7362,14 +7389,9 @@ app.post('/api/planning/services/bookings', requireAuth, requireAidantSeniorCont
   if (typeof partnerId !== 'string' || !uuidPattern.test(partnerId)) {
     return res.status(400).json({ error: 'Sélectionnez un partenaire valide.' });
   }
-  if (typeof scheduledAt !== 'string' ||
-      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(scheduledAt) ||
-      !Number.isFinite(Date.parse(scheduledAt)) || Date.parse(scheduledAt) <= Date.now()) {
-    return res.status(400).json({ error: 'Choisissez une date et une heure futures.' });
-  }
-
   let client;
   try {
+    const startsAt = parseFutureParisAppointment(scheduledAt);
     const requestNote = optionalText(req.body?.requestNote ?? '', 500, 'précision pratique');
     client = await pool.connect();
     await client.query('BEGIN');
@@ -7401,7 +7423,7 @@ app.post('/api/planning/services/bookings', requireAuth, requireAidantSeniorCont
        JOIN planning_recipients recipient ON recipient.id = inserted.recipient_id
        JOIN planning_service_partners partner ON partner.id = inserted.partner_id
        JOIN planning_organizations organization ON organization.id = partner.organization_id`,
-      [randomUUID(), partnerId, req.authUser.seniorId, req.authUser.id, scheduledAt, requestNote]
+      [randomUUID(), partnerId, req.authUser.seniorId, req.authUser.id, startsAt.toISOString(), requestNote]
     );
     if (!rows[0]) {
       await client.query('ROLLBACK');
@@ -7413,7 +7435,7 @@ app.post('/api/planning/services/bookings', requireAuth, requireAidantSeniorCont
       booking.user_id,
       'service_booking_invite',
       'Nouvelle demande de rendez-vous',
-      `${booking.recipient_name} demande un rendez-vous « ${booking.display_name} » le ${new Date(scheduledAt).toLocaleString('fr-FR')}.`,
+      `${booking.recipient_name} demande un rendez-vous « ${booking.display_name} » le ${startsAt.toLocaleString('fr-FR', { timeZone: 'Europe/Paris' })} (heure de Paris).`,
       'service_booking',
       booking.id
     );
@@ -7898,29 +7920,7 @@ app.post('/api/planning/visits', requireAuth, requireCoordinator, async (req, re
         typeof assignedUserId !== 'string' || !uuidPattern.test(assignedUserId)) {
       throw new AuthError(400, 'Sélectionnez une personne et un intervenant valides.');
     }
-    const localStart = typeof scheduledAt === 'string' &&
-      /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):([0-5]\d)$/.exec(scheduledAt);
-    const zonedStart = typeof scheduledAt === 'string' &&
-      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(scheduledAt);
-    const startsAt = localStart && isValidIsoDate(localStart[1])
-      ? zonedDateTimeToUtc(localStart[1], `${localStart[2]}:${localStart[3]}`, 'Europe/Paris')
-      : zonedStart ? new Date(scheduledAt) : null;
-    if (!startsAt || !Number.isFinite(startsAt.getTime()) || startsAt.getTime() <= Date.now()) {
-      throw new AuthError(400, 'Choisissez une date et une heure futures valides (heure de Paris).');
-    }
-    if (localStart) {
-      const timeFormatter = new Intl.DateTimeFormat('en-GB', {
-        timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
-      });
-      const ambiguous = [-3600000, 3600000].some(offset => {
-        const other = new Date(startsAt.getTime() + offset);
-        return dateInTimeZone(other, 'Europe/Paris') === localStart[1] &&
-          timeFormatter.format(other) === `${localStart[2]}:${localStart[3]}`;
-      });
-      if (ambiguous) {
-        throw new AuthError(400, 'Cette heure existe deux fois à Paris lors du changement d’heure. Choisissez une autre heure.');
-      }
-    }
+    const startsAt = parseFutureParisAppointment(scheduledAt);
     if (!Number.isInteger(durationMinutes) || durationMinutes < 15 || durationMinutes > 480) {
       throw new AuthError(400, 'La durée doit être comprise entre 15 minutes et 8 heures.');
     }
