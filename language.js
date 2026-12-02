@@ -1851,6 +1851,7 @@
     'Enregistrer les changements': 'Save changes',
     'Actualiser remplacera vos modifications non enregistrées. Continuer ?': 'Refreshing will replace your unsaved changes. Continue?',
     'La liste est déjà à jour.': 'The list is already up to date.',
+    'Votre brouillon est conservé.': 'Your draft is preserved.',
     'Une nouvelle version existe. Votre brouillon est conservé; enregistrez-le ou actualisez pour le remplacer.': 'A newer version is available. Your draft is preserved; save it or refresh to replace it.',
     'Liste actualisée.': 'List refreshed.',
     'Aucune liste ne vous est actuellement partagée.': 'No lists are currently shared with you.',

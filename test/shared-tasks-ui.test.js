@@ -329,6 +329,41 @@ test('shopping list loading ignores a response after logout', async () => {
   assert.equal(context.document.getElementById('senior-shopping-content').value, '');
 });
 
+test('senior refresh preserves edits made during the request and can discard a confirmed draft', async () => {
+  const content = { value: 'Pain' };
+  const status = { textContent: '' };
+  let resolve;
+  const context = {
+    shoppingListRevision: 1, shoppingListServerRevision: 1,
+    shoppingListSavedContent: 'Pain', connectedUser: { id: 'senior', role: 'senior' },
+    document: { getElementById: id => id === 'senior-shopping-content' ? content : status },
+    window: { generationLiaisonTranslate: value => value, confirm: () => true },
+    planningRequest: () => new Promise(done => { resolve = done; })
+  };
+  const start = source.indexOf('    async function actualiserListeCourses(');
+  const end = source.indexOf('    function creerCarteListeCoursesPartagee(', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  content.value = 'Ancien brouillon';
+  const pending = context.actualiserListeCourses(true);
+  content.value = 'Brouillon modifié';
+  resolve({ content: 'Pain', revision: 1 });
+  await pending;
+  assert.equal(content.value, 'Brouillon modifié');
+  assert.equal(status.textContent, 'Votre brouillon est conservé.');
+  const confirmed = context.actualiserListeCourses(true);
+  resolve({ content: 'Pain', revision: 1 });
+  await confirmed;
+  assert.equal(content.value, 'Pain');
+  const stale = context.actualiserListeCourses();
+  context.shoppingListSavedContent = 'Pain et lait';
+  context.shoppingListServerRevision = 2;
+  content.value = 'Pain et lait';
+  resolve({ content: 'Pain', revision: 1 });
+  await stale;
+  assert.equal(content.value, 'Pain et lait');
+  assert.equal(context.shoppingListServerRevision, 2);
+});
+
 test('shopping list is sent only to selected contacts and not automatically saved', async () => {
   const elements = new Map(), requests = [];
   function element(id) {
@@ -394,9 +429,15 @@ test('shared shopping lists synchronize revisions without replacing an unsaved d
     return elements.get(id);
   };
   const responses = [
-    { lists: [{ ownerUserId: 'owner', ownerName: 'Senior', content: 'Pain', revision: 1 }] },
+    { lists: [
+      { ownerUserId: 'owner', ownerName: 'Senior', content: 'Pain', revision: 1 },
+      { ownerUserId: 'other', ownerName: 'Autre senior', content: 'Thé', revision: 1 }
+    ] },
     { saved: true, revision: 2 },
-    { lists: [{ ownerUserId: 'owner', ownerName: 'Senior', content: 'Pain\nLait', revision: 3 }] }
+    { lists: [
+      { ownerUserId: 'owner', ownerName: 'Senior', content: 'Pain\nLait', revision: 3 },
+      { ownerUserId: 'other', ownerName: 'Autre senior', content: 'Thé', revision: 1 }
+    ] }
   ];
   const requests = [];
   const context = {
@@ -441,4 +482,36 @@ test('shared shopping lists synchronize revisions without replacing an unsaved d
   assert.equal(textarea.value, 'Brouillon local');
   assert.equal(card.querySelector('[role="status"]').textContent,
     'Une nouvelle version existe. Votre brouillon est conservé; actualisez pour la charger.');
+  const other = getElementById('aidant-shared-shopping-lists').children[1].querySelector('textarea');
+  other.value = 'Autre brouillon';
+  responses.push({ lists: [
+    { ownerUserId: 'owner', ownerName: 'Senior', content: 'Pain\nLait', revision: 3 },
+    { ownerUserId: 'other', ownerName: 'Autre senior', content: 'Café', revision: 2 }
+  ] });
+  await card.children[3].events.click();
+  assert.equal(textarea.value, 'Pain\nLait');
+  assert.equal(other.value, 'Autre brouillon');
+
+  textarea.value = 'Avant actualisation';
+  let resolveRefresh;
+  responses.push(new Promise(resolve => { resolveRefresh = resolve; }));
+  const pending = card.children[3].events.click();
+  textarea.value = 'Modification pendant actualisation';
+  resolveRefresh({ lists: [
+    { ownerUserId: 'owner', ownerName: 'Senior', content: 'Pain\nLait\nThé', revision: 4 },
+    { ownerUserId: 'other', ownerName: 'Autre senior', content: 'Café', revision: 2 }
+  ] });
+  await pending;
+  assert.equal(textarea.value, 'Modification pendant actualisation');
+  assert.equal(other.value, 'Autre brouillon');
+  textarea.value = 'Version enregistrée';
+  textarea.dataset.savedContent = 'Version enregistrée';
+  textarea.dataset.revision = '5';
+  responses.push({ lists: [
+    { ownerUserId: 'owner', ownerName: 'Senior', content: 'Ancienne version', revision: 4 },
+    { ownerUserId: 'other', ownerName: 'Autre senior', content: 'Café', revision: 2 }
+  ] });
+  await context.loadSharedShopping('aidant');
+  assert.equal(textarea.value, 'Version enregistrée');
+  assert.equal(textarea.dataset.revision, '5');
 });

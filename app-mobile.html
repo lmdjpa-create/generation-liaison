@@ -6030,7 +6030,9 @@
         const userId = connectedUser?.id;
         const content = document.getElementById('senior-shopping-content');
         const status = document.getElementById('senior-shopping-status');
-        const hasDraft = content.value !== shoppingListSavedContent;
+        const initialContent = content.value;
+        const initialServerRevision = shoppingListServerRevision;
+        const hasDraft = initialContent !== shoppingListSavedContent;
         if (force && hasDraft && !window.confirm(window.generationLiaisonTranslate('Actualiser remplacera vos modifications non enregistrées. Continuer ?'))) return;
         const revision = shoppingListRevision;
         try {
@@ -6038,12 +6040,14 @@
             if (revision !== shoppingListRevision || connectedUser?.id !== userId || connectedUser?.role !== 'senior') return;
             const latestContent = result.content || '';
             const latestRevision = Number(result.revision || 0);
-            if (latestRevision === shoppingListServerRevision) {
-                if (force) status.textContent = window.generationLiaisonTranslate('La liste est déjà à jour.');
+            if (latestRevision < shoppingListServerRevision || initialServerRevision !== shoppingListServerRevision) return;
+            if (latestRevision === shoppingListServerRevision && !force) {
                 return;
             }
-            if (content.value !== shoppingListSavedContent && !force) {
-                status.textContent = window.generationLiaisonTranslate('Une nouvelle version existe. Votre brouillon est conservé; enregistrez-le ou actualisez pour le remplacer.');
+            if (content.value !== shoppingListSavedContent && (!force || content.value !== initialContent)) {
+                status.textContent = window.generationLiaisonTranslate(latestRevision === shoppingListServerRevision
+                    ? 'Votre brouillon est conservé.'
+                    : 'Une nouvelle version existe. Votre brouillon est conservé; enregistrez-le ou actualisez pour le remplacer.');
                 return;
             }
             content.value = latestContent;
@@ -6097,14 +6101,14 @@
         refresh.addEventListener('click', async () => {
             const dirty = textarea.value !== (textarea.dataset.savedContent || '');
             if (dirty && !window.confirm(window.generationLiaisonTranslate('Actualiser remplacera vos modifications non enregistrées. Continuer ?'))) return;
-            await chargerListesCoursesPartagees(role, true);
+            await chargerListesCoursesPartagees(role, { ownerUserId: item.ownerUserId, content: textarea.value, revision: textarea.dataset.revision });
         });
         card.append(heading, textarea, save, refresh, status);
         return card;
     }
 
-    async function chargerListesCoursesPartagees(role, force = false) {
-        if (!['aidant', 'pro'].includes(role) || (sharedShoppingListLoading[role] && !force)) return;
+    async function chargerListesCoursesPartagees(role, refresh = null) {
+        if (!['aidant', 'pro'].includes(role) || (sharedShoppingListLoading[role] && !refresh)) return;
         const root = document.getElementById(`${role}-shared-shopping-lists`);
         const status = document.getElementById(`${role}-shared-shopping-status`);
         const userId = connectedUser?.id;
@@ -6127,7 +6131,11 @@
                 const textarea = card.querySelector('textarea');
                 const latestContent = item.content || '';
                 const latestRevision = Number(item.revision || 0);
-                if (textarea.value === (textarea.dataset.savedContent || '') || force) {
+                const currentRevision = Number(textarea.dataset.revision || 0);
+                if (latestRevision < currentRevision) continue;
+                const replaceConfirmedDraft = refresh && refresh.ownerUserId === item.ownerUserId &&
+                    textarea.value === refresh.content && textarea.dataset.revision === refresh.revision;
+                if (textarea.value === (textarea.dataset.savedContent || '') || replaceConfirmedDraft) {
                     textarea.value = latestContent;
                     textarea.dataset.savedContent = latestContent;
                     textarea.dataset.revision = String(latestRevision);
