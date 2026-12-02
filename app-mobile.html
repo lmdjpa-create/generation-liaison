@@ -9033,6 +9033,24 @@
         });
     }
 
+    function actualiserLangueAvisVisites() {
+        document.querySelectorAll('[data-visit-notice-title]').forEach(card => {
+            const content = window.generationLiaisonTranslateVisitNotice({
+                type: 'care_visit_changed',
+                title: card.dataset.visitNoticeTitle,
+                message: card.dataset.visitNoticeMessage
+            });
+            card.querySelector('strong').textContent = content.title;
+            card.querySelector('p').textContent = content.message;
+            const readStatus = card.querySelector('small span');
+            if (readStatus) {
+                readStatus.textContent = window.generationLiaisonTranslate(
+                    card.dataset.visitNoticeRead === 'true' ? 'Lu' : 'Non lu'
+                );
+            }
+        });
+    }
+
     async function demanderNotificationsAutomatiquement(user) {
         const requestKey = `generation-liaison-push-requested-${user.id}`;
         if (localStorage.getItem(requestKey) || localStorage.getItem('pushWasDisabled') ||
@@ -9374,6 +9392,9 @@
                         clearTimeout(current.timer);
                         if (current.card.isConnected) {
                             current.card.classList.remove('unread');
+                            if (current.card.dataset?.visitNoticeTitle !== undefined) {
+                                current.card.dataset.visitNoticeRead = 'true';
+                            }
                             current.status.textContent = window.generationLiaisonTranslate('Lu');
                         }
                         return false;
@@ -9466,17 +9487,28 @@
                     notification.entityStatus === 'pending';
                 const serviceInvitationPending = notification.type === 'service_booking_invite' &&
                     notification.entityStatus === 'requested';
-                if (!careInvitationPending && !serviceInvitationPending) return;
+                const careVisitChanged = notification.type === 'care_visit_changed';
+                if (!careInvitationPending && !serviceInvitationPending && !careVisitChanged) return;
                 const card = document.createElement('article');
                 card.className = `notification-card notification-bubble${notification.read ? '' : ' unread'}`;
-                card.append(makeTextElement('strong', notification.title));
-                card.append(makeTextElement('p', notification.message, 'helper-text'));
+                const content = careVisitChanged ? window.generationLiaisonTranslateVisitNotice(notification) : notification;
+                if (careVisitChanged) {
+                    card.dataset.visitNoticeTitle = notification.title;
+                    card.dataset.visitNoticeMessage = notification.message;
+                    card.dataset.visitNoticeRead = String(notification.read);
+                }
+                card.append(makeTextElement('strong', content.title));
+                card.append(makeTextElement('p', content.message, 'helper-text'));
                 const metadata = makeTextElement('small', `${formatDateTime(notification.createdAt)} · `, 'helper-text');
                 const readStatus = makeTextElement('span', window.generationLiaisonTranslate(notification.read ? 'Lu' : 'Non lu'));
                 metadata.append(readStatus);
                 card.append(metadata);
                 if (!notification.read) {
                     notificationReadEntries.push({ id: notification.id, userId, role, card, status: readStatus });
+                }
+                if (careVisitChanged) {
+                    container.append(card);
+                    return;
                 }
                 const actions = document.createElement('div');
                 actions.className = 'notification-actions';
@@ -16407,10 +16439,14 @@
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueAgenda);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueReglagesGoogle);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueNotifications);
+        window.addEventListener('generationliaisonlanguagechange', actualiserLangueAvisVisites);
         window.addEventListener('generationliaisonlanguagechange', synchroniserLangueAbonnementPush);
         traduireTextesJeux();
         function contenuNotification(notification) {
             const unchanged = { title: notification.title, message: notification.message };
+            if (notification.type === 'care_visit_changed') {
+                return window.generationLiaisonTranslateVisitNotice(notification);
+            }
             if (notification.type !== 'birthday_reminder' || typeof notification.message !== 'string') return unchanged;
             const birthday = notification.message.match(/^([\s\S]+) : (\d+) ans aujourd’hui\.$/u);
             if (!birthday) return unchanged;
@@ -16453,6 +16489,10 @@
                 const card = document.createElement('article');
                 card.className = 'notification-card';
                 const content = contenuNotification(notification);
+                if (notification.type === 'care_visit_changed') {
+                    card.dataset.visitNoticeTitle = notification.title;
+                    card.dataset.visitNoticeMessage = notification.message;
+                }
                 card.append(makeTextElement('strong', content.title));
                 card.append(makeTextElement('p', content.message));
                 card.append(makeTextElement('small', formatDateTime(notification.createdAt), 'helper-text'));

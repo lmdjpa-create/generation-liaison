@@ -3461,7 +3461,7 @@ test('rescheduling visits notifies the account owner and replaces the old invita
     assert.equal(row.assigned_user_id, newPro.user.id);
     assert.equal(new Date(row.scheduled_at).toISOString(), new Date(scheduledAt).toISOString());
     assert.equal(row.acceptance_status, 'pending');
-    const notifications = (await db.query('SELECT user_id, notification_type, title, message FROM app_notifications WHERE entity_id = $1', [visit])).rows;
+    const notifications = (await db.query('SELECT id, user_id, notification_type, title, message FROM app_notifications WHERE entity_id = $1', [visit])).rows;
     const invite = notifications.filter(item => item.notification_type === 'care_visit_invite');
     assert.equal(invite.length, 1);
     assert.equal(invite[0].user_id, newPro.user.id);
@@ -3472,6 +3472,16 @@ test('rescheduling visits notifies the account owner and replaces the old invita
     const formerProNotice = notifications.find(item => item.user_id === oldPro.user.id);
     assert.equal(formerProNotice.title, 'Rendez-vous réaffecté');
     assert.match(formerProNotice.message, /ne vous est plus affectée/);
+    const formerProList = await request('/api/notifications', { user: oldPro });
+    assert.equal(formerProList.status, 200);
+    const listedNotice = formerProList.data.notifications.find(item => item.id === formerProNotice.id);
+    assert.equal(listedNotice.type, 'care_visit_changed');
+    assert.equal(listedNotice.message, formerProNotice.message);
+    assert.equal(listedNotice.read, false);
+    const openedNotice = await request(`/api/notifications/open/${formerProNotice.id}`, { user: oldPro });
+    assert.equal(openedNotice.status, 200);
+    assert.equal(openedNotice.data.message, formerProNotice.message);
+    assert.equal((await request(`/api/notifications/open/${formerProNotice.id}`, { user: newPro })).status, 404);
   }
   const sameProVisit = randomUUID();
   const staleNotice = randomUUID();
@@ -3518,6 +3528,36 @@ test('rescheduling visits notifies the account owner and replaces the old invita
   assert.equal((await request(`/api/planning/visits/${visits[1]}/response`, {
     user: newPro, body: { acceptanceStatus: 'declined' }
   })).status, 200);
+  const removedNotice = (await db.query(`SELECT id FROM app_notifications
+    WHERE entity_id = $1 AND user_id = $2 AND notification_type = 'care_visit_changed'
+      AND title = 'Rendez-vous réaffecté'`, [visits[0], oldPro.user.id])).rows[0].id;
+  const unrelatedChange = (await db.query(`SELECT id FROM app_notifications
+    WHERE entity_id = $1 AND user_id = $2 AND notification_type = 'care_visit_changed'
+      AND title = 'Rendez-vous réaffecté'`, [visits[1], oldPro.user.id])).rows[0].id;
+  const otherNotice = randomUUID();
+  await db.query(`INSERT INTO app_notifications
+    (id, user_id, notification_type, title, message, entity_type, entity_id)
+    VALUES ($1, $2, 'care_visit_changed', 'Rendez-vous modifié, en attente d’acceptation', 'Information', 'care_visit', $3)`,
+  [otherNotice, oldPro.user.id, visits[0]]);
+  assert.equal((await db.query('SELECT COUNT(*)::int AS count FROM app_notification_deliveries WHERE notification_id = $1',
+    [removedNotice])).rows[0].count, 3);
+  const reassign = assignedUserId => request(`/api/admin/care-visits/${visits[0]}`, {
+    user: admin, admin: true, method: 'PATCH', body: { assignedUserId }
+  });
+  assert.equal((await reassign(senior.user.id)).status, 400);
+  assert.equal((await request(`/api/notifications/open/${removedNotice}`, { user: oldPro })).status, 200);
+  assert.equal((await reassign(oldPro.user.id)).status, 200);
+  assert.equal((await request(`/api/notifications/open/${removedNotice}`, { user: oldPro })).status, 404);
+  assert.equal((await db.query('SELECT COUNT(*)::int AS count FROM app_notification_deliveries WHERE notification_id = $1',
+    [removedNotice])).rows[0].count, 0);
+  assert.equal((await request(`/api/notifications/open/${unrelatedChange}`, { user: oldPro })).status, 200);
+  assert.equal((await request(`/api/notifications/open/${otherNotice}`, { user: oldPro })).status, 200);
+  const returnedAssignment = await request('/api/notifications', { user: oldPro });
+  assert.ok(returnedAssignment.data.notifications.some(item =>
+    item.entityId === visits[0] && item.type === 'care_visit_invite' && item.entityStatus === 'pending'));
+  const replacedProNotice = await request('/api/notifications', { user: newPro });
+  assert.ok(replacedProNotice.data.notifications.some(item =>
+    item.entityId === visits[0] && item.type === 'care_visit_changed' && item.title === 'Rendez-vous réaffecté'));
 });
 
 test('service invitation responses reject stale choices and notify the account owner', async () => {

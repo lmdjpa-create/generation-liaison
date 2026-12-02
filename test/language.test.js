@@ -1626,21 +1626,57 @@ test('birthday notifications translate while preserving event names and unknown 
   assert.equal(unchanged.message, unknown.message);
 });
 
+test('visit change notifications translate without altering names or unknown messages', () => {
+  const app = setup('en');
+  const translate = app.window.generationLiaisonTranslateVisitNotice;
+  const reassigned = {
+    type: 'care_visit_changed', title: 'Rendez-vous réaffecté',
+    message: 'La visite « Aide {person} $& » pour Alice {type} $& ne vous est plus affectée.'
+  };
+  assert.equal(translate(reassigned).title, 'Appointment reassigned');
+  assert.equal(translate(reassigned).message, 'The “Aide {person} $&” visit for Alice {type} $& is no longer assigned to you.');
+  const changed = {
+    type: 'care_visit_changed', title: 'Rendez-vous modifié, en attente d’acceptation',
+    message: 'La visite « Aide » pour Alice a été modifiée et attend l’accord de l’intervenant.'
+  };
+  assert.equal(translate(changed).title, 'Appointment changed, awaiting acceptance');
+  assert.equal(translate(changed).message, 'The “Aide” visit for Alice has changed and is awaiting the professional’s acceptance.');
+  assert.equal(translate({ ...changed, message: 'Autre format.' }).message, 'Autre format.');
+  assert.equal(translate({ ...changed, type: 'other' }).message, changed.message);
+  const ambiguous = { ...changed, message: 'La visite « Aide » pour Jean » pour Alice a été modifiée et attend l’accord de l’intervenant.' };
+  assert.equal(translate(ambiguous).message, ambiguous.message);
+  const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const start = page.indexOf('        function contenuNotification(notification)');
+  const end = page.indexOf('        let pendingNotificationId', start);
+  assert.ok(start >= 0 && end > start);
+  const context = { window: app.window };
+  vm.runInNewContext(`${page.slice(start, end)}\nglobalThis.renderContent = contenuNotification;`, context);
+  assert.equal(context.renderContent(reassigned).message, translate(reassigned).message);
+  app.window.generationLiaisonSetLanguage('fr');
+  assert.equal(translate(reassigned).title, reassigned.title);
+  assert.equal(translate(reassigned).message, reassigned.message);
+});
+
 test('English appointment invitations translate actions and read state without changing their content', async () => {
   const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
   const app = setup('en');
   const rect = { top: 0, bottom: 100, left: 0, right: 100, width: 100, height: 100 };
-  const node = () => ({
+  const node = tag => ({
+    tag,
     children: [], textContent: '', isConnected: true, listeners: {}, dataset: {},
     classList: { contains: () => true, remove() {} },
     getBoundingClientRect: () => rect,
     append(...items) { this.children.push(...items); },
     replaceChildren(...items) { this.children = items; },
-    addEventListener(event, callback) { this.listeners[event] = callback; }
+    addEventListener(event, callback) { this.listeners[event] = callback; },
+    querySelector(selector) {
+      if (selector === 'small span') return this.children.find(child => child.tag === 'small')?.children[0];
+      return this.children.find(child => child.tag === selector);
+    }
   });
   const elements = {};
   const element = id => elements[id] ||= node();
-  let timer;
+  const timers = [];
   const requests = [];
   app.window.innerWidth = 100;
   app.window.innerHeight = 100;
@@ -1648,16 +1684,22 @@ test('English appointment invitations translate actions and read state without c
     window: app.window, connectedUser: { id: 'alice', role: 'aidant' },
     notificationLoadId: 0, notificationCountLoadId: 0, notificationReadEntries: [],
     invitationResponsesPending: new Map(), authHeaders: () => ({ Authorization: 'Bearer session' }),
-    document: { hidden: false, getElementById: element, createElement: node, querySelectorAll: () => [] },
-    setTimeout: (callback, delay) => { assert.equal(delay, 2000); timer = callback; return 1; },
+    document: { hidden: false, getElementById: element, createElement: node,
+      querySelectorAll: selector => selector === '[data-visit-notice-title]'
+        ? element('notifications-aidant').children.filter(card => card.dataset.visitNoticeTitle) : [] },
+    setTimeout: (callback, delay) => { assert.equal(delay, 2000); timers.push(callback); return timers.length; },
     clearTimeout() {}, formatDateTime: () => 'date',
-    makeTextElement: (tag, text) => Object.assign(node(), { tag, textContent: text }),
+    makeTextElement: (tag, text) => Object.assign(node(tag), { textContent: text }),
     planningRequest: async (url, options) => {
       requests.push({ url, options });
       if (url === '/api/notifications') return {
-        unreadCount: 1,
-        notifications: [{ id: 'invite', type: 'care_visit_invite', entityStatus: 'pending',
-          title: 'Votre réponse', message: 'Votre réponse', read: false, createdAt: '2026-01-01' }]
+        unreadCount: 2,
+        notifications: [
+          { id: 'invite', type: 'care_visit_invite', entityStatus: 'pending',
+            title: 'Votre réponse', message: 'Votre réponse', read: false, createdAt: '2026-01-01' },
+          { id: 'changed', type: 'care_visit_changed', title: 'Rendez-vous réaffecté',
+            message: 'La visite « Aide » pour Alice ne vous est plus affectée.', read: false, createdAt: '2026-01-01' }
+        ]
       };
       return {};
     },
@@ -1674,10 +1716,26 @@ test('English appointment invitations translate actions and read state without c
   assert.equal(card.children[2].children[0].textContent, 'Unread');
   assert.equal(card.children[3].children[0].textContent, 'Accept the appointment');
   assert.equal(card.children[3].children[1].textContent, 'Reject');
-  assert.equal(element('home-notification-count-aidant').textContent, '1 unread');
-  await timer();
+  const changedCard = element('notifications-aidant').children[1];
+  assert.equal(changedCard.children[0].textContent, 'Appointment reassigned');
+  assert.equal(changedCard.children[1].textContent, 'The “Aide” visit for Alice is no longer assigned to you.');
+  const languageStart = page.indexOf('    function actualiserLangueAvisVisites()');
+  const languageEnd = page.indexOf('    async function demanderNotificationsAutomatiquement(user)', languageStart);
+  vm.runInNewContext(page.slice(languageStart, languageEnd), context);
+  app.window.generationLiaisonSetLanguage('fr');
+  context.actualiserLangueAvisVisites();
+  assert.equal(changedCard.children[0].textContent, 'Rendez-vous réaffecté');
+  assert.equal(changedCard.children[1].textContent, 'La visite « Aide » pour Alice ne vous est plus affectée.');
+  assert.equal(changedCard.children[2].children[0].textContent, 'Non lu');
+  await timers[1]();
+  assert.equal(changedCard.children[2].children[0].textContent, 'Lu');
+  app.window.generationLiaisonSetLanguage('en');
+  context.actualiserLangueAvisVisites();
+  assert.equal(changedCard.children[0].textContent, 'Appointment reassigned');
+  assert.equal(changedCard.children[2].children[0].textContent, 'Read');
+  await timers[0]();
   assert.equal(card.children[2].children[0].textContent, 'Read');
-  assert.equal(requests[1].options.method, 'PATCH');
+  assert.ok(requests.some(item => item.url === '/api/notifications/invite' && item.options?.method === 'PATCH'));
 });
 
 test('English announcements translate controls and preserve messages from staff', async () => {

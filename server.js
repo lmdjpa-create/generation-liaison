@@ -3613,6 +3613,15 @@ app.patch('/api/admin/care-visits/:visitId', requireAuth, requireAdmin, async (r
          AND notification_type = 'care_visit_invite'`,
       [currentVisit.id]
     );
+    await client.query(
+      `DELETE FROM app_notifications
+       WHERE entity_type = 'care_visit'
+         AND entity_id = $1
+         AND user_id = $2
+         AND notification_type = 'care_visit_changed'
+         AND title = 'Rendez-vous réaffecté'`,
+      [currentVisit.id, targetUserId]
+    );
     await insertAppNotification(
       client,
       targetUserId,

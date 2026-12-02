@@ -2712,7 +2712,7 @@ test('senior shortcuts open the messages page', () => {
   }
 });
 
-test('only pending invitations appear in today, retain actions and are read when visible', async () => {
+test('pending invitations retain actions and are read when visible', async () => {
   for (const role of ['senior', 'aidant', 'pro']) {
     const timers = new Map();
     let timerId = 0;
@@ -2810,6 +2810,68 @@ test('only pending invitations appear in today, retain actions and are read when
     await [...timers.values()][0]();
     assert.equal(errors[0], 'Lecture impossible');
     assert.equal(invitationMetadata.children[0].textContent, 'Non lu');
+  }
+});
+
+test('visit change notifications appear in today without response buttons and become read when visible', async () => {
+  for (const role of ['senior', 'aidant', 'pro']) {
+    const rect = { top: 0, bottom: 100, left: 0, right: 100, width: 100, height: 100 };
+    const node = tag => ({
+      tag, children: [], dataset: {}, isConnected: true,
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; },
+      getBoundingClientRect: () => rect,
+      classList: { remove() {} }
+    });
+    const container = node('div');
+    const screen = { classList: { contains: () => true }, getBoundingClientRect: () => rect };
+    const badge = {};
+    let timer;
+    const requests = [];
+    const context = {
+      connectedUser: { id: 'user', role }, notificationLoadId: 0, notificationCountLoadId: 0,
+      notificationReadEntries: [], invitationResponsesPending: new Map(),
+      document: {
+        hidden: false,
+        getElementById: id => id === `screen-${role}` ? screen : id === `notifications-${role}` ? container : badge,
+        createElement: node
+      },
+      window: { innerWidth: 100, innerHeight: 100, generationLiaisonTranslate: text => text,
+        generationLiaisonTranslateVisitNotice: notification => notification,
+        generationLiaisonTranslateError: message => { throw new Error(message); } },
+      setTimeout: (callback, delay) => { assert.equal(delay, 2000); timer = callback; return 1; },
+      clearTimeout() {},
+      makeTextElement: (tag, text) => Object.assign(node(tag), { textContent: text }),
+      formatDateTime: () => 'date',
+      planningRequest: async (url, options) => {
+        requests.push({ url, options });
+        if (url === '/api/notifications') return {
+          unreadCount: 1,
+          notifications: [
+            { id: 'changed', type: 'care_visit_changed', title: 'Rendez-vous réaffecté',
+              message: 'La visite ne vous est plus affectée.', read: false },
+            { id: 'message', type: 'private_message', title: 'Message', message: 'Bonjour', read: false }
+          ]
+        };
+        if (url === '/api/notifications/unread-count') return { unreadCount: 0 };
+        return {};
+      }
+    };
+    vm.runInNewContext(
+      `${extract('    function actualiserCompteurNotifications(count)', '    async function chargerCorrespondants(role,')}\n` +
+      'globalThis.load = chargerNotifications;', context
+    );
+    await context.load();
+    assert.equal(container.children.length, 1);
+    const card = container.children[0];
+    assert.equal(card.children[0].textContent, 'Rendez-vous réaffecté');
+    assert.equal(card.children[1].textContent, 'La visite ne vous est plus affectée.');
+    assert.ok(!card.children.some(child => child.className === 'notification-actions'));
+    assert.equal(card.children[2].children[0].textContent, 'Non lu');
+    assert.equal(typeof timer, 'function');
+    await timer();
+    assert.ok(requests.some(item => item.url === '/api/notifications/changed' && item.options?.method === 'PATCH'));
+    assert.equal(card.children[2].children[0].textContent, 'Lu');
   }
 });
 

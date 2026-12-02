@@ -4455,6 +4455,12 @@
     'Appel vidéo lancé avec {name}': 'Video call started with {name}',
     'En attente de réponse du partenaire': 'Waiting for a response from the partner',
     'Rendez-vous confirmé': 'Appointment confirmed',
+    'Rendez-vous réaffecté': 'Appointment reassigned',
+    'Rendez-vous modifié, en attente d’acceptation': 'Appointment changed, awaiting acceptance',
+    'La visite « {type} » pour {person} ne vous est plus affectée.':
+      'The “{type}” visit for {person} is no longer assigned to you.',
+    'La visite « {type} » pour {person} a été modifiée et attend l’accord de l’intervenant.':
+      'The “{type}” visit for {person} has changed and is awaiting the professional’s acceptance.',
     'Créneau occupé': 'Time slot unavailable',
     'Expiré': 'Expired',
     'Demande refusée': 'Request declined',
@@ -4569,6 +4575,30 @@
     return message;
   }
 
+  function translatedVisitNotice(notification) {
+    const unchanged = { title: notification.title, message: notification.message };
+    if (language !== 'en' || notification.type !== 'care_visit_changed' ||
+        typeof notification.message !== 'string') return unchanged;
+    const reassigned = notification.title === 'Rendez-vous réaffecté';
+    const changed = notification.title === 'Rendez-vous modifié, en attente d’acceptation';
+    if (!reassigned && !changed) return unchanged;
+    const suffix = reassigned
+      ? 'ne vous est plus affectée.'
+      : 'a été modifiée et attend l’accord de l’intervenant.';
+    const separator = ' » pour ';
+    if (notification.message.indexOf(separator) !== notification.message.lastIndexOf(separator)) return unchanged;
+    const match = notification.message.match(/^La visite « ([\s\S]*?) » pour ([\s\S]*)$/u);
+    if (!match || !match[2].endsWith(` ${suffix}`)) return unchanged;
+    const values = { type: match[1], person: match[2].slice(0, -suffix.length - 1) };
+    const template = reassigned
+      ? 'La visite « {type} » pour {person} ne vous est plus affectée.'
+      : 'La visite « {type} » pour {person} a été modifiée et attend l’accord de l’intervenant.';
+    return {
+      title: translated(notification.title),
+      message: translated(template).replace(/\{(type|person)\}/g, (_, key) => values[key])
+    };
+  }
+
   function applyTranslations() {
     if (typeof originalTitle === 'string' && document.title === lastAppliedTitle) {
       lastAppliedTitle = translated(originalTitle);
@@ -4607,6 +4637,7 @@
 
   window.generationLiaisonTranslate = translated;
   window.generationLiaisonTranslateError = translatedError;
+  window.generationLiaisonTranslateVisitNotice = translatedVisitNotice;
   window.generationLiaisonLocale = () => language === 'en' ? 'en-US' : 'fr-FR';
   window.generationLiaisonSetLanguage = setLanguage;
 
