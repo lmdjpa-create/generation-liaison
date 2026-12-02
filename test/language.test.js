@@ -34,6 +34,15 @@ test('message and appointment read-aloud controls translate and explain the audi
   );
 });
 
+test('daily reassurance explains that selecting a mood does not notify caregivers', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('Tout va bien aujourd’hui'), 'Everything is fine today');
+  assert.equal(
+    translate('Choisir une humeur ne prévient personne. Pour partager votre réponse, choisissez vos aidants et confirmez dans le formulaire.'),
+    'Choosing a mood does not notify anyone. To share your answer, select your caregivers and confirm in the form.'
+  );
+});
+
 function setup(initialLanguage = 'fr', texts = ['Date de naissance', 'Chargement des messages…']) {
   const listeners = new Map();
   const nodes = texts.map(textContent => ({

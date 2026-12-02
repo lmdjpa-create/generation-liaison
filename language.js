@@ -3534,6 +3534,9 @@
     'Comment allez-vous aujourd’hui ?': 'How are you feeling today?',
     'Vérification de bien-être': 'Wellbeing check-in',
     'Écrire ou voir ma réponse': 'Write or see my answer',
+    'Tout va bien aujourd’hui': 'Everything is fine today',
+    'Choisir une humeur ne prévient personne. Pour partager votre réponse, choisissez vos aidants et confirmez dans le formulaire.':
+      'Choosing a mood does not notify anyone. To share your answer, select your caregivers and confirm in the form.',
     'Bien': 'Good',
     'Moyen': 'Okay',
     'Pas bien': 'Not well',

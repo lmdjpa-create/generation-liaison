@@ -2222,7 +2222,9 @@ test('check-in is collapsed while safety follow-up remains outside the collapsed
     '        <section class="form-card emergency-call-card"');
   assert.match(checkin, /<details class="senior-disclosure" id="wellbeing-checkin-details">/);
   assert.match(checkin, /Vérification de bien-être/);
-  assert.match(checkin, /<\/details>\s*<div id="wellbeing-safety-result"/);
+  assert.match(checkin, /data-wellbeing-mood="bien"[^>]*>[\s\S]*?Tout va bien aujourd’hui<\/button>/);
+  assert.match(checkin, /Choisir une humeur ne prévient personne/);
+  assert.match(checkin, /<\/details>\s*<p id="wellbeing-checkin-status"[^>]*role="status"[^>]*><\/p>\s*<button[^>]*id="wellbeing-checkin-retry"[\s\S]*?<\/button>\s*<div id="wellbeing-safety-result"/);
 });
 
 test('safety follow-up is rendered separately from the collapsed check-in', () => {

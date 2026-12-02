@@ -1409,11 +1409,12 @@
           <div class="wellbeing-mood-bar" role="group" aria-labelledby="wellbeing-mood-title">
             <h2 id="wellbeing-mood-title">Vérification de bien-être</h2>
             <div class="wellbeing-mood-choices">
-              <button type="button" data-wellbeing-mood="bien" aria-pressed="false" onclick="choisirHumeurBienEtre('bien')" disabled><span aria-hidden="true">😊</span> Bien</button>
+              <button type="button" data-wellbeing-mood="bien" aria-pressed="false" onclick="choisirHumeurBienEtre('bien')" disabled><span aria-hidden="true">😊</span> Tout va bien aujourd’hui</button>
               <button type="button" data-wellbeing-mood="moyen" aria-pressed="false" onclick="choisirHumeurBienEtre('moyen')" disabled><span aria-hidden="true">😐</span> Moyen</button>
               <button type="button" data-wellbeing-mood="mal" aria-pressed="false" onclick="choisirHumeurBienEtre('mal')" disabled><span aria-hidden="true">😟</span> Pas bien</button>
             </div>
           </div>
+          <p class="helper-text">Choisir une humeur ne prévient personne. Pour partager votre réponse, choisissez vos aidants et confirmez dans le formulaire.</p>
           <details class="senior-disclosure" id="wellbeing-checkin-details">
             <summary><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">💚</span>Écrire ou voir ma réponse</summary>
             <details class="senior-disclosure senior-explanation" data-help-for="#wellbeing-dictation-button">
@@ -1438,10 +1439,10 @@
                 </fieldset>
                 <button type="submit" id="wellbeing-checkin-submit" disabled>Envoyer ma réponse</button>
             </form>
-            <p id="wellbeing-checkin-status" class="helper-text" role="status" aria-live="polite"></p>
-            <button type="button" id="wellbeing-checkin-retry" onclick="chargerCheckinBienEtre()" hidden>Réessayer</button>
             <div id="wellbeing-checkin-result" aria-live="polite" hidden></div>
           </details>
+          <p id="wellbeing-checkin-status" class="helper-text" role="status" aria-live="polite"></p>
+          <button type="button" id="wellbeing-checkin-retry" onclick="chargerCheckinBienEtre()" hidden>Réessayer</button>
           <div id="wellbeing-safety-result" aria-live="polite"></div>
         </section>
         <button type="button" class="action-tile senior-action-tile senior-full-only" onclick="declencherVisio()"><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">📞</span>Appeler en vidéo</button>
