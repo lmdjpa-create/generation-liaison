@@ -10816,6 +10816,10 @@
         const status = document.getElementById(`${role}-task-suggest-status`);
         const t = value => window.generationLiaisonTranslate(value);
         if (button.disabled || !details.open || document.hidden) return;
+        if (taskDictation?.taskRole === role) {
+            status.textContent = t('Arrêtez la dictée avant de demander une proposition.');
+            return;
+        }
         const usesNote = Boolean(note.value.trim());
         if (!usesNote && !input.value.trim()) {
             status.textContent = t('Écrivez ou dictez une tâche avant de demander une proposition.');
@@ -13467,11 +13471,15 @@
         if (connectedUser?.role !== role || (role === 'aidant' && !activeSeniorProfileId)) return;
         const button = document.getElementById(`${role}-task-submit`);
         if (button.disabled) return;
+        const status = document.getElementById(`${role}-task-submit-status`);
+        if (taskDictation?.taskRole === role) {
+            status.textContent = window.generationLiaisonTranslate('Arrêtez la dictée avant d’ajouter la tâche.');
+            return;
+        }
         annulerDicteeTache();
         annulerPropositionTache();
         const input = document.getElementById(`${role}-task-title`);
         const dateInput = document.getElementById(`${role}-task-date`);
-        const status = document.getElementById(`${role}-task-submit-status`);
         const title = input.value;
         const date = dateInput.value;
         const userId = connectedUser.id;

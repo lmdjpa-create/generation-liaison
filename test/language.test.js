@@ -60,6 +60,8 @@ test('task dictation explains privacy and review in English', () => {
   assert.equal(translate('La note est pleine. Effacez du texte avant de reprendre la dictée.'), 'The note is full. Delete some text before resuming dictation.');
   assert.equal(translate('Caractères utilisés : {count} / {max}'), 'Characters used: {count} / {max}');
   assert.equal(translate('Arrêtez la dictée avant d’effacer la note.'), 'Stop dictation before clearing the note.');
+  assert.equal(translate('Arrêtez la dictée avant de demander une proposition.'), 'Stop dictation before requesting a suggestion.');
+  assert.equal(translate('Arrêtez la dictée avant d’ajouter la tâche.'), 'Stop dictation before adding the task.');
   assert.equal(translate('Effacer toute cette note ? Cette action est irréversible.'), 'Clear this entire note? This cannot be undone.');
   assert.equal(translate('La note est déjà vide.'), 'The note is already empty.');
   assert.equal(translate('Note effacée.'), 'Note cleared.');

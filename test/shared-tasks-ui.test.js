@@ -68,7 +68,7 @@ test('adding a task preserves edits, prevents duplicates and retains errors', as
     return elements.get(id);
   };
   const context = {
-    sharedTasksContextRevision: 0, connectedUser: { id: 'alice', role: 'aidant' }, activeSeniorProfileId: 'senior-1',
+    sharedTasksContextRevision: 0, taskDictation: null, connectedUser: { id: 'alice', role: 'aidant' }, activeSeniorProfileId: 'senior-1',
     document: { getElementById: element },
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
     annulerDicteeTache() {}, annulerPropositionTache() {},
@@ -84,6 +84,15 @@ test('adding a task preserves edits, prevents duplicates and retains errors', as
   const button = element('aidant-task-submit'), status = element('aidant-task-submit-status');
   title.value = 'Acheter du pain';
   date.value = '2028-07-15';
+  for (const target of ['title', 'note']) {
+    context.taskDictation = { taskRole: 'aidant', taskTarget: target };
+    await context.ajouterTachePartagee('aidant', event);
+    assert.equal(pending.length, 0);
+    assert.equal(title.value, 'Acheter du pain');
+    assert.match(status.textContent, /Arrêtez la dictée/);
+    assert.equal(button.disabled, false);
+  }
+  context.taskDictation = null;
   const first = context.ajouterTachePartagee('aidant', event);
   await context.ajouterTachePartagee('aidant', event);
   assert.equal(pending.length, 1);
@@ -127,7 +136,7 @@ test('a late task save cannot alter another senior profile or re-enable its pend
     return elements.get(id);
   };
   const context = {
-    sharedTasksContextRevision: 0, connectedUser: { id: 'alice', role: 'aidant' }, activeSeniorProfileId: 'senior-1',
+    sharedTasksContextRevision: 0, taskDictation: null, connectedUser: { id: 'alice', role: 'aidant' }, activeSeniorProfileId: 'senior-1',
     document: { getElementById: element },
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
     annulerDicteeTache() {}, annulerPropositionTache() {},
@@ -170,7 +179,7 @@ test('AI task suggestions require confirmation and explicit application and reje
   let confirmed = false;
   const confirmations = [];
   const context = {
-    taskSuggestionRevision: 0, taskSuggestion: null,
+    taskSuggestionRevision: 0, taskSuggestion: null, taskDictation: null,
     connectedUser: { id: 'alice', role: 'aidant' }, activeSeniorProfileId: 'senior-1',
     document: { getElementById: element },
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message,
@@ -189,6 +198,15 @@ test('AI task suggestions require confirmation and explicit application and reje
   element('aidant-tasks-details').open = true;
   title.value = 'Pain demain';
   date.value = '2028-07-14';
+  for (const target of ['title', 'note']) {
+    context.taskDictation = { taskRole: 'aidant', taskTarget: target };
+    await context.proposerTache('aidant');
+    assert.equal(pending.length, 0);
+    assert.equal(confirmations.length, 0);
+    assert.match(element('aidant-task-suggest-status').textContent, /Arrêtez la dictée/);
+    assert.equal(context.taskDictation.taskTarget, target);
+  }
+  context.taskDictation = null;
   await context.proposerTache('aidant');
   assert.equal(pending.length, 0);
   confirmed = true;
