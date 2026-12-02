@@ -1585,11 +1585,16 @@ async function createDailyRoom(roomName) {
     },
     body: JSON.stringify({
       name: roomName,
+      privacy: 'private',
       properties: {
+        exp: Math.floor(Date.now() / 1000) + 3600,
+        eject_at_room_exp: true,
+        max_participants: 2,
+        enable_knocking: false,
         start_video_off: false,
         start_audio_off: false,
         enable_chat: true,
-        enable_recording: false
+        enable_recording: []
       }
     })
   });
@@ -1600,14 +1605,15 @@ async function createDailyRoom(roomName) {
     throw new Error(message);
   }
 
+  if (!payload.url && !payload.room_url) throw new Error('Daily n’a pas fourni l’adresse de la salle.');
   return {
     roomName,
-    roomUrl: payload.url || payload.room_url || `https://${(process.env.DAILY_DOMAIN || 'example.daily.co').replace(/^https?:\/\//, '').replace(/\/$/, '')}/${roomName}`,
+    roomUrl: payload.url || payload.room_url,
     room: payload
   };
 }
 
-async function createDailyToken(roomName, userName, isOwner = false) {
+async function createDailyToken(roomName, userName) {
   const apiKey = process.env.DAILY_API_KEY;
   if (!apiKey) {
     throw new Error('Configurez DAILY_API_KEY pour activer la visio.');
@@ -1623,7 +1629,7 @@ async function createDailyToken(roomName, userName, isOwner = false) {
       properties: {
         room_name: roomName,
         user_name: userName,
-        is_owner: isOwner,
+        is_owner: false,
         exp: Math.floor((Date.now() + 60 * 60 * 1000) / 1000)
       }
     })
@@ -1635,7 +1641,18 @@ async function createDailyToken(roomName, userName, isOwner = false) {
     throw new Error(message);
   }
 
-  return payload.token || payload.meeting_token || null;
+  const token = payload.token || payload.meeting_token;
+  if (!token) throw new Error('Daily n’a pas fourni de jeton de visio.');
+  return token;
+}
+
+async function deleteDailyRoom(roomName) {
+  const apiKey = process.env.DAILY_API_KEY;
+  if (!apiKey) throw new Error('Configurez DAILY_API_KEY pour fermer la salle vidéo.');
+  const response = await fetch(`https://api.daily.co/v1/rooms/${encodeURIComponent(roomName)}`, {
+    method: 'DELETE', headers: { Authorization: `Bearer ${apiKey}` }
+  });
+  if (!response.ok && response.status !== 404) throw new Error('Impossible de fermer la salle vidéo.');
 }
 
 async function insertAppNotification(client, userId, type, title, message, entityType, entityId) {
@@ -1916,6 +1933,8 @@ app.delete('/api/contacts/:contactId', requireAuth, async (req, res) => {
 });
 
 app.post('/api/video/token', requireAuth, async (req, res) => {
+  let roomName;
+  let client;
   try {
     const contactId = req.body?.contactId || req.body?.contactUserId || req.body?.id;
     if (!isValidUuid(String(contactId || ''))) {
@@ -1926,7 +1945,10 @@ app.post('/api/video/token', requireAuth, async (req, res) => {
       `SELECT u.id, u.name, u.premium_status, u.premium_until
        FROM app_user_contacts c
        JOIN app_users u ON u.id = c.contact_user_id
-       WHERE c.user_id = $1 AND c.contact_user_id = $2 AND u.is_active = TRUE`,
+       WHERE c.user_id = $1 AND c.contact_user_id = $2 AND u.is_active = TRUE
+         AND u.role IN ('senior', 'aidant', 'pro')
+         AND (u.role <> 'pro' OR u.verification_status = 'approved')
+         AND (u.role <> 'aidant' OR NOT u.is_legal_guardian OR u.guardian_verification_status = 'approved')`,
       [req.authUser.id, contactId]
     );
 
@@ -1936,26 +1958,144 @@ app.post('/api/video/token', requireAuth, async (req, res) => {
 
     const contact = rows[0];
 
-    const roomName = `generation-liaison-${randomUUID().replace(/-/g, '')}`;
+    if (!process.env.DAILY_API_KEY) throw new Error('Configurez DAILY_API_KEY pour activer la visio.');
+    roomName = `generation-liaison-${randomUUID().replace(/-/g, '')}`;
     const room = await createDailyRoom(roomName);
-    const token = await createDailyToken(roomName, req.authUser.name, true);
+    const token = await createDailyToken(roomName, req.authUser.name);
 
     const callId = randomUUID();
-    await pool.query(
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const target = await client.query(
+      `SELECT c.id FROM app_user_contacts c
+       JOIN app_users u ON u.id = c.contact_user_id
+       WHERE c.user_id = $1 AND c.contact_user_id = $2 AND u.is_active = TRUE
+         AND u.role IN ('senior', 'aidant', 'pro')
+         AND (u.role <> 'pro' OR u.verification_status = 'approved')
+         AND (u.role <> 'aidant' OR NOT u.is_legal_guardian OR u.guardian_verification_status = 'approved')
+       FOR UPDATE OF c, u`,
+      [req.authUser.id, contactId]
+    );
+    if (!target.rows.length) throw new AuthError(403, 'Ce contact n’est plus disponible pour la visio.');
+    await client.query(
       `INSERT INTO app_video_calls (id, caller_user_id, callee_user_id, room_name, room_url, status, started_at)
-       VALUES ($1, $2, $3, $4, $5, 'created', CURRENT_TIMESTAMP)`,
+       VALUES ($1, $2, $3, $4, $5, 'ringing', CURRENT_TIMESTAMP)`,
       [callId, req.authUser.id, contactId, roomName, room.roomUrl]
     );
+    await client.query(
+      `INSERT INTO app_notifications
+         (id, user_id, notification_type, title, message, entity_type, entity_id)
+       VALUES ($1, $2, 'video_call_invite', 'Appel vidéo', $3, 'video_call', $4)`,
+      [randomUUID(), contactId, `${req.authUser.name} vous invite à un appel vidéo.`, callId]
+    );
+    await client.query('COMMIT');
+    roomName = null;
 
+    res.set('Cache-Control', 'private, no-store');
     res.json({
       callId,
-      roomName,
+      roomName: room.roomName,
       roomUrl: room.roomUrl,
       token,
       contactName: contact.name
     });
   } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    if (roomName) {
+      try { await deleteDailyRoom(roomName); }
+      catch (cleanupError) { console.error('Fermeture de la salle vidéo impossible :', cleanupError); }
+    }
     sendApiError(res, error, 'Impossible de lancer l’appel vidéo.');
+  } finally {
+    if (client) client.release();
+  }
+});
+
+app.post('/api/video/calls/:callId/join', requireAuth, async (req, res) => {
+  if (!isValidUuid(req.params.callId)) return res.status(400).json({ error: 'Appel invalide.' });
+  try {
+    const { rows } = await pool.query(
+      `SELECT call.room_name, call.room_url, caller.name
+       FROM app_video_calls call JOIN app_users caller ON caller.id = call.caller_user_id
+       WHERE call.id = $1 AND call.callee_user_id = $2 AND call.status = 'ringing'
+         AND call.created_at > CURRENT_TIMESTAMP - INTERVAL '5 minutes'
+         AND caller.is_active = TRUE
+         AND caller.role IN ('senior', 'aidant', 'pro')
+         AND (caller.role <> 'pro' OR caller.verification_status = 'approved')
+         AND (caller.role <> 'aidant' OR NOT caller.is_legal_guardian OR caller.guardian_verification_status = 'approved')
+         AND EXISTS (SELECT 1 FROM app_user_contacts c
+           WHERE c.user_id = call.caller_user_id AND c.contact_user_id = call.callee_user_id)`,
+      [req.params.callId, req.authUser.id]
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Cet appel n’est plus disponible.' });
+    const token = await createDailyToken(rows[0].room_name, req.authUser.name);
+    const claimed = await pool.query(
+      `UPDATE app_video_calls SET status = 'connected'
+       WHERE id = $1 AND callee_user_id = $2 AND status = 'ringing'
+         AND created_at > CURRENT_TIMESTAMP - INTERVAL '5 minutes'
+         AND EXISTS (SELECT 1 FROM app_users caller WHERE caller.id = caller_user_id AND caller.is_active = TRUE
+           AND caller.role IN ('senior', 'aidant', 'pro')
+           AND (caller.role <> 'pro' OR caller.verification_status = 'approved')
+           AND (caller.role <> 'aidant' OR NOT caller.is_legal_guardian OR caller.guardian_verification_status = 'approved'))
+         AND EXISTS (SELECT 1 FROM app_user_contacts c
+           WHERE c.user_id = caller_user_id AND c.contact_user_id = callee_user_id)
+       RETURNING id`,
+      [req.params.callId, req.authUser.id]
+    );
+    if (!claimed.rows.length) return res.status(404).json({ error: 'Cet appel n’est plus disponible.' });
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ callId: req.params.callId, roomUrl: rows[0].room_url, token, contactName: rows[0].name });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de rejoindre l’appel vidéo.');
+  }
+});
+
+app.get('/api/video/calls/:callId', requireAuth, async (req, res) => {
+  if (!isValidUuid(req.params.callId)) return res.status(400).json({ error: 'Appel invalide.' });
+  try {
+    const { rows } = await pool.query(
+      `SELECT CASE
+         WHEN call.status = 'ringing' AND call.created_at <= CURRENT_TIMESTAMP - INTERVAL '5 minutes'
+           THEN 'expired'
+         WHEN call.status IN ('ringing', 'connected') AND NOT EXISTS (
+           SELECT 1 FROM app_user_contacts c JOIN app_users caller ON caller.id = c.user_id
+           JOIN app_users recipient ON recipient.id = c.contact_user_id
+           WHERE c.user_id = call.caller_user_id AND c.contact_user_id = call.callee_user_id
+             AND caller.is_active = TRUE AND recipient.is_active = TRUE
+             AND caller.role IN ('senior', 'aidant', 'pro')
+             AND recipient.role IN ('senior', 'aidant', 'pro')
+             AND (caller.role <> 'pro' OR caller.verification_status = 'approved')
+             AND (caller.role <> 'aidant' OR NOT caller.is_legal_guardian OR caller.guardian_verification_status = 'approved')
+             AND (recipient.role <> 'pro' OR recipient.verification_status = 'approved')
+             AND (recipient.role <> 'aidant' OR NOT recipient.is_legal_guardian OR recipient.guardian_verification_status = 'approved')
+         ) THEN 'unavailable'
+         ELSE call.status END AS status
+       FROM app_video_calls call
+       WHERE call.id = $1 AND (call.caller_user_id = $2 OR call.callee_user_id = $2)`,
+      [req.params.callId, req.authUser.id]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Appel introuvable.' });
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ status: rows[0].status });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de vérifier l’appel vidéo.');
+  }
+});
+
+app.post('/api/video/calls/:callId/end', requireAuth, async (req, res) => {
+  if (!isValidUuid(req.params.callId)) return res.status(400).json({ error: 'Appel invalide.' });
+  try {
+    const { rows } = await pool.query(
+      `UPDATE app_video_calls SET status = 'ended', ended_at = COALESCE(ended_at, CURRENT_TIMESTAMP)
+       WHERE id = $1 AND (caller_user_id = $2 OR callee_user_id = $2)
+       RETURNING room_name`,
+      [req.params.callId, req.authUser.id]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Appel introuvable.' });
+    await deleteDailyRoom(rows[0].room_name);
+    res.json({ ended: true });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de fermer l’appel vidéo.');
   }
 });
 
@@ -6716,6 +6856,19 @@ app.get('/api/notifications', requireAuth, async (req, res) => {
                   SELECT booking.status
                   FROM planning_service_bookings booking
                   WHERE booking.id = notification.entity_id
+                )
+                WHEN notification.entity_type = 'video_call' THEN (
+                  SELECT call.status FROM app_video_calls call
+                  WHERE call.id = notification.entity_id AND call.callee_user_id = notification.user_id
+                    AND call.created_at > CURRENT_TIMESTAMP - INTERVAL '5 minutes'
+                    AND EXISTS (
+                      SELECT 1 FROM app_user_contacts c JOIN app_users caller ON caller.id = c.user_id
+                      WHERE c.user_id = call.caller_user_id AND c.contact_user_id = call.callee_user_id
+                        AND caller.is_active = TRUE
+                        AND caller.role IN ('senior', 'aidant', 'pro')
+                        AND (caller.role <> 'pro' OR caller.verification_status = 'approved')
+                        AND (caller.role <> 'aidant' OR NOT caller.is_legal_guardian OR caller.guardian_verification_status = 'approved')
+                    )
                 )
                 ELSE NULL
               END AS entity_status

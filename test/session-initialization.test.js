@@ -446,6 +446,7 @@ function createLogout(push) {
     window: { generationLiaisonTranslate: text => text },
     navigator: {}, console: { error() {} },
     SESSION_KEY: 'session', USER_KEY: 'user', PUSH_TOKEN_KEY: 'push', SERVER_URL: '',
+    videoCallState: { active: false },
     authHeaders: () => ({ Authorization: 'Bearer old-token' }),
     authenticatedViewRevision: 0, homeVisitQrRevision: 0, louisPermissionRevision: 0,
     planningRefreshTimer: null, announcementRefreshTimer: null, announcementLoadId: 0,

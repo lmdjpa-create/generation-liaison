@@ -1211,6 +1211,7 @@ function createView(response) {
     nextVisitEvent: null,
     nextVisitMessage: '',
     connectedUser: null,
+    videoCallState: { active: false },
     currentUser: null,
     activeSeniorProfileId: '',
     authenticatedViewRevision: 0,

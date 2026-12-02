@@ -4255,6 +4255,7 @@ test('opening an inbox message loads correspondents only once while regular navi
     let contactLoads = 0;
     const context = {
       connectedUser: { id: role, role, verificationStatus: 'approved' },
+      videoCallState: { active: false },
       document: { getElementById: element, querySelectorAll: () => [] },
       annulerDicteeMessage() {},
       annulerDicteeTache() {},
@@ -5082,37 +5083,245 @@ test('contact video calls use the selected contact and report failures without a
   const calls = [];
   const context = {
     connectedUser: { id: 'senior' },
-    videoCallState: { active: false, callFrame: null, localStream: null },
+    videoCallState: { active: false, callFrame: null, localStream: null, revision: 0 },
+    authHeaders: () => ({ Authorization: 'Bearer session' }),
     document: { getElementById: element, querySelectorAll: () => [] },
-    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: (message, fallback) => message || fallback },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: (message, fallback) => message || fallback,
+      DailyIframe: { createFrame() { throw new Error('unexpected frame'); } } },
     console: { warn() {} },
     setVideoCallPlaceholder() {},
     switchScreen: screen => calls.push({ screen }),
     showToast: (message, success) => calls.push({ message, success }),
     planningRequest: async (url, options) => {
-      calls.push({ url, contactId: options.body.contactId });
+      calls.push({ url, contactId: options.body.contactId, includeSenior: options.includeSenior });
       throw new Error('Contact indisponible');
     }
   };
   vm.runInNewContext(
-    `${extract('    function terminerAppelVideo(', "    document.getElementById('toggle-mic-button')")}\n` +
+    `${extract('    async function fermerSalleVideo(', "    document.getElementById('end-call-button')?.addEventListener")}\n` +
     'globalThis.callContact = appelerContactEnVisio;', context
   );
   await context.callContact({ id: 'contact-1', name: 'Contact' });
-  assert.deepEqual(calls[0], { url: '/api/video/token', contactId: 'contact-1' });
+  assert.deepEqual(calls[0], { url: '/api/video/token', contactId: 'contact-1', includeSenior: false });
   assert.deepEqual(calls[1], { screen: 'contacts' });
   assert.deepEqual(calls[2], { message: 'Contact indisponible', success: false });
   assert.equal(context.videoCallState.active, false);
 
   calls.length = 0;
-  context.planningRequest = async () => ({ roomUrl: 'https://example.test/room', token: 'token' });
+  context.planningRequest = async () => ({ callId: 'call', roomUrl: 'https://example.test/room', token: 'token' });
   context.window.DailyIframe = {
-    createFrame: () => ({
+    createFrame: parent => ({
       on() {},
-      async join(options) { calls.push({ url: options.url, token: options.token }); }
+      async join(options) {
+        assert.equal(parent, element('remote-video'));
+        calls.push({ url: options.url, token: options.token });
+      }
     })
   };
   await context.callContact({ id: 'contact-1', name: 'Contact' });
   assert.deepEqual(calls[0], { url: 'https://example.test/room', token: 'token' });
   assert.equal(context.videoCallState.active, true);
+});
+
+test('video calls do not create or accept an invitation when Daily is unavailable', async () => {
+  const requests = [];
+  const messages = [];
+  const context = {
+    connectedUser: { id: 'senior' },
+    videoCallState: { active: false, revision: 0 },
+    window: { generationLiaisonTranslate: text => text },
+    planningRequest: (...args) => { requests.push(args); },
+    showToast: (...args) => messages.push(args)
+  };
+  vm.runInNewContext(
+    `${extract('    async function fermerSalleVideo(', "    document.getElementById('end-call-button')?.addEventListener")}\n` +
+    'globalThis.callContact = appelerContactEnVisio; globalThis.join = rejoindreAppelVideo;', context
+  );
+  for (const sdk of [undefined, { createFrame: true }]) {
+    context.window.DailyIframe = sdk;
+    await context.callContact({ id: 'contact' });
+    await context.join('call');
+  }
+  assert.equal(requests.length, 0);
+  assert.equal(context.videoCallState.active, false);
+  assert.equal(messages.length, 4);
+  for (const message of messages) {
+    assert.equal(message[0], 'Le SDK Daily n’est pas disponible pour cette session.');
+  }
+});
+
+test('an incomplete video response closes its room and reports a failure', async () => {
+  const calls = [];
+  const element = () => ({ classList: { add() {}, remove() {} }, replaceChildren() {} });
+  const context = {
+    connectedUser: { id: 'senior' },
+    videoCallState: { active: false, callFrame: null, localStream: null, revision: 0 },
+    authHeaders: () => ({ Authorization: 'Bearer session' }), SERVER_URL: '',
+    document: { getElementById: element, querySelectorAll: () => [] },
+    window: { DailyIframe: { createFrame() { throw new Error('must not open'); } },
+      generationLiaisonTranslate: text => text, generationLiaisonTranslateError: text => text },
+    console: { warn() {}, error() {} },
+    setVideoCallPlaceholder() {}, switchScreen() {},
+    planningRequest: async () => ({ callId: 'call', roomUrl: 'https://example.test/room' }),
+    fetch: async (url, options) => { calls.push([url, options.method]); return { ok: true }; },
+    showToast: text => calls.push(['toast', text])
+  };
+  vm.runInNewContext(
+    `${extract('    async function fermerSalleVideo(', "    document.getElementById('end-call-button')?.addEventListener")}\n` +
+    'globalThis.callContact = appelerContactEnVisio;', context
+  );
+  await context.callContact({ id: 'contact' });
+  assert.equal(context.videoCallState.active, false);
+  assert.deepEqual(calls, [
+    ['/api/video/calls/call/end', 'POST'],
+    ['toast', 'Le service vidéo a renvoyé une réponse incomplète.']
+  ]);
+});
+
+test('a late video invitation cannot reopen the camera after logout or cancellation', async () => {
+  let resolveCall;
+  const requests = [];
+  const elements = new Map();
+  const context = {
+    connectedUser: { id: 'senior' },
+    videoCallState: { active: false, callFrame: null, localStream: null, revision: 0 },
+    authHeaders: () => ({ Authorization: 'Bearer old-session' }),
+    SERVER_URL: '',
+    fetch: async (url, options) => { requests.push({ url, options }); return { ok: true }; },
+    document: {
+      getElementById: id => {
+        if (!elements.has(id)) elements.set(id, { classList: { add() {}, remove() {} }, replaceChildren() {} });
+        return elements.get(id);
+      },
+      querySelectorAll: () => []
+    },
+    window: { generationLiaisonTranslate: text => text, DailyIframe: { createFrame() { throw new Error('must not open'); } } },
+    console, setVideoCallPlaceholder() {}, switchScreen() {}, showToast() {},
+    planningRequest: () => new Promise(resolve => { resolveCall = resolve; })
+  };
+  vm.runInNewContext(
+    `${extract('    async function fermerSalleVideo(', "    document.getElementById('end-call-button')?.addEventListener")}\n` +
+    'globalThis.callContact = appelerContactEnVisio; globalThis.endCall = terminerAppelVideo;', context
+  );
+  const pending = context.callContact({ id: 'contact', name: 'Contact' });
+  context.endCall(false, false);
+  context.connectedUser = null;
+  resolveCall({ callId: 'call-1', roomUrl: 'https://example.test/room', token: 'token' });
+  await pending;
+  await new Promise(setImmediate);
+  assert.equal(context.videoCallState.active, false);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, '/api/video/calls/call-1/end');
+  assert.equal(requests[0].options.headers.Authorization, 'Bearer old-session');
+});
+
+test('video status closes an expired invitation and ignores an old call after reconnecting', async () => {
+  const pending = [];
+  const calls = [];
+  let authorization = 'Bearer first';
+  const context = {
+    videoCallState: { active: true, callId: 'old', revision: 1, authorization, statusChecking: false, statusError: false },
+    authHeaders: () => ({ Authorization: authorization }),
+    planningRequest: () => new Promise(resolve => pending.push(resolve)),
+    terminerAppelVideo: () => { calls.push('end'); context.videoCallState.active = false; },
+    window: { generationLiaisonTranslate: text => text },
+    showToast: text => calls.push(text), console
+  };
+  vm.runInNewContext(extract('    async function actualiserEtatAppelVideo()', '    function terminerAppelVideo('), context);
+  const old = context.actualiserEtatAppelVideo();
+  authorization = 'Bearer second';
+  Object.assign(context.videoCallState, { active: true, callId: 'new', revision: 2, authorization, statusChecking: false });
+  const current = context.actualiserEtatAppelVideo();
+  pending[0]({ status: 'ended' });
+  await old;
+  assert.equal(context.videoCallState.statusChecking, true);
+  assert.equal(calls.length, 0);
+  pending[1]({ status: 'expired' });
+  await current;
+  assert.deepEqual(calls, ['end', 'L’invitation vidéo a expiré sans réponse.']);
+});
+
+test('video status distinguishes an expired session from denied access, network failure and a missing call', async () => {
+  for (const status of [401, 403, 404, 503]) {
+    const calls = [];
+    const error = Object.assign(new Error('Erreur'), { status });
+    const context = {
+      videoCallState: { active: true, callId: 'call', revision: 1, authorization: 'Bearer session', statusChecking: false, statusError: false },
+      authHeaders: () => ({ Authorization: 'Bearer session' }),
+      planningRequest: async () => { throw error; },
+      terminerAppelVideo: (...args) => { calls.push(['end', ...args]); context.videoCallState.active = false; },
+      deconnecterUtilisateur: async options => calls.push(['logout', options.sessionAlreadyRevoked]),
+      window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+      showToast: text => calls.push(['toast', text]), console: { error() {} }
+    };
+    vm.runInNewContext(extract('    async function actualiserEtatAppelVideo()', '    function terminerAppelVideo('), context);
+    await context.actualiserEtatAppelVideo();
+    if (status === 401) {
+      assert.deepEqual(calls, [['end', false, false, false], ['logout', true]]);
+    } else if (status === 403) {
+      assert.deepEqual(calls, [['end', false, true, false], ['toast', 'Accès à la visio refusé. L’appel est fermé sur cet appareil ; la fermeture de la salle n’est pas confirmée.']]);
+    } else if (status === 404) {
+      assert.deepEqual(calls, [['end', false], ['toast', 'Cet appel n’est plus disponible.']]);
+    } else {
+      assert.deepEqual(calls, [['toast', 'Erreur']]);
+      assert.equal(context.videoCallState.active, true);
+    }
+  }
+});
+
+test('active video invitations offer join and decline actions only to the current session', async () => {
+  const node = () => ({
+    children: [], dataset: {}, classList: { remove() {} },
+    append(...items) { this.children.push(...items); },
+    replaceChildren(...items) { this.children = items; },
+    addEventListener(type, handler) { this[type] = handler; }
+  });
+  const container = node();
+  const actions = [];
+  let authorization = 'Bearer first';
+  let entityStatus = 'ringing';
+  let failClose = false;
+  const context = {
+    connectedUser: { id: 'user', role: 'senior' },
+    notificationLoadId: 0, notificationCountLoadId: 0, notificationReadEntries: [],
+    invitationResponsesPending: new Map(),
+    authHeaders: () => ({ Authorization: authorization }),
+    document: { getElementById: id => id === 'notifications-senior' ? container : node(), createElement: node },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    clearTimeout() {}, surveillerNotificationsVisibles() {},
+    actualiserCompteurNotifications() {}, formatDateTime: () => 'date',
+    makeTextElement: (tag, text) => Object.assign(node(), { textContent: text }),
+    showToast: text => actions.push(['error', text]),
+    rejoindreAppelVideo: async id => { actions.push(['join', id]); },
+    planningRequest: async (url, options) => {
+      if (url === '/api/notifications') return { unreadCount: 0, notifications: [
+        { id: 'notice', type: 'video_call_invite', entityId: 'call', entityStatus, read: true }
+      ] };
+      actions.push([url, options.method, options.includeSenior]);
+      if (failClose) {
+        entityStatus = 'ended';
+        throw new Error('Fermeture non confirmée');
+      }
+    }
+  };
+  vm.runInNewContext(`${extract('    async function chargerNotifications()', '    function traduireMessageSecurite(body)')}\nglobalThis.load = chargerNotifications;`, context);
+  await context.load();
+  const buttons = container.children[0].children.at(-1).children;
+  assert.equal(buttons[0].textContent, 'Rejoindre l’appel vidéo');
+  authorization = 'Bearer second';
+  buttons[0].click();
+  await buttons[1].click();
+  assert.equal(actions.length, 0);
+  await context.load();
+  const fresh = container.children[0].children.at(-1).children;
+  fresh[0].click();
+  await new Promise(setImmediate);
+  assert.deepEqual(actions, [['join', 'call']]);
+  await context.load();
+  await container.children[0].children.at(-1).children[1].click();
+  assert.deepEqual(actions.at(-1), ['/api/video/calls/call/end', 'POST', false]);
+  failClose = true;
+  await container.children[0].children.at(-1).children[1].click();
+  assert.deepEqual(actions.at(-1), ['error', 'Fermeture non confirmée']);
+  assert.equal(container.children.length, 0);
 });

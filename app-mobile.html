@@ -1527,6 +1527,7 @@
           <details class="senior-disclosure" id="senior-key-contacts-details">
             <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🧑‍⚕️</span><span>Contacts utiles</span></summary>
             <p class="helper-text">Ces contacts sont visibles et modifiables par vous et tous vos aidants associés. Vérifiez régulièrement les numéros. En cas d’urgence en France, appelez le 15 ou le 112. Dans un autre pays, contactez les secours locaux.</p>
+            <p class="helper-text">Vous pouvez enregistrer autant de numéros que nécessaire.</p>
             <form id="senior-key-contacts-form" class="form-grid">
               <label for="senior-key-contact-name">Nom</label>
               <input id="senior-key-contact-name" maxlength="120" required>
@@ -2326,6 +2327,7 @@
       <details class="senior-disclosure" id="aidant-key-contacts-details">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🧑‍⚕️</span><span>Contacts utiles</span></summary>
         <p class="helper-text">Ces contacts sont visibles et modifiables par la personne accompagnée et tous ses aidants associés. Vérifiez régulièrement les numéros. En cas d’urgence en France, appelez le 15 ou le 112. Dans un autre pays, contactez les secours locaux.</p>
+        <p class="helper-text">Vous pouvez enregistrer autant de numéros que nécessaire.</p>
         <form id="aidant-key-contacts-form" class="form-grid">
           <label for="aidant-key-contact-name">Nom</label>
           <input id="aidant-key-contact-name" maxlength="120" required>
@@ -3342,6 +3344,8 @@
         <h3 style="margin:0;">Mes contacts</h3>
         <span style="font-size:0.85rem;opacity:0.9;">La visio est gratuite.</span>
     </div>
+    <p class="helper-text">La visio se fait à deux. Votre contact doit ouvrir l’application et rejoindre l’invitation dans les cinq minutes.</p>
+    <p class="helper-text">Daily transmet le son, la vidéo et les messages de la visio. L’appel se termine au plus tard après une heure.</p>
     <section class="form-card">
       <details class="senior-tab-disclosure">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">👤</span>Ajouter un contact</summary>
@@ -3362,7 +3366,7 @@
     </section>
 </div>
 
-<div id="screen-video-call" class="screen-container" style="display:none; background-color:#0f172a;">
+<div id="screen-video-call" class="screen-container" style="background-color:#0f172a;">
     <div class="header-mobile" style="background:#111827; margin-bottom:12px;">
         <h3 style="margin:0;">Appel vidéo</h3>
     </div>
@@ -3371,9 +3375,6 @@
         <div id="local-video" class="video small"></div>
     </div>
     <div class="call-controls">
-        <button id="toggle-mic-button" type="button">Micro</button>
-        <button id="toggle-camera-button" type="button">Caméra</button>
-        <button id="toggle-speaker-button" type="button">Son</button>
         <button id="end-call-button" type="button" class="btn-danger">Raccrocher</button>
     </div>
 </div>
@@ -3700,11 +3701,13 @@
     const videoCallState = {
         localStream: null,
         callFrame: null,
-        micEnabled: true,
-        cameraEnabled: true,
-        speakerEnabled: true,
         active: false,
-        targetName: 'contact'
+        targetName: 'contact',
+        callId: null,
+        authorization: null,
+        revision: 0,
+        statusChecking: false,
+        statusError: false
     };
 
     function setVideoCallPlaceholder(targetName, mode = 'placeholder') {
@@ -3712,6 +3715,7 @@
         const local = document.getElementById('local-video');
         remote.replaceChildren();
         local.replaceChildren();
+        local.hidden = false;
         if (mode === 'placeholder') {
             const remoteText = document.createElement('div');
             remoteText.textContent = window.generationLiaisonTranslate('Appel avec {name}').replace('{name}', targetName);
@@ -3861,35 +3865,109 @@
         }
     }
 
-    function terminerAppelVideo(notify = true) {
-        if (videoCallState.callFrame) {
+    async function fermerSalleVideo(callId, authorization, notifyFailure = true) {
+        if (!callId || !authorization) return;
+        try {
+            const response = await fetch(`${SERVER_URL}/api/video/calls/${encodeURIComponent(callId)}/end`, {
+                method: 'POST', headers: { Authorization: authorization }
+            });
+            if (!response.ok) throw new Error('Le serveur n’a pas confirmé la fermeture de l’appel vidéo.');
+        } catch (error) {
+            console.error('Fermeture de l’appel vidéo impossible :', error);
+            if (notifyFailure && authHeaders(false).Authorization === authorization) {
+                showToast(window.generationLiaisonTranslate('La fermeture de la salle vidéo n’a pas été confirmée.'), false, false);
+            }
+        }
+    }
+
+    async function actualiserEtatAppelVideo() {
+        if (!videoCallState.active || !videoCallState.callId || videoCallState.statusChecking) return;
+        const callId = videoCallState.callId;
+        const revision = videoCallState.revision;
+        const authorization = videoCallState.authorization;
+        const isCurrent = () => videoCallState.active && videoCallState.callId === callId &&
+            videoCallState.revision === revision && authHeaders(false).Authorization === authorization;
+        videoCallState.statusChecking = true;
+        try {
+            const result = await planningRequest(`/api/video/calls/${encodeURIComponent(callId)}`, { includeSenior: false });
+            if (!isCurrent()) return;
+            videoCallState.statusError = false;
+            if (result.status === 'expired' || result.status === 'ended' || result.status === 'unavailable') {
+                terminerAppelVideo(false);
+                showToast(window.generationLiaisonTranslate(result.status === 'expired'
+                    ? 'L’invitation vidéo a expiré sans réponse.'
+                    : result.status === 'unavailable'
+                        ? 'Le contact n’est plus disponible pour cet appel vidéo.'
+                        : 'L’appel vidéo a été terminé ou refusé.'), false, false);
+            }
+        } catch (error) {
+            if (!isCurrent()) return;
+            if (error.status === 401) {
+                terminerAppelVideo(false, false, false);
+                void deconnecterUtilisateur({
+                    sessionAlreadyRevoked: true,
+                    successMessage: 'Session expirée. L’appel est fermé sur cet appareil ; la fermeture de la salle n’est pas confirmée.'
+                });
+                return;
+            }
+            if (error.status === 403) {
+                terminerAppelVideo(false, true, false);
+                showToast(window.generationLiaisonTranslate('Accès à la visio refusé. L’appel est fermé sur cet appareil ; la fermeture de la salle n’est pas confirmée.'), false, false);
+                return;
+            }
+            if (error.status === 404) {
+                terminerAppelVideo(false);
+                showToast(window.generationLiaisonTranslate('Cet appel n’est plus disponible.'), false, false);
+                return;
+            }
+            console.error('Vérification de l’appel vidéo impossible :', error);
+            if (!videoCallState.statusError) {
+                videoCallState.statusError = true;
+                showToast(window.generationLiaisonTranslateError(error.message, 'Impossible de vérifier l’appel vidéo.'), false, false);
+            }
+        } finally {
+            if (isCurrent()) videoCallState.statusChecking = false;
+        }
+    }
+
+    function terminerAppelVideo(notify = true, navigate = true, notifyRemoteFailure = true) {
+        videoCallState.revision++;
+        const frame = videoCallState.callFrame;
+        const callId = videoCallState.callId;
+        const authorization = videoCallState.authorization;
+        videoCallState.callFrame = null;
+        videoCallState.callId = null;
+        videoCallState.authorization = null;
+        videoCallState.active = false;
+        videoCallState.statusChecking = false;
+        videoCallState.statusError = false;
+        if (frame) {
             try {
-                if (typeof videoCallState.callFrame.leave === 'function') {
-                    videoCallState.callFrame.leave();
+                if (typeof frame.leave === 'function') {
+                    Promise.resolve(frame.leave()).catch(error => console.warn('Fermeture du cadre Daily impossible :', error));
                 }
             } catch (error) {
                 console.warn('Fermeture du cadre Daily impossible :', error);
             }
             try {
-                if (typeof videoCallState.callFrame.destroy === 'function') {
-                    videoCallState.callFrame.destroy();
+                if (typeof frame.destroy === 'function') {
+                    Promise.resolve(frame.destroy()).catch(error => console.warn('Destruction du cadre Daily impossible :', error));
                 }
             } catch (error) {
                 console.warn('Destruction du cadre Daily impossible :', error);
             }
-            videoCallState.callFrame = null;
         }
         if (videoCallState.localStream) {
             videoCallState.localStream.getTracks().forEach(track => track.stop());
             videoCallState.localStream = null;
         }
-        videoCallState.active = false;
+        void fermerSalleVideo(callId, authorization, notifyRemoteFailure);
         const local = document.getElementById('local-video');
         const remote = document.getElementById('remote-video');
         if (local) local.replaceChildren();
         if (remote) remote.replaceChildren();
-        if (notify) showToast('Appel terminé');
-        switchScreen('contacts');
+        if (notify === true) showToast('Appel terminé');
+        if (navigate) switchScreen('contacts');
     }
 
     async function appelerContactEnVisio(contact) {
@@ -3897,9 +3975,30 @@
             showToast('Connectez-vous pour lancer un appel.', false);
             return;
         }
-        const targetName = contact?.name || 'votre contact';
+        return demarrerAppelVideo('/api/video/token', {
+            contactId: contact?.id || contact?.contactId || contact?.contact_user_id || null
+        }, contact?.name || 'votre contact');
+    }
+
+    async function rejoindreAppelVideo(callId) {
+        return demarrerAppelVideo(`/api/video/calls/${encodeURIComponent(callId)}/join`, {}, 'contact');
+    }
+
+    async function demarrerAppelVideo(path, body, targetName) {
+        if (!connectedUser || videoCallState.active) return;
+        const daily = window.DailyIframe;
+        if (!daily || typeof daily.createFrame !== 'function') {
+            showToast(window.generationLiaisonTranslate('Le SDK Daily n’est pas disponible pour cette session.'), false, false);
+            return;
+        }
+        const userId = connectedUser.id;
+        const authorization = authHeaders(false).Authorization;
+        const revision = ++videoCallState.revision;
+        const isCurrent = () => videoCallState.active && videoCallState.revision === revision &&
+            connectedUser?.id === userId && authHeaders(false).Authorization === authorization;
         videoCallState.active = true;
         videoCallState.targetName = targetName;
+        videoCallState.authorization = authorization;
         document.querySelectorAll('.screen-container').forEach(screen => screen.classList.remove('active'));
         document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));
         document.getElementById('screen-video-call').classList.add('active');
@@ -3907,86 +4006,60 @@
         setVideoCallPlaceholder(targetName, 'placeholder');
 
         try {
-            const result = await planningRequest('/api/video/token', {
-                method: 'POST',
-                body: {
-                    contactId: contact?.id || contact?.contactId || contact?.contact_user_id || null
-                }
-            });
+            const result = await planningRequest(path, { method: 'POST', body, includeSenior: false });
+            if (!isCurrent()) {
+                void fermerSalleVideo(result?.callId, authorization);
+                return;
+            }
+            videoCallState.callId = result?.callId;
+            targetName = result?.contactName || targetName;
+            if (!result || typeof result.callId !== 'string' || !result.callId ||
+                typeof result.roomUrl !== 'string' || !result.roomUrl ||
+                typeof result.token !== 'string' || !result.token) {
+                throw new Error(window.generationLiaisonTranslate('Le service vidéo a renvoyé une réponse incomplète.'));
+            }
 
             const remote = document.getElementById('remote-video');
             remote.replaceChildren();
+            document.getElementById('local-video').hidden = true;
 
-            if (window.DailyIframe && result.roomUrl && result.token) {
-                videoCallState.callFrame = window.DailyIframe.createFrame({
-                    iframeContainer: remote,
-                    showLeaveButton: true,
-                    showParticipantsBar: true,
-                    backgroundColor: '#0f172a',
-                    theme: {
-                        accentColor: '#9b59b6',
-                        backgroundColor: '#0f172a'
-                    }
-                });
-                videoCallState.callFrame.on('left-meeting', () => terminerAppelVideo());
-                await videoCallState.callFrame.join({
-                    url: result.roomUrl,
-                    token: result.token,
-                    showLeaveButton: true,
-                    theme: {
-                        accentColor: '#9b59b6',
-                        backgroundColor: '#0f172a'
-                    }
-                });
-                showToast(window.generationLiaisonTranslate('Appel vidéo lancé avec {name}')
-                    .replace('{name}', targetName), true, false);
-                return;
-            }
-
-            throw new Error(window.generationLiaisonTranslate('Le SDK Daily n’est pas disponible pour cette session.'));
+            videoCallState.callFrame = daily.createFrame(remote, {
+                showLeaveButton: true,
+                showParticipantsBar: true,
+                backgroundColor: '#0f172a',
+                theme: {
+                    accentColor: '#9b59b6',
+                    backgroundColor: '#0f172a'
+                }
+            });
+            const frame = videoCallState.callFrame;
+            frame.on('left-meeting', () => {
+                if (isCurrent() && videoCallState.callFrame === frame) terminerAppelVideo();
+            });
+            await frame.join({
+                url: result.roomUrl,
+                token: result.token,
+                showLeaveButton: true,
+                theme: {
+                    accentColor: '#9b59b6',
+                    backgroundColor: '#0f172a'
+                }
+            });
+            if (!isCurrent()) return;
+            showToast(window.generationLiaisonTranslate(path === '/api/video/token'
+                ? 'Invitation vidéo envoyée à {name}.'
+                : 'Appel vidéo rejoint avec {name}.')
+                .replace('{name}', targetName), true, false);
+            return;
         } catch (error) {
             console.warn('Appel visio impossible avec Daily :', error);
+            if (!isCurrent()) return;
             terminerAppelVideo(false);
             showToast(window.generationLiaisonTranslateError(error.message, 'Impossible de lancer l’appel vidéo.'), false, false);
         }
     }
 
-    document.getElementById('toggle-mic-button')?.addEventListener('click', () => {
-        const button = document.getElementById('toggle-mic-button');
-        if (!videoCallState.localStream) {
-            showToast('Aucun appel actif pour modifier le micro.', false);
-            return;
-        }
-        videoCallState.micEnabled = !videoCallState.micEnabled;
-        videoCallState.localStream.getAudioTracks().forEach(track => {
-            track.enabled = videoCallState.micEnabled;
-        });
-        button.textContent = window.generationLiaisonTranslate(videoCallState.micEnabled ? 'Micro' : 'Micro coupé');
-        showToast(videoCallState.micEnabled ? 'Micro activé' : 'Micro coupé');
-    });
-
-    document.getElementById('toggle-camera-button')?.addEventListener('click', () => {
-        const button = document.getElementById('toggle-camera-button');
-        if (!videoCallState.localStream) {
-            showToast('Aucun appel actif pour modifier la caméra.', false);
-            return;
-        }
-        videoCallState.cameraEnabled = !videoCallState.cameraEnabled;
-        videoCallState.localStream.getVideoTracks().forEach(track => {
-            track.enabled = videoCallState.cameraEnabled;
-        });
-        button.textContent = window.generationLiaisonTranslate(videoCallState.cameraEnabled ? 'Caméra' : 'Caméra coupée');
-        showToast(videoCallState.cameraEnabled ? 'Caméra activée' : 'Caméra coupée');
-    });
-
-    document.getElementById('toggle-speaker-button')?.addEventListener('click', () => {
-        const button = document.getElementById('toggle-speaker-button');
-        videoCallState.speakerEnabled = !videoCallState.speakerEnabled;
-        button.textContent = window.generationLiaisonTranslate(videoCallState.speakerEnabled ? 'Son' : 'Son coupé');
-        showToast(videoCallState.speakerEnabled ? 'Son activé' : 'Son coupé');
-    });
-
-    document.getElementById('end-call-button')?.addEventListener('click', terminerAppelVideo);
+    document.getElementById('end-call-button')?.addEventListener('click', () => terminerAppelVideo());
 
     function ouvrirSectionSenior(detailsId, targetId) {
         document.getElementById(detailsId).open = true;
@@ -4041,6 +4114,7 @@
             return;
         }
 
+        if (videoCallState.active) terminerAppelVideo(false, false);
         fermerAccueilLouis();
         stopReadAloud();
         if (connectedUser.role === 'senior' && screenName !== 'senior') interrompreConfirmationVocaleUrgence();
@@ -4881,6 +4955,8 @@
             (connectedUser?.passwordChangeRequired && !user.passwordChangeRequired) ||
             (connectedUser?.role === 'pro' && connectedUser.verificationStatus !== 'approved' && user.verificationStatus === 'approved') ||
             (connectedUser?.isLegalGuardian && connectedUser.guardianVerificationStatus !== 'approved' && user.guardianVerificationStatus === 'approved');
+        if (videoCallState.active && (connectedUser?.id !== user.id ||
+            videoCallState.authorization !== authorization)) terminerAppelVideo(false, false);
         if (openingAccountSession) arreterLouisAvecConfirmation();
         if (connectedUser?.id !== user.id || connectedUser?.role !== user.role ||
             connectedUser?.seniorId !== user.seniorId ||
@@ -5115,6 +5191,7 @@
         clearInterval(planningRefreshTimer);
         planningRefreshTimer = setInterval(() => {
             if (!connectedUser) return;
+            if (videoCallState.active && videoCallState.callId) void actualiserEtatAppelVideo();
             actualiserMeteoSiNecessaire();
             if (['senior', 'aidant'].includes(connectedUser.role)) {
                 actualiserRecetteDuJour();
@@ -9572,8 +9649,10 @@
                     notification.entityStatus === 'pending';
                 const serviceInvitationPending = notification.type === 'service_booking_invite' &&
                     notification.entityStatus === 'requested';
+                const videoInvitationPending = notification.type === 'video_call_invite' &&
+                    notification.entityStatus === 'ringing';
                 const careVisitChanged = notification.type === 'care_visit_changed';
-                if (!careInvitationPending && !serviceInvitationPending && !careVisitChanged) return;
+                if (!careInvitationPending && !serviceInvitationPending && !careVisitChanged && !videoInvitationPending) return;
                 const card = document.createElement('article');
                 card.className = `notification-card notification-bubble${notification.read ? '' : ' unread'}`;
                 const content = careVisitChanged ? window.generationLiaisonTranslateVisitNotice(notification) : notification;
@@ -9600,16 +9679,35 @@
                 actions.dataset.notificationId = notification.id;
                 const accept = document.createElement('button');
                 accept.type = 'button';
-                accept.textContent = window.generationLiaisonTranslate('Accepter le rendez-vous');
+                accept.textContent = window.generationLiaisonTranslate(videoInvitationPending ? 'Rejoindre l’appel vidéo' : 'Accepter le rendez-vous');
                 accept.addEventListener('click', () => {
-                    if (isCurrentSession()) repondreInvitation(notification, 'accepted', accept);
+                    if (!isCurrentSession()) return;
+                    if (videoInvitationPending) {
+                        accept.disabled = true;
+                        decline.disabled = true;
+                        void rejoindreAppelVideo(notification.entityId).finally(() => {
+                            if (isCurrentSession()) void chargerNotifications();
+                        });
+                    } else repondreInvitation(notification, 'accepted', accept);
                 });
                 const decline = document.createElement('button');
                 decline.type = 'button';
                 decline.className = 'decline';
                 decline.textContent = window.generationLiaisonTranslate('Refuser');
-                decline.addEventListener('click', () => {
-                    if (isCurrentSession()) repondreInvitation(notification, 'declined', decline);
+                decline.addEventListener('click', async () => {
+                    if (!isCurrentSession()) return;
+                    if (videoInvitationPending) {
+                        accept.disabled = true;
+                        decline.disabled = true;
+                        try {
+                            await planningRequest(`/api/video/calls/${encodeURIComponent(notification.entityId)}/end`, { method: 'POST', includeSenior: false });
+                            if (isCurrentSession()) await chargerNotifications();
+                        } catch (error) {
+                            if (!isCurrentSession()) return;
+                            showToast(window.generationLiaisonTranslateError(error.message, 'Impossible de refuser l’appel vidéo.'), false, false);
+                            await chargerNotifications();
+                        }
+                    } else repondreInvitation(notification, 'declined', decline);
                 });
                 const pending = invitationResponsesPending.get(notification.id);
                 if (pending && pending.userId === userId && pending.role === role &&
@@ -15192,6 +15290,7 @@
         sessionAlreadyRevoked = false,
         successMessage = 'Déconnexion réussie'
     } = {}) {
+        if (videoCallState.active) terminerAppelVideo(false, false);
         authenticatedViewRevision++;
         const sessionToken = localStorage.getItem(SESSION_KEY);
         const isCurrentLogout = () => localStorage.getItem(SESSION_KEY) === sessionToken;

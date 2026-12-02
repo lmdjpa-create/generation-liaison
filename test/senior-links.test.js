@@ -2995,6 +2995,44 @@ test('free accounts can add several contacts of the same role', async () => {
   assert.equal((await request('/api/contacts', { user: senior })).data.contacts.length, 2);
 });
 
+test('five saved contacts can each start a video room and useful phone contacts are not capped at five', async () => {
+  const senior = await register('five-video-senior@example.test', 'senior');
+  const contacts = [];
+  for (let i = 0; i < 5; i++) {
+    const contact = await register(`five-video-contact-${i}@example.test`, 'aidant');
+    contacts.push(contact);
+    assert.equal((await request('/api/contacts', { user: senior, body: { contactUserId: contact.user.id } })).status, 201);
+  }
+  const originalFetch = global.fetch;
+  const originalKey = process.env.DAILY_API_KEY;
+  process.env.DAILY_API_KEY = 'test-key';
+  global.fetch = async (url, options) => {
+    if (url === 'https://api.daily.co/v1/rooms') {
+      return { ok: true, json: async () => ({ url: 'https://example.test/room' }) };
+    }
+    if (url === 'https://api.daily.co/v1/meeting-tokens') {
+      return { ok: true, json: async () => ({ token: 'test-token' }) };
+    }
+    return originalFetch(url, options);
+  };
+  try {
+    for (const contact of contacts) {
+      assert.equal((await request('/api/video/token', { user: senior, body: { contactId: contact.user.id } })).status, 200);
+    }
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.DAILY_API_KEY;
+    else process.env.DAILY_API_KEY = originalKey;
+  }
+  for (let i = 0; i < 10; i++) {
+    const result = await request('/api/key-contacts', { user: senior, body: {
+      name: `Contact ${i}`, description: 'Proche', phone: `01020304${String(i).padStart(2, '0')}`
+    } });
+    assert.equal(result.status, 201);
+  }
+  assert.equal((await request('/api/key-contacts', { user: senior })).data.contacts.length, 10);
+});
+
 test('video calls are free for saved contacts but reject unauthorized callers and contacts', async () => {
   const senior = await register('video-free-senior@example.test', 'senior');
   const contact = await register('video-free-contact@example.test', 'aidant');
@@ -3020,6 +3058,192 @@ test('video calls are free for saved contacts but reject unauthorized callers an
     assert.equal(result.status, 200);
     assert.equal(result.data.token, 'test-token');
     assert.equal(result.data.contactName, contact.user.name);
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.DAILY_API_KEY;
+    else process.env.DAILY_API_KEY = originalKey;
+  }
+});
+
+test('video invitations allow only the intended contact to join an active private room', async () => {
+  const caller = await register('video-invite-caller@example.test', 'senior');
+  const callee = await register('video-invite-callee@example.test', 'aidant');
+  const stranger = await register('video-invite-stranger@example.test', 'aidant');
+  await request('/api/contacts', { user: caller, body: { contactUserId: callee.user.id } });
+  const originalFetch = global.fetch;
+  const originalKey = process.env.DAILY_API_KEY;
+  const providerRequests = [];
+  process.env.DAILY_API_KEY = 'test-key';
+  global.fetch = async (url, options) => {
+    if (url.startsWith('https://api.daily.co/v1/')) {
+      providerRequests.push({ url, options });
+      if (options.method === 'DELETE') return { ok: true };
+      if (url.endsWith('/rooms')) return { ok: true, json: async () => ({ url: 'https://example.test/room' }) };
+      return { ok: true, json: async () => ({ token: 'test-token' }) };
+    }
+    return originalFetch(url, options);
+  };
+  try {
+    const create = () => request('/api/video/token', { user: caller, body: { contactId: callee.user.id } });
+    const created = await create();
+    assert.equal(created.status, 200);
+    const room = JSON.parse(providerRequests[0].options.body);
+    assert.equal(room.privacy, 'private');
+    assert.equal(room.properties.max_participants, 2);
+    assert.equal(room.properties.eject_at_room_exp, true);
+    assert.deepEqual(room.properties.enable_recording, []);
+    assert.ok(room.properties.exp > Date.now() / 1000 && room.properties.exp <= Date.now() / 1000 + 3600);
+    assert.ok(created.data.roomName);
+    assert.equal(JSON.parse(providerRequests[1].options.body).properties.is_owner, false);
+    const invite = (await request('/api/notifications', { user: callee })).data.notifications
+      .find(item => item.entityId === created.data.callId);
+    assert.equal(invite.type, 'video_call_invite');
+    assert.equal(invite.entityStatus, 'ringing');
+    const deliveries = await db.query('SELECT id FROM app_notification_deliveries WHERE notification_id = $1', [invite.id]);
+    assert.equal(deliveries.rows.length, 0);
+    const joinPath = `/api/video/calls/${created.data.callId}/join`;
+    const endPath = `/api/video/calls/${created.data.callId}/end`;
+    const statusPath = `/api/video/calls/${created.data.callId}`;
+    assert.equal((await request(statusPath)).status, 401);
+    assert.equal((await request(statusPath, { user: stranger })).status, 404);
+    assert.equal((await request(statusPath, { user: caller })).data.status, 'ringing');
+    assert.equal((await request(statusPath, { user: callee })).data.status, 'ringing');
+    assert.equal((await request(joinPath, { user: stranger, body: {} })).status, 404);
+    assert.equal((await request(joinPath, { user: caller, body: {} })).status, 404);
+    assert.equal((await request(endPath, { user: stranger, body: {} })).status, 404);
+    const joined = await request(joinPath, { user: callee, body: {} });
+    assert.equal(joined.status, 200);
+    assert.equal(joined.data.token, 'test-token');
+    assert.equal(joined.data.contactName, caller.user.name);
+    assert.equal((await request(statusPath, { user: caller })).data.status, 'connected');
+    assert.equal(JSON.parse(providerRequests.at(-1).options.body).properties.is_owner, false);
+    assert.equal((await request(joinPath, { user: callee, body: {} })).status, 404);
+    assert.equal((await request(endPath, { user: caller, body: {} })).status, 200);
+    assert.equal((await request(statusPath, { user: callee })).data.status, 'ended');
+    assert.equal(providerRequests.at(-1).options.method, 'DELETE');
+    assert.equal((await request(endPath, { user: callee, body: {} })).status, 200);
+
+    const expired = await create();
+    await db.query("UPDATE app_video_calls SET created_at = CURRENT_TIMESTAMP - INTERVAL '6 minutes' WHERE id = $1", [expired.data.callId]);
+    assert.equal((await request(`/api/video/calls/${expired.data.callId}`, { user: caller })).data.status, 'expired');
+    assert.equal((await request(`/api/video/calls/${expired.data.callId}/join`, { user: callee, body: {} })).status, 404);
+    const removed = await create();
+    const connectedRemoved = await create();
+    assert.equal((await request(`/api/video/calls/${connectedRemoved.data.callId}/join`, { user: callee, body: {} })).status, 200);
+    await request(`/api/contacts/${callee.user.id}`, { user: caller, method: 'DELETE' });
+    assert.equal((await request(`/api/video/calls/${removed.data.callId}`, { user: caller })).data.status, 'unavailable');
+    assert.equal((await request(`/api/video/calls/${connectedRemoved.data.callId}`, { user: callee })).data.status, 'unavailable');
+    const removedInvite = (await request('/api/notifications', { user: callee })).data.notifications
+      .find(item => item.entityId === removed.data.callId);
+    assert.equal(removedInvite.entityStatus, null);
+    assert.equal((await request(`/api/video/calls/${removed.data.callId}/join`, { user: callee, body: {} })).status, 404);
+
+    const professional = await register('video-invite-pro@example.test', 'pro');
+    await db.query("UPDATE app_users SET verification_status = 'approved' WHERE id = $1", [professional.user.id]);
+    assert.equal((await request('/api/contacts', { user: professional, body: { contactUserId: callee.user.id } })).status, 201);
+    const proCall = await request('/api/video/token', { user: professional, body: { contactId: callee.user.id } });
+    assert.equal(proCall.status, 200);
+    await db.query("UPDATE app_users SET verification_status = 'pending' WHERE id = $1", [professional.user.id]);
+    assert.equal((await request(`/api/video/calls/${proCall.data.callId}`, { user: callee })).data.status, 'unavailable');
+    assert.equal((await request(`/api/video/calls/${proCall.data.callId}/join`, { user: callee, body: {} })).status, 404);
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.DAILY_API_KEY;
+    else process.env.DAILY_API_KEY = originalKey;
+  }
+});
+
+test('removing a contact while Daily creates a room cancels the invitation and closes that room', async () => {
+  const caller = await register('video-race-caller@example.test', 'senior');
+  const callee = await register('video-race-callee@example.test', 'aidant');
+  await request('/api/contacts', { user: caller, body: { contactUserId: callee.user.id } });
+  const originalFetch = global.fetch;
+  const originalKey = process.env.DAILY_API_KEY;
+  let releaseRoom;
+  let startedRoom;
+  const roomStarted = new Promise(resolve => { startedRoom = resolve; });
+  const deletedRooms = [];
+  process.env.DAILY_API_KEY = 'test-key';
+  global.fetch = async (url, options) => {
+    if (url === 'https://api.daily.co/v1/rooms') {
+      startedRoom();
+      await new Promise(resolve => { releaseRoom = resolve; });
+      return { ok: true, json: async () => ({ url: 'https://example.test/room' }) };
+    }
+    if (url === 'https://api.daily.co/v1/meeting-tokens') {
+      return { ok: true, json: async () => ({ token: 'test-token' }) };
+    }
+    if (url.startsWith('https://api.daily.co/v1/rooms/')) {
+      deletedRooms.push(url);
+      return { ok: true };
+    }
+    return originalFetch(url, options);
+  };
+  try {
+    const pending = request('/api/video/token', { user: caller, body: { contactId: callee.user.id } });
+    await roomStarted;
+    assert.equal((await request(`/api/contacts/${callee.user.id}`, { user: caller, method: 'DELETE' })).status, 200);
+    releaseRoom();
+    const result = await pending;
+    assert.equal(result.status, 403);
+    assert.equal(result.data.error, 'Ce contact n’est plus disponible pour la visio.');
+    assert.equal(deletedRooms.length, 1);
+    assert.equal((await request('/api/notifications', { user: callee })).data.notifications
+      .filter(item => item.type === 'video_call_invite').length, 0);
+    assert.equal((await db.query('SELECT id FROM app_video_calls WHERE caller_user_id = $1', [caller.user.id])).rows.length, 0);
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.DAILY_API_KEY;
+    else process.env.DAILY_API_KEY = originalKey;
+  }
+});
+
+test('video provider failures do not leave a usable invitation and failed room closure can be retried', async () => {
+  const caller = await register('video-failure-caller@example.test', 'senior');
+  const callee = await register('video-failure-callee@example.test', 'aidant');
+  await request('/api/contacts', { user: caller, body: { contactUserId: callee.user.id } });
+  const originalFetch = global.fetch;
+  const originalKey = process.env.DAILY_API_KEY;
+  let tokenFails = true;
+  let deleteFails = false;
+  let deleteCount = 0;
+  process.env.DAILY_API_KEY = 'test-key';
+  global.fetch = async (url, options) => {
+    if (url === 'https://api.daily.co/v1/rooms') {
+      return { ok: true, json: async () => ({ url: 'https://example.test/room' }) };
+    }
+    if (url === 'https://api.daily.co/v1/meeting-tokens') {
+      return tokenFails
+        ? { ok: false, json: async () => ({ error: 'provider error' }) }
+        : { ok: true, json: async () => ({ token: 'test-token' }) };
+    }
+    if (url.startsWith('https://api.daily.co/v1/rooms/') && options.method === 'DELETE') {
+      deleteCount++;
+      return { ok: !deleteFails, status: deleteFails ? 503 : 200 };
+    }
+    return originalFetch(url, options);
+  };
+  try {
+    const create = () => request('/api/video/token', { user: caller, body: { contactId: callee.user.id } });
+    delete process.env.DAILY_API_KEY;
+    assert.equal((await create()).status, 500);
+    assert.equal(deleteCount, 0);
+    process.env.DAILY_API_KEY = 'test-key';
+    assert.equal((await create()).status, 500);
+    assert.equal(deleteCount, 1);
+    assert.equal((await request('/api/notifications', { user: callee })).data.notifications
+      .filter(item => item.type === 'video_call_invite').length, 0);
+    tokenFails = false;
+    const created = await create();
+    assert.equal(created.status, 200);
+    const endPath = `/api/video/calls/${created.data.callId}/end`;
+    deleteFails = true;
+    assert.equal((await request(endPath, { user: callee, body: {} })).status, 500);
+    assert.equal((await request(`/api/video/calls/${created.data.callId}`, { user: caller })).data.status, 'ended');
+    assert.equal((await request(`/api/video/calls/${created.data.callId}/join`, { user: callee, body: {} })).status, 404);
+    deleteFails = false;
+    assert.equal((await request(endPath, { user: callee, body: {} })).status, 200);
+    assert.equal(deleteCount, 3);
   } finally {
     global.fetch = originalFetch;
     if (originalKey === undefined) delete process.env.DAILY_API_KEY;
