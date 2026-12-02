@@ -10646,7 +10646,7 @@
         const recognition = taskDictation;
         if (!recognition) return;
         taskDictation = null;
-        effacerAvertissementChangementDictee(recognition);
+        effacerAvertissementsDicteeTache(recognition);
         const prefix = `${recognition.taskRole}-task-${recognition.taskTarget === 'note' ? 'note-' : ''}dictation`;
         const button = document.getElementById(prefix);
         button.disabled = false;
@@ -10659,10 +10659,20 @@
         }
     }
 
-    function effacerAvertissementChangementDictee(recognition) {
-        const warning = recognition.taskBlockedWarning;
-        if (warning && warning.element.textContent === warning.message) warning.element.textContent = '';
-        recognition.taskBlockedWarning = null;
+    function afficherAvertissementDicteeTache(status, message) {
+        status.textContent = message;
+        if (!taskDictation.taskBlockedWarnings) taskDictation.taskBlockedWarnings = [];
+        const warnings = taskDictation.taskBlockedWarnings;
+        const existing = warnings.find(warning => warning.element === status);
+        if (existing) existing.message = message;
+        else warnings.push({ element: status, message });
+    }
+
+    function effacerAvertissementsDicteeTache(recognition) {
+        for (const warning of recognition.taskBlockedWarnings || []) {
+            if (warning.element.textContent === warning.message) warning.element.textContent = '';
+        }
+        recognition.taskBlockedWarnings = [];
     }
 
     function dicterTache(role, target = 'title') {
@@ -10682,9 +10692,7 @@
             if (taskDictation.taskRole !== role) {
                 annulerDicteeTache();
             } else if (taskDictation.taskTarget !== target) {
-                const message = t('Arrêtez la dictée en cours avant d’en démarrer une autre.');
-                status.textContent = message;
-                taskDictation.taskBlockedWarning = { element: status, message };
+                afficherAvertissementDicteeTache(status, t('Arrêtez la dictée en cours avant d’en démarrer une autre.'));
                 return;
             } else {
                 try {
@@ -10779,7 +10787,7 @@
             recognition.onend = () => {
                 if (taskDictation !== recognition) return;
                 taskDictation = null;
-                effacerAvertissementChangementDictee(recognition);
+                effacerAvertissementsDicteeTache(recognition);
                 button.disabled = false;
                 button.textContent = t(buttonLabel);
                 if (!finished) status.textContent = t(isNote ? 'Aucune parole reconnue. Vous pouvez réessayer ou écrire la note.' : 'Aucune parole reconnue. Vous pouvez réessayer ou écrire la tâche.');
@@ -10830,7 +10838,7 @@
         const t = value => window.generationLiaisonTranslate(value);
         if (button.disabled || !details.open || document.hidden) return;
         if (taskDictation?.taskRole === role) {
-            status.textContent = t('Arrêtez la dictée avant de demander une proposition.');
+            afficherAvertissementDicteeTache(status, t('Arrêtez la dictée avant de demander une proposition.'));
             return;
         }
         const usesNote = Boolean(note.value.trim());
@@ -13486,7 +13494,7 @@
         if (button.disabled) return;
         const status = document.getElementById(`${role}-task-submit-status`);
         if (taskDictation?.taskRole === role) {
-            status.textContent = window.generationLiaisonTranslate('Arrêtez la dictée avant d’ajouter la tâche.');
+            afficherAvertissementDicteeTache(status, window.generationLiaisonTranslate('Arrêtez la dictée avant d’ajouter la tâche.'));
             return;
         }
         annulerDicteeTache();
@@ -13574,7 +13582,7 @@
                 const note = document.getElementById(`${role}-task-note`);
                 const status = document.getElementById(`${role}-task-note-dictation-status`);
                 if (taskDictation?.taskRole === role && taskDictation.taskTarget === 'note') {
-                    status.textContent = window.generationLiaisonTranslate('Arrêtez la dictée avant d’effacer la note.');
+                    afficherAvertissementDicteeTache(status, window.generationLiaisonTranslate('Arrêtez la dictée avant d’effacer la note.'));
                     return;
                 }
                 if (!note.value) {

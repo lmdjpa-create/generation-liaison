@@ -5,6 +5,8 @@ const vm = require('node:vm');
 const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+const warningHelpers = source.slice(source.indexOf('    function afficherAvertissementDicteeTache('),
+  source.indexOf('    function dicterTache(role'));
 
 test('shared task loads clear old data and ignore responses from an earlier profile', async () => {
   const elements = new Map();
@@ -78,7 +80,7 @@ test('adding a task preserves edits, prevents duplicates and retains errors', as
   const start = source.indexOf('    async function ajouterTachePartagee(role, event)');
   const end = source.indexOf('    function configurerFormulairesCoordination()', start);
   assert.ok(start >= 0 && end > start);
-  vm.runInNewContext(source.slice(start, end), context);
+  vm.runInNewContext(warningHelpers + source.slice(start, end), context);
   const event = { preventDefault() {} };
   const title = element('aidant-task-title'), date = element('aidant-task-date');
   const button = element('aidant-task-submit'), status = element('aidant-task-submit-status');
@@ -91,6 +93,8 @@ test('adding a task preserves edits, prevents duplicates and retains errors', as
     assert.equal(title.value, 'Acheter du pain');
     assert.match(status.textContent, /Arrêtez la dictée/);
     assert.equal(button.disabled, false);
+    context.effacerAvertissementsDicteeTache(context.taskDictation);
+    assert.equal(status.textContent, '');
   }
   context.taskDictation = null;
   const first = context.ajouterTachePartagee('aidant', event);
@@ -145,7 +149,7 @@ test('a late task save cannot alter another senior profile or re-enable its pend
   };
   const start = source.indexOf('    async function ajouterTachePartagee(role, event)');
   const end = source.indexOf('    function configurerFormulairesCoordination()', start);
-  vm.runInNewContext(source.slice(start, end), context);
+  vm.runInNewContext(warningHelpers + source.slice(start, end), context);
   const event = { preventDefault() {} };
   const title = element('aidant-task-title'), button = element('aidant-task-submit');
   title.value = 'Ancien profil';
@@ -192,7 +196,7 @@ test('AI task suggestions require confirmation and explicit application and reje
   const start = source.indexOf('    function annulerPropositionTache()');
   const end = source.indexOf('    function annulerDicteeMessage()', start);
   assert.ok(start >= 0 && end > start);
-  vm.runInNewContext(source.slice(start, end), context);
+  vm.runInNewContext(warningHelpers + source.slice(start, end), context);
   const title = element('aidant-task-title'), date = element('aidant-task-date');
   const button = element('aidant-task-suggest'), result = element('aidant-task-suggest-result');
   element('aidant-tasks-details').open = true;
@@ -205,6 +209,8 @@ test('AI task suggestions require confirmation and explicit application and reje
     assert.equal(confirmations.length, 0);
     assert.match(element('aidant-task-suggest-status').textContent, /Arrêtez la dictée/);
     assert.equal(context.taskDictation.taskTarget, target);
+    context.effacerAvertissementsDicteeTache(context.taskDictation);
+    assert.equal(element('aidant-task-suggest-status').textContent, '');
   }
   context.taskDictation = null;
   await context.proposerTache('aidant');
@@ -432,12 +438,22 @@ test('switching task dictation targets preserves the active speech until stopped
     assert.equal(recognitions.length, count);
     assert.equal(active.aborted, undefined);
     assert.match(element(`aidant-task-${second === 'note' ? 'note-' : ''}dictation-status`).textContent, /Arrêtez la dictée/);
+    const submitStatus = element('aidant-task-submit-status');
+    const suggestStatus = element('aidant-task-suggest-status');
+    const newerStatus = element('newer-status');
+    context.afficherAvertissementDicteeTache(submitStatus, 'Attendez avant de créer');
+    context.afficherAvertissementDicteeTache(suggestStatus, 'Attendez avant de proposer');
+    context.afficherAvertissementDicteeTache(newerStatus, 'Ancien avertissement');
+    newerStatus.textContent = 'Information récente';
     active.onresult({ resultIndex: 0, results: [[{ transcript: 'Texte conservé' }]] });
     assert.match(element(`aidant-task-${first}`).value, /Texte conservé/);
     context.dicterTache('aidant', first);
     assert.equal(active.stopped, true);
     active.onend();
     assert.equal(element(`aidant-task-${second === 'note' ? 'note-' : ''}dictation-status`).textContent, '');
+    assert.equal(submitStatus.textContent, '');
+    assert.equal(suggestStatus.textContent, '');
+    assert.equal(newerStatus.textContent, 'Information récente');
     context.dicterTache('aidant', second);
     assert.equal(recognitions.length, count + 1);
     context.dicterTache('aidant', first);
@@ -810,7 +826,7 @@ test('both task panels provide a manual refresh button that reloads the right li
   const helperStart = source.indexOf('    function actualiserCompteurNoteTache(role)');
   const helperEnd = source.indexOf('    function reinitialiserTachesPartagees()', helperStart);
   assert.ok(start >= 0 && end > start);
-  vm.runInNewContext(source.slice(helperStart, helperEnd) + source.slice(start, end), context);
+  vm.runInNewContext(warningHelpers + source.slice(helperStart, helperEnd) + source.slice(start, end), context);
   elements.get('senior-tasks-refresh').events.click();
   elements.get('aidant-tasks-refresh').events.click();
   assert.deepEqual(loaded, ['senior', 'aidant']);
@@ -830,6 +846,8 @@ test('both task panels provide a manual refresh button that reloads the right li
   assert.match(elements.get('aidant-task-note-dictation-status').textContent, /Arrêtez la dictée/);
   assert.equal(confirmations.length, 0);
   assert.equal(cancellations, 1);
+  context.effacerAvertissementsDicteeTache(context.taskDictation);
+  assert.equal(elements.get('aidant-task-note-dictation-status').textContent, '');
   context.taskDictation = null;
   elements.get('aidant-task-note-clear').events.click();
   assert.equal(note.value, 'Texte');
