@@ -418,7 +418,7 @@ function createLogout(push) {
   };
   const calls = [];
   const noops = [
-    'actualiserSessionDemandeAssociation', 'reinitialiserConfirmationUrgence', 'arreterScanQrVisite',
+    'actualiserSessionDemandeAssociation', 'actualiserSessionPreferencesNotification', 'reinitialiserConfirmationUrgence', 'arreterScanQrVisite',
     'fermerAccueilLouis', 'annulerPreparationInscription', 'reinitialiserChoixTablette',
     'effacerBrouillonsMessages', 'actualiserFiltreMessagesNonLusSenior', 'stopReadAloud',
     'reinitialiserCalendrier', 'reinitialiserPartagesAgenda', 'reinitialiserSuiviPartage',

@@ -1383,6 +1383,7 @@ function createView(response) {
     interrompreConfirmationVocaleUrgence() {},
     reinitialiserConfirmationUrgence() {},
     actualiserSessionDemandeAssociation() {},
+    actualiserSessionPreferencesNotification() {},
     chargerProfilLouis() {},
     proposerAutorisationsAppareil() {},
     ouvrirLouisAuDemarrage() {},

@@ -3792,6 +3792,7 @@ test('notification activation is offered only when the server is configured', as
   let configured = false;
   const context = {
     connectedUser: { role: 'senior' },
+    authHeaders: () => ({}), notificationPreferencesRevision: 0, notificationPreferencesSaving: null,
     afficherTexteNotification: (element, text) => { element.textContent = text; },
     document: { querySelector: selector => {
       if (selector.startsWith('.notification-preferences-form')) return form;
@@ -3822,6 +3823,88 @@ test('notification activation is offered only when the server is configured', as
   }
 });
 
+test('notification preferences ignore stale sessions and do not reload during a save', async () => {
+  let authorization = 'Bearer old';
+  const pending = [];
+  const fields = {
+    '[data-notification-phone]': { value: '' },
+    '[data-email-enabled]': { checked: false },
+    '[data-sms-enabled]': { checked: false },
+    'button[type="submit"]': { disabled: false }
+  };
+  const form = {
+    dataset: { role: 'aidant' },
+    querySelector: key => fields[key],
+    reset() { fields['[data-notification-phone]'].value = ''; fields['[data-email-enabled]'].checked = false; fields['[data-sms-enabled]'].checked = false; },
+    addEventListener(event, callback) { this[event] = callback; }
+  };
+  const pushButton = {}, status = {}, channels = {}, toasts = [];
+  const context = {
+    connectedUser: { id: 'user', role: 'aidant' }, notificationPreferencesRevision: 0,
+    notificationPreferencesSession: null, notificationPreferencesSaving: null,
+    authHeaders: () => ({ Authorization: authorization }),
+    document: {
+      querySelector: selector => selector.startsWith('.notification-preferences-form') ? form
+        : selector.startsWith('.enable-push-button') ? pushButton
+          : selector.endsWith('.push-status') ? status : channels,
+      querySelectorAll: selector => selector === '.notification-preferences-form' ? [form] : []
+    },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    localStorage: { getItem: () => null }, PUSH_TOKEN_KEY: 'push',
+    afficherTexteNotification: (element, text) => { element.textContent = text; },
+    planningRequest: (url, options) => new Promise((resolve, reject) => pending.push({ url, options, resolve, reject })),
+    showToast: message => toasts.push(message), console: { error() {} }
+  };
+  vm.runInNewContext(
+    `${extract('    async function synchroniserLangueAbonnementPush()', '    async function activerNotificationsPush(button)')}\n` +
+    `${extract('    function configurerPreferencesNotification()', '    async function demanderClotureCompte(button)')}\n` +
+    'globalThis.load = chargerPreferencesNotification; globalThis.configure = configurerPreferencesNotification; globalThis.session = actualiserSessionPreferencesNotification;', context
+  );
+  context.configure();
+  context.session(context.connectedUser);
+  const old = context.load();
+  assert.ok(pending.slice(0, 2).every(request => request.options.includeSenior === false));
+  authorization = 'Bearer new';
+  context.session(context.connectedUser);
+  const current = context.load();
+  pending[0].resolve({ phone: 'old', emailEnabled: true, smsEnabled: true });
+  pending[1].resolve({ channels: { email: true, sms: true, webPush: true } });
+  await old;
+  assert.equal(fields['[data-notification-phone]'].value, '');
+  pending[2].resolve({ phone: 'new', emailEnabled: false, smsEnabled: false });
+  pending[3].resolve({ channels: { email: true, sms: true, webPush: true } });
+  await current;
+  assert.equal(fields['[data-notification-phone]'].value, 'new');
+  fields['[data-notification-phone]'].value = '+33612345678';
+  const saving = form.submit({ preventDefault() {} });
+  assert.equal(pending[4].options.includeSenior, false);
+  assert.equal(fields['button[type="submit"]'].disabled, true);
+  await context.load();
+  assert.equal(pending.length, 5);
+  context.session(null);
+  assert.equal(fields['[data-notification-phone]'].value, '');
+  assert.equal(fields['button[type="submit"]'].disabled, false);
+  authorization = 'Bearer another';
+  pending[4].resolve({ phone: 'old saved value' });
+  await saving;
+  assert.equal(fields['[data-notification-phone]'].value, '');
+  assert.deepEqual(toasts, []);
+  context.session(context.connectedUser);
+  fields['[data-notification-phone]'].value = '+33612345678';
+  const saved = form.submit({ preventDefault() {} });
+  pending[5].resolve({ phone: '+33612345678' });
+  await saved;
+  assert.equal(fields['[data-notification-phone]'].value, '+33612345678');
+  assert.equal(fields['button[type="submit"]'].disabled, false);
+  assert.deepEqual(toasts, ['Préférences de notification enregistrées']);
+  const failed = form.submit({ preventDefault() {} });
+  pending[6].reject(new Error('Enregistrement impossible.'));
+  await failed;
+  assert.equal(fields['[data-notification-phone]'].value, '+33612345678');
+  assert.equal(fields['button[type="submit"]'].disabled, false);
+  assert.equal(toasts.at(-1), 'Enregistrement impossible.');
+});
+
 test('iOS native push is unavailable without affecting Android or existing removal', async () => {
   const form = { querySelector: () => ({}) };
   const button = {};
@@ -3831,6 +3914,7 @@ test('iOS native push is unavailable without affecting Android or existing remov
   let permissionRequests = 0;
   const context = {
     connectedUser: { id: 'user-1', role: 'senior' },
+    authHeaders: () => ({}), notificationPreferencesRevision: 0, notificationPreferencesSaving: null,
     afficherTexteNotification: (element, text) => { element.textContent = text; },
     document: { querySelector: selector => {
       if (selector.startsWith('.notification-preferences-form')) return form;

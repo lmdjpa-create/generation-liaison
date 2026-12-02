@@ -3525,6 +3525,9 @@
     let announcementLoadId = 0;
     let notificationLoadId = 0;
     let notificationCountLoadId = 0;
+    let notificationPreferencesRevision = 0;
+    let notificationPreferencesSession = null;
+    let notificationPreferencesSaving = null;
     const invitationResponsesPending = new Map();
     const associationResponsesPending = new Map();
     let inboxLoadId = 0;
@@ -4950,6 +4953,7 @@
         const isCurrentView = () => authenticatedViewRevision === viewRevision && connectedUser?.id === user.id &&
             connectedUser?.role === user.role && authHeaders(false).Authorization === authorization;
         actualiserSessionDemandeAssociation(user);
+        actualiserSessionPreferencesNotification(user);
         if (connectedUser?.id !== user.id || connectedUser?.role !== user.role) reinitialiserConfirmationUrgence();
         const openingAccountSession = connectedUser?.id !== user.id || connectedUser?.role !== user.role ||
             (connectedUser && !connectedUser.isPremium && user.isPremium) ||
@@ -9250,6 +9254,7 @@
         try {
             await planningRequest('/api/notifications/push-subscriptions', {
                 method: 'POST',
+                includeSenior: false,
                 body: {
                     platform: registered.platform,
                     token: registered.token,
@@ -9263,17 +9268,39 @@
         }
     }
 
+    function actualiserSessionPreferencesNotification(user) {
+        const authorization = user ? authHeaders(false).Authorization : null;
+        if (user && notificationPreferencesSession && notificationPreferencesSession.userId === user.id &&
+            notificationPreferencesSession.role === user.role &&
+            notificationPreferencesSession.authorization === authorization) return;
+        notificationPreferencesRevision++;
+        notificationPreferencesSession = user ? { userId: user.id, role: user.role, authorization } : null;
+        notificationPreferencesSaving = null;
+        document.querySelectorAll('.notification-preferences-form').forEach(form => {
+            form.reset();
+            form.querySelector('button[type="submit"]').disabled = false;
+        });
+    }
+
     async function chargerPreferencesNotification() {
         if (!connectedUser) return;
         const role = connectedUser.role;
+        const userId = connectedUser.id;
+        const authorization = authHeaders(false).Authorization;
+        if (notificationPreferencesSaving && notificationPreferencesSaving.userId === userId && notificationPreferencesSaving.role === role &&
+            notificationPreferencesSaving.authorization === authorization) return;
+        const revision = ++notificationPreferencesRevision;
+        const isCurrent = () => connectedUser?.id === userId && connectedUser?.role === role &&
+            authHeaders(false).Authorization === authorization && notificationPreferencesRevision === revision;
         const form = document.querySelector(`.notification-preferences-form[data-role="${role}"]`);
         const pushButton = document.querySelector(`.enable-push-button[data-role="${role}"]`);
         const status = document.querySelector(`#notification-settings-${role} .push-status`);
         try {
             const [preferences, configuration] = await Promise.all([
-                planningRequest('/api/notifications/preferences'),
-                planningRequest('/api/notifications/config')
+                planningRequest('/api/notifications/preferences', { includeSenior: false }),
+                planningRequest('/api/notifications/config', { includeSenior: false })
             ]);
+            if (!isCurrent()) return;
             synchroniserLangueAbonnementPush();
             form.querySelector('[data-notification-phone]').value = preferences.phone;
             form.querySelector('[data-email-enabled]').checked = preferences.emailEnabled;
@@ -9305,6 +9332,10 @@
                     ? 'Les notifications push sont prêtes à être activées sur cet appareil.'
                     : 'Le service push n’est pas encore configuré sur le serveur.');
         } catch (error) {
+            if (!isCurrent()) {
+                console.error('Chargement des préférences de notification devenu obsolète :', error);
+                return;
+            }
             status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les préférences.');
         }
     }
@@ -9379,22 +9410,40 @@
             form.addEventListener('submit', async event => {
                 event.preventDefault();
                 const button = form.querySelector('button[type="submit"]');
+                if (!connectedUser || connectedUser.role !== form.dataset.role || button.disabled) return;
+                const userId = connectedUser.id;
+                const role = connectedUser.role;
+                const authorization = authHeaders(false).Authorization;
+                const revision = ++notificationPreferencesRevision;
+                const isCurrent = () => connectedUser?.id === userId && connectedUser?.role === role &&
+                    authHeaders(false).Authorization === authorization && notificationPreferencesRevision === revision;
+                const saving = { userId, role, authorization };
+                notificationPreferencesSaving = saving;
                 button.disabled = true;
                 try {
                     const result = await planningRequest('/api/notifications/preferences', {
                         method: 'PUT',
+                        includeSenior: false,
                         body: {
                             phone: form.querySelector('[data-notification-phone]').value.trim(),
                             emailEnabled: form.querySelector('[data-email-enabled]').checked,
                             smsEnabled: form.querySelector('[data-sms-enabled]').checked
                         }
                     });
+                    if (!isCurrent()) return;
                     form.querySelector('[data-notification-phone]').value = result.phone;
                     showToast(window.generationLiaisonTranslate('Préférences de notification enregistrées'));
                 } catch (error) {
+                    if (!isCurrent()) {
+                        console.error('Enregistrement des préférences de notification devenu obsolète :', error);
+                        return;
+                    }
                     showToast(window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer vos préférences.'), false, false);
                 } finally {
-                    button.disabled = false;
+                    if (notificationPreferencesSaving === saving) {
+                        notificationPreferencesSaving = null;
+                        if (isCurrent()) button.disabled = false;
+                    }
                 }
             });
         });
@@ -15345,6 +15394,7 @@
         const sessionToken = localStorage.getItem(SESSION_KEY);
         const isCurrentLogout = () => localStorage.getItem(SESSION_KEY) === sessionToken;
         actualiserSessionDemandeAssociation(null);
+        actualiserSessionPreferencesNotification(null);
         reinitialiserConfirmationUrgence();
         homeVisitQrRevision++;
         arreterScanQrVisite();

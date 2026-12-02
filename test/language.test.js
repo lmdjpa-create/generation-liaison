@@ -934,6 +934,7 @@ test('notification settings switch language without reloading or replacing edite
       querySelectorAll: () => [pushButton, status, channels]
     },
     connectedUser: { role: 'senior' },
+    authHeaders: () => ({}), notificationPreferencesRevision: 0, notificationPreferencesSaving: null,
     localStorage: { getItem: () => null },
     PUSH_TOKEN_KEY: 'push',
     planningRequest: async url => {
@@ -1007,6 +1008,7 @@ test('notification availability and permission failures are clear in English', a
       : selector.startsWith('.enable-push-button') ? button
       : selector.endsWith('.push-status') ? status : channels },
     connectedUser: { role: 'senior' },
+    authHeaders: () => ({}), notificationPreferencesRevision: 0, notificationPreferencesSaving: null,
     localStorage: { getItem: key => key === 'push' ? token : null },
     PUSH_TOKEN_KEY: 'push',
     planningRequest: async url => url.endsWith('/preferences')
