@@ -3713,6 +3713,14 @@
     'Voix de l’appareil': 'Device voice',
     'Arrêter la lecture': 'Stop reading',
     'Arrêtez la dictée avant de lancer la lecture.': 'Stop dictation before starting playback.',
+    'Attendez la fin de la confirmation vocale d’urgence avant de lancer la lecture.':
+      'Wait until emergency voice confirmation ends before starting playback.',
+    'Arrêt du micro en cours. Vous pouvez confirmer avec le bouton.':
+      'The microphone is stopping. You can confirm using the button.',
+    'L’arrêt du micro n’a pas été confirmé. Désactivez-le dans votre navigateur. Vous pouvez confirmer avec le bouton.':
+      'The microphone has not confirmed it stopped. Disable it in your browser. You can confirm using the button.',
+    'Le micro est arrêté. Vous pouvez réessayer ou confirmer avec le bouton.':
+      'The microphone has stopped. You can try again or confirm using the button.',
     'La lecture vocale n’est pas disponible sur cet appareil.': 'Speech is not available on this device.',
     'La lecture a échoué. Vérifiez le son et les réglages de votre appareil.':
       'Reading failed. Check your device sound and settings.',

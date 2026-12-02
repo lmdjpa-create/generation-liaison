@@ -3492,6 +3492,11 @@
     let messageDictation = null;
     let taskDictation = null;
     let wellbeingDictation = null;
+    let emergencyVoiceRecognition = null;
+    let emergencyVoiceStopRequested = false;
+    let emergencyVoiceStopTimer = null;
+    let emergencyVoiceStopTimedOut = false;
+    let emergencyVoiceStopNotice = null;
     let messageRewriteRevision = 0;
     let messageRewriteOriginal = '';
     let familyAlbumRevision = 0;
@@ -3652,6 +3657,10 @@
             }
             if (messageDictation || taskDictation || wellbeingDictation) {
                 showToast('Arrêtez la dictée avant de lancer la lecture.', false);
+                return;
+            }
+            if (emergencyVoiceRecognition) {
+                showToast('Attendez la fin de la confirmation vocale d’urgence avant de lancer la lecture.', false);
                 return;
             }
             if (louisAccueil) arreterAccueilLouis('Louis est arrêté pour la lecture à voix haute.');
@@ -4028,6 +4037,7 @@
 
         fermerAccueilLouis();
         stopReadAloud();
+        if (connectedUser.role === 'senior' && screenName !== 'senior') interrompreConfirmationVocaleUrgence();
         if (screenName !== (connectedUser.role === 'senior' ? 'more' : 'aidant')) {
             annulerDicteeTache();
             annulerPropositionTache();
@@ -4854,6 +4864,7 @@
     }
 
     async function setAuthenticatedView(user) {
+        if (connectedUser?.id !== user.id || connectedUser?.role !== user.role) reinitialiserConfirmationUrgence();
         const openingAccountSession = connectedUser?.id !== user.id || connectedUser?.role !== user.role ||
             (connectedUser && !connectedUser.isPremium && user.isPremium) ||
             (connectedUser?.passwordChangeRequired && !user.passwordChangeRequired) ||
@@ -6387,10 +6398,68 @@
     let emergencyNumberSelected = null;
     let emergencyCheckinId = null;
     let emergencyAlertStarted = false;
+    let emergencyConfirmationRevision = 0;
+
+    function afficherArretConfirmationVocaleUrgence() {
+        if (!emergencyVoiceRecognition || !emergencyVoiceStopRequested || !emergencyNumberSelected || emergencyAlertStarted) return;
+        emergencyVoiceStopNotice = window.generationLiaisonTranslate(
+            emergencyVoiceStopTimedOut
+                ? 'L’arrêt du micro n’a pas été confirmé. Désactivez-le dans votre navigateur. Vous pouvez confirmer avec le bouton.'
+                : 'Arrêt du micro en cours. Vous pouvez confirmer avec le bouton.');
+        document.getElementById('emergency-call-status').textContent = emergencyVoiceStopNotice;
+    }
+
+    function surveillerArretConfirmationVocaleUrgence(recognition) {
+        if (emergencyVoiceStopRequested) return;
+        emergencyVoiceStopRequested = true;
+        emergencyVoiceStopTimedOut = false;
+        emergencyVoiceStopTimer = window.setTimeout(() => {
+            if (emergencyVoiceRecognition !== recognition) return;
+            emergencyVoiceStopTimer = null;
+            emergencyVoiceStopTimedOut = true;
+            const status = document.getElementById('emergency-call-status');
+            const messages = ['', 'Arrêt du micro en cours. Vous pouvez confirmer avec le bouton.',
+                'L’accès au microphone a été refusé. Confirmez avec le bouton.',
+                'La confirmation vocale a échoué. Confirmez avec le bouton.'];
+            if (status.textContent === emergencyVoiceStopNotice ||
+                messages.some(message => status.textContent === window.generationLiaisonTranslate(message))) {
+                afficherArretConfirmationVocaleUrgence();
+            }
+        }, 10000);
+    }
+
+    function annulerConfirmationVocaleUrgence() {
+        emergencyConfirmationRevision++;
+        if (!emergencyVoiceRecognition || emergencyVoiceStopRequested) return;
+        surveillerArretConfirmationVocaleUrgence(emergencyVoiceRecognition);
+        afficherArretConfirmationVocaleUrgence();
+        try {
+            emergencyVoiceRecognition.abort();
+        } catch (error) {
+            console.error('Impossible d’arrêter la confirmation vocale d’urgence :', error);
+        }
+    }
+
+    function interrompreConfirmationVocaleUrgence() {
+        if (!emergencyVoiceRecognition || emergencyAlertStarted) return;
+        annulerConfirmationVocaleUrgence();
+        afficherArretConfirmationVocaleUrgence();
+    }
+
+    function reinitialiserConfirmationUrgence() {
+        annulerConfirmationVocaleUrgence();
+        emergencyNumberSelected = null;
+        emergencyCheckinId = null;
+        if (!emergencyAlertStarted) {
+            document.getElementById('emergency-call-confirmation').hidden = true;
+            document.getElementById('emergency-call-status').textContent = '';
+        }
+    }
 
     document.querySelectorAll('[data-emergency-number]').forEach(button => {
         button.addEventListener('click', () => {
             if (emergencyAlertStarted) return;
+            annulerConfirmationVocaleUrgence();
             emergencyNumberSelected = button.dataset.emergencyNumber;
             emergencyCheckinId = null;
             document.getElementById('emergency-call-confirmation-title').textContent =
@@ -6398,10 +6467,12 @@
             document.getElementById('emergency-call-confirmation').hidden = false;
             document.getElementById('emergency-call-next-action').hidden = true;
             document.getElementById('emergency-call-status').textContent = '';
+            afficherArretConfirmationVocaleUrgence();
         });
     });
 
     document.getElementById('emergency-call-cancel').addEventListener('click', () => {
+        annulerConfirmationVocaleUrgence();
         emergencyNumberSelected = null;
         emergencyCheckinId = null;
         document.getElementById('emergency-call-confirmation').hidden = true;
@@ -6410,6 +6481,7 @@
 
     async function confirmerAppelUrgence(confirmationMethod) {
         if (!emergencyNumberSelected || emergencyAlertStarted) return;
+        annulerConfirmationVocaleUrgence();
         emergencyAlertStarted = true;
         const number = emergencyNumberSelected;
         const status = document.getElementById('emergency-call-status');
@@ -6490,6 +6562,7 @@
     });
 
     document.getElementById('emergency-call-confirm-voice').addEventListener('click', event => {
+        if (!emergencyNumberSelected || emergencyAlertStarted || emergencyVoiceRecognition) return;
         const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         const button = event.currentTarget;
         const status = document.getElementById('emergency-call-status');
@@ -6497,15 +6570,21 @@
             status.textContent = window.generationLiaisonTranslate('La confirmation vocale n’est pas disponible. Utilisez le bouton de confirmation.');
             return;
         }
+        const revision = emergencyConfirmationRevision;
         let recognition;
         try {
+            if (window.speechSynthesis && !stopReadAloud()) window.speechSynthesis.cancel();
             recognition = new Recognition();
+            emergencyVoiceRecognition = recognition;
+            emergencyVoiceStopRequested = false;
+            emergencyVoiceStopTimedOut = false;
             recognition.lang = 'fr-FR';
             recognition.interimResults = false;
             recognition.maxAlternatives = 1;
             button.disabled = true;
             status.textContent = window.generationLiaisonTranslate('Dites : « Je confirme l’appel d’urgence ». Aucun composeur ne sera ouvert si la phrase n’est pas reconnue.');
             recognition.onresult = resultEvent => {
+                if (emergencyVoiceRecognition !== recognition || revision !== emergencyConfirmationRevision) return;
                 const phrase = resultEvent.results[0][0].transcript
                     .normalize('NFD')
                     .replace(/[\u0300-\u036f]/g, '')
@@ -6521,19 +6600,43 @@
             };
             recognition.onerror = errorEvent => {
                 window.generationLiaisonListenings?.delete(recognition);
+                if (emergencyVoiceRecognition !== recognition || revision !== emergencyConfirmationRevision) return;
+                emergencyConfirmationRevision++;
+                surveillerArretConfirmationVocaleUrgence(recognition);
                 status.textContent = errorEvent.error === 'not-allowed'
                     ? window.generationLiaisonTranslate('L’accès au microphone a été refusé. Confirmez avec le bouton.')
                     : window.generationLiaisonTranslate('La confirmation vocale a échoué. Confirmez avec le bouton.');
             };
             recognition.onend = () => {
                 window.generationLiaisonListenings?.delete(recognition);
-                button.disabled = false;
+                if (emergencyVoiceRecognition !== recognition) return;
+                window.clearTimeout(emergencyVoiceStopTimer);
+                emergencyVoiceStopTimer = null;
+                emergencyVoiceRecognition = null;
+                emergencyVoiceStopRequested = false;
+                emergencyVoiceStopTimedOut = false;
+                if (!emergencyAlertStarted) button.disabled = false;
+                const waitingMessages = ['Arrêt du micro en cours. Vous pouvez confirmer avec le bouton.',
+                    'L’arrêt du micro n’a pas été confirmé. Désactivez-le dans votre navigateur. Vous pouvez confirmer avec le bouton.'];
+                if (emergencyNumberSelected && !emergencyAlertStarted &&
+                    (status.textContent === emergencyVoiceStopNotice ||
+                        waitingMessages.some(message => status.textContent === window.generationLiaisonTranslate(message)))) {
+                    status.textContent = window.generationLiaisonTranslate('Le micro est arrêté. Vous pouvez réessayer ou confirmer avec le bouton.');
+                }
+                emergencyVoiceStopNotice = null;
             };
-            window.speechSynthesis?.cancel();
             (window.generationLiaisonListenings ||= new Set()).add(recognition);
             recognition.start();
         } catch (error) {
             window.generationLiaisonListenings?.delete(recognition);
+            if (emergencyVoiceRecognition === recognition) {
+                window.clearTimeout(emergencyVoiceStopTimer);
+                emergencyVoiceStopTimer = null;
+                emergencyVoiceRecognition = null;
+                emergencyVoiceStopRequested = false;
+                emergencyVoiceStopTimedOut = false;
+                emergencyVoiceStopNotice = null;
+            }
             button.disabled = false;
             status.textContent = window.generationLiaisonTranslate('Impossible de démarrer la confirmation vocale. Confirmez avec le bouton.');
         }
@@ -6693,6 +6796,8 @@
                 button.type = 'button';
                 texteTraduitBienEtre(button, option.label);
                 button.addEventListener('click', () => {
+                    if (emergencyAlertStarted) return;
+                    annulerConfirmationVocaleUrgence();
                     emergencyNumberSelected = option.number;
                     emergencyCheckinId = checkin.id;
                     document.getElementById('emergency-call-confirmation-title').textContent =
@@ -6700,6 +6805,7 @@
                     document.getElementById('emergency-call-confirmation').hidden = false;
                     document.getElementById('emergency-call-next-action').hidden = true;
                     document.getElementById('emergency-call-status').textContent = '';
+                    afficherArretConfirmationVocaleUrgence();
                     document.getElementById('emergency-call-confirmation')
                         .scrollIntoView({ behavior: 'smooth', block: 'center' });
                 });
@@ -14841,6 +14947,7 @@
         sessionAlreadyRevoked = false,
         successMessage = 'Déconnexion réussie'
     } = {}) {
+        reinitialiserConfirmationUrgence();
         homeVisitQrRevision++;
         arreterScanQrVisite();
         document.getElementById('senior-home-visit-qr-image').removeAttribute('src');
@@ -16473,9 +16580,11 @@
     window.addEventListener('DOMContentLoaded', initApp);
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
+            interrompreConfirmationVocaleUrgence();
             annulerDicteeMessage();
             annulerDicteeTache();
             annulerPropositionTache();
         }
     });
+    window.addEventListener('pagehide', interrompreConfirmationVocaleUrgence);
 </script>

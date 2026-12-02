@@ -281,7 +281,8 @@ function readAloudTestContext(supported = true) {
         cancel: () => { cancelCount++; }
       } : null,
       generationLiaisonTranslate: value => value,
-      generationLiaisonLocale: () => 'fr-FR'
+      generationLiaisonLocale: () => 'fr-FR',
+      clearTimeout() {}
     },
     SpeechSynthesisUtterance: supported ? class {
       constructor(text) { this.text = text; }
@@ -290,6 +291,11 @@ function readAloudTestContext(supported = true) {
     messageDictation: null,
     taskDictation: null,
     wellbeingDictation: null,
+    emergencyVoiceRecognition: null,
+    emergencyVoiceStopRequested: false,
+    emergencyVoiceStopTimer: null,
+    emergencyVoiceStopTimedOut: false,
+    emergencyVoiceStopNotice: null,
     louisAccueil: null,
     console
   };
@@ -488,6 +494,57 @@ test('wellbeing dictation and read-aloud do not play over each other', () => {
   dictationButton.listeners.click({ currentTarget: dictationButton });
   assert.equal(dictationButton.disabled, false);
   button.listeners.click();
+  assert.equal(utterances.length, 3);
+});
+
+test('emergency voice confirmation stops and blocks read-aloud until recognition ends', () => {
+  const testContext = readAloudTestContext();
+  const { context, utterances, toasts } = testContext;
+  const elements = new Map();
+  context.document.getElementById = id => {
+    if (!elements.has(id)) elements.set(id, {
+      textContent: '', disabled: false, listeners: {},
+      addEventListener(name, callback) { this.listeners[name] = callback; }
+    });
+    return elements.get(id);
+  };
+  let recognition;
+  let confirmations = 0;
+  context.emergencyNumberSelected = '112';
+  context.emergencyAlertStarted = false;
+  context.emergencyConfirmationRevision = 0;
+  context.surveillerArretConfirmationVocaleUrgence = () => { context.emergencyVoiceStopRequested = true; };
+  context.confirmerAppelUrgence = () => { confirmations++; };
+  context.window.SpeechRecognition = class {
+    constructor() { recognition = this; }
+    start() {}
+    abort() { this.aborted = true; }
+  };
+  vm.runInNewContext(extract("    document.getElementById('emergency-call-confirm-voice').addEventListener", '    const humeursBienEtre ='), context);
+  const readButton = context.createReadAloudButton('Bonjour', 'Écouter le message');
+  const voiceButton = context.document.getElementById('emergency-call-confirm-voice');
+  readButton.listeners.click();
+  voiceButton.listeners.click({ currentTarget: voiceButton });
+  assert.equal(readButton.attributes['aria-pressed'], 'false');
+  assert.equal(testContext.cancelCount, 1);
+  readButton.listeners.click();
+  assert.equal(utterances.length, 1);
+  assert.equal(toasts[toasts.length - 1][0], 'Attendez la fin de la confirmation vocale d’urgence avant de lancer la lecture.');
+  recognition.onresult({ results: [[{ transcript: 'Je confirme l’appel d’urgence' }]] });
+  assert.equal(confirmations, 1);
+  recognition.onend();
+  readButton.listeners.click();
+  assert.equal(utterances.length, 2);
+  utterances[1].onend();
+  voiceButton.listeners.click({ currentTarget: voiceButton });
+  recognition.onerror({ error: 'not-allowed' });
+  readButton.listeners.click();
+  assert.equal(utterances.length, 2);
+  recognition.onend();
+  context.window.SpeechRecognition = class { start() { throw new Error('start failed'); } };
+  voiceButton.listeners.click({ currentTarget: voiceButton });
+  assert.equal(voiceButton.disabled, false);
+  readButton.listeners.click();
   assert.equal(utterances.length, 3);
 });
 
@@ -709,6 +766,7 @@ test('message dictation stops when the page becomes hidden', () => {
   const { context } = voiceTestContext();
   let aborted = false;
   let taskCancelled = false;
+  context.interrompreConfirmationVocaleUrgence = () => {};
   context.annulerDicteeTache = () => { taskCancelled = true; };
   context.annulerPropositionTache = () => {};
   context.window.SpeechRecognition = function() {
@@ -3179,12 +3237,25 @@ test('emergency calls require confirmation and can be confirmed again after a co
   const controls = ['emergency-call-confirm-click', 'emergency-call-confirm-voice', 'emergency-call-cancel'].map(element);
   element('emergency-call-confirmation').querySelectorAll = () => controls;
   const requests = [];
+  const timers = new Map();
+  let nextTimer = 0;
   const context = {
+    emergencyVoiceRecognition: null,
+    emergencyVoiceStopRequested: false,
+    emergencyVoiceStopTimer: null,
+    emergencyVoiceStopTimedOut: false,
+    emergencyVoiceStopNotice: null,
+    stopReadAloud() {},
     document: {
       getElementById: element,
       querySelectorAll: selector => selector === '[data-emergency-number]' ? numbers : []
     },
-    window: { location: { href: '' }, setTimeout() {}, generationLiaisonTranslate: text => text },
+    window: {
+      location: { href: '' },
+      setTimeout(callback, delay) { const id = ++nextTimer; timers.set(id, { callback, delay }); return id; },
+      clearTimeout(id) { timers.delete(id); },
+      generationLiaisonTranslate: text => text
+    },
     planningRequest: async (url, options) => {
       requests.push({ url, number: options.body.number, confirmed: options.body.confirmed });
       return { notificationsQueued: 0 };
@@ -3210,13 +3281,111 @@ test('emergency calls require confirmation and can be confirmed again after a co
   context.window.SpeechRecognition = class {
     constructor() { recognition = this; }
     start() {}
+    abort() { this.aborted = true; this.abortCount = (this.abortCount || 0) + 1; }
   };
   element('emergency-call-confirm-voice').listeners.click({ currentTarget: element('emergency-call-confirm-voice') });
   assert.equal(recognition.lang, 'fr-FR');
   recognition.onresult({ results: [[{ transcript: 'Je confirme l’appel d’urgence' }]] });
+  assert.equal(recognition.aborted, true);
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(requests[1], { url: '/api/emergency-alert', number: '15', confirmed: false });
   assert.equal(context.window.location.href, 'tel:15');
+  recognition.onend();
+
+  context.window.location.href = '';
+  context.document.addEventListener = (name, handler) => { context.document[name] = handler; };
+  context.annulerDicteeMessage = () => {};
+  context.annulerDicteeTache = () => {};
+  context.annulerPropositionTache = () => {};
+  const visibilityStart = source.lastIndexOf("    document.addEventListener('visibilitychange', () => {");
+  const visibilityEnd = source.indexOf('    });', visibilityStart);
+  vm.runInNewContext(source.slice(visibilityStart, visibilityEnd + '    });'.length), context);
+  context.window.addEventListener = (name, handler) => { context.window[name] = handler; };
+  vm.runInNewContext("window.addEventListener('pagehide', interrompreConfirmationVocaleUrgence);", context);
+  assert.match(source, /window\.addEventListener\('pagehide', interrompreConfirmationVocaleUrgence\)/);
+  numbers[1].listeners.click();
+  element('emergency-call-confirm-voice').listeners.click({ currentTarget: element('emergency-call-confirm-voice') });
+  const hiddenRecognition = recognition;
+  context.document.hidden = true;
+  context.document.visibilitychange();
+  context.window.pagehide();
+  assert.equal(hiddenRecognition.aborted, true);
+  assert.equal(hiddenRecognition.abortCount, 1);
+  assert.match(element('emergency-call-status').textContent, /Arrêt du micro en cours/);
+  hiddenRecognition.onresult({ results: [[{ transcript: 'Je confirme l’appel d’urgence' }]] });
+  assert.equal(requests.length, 2);
+  assert.equal(context.window.location.href, '');
+  const [stopTimerId, stopTimer] = [...timers.entries()].find(([, timer]) => timer.delay === 10000);
+  assert.ok(stopTimer);
+  timers.delete(stopTimerId);
+  stopTimer.callback();
+  assert.match(element('emergency-call-status').textContent, /n’a pas été confirmé/);
+  assert.equal(element('emergency-call-confirm-click').disabled, false);
+  context.window.generationLiaisonTranslate = text => text === 'Le micro est arrêté. Vous pouvez réessayer ou confirmer avec le bouton.'
+    ? 'The microphone has stopped. You can try again or confirm using the button.' : text;
+  hiddenRecognition.onend();
+  assert.match(element('emergency-call-status').textContent, /microphone has stopped/);
+  context.window.generationLiaisonTranslate = text => text;
+
+  numbers[1].listeners.click();
+  element('emergency-call-confirm-voice').listeners.click({ currentTarget: element('emergency-call-confirm-voice') });
+  recognition.onerror({ error: 'not-allowed' });
+  recognition.onresult({ results: [[{ transcript: 'Je confirme l’appel d’urgence' }]] });
+  assert.equal(requests.length, 2);
+  assert.equal(context.window.location.href, '');
+  recognition.onend();
+
+  numbers[1].listeners.click();
+  element('emergency-call-confirm-voice').listeners.click({ currentTarget: element('emergency-call-confirm-voice') });
+  recognition.abort = () => recognition.onend();
+  context.interrompreConfirmationVocaleUrgence();
+  assert.match(element('emergency-call-status').textContent, /micro est arrêté/);
+  assert.equal(element('emergency-call-confirm-voice').disabled, false);
+
+  numbers[1].listeners.click();
+  element('emergency-call-confirm-voice').listeners.click({ currentTarget: element('emergency-call-confirm-voice') });
+  const replacedRecognition = recognition;
+  numbers[0].listeners.click();
+  assert.equal(replacedRecognition.aborted, true);
+  replacedRecognition.onresult({ results: [[{ transcript: 'Je confirme l’appel d’urgence' }]] });
+  assert.equal(requests.length, 2);
+  assert.equal(context.window.location.href, '');
+  element('emergency-call-status').textContent = 'Message plus récent';
+  const [replacementTimerId, replacementTimer] = [...timers.entries()].find(([, timer]) => timer.delay === 10000);
+  timers.delete(replacementTimerId);
+  replacementTimer.callback();
+  assert.equal(element('emergency-call-status').textContent, 'Message plus récent');
+  replacedRecognition.onend();
+  assert.equal(element('emergency-call-status').textContent, 'Message plus récent');
+
+  numbers[1].listeners.click();
+  element('emergency-call-confirm-voice').listeners.click({ currentTarget: element('emergency-call-confirm-voice') });
+  const cancelledRecognition = recognition;
+  element('emergency-call-cancel').listeners.click();
+  assert.equal(cancelledRecognition.aborted, true);
+  numbers[0].listeners.click();
+  cancelledRecognition.onresult({ results: [[{ transcript: 'Je confirme l’appel d’urgence' }]] });
+  cancelledRecognition.onerror({ error: 'aborted' });
+  assert.equal(requests.length, 2);
+  assert.equal(context.window.location.href, '');
+  assert.match(element('emergency-call-status').textContent, /Arrêt du micro en cours/);
+  element('emergency-call-confirm-click').listeners.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(requests[2], { url: '/api/emergency-alert', number: '15', confirmed: true });
+  cancelledRecognition.onend();
+
+  context.window.location.href = '';
+  numbers[1].listeners.click();
+  element('emergency-call-confirm-voice').listeners.click({ currentTarget: element('emergency-call-confirm-voice') });
+  const previousAccountRecognition = recognition;
+  context.reinitialiserConfirmationUrgence();
+  assert.equal(previousAccountRecognition.aborted, true);
+  assert.equal(element('emergency-call-confirmation').hidden, true);
+  previousAccountRecognition.onresult({ results: [[{ transcript: 'Je confirme l’appel d’urgence' }]] });
+  element('emergency-call-confirm-click').listeners.click();
+  assert.equal(requests.length, 3);
+  assert.equal(context.window.location.href, '');
+  previousAccountRecognition.onend();
 });
 
 test('professional QR check-in validates the token format before recording an assigned visit', async () => {
@@ -3312,6 +3481,7 @@ test('opening an inbox message loads correspondents only once while regular navi
       arreterAccueilLouis() {},
       fermerAccueilLouis() {},
       stopReadAloud() {},
+      interrompreConfirmationVocaleUrgence() {},
       chargerNotifications() {},
       chargerMessagesSecurite() {},
       chargerCorrespondants: async () => { contactLoads++; return true; },

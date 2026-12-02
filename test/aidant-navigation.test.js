@@ -995,6 +995,8 @@ function createView(response) {
     actualiserReglageOuvertureLouis() {},
     arreterAccueilLouis() {},
     fermerAccueilLouis() {},
+    interrompreConfirmationVocaleUrgence() {},
+    reinitialiserConfirmationUrgence() {},
     chargerProfilLouis() {},
     proposerAutorisationsAppareil() {},
     ouvrirLouisAuDemarrage() {},

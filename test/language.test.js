@@ -29,6 +29,14 @@ test('message and appointment read-aloud controls translate and explain the audi
   assert.equal(translate('Écouter le message'), 'Listen to the message');
   assert.equal(translate('Écouter le rendez-vous'), 'Listen to the appointment');
   assert.equal(translate('Arrêtez la dictée avant de lancer la lecture.'), 'Stop dictation before starting playback.');
+  assert.equal(translate('Attendez la fin de la confirmation vocale d’urgence avant de lancer la lecture.'),
+    'Wait until emergency voice confirmation ends before starting playback.');
+  assert.equal(translate('Arrêt du micro en cours. Vous pouvez confirmer avec le bouton.'),
+    'The microphone is stopping. You can confirm using the button.');
+  assert.equal(translate('L’arrêt du micro n’a pas été confirmé. Désactivez-le dans votre navigateur. Vous pouvez confirmer avec le bouton.'),
+    'The microphone has not confirmed it stopped. Disable it in your browser. You can confirm using the button.');
+  assert.equal(translate('Le micro est arrêté. Vous pouvez réessayer ou confirmer avec le bouton.'),
+    'The microphone has stopped. You can try again or confirm using the button.');
   assert.equal(
     translate('La lecture démarre uniquement lorsque vous appuyez sur « Écouter ». Les personnes à proximité peuvent entendre le contenu.'),
     'Playback starts only when you tap “Listen”. People nearby may hear the content.'
