@@ -48,7 +48,7 @@ test('daily recap is requested explicitly, limited to authorised data and ignore
 const start = source.indexOf('    const LOUIS_AUTO_OPEN_STORAGE_PREFIX');
 const end = source.indexOf('    function ouvrirProfilLouisDepuisTableau', start);
 const helpers = source.slice(start, end);
-const todayStart = source.indexOf('    async function lireLouisAujourdhui(');
+const todayStart = source.indexOf('    function effacerApercuLouis()');
 const todayEnd = source.indexOf('    async function envoyerLouis(', todayStart);
 const todayHelper = source.slice(todayStart, todayEnd);
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -311,6 +311,46 @@ test('a late daily reading is not shown or spoken after the caregiver changes se
   await reading;
   assert.equal(view.utterances.length, 0);
   assert.equal(view.element('personal-louis-messages').children.length, 0);
+});
+
+test('daily preview is local, is cleared on hiding and ignores stale senior responses', async () => {
+  const view = createContext({ id: 'alice', role: 'aidant', isPremium: true });
+  const pending = [];
+  view.context.planningRequest = (url, options) => new Promise((resolve, reject) => pending.push({ url, options, resolve, reject }));
+  const start = source.indexOf('    function effacerApercuLouis()');
+  const end = source.indexOf('    async function lireLouisAujourdhui(prefix)', start);
+  vm.runInNewContext(`${source.slice(start, end)}\n globalThis.previewToday = apercuLouisAujourdhui;`, view.context);
+  const first = view.context.previewToday('personal-louis');
+  assert.match(pending[0].url, /^\/api\/assistant\/context\/today/);
+  assert.equal(pending[0].options, undefined);
+  view.context.activeSeniorProfileId = 'senior-2';
+  pending[0].resolve({ text: 'Ancien profil privé' });
+  await first;
+  assert.notEqual(view.element('personal-louis-today-preview').textContent, 'Ancien profil privé');
+  const second = view.context.previewToday('personal-louis');
+  view.element('personal-louis-share-today').checked = true;
+  pending[1].resolve({ text: 'Résumé à vérifier' });
+  await second;
+  assert.equal(view.element('personal-louis-today-preview').textContent, 'Résumé à vérifier');
+  assert.equal(view.element('personal-louis-share-today').checked, true);
+  const third = view.context.previewToday('personal-louis');
+  view.context.document.hidden = true;
+  view.documentListeners.visibilitychange();
+  pending[2].resolve({ text: 'Réponse tardive' });
+  await third;
+  assert.equal(view.element('personal-louis-today-preview').textContent, '');
+  view.context.document.hidden = false;
+  const fourth = view.context.previewToday('personal-louis');
+  pending[3].reject(new Error('Connexion impossible'));
+  await fourth;
+  assert.equal(view.element('personal-louis-today-preview').textContent, 'Connexion impossible');
+  const fifth = view.context.previewToday('personal-louis');
+  view.context.connectedUser = { id: 'bob', role: 'aidant', isPremium: true };
+  view.context.authenticatedViewRevision++;
+  view.context.effacerApercuLouis();
+  pending[4].resolve({ text: 'Compte précédent' });
+  await fifth;
+  assert.equal(view.element('personal-louis-today-preview').textContent, '');
 });
 
 test('Louis waits exactly five seconds after opening each supported Premium account', () => {

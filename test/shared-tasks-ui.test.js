@@ -182,6 +182,7 @@ test('Louis keeps edits made during a request and ignores a response from an ear
     document: { getElementById: element },
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
     planningRequest: (url, options) => new Promise(resolve => pending.push({ resolve, options })),
+    effacerApercuLouis() {},
     chargerConversationLouis: async prefix => reloads.push(prefix)
   };
   const start = source.indexOf('    async function envoyerLouis(prefix)');

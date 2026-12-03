@@ -134,6 +134,7 @@
         .establishment-actions-buttons button { flex: 1 1 170px; text-align: left; }
         #aidant-daily-summary p, #senior-daily-summary p, #pro-daily-summary p { white-space: pre-line; overflow-wrap: anywhere; }
         #aidant-tasks-week p { white-space: pre-line; overflow-wrap: anywhere; }
+        [id$="-today-preview"] { white-space: pre-line; overflow-wrap: anywhere; }
         [id$="-daily-recap"] { white-space: pre-line; overflow-wrap: anywhere; }
         #pro-daily-summary > p[role="status"] { margin: 10px 0; padding: 12px; border-left: 4px solid #78a7c7; border-radius: 8px; background: #f0f7fc; color: #173c55; }
         #pro-daily-summary > #pro-summary-tasks { border-color: #b58b37; background: #fff7e6; color: #503a12; }
@@ -1481,6 +1482,9 @@
               <textarea id="senior-louis-message" maxlength="1200" required></textarea>
               <label class="notification-choice"><input type="checkbox" id="senior-louis-share-today"> Joindre le résumé autorisé du jour à cette demande</label>
               <p class="helper-text">Facultatif : des noms, rendez-vous, interventions, tâches et nombres de messages ou notifications non lus peuvent être envoyés à OpenAI avec votre demande. Ne transmettez pas d’informations médicales ou sensibles.</p>
+              <button type="button" id="senior-louis-preview-today">Voir le résumé sans l’envoyer à l’IA</button>
+              <p class="helper-text">Le résumé est actualisé au moment de l’envoi et peut avoir changé.</p>
+              <p id="senior-louis-today-preview" role="status" aria-live="polite"></p>
               <button type="submit" id="senior-louis-send">Envoyer à Louis</button>
               <button type="button" id="assistant-handoff-button">Contacter l’équipe</button>
             </form>
@@ -2292,6 +2296,9 @@
                         <textarea id="staff-louis-message" maxlength="1200" required></textarea>
                         <label class="notification-choice"><input type="checkbox" id="staff-louis-share-today"> Joindre le résumé autorisé du jour à cette demande</label>
                         <p class="helper-text">Facultatif : des noms, rendez-vous, interventions, tâches et nombres de messages ou notifications non lus peuvent être envoyés à OpenAI avec votre demande. Ne transmettez pas d’informations médicales ou sensibles.</p>
+                        <button type="button" id="staff-louis-preview-today">Voir le résumé sans l’envoyer à l’IA</button>
+                        <p class="helper-text">Le résumé est actualisé au moment de l’envoi et peut avoir changé.</p>
+                        <p id="staff-louis-today-preview" role="status" aria-live="polite"></p>
                         <button type="submit" id="staff-louis-send">Envoyer à Louis</button>
                     </form>
                 </div>
@@ -3005,6 +3012,9 @@
             <textarea id="personal-louis-message" maxlength="1200" required></textarea>
             <label class="notification-choice"><input type="checkbox" id="personal-louis-share-today"> Joindre le résumé autorisé du jour à cette demande</label>
             <p class="helper-text">Facultatif : des noms, rendez-vous, interventions, tâches et nombres de messages ou notifications non lus peuvent être envoyés à OpenAI avec votre demande. Ne transmettez pas d’informations médicales ou sensibles.</p>
+            <button type="button" id="personal-louis-preview-today">Voir le résumé sans l’envoyer à l’IA</button>
+            <p class="helper-text">Le résumé est actualisé au moment de l’envoi et peut avoir changé.</p>
+            <p id="personal-louis-today-preview" role="status" aria-live="polite"></p>
             <button type="submit" id="personal-louis-send">Envoyer à Louis</button>
           </form>
         </div>
@@ -7446,6 +7456,7 @@
     const louisProfileRevisions = Object.create(null);
     const louisProfileSaving = Object.create(null);
     let louisTodayReadRevision = 0;
+    let louisTodayPreviewRevision = 0;
     let louisSoundTest = null;
     let louisSoundRetryNotice = null;
     const louisUnconfirmedMicrophones = new Set();
@@ -7855,6 +7866,7 @@
         if (speechRate) speechRate.value = String(debitVoixLouis(user));
         actualiserVoixLouis(user);
         if (louisRenderedAccount === `${user.id}:${user.role}`) return;
+        effacerApercuLouis();
         document.getElementById('louis-automatic-panel').hidden = true;
         document.getElementById('assistant-chat-panel').hidden = user.role !== 'senior';
         document.getElementById('staff-louis-panel').hidden = user.role !== 'staff';
@@ -8841,6 +8853,7 @@
         }
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {
+                effacerApercuLouis();
                 effacerResumeLouis();
                 arreterLouisAvecConfirmation();
             }
@@ -8980,6 +8993,36 @@
         }
     }
 
+    function effacerApercuLouis() {
+        louisTodayPreviewRevision++;
+        for (const prefix of ['senior-louis', 'personal-louis', 'staff-louis']) {
+            const preview = document.getElementById(`${prefix}-today-preview`);
+            if (preview) preview.textContent = '';
+        }
+    }
+
+    async function apercuLouisAujourdhui(prefix) {
+        if (!connectedUser?.isPremium) return;
+        const preview = document.getElementById(`${prefix}-today-preview`);
+        const userId = connectedUser.id;
+        const role = connectedUser.role;
+        const seniorId = activeSeniorProfileId;
+        const viewRevision = authenticatedViewRevision;
+        const previewRevision = ++louisTodayPreviewRevision;
+        const current = () => connectedUser?.id === userId && connectedUser?.role === role &&
+            connectedUser?.isPremium && authenticatedViewRevision === viewRevision &&
+            louisTodayPreviewRevision === previewRevision && !document.hidden &&
+            (role !== 'aidant' || activeSeniorProfileId === seniorId);
+        preview.textContent = window.generationLiaisonTranslate('Chargement…');
+        try {
+            const language = document.getElementById(`${prefix}-language`)?.value === 'en' ? 'en' : 'fr';
+            const result = await planningRequest(`/api/assistant/context/today?language=${encodeURIComponent(language)}`);
+            if (current()) preview.textContent = result.text;
+        } catch (error) {
+            if (current()) preview.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de préparer le résumé Louis du jour.');
+        }
+    }
+
     async function lireLouisAujourdhui(prefix) {
         if (!connectedUser?.isPremium) {
             document.getElementById(`${prefix}-status`).textContent =
@@ -9069,6 +9112,7 @@
             if (!current()) return;
             if (input.value === original) input.value = '';
             if (shareToday.checked === includeTodayContext) shareToday.checked = false;
+            effacerApercuLouis();
             if (includeTodayContext && connectedUser.role === 'aidant' && activeSeniorProfileId !== seniorId) {
                 status.textContent = window.generationLiaisonTranslate('La réponse concerne la personne précédemment sélectionnée. Consultez la conversation pour la retrouver.');
                 return;
@@ -14626,6 +14670,7 @@
     }
 
     function reinitialiserSuiviPartage() {
+        effacerApercuLouis();
         effacerResumeLouis();
         sharedFollowingRevision++;
         sharedFollowingLoadId++;
@@ -16787,6 +16832,7 @@
         document.getElementById('pro-home-visit-qr-status').textContent = '';
         fermerAccueilLouis();
         annulerPreparationInscription();
+        effacerApercuLouis();
         for (const prefix of ['senior-louis', 'personal-louis', 'staff-louis']) {
             louisProfileRevisions[prefix] = (louisProfileRevisions[prefix] || 0) + 1;
             document.getElementById(`${prefix}-message`).value = '';
@@ -18125,8 +18171,10 @@
             const form = document.getElementById(`${prefix}-form`);
             const today = document.getElementById(`${prefix}-today`);
             const retry = document.getElementById(`${prefix}-retry`);
+            const previewToday = document.getElementById(`${prefix}-preview-today`);
             if (save) save.addEventListener('click', () => enregistrerProfilLouis(prefix));
             if (retry) retry.addEventListener('click', () => { void chargerProfilLouis(prefix); });
+            if (previewToday) previewToday.addEventListener('click', () => { void apercuLouisAujourdhui(prefix); });
             if (form) form.addEventListener('submit', event => {
                 event.preventDefault();
                 envoyerLouis(prefix);

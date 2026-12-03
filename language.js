@@ -944,6 +944,8 @@
     'Joindre le résumé autorisé du jour à cette demande': 'Include today’s authorized summary with this request',
     'Facultatif : des noms, rendez-vous, interventions, tâches et nombres de messages ou notifications non lus peuvent être envoyés à OpenAI avec votre demande. Ne transmettez pas d’informations médicales ou sensibles.': 'Optional: names, appointments, visits, tasks and counts of unread messages or notifications may be sent to OpenAI with your request. Do not send medical or sensitive information.',
     'La réponse concerne la personne précédemment sélectionnée. Consultez la conversation pour la retrouver.': 'The response concerns the previously selected person. Open the conversation to find it.',
+    'Voir le résumé sans l’envoyer à l’IA': 'View the summary without sending it to the AI',
+    'Le résumé est actualisé au moment de l’envoi et peut avoir changé.': 'The summary is refreshed when you send it and may have changed.',
     'Préparer sans envoyer': 'Prepare without sending',
     'Complétez et vérifiez la question avant de l’envoyer. Ne renseignez pas de données de santé ou sensibles. Louis peut se tromper : vérifiez auprès de l’organisme concerné.': 'Complete and check the question before sending it. Do not enter health or sensitive information. Louis can make mistakes: check with the relevant organization.',
     'Votre question est conservée. Effacez-la avant de préparer une autre question.': 'Your question has been kept. Clear it before preparing another one.',
