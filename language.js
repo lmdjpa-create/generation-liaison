@@ -4604,7 +4604,8 @@
     'Statut du rendez-vous : {status}.': 'Appointment status: {status}.',
     'Connectez-vous avec un compte autorisé par l’administrateur du serveur.':
       'Sign in with an account authorized by the server administrator.',
-    'Retour': 'Back'
+    'Retour': 'Back',
+    'Aller au contenu principal': 'Skip to main content'
   };
 
   for (let row = 1; row <= 3; row++) {

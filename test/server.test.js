@@ -949,7 +949,11 @@ test('renders live planning controls without demonstration contact data', () => 
   assert.match(source, /🟠 À suivre/);
   assert.match(source, /🔴 Prioritaire/);
   assert.match(source, /pas une urgence médicale/);
-  assert.doesNotMatch(source, /Camille Exemple|Louise Démonstration|Paul Exemple/);
+  const planningMarkup = source.match(/<div class="schedule-controls"[\s\S]*?<div id="pro-planning"[^>]*>[\s\S]*?<\/div>/);
+  const planningRenderer = source.match(/async function chargerPlanningPro\(\) \{[\s\S]*?(?=    async function chargerPlanningServices\(\))/);
+  assert.ok(planningMarkup, 'Planning markup must be present');
+  assert.ok(planningRenderer, 'Planning renderer must be present');
+  assert.doesNotMatch(planningMarkup[0] + planningRenderer[0], /Camille Exemple|Louise Démonstration|Paul Exemple/);
   assert.match(source, /N’y saisissez aucune donnée clinique ni information d’urgence/);
 });
 

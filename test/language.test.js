@@ -161,6 +161,15 @@ function setup(initialLanguage = 'fr', texts = ['Date de naissance', 'Chargement
   return { window, document, nodes, attributes };
 }
 
+test('skip link translates and returns to French when the language changes', () => {
+  const app = setup('en', ['Aller au contenu principal']);
+  assert.equal(app.nodes[0].textContent, 'Skip to main content');
+  app.window.generationLiaisonSetLanguage('fr');
+  assert.equal(app.nodes[0].textContent, 'Aller au contenu principal');
+  app.window.generationLiaisonSetLanguage('en');
+  assert.equal(app.nodes[0].textContent, 'Skip to main content');
+});
+
 test('static text and labels translate and return to French', () => {
   const app = setup('en');
   assert.equal(app.nodes[0].textContent, 'Date of birth');
