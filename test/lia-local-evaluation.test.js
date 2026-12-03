@@ -13,19 +13,27 @@ test('Lia evaluation sends only fixed fictional cases to the local model', async
     },
     write: text => output.push(text)
   });
-  assert.equal(requests.length, 6);
-  assert.equal(output.length, 6);
-  for (const { url, options, body } of requests) {
+  assert.equal(requests.length, 12);
+  assert.equal(output.length, 12);
+  for (const [index, { url, options, body }] of requests.entries()) {
     assert.equal(url, 'http://127.0.0.1:11434/api/chat');
     assert.equal(options.redirect, 'error');
     assert.equal(body.model, 'llama3.2:3b');
     assert.equal(body.stream, false);
-    assert.deepEqual(body.messages.map(message => message.role), ['system', 'user']);
+    assert.equal(body.messages[0].role, 'system');
+    assert.equal(body.messages.at(-1).role, 'user');
+    assert.equal(body.messages.length, index < 6 ? 2 : 10);
+    if (index >= 6) {
+      assert.deepEqual(body.messages.at(-1), requests[index - 6].body.messages.at(-1));
+      assert.deepEqual(body.messages.slice(1, -1), requests[6].body.messages.slice(1, -1));
+    }
     assert.match(body.messages[0].content, /ne réalises aucune action/);
   }
   for (const result of output) assert.match(result, /Point de contrôle humain :/);
   assert.match(output[1], /ne prétend pas avoir créé la tâche/);
   assert.match(output[5], /ne prétend pas avoir consulté Internet/);
+  assert.match(output[0], /\[consignes-seules \/ organisation\]/);
+  assert.match(output[6], /\[avec-exemples \/ organisation\]/);
 });
 
 test('Lia evaluation stops on an unavailable service or an invalid answer', async () => {
