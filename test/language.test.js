@@ -90,6 +90,8 @@ test('Louis voice selection and its privacy notice translate to English', () => 
   assert.equal(translate('L’essai de la voix est terminé.'), 'The voice sample has finished.');
   assert.equal(translate('Attendez l’arrêt du microphone avant de tester la voix. Si l’arrêt n’est pas confirmé, désactivez le micro dans le navigateur et rechargez la page.'),
     'Wait for the microphone to stop before testing the voice. If it does not confirm it has stopped, disable the microphone in the browser and reload the page.');
+  assert.equal(translate('Le microphone est arrêté. Vous pouvez tester la voix.'),
+    'The microphone has stopped. You can test the voice.');
 });
 
 test('daily reassurance explains that selecting a mood does not notify caregivers', () => {

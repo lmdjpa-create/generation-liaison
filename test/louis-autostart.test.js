@@ -430,9 +430,48 @@ test('voice sample waits for Louis microphone stop confirmation and needs an exp
   assert.equal(view.utterances.length, 1, 'a stop timeout must not be mistaken for microphone confirmation');
   recognition.onend();
   assert.equal(view.utterances.length, 1);
+  assert.match(view.element('louis-permission-status').textContent, /microphone est arrêté.*tester la voix/);
   await view.context.testPermission('son');
   assert.equal(view.utterances.length, 2);
   assert.equal(view.utterances[1].text, 'Bonjour. Je suis Louis.');
+});
+
+test('a late microphone stop does not overwrite a newer status or a different account', async () => {
+  for (const change of ['status', 'account', 'dictation']) {
+    const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+    view.context.launchLouis(view.context.connectedUser);
+    view.tick(5000);
+    view.utterances[0].onend();
+    const recognition = view.recognitions[0];
+    recognition.abort = () => {};
+    await view.context.testPermission('son');
+    if (change === 'status') view.element('louis-permission-status').textContent = 'Autre action';
+    if (change === 'account') view.context.connectedUser = { id: 'other', role: 'senior', isPremium: true };
+    if (change === 'dictation') view.context.messageDictation = {};
+    const status = view.element('louis-permission-status').textContent;
+    recognition.onend();
+    assert.equal(view.element('louis-permission-status').textContent, status, change);
+    assert.equal(view.utterances.length, 1, change);
+  }
+});
+
+test('microphone stop confirmation remains actionable after changing language', async () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  view.utterances[0].onend();
+  const recognition = view.recognitions[0];
+  recognition.abort = () => {};
+  await view.context.testPermission('son');
+  const waiting = view.element('louis-permission-status').textContent;
+  view.context.window.generationLiaisonTranslate = text => ({
+    [waiting]: 'Wait for the microphone.',
+    'Le microphone est arrêté. Vous pouvez tester la voix.': 'The microphone has stopped. You can test the voice.'
+  })[text] || text;
+  view.element('louis-permission-status').textContent = 'Wait for the microphone.';
+  recognition.onend();
+  assert.equal(view.element('louis-permission-status').textContent, 'The microphone has stopped. You can test the voice.');
+  assert.equal(view.utterances.length, 1);
 });
 
 test('voice sample does not start during other dictation or emergency voice confirmation', async () => {

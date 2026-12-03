@@ -7313,6 +7313,7 @@
     const LOUIS_SPEECH_RATE_STORAGE_PREFIX = 'generation-liaison-louis-speech-rate-';
     const LOUIS_SPEECH_VOICE_STORAGE_PREFIX = 'generation-liaison-louis-speech-voice-';
     const LOUIS_SPEECH_RATES = [0.8, 0.9, 1, LOUIS_SPEECH_RATE, 1.3];
+    const LOUIS_SOUND_WAIT_MICROPHONE = 'Attendez l’arrêt du microphone avant de tester la voix. Si l’arrêt n’est pas confirmé, désactivez le micro dans le navigateur et rechargez la page.';
     let preparationInscription = null;
     let terminerAttentePreparationInscription = null;
     let preparationInscriptionRevision = 0;
@@ -7325,6 +7326,7 @@
     let louisPermissionRevision = 0;
     let louisRenderedAccount = null;
     let louisSoundTest = null;
+    let louisSoundRetryNotice = null;
     const louisUnconfirmedMicrophones = new Set();
     const louisTargets = {
         senior: { detailsId: 'senior-auto-louis-details', prefix: 'senior-louis' },
@@ -7818,7 +7820,11 @@
                 }
                 arreterAccueilLouis(undefined, true);
                 if (louisUnconfirmedMicrophones.size) {
-                    statutAutorisationAppareil('Attendez l’arrêt du microphone avant de tester la voix. Si l’arrêt n’est pas confirmé, désactivez le micro dans le navigateur et rechargez la page.');
+                    statutAutorisationAppareil(LOUIS_SOUND_WAIT_MICROPHONE);
+                    louisSoundRetryNotice = {
+                        userId, role: connectedUser.role,
+                        text: document.getElementById('louis-permission-status').textContent
+                    };
                     return;
                 }
                 if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') throw new Error('Le son de Louis n’est pas disponible sur cet appareil.');
@@ -8060,6 +8066,18 @@
             recognition.onend = () => {
                 window.generationLiaisonListenings?.delete(recognition);
                 louisUnconfirmedMicrophones.delete(recognition);
+                if (!louisUnconfirmedMicrophones.size && louisSoundRetryNotice) {
+                    const notice = louisSoundRetryNotice;
+                    louisSoundRetryNotice = null;
+                    const status = document.getElementById('louis-permission-status');
+                    if (connectedUser?.id === notice.userId && connectedUser?.role === notice.role &&
+                        !louisAccueil?.recognition && !messageDictation && !taskDictation &&
+                        !wellbeingDictation && !emergencyVoiceRecognition &&
+                        (status.textContent === notice.text ||
+                         status.textContent === window.generationLiaisonTranslate(LOUIS_SOUND_WAIT_MICROPHONE))) {
+                        statutAutorisationAppareil('Le microphone est arrêté. Vous pouvez tester la voix.');
+                    }
+                }
                 if (louisStoppedRecognition === recognition) {
                     louisStoppedRecognition = null;
                     window.clearTimeout(louisStopGuardTimer);
