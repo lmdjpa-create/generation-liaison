@@ -174,14 +174,14 @@ test('Louis preparation keeps existing text and never sends the question', () =>
 test('Louis keeps edits made during a request and ignores a response from an earlier session', async () => {
   const elements = new Map(), pending = [], reloads = [];
   const element = id => {
-    if (!elements.has(id)) elements.set(id, { value: '', textContent: '', disabled: false });
+    if (!elements.has(id)) elements.set(id, { value: '', textContent: '', disabled: false, checked: false });
     return elements.get(id);
   };
   const context = {
-    connectedUser: { id: 'alice', isPremium: true }, authenticatedViewRevision: 1, louisProfileRevisions: {},
+    connectedUser: { id: 'alice', role: 'aidant', isPremium: true }, authenticatedViewRevision: 1, louisProfileRevisions: {}, activeSeniorProfileId: 'senior-1',
     document: { getElementById: element },
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
-    planningRequest: () => new Promise(resolve => pending.push(resolve)),
+    planningRequest: (url, options) => new Promise(resolve => pending.push({ resolve, options })),
     chargerConversationLouis: async prefix => reloads.push(prefix)
   };
   const start = source.indexOf('    async function envoyerLouis(prefix)');
@@ -190,18 +190,29 @@ test('Louis keeps edits made during a request and ignores a response from an ear
   const input = element('personal-louis-message'), send = element('personal-louis-send');
   input.value = 'Première question';
   const first = context.envoyerLouis('personal-louis');
+  assert.equal(pending[0].options.body.includeTodayContext, false);
   input.value = 'Autre question en préparation';
-  pending[0]({});
+  pending[0].resolve({});
   await first;
   assert.equal(input.value, 'Autre question en préparation');
   assert.deepEqual(reloads, ['personal-louis']);
+  element('personal-louis-share-today').checked = true;
   const second = context.envoyerLouis('personal-louis');
+  assert.equal(pending[1].options.body.includeTodayContext, true);
+  context.activeSeniorProfileId = 'senior-2';
+  pending[1].resolve({});
+  await second;
+  assert.equal(element('personal-louis-share-today').checked, false);
+  assert.match(element('personal-louis-status').textContent, /précédemment sélectionnée/);
+  assert.equal(reloads.length, 1);
+  input.value = 'Question précédente';
+  const third = context.envoyerLouis('personal-louis');
   context.authenticatedViewRevision++;
   context.connectedUser = { id: 'bob', isPremium: true };
   input.value = 'Question du nouveau compte';
   send.disabled = false;
-  pending[1]({});
-  await second;
+  pending[2].resolve({});
+  await third;
   assert.equal(input.value, 'Question du nouveau compte');
   assert.equal(send.disabled, false);
   assert.equal(reloads.length, 1);

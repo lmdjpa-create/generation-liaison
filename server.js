@@ -1090,23 +1090,31 @@ async function buildAssistantTodayContext(user, language = 'fr') {
       .map(item => ({ title: item.title, scheduledAt: item.scheduledAt, person: item.person || null })));
   } else if (user.role === 'aidant' && user.seniorId) {
     const seniorResult = await pool.query(
-      `SELECT id, senior_id, name FROM app_users WHERE id = $1 AND role = 'senior' AND is_active = TRUE LIMIT 1`,
-      [user.seniorId]
+      `SELECT senior.id, senior.senior_id, senior.name
+       FROM app_users senior
+       JOIN app_aidant_senior_links link ON link.senior_profile_id = senior.senior_id
+       WHERE senior.senior_id = $1 AND senior.role = 'senior' AND senior.is_active = TRUE
+         AND link.aidant_user_id = $2 AND link.suspended_at IS NULL
+       LIMIT 1`,
+      [user.seniorId, user.id]
     );
     const senior = seniorResult.rows[0];
-    if (senior) {
-      const agenda = await loadPersonalAgenda(senior, today, tomorrow.toISOString().slice(0, 10), [], false);
-      appointments.push(...agenda.filter(item => dateInTimeZone(new Date(item.scheduledAt), 'Europe/Paris') === today)
-        .map(item => ({ title: item.title, scheduledAt: item.scheduledAt, person: senior.name })));
-      const taskResult = await pool.query(
-        `SELECT title, due_date FROM app_shared_tasks
-         WHERE senior_id = $1 AND completed = FALSE
-           AND (due_date IS NULL OR due_date <= $2::date)
-         ORDER BY due_date ASC NULLS LAST, created_at DESC LIMIT 20`,
-        [senior.senior_id, today]
-      );
-      tasks.push(...taskResult.rows.map(row => ({ title: row.title, person: senior.name, dueDate: row.due_date })));
+    if (!senior) {
+      const error = new Error('Ce profil senior n’est plus associé à votre compte.');
+      error.status = 403;
+      throw error;
     }
+    const agenda = await loadPersonalAgenda(senior, today, tomorrow.toISOString().slice(0, 10), [], false);
+    appointments.push(...agenda.filter(item => dateInTimeZone(new Date(item.scheduledAt), 'Europe/Paris') === today)
+      .map(item => ({ title: item.title, scheduledAt: item.scheduledAt, person: senior.name })));
+    const taskResult = await pool.query(
+      `SELECT title, due_date FROM app_shared_tasks
+       WHERE senior_id = $1 AND completed = FALSE
+         AND (due_date IS NULL OR due_date <= $2::date)
+       ORDER BY due_date ASC NULLS LAST, created_at DESC LIMIT 20`,
+      [senior.senior_id, today]
+    );
+    tasks.push(...taskResult.rows.map(row => ({ title: row.title, person: senior.name, dueDate: row.due_date })));
   } else if (user.role === 'pro') {
     const visitResult = await pool.query(
       `SELECT visit.id, visit.scheduled_at, visit.status, recipient.name AS recipient_name
@@ -1172,7 +1180,10 @@ async function buildAssistantTodayContext(user, language = 'fr') {
       ? `${inbox.rows[0].count} unread message(s).`
       : `${inbox.rows[0].count} message(s) non lu(s).`
   ];
-  if (appointments.length) {
+  if (user.role === 'aidant' && !user.seniorId) {
+    lines.push(english ? 'No supported person selected; their appointments and tasks were not checked.' :
+      'Aucune personne accompagnée sélectionnée : ses rendez-vous et tâches n’ont pas été consultés.');
+  } else if (appointments.length) {
     lines.push(english ? 'Appointments or interventions today:' : 'Rendez-vous ou interventions aujourd’hui :');
     appointments.forEach(item => {
       const time = item.scheduledAt
@@ -1197,6 +1208,9 @@ app.post('/api/assistant/message', requireAuth, async (req, res) => {
   }
   const content = validateAssistantMessage(req.body?.message);
   if (!content) return res.status(400).json({ error: 'Écrivez une question de 1 à 1 200 caractères.' });
+  if (req.body?.includeTodayContext !== undefined && typeof req.body.includeTodayContext !== 'boolean') {
+    return res.status(400).json({ error: 'Choix de partage du résumé invalide.' });
+  }
   if (!limitAssistantMessages(req.authUser.id)) {
     return res.status(429).json({ error: 'Vous avez fait plusieurs demandes. Réessayez dans une minute.' });
   }
@@ -1217,9 +1231,8 @@ app.post('/api/assistant/message', requireAuth, async (req, res) => {
     if (!process.env.OPENAI_API_KEY) {
       return res.status(503).json({ error: 'Louis n’est pas encore configuré par l’équipe.' });
     }
-    const asksDailyContext = /\b(rendez-vous|agenda|planning|aujourd'hui|aujourdhui|taches?|notifications?|messages?\s+non lus?|messages?)\b/i.test(content);
     let prompt = content;
-    if (asksDailyContext) {
+    if (req.body?.includeTodayContext === true) {
       const context = await buildAssistantTodayContext(req.authUser, profile.language);
       prompt = `${context}\n\nDemande de l’utilisateur : ${content}`;
     }
@@ -6551,6 +6564,7 @@ app.get('/api/assistant/context/today', requireAuth, async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     res.json({ text });
   } catch (error) {
+    if (error.status) return res.status(error.status).json({ error: error.message });
     sendApiError(res, error, 'Impossible de préparer le résumé Louis du jour.');
   }
 });

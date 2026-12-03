@@ -166,6 +166,7 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
   const context = {
     connectedUser: user,
     authenticatedViewRevision: 0,
+    activeSeniorProfileId: 'senior-1',
     messageDictation: null,
     taskDictation: null,
     wellbeingDictation: null,
@@ -298,6 +299,18 @@ test('stopping Louis or changing session prevents a pending daily reading', asyn
   await second;
   assert.equal(view.utterances.length, 0);
   assert.equal(view.element('senior-louis-messages').children.length, 0);
+});
+
+test('a late daily reading is not shown or spoken after the caregiver changes senior', async () => {
+  const view = createContext({ id: 'alice', role: 'aidant', isPremium: true });
+  let resolve;
+  view.context.planningRequest = () => new Promise(done => { resolve = done; });
+  const reading = view.context.readToday('personal-louis');
+  view.context.activeSeniorProfileId = 'senior-2';
+  resolve({ text: 'Rendez-vous privé de la première personne' });
+  await reading;
+  assert.equal(view.utterances.length, 0);
+  assert.equal(view.element('personal-louis-messages').children.length, 0);
 });
 
 test('Louis waits exactly five seconds after opening each supported Premium account', () => {

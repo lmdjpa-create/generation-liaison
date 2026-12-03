@@ -1479,6 +1479,8 @@
               <p class="helper-text">Complétez et vérifiez la question avant de l’envoyer. Ne renseignez pas de données de santé ou sensibles. Louis peut se tromper : vérifiez auprès de l’organisme concerné.</p>
               <label for="senior-louis-message">Votre demande à Louis</label>
               <textarea id="senior-louis-message" maxlength="1200" required></textarea>
+              <label class="notification-choice"><input type="checkbox" id="senior-louis-share-today"> Joindre le résumé autorisé du jour à cette demande</label>
+              <p class="helper-text">Facultatif : des noms, rendez-vous, interventions, tâches et nombres de messages ou notifications non lus peuvent être envoyés à OpenAI avec votre demande. Ne transmettez pas d’informations médicales ou sensibles.</p>
               <button type="submit" id="senior-louis-send">Envoyer à Louis</button>
               <button type="button" id="assistant-handoff-button">Contacter l’équipe</button>
             </form>
@@ -2288,6 +2290,8 @@
                     <form id="staff-louis-form" class="assistant-chat-form">
                         <label for="staff-louis-message">Votre demande à Louis</label>
                         <textarea id="staff-louis-message" maxlength="1200" required></textarea>
+                        <label class="notification-choice"><input type="checkbox" id="staff-louis-share-today"> Joindre le résumé autorisé du jour à cette demande</label>
+                        <p class="helper-text">Facultatif : des noms, rendez-vous, interventions, tâches et nombres de messages ou notifications non lus peuvent être envoyés à OpenAI avec votre demande. Ne transmettez pas d’informations médicales ou sensibles.</p>
                         <button type="submit" id="staff-louis-send">Envoyer à Louis</button>
                     </form>
                 </div>
@@ -2999,6 +3003,8 @@
             <p class="helper-text">Complétez et vérifiez la question avant de l’envoyer. Ne renseignez pas de données de santé ou sensibles. Louis peut se tromper : vérifiez auprès de l’organisme concerné.</p>
             <label for="personal-louis-message">Votre demande à Louis</label>
             <textarea id="personal-louis-message" maxlength="1200" required></textarea>
+            <label class="notification-choice"><input type="checkbox" id="personal-louis-share-today"> Joindre le résumé autorisé du jour à cette demande</label>
+            <p class="helper-text">Facultatif : des noms, rendez-vous, interventions, tâches et nombres de messages ou notifications non lus peuvent être envoyés à OpenAI avec votre demande. Ne transmettez pas d’informations médicales ou sensibles.</p>
             <button type="submit" id="personal-louis-send">Envoyer à Louis</button>
           </form>
         </div>
@@ -7856,6 +7862,8 @@
         for (const prefix of ['senior-louis', 'personal-louis', 'staff-louis']) {
             louisProfileRevisions[prefix] = (louisProfileRevisions[prefix] || 0) + 1;
             document.getElementById(`${prefix}-message`).value = '';
+            document.getElementById(`${prefix}-share-today`).checked = false;
+            document.getElementById(`${prefix}-share-today`).disabled = false;
             document.getElementById(`${prefix}-messages`).replaceChildren();
             document.getElementById(`${prefix}-status`).textContent = '';
             document.getElementById(`${prefix}-consent`).checked = false;
@@ -8984,9 +8992,11 @@
         const viewRevision = authenticatedViewRevision;
         const readRevision = ++louisTodayReadRevision;
         const profileRevision = louisProfileRevisions[prefix];
+        const seniorId = connectedUser.role === 'aidant' ? activeSeniorProfileId : null;
         const current = () => connectedUser?.id === userId && connectedUser?.isPremium &&
             authenticatedViewRevision === viewRevision && readRevision === louisTodayReadRevision &&
-            louisProfileRevisions[prefix] === profileRevision && !document.hidden;
+            louisProfileRevisions[prefix] === profileRevision &&
+            (connectedUser.role !== 'aidant' || activeSeniorProfileId === seniorId) && !document.hidden;
         status.textContent = window.generationLiaisonTranslate('Préparation des informations du jour…');
         try {
             const languageSelect = document.getElementById(`${prefix}-language`);
@@ -9038,6 +9048,7 @@
         const input = document.getElementById(`${prefix}-message`);
         const send = document.getElementById(`${prefix}-send`);
         const status = document.getElementById(`${prefix}-status`);
+        const shareToday = document.getElementById(`${prefix}-share-today`);
         if (send.disabled) return;
         const original = input.value;
         const message = original.trim();
@@ -9048,19 +9059,28 @@
         const userId = connectedUser.id;
         const revision = authenticatedViewRevision;
         const profileRevision = louisProfileRevisions[prefix];
+        const seniorId = activeSeniorProfileId;
+        const includeTodayContext = shareToday.checked;
         const current = () => revision === authenticatedViewRevision && connectedUser?.id === userId &&
             connectedUser?.isPremium && louisProfileRevisions[prefix] === profileRevision;
         send.disabled = true;
         try {
-            await planningRequest('/api/assistant/message', { method: 'POST', body: { message } });
+            await planningRequest('/api/assistant/message', { method: 'POST', body: { message, includeTodayContext } });
             if (!current()) return;
             if (input.value === original) input.value = '';
+            if (shareToday.checked === includeTodayContext) shareToday.checked = false;
+            if (includeTodayContext && connectedUser.role === 'aidant' && activeSeniorProfileId !== seniorId) {
+                status.textContent = window.generationLiaisonTranslate('La réponse concerne la personne précédemment sélectionnée. Consultez la conversation pour la retrouver.');
+                return;
+            }
             status.textContent = window.generationLiaisonTranslate('Réponse de Louis reçue.');
             await chargerConversationLouis(prefix);
         } catch (error) {
             if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Louis n’a pas pu préparer de réponse.');
         } finally {
-            if (current()) send.disabled = false;
+            if (current()) {
+                send.disabled = false;
+            }
         }
     }
 
@@ -15185,6 +15205,8 @@
             switchScreen('settings');
         });
         document.getElementById('aidant-senior-select').addEventListener('change', event => {
+            arreterLouisAvecConfirmation();
+            document.getElementById('personal-louis-share-today').checked = false;
             reinitialiserSuiviPartage();
             reinitialiserCarnetEtablissement();
             historyLoadId++;
@@ -16768,6 +16790,8 @@
         for (const prefix of ['senior-louis', 'personal-louis', 'staff-louis']) {
             louisProfileRevisions[prefix] = (louisProfileRevisions[prefix] || 0) + 1;
             document.getElementById(`${prefix}-message`).value = '';
+            document.getElementById(`${prefix}-share-today`).checked = false;
+            document.getElementById(`${prefix}-share-today`).disabled = false;
             document.getElementById(`${prefix}-messages`).replaceChildren();
             document.getElementById(`${prefix}-status`).textContent = '';
             document.getElementById(`${prefix}-consent`).checked = false;

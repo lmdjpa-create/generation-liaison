@@ -704,6 +704,62 @@ test('announcements are authorized, role-targeted and confined to the director�
   assert.equal(staffOnly.data.recipients, 1);
 });
 
+test('Louis shares daily context with AI only when requested and uses the selected linked senior', async () => {
+  const senior = await register('louis-context-senior@example.test', 'senior');
+  const other = await register('louis-context-other@example.test', 'senior');
+  const aidant = await register('louis-context-aidant@example.test', 'aidant');
+  const seniorId = senior.user.seniorId;
+  await db.query("UPDATE app_users SET premium_status = 'active', premium_until = NULL WHERE id = $1", [aidant.user.id]);
+  await db.query(`INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
+    VALUES ($1, $2, $1)`, [aidant.user.id, seniorId]);
+  assert.equal((await request('/api/shared-tasks', { user: senior, body: { title: 'Courses autorisées' } })).status, 201);
+  assert.equal((await request('/api/shared-tasks', { user: other, body: { title: 'Tâche privée autre personne' } })).status, 201);
+  assert.equal((await request('/api/assistant/profile', { user: aidant, method: 'PATCH',
+    body: { enabled: true, consent: true, language: 'fr', customInstructions: '' } })).status, 200);
+  const originalFetch = global.fetch, oldKey = process.env.OPENAI_API_KEY;
+  const originalEnabled = (await db.query('SELECT enabled FROM app_ai_settings WHERE id = 1')).rows[0].enabled;
+  let payload;
+  global.fetch = async (url, options) => {
+    if (url === 'https://api.openai.com/v1/responses') {
+      payload = JSON.parse(options.body);
+      return new Response(JSON.stringify({ output_text: 'Réponse de test.' }), { status: 200 });
+    }
+    return originalFetch(url, options);
+  };
+  process.env.OPENAI_API_KEY = 'test-key';
+  try {
+    await db.query('UPDATE app_ai_settings SET enabled = TRUE WHERE id = 1');
+    const summary = await request('/api/assistant/context/today', { user: aidant, seniorId });
+    assert.equal(summary.status, 200);
+    assert.match(summary.data.text, /Courses autorisées/);
+    assert.doesNotMatch(summary.data.text, /Tâche privée autre personne/);
+    const noSenior = await request('/api/assistant/context/today', { user: aidant });
+    assert.match(noSenior.data.text, /Aucune personne accompagnée sélectionnée/);
+    assert.doesNotMatch(noSenior.data.text, /Courses autorisées/);
+    const question = 'Aide-moi à préparer un message pour demain';
+    const ordinary = await request('/api/assistant/message', { user: aidant, seniorId, body: { message: question } });
+    assert.equal(ordinary.status, 200, JSON.stringify(ordinary.data));
+    assert.equal(payload.input[0].content, question);
+    const invalid = await request('/api/assistant/message', { user: aidant, seniorId,
+      body: { message: question, includeTodayContext: 'true' } });
+    assert.equal(invalid.status, 400);
+    const shared = await request('/api/assistant/message', { user: aidant, seniorId,
+      body: { message: question, includeTodayContext: true } });
+    assert.equal(shared.status, 200, JSON.stringify(shared.data));
+    assert.match(payload.input[0].content, /Courses autorisées/);
+    assert.doesNotMatch(payload.input[0].content, /Tâche privée autre personne/);
+    await db.query('UPDATE app_aidant_senior_links SET suspended_at = CURRENT_TIMESTAMP WHERE aidant_user_id = $1 AND senior_profile_id = $2', [aidant.user.id, seniorId]);
+    assert.equal((await request('/api/assistant/context/today', { user: aidant, seniorId })).status, 403);
+    assert.equal((await request('/api/assistant/message', { user: aidant, seniorId,
+      body: { message: question, includeTodayContext: true } })).status, 403);
+  } finally {
+    global.fetch = originalFetch;
+    if (oldKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = oldKey;
+    await db.query('UPDATE app_ai_settings SET enabled = $1 WHERE id = 1', [originalEnabled]);
+  }
+});
+
 test('personal Louis requires paid access and explicit consent before human handoff', async () => {
   const senior = await register('disabled-chat-senior@example.test', 'senior');
   const aidant = await register('disabled-chat-aidant@example.test', 'aidant');
