@@ -2357,7 +2357,7 @@ test('shared visit tracking discards stale account, profile and refresh results'
   const pending = [];
   const context = {
     connectedUser: { id: 'alice', role: 'aidant' }, activeSeniorProfileId: 'first',
-    sharedFollowingRevision: 0, sharedFollowingLoadId: 0, consentLoadId: 0,
+    sharedFollowingRevision: 0, sharedFollowingLoadId: 0, consentLoadId: 0, effacerResumeLouis() {},
     window: { generationLiaisonTranslate: text => text },
     document: { getElementById: element },
     planningRequest: () => new Promise((resolve, reject) => pending.push({ resolve, reject })),

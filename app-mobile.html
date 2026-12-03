@@ -133,6 +133,7 @@
         .establishment-actions-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
         .establishment-actions-buttons button { flex: 1 1 170px; text-align: left; }
         #aidant-daily-summary p, #senior-daily-summary p, #pro-daily-summary p { white-space: pre-line; overflow-wrap: anywhere; }
+        [id$="-daily-recap"] { white-space: pre-line; overflow-wrap: anywhere; }
         #pro-daily-summary > p[role="status"] { margin: 10px 0; padding: 12px; border-left: 4px solid #78a7c7; border-radius: 8px; background: #f0f7fc; color: #173c55; }
         #pro-daily-summary > #pro-summary-tasks { border-color: #b58b37; background: #fff7e6; color: #503a12; }
         #pro-daily-summary > #pro-summary-following { border-color: #8c79b6; background: #f6f1fc; color: #3e3155; }
@@ -1987,7 +1988,7 @@
             <details class="senior-disclosure senior-explanation" data-help-for="#senior-tasks-refresh">
                 <summary>Explications</summary>
                 <div class="gl-help-bubble">
-                <p class="helper-text">Chacun peut se proposer ou attribuer une tâche à une personne associée ou à un intervenant enregistré dans l’annuaire partagé. L’intervenant reçoit une notification dans l’application ; pour une autre personne, prévenez-la. L’attribution ne confirme pas son accord. Vous pouvez libérer une tâche si nécessaire.</p>
+                <p class="helper-text">Chacun peut se proposer ou attribuer une tâche à un aidant associé ou à un intervenant enregistré dans l’annuaire partagé. L’aidant peut accepter ou refuser la proposition. L’attribution à un intervenant ne confirme pas son accord. Les notifications ne garantissent pas la réception.</p>
                 <p class="helper-text">Dates selon l’heure de Paris. Les aidants peuvent activer leurs propres rappels.</p>
                 </div>
             </details>
@@ -2352,6 +2353,12 @@
         <p>Vous pouvez demander un relais pour prendre du temps pour vous. Parlez-en à une personne de confiance ou à un professionnel ; les solutions et leurs conditions dépendent de votre situation.</p>
         <p>Pour trouver une plateforme en France, consultez l’annuaire public français :</p>
         <a href="https://www.pour-les-personnes-agees.gouv.fr/annuaire-points-dinformation-et-plateformes-de-repit" target="_blank" rel="noopener noreferrer">Trouver une plateforme d’accompagnement et de répit</a>
+        <p>Pour connaître les aides et les formations, consultez les informations publiques françaises. Les conditions dépendent de votre situation.</p>
+        <ul>
+          <li><a href="https://www.pour-les-personnes-agees.gouv.fr/solutions-pour-les-aidants/trouver-du-soutien" target="_blank" rel="noopener noreferrer">Trouver du soutien et des formations</a></li>
+          <li><a href="https://www.pour-les-personnes-agees.gouv.fr/solutions-pour-les-aidants/soutien-financier/l-aide-au-repit-dans-le-cadre-de-l-apa" target="_blank" rel="noopener noreferrer">Comprendre l’aide au répit dans le cadre de l’APA</a></li>
+          <li><a href="https://www.pour-les-personnes-agees.gouv.fr/solutions-pour-les-aidants/travailler-et-aider-un-proche/le-conge-de-proche-aidant" target="_blank" rel="noopener noreferrer">Se renseigner sur le congé de proche aidant</a></li>
+        </ul>
         <p>En France, si vous accompagnez une personne en situation de handicap, le <a href="tel:0800360360">0 800 360 360</a> peut vous orienter. En cas d’urgence en France, appelez le 15 ou le 112. Dans un autre pays, contactez les secours locaux.</p>
       </details>
     </section>
@@ -2414,7 +2421,7 @@
         <details class="senior-disclosure senior-explanation" data-help-for="#aidant-tasks-refresh">
           <summary>Explications</summary>
           <div class="gl-help-bubble">
-        <p class="helper-text">Vous pouvez vous proposer ou attribuer une tâche à une personne associée ou à un intervenant enregistré dans l’annuaire partagé. L’intervenant reçoit une notification dans l’application ; pour une autre personne, prévenez-la. L’attribution ne confirme pas son accord. Vous pouvez libérer une tâche confiée à un intervenant.</p>
+        <p class="helper-text">Vous pouvez vous proposer ou attribuer une tâche à un aidant associé ou à un intervenant enregistré dans l’annuaire partagé. L’aidant peut accepter ou refuser la proposition. L’attribution à un intervenant ne confirme pas son accord. Les notifications ne garantissent pas la réception.</p>
         <p class="helper-text">Dates selon l’heure de Paris. Les rappels facultatifs se règlent dans Réglages.</p>
           </div>
         </details>
@@ -2764,6 +2771,8 @@
             <form id="message-form-senior">
                 <label for="message-text-senior">Votre message</label>
                 <textarea id="message-text-senior" maxlength="2000" required></textarea>
+                <p class="helper-text">Votre brouillon reste temporairement dans cet onglet, même sans connexion. Il peut être visible sur un appareil partagé. Il n’est jamais envoyé automatiquement ; vérifiez la conversation avant de réessayer un envoi non confirmé.</p>
+                <p id="message-network-senior" class="helper-text" role="status" aria-live="polite"></p>
                 <div class="message-emoji-bar" id="message-emojis-senior" aria-label="Ajouter un emoji">
                     <button type="button" class="message-emoji-button" aria-label="Ajouter sourire" onclick="ajouterEmojiMessagerie('senior', '😊')">😊</button>
                     <button type="button" class="message-emoji-button" aria-label="Ajouter rire" onclick="ajouterEmojiMessagerie('senior', '😂')">😂</button>
@@ -2826,6 +2835,8 @@
             <form id="message-form-aidant">
                 <label for="message-text-aidant">Votre message</label>
                 <textarea id="message-text-aidant" maxlength="2000" required></textarea>
+                <p class="helper-text">Votre brouillon reste temporairement dans cet onglet, même sans connexion. Il peut être visible sur un appareil partagé. Il n’est jamais envoyé automatiquement ; vérifiez la conversation avant de réessayer un envoi non confirmé.</p>
+                <p id="message-network-aidant" class="helper-text" role="status" aria-live="polite"></p>
                 <div class="message-emoji-bar" id="message-emojis-aidant" aria-label="Ajouter un emoji">
                     <button type="button" class="message-emoji-button" aria-label="Ajouter sourire" onclick="ajouterEmojiMessagerie('aidant', '😊')">😊</button>
                     <button type="button" class="message-emoji-button" aria-label="Ajouter rire" onclick="ajouterEmojiMessagerie('aidant', '😂')">😂</button>
@@ -2863,6 +2874,8 @@
             <form id="message-form-pro">
                 <label for="message-text-pro">Votre message</label>
                 <textarea id="message-text-pro" maxlength="2000" required></textarea>
+                <p class="helper-text">Votre brouillon reste temporairement dans cet onglet, même sans connexion. Il peut être visible sur un appareil partagé. Il n’est jamais envoyé automatiquement ; vérifiez la conversation avant de réessayer un envoi non confirmé.</p>
+                <p id="message-network-pro" class="helper-text" role="status" aria-live="polite"></p>
                 <div class="message-emoji-bar" id="message-emojis-pro" aria-label="Ajouter un emoji">
                     <button type="button" class="message-emoji-button" aria-label="Ajouter sourire" onclick="ajouterEmojiMessagerie('pro', '😊')">😊</button>
                     <button type="button" class="message-emoji-button" aria-label="Ajouter rire" onclick="ajouterEmojiMessagerie('pro', '😂')">😂</button>
@@ -3149,6 +3162,16 @@
       </details>
     </section>
 <section class="form-card" style="text-align:left;" id="settings-senior-links">
+          <details class="senior-tab-disclosure" id="senior-sharing-guide">
+            <summary><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">🔐</span>Qui peut voir quoi ?</summary>
+            <p>Les aidants associés peuvent accéder aux fonctions partagées prévues pour votre profil, comme les tâches et la liste de courses. Vous pouvez examiner leurs demandes et suspendre un accès ci-dessous.</p>
+            <p>Votre carnet personnel Louis reste privé. Les photos que vous partagez sont visibles par vos aidants associés ; une photo proposée par un aidant attend votre accord.</p>
+            <p>Le carnet de votre établissement est distinct : votre accord est nécessaire pour les transmissions. Les messages entre aidants et soignants ne sont pas visibles par le résident.</p>
+            <p>La messagerie entre contacts mutuellement ajoutés peut rester accessible même après la suspension d’un aidant. Les alertes d’urgence ne sont pas arrêtées par cette suspension.</p>
+            <button type="button" onclick="document.getElementById('senior-links-details').open = true; document.getElementById('senior-links-details').scrollIntoView({block:'start'});">Voir les accès des aidants</button>
+            <button type="button" onclick="document.getElementById('senior-consents-details').open = true; document.getElementById('senior-consents-details').scrollIntoView({block:'start'});">Voir mes autorisations de partage</button>
+            <button type="button" onclick="switchScreen('more'); document.getElementById('senior-establishment-journal').open = true; document.getElementById('senior-establishment-journal').scrollIntoView({block:'start'});">Voir le carnet de mon établissement</button>
+          </details>
           <details class="senior-tab-disclosure" id="senior-links-details">
             <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">👥</span>Accès des aidants à mon profil</summary>
             <p class="helper-text">Vous pouvez accepter ou refuser les demandes. Pour retirer un accès, il sera suspendu immédiatement ; l’administration vous enverra ensuite un code de confirmation par e-mail.</p>
@@ -6097,6 +6120,15 @@
                 assignment.textContent = task.assigned
                     ? `${window.generationLiaisonTranslate('Attribuée à')} : ${task.assigneeName || window.generationLiaisonTranslate('Personne indisponible')}`
                     : window.generationLiaisonTranslate('Tâche non attribuée');
+                const assignmentState = document.createElement('p');
+                const assignmentLabels = {
+                    pending: 'Proposition en attente de réponse',
+                    accepted: 'Prise en charge acceptée',
+                    declined: 'Proposition refusée : la tâche est disponible',
+                    unknown: 'Attribution sans accord confirmé'
+                };
+                assignmentState.textContent = assignmentLabels[task.assignmentStatus]
+                    ? window.generationLiaisonTranslate(assignmentLabels[task.assignmentStatus]) : '';
                 const assignmentButton = document.createElement('button');
                 assignmentButton.type = 'button';
                 if (!task.assigned && !task.completed) {
@@ -6121,7 +6153,30 @@
                         modifierTachePartagee(role, task.id, { method: 'DELETE' });
                     }
                 });
-                row.append(title, state, dateText, toggle, remove, dateDetails, assignment, assignmentButton);
+                row.append(title, state, dateText, toggle, remove, dateDetails, assignment, assignmentState, assignmentButton);
+                if (role === 'aidant' && task.assignmentStatus === 'pending' && task.assignmentProposalId && !task.completed) {
+                    const accept = document.createElement('button');
+                    const decline = document.createElement('button');
+                    accept.type = decline.type = 'button';
+                    accept.textContent = window.generationLiaisonTranslate('Accepter la tâche');
+                    decline.textContent = window.generationLiaisonTranslate('Refuser la tâche');
+                    accept.setAttribute('aria-label', `${accept.textContent} : ${task.title}`);
+                    decline.setAttribute('aria-label', `${decline.textContent} : ${task.title}`);
+                    const respond = async decision => {
+                        if (loadId !== sharedTasksLoadId || accept.disabled || decline.disabled) return;
+                        accept.disabled = decline.disabled = true;
+                        try {
+                            await modifierTachePartagee(role, `${task.id}/respond`, {
+                                method: 'POST', body: { proposalId: task.assignmentProposalId, decision }
+                            });
+                        } finally {
+                            accept.disabled = decline.disabled = false;
+                        }
+                    };
+                    accept.addEventListener('click', () => respond('accept'));
+                    decline.addEventListener('click', () => respond('decline'));
+                    row.append(accept, decline);
+                }
                 if (!task.assigned && !task.completed) {
                     const assignDetails = document.createElement('details');
                     const assignSummary = document.createElement('summary');
@@ -6158,7 +6213,7 @@
                             }
                             select.disabled = false;
                             assign.disabled = false;
-                            assignStatus.textContent = window.generationLiaisonTranslate('Ajoutez d’abord l’intervenant à l’annuaire partagé. Il reçoit une notification dans l’application ; prévenez les autres personnes.');
+                            assignStatus.textContent = window.generationLiaisonTranslate('Un aidant reçoit une proposition et peut l’accepter ou la refuser. Ajoutez d’abord l’intervenant à l’annuaire partagé. Les notifications ne garantissent pas la réception.');
                         } catch (error) {
                             if (loadId === sharedTasksLoadId) {
                                 assignStatus.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les personnes.');
@@ -7689,6 +7744,7 @@
 
     function fermerAccueilLouis() {
         arreterLouisAvecConfirmation();
+        effacerResumeLouis();
         document.getElementById('louis-automatic-panel').hidden = true;
         document.querySelectorAll('[data-louis-welcome]').forEach(container => {
             const prefix = container.dataset.louisWelcome;
@@ -7711,6 +7767,10 @@
         document.querySelectorAll('[data-louis-paid-action]').forEach(button => {
             button.disabled = !user.isPremium;
         });
+        for (const prefix of ['senior-louis', 'personal-louis']) {
+            const recap = document.getElementById(`${prefix}-daily-recap-container`);
+            if (recap) recap.hidden = !['senior', 'aidant'].includes(user.role);
+        }
         const microphone = document.getElementById('louis-microphone-enabled');
         const microphoneEnabled = localStorage.getItem(`${LOUIS_MICRO_STORAGE_PREFIX}${user.id}`) === 'true';
         if (microphone) microphone.checked = microphoneEnabled;
@@ -8552,6 +8612,57 @@
         statutAccueilLouis(prefix, 'Phrase reprise dans votre demande écrite. Modifiez-la, puis appuyez sur Demander à Louis. Cette copie n’envoie rien et ne modifie pas votre carnet.');
     }
 
+    let resumeLouisRevision = 0;
+
+    function effacerResumeLouis() {
+        resumeLouisRevision++;
+        for (const prefix of ['senior-louis', 'personal-louis']) {
+            const result = document.getElementById(`${prefix}-daily-recap`);
+            if (result) result.textContent = '';
+        }
+    }
+
+    async function preparerResumeLouis(prefix) {
+        const role = connectedUser?.role;
+        const result = document.getElementById(`${prefix}-daily-recap`);
+        const details = document.getElementById(louisTargets[role]?.detailsId);
+        if (!result || !details?.open || !connectedUser?.isPremium || !['senior', 'aidant'].includes(role)) return;
+        if (role === 'aidant' && !activeSeniorProfileId) {
+            result.textContent = window.generationLiaisonTranslate('Choisissez d’abord une personne accompagnée.');
+            return;
+        }
+        const revision = ++resumeLouisRevision;
+        const userId = connectedUser.id;
+        const seniorId = role === 'aidant' ? activeSeniorProfileId : connectedUser.seniorId;
+        const token = localStorage.getItem(SESSION_KEY);
+        const today = dateCheckinBienEtre();
+        const tomorrow = new Date(`${today}T00:00:00Z`);
+        tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+        const current = () => revision === resumeLouisRevision && details.open && !document.hidden &&
+            connectedUser?.id === userId && connectedUser?.role === role && connectedUser?.isPremium &&
+            (role === 'aidant' ? activeSeniorProfileId : connectedUser.seniorId) === seniorId &&
+            localStorage.getItem(SESSION_KEY) === token && dateCheckinBienEtre() === today;
+        const t = text => window.generationLiaisonTranslate(text);
+        result.textContent = t('Préparation du résumé…');
+        const [calendar, tasks] = await Promise.allSettled([
+            planningRequest(`/api/planning/calendar?start=${today}&end=${tomorrow.toISOString().slice(0, 10)}`),
+            planningRequest('/api/shared-tasks')
+        ]);
+        if (!current()) return;
+        const events = calendar.status === 'fulfilled'
+            ? calendar.value.events.filter(event => event.scheduledAt && calendarEventDate(event.scheduledAt) === today)
+            : null;
+        const pending = tasks.status === 'fulfilled' ? tasks.value.tasks.filter(task => !task.completed) : null;
+        const appointments = events
+            ? (events.length ? events.map(calendarEventLabel).join('\n') : t('Aucun aujourd’hui.'))
+            : t('Impossible de charger les rendez-vous.');
+        const taskText = pending
+            ? (pending.length ? pending.slice(0, 20).map(task => `• ${task.title}`).join('\n') +
+                (pending.length > 20 ? `\n${t('Seules les 20 premières tâches sont affichées.')}` : '') : t('Aucune tâche pour le moment.'))
+            : t('Impossible de charger les tâches.');
+        result.textContent = `${t('Rendez-vous')} :\n${appointments}\n\n${t('Tâches à faire')} :\n${taskText}`;
+    }
+
     function configurerAccueilLouis() {
         window.addEventListener('generationliaisonlanguagechange', afficherPreparationInscription);
         window.addEventListener('generationliaisonlanguagechange', () => actualiserVoixLouis());
@@ -8615,18 +8726,38 @@
             const microphoneButton = button('Autoriser le micro et parler', () => { void autoriserEtParlerLouis(prefix); });
             microphoneButton.id = `${prefix}-enable-microphone`;
             microphoneButton.hidden = Boolean(connectedUser && localStorage.getItem(`${LOUIS_MICRO_STORAGE_PREFIX}${connectedUser.id}`) === 'true');
+            const recap = document.createElement('div');
+            if (prefix === 'senior-louis' || prefix === 'personal-louis') {
+                recap.id = `${prefix}-daily-recap-container`;
+                recap.hidden = !['senior', 'aidant'].includes(connectedUser?.role);
+                const recapButton = button('Préparer mon résumé du jour', () => { void preparerResumeLouis(prefix); });
+                recapButton.setAttribute('data-louis-recap-action', '');
+                const recapResult = document.createElement('p');
+                recapResult.id = `${prefix}-daily-recap`;
+                recapResult.setAttribute('role', 'status');
+                recapResult.setAttribute('aria-live', 'polite');
+                recap.append(recapButton, makeTextElement('p', window.generationLiaisonTranslate('Ce résumé reste à l’écran et n’est pas partagé automatiquement. Vérifiez-le avant de le communiquer.'), 'helper-text'), recapResult);
+            }
             container.append(makeTextElement('p', window.generationLiaisonTranslate('Louis personnel est disponible uniquement avec la version payante active.'), 'helper-text'),
                 makeTextElement('p', window.generationLiaisonTranslate('Louis pose sa question, puis vous écoute. Dites répéter ou arrêter Louis. Votre réponse dictée est enregistrée dans votre carnet personnel.'), 'helper-text'),
                 button('Parler avec Louis', () => commencerAccueilLouis()),
                 microphoneButton, button('Reprendre l’écoute', () => reprendreEcouteLouis(prefix)),
                 button('Arrêter Louis', arreterLouisAvecConfirmation), status,
-                button('Lire mes messages et notifications', () => { void lireMessagesLouis(prefix); }), journal,
+                button('Lire mes messages et notifications', () => { void lireMessagesLouis(prefix); }), recap, journal,
                 written);
             container.parentElement.addEventListener('toggle', () => {
-                if (!container.parentElement.open && louisAccueil?.prefix === prefix) arreterLouisAvecConfirmation();
+                if (!container.parentElement.open) {
+                    effacerResumeLouis();
+                    if (louisAccueil?.prefix === prefix) arreterLouisAvecConfirmation();
+                }
             });
         }
-        document.addEventListener('visibilitychange', () => { if (document.hidden) arreterLouisAvecConfirmation(); });
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                effacerResumeLouis();
+                arreterLouisAvecConfirmation();
+            }
+        });
         window.addEventListener('pagehide', arreterLouisAvecConfirmation);
     }
 
@@ -12268,6 +12399,16 @@
         document.getElementById(`message-filter-status-${role}`).hidden = true;
     }
 
+    function actualiserConnexionMessagerie() {
+        const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+        for (const role of ['senior', 'aidant', 'pro']) {
+            const status = document.getElementById(`message-network-${role}`);
+            if (status) status.textContent = offline
+                ? window.generationLiaisonTranslate('Cet appareil signale une connexion interrompue. Votre texte reste dans cet onglet ; reconnectez-vous puis envoyez-le vous-même.')
+                : '';
+        }
+    }
+
     function configurerCompteursMessages() {
         ['senior', 'aidant', 'pro'].forEach(role => {
             const input = document.getElementById(`message-text-${role}`);
@@ -12280,6 +12421,11 @@
                 const status = document.getElementById(`message-status-${role}`);
                 if (status) status.textContent = '';
             });
+            if (typeof window.addEventListener === 'function') {
+                window.addEventListener('online', actualiserConnexionMessagerie);
+                window.addEventListener('offline', actualiserConnexionMessagerie);
+            }
+            actualiserConnexionMessagerie();
         });
     }
 
@@ -12328,6 +12474,10 @@
         const status = document.getElementById(`message-status-${role}`);
         const button = document.querySelector(`#message-form-${role} button[type="submit"]`);
         if (button.disabled) return;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            status.textContent = window.generationLiaisonTranslate('Connexion interrompue. Votre brouillon reste dans cet onglet et ne sera pas envoyé automatiquement.');
+            return;
+        }
         const selected = role === 'senior' && !document.body.classList.contains('senior-simple')
             ? Array.from(document.querySelectorAll('#message-multiple-contacts input:checked:not(:disabled)')) : [];
         if (!selected.length && !select.value) {
@@ -12410,13 +12560,13 @@
                 if (error?.name === 'AbortError') {
                     status.textContent =
                         window.generationLiaisonTranslate('Délai d’envoi dépassé.')
-                        + ' ' + window.generationLiaisonTranslate('Votre brouillon est conservé. Vous pouvez réessayer.');
+                        + ' ' + window.generationLiaisonTranslate('Votre brouillon est conservé. Vérifiez la conversation avant de réessayer : l’envoi a peut-être abouti.');
                 } else {
                     const erreurEnvoi = typeof window.generationLiaisonTranslateError === 'function'
                         ? window.generationLiaisonTranslateError(error.message, 'Impossible d’envoyer le message.')
                         : window.generationLiaisonTranslate('Impossible d’envoyer le message.');
                     status.textContent =
-                        erreurEnvoi + ' ' + window.generationLiaisonTranslate('Votre brouillon est conservé. Vous pouvez réessayer.');
+                        erreurEnvoi + ' ' + window.generationLiaisonTranslate('Votre brouillon est conservé. Vérifiez la conversation avant de réessayer : l’envoi a peut-être abouti.');
                 }
             }
         } finally {
@@ -12464,10 +12614,11 @@
             if (connectedUser?.id === userId && connectedUser?.role === 'senior') {
                 status.textContent = error?.name === 'AbortError'
                     ? window.generationLiaisonTranslate('Délai d’envoi dépassé.') + ' ' +
-                      window.generationLiaisonTranslate('Votre brouillon est conservé. Vous pouvez réessayer.')
+                      window.generationLiaisonTranslate('Vérifiez la conversation avant de réessayer : l’envoi a peut-être abouti.')
                     : (typeof window.generationLiaisonTranslateError === 'function'
                         ? window.generationLiaisonTranslateError(error.message, 'Impossible d’envoyer le message.')
-                        : window.generationLiaisonTranslate('Impossible d’envoyer le message.'));
+                        : window.generationLiaisonTranslate('Impossible d’envoyer le message.')) + ' ' +
+                      window.generationLiaisonTranslate('Vérifiez la conversation avant de réessayer : l’envoi a peut-être abouti.');
             }
         } finally {
             if (sendTimeout && typeof clearTimeout === 'function') clearTimeout(sendTimeout);
@@ -14294,6 +14445,7 @@
     }
 
     function reinitialiserSuiviPartage() {
+        effacerResumeLouis();
         sharedFollowingRevision++;
         sharedFollowingLoadId++;
         consentLoadId++;

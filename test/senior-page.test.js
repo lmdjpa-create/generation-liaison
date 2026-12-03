@@ -198,13 +198,33 @@ test('emoji insertion respects cursor position and the message length limit', ()
 
 test('failed message sending keeps the draft and explains that it can be retried', () => {
   assert.match(source, /button\.textContent = window\.generationLiaisonTranslate\('Envoi…'\)/);
-  assert.match(source, /Votre brouillon est conservé\. Vous pouvez réessayer/);
+  assert.match(source, /Votre brouillon est conservé\. Vérifiez la conversation avant de réessayer/);
   assert.match(source, /const brouillonEnvoye = select\.value === contactId && text\.value\.trim\(\) === message/);
   assert.match(source, /30000/);
   assert.match(source, /Délai d’envoi dépassé/);
   assert.ok((source.match(/abortController\.abort\(\)/g) || []).length >= 2);
   assert.match(source, /button\.textContent = envoiEchoue/);
   assert.match(source, /window\.generationLiaisonTranslate\('Réessayer'\)/);
+});
+
+test('message connection status announces offline mode without sending drafts', () => {
+  const statuses = Object.fromEntries(['senior', 'aidant', 'pro'].map(role => [role, { textContent: '' }]));
+  const context = {
+    navigator: { onLine: false },
+    document: { getElementById: id => statuses[id.replace('message-network-', '')] },
+    window: { generationLiaisonTranslate: text => text }
+  };
+  vm.runInNewContext(extract('    function actualiserConnexionMessagerie()', '    function configurerCompteursMessages()'), context);
+  context.actualiserConnexionMessagerie();
+  for (const role of ['senior', 'aidant', 'pro']) {
+    assert.match(statuses[role].textContent, /connexion interrompue/);
+    assert.match(source, new RegExp(`id="message-network-${role}"[^>]*aria-live="polite"`));
+  }
+  context.navigator.onLine = true;
+  context.actualiserConnexionMessagerie();
+  assert.equal(statuses.senior.textContent, '');
+  assert.match(source, /navigator\.onLine === false[\s\S]*?ne sera pas envoyé automatiquement/);
+  assert.match(source, /Vérifiez la conversation avant de réessayer : l’envoi a peut-être abouti/);
 });
 
 test('message drafts stay in session storage and are cleared on logout', () => {
@@ -1085,7 +1105,7 @@ test('quick replies send only to the selected contact, keep the draft, and repor
   const failed = context.envoyerReponseRapide('Tout va bien');
   resolve.reject(new Error('Accès refusé'));
   await failed;
-  assert.equal(nodes['message-status-senior'].textContent, 'Accès refusé');
+  assert.equal(nodes['message-status-senior'].textContent, 'Accès refusé Vérifiez la conversation avant de réessayer : l’envoi a peut-être abouti.');
   assert.equal(submit.disabled, false);
   canRefresh = false;
   const sentWithoutRefresh = context.envoyerReponseRapide('Tout va bien');

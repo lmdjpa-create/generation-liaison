@@ -1002,6 +1002,8 @@ function createAuthService(pool) {
         );
         ALTER TABLE app_shared_tasks ADD COLUMN IF NOT EXISTS due_date DATE;
         ALTER TABLE app_shared_tasks ADD COLUMN IF NOT EXISTS assignee_user_id UUID REFERENCES app_users(id) ON DELETE SET NULL;
+        ALTER TABLE app_shared_tasks ADD COLUMN IF NOT EXISTS assignment_status VARCHAR(16);
+        ALTER TABLE app_shared_tasks ADD COLUMN IF NOT EXISTS assignment_notice_id UUID;
         CREATE INDEX IF NOT EXISTS app_shared_tasks_senior_idx
           ON app_shared_tasks (senior_id, created_at);
         CREATE TABLE IF NOT EXISTS app_key_contacts (
