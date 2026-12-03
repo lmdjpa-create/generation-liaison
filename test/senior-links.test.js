@@ -2710,9 +2710,13 @@ test('only tasks explicitly assigned to an available saved professional are shar
   };
   vm.runInNewContext(`${fs.readFileSync(path.join(__dirname, '..', 'notification-delivery.js'), 'utf8')}
     this.checkDelivery = deliver;`, deliveryContext);
+  await db.query(
+    'UPDATE app_users SET sms_notifications_enabled = TRUE, notification_phone = $2 WHERE id = $1',
+    [pro.user.id, '+33612345678']
+  );
   const checkDelivery = () => deliveryContext.checkDelivery({
     notification_type: 'task_assignment', notification_id: notices[0].id, entity_id: task.data.id,
-    user_id: pro.user.id, channel: 'sms', sms_enabled: true, phone: '+33612345678',
+    user_id: pro.user.id, channel: 'sms',
     pool: { query: (sql, params) => db.query(sql, params) }
   });
   assert.equal(await checkDelivery(), true);

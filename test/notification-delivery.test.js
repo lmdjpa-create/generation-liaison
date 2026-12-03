@@ -9,7 +9,11 @@ const source = fs.readFileSync(path.join(__dirname, '..', 'notification-delivery
 
 test('late push provider failures cannot remove a replacement registration', async () => {
   const db = new PGlite();
-  await db.query('CREATE TABLE app_push_subscriptions (id UUID PRIMARY KEY, platform TEXT, token TEXT)');
+  await db.query('CREATE TABLE app_users (id UUID PRIMARY KEY, is_active BOOLEAN)');
+  await db.query('CREATE TABLE app_sessions (token_hash TEXT PRIMARY KEY, user_id UUID, expires_at TIMESTAMPTZ)');
+  await db.query('CREATE TABLE app_push_subscriptions (id UUID PRIMARY KEY, user_id UUID, platform TEXT, token TEXT, session_token_hash TEXT)');
+  const userId = '00000000-0000-4000-8000-000000000003';
+  await db.query('INSERT INTO app_users VALUES ($1, true)', [userId]);
   try {
     for (const platform of ['android', 'web']) {
       for (const replaced of [false, true]) {
@@ -17,13 +21,14 @@ test('late push provider failures cannot remove a replacement registration', asy
         const oldId = '00000000-0000-4000-8000-000000000001';
         const newId = '00000000-0000-4000-8000-000000000002';
         const token = platform === 'web' ? JSON.stringify({ endpoint: 'https://push.example.test/device' }) : 'native-token';
-        await db.query('INSERT INTO app_push_subscriptions VALUES ($1, $2, $3)', [oldId, platform, token]);
-        let finish;
+        await db.query('INSERT INTO app_push_subscriptions (id, user_id, platform, token) VALUES ($1, $2, $3, $4)', [oldId, userId, platform, token]);
+        let finish, started;
+        const providerStarted = new Promise(resolve => { started = resolve; });
         const pending = new Promise(resolve => { finish = resolve; });
         const mocks = {
           'firebase-admin/app': { applicationDefault: () => ({}), getApps: () => [{}] },
-          'firebase-admin/messaging': { getMessaging: () => ({ sendEachForMulticast: () => pending }) },
-          'web-push': { setVapidDetails() {}, sendNotification: async () => { await pending; throw { statusCode: 410 }; } },
+          'firebase-admin/messaging': { getMessaging: () => ({ sendEachForMulticast: () => { started(); return pending; } }) },
+          'web-push': { setVapidDetails() {}, sendNotification: async () => { started(); await pending; throw { statusCode: 410 }; } },
           twilio: {}, resend: {}
         };
         const context = {
@@ -33,9 +38,10 @@ test('late push provider failures cannot remove a replacement registration', asy
         };
         vm.runInNewContext(`${source}\nglobalThis.testSendPush = sendPush;`, context);
         const sending = context.testSendPush({
-          notification_id: 'notification', subscriptions: [{ id: oldId, platform, token }], pool: db
+          user_id: userId, notification_id: 'notification', subscriptions: [{ id: oldId, platform, token }], pool: db
         });
         const checked = platform === 'android' ? assert.rejects(sending, /FCM/) : sending;
+        await providerStarted;
         if (replaced) await db.query('UPDATE app_push_subscriptions SET id = $1 WHERE id = $2', [newId, oldId]);
         finish({ responses: [{ success: false, error: { code: 'messaging/registration-token-not-registered' } }], failureCount: 1 });
         await checked;
@@ -43,6 +49,136 @@ test('late push provider failures cannot remove a replacement registration', asy
         assert.deepEqual(rows.map(row => row.id), replaced ? [newId] : []);
       }
     }
+  } finally {
+    await db.close();
+  }
+});
+
+test('push delivery skips registrations changed before each provider request', async () => {
+  const db = new PGlite();
+  await db.query('CREATE TABLE app_users (id UUID PRIMARY KEY, is_active BOOLEAN)');
+  await db.query('CREATE TABLE app_sessions (token_hash TEXT PRIMARY KEY, user_id UUID, expires_at TIMESTAMPTZ)');
+  await db.query('CREATE TABLE app_push_subscriptions (id UUID PRIMARY KEY, user_id UUID, session_token_hash TEXT)');
+  const userId = '00000000-0000-4000-8000-000000000010';
+  const firstId = '00000000-0000-4000-8000-000000000011';
+  const secondId = '00000000-0000-4000-8000-000000000012';
+  const webId = '00000000-0000-4000-8000-000000000013';
+  const newId = '00000000-0000-4000-8000-000000000014';
+  try {
+    await db.query('INSERT INTO app_users VALUES ($1, true)', [userId]);
+    for (const id of [firstId, secondId, webId]) {
+      await db.query('INSERT INTO app_push_subscriptions (id, user_id) VALUES ($1, $2)', [id, userId]);
+    }
+    let finish, started;
+    const pending = new Promise(resolve => { finish = resolve; });
+    const providerStarted = new Promise(resolve => { started = resolve; });
+    const sent = [];
+    const mocks = {
+      'firebase-admin/app': { applicationDefault: () => ({}), getApps: () => [{}] },
+      'firebase-admin/messaging': { getMessaging: () => ({ sendEachForMulticast: payload => {
+        sent.push(Array.from(payload.tokens)); started(); return pending;
+      } }) },
+      'web-push': { setVapidDetails() {}, sendNotification: async () => { throw new Error('stale web subscription sent'); } },
+      twilio: {}, resend: {}
+    };
+    const context = {
+      require: name => mocks[name],
+      process: { env: { WEB_PUSH_PUBLIC_KEY: 'test', WEB_PUSH_PRIVATE_KEY: 'test', WEB_PUSH_SUBJECT: 'mailto:test@example.test' } },
+      module: { exports: {} }, URL, console
+    };
+    vm.runInNewContext(`${source}\nglobalThis.testSendPush = sendPush;`, context);
+    const subscriptions = [
+      { id: firstId, platform: 'android', language: 'fr', token: 'first' },
+      { id: secondId, platform: 'android', language: 'en', token: 'second' },
+      { id: webId, platform: 'web', token: JSON.stringify({ endpoint: 'https://push.example.test/device' }) }
+    ];
+    const delivery = { user_id: userId, notification_id: 'notification', subscriptions, pool: db };
+    const sending = context.testSendPush(delivery);
+    await providerStarted;
+    await db.query('UPDATE app_push_subscriptions SET id = $1 WHERE id = $2', [newId, secondId]);
+    await db.query('DELETE FROM app_push_subscriptions WHERE id = $1', [webId]);
+    finish({ responses: [{ success: true }], failureCount: 0 });
+    assert.equal(await sending, true);
+    assert.deepEqual(sent, [['first']]);
+
+    await db.query("INSERT INTO app_sessions VALUES ('session', $1, CURRENT_TIMESTAMP - INTERVAL '1 second')", [userId]);
+    await db.query("UPDATE app_push_subscriptions SET session_token_hash = 'session' WHERE id = $1", [firstId]);
+    assert.equal(await context.testSendPush(delivery), false);
+    assert.deepEqual(sent, [['first']]);
+
+    await db.query("UPDATE app_sessions SET expires_at = CURRENT_TIMESTAMP + INTERVAL '1 hour' WHERE token_hash = 'session'");
+    assert.equal(await context.testSendPush(delivery), true);
+    assert.deepEqual(sent, [['first'], ['first']]);
+
+    await db.query('UPDATE app_push_subscriptions SET session_token_hash = NULL WHERE id = $1', [firstId]);
+    assert.equal(await context.testSendPush(delivery), true);
+    assert.deepEqual(sent, [['first'], ['first'], ['first']]);
+
+    await db.query('UPDATE app_users SET is_active = false WHERE id = $1', [userId]);
+    assert.equal(await context.testSendPush(delivery), false);
+    assert.deepEqual(sent, [['first'], ['first'], ['first']]);
+  } finally {
+    await db.close();
+  }
+});
+
+test('SMS and email use current account consent and destination before sending', async () => {
+  const db = new PGlite();
+  await db.query(`CREATE TABLE app_users (
+    id UUID PRIMARY KEY, is_active BOOLEAN, email TEXT, notification_phone TEXT,
+    email_notifications_enabled BOOLEAN, sms_notifications_enabled BOOLEAN
+  )`);
+  const userId = '00000000-0000-4000-8000-000000000020';
+  const sent = { sms: [], email: [] };
+  try {
+    await db.query(
+      'INSERT INTO app_users VALUES ($1, true, $2, $3, true, true)',
+      [userId, 'new@example.test', '+33622222222']
+    );
+    const mocks = {
+      'firebase-admin/app': {}, 'firebase-admin/messaging': {}, 'web-push': {},
+      twilio: () => ({ messages: { create: async message => sent.sms.push(message) } }),
+      resend: { Resend: class { constructor() { this.emails = { send: async message => { sent.email.push(message); return {}; } }; } } }
+    };
+    const context = {
+      require: name => mocks[name],
+      process: { env: {
+        TWILIO_ACCOUNT_SID: 'test', TWILIO_AUTH_TOKEN: 'test', TWILIO_FROM_NUMBER: '+33123456789',
+        RESEND_API_KEY: 'test', NOTIFICATIONS_FROM_EMAIL: 'notifications@example.test',
+        PUBLIC_APP_URL: 'https://example.test'
+      } },
+      module: { exports: {} }, URL, console
+    };
+    vm.runInNewContext(`${source}\nglobalThis.testDeliver = deliver;`, context);
+    const delivery = {
+      user_id: userId, notification_id: 'notification', pool: db,
+      email: 'old@example.test', phone: '+33611111111', email_enabled: true, sms_enabled: true
+    };
+    for (const channel of ['sms', 'email']) {
+      assert.equal(await context.testDeliver({ ...delivery, channel }), true);
+    }
+    assert.equal(sent.sms[0].to, '+33622222222');
+    assert.equal(sent.email[0].to, 'new@example.test');
+    await db.query('UPDATE app_users SET email_notifications_enabled = false, sms_notifications_enabled = false WHERE id = $1', [userId]);
+    for (const channel of ['sms', 'email']) {
+      assert.equal(await context.testDeliver({ ...delivery, channel }), false);
+    }
+    await db.query('UPDATE app_users SET email = NULL, notification_phone = NULL, email_notifications_enabled = true, sms_notifications_enabled = true WHERE id = $1', [userId]);
+    for (const channel of ['sms', 'email']) {
+      assert.equal(await context.testDeliver({ ...delivery, channel }), false);
+    }
+    await db.query(
+      'UPDATE app_users SET is_active = false, email = $2, notification_phone = $3 WHERE id = $1',
+      [userId, 'new@example.test', '+33622222222']
+    );
+    for (const channel of ['sms', 'email']) {
+      assert.equal(await context.testDeliver({ ...delivery, channel }), false);
+      await assert.rejects(context.testDeliver({ ...delivery, channel, pool: {
+        query: async () => { throw new Error('database unavailable'); }
+      } }), /database unavailable/);
+    }
+    assert.equal(sent.sms.length, 1);
+    assert.equal(sent.email.length, 1);
   } finally {
     await db.close();
   }
@@ -137,6 +273,9 @@ async function deliverSms(enabled, reminderStillValid = null, reminderType = 'ta
       }
       if (sql.includes('FROM app_personal_events event')) {
         return { rows: reminderStillValid ? [{}] : [] };
+      }
+      if (sql.includes('FROM app_users WHERE')) {
+        return { rows: [{ notification_phone: '+33612345678', sms_notifications_enabled: enabled }] };
       }
       updates.push(params);
       return { rows: [] };
@@ -237,13 +376,15 @@ test('external notifications use fixed text across channels while keeping urgent
     notification_id: 'notification-id',
     notification_type: 'private_message',
     subscriptions: [
-      { platform: 'android', token: 'native-token-fr', language: 'fr' },
-      { platform: 'android', token: 'native-token-en', language: 'en' },
+      { id: 'native-fr', platform: 'android', token: 'native-token-fr', language: 'fr' },
+      { id: 'native-en', platform: 'android', token: 'native-token-en', language: 'en' },
       { platform: 'ios', token: 'legacy-apns-token' },
       { id: 'web-fr', platform: 'web', token: JSON.stringify({ endpoint: 'https://example.test/fr' }), language: 'fr' },
       { id: 'web-en', platform: 'web', token: JSON.stringify({ endpoint: 'https://example.test/en' }), language: 'en' }
     ],
-    pool: { query: async () => ({ rows: [] }) },
+    pool: { query: async (sql, params) => sql.includes('FROM app_users WHERE')
+      ? { rows: [{ email: 'user@example.test', notification_phone: '+33612345678', email_notifications_enabled: true, sms_notifications_enabled: true }] }
+      : { rows: params[1].map(id => ({ id })) } },
     sms_enabled: true, phone: '+33612345678', email_enabled: true, email: 'user@example.test'
   };
   for (const channel of ['push', 'sms', 'email']) {

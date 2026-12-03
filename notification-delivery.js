@@ -182,24 +182,34 @@ function notificationUrl(notificationId) {
 async function sendPush(delivery) {
   const subscriptions = delivery.subscriptions || [];
   if (!subscriptions.length) return false;
+  const stillRegistered = async candidates => {
+    if (!candidates.length) return [];
+    const { rows } = await delivery.pool.query(
+      `SELECT subscription.id FROM app_push_subscriptions subscription
+       JOIN app_users account ON account.id = subscription.user_id AND account.is_active = TRUE
+       LEFT JOIN app_sessions session ON session.token_hash = subscription.session_token_hash
+         AND session.user_id = subscription.user_id
+       WHERE subscription.user_id = $1 AND subscription.id = ANY($2::uuid[])
+         AND (subscription.session_token_hash IS NULL OR session.expires_at > CURRENT_TIMESTAMP)`,
+      [delivery.user_id, candidates.map(subscription => subscription.id)]
+    );
+    const ids = new Set(rows.map(row => row.id));
+    return candidates.filter(subscription => ids.has(subscription.id));
+  };
   const nativeGroups = new Map();
   for (const subscription of subscriptions.filter(item => item.platform === 'android')) {
     const language = subscription.language === 'en' ? 'en' : 'fr';
     nativeGroups.set(language, [...(nativeGroups.get(language) || []), subscription]);
   }
-  const webSubscriptions = subscriptions
-    .filter(subscription => subscription.platform === 'web')
-    .map(subscription => ({
-      id: subscription.id,
-      language: subscription.language === 'en' ? 'en' : 'fr',
-      subscription: JSON.parse(subscription.token)
-    }));
+  const webCandidates = subscriptions.filter(subscription => subscription.platform === 'web');
+  let sent = false;
 
   if (nativeGroups.size) {
-    const app = getFirebaseApp();
     let failureCount = 0;
-    for (const [language, group] of nativeGroups) {
-      const result = await getMessaging(app).sendEachForMulticast({
+    for (const [language, candidates] of nativeGroups) {
+      const group = await stillRegistered(candidates);
+      if (!group.length) continue;
+      const result = await getMessaging(getFirebaseApp()).sendEachForMulticast({
         tokens: group.map(subscription => subscription.token),
         notification: externalNotification(delivery.notification_type, language),
         data: {
@@ -207,6 +217,7 @@ async function sendPush(delivery) {
           url: `/app-mobile.html?notification=${encodeURIComponent(delivery.notification_id)}`
         }
       });
+      sent = true;
       const invalidIds = result.responses
         .map((response, index) => ({ response, id: group[index].id }))
         .filter(({ response }) => !response.success &&
@@ -225,10 +236,16 @@ async function sendPush(delivery) {
     }
   }
 
-  if (webSubscriptions.length) {
+  const currentWebSubscriptions = await stillRegistered(webCandidates);
+  if (currentWebSubscriptions.length) {
     if (!process.env.WEB_PUSH_PUBLIC_KEY || !process.env.WEB_PUSH_PRIVATE_KEY || !process.env.WEB_PUSH_SUBJECT) {
       throw new Error('Configuration Web Push incomplète.');
     }
+    const webSubscriptions = currentWebSubscriptions.map(subscription => ({
+      id: subscription.id,
+      language: subscription.language === 'en' ? 'en' : 'fr',
+      subscription: JSON.parse(subscription.token)
+    }));
     configureWebPush();
     const results = await Promise.allSettled(webSubscriptions.map(({ language, subscription }) => {
       const notification = externalNotification(delivery.notification_type, language);
@@ -255,9 +272,10 @@ async function sendPush(delivery) {
     if (results.some(result => result.status === 'rejected' && ![404, 410].includes(result.reason?.statusCode))) {
       throw new Error('Une ou plusieurs notifications Web Push n’ont pas été distribuées.');
     }
+    sent = true;
   }
 
-  return nativeGroups.size > 0 || webSubscriptions.length > 0;
+  return sent;
 }
 
 async function deliver(delivery) {
@@ -306,31 +324,38 @@ async function deliver(delivery) {
   if (delivery.channel === 'push') {
     return sendPush(delivery);
   }
+  if (delivery.channel !== 'sms' && delivery.channel !== 'email') {
+    throw new Error(`Canal de notification inconnu : ${delivery.channel}`);
+  }
+  const { rows } = await delivery.pool.query(
+    `SELECT email, notification_phone, email_notifications_enabled, sms_notifications_enabled
+     FROM app_users WHERE id = $1 AND is_active = TRUE`,
+    [delivery.user_id]
+  );
+  const account = rows[0];
+  if (!account) return false;
   if (delivery.channel === 'sms') {
-    if (!delivery.sms_enabled || !delivery.phone) return false;
+    if (!account.sms_notifications_enabled || !account.notification_phone) return false;
     const client = getTwilioClient();
     const notification = externalNotification(delivery.notification_type);
     await client.messages.create({
       body: `${notification.title} : ${notification.body} ${notificationUrl(delivery.notification_id)}`,
       from: process.env.TWILIO_FROM_NUMBER,
-      to: delivery.phone
+      to: account.notification_phone
     });
     return true;
   }
-  if (delivery.channel === 'email') {
-    if (!delivery.email_enabled || !delivery.email) return false;
-    const client = getResendClient();
-    const notification = externalNotification(delivery.notification_type);
-    const result = await client.emails.send({
-      from: process.env.NOTIFICATIONS_FROM_EMAIL,
-      to: delivery.email,
-      subject: notification.title,
-      text: `${notification.body}\n\n${notificationUrl(delivery.notification_id)}`
-    });
-    if (result.error) throw new Error(`Échec d’envoi e-mail Resend : ${result.error.message}`);
-    return true;
-  }
-  throw new Error(`Canal de notification inconnu : ${delivery.channel}`);
+  if (!account.email_notifications_enabled || !account.email) return false;
+  const client = getResendClient();
+  const notification = externalNotification(delivery.notification_type);
+  const result = await client.emails.send({
+    from: process.env.NOTIFICATIONS_FROM_EMAIL,
+    to: account.email,
+    subject: notification.title,
+    text: `${notification.body}\n\n${notificationUrl(delivery.notification_id)}`
+  });
+  if (result.error) throw new Error(`Échec d’envoi e-mail Resend : ${result.error.message}`);
+  return true;
 }
 
 function retryDelay(attempts) {
@@ -344,9 +369,7 @@ async function claimDelivery(pool) {
     const { rows } = await client.query(
       `SELECT delivery.id, delivery.notification_id, delivery.user_id,
               delivery.channel, delivery.attempts, notification.title,
-              notification.notification_type, notification.entity_id,
-              account.email, account.notification_phone, account.email_notifications_enabled,
-              account.sms_notifications_enabled
+              notification.notification_type, notification.entity_id
        FROM app_notification_deliveries delivery
        JOIN app_notifications notification ON notification.id = delivery.notification_id
        JOIN app_users account ON account.id = delivery.user_id
@@ -383,9 +406,6 @@ async function claimDelivery(pool) {
     return {
       ...row,
       attempts: row.attempts + 1,
-      email_enabled: row.email_notifications_enabled,
-      sms_enabled: row.sms_notifications_enabled,
-      phone: row.notification_phone,
       subscriptions,
       pool
     };
