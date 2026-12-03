@@ -2924,6 +2924,7 @@
           <option value="">Voix par défaut de l’appareil</option>
         </select>
         <p id="louis-speech-voice-help" class="helper-text">Choisissez une voix disponible sur cet appareil. Son nom et sa langue sont affichés ; les voix proposées dépendent de l’appareil et du navigateur. Le choix est mémorisé pour votre compte sur cet appareil.</p>
+        <p class="helper-text">Les voix de la langue de l’application sont affichées en premier.</p>
         <p class="helper-text">Selon la voix et l’appareil, son fournisseur peut traiter le texte lu.</p>
         <p id="louis-speech-voice-status" class="helper-text" role="status" aria-live="polite"></p>
         <button type="button" data-louis-paid-action disabled onclick="testerAutorisationAppareil('son')">Écouter la voix choisie</button>
@@ -7612,7 +7613,13 @@
         const select = document.getElementById('louis-speech-voice');
         const status = document.getElementById('louis-speech-voice-status');
         if (!select || !status || !user) return;
-        const voices = voixDisponiblesLouis();
+        const locale = window.generationLiaisonLocale().toLowerCase();
+        const language = locale.split('-')[0];
+        const priority = voice => {
+            const voiceLocale = voice.lang.toLowerCase().replace(/_/g, '-');
+            return voiceLocale === locale ? 0 : voiceLocale.split('-')[0] === language ? 1 : 2;
+        };
+        const voices = [...voixDisponiblesLouis()].sort((a, b) => priority(a) - priority(b));
         const stored = localStorage.getItem(`${LOUIS_SPEECH_VOICE_STORAGE_PREFIX}${user.id}`) || '';
         const defaultOption = document.createElement('option');
         defaultOption.value = '';

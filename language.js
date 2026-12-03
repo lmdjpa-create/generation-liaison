@@ -528,6 +528,7 @@
     'Voix de Louis': 'Louis voice',
     'Voix par défaut de l’appareil': 'Default device voice',
     'Choisissez une voix disponible sur cet appareil. Son nom et sa langue sont affichés ; les voix proposées dépendent de l’appareil et du navigateur. Le choix est mémorisé pour votre compte sur cet appareil.': 'Choose a voice available on this device. Its name and language are shown; available voices depend on the device and browser. Your choice is saved for your account on this device.',
+    'Les voix de la langue de l’application sont affichées en premier.': 'Voices in the app’s language are shown first.',
     'Selon la voix et l’appareil, son fournisseur peut traiter le texte lu.': 'Depending on the voice and device, its provider may process the text read aloud.',
     'Écouter la voix choisie': 'Listen to the selected voice',
     'L’essai arrête la conversation vocale en cours.': 'The test stops the current voice conversation.',

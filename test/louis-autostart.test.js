@@ -23,6 +23,7 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
   const screens = [];
   const paidButtons = new Set();
   const documentListeners = {};
+  const windowListeners = {};
   const voiceListeners = {};
   const voices = [];
   let clock = 0;
@@ -103,7 +104,7 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
       generationLiaisonLocale: () => 'fr-FR',
       setTimeout(callback, delay) { const id = ++nextTimer; timers.set(id, { callback, at: clock + delay }); return id; },
       clearTimeout: id => timers.delete(id),
-      addEventListener() {},
+      addEventListener(name, listener) { (windowListeners[name] ||= []).push(listener); },
       speechSynthesis: {
         speak: utterance => utterances.push(utterance), cancel() {},
         getVoices: () => voices,
@@ -176,7 +177,7 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
     }
     clock = target;
   }
-  return { context, element, values, voices, voiceListeners, utterances, recognitions, requests, screens, tick, documentListeners,
+  return { context, element, values, voices, voiceListeners, windowListeners, utterances, recognitions, requests, screens, tick, documentListeners,
     stoppedTracks: () => stoppedTracks };
 }
 
@@ -309,6 +310,28 @@ test('late or missing voices retain the selection and use the device default unt
   assert.equal(view.element('louis-speech-voice').value, selected);
   await view.context.testPermission('son');
   assert.equal(view.utterances.at(-1).voice, voice);
+});
+
+test('voices matching the app language appear first without changing the saved choice', () => {
+  const view = createContext();
+  const voices = [
+    { voiceURI: 'en', name: 'English', lang: 'en-US' },
+    { voiceURI: 'fr-ca', name: 'Canada', lang: 'fr-CA' },
+    { voiceURI: 'fr-fr', name: 'France', lang: 'fr-FR' },
+    { voiceURI: 'de', name: 'Deutsch', lang: 'de-DE' }
+  ];
+  view.voices.push(...voices);
+  view.context.refreshPreference(view.context.connectedUser);
+  const select = view.element('louis-speech-voice');
+  assert.deepEqual(select.children.slice(1).map(option => option.textContent),
+    ['France (fr-FR)', 'Canada (fr-CA)', 'English (en-US)', 'Deutsch (de-DE)']);
+  const selected = select.children[2].value;
+  view.context.setSpeechVoice(selected);
+  view.context.window.generationLiaisonLocale = () => 'en-US';
+  view.windowListeners.generationliaisonlanguagechange.forEach(listener => listener());
+  assert.deepEqual(select.children.slice(1).map(option => option.textContent),
+    ['English (en-US)', 'Canada (fr-CA)', 'France (fr-FR)', 'Deutsch (de-DE)']);
+  assert.equal(select.value, selected);
 });
 
 test('the default voice remains selectable when voice enumeration is unavailable', async () => {

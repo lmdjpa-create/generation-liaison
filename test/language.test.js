@@ -80,6 +80,8 @@ test('Louis voice selection and its privacy notice translate to English', () => 
   assert.equal(translate('Voix de Louis'), 'Louis voice');
   assert.equal(translate('Voix par défaut de l’appareil'), 'Default device voice');
   assert.equal(translate('Écouter la voix choisie'), 'Listen to the selected voice');
+  assert.equal(translate('Les voix de la langue de l’application sont affichées en premier.'),
+    'Voices in the app’s language are shown first.');
   assert.equal(translate('Selon la voix et l’appareil, son fournisseur peut traiter le texte lu.'),
     'Depending on the voice and device, its provider may process the text read aloud.');
   assert.equal(translate('La voix enregistrée est indisponible. La voix par défaut sera utilisée en attendant.'),
