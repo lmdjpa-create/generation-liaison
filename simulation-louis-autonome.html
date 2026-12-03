@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Simulation : Louis progresse avec vous</title>
+<script src="/language.js"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; color: #203d34; background: #f1f7f3; font: 17px/1.5 Arial, sans-serif; }
@@ -107,6 +108,7 @@
   };
   let stage = 0;
   let choice = null;
+  let showingNextCycle = false;
   const mission = document.getElementById("mission");
   const result = document.getElementById("result");
   const next = document.getElementById("next");
@@ -114,38 +116,56 @@
   const reject = document.getElementById("reject");
   const nextCycle = document.getElementById("next-cycle");
   const journal = document.getElementById("journal");
+  const translate = window.generationLiaisonTranslate;
   function display(title, body) {
     result.replaceChildren();
     const heading = document.createElement("h3");
     const paragraph = document.createElement("p");
-    heading.textContent = title;
-    paragraph.textContent = body;
+    heading.textContent = translate(title);
+    paragraph.textContent = translate(body);
     result.append(heading, paragraph);
+  }
+  function renderJournal() {
+    journal.textContent = choice === null
+      ? translate("Aucune proposition examinée.")
+      : choice
+        ? `${translate("Exemple de note à vérifier :")} ${translate(missions[mission.value].note)} ${translate("Aucune note réelle n’a été créée.")}`
+        : translate("Proposition refusée : aucune note fictive retenue.");
   }
   function render() {
     const selected = missions[mission.value];
     const stages = [
       { title: "Prêt à commencer", body: "Choisissez une mission puis suivez les étapes fictives." },
       { title: "1. Une mission lui est confiée", body: selected.mission },
-      { title: "2. Il cherche des pistes", body: selected.recherche + " Dans une version réelle, ses sources devraient être vérifiées." },
-      { title: "3. Il prépare une proposition", body: selected.proposition + " Aucun changement n’est fait." },
+      { title: "2. Il cherche des pistes", body: `${translate(selected.recherche)} ${translate("Dans une version réelle, ses sources devraient être vérifiées.")}` },
+      { title: "3. Il prépare une proposition", body: `${translate(selected.proposition)} ${translate("Aucun changement n’est fait.")}` },
       { title: "4. À vous de décider", body: "Vous pouvez accepter ou refuser cette idée. Ici votre choix ne change rien et n’est pas enregistré." }
     ];
-    display(stages[stage].title, stages[stage].body);
+    if (stage === 4 && choice !== null) {
+      const title = showingNextCycle ? "La suite possible" :
+        choice ? "Proposition acceptée dans la simulation" : "Proposition refusée dans la simulation";
+      const body = showingNextCycle
+        ? choice ? missions[mission.value].suite : "Louis pourrait chercher une autre idée et vous la soumettre. Dans cette simulation, rien n’est lancé."
+        : choice
+          ? "Dans une version réelle, une idée acceptée pourrait être préparée pour validation. Ici, rien n’est conservé ni modifié."
+          : "Dans une version réelle, Louis pourrait chercher une autre piste. Ici, rien n’est conservé ni modifié.";
+      display(title, body);
+    } else {
+      display(stages[stage].title, stages[stage].body);
+    }
     for (let i = 1; i <= 4; i++) document.getElementById("step-" + i).classList.toggle("current", i === stage);
     mission.disabled = stage > 0;
     next.hidden = stage === 4;
-    next.textContent = stage === 0 ? "Commencer" : "Étape suivante";
-    approve.hidden = reject.hidden = stage !== 4;
-    nextCycle.hidden = true;
+    next.textContent = translate(stage === 0 ? "Commencer" : "Étape suivante");
+    approve.hidden = reject.hidden = stage !== 4 || choice !== null;
+    nextCycle.hidden = stage !== 4 || choice === null || showingNextCycle;
   }
   function decide(accepted) {
     choice = accepted;
+    showingNextCycle = false;
     display(accepted ? "Proposition acceptée dans la simulation" : "Proposition refusée dans la simulation",
       accepted ? "Dans une version réelle, une idée acceptée pourrait être préparée pour validation. Ici, rien n’est conservé ni modifié." : "Dans une version réelle, Louis pourrait chercher une autre piste. Ici, rien n’est conservé ni modifié.");
-    journal.textContent = accepted
-      ? "Exemple de note à vérifier : " + missions[mission.value].note + " Aucune note réelle n’a été créée."
-      : "Proposition refusée : aucune note fictive retenue.";
+    renderJournal();
     approve.hidden = reject.hidden = true;
     nextCycle.hidden = false;
   }
@@ -153,6 +173,7 @@
   approve.addEventListener("click", () => decide(true));
   reject.addEventListener("click", () => decide(false));
   nextCycle.addEventListener("click", () => {
+    showingNextCycle = true;
     display("La suite possible", choice ? missions[mission.value].suite :
       "Louis pourrait chercher une autre idée et vous la soumettre. Dans cette simulation, rien n’est lancé.");
     nextCycle.hidden = true;
@@ -160,8 +181,13 @@
   document.getElementById("restart").addEventListener("click", () => {
     stage = 0;
     choice = null;
-    journal.textContent = "Aucune proposition examinée.";
+    showingNextCycle = false;
     render();
+    renderJournal();
+  });
+  window.addEventListener("generationliaisonlanguagechange", () => {
+    render();
+    renderJournal();
   });
   render();
 </script>

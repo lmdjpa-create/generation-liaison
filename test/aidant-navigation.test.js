@@ -67,7 +67,8 @@ test('the senior link prompt reflects active associations and stays current afte
   let result = { links: [], requests: [{ id: 'request', aidant_name: 'Aidant', aidant_email: 'a@example.test' }] };
   const context = {
     connectedUser: { id: 'senior-1', role: 'senior' },
-    associationLoadId: 0,
+    associationLoadId: 0, associationResponsesPending: new Map(),
+    authHeaders: () => ({ Authorization: 'Bearer test' }),
     document: { getElementById: element, createElement: makeNode },
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: (message, fallback) => message || fallback },
     makeTextElement: (tag, text) => Object.assign(makeNode(), { tag, textContent: text }),
@@ -106,6 +107,376 @@ test('the senior link prompt reflects active associations and stays current afte
   assert.equal(element('senior-home-links').hidden, false);
 });
 
+test('association decisions cannot be submitted twice while a request is pending', async () => {
+  for (const fail of [false, true]) {
+    let resolveDecision, rejectDecision;
+    const pending = new Promise((resolve, reject) => { resolveDecision = resolve; rejectDecision = reject; });
+    const node = () => ({
+      children: [], textContent: '', hidden: false,
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; },
+      addEventListener(event, callback) { this[event] = callback; }
+    });
+    const nodes = new Map();
+    const element = id => { if (!nodes.has(id)) nodes.set(id, node()); return nodes.get(id); };
+    const requests = [];
+    const toasts = [];
+    let result = { links: [], requests: [{ id: 'request', aidant_name: 'Aidant', aidant_email: 'a@example.test' }] };
+    const context = {
+      connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0, associationResponsesPending: new Map(),
+      authHeaders: () => ({ Authorization: 'Bearer session' }),
+      document: { getElementById: element, createElement: node },
+      window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+      makeTextElement: (tag, text) => Object.assign(node(), { textContent: text }),
+      seniorLinksRequest: (url, options) => {
+        if (!options) return Promise.resolve(result);
+        requests.push(options.body.decision);
+        return pending;
+      },
+      showToast: message => toasts.push(message), console: { error() {} }
+    };
+    const start = source.indexOf('    async function chargerGestionAssociations()');
+    const end = source.indexOf("    document.getElementById('local-emergency-form')", start);
+    vm.runInNewContext(`${source.slice(start, end)}\nthis.load = chargerGestionAssociations;`, context);
+    await context.load();
+    const first = element('senior-link-management').children[0].children.slice(1);
+    const operation = first[0].click();
+    assert.ok(first.every(button => button.disabled));
+    await first[1].click();
+    await context.load();
+    const refreshed = element('senior-link-management').children[0].children.slice(1);
+    assert.ok(refreshed.every(button => button.disabled));
+    await refreshed[1].click();
+    assert.deepEqual(requests, ['accept']);
+    if (fail) rejectDecision(new Error('Impossible de répondre'));
+    else { result = { links: [], requests: [] }; resolveDecision({}); }
+    await operation;
+    assert.equal(context.associationResponsesPending.size, 0);
+    if (fail) {
+      assert.ok(refreshed.every(button => !button.disabled));
+      assert.deepEqual(toasts, ['Impossible de répondre']);
+    }
+  }
+});
+
+test('association decisions report success and refresh requests already handled elsewhere', async () => {
+  for (const scenario of ['accepted', 'declined', 'refresh-failed', 'already-handled']) {
+    const node = () => ({
+      children: [], textContent: '', hidden: false,
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; },
+      addEventListener(event, callback) { this[event] = callback; }
+    });
+    const nodes = new Map();
+    const element = id => { if (!nodes.has(id)) nodes.set(id, node()); return nodes.get(id); };
+    const toasts = [];
+    let loads = 0;
+    const context = {
+      connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0, associationResponsesPending: new Map(),
+      authHeaders: () => ({ Authorization: 'Bearer session' }),
+      document: { getElementById: element, createElement: node },
+      window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+      makeTextElement: (tag, text) => Object.assign(node(), { textContent: text }),
+      seniorLinksRequest: async (url, options) => {
+        if (options) {
+          if (scenario === 'already-handled') throw Object.assign(new Error('Demande déjà traitée.'), { status: 404 });
+          return {};
+        }
+        loads++;
+        if (loads === 2 && scenario === 'refresh-failed') throw new Error('Actualisation impossible.');
+        return loads === 1
+          ? { links: [], requests: [{ id: 'request', aidant_name: 'Aidant', aidant_email: 'a@example.test' }] }
+          : { links: [], requests: [] };
+      },
+      showToast: (message, success) => toasts.push([message, success]), console: { error() {} }
+    };
+    const start = source.indexOf('    async function chargerGestionAssociations()');
+    const end = source.indexOf("    document.getElementById('local-emergency-form')", start);
+    vm.runInNewContext(`${source.slice(start, end)}\nthis.load = chargerGestionAssociations;`, context);
+    await context.load();
+    const buttons = element('senior-link-management').children[0].children.slice(1);
+    await buttons[scenario === 'declined' ? 1 : 0].click();
+    assert.equal(loads, 2);
+    if (scenario === 'already-handled') {
+      assert.deepEqual(toasts, [['Demande déjà traitée.', false]]);
+      assert.equal(element('senior-link-management').children[0].textContent, 'Aucune association ou demande en cours.');
+    } else {
+      assert.deepEqual(toasts, [[scenario === 'declined'
+        ? 'Demande d’association refusée.' : 'Demande d’association acceptée.', undefined]]);
+      if (scenario === 'refresh-failed') {
+        assert.equal(element('senior-link-management').textContent, 'Actualisation impossible.');
+        assert.match(element('senior-home-links-status').textContent, /Impossible de vérifier/);
+      }
+    }
+  }
+});
+
+test('a late association decision cannot unlock a new session’s decision', async () => {
+  let authorization = 'Bearer old';
+  const pending = [];
+  const node = () => ({
+    children: [], textContent: '', hidden: false,
+    append(...items) { this.children.push(...items); },
+    replaceChildren(...items) { this.children = items; },
+    addEventListener(event, callback) { this[event] = callback; }
+  });
+  const nodes = new Map();
+  const element = id => { if (!nodes.has(id)) nodes.set(id, node()); return nodes.get(id); };
+  const context = {
+    connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0, associationResponsesPending: new Map(),
+    authHeaders: () => ({ Authorization: authorization }),
+    document: { getElementById: element, createElement: node },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    makeTextElement: (tag, text) => Object.assign(node(), { textContent: text }),
+    seniorLinksRequest: (url, options) => options
+      ? new Promise(resolve => pending.push(resolve))
+      : Promise.resolve({ links: [], requests: [{ id: 'request', aidant_name: 'Aidant', aidant_email: 'a@example.test' }] }),
+    showToast() {}, console: { error() {} }
+  };
+  const start = source.indexOf('    async function chargerGestionAssociations()');
+  const end = source.indexOf("    document.getElementById('local-emergency-form')", start);
+  vm.runInNewContext(`${source.slice(start, end)}\nthis.load = chargerGestionAssociations;`, context);
+  await context.load();
+  const old = element('senior-link-management').children[0].children[1].click();
+  authorization = 'Bearer new';
+  await context.load();
+  const currentButtons = element('senior-link-management').children[0].children.slice(1);
+  const current = currentButtons[1].click();
+  pending[0]({});
+  await old;
+  assert.ok(currentButtons.every(button => button.disabled));
+  assert.equal(context.associationResponsesPending.get('request').authorization, 'Bearer new');
+  pending[1]({});
+  await current;
+  assert.equal(context.associationResponsesPending.size, 0);
+});
+
+test('association lists ignore responses from an earlier session of the same account', async () => {
+  for (const fail of [false, true]) {
+    let authorization = 'Bearer old';
+    let resolveRequest;
+    let rejectRequest;
+    const pending = new Promise((resolve, reject) => { resolveRequest = resolve; rejectRequest = reject; });
+    const nodes = new Map();
+    const element = id => {
+      if (!nodes.has(id)) nodes.set(id, { textContent: '', hidden: false, replaceChildren() { throw new Error('stale render'); } });
+      return nodes.get(id);
+    };
+    const logs = [];
+    const context = {
+      connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0, associationResponsesPending: new Map(),
+      authHeaders: () => ({ Authorization: authorization }),
+      document: { getElementById: element },
+      window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+      seniorLinksRequest: () => pending, console: { error: (...args) => logs.push(args) }
+    };
+    const start = source.indexOf('    async function chargerGestionAssociations()');
+    const end = source.indexOf("    document.getElementById('local-emergency-form')", start);
+    vm.runInNewContext(`${source.slice(start, end)}\nthis.load = chargerGestionAssociations;`, context);
+    const loading = context.load();
+    authorization = 'Bearer new';
+    if (fail) rejectRequest(new Error('old session'));
+    else resolveRequest({ links: [{ suspended_at: null }], requests: [] });
+    await loading;
+    assert.equal(element('senior-home-links').hidden, false);
+    assert.equal(element('senior-link-management').textContent, 'Chargement des profils…');
+    assert.equal(logs.length, fail ? 1 : 0);
+  }
+});
+
+test('association actions cannot affect a reconnected session', async () => {
+  for (const action of ['accept', 'decline', 'remove', 'confirm']) {
+    for (const phase of ['before', 'success', 'failure']) {
+      let authorization = 'Bearer old';
+      let resolveAction;
+      let rejectAction;
+      const pending = new Promise((resolve, reject) => { resolveAction = resolve; rejectAction = reject; });
+      const node = () => ({
+        children: [], textContent: '', hidden: false,
+        append(...items) { this.children.push(...items); },
+        replaceChildren(...items) { this.children = items; },
+        addEventListener(event, callback) { this[event] = callback; }
+      });
+      const nodes = new Map();
+      const element = id => { if (!nodes.has(id)) nodes.set(id, node()); return nodes.get(id); };
+      const requests = [];
+      const toasts = [];
+      const logs = [];
+      const result = action === 'accept' || action === 'decline'
+        ? { requests: [{ id: 'request', aidant_name: 'Aidant', aidant_email: 'a@example.test' }], links: [] }
+        : { requests: [], links: [{ aidant_name: 'Aidant', aidant_user_id: 'aidant',
+          ...(action === 'confirm' ? { removal_id: 'removal', requested_by: 'senior' } : {}) }] };
+      const context = {
+        connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0, associationResponsesPending: new Map(),
+        authHeaders: () => ({ Authorization: authorization }),
+        document: { getElementById: element, createElement: node },
+        window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message, confirm: () => true },
+        makeTextElement: (tag, text) => Object.assign(node(), { tag, textContent: text }),
+        seniorLinksRequest: (url, options) => {
+          requests.push({ url, options });
+          return options ? pending : Promise.resolve(result);
+        },
+        showToast: message => toasts.push(message), console: { error: (...args) => logs.push(args) }
+      };
+      const start = source.indexOf('    async function chargerGestionAssociations()');
+      const end = source.indexOf("    document.getElementById('local-emergency-form')", start);
+      vm.runInNewContext(`${source.slice(start, end)}\nthis.load = chargerGestionAssociations;`, context);
+      await context.load();
+      const item = element('senior-link-management').children[0];
+      const target = action === 'confirm' ? item.children.find(child => child.submit) :
+        item.children.find(child => child.textContent === ({ accept: 'Accepter', decline: 'Refuser', remove: 'Demander le retrait' })[action]);
+      if (phase === 'before') authorization = 'Bearer new';
+      const operation = action === 'confirm' ? target.submit({ preventDefault() {} }) : target.click();
+      authorization = 'Bearer new';
+      if (phase === 'failure') rejectAction(new Error('old session'));
+      else resolveAction({});
+      await operation;
+      assert.equal(requests.length, phase === 'before' ? 1 : 2);
+      assert.deepEqual(toasts, []);
+      assert.equal(logs.length, phase === 'failure' ? 1 : 0);
+    }
+  }
+});
+
+test('removal confirmation only reports success to the originating session', async () => {
+  for (const reconnect of [false, true]) {
+    let authorization = 'Bearer old';
+    let finishRefresh;
+    let notifyRefreshStarted;
+    const refreshStarted = new Promise(resolve => { notifyRefreshStarted = resolve; });
+    let loadCount = 0;
+    const node = () => ({
+      children: [], textContent: '',
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; },
+      addEventListener(event, callback) { this[event] = callback; }
+    });
+    const nodes = new Map();
+    const element = id => { if (!nodes.has(id)) nodes.set(id, node()); return nodes.get(id); };
+    const toasts = [];
+    const context = {
+      connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0, associationResponsesPending: new Map(),
+      authHeaders: () => ({ Authorization: authorization }),
+      document: { getElementById: element, createElement: node },
+      window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+      makeTextElement: (tag, text) => Object.assign(node(), { tag, textContent: text }),
+      seniorLinksRequest: (url, options) => {
+        if (options) return Promise.resolve({});
+        if (++loadCount === 1) return Promise.resolve({
+          requests: [], links: [{ aidant_name: 'Aidant', removal_id: 'removal', requested_by: 'senior' }]
+        });
+        return new Promise(resolve => { finishRefresh = resolve; notifyRefreshStarted(); });
+      },
+      showToast: message => toasts.push(message)
+    };
+    const start = source.indexOf('    async function chargerGestionAssociations()');
+    const end = source.indexOf("    document.getElementById('local-emergency-form')", start);
+    vm.runInNewContext(`${source.slice(start, end)}\nthis.load = chargerGestionAssociations;`, context);
+    await context.load();
+    const form = element('senior-link-management').children[0].children.find(child => child.submit);
+    const operation = form.submit({ preventDefault() {} });
+    await refreshStarted;
+    if (reconnect) authorization = 'Bearer new';
+    finishRefresh({ requests: [], links: [] });
+    await operation;
+    assert.deepEqual(toasts, reconnect ? [] : ['Retrait confirmé.']);
+  }
+});
+
+test('association request replies cannot change a new session or its pending request', async () => {
+  const login = source.slice(source.indexOf('    async function setAuthenticatedView(user)'), source.indexOf('        connectedUser = user;'));
+  const logoutStart = source.indexOf('    async function deconnecterUtilisateur(');
+  const logout = source.slice(logoutStart, source.indexOf('        connectedUser = null;', logoutStart));
+  assert.match(login, /actualiserSessionDemandeAssociation\(user\)/);
+  assert.match(logout, /actualiserSessionDemandeAssociation\(null\)/);
+  for (const fail of [false, true]) {
+    let authorization = 'Bearer old';
+    const button = { disabled: false };
+    const email = { value: '' };
+    const status = { textContent: '' };
+    const form = {
+      querySelector: () => button,
+      addEventListener(event, callback) { this[event] = callback; }
+    };
+    const elements = { 'aidant-link-form': form, 'aidant-link-email': email, 'aidant-link-status': status };
+    const pending = [];
+    const logs = [];
+    const context = {
+      connectedUser: { id: 'aidant', role: 'aidant' }, associationFormSession: null, associationFormRevision: 0,
+      authHeaders: () => ({ Authorization: authorization }),
+      document: { getElementById: id => elements[id] },
+      window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+      seniorLinksRequest: (url, options) => new Promise((resolve, reject) => pending.push({ url, options, resolve, reject })),
+      console: { error: (...args) => logs.push(args) }
+    };
+    const sessionStart = source.indexOf('    function actualiserSessionDemandeAssociation(user)');
+    const sessionEnd = source.indexOf('    async function chargerGestionAssociations()', sessionStart);
+    const formStart = source.indexOf("        document.getElementById('aidant-link-form').addEventListener('submit'");
+    const formEnd = source.indexOf("        document.getElementById('senior-links-refresh')", formStart);
+    vm.runInNewContext(`${source.slice(sessionStart, sessionEnd)}\n${source.slice(formStart, formEnd)}\nthis.setSession = actualiserSessionDemandeAssociation;`, context);
+    context.setSession(context.connectedUser);
+    email.value = 'old@example.test';
+    const oldRequest = form.submit({ preventDefault() {}, currentTarget: form });
+    context.setSession(context.connectedUser);
+    assert.equal(button.disabled, true);
+    assert.equal(email.value, 'old@example.test');
+    authorization = 'Bearer new';
+    context.setSession(context.connectedUser);
+    assert.equal(button.disabled, false);
+    assert.equal(email.value, '');
+    assert.equal(status.textContent, '');
+    email.value = 'new@example.test';
+    const newRequest = form.submit({ preventDefault() {}, currentTarget: form });
+    if (fail) pending[0].reject(new Error('old session'));
+    else pending[0].resolve({ message: 'ancienne réponse' });
+    await oldRequest;
+    assert.equal(button.disabled, true);
+    assert.equal(email.value, 'new@example.test');
+    assert.equal(status.textContent, 'Envoi de la demande…');
+    assert.equal(logs.length, fail ? 1 : 0);
+    assert.equal(pending[1].options.body.email, 'new@example.test');
+    pending[1].resolve({ message: 'Demande envoyée' });
+    await newRequest;
+    assert.equal(status.textContent, 'Demande envoyée');
+    assert.equal(button.disabled, false);
+    assert.equal(email.value, '');
+    email.value = 'draft@example.test';
+    context.setSession(null);
+    assert.equal(email.value, '');
+    assert.equal(status.textContent, '');
+  }
+});
+
+test('association request errors are shown and edited emails are preserved', async () => {
+  for (const fail of [false, true]) {
+    let complete;
+    let reject;
+    const button = { disabled: false };
+    const email = { value: 'original@example.test' };
+    const status = { textContent: '' };
+    const form = { querySelector: () => button, addEventListener(event, callback) { this[event] = callback; } };
+    const elements = { 'aidant-link-form': form, 'aidant-link-email': email, 'aidant-link-status': status };
+    const context = {
+      connectedUser: { id: 'aidant', role: 'aidant' }, associationFormRevision: 0,
+      authHeaders: () => ({ Authorization: 'Bearer test' }),
+      document: { getElementById: id => elements[id] },
+      window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+      seniorLinksRequest: () => new Promise((resolve, rejectRequest) => { complete = resolve; reject = rejectRequest; })
+    };
+    const start = source.indexOf("        document.getElementById('aidant-link-form').addEventListener('submit'");
+    const end = source.indexOf("        document.getElementById('senior-links-refresh')", start);
+    vm.runInNewContext(source.slice(start, end), context);
+    const request = form.submit({ preventDefault() {}, currentTarget: form });
+    email.value = 'edited@example.test';
+    if (fail) reject(new Error('Connexion impossible'));
+    else complete({ message: 'Demande envoyée' });
+    await request;
+    assert.equal(status.textContent, fail ? 'Connexion impossible' : 'Demande envoyée');
+    assert.equal(email.value, 'edited@example.test');
+    assert.equal(button.disabled, false);
+  }
+});
+
 test('inclusive account label preserves the existing senior role', () => {
   const registration = source.slice(source.indexOf('id="register-section"'), source.indexOf('id="legal-guardian-verification-panel"'));
   assert.match(registration, /<option value="senior">🧑 Personne accompagnée<\/option>/);
@@ -137,7 +508,11 @@ test('the recipe changes each day and is identical across profiles', () => {
     return nodes.get(id);
   };
   let date = '2026-03-28';
-  const context = { document: { getElementById: element }, dateCheckinBienEtre: () => date, Date, Math };
+  const context = {
+    document: { getElementById: element },
+    window: { generationLiaisonLocale: () => 'fr-FR', generationLiaisonTranslate: text => text },
+    dateCheckinBienEtre: () => date, Date, Math
+  };
   const start = source.indexOf("    let dateRecetteAffichee = '';");
   const end = source.indexOf('    function authHeaders(', start);
   vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.refresh = actualiserRecetteDuJour;`, context);
@@ -893,7 +1268,13 @@ test('the login screen offers a registration button that opens the registration 
   const start = source.indexOf('    function basculerFormulaire(estInscription)');
   const end = source.indexOf('    function afficherChampsInscriptionProfessionnel()', start);
   assert.ok(start >= 0 && end > start);
-  const elements = { 'login-section': { style: {} }, 'register-section': { style: {} }, 'reg-device-settings-accepted': { checked: false } };
+  const heading = { focus() {} };
+  const elements = {
+    'login-section': { style: {}, querySelector: () => heading },
+    'register-section': { style: {} },
+    'reg-step-1': { querySelector: () => heading },
+    'reg-device-settings-accepted': { checked: false }
+  };
   const context = { document: { getElementById: id => elements[id] } };
   vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.toggle = basculerFormulaire;`, context);
   context.toggle(true);
@@ -948,7 +1329,7 @@ function createView(response) {
         if (selector === '.screen-container details') return [
           ...tabDisclosures, ...Object.values(featureDisclosures).flat(), ...weatherDisclosures, ...respite, explanation
         ];
-        if (selector === '.screen-container') return ['senior', 'aidant', 'pro', 'informations-senior', 'informations-aidant', 'informations-pro', 'settings', 'agenda', 'directory', 'contacts', 'messages'].map(name => element(`screen-${name}`));
+        if (selector === '.screen-container') return ['senior', 'aidant', 'pro', 'informations-senior', 'informations-aidant', 'informations-pro', 'settings', 'agenda', 'directory', 'contacts', 'messages', 'account-examples'].map(name => element(`screen-${name}`));
         if (selector === '.nav-item') return ['senior', 'aidant', 'pro', 'settings', 'agenda', 'directory', 'contacts', 'notifications', 'logout'].map(name => element(`nav-${name}`));
         if (selector === '#aidant-respite > details:not(.senior-explanation)') return respite;
         const match = selector.match(/^#screen-(.+) details:not\(\.senior-explanation\)$/);
@@ -974,8 +1355,10 @@ function createView(response) {
     nextVisitEvent: null,
     nextVisitMessage: '',
     connectedUser: null,
+    videoCallState: { active: false },
     currentUser: null,
     activeSeniorProfileId: '',
+    authenticatedViewRevision: 0,
     directoryLoadId: 0,
     associationLoadId: 0,
     establishmentOverviewLoadId: 0,
@@ -994,7 +1377,15 @@ function createView(response) {
     updatePlanningDateTitle() {},
     actualiserReglageOuvertureLouis() {},
     arreterAccueilLouis() {},
+    arreterLouisAvecConfirmation() {},
+    arreterScanQrCarnet() {},
+    careQrRevision: 0,
     fermerAccueilLouis() {},
+    stopReadAloud() {},
+    interrompreConfirmationVocaleUrgence() {},
+    reinitialiserConfirmationUrgence() {},
+    actualiserSessionDemandeAssociation() {},
+    actualiserSessionPreferencesNotification() {},
     chargerProfilLouis() {},
     proposerAutorisationsAppareil() {},
     ouvrirLouisAuDemarrage() {},
@@ -1013,7 +1404,7 @@ function createView(response) {
       'chargerCentresInteret', 'afficherDecouvertesDuJour',
       'chargerEtablissement',
       'chargerResidentsSoignant', 'reinitialiserCarnetEtablissement', 'fermerActionsEtablissement', 'reinitialiserChiffresEtablissement',
-      'annulerDicteeMessage', 'annulerPropositionMessage', 'reinitialiserChargementConversationSenior', 'reinitialiserFiltresMessages', 'initialiserLectureSenior', 'initialiserVueSenior', 'initialiserPresentation', 'planifierLectureSenior'
+      'annulerDicteeMessage', 'annulerDicteeTache', 'annulerPropositionTache', 'annulerPropositionMessage', 'reinitialiserChargementConversationSenior', 'reinitialiserFiltresMessages', 'initialiserLectureSenior', 'initialiserVueSenior', 'initialiserPresentation', 'planifierLectureSenior'
     ].map(name => [name, () => { calls.push(name); }])),
     dateCheckinBienEtre: () => '2026-01-01',
     definirVueCalendrier: view => { context.calendarView = view; calls.push('definirVueCalendrier'); },
@@ -1033,14 +1424,119 @@ function createView(response) {
   return { context, element, calls, bodyClasses, tabDisclosures, featureDisclosures, weatherDisclosures, respite, explanation };
 }
 
+test('older accompanied-profile loads cannot alter a newer authenticated view', async () => {
+  for (const change of ['refresh', 'reconnect', 'account']) {
+    for (const fail of [false, true]) {
+      const { context, element, calls } = createView();
+      const pending = [];
+      const storage = new Map();
+      let authorization = 'Bearer old';
+      context.authHeaders = () => ({ Authorization: authorization });
+      context.localStorage = {
+        getItem: key => storage.get(key) || null,
+        setItem: (key, value) => storage.set(key, value),
+        removeItem: key => storage.delete(key)
+      };
+      context.fetch = () => new Promise((resolve, reject) => pending.push({ resolve, reject }));
+      const first = context.openView({ id: 'old-user', role: 'aidant' });
+      if (change === 'reconnect') authorization = 'Bearer new';
+      const second = context.openView({ id: change === 'account' ? 'new-user' : 'old-user', role: 'aidant' });
+      pending[1].resolve({ seniors: [{ id: 'new-profile', name: 'Nouveau profil' }] });
+      await second;
+      const callCount = calls.length;
+      const select = element('aidant-senior-select');
+      assert.equal(select.value, 'new-profile');
+      assert.equal(context.activeSeniorProfileId, 'new-profile');
+      if (fail) pending[0].reject(new Error('ancienne requête'));
+      else pending[0].resolve({ seniors: [{ id: 'old-profile', name: 'Ancien profil' }] });
+      await first;
+      assert.equal(context.activeSeniorProfileId, 'new-profile');
+      assert.equal(select.value, 'new-profile');
+      assert.equal(select.options[0].text, 'Nouveau profil');
+      assert.equal(storage.get('generation-liaison-active-senior'), 'new-profile');
+      assert.equal(element('senior-name-aidant').textContent, 'Nouveau profil');
+      assert.equal(calls.length, callCount);
+    }
+  }
+});
+
+test('old staff and establishment views do not reopen notifications after reconnection', async () => {
+  for (const role of ['staff', 'establishment']) {
+    const { context } = createView();
+    const pending = [];
+    let authorization = 'Bearer old';
+    let opened = 0;
+    let profiles = 0;
+    context.authHeaders = () => ({ Authorization: authorization });
+    context.window.handlePendingNotification = () => { opened++; };
+    context.chargerProfilLouisSoignant = () => { profiles++; };
+    context[role === 'staff' ? 'chargerResidentsSoignant' : 'chargerEtablissement'] =
+      () => new Promise(resolve => pending.push(resolve));
+    const oldView = context.openView({ id: 'user', role });
+    authorization = 'Bearer new';
+    const newView = context.openView({ id: 'user', role });
+    pending[1]();
+    await newView;
+    pending[0]();
+    await oldView;
+    assert.equal(opened, 1);
+    assert.equal(profiles, role === 'staff' ? 1 : 0);
+  }
+});
+
+test('example account workspace is read-only and reachable for every signed-in role', () => {
+  const screenStart = source.indexOf('<div id="screen-account-examples"');
+  const screenEnd = source.indexOf('<!-- 🧭 BARRE DE NAVIGATION -->', screenStart);
+  const screen = source.slice(screenStart, screenEnd);
+  assert.ok(screenStart >= 0 && screenEnd > screenStart);
+  assert.match(screen, /Résidence des Lilas/);
+  assert.match(screen, /Marc accompagne Jeanne/);
+  assert.match(screen, /Jeanne — personne accompagnée/);
+  assert.match(screen, /Camille — Résidence des Lilas/);
+  assert.equal((screen.match(/class="account-example-preview(?: account-example-preview--[a-z]+)?"/g) || []).length, 4);
+  assert.doesNotMatch(screen, /<form\b/);
+  assert.equal((screen.match(/onclick=/g) || []).length, 1, 'only the return-to-home control is interactive');
+
+  for (const role of ['senior', 'aidant', 'pro', 'staff', 'establishment']) {
+    const { context, element, calls } = createView({ seniors: [] });
+    context.connectedUser = {
+      id: `example-${role}`, role, verificationStatus: 'pending',
+      isLegalGuardian: role === 'aidant', guardianVerificationStatus: 'pending'
+    };
+    context.openScreen('account-examples');
+    assert.ok(element('screen-account-examples').classList.contains('active'), role);
+    assert.ok(element('nav-settings').classList.contains('active'), role);
+    assert.ok(!calls.includes('chargerNotifications'), role);
+  }
+
+  const { context, element } = createView({ seniors: [] });
+  context.openScreen('account-examples');
+  assert.ok(!element('screen-account-examples').classList.contains('active'));
+});
+
 test('refreshing the same account keeps shared drafts while account changes clear them', async () => {
   const { context, calls } = createView({ seniors: [] });
+  context.reinitialiserConfirmationUrgence = () => calls.push('reinitialiserConfirmationUrgence');
   await context.openView({ id: 'one', role: 'senior', seniorId: 'profile-one' });
+  assert.ok(calls.includes('reinitialiserConfirmationUrgence'));
   calls.length = 0;
   await context.openView({ id: 'one', role: 'senior', seniorId: 'profile-one' });
   assert.ok(!calls.includes('reinitialiserSuiviPartage'));
+  assert.ok(!calls.includes('reinitialiserConfirmationUrgence'));
   await context.openView({ id: 'two', role: 'senior', seniorId: 'profile-two' });
   assert.ok(calls.includes('reinitialiserSuiviPartage'));
+  assert.ok(calls.includes('reinitialiserConfirmationUrgence'));
+});
+
+test('leaving the senior screen interrupts emergency voice confirmation', async () => {
+  const { context } = createView({ seniors: [] });
+  await context.openView({ id: 'one', role: 'senior', seniorId: 'profile-one' });
+  let interruptions = 0;
+  context.interrompreConfirmationVocaleUrgence = () => { interruptions++; };
+  context.openScreen('senior');
+  assert.equal(interruptions, 0);
+  context.openScreen('settings');
+  assert.equal(interruptions, 1);
 });
 
 test('establishment accounts open only their dedicated workspace', async () => {
@@ -1089,6 +1585,7 @@ test('establishment staff open their restricted workspace', async () => {
 test('staff sign-in completes and opens Louis while its optional profile is still loading', async () => {
   const user = { id: 'staff', role: 'staff', isPremium: true };
   const { context, element, calls } = createView({ token: 'session-token', user });
+  context.sessionRequestPending = false;
   const storage = new Map([['old-user', 'previous account']]);
   context.SESSION_KEY = 'session';
   context.USER_KEY = 'old-user';

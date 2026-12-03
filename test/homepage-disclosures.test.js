@@ -19,6 +19,11 @@ test('future paid offers are clearly distinguished from available services', () 
   assert.match(offers, /carnet actuel ne doit pas contenir de données de santé/);
   assert.match(offers, /exprimer son intérêt ne crée ni commande ni paiement/);
   assert.match(offers, /leurs tarifs et modalités restent à préciser/);
+  assert.match(offers, /<h3>Feuille de route des offres<\/h3>/);
+  assert.match(offers, /Aucune date de lancement n’est confirmée/);
+  assert.match(offers, /Paiements : configurer et vérifier les moyens de paiement, la facturation et la résiliation/);
+  assert.match(offers, /Carnet de soins : définir les fonctions[\s\S]*Aucune certification HDS n’est revendiquée/);
+  assert.match(offers, /Tablettes : confirmer les partenaires, les prix et les conditions de livraison/);
   const louisOffer = 'Une option payante Louis pour les professionnels de santé est à l’étude, par exemple pour signaler une allergie médicamenteuse possible. Cette fonction n’existe pas encore ; sa faisabilité, sa sécurité et son statut réglementaire doivent être évalués avec des professionnels avant toute mise en service. Son prix n’est pas défini. Ne saisissez aucune donnée de patient.';
   assert.ok(offers.includes(louisOffer));
   assert.ok(mobileSource.includes(louisOffer));
@@ -29,6 +34,11 @@ test('future paid offers are clearly distinguished from available services', () 
   assert.match(window.generationLiaisonTranslate(louisOffer), /does not yet exist/);
   for (const text of [
     'Offres et paiements : ce qui est prévu',
+    'Feuille de route des offres',
+    'Aucune date de lancement n’est confirmée pour ces projets. Les étapes ci-dessous ne constituent pas une promesse de disponibilité.',
+    'Paiements : configurer et vérifier les moyens de paiement, la facturation et la résiliation avant toute souscription en ligne.',
+    'Carnet de soins : définir les fonctions et vérifier les exigences de sécurité, de protection des données de santé et d’hébergement HDS avant tout lancement. Aucune certification HDS n’est revendiquée.',
+    'Tablettes : confirmer les partenaires, les prix et les conditions de livraison avant toute commande.',
     'Des informations claires avant toute souscription',
     'Aucun paiement ni abonnement payant en ligne n’est actuellement activé. Les projets ci-dessous ne constituent ni une commande ni un engagement.',
     'Les comptes senior et proches sont actuellement gratuits.',
@@ -51,7 +61,8 @@ test('homepage and mobile app expose a visible skip-to-content link', () => {
 test('homepage introduces the service and offers clear entry points in both languages', () => {
   const header = source.slice(source.indexOf('<header class="audience-header">'), source.indexOf('</header>'));
   assert.match(header, /<a class="landing-login" href="\/app-mobile\.html#inscription">Créer un espace gratuitement<\/a>/);
-  assert.match(header, /<a class="audience-existing" href="#audience-guide-title">J’ai déjà un compte<\/a>/);
+  assert.match(header, /<a class="audience-existing" href="\/app-mobile\.html#login-heading">J’ai déjà un compte<\/a>/);
+  assert.match(mobileSource, /<form id="login-section"[\s\S]*?<h2 id="login-heading"[\s\S]*?id="auth-email"[\s\S]*?id="auth-password"/);
   assert.match(source, /<h2 id="audience-guide-title">/);
   assert.match(source, /\.audience-header-actions a:focus-visible/);
   assert.match(source, /\.audience-header-actions \{ flex-direction: column; \}/);
@@ -415,7 +426,7 @@ test('homepage describes daily tasks and shopping list sharing accurately', () =
   const block = source.slice(source.indexOf('aria-labelledby="features-title"'), source.indexOf('aria-labelledby="daily-life-title"'));
   assert.match(block, /Les informations du jour[\s\S]*bulles colorées/);
   assert.match(block, /Tâches du quotidien[\s\S]*annuaire partagé[\s\S]*notification dans l’application[\s\S]*ne voit que les tâches qui lui sont confiées/);
-  assert.match(block, /Liste de courses[\s\S]*liste de courses privée[\s\S]*copie par message aux personnes choisies[\s\S]*ne se met pas à jour automatiquement/);
+  assert.match(block, /Liste de courses[\s\S]*privée par défaut[\s\S]*autoriser certains contacts à la consulter et à la modifier[\s\S]*copie par message[\s\S]*ne se synchronise pas/);
 });
 
 test('homepage keeps direct application access and the emergency warning visible', () => {

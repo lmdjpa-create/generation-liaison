@@ -13,11 +13,21 @@ test('administrator confirms a pending request and refreshes without losing an u
   assert.ok(start !== -1 && end > start);
   assert.ok(emailStart !== -1 && emailEnd > emailStart);
   class Element {
-    constructor(tag) { this.tag = tag; this.children = []; this.value = ''; this.checked = false; this.handlers = {}; }
+    constructor(tag) {
+      this.tag = tag;
+      this.children = [];
+      this.value = '';
+      this.checked = false;
+      this.handlers = {};
+      this.attributes = {};
+      this.dataset = {};
+      this.hidden = false;
+    }
     append(...children) { for (const child of children) { this.children.push(child); if (typeof child === 'object') child.parent = this; } }
     replaceChildren() { this.children = []; }
     remove() { this.parent.children = this.parent.children.filter(child => child !== this); }
     addEventListener(name, callback) { this.handlers[name] = callback; }
+    setAttribute(name, value) { this.attributes[name] = value; }
     contains(target) { return this === target || this.children.some(child => typeof child === 'object' && child.contains(target)); }
     querySelectorAll(selector) {
       return this.children.flatMap(child => typeof child === 'object'
@@ -29,39 +39,68 @@ test('administrator confirms a pending request and refreshes without losing an u
     }
   }
   const container = new Element('div');
+  const count = new Element('p');
+  const search = new Element('input');
+  const searchEmpty = new Element('p');
+  searchEmpty.hidden = true;
   const requests = [{ id: 'request-id', aidant_name: '<test>', aidant_email: 'aidant@example.test',
-    senior_name: 'Senior', senior_email: 'senior@example.test' }];
+    senior_name: 'Élodie', senior_email: 'senior@example.test', created_at: '2026-11-30T10:00:00.000Z' }];
   const calls = [];
+  const statuses = [];
+  let confirmationMessage = '';
   let release;
   const context = {
     document: {
       activeElement: null,
-      getElementById: () => container,
+      getElementById: id => id === 'senior-link-request-count' ? count :
+        id === 'senior-link-request-search' ? search :
+          id === 'senior-link-request-search-empty' ? searchEmpty : container,
       createElement: tag => new Element(tag),
       createTextNode: text => text
     },
-    window: { generationLiaisonTranslate: text => text, confirm: () => true },
+    window: {
+      generationLiaisonTranslate: text => text,
+      confirm: message => { confirmationMessage = message; return true; }
+    },
+    adminSearchKey: value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(),
+    formatDate: date => `date:${new Date(date).toISOString()}`,
     adminRequest: async (url, options) => {
       calls.push({ url, options });
       if (options) return {};
       if (release) return new Promise(resolve => { release = () => resolve({ requests }); });
       return { requests };
     },
-    loadOverview: async () => {},
-    setStatus: () => {},
+    loadOverview: async () => false,
+    setStatus: (...args) => statuses.push(args),
     encodeURIComponent
   };
   vm.runInNewContext(`${source.slice(emailStart, emailEnd)}\n${source.slice(start, end)}\nthis.load = loadSeniorLinkRequests;`, context);
   await context.load();
+  assert.equal(count.textContent, 'Demandes d’accès en cours : 1 — Demandes affichées : 1');
   const item = container.children[0];
+  search.value = 'missing';
+  search.oninput();
+  assert.equal(count.textContent, 'Demandes d’accès en cours : 1 — Demandes affichées : 0');
+  assert.equal(item.hidden, true);
+  assert.equal(searchEmpty.hidden, false);
+  search.value = 'aidant@example.test';
+  search.oninput();
+  assert.equal(item.hidden, false);
+  assert.equal(searchEmpty.hidden, true);
   assert.match(item.children[0].children[0], /<test>/);
   assert.equal(item.children[0].children[1].href, 'mailto:aidant%40example.test');
   assert.equal(item.children[0].children[3].href, 'mailto:senior%40example.test');
-  const form = item.children[1];
+  assert.equal(item.children[1].textContent, 'Demande reçue le date:2026-11-30T10:00:00.000Z.');
+  const form = item.children[2];
   const note = form.querySelectorAll('textarea')[0];
   const checkbox = form.querySelectorAll('input')[0];
   assert.equal(note.required, true);
   assert.equal(checkbox.required, true);
+  assert.equal(form.children[3].attributes['aria-label'],
+    'Confirmer à la place du senior — <test>, Élodie');
+  search.value = 'elodie';
+  search.oninput();
+  assert.equal(item.hidden, false);
   release = () => {};
   const refreshing = context.load();
   note.value = 'Accord vérifié directement par téléphone.';
@@ -72,10 +111,128 @@ test('administrator confirms a pending request and refreshes without losing an u
   assert.equal(calls.length, 2);
   checkbox.checked = true;
   await form.handlers.submit({ preventDefault() {} });
+  assert.equal(confirmationMessage,
+    'Confirmer cet accès après avoir vérifié l’accord du senior ?\n\n<test> — Élodie');
   assert.equal(calls[2].url, '/api/admin/senior-link-requests/request-id/confirm');
   assert.equal(calls[2].options.body.confirmed, true);
   assert.equal(calls[2].options.body.note, note.value);
   assert.equal(container.children.length, 0);
+  assert.deepEqual(statuses.at(-1), [
+    'Action effectuée, mais le tableau de bord n’a pas pu être actualisé. Rechargez la page.', true
+  ]);
+});
+
+test('administrator sees the current count of access-removal requests', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('    async function loadSeniorLinkRemovals()');
+  const end = source.indexOf('    function adminParisMonth()', start);
+  assert.ok(start !== -1 && end > start);
+  class Element {
+    constructor(tag) {
+      this.tag = tag;
+      this.children = [];
+      this.handlers = {};
+      this.attributes = {};
+      this.dataset = {};
+      this.hidden = false;
+      this.value = '';
+    }
+    append(...children) { this.children.push(...children); }
+    replaceChildren() { this.children = []; }
+    addEventListener(name, callback) { this.handlers[name] = callback; }
+    setAttribute(name, value) { this.attributes[name] = value; }
+  }
+  const container = new Element('div');
+  const count = new Element('p');
+  const filter = new Element('select');
+  filter.value = 'all';
+  const search = new Element('input');
+  const searchEmpty = new Element('p');
+  searchEmpty.hidden = true;
+  let confirmationMessage = '';
+  let confirmAction = false;
+  const statuses = [];
+  let fetchCount = 0;
+  let requests = [
+    { id: 'removal-id', senior_name: 'Senior', aidant_name: 'Aidant', requested_by: 'senior',
+      created_at: '2026-11-30T10:00:00.000Z', code_sent_at: '2099-12-01T10:00:00.000Z',
+      code_expires_at: '2099-12-01T10:30:00.000Z', code_expired: false },
+    { id: 'removal-id-2', senior_name: 'Senior 2', aidant_name: 'Aidant 2', requested_by: 'aidant',
+      created_at: '2026-12-01T11:00:00.000Z' },
+    { id: 'removal-id-3', senior_name: 'Émilie', aidant_name: 'Aidant 3', requested_by: 'senior',
+      created_at: '1999-12-01T10:00:00.000Z', code_sent_at: '2000-12-01T10:00:00.000Z',
+      code_expires_at: '2000-12-01T10:30:00.000Z', code_expired: true }
+  ];
+  const context = {
+    document: {
+      getElementById: id => id === 'senior-link-removal-count' ? count :
+        id === 'senior-link-removal-filter' ? filter :
+          id === 'senior-link-removal-search' ? search :
+            id === 'senior-link-removal-search-empty' ? searchEmpty : container,
+      createElement: tag => new Element(tag),
+      createTextNode: text => text
+    },
+    window: {
+      generationLiaisonTranslate: text => text,
+      confirm: message => { confirmationMessage = message; return confirmAction; }
+    },
+    adminSearchKey: value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(),
+    formatDate: date => `date:${new Date(date).toISOString()}`,
+    adminRequest: async () => { fetchCount++; return { requests }; },
+    loadOverview: async () => false,
+    setStatus: (...args) => statuses.push(args),
+    encodeURIComponent
+  };
+  vm.runInNewContext(`${source.slice(start, end)}\nthis.load = loadSeniorLinkRemovals;`, context);
+  await context.load();
+  assert.equal(count.textContent,
+    'Demandes de retrait en cours : 3 — du senior : 2, de l’aidant : 1 — Demandes affichées : 3');
+  assert.equal(container.children[0].children[1].textContent, 'Demande reçue le date:2026-11-30T10:00:00.000Z.');
+  assert.equal(container.children[0].children[2].textContent,
+    'Code envoyé le date:2099-12-01T10:00:00.000Z, valable jusqu’au date:2099-12-01T10:30:00.000Z.');
+  assert.equal(container.children[0].children[3].textContent, 'Renvoyer le code par e-mail');
+  assert.equal(container.children[0].children[3].attributes['aria-label'],
+    'Renvoyer le code par e-mail — Senior, Aidant');
+  assert.equal(container.children[1].children[1].textContent, 'Demande reçue le date:2026-12-01T11:00:00.000Z.');
+  assert.equal(container.children[1].children[2].textContent, 'Retirer l’association');
+  assert.equal(container.children[1].children[2].attributes['aria-label'],
+    'Retirer l’association — Senior 2, Aidant 2');
+  assert.equal(container.children[2].children[2].textContent,
+    'Code envoyé le date:2000-12-01T10:00:00.000Z, expiré le date:2000-12-01T10:30:00.000Z.');
+  await container.children[1].children[2].handlers.click();
+  assert.equal(confirmationMessage, 'Retirer cette association ?\n\nSenior 2 — Aidant 2');
+  search.value = 'emilie';
+  search.oninput();
+  assert.equal(count.textContent.endsWith('Demandes affichées : 1'), true);
+  assert.deepEqual(container.children.map(item => item.hidden), [true, true, false]);
+  search.value = 'no match';
+  search.oninput();
+  assert.equal(searchEmpty.hidden, false);
+  assert.equal(count.textContent.endsWith('Demandes affichées : 0'), true);
+  search.value = '';
+  search.oninput();
+  filter.value = 'aidant';
+  filter.onchange();
+  assert.match(count.textContent, /Demandes affichées : 1$/);
+  const visibleRows = () => container.children.filter(item => !item.hidden);
+  assert.equal(visibleRows().length, 1);
+  assert.equal(visibleRows()[0].children[0].textContent.startsWith('Senior 2'), true);
+  filter.value = 'senior';
+  filter.onchange();
+  assert.match(count.textContent, /Demandes affichées : 2$/);
+  assert.equal(visibleRows().length, 2);
+  assert.equal(fetchCount, 1);
+  confirmAction = true;
+  await container.children[1].children[2].handlers.click();
+  assert.deepEqual(statuses.at(-1), [
+    'Action effectuée, mais le tableau de bord n’a pas pu être actualisé. Rechargez la page.', true
+  ]);
+  assert.equal(fetchCount, 2);
+  requests = [];
+  filter.value = 'all';
+  await context.load();
+  assert.equal(count.textContent,
+    'Demandes de retrait en cours : 0 — du senior : 0, de l’aidant : 0 — Demandes affichées : 0');
 });
 
 function makeAccountsContext() {
@@ -100,10 +257,13 @@ function makeAccountsContext() {
   const tbody = node('tbody');
   const limit = node('p');
   const summary = node('div');
+  const results = node('p');
   const country = node('select');
+  const role = node('select');
   const sort = node('select');
   const search = node('input');
   const state = node('select');
+  const resetFilters = node('button');
   const priority = node('div');
   const monthlyNodes = Object.fromEntries(['admin-report-month', 'admin-export-from', 'admin-export-to',
     'admin-export-monthly', 'admin-monthly-body', 'admin-monthly-comparison', 'admin-export-status'].map(id => [id, node('div')]));
@@ -114,8 +274,10 @@ function makeAccountsContext() {
       createElement: node,
       createTextNode: text => ({ ...node('#text'), textContent: text }),
       getElementById: id => id === 'accounts-body' ? tbody : id === 'account-status-summary' ? summary :
+        id === 'admin-account-results' ? results :
         id === 'admin-account-country' ? country : id === 'admin-account-sort' ? sort :
-        id === 'admin-account-search' ? search : id === 'admin-account-state' ? state :
+        id === 'admin-account-role' ? role : id === 'admin-account-search' ? search : id === 'admin-account-state' ? state :
+        id === 'admin-account-filter-reset' ? resetFilters :
         id === 'admin-priority' ? priority : monthlyNodes[id] || limit
     },
     window: { generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
@@ -139,7 +301,11 @@ function makeAccountsContext() {
   const emailEnd = source.indexOf('    function addContactCell(', emailStart);
   const helpers = source.slice(source.indexOf('    let adminAccountsCache'), source.indexOf('    let accountDetailsController'));
   vm.runInNewContext(`${helpers}\n${source.slice(emailStart, emailEnd)}\n${source.slice(start, end)}\nglobalThis.render = renderAccounts;`, context);
-  return { context, tbody, summary, country, sort, search, state, priority, monthlyNodes, calls };
+  const filtersStart = source.indexOf("    document.getElementById('admin-account-country').addEventListener");
+  const filtersEnd = source.indexOf("    document.getElementById('admin-account-details-close')", filtersStart);
+  assert.ok(filtersStart >= 0 && filtersEnd > filtersStart);
+  vm.runInNewContext(source.slice(filtersStart, filtersEnd), context);
+  return { context, tbody, summary, results, country, role, sort, search, state, resetFilters, priority, monthlyNodes, calls };
 }
 
 function makeExternalContext(professionals) {
@@ -919,7 +1085,7 @@ test('account states precede collapsed information and preserve access and subsc
 });
 
 test('pending verifications and inactive subscriptions are highlighted without changing review controls', () => {
-  const { context, tbody, summary, calls } = makeAccountsContext();
+  const { context, tbody, summary, state, calls } = makeAccountsContext();
   context.render([
     { id: 'senior', role: 'senior', active: true, premiumActive: true, createdAt: '2026-01-01' },
     { id: 'pro', role: 'pro', active: false, premiumActive: false, verificationStatus: 'pending',
@@ -927,7 +1093,7 @@ test('pending verifications and inactive subscriptions are highlighted without c
     { id: 'guardian', role: 'aidant', active: true, premiumActive: false, premiumStatus: 'active',
       premiumUntil: '2020-01-01', isLegalGuardian: true, guardianVerificationStatus: 'pending', createdAt: '2026-01-01' }
   ], {});
-  assert.deepEqual(summary.children.map(card => card.querySelector('strong').textContent), ['2', '1', '2', '0', '0', '0', '0']);
+  assert.deepEqual(summary.children.map(card => card.querySelector('strong').textContent), ['2', '1', '2', '0', '0', '0', '1', '0', '0']);
   const professionalStates = tbody.children[1].children[1].children;
   assert.equal(professionalStates[0].children[1].textContent, 'Suspendu');
   assert.match(professionalStates[0].children[1].className, /inactive/);
@@ -942,6 +1108,10 @@ test('pending verifications and inactive subscriptions are highlighted without c
   assert.equal(calls.length, 0);
   approve.handlers.click();
   assert.deepEqual(calls, [['professional', 'pro', 'approved']]);
+  summary.children[6].querySelector('button').handlers.click();
+  assert.equal(state.value, 'inactive');
+  assert.equal(tbody.children.length, 1);
+  assert.match(tbody.children[0].children[1].children[0].children[1].textContent, /Suspendu/);
 });
 
 test('tablet card follows pending verifications, counts statuses and preserves real commerce totals when filtering countries', () => {
@@ -969,6 +1139,363 @@ test('tablet card follows pending verifications, counts statuses and preserves r
   assert.equal(tbody.children.length, 2);
   assert.equal(summary.children[3].querySelector('strong').textContent, '0');
   assert.deepEqual(summary.children.slice(4, 6).map(counter => counter.children[1].textContent), ['7', '3']);
+});
+
+test('returned tablet counter filters the account list to returned devices', () => {
+  const { context, summary, state, tbody } = makeAccountsContext();
+  context.render([
+    { id: 'returned', name: 'Returned device', role: 'senior', active: true, tabletStatus: 'returned' },
+    { id: 'delivered', name: 'Delivered device', role: 'senior', active: true, tabletStatus: 'delivered' }
+  ], {});
+  const returnedCard = summary.children.find(card => card.className.includes('returned'));
+  assert.equal(returnedCard.querySelector('strong').textContent, '1');
+  returnedCard.querySelector('button').handlers.click();
+  assert.equal(state.value, 'returned');
+  assert.equal(tbody.children.length, 1);
+  assert.equal(tbody.children[0].children[0].children[0].textContent, 'Returned device');
+});
+
+test('tablet-interest search matches people, choices and delivery addresses', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const searchStart = source.indexOf('    function adminSearchKey(');
+  const searchEnd = source.indexOf('    function adminMatchesState(', searchStart);
+  const filterStart = source.indexOf('    const tabletInterestLabels = {');
+  const filterEnd = source.indexOf('    function renderAdminTabletInterests(', filterStart);
+  assert.ok(searchStart >= 0 && searchEnd > searchStart && filterStart >= 0 && filterEnd > filterStart);
+  const context = {};
+  vm.runInNewContext(`${source.slice(searchStart, searchEnd)}\n${source.slice(filterStart, filterEnd)}\n` +
+    'globalThis.filter = filterAdminTabletInterests;', context);
+  const interests = [
+    { name: 'Lise Martin', email: 'lise@example.test', tabletInterest: 'purchase',
+      postalAddress: { street: '1 rue des Fleurs', postalCode: '69000', city: 'Lyon', country: 'France' } },
+    { name: 'Paul Durand', email: 'paul@example.test', tabletInterest: 'rental_premium',
+      postalAddress: { street: '2 rue du Port', postalCode: '44000', city: 'Nantes', country: 'France' } }
+  ];
+  assert.deepEqual(context.filter(interests, 'lise').map(interest => interest.name), ['Lise Martin']);
+  assert.deepEqual(context.filter(interests, 'location').map(interest => interest.name), ['Paul Durand']);
+  assert.deepEqual(context.filter(interests, '69000').map(interest => interest.name), ['Lise Martin']);
+});
+
+test('account closure deadlines flag overdue and near-due requests without labeling invalid dates', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('    function accountClosureDeadlineStatus(');
+  const end = source.indexOf('    function renderAccountClosureRequests(', start);
+  assert.ok(start >= 0 && end > start);
+  const context = {};
+  vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.deadlineStatus = accountClosureDeadlineStatus;` +
+    '\nglobalThis.deadlineCounts = accountClosureDeadlineCounts;', context);
+  const now = Date.parse('2026-01-01T00:00:00Z');
+  assert.equal(context.deadlineStatus('2025-12-31T23:59:59Z', now), 'Délai dépassé');
+  assert.equal(context.deadlineStatus('2026-01-08T00:00:00Z', now), 'Échéance dans les 7 prochains jours');
+  assert.equal(context.deadlineStatus('2026-01-09T00:00:00Z', now), '');
+  assert.equal(context.deadlineStatus('invalid', now), '');
+  const counts = context.deadlineCounts([
+    { dueAt: '2025-12-31T23:59:59Z' },
+    { dueAt: '2026-01-08T00:00:00Z' },
+    { dueAt: '2026-01-09T00:00:00Z' },
+    { dueAt: 'invalid' }
+  ], now);
+  assert.equal(counts.dueSoon, 1);
+  assert.equal(counts.overdue, 1);
+});
+
+test('account closure requests can be searched and filtered by deadline urgency', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('    function accountClosureDeadlineStatus(');
+  const end = source.indexOf('    async function reviewAccountClosureRequest(', start);
+  assert.ok(start >= 0 && end > start);
+  class Element {
+    constructor(tag) {
+      this.tag = tag;
+      this.children = [];
+      this.dataset = {};
+      this.hidden = false;
+      this.value = '';
+      this.attributes = {};
+    }
+    append(...children) { this.children.push(...children); }
+    replaceChildren() { this.children = []; }
+    addEventListener() {}
+    setAttribute(name, value) { this.attributes[name] = value; }
+  }
+  const tbody = new Element('tbody');
+  const summary = new Element('p');
+  const search = new Element('input');
+  const statusFilter = new Element('select');
+  statusFilter.value = 'all';
+  const filter = new Element('select');
+  filter.value = 'all';
+  const searchEmpty = new Element('p');
+  const elements = {
+    'account-closure-requests-body': tbody,
+    'account-closure-summary': summary,
+    'account-closure-search': search,
+    'account-closure-status-filter': statusFilter,
+    'account-closure-deadline-filter': filter,
+    'account-closure-search-empty': searchEmpty
+  };
+  const now = Date.now();
+  const requests = [
+    { id: 'overdue', name: 'Élodie Martin', email: 'elodie@example.test', role: 'senior',
+      status: 'pending', requestedAt: new Date(now - 20 * 86400000).toISOString(),
+      dueAt: new Date(now - 86400000).toISOString() },
+    { id: 'due-soon', name: 'Paul Martin', email: 'paul@example.test', role: 'senior',
+      status: 'pending', requestedAt: new Date(now - 25 * 86400000).toISOString(),
+      dueAt: new Date(now + 3 * 86400000).toISOString() },
+    { id: 'future', name: 'Lise Martin', email: 'lise@example.test', role: 'senior',
+      status: 'processing', requestedAt: new Date(now - 5 * 86400000).toISOString(),
+      dueAt: new Date(now + 10 * 86400000).toISOString() },
+    { id: 'unknown', name: 'Marc Martin', email: 'marc@example.test', role: 'senior',
+      status: 'pending', requestedAt: new Date(now - 4 * 86400000).toISOString(), dueAt: 'invalid' }
+  ];
+  const context = {
+    document: { getElementById: id => elements[id], createElement: tag => new Element(tag) },
+    window: { generationLiaisonTranslate: text => text },
+    closureRoleLabels: { senior: 'Résident' },
+    closureJudgmentLabels: {},
+    closureInventoryLabels: {},
+    adminSearchKey: value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(),
+    formatDate: value => value,
+    addCell: (row, value) => {
+      const cell = new Element('td');
+      cell.textContent = value || '—';
+      row.append(cell);
+      return cell;
+    },
+    addContactCell: (row, name) => {
+      const cell = new Element('td');
+      cell.textContent = name;
+      row.append(cell);
+    },
+    renderEmpty: () => {}
+  };
+  vm.runInNewContext(`${source.slice(start, end)}\nthis.render = renderAccountClosureRequests;`, context);
+  context.render(requests);
+  assert.equal(tbody.children[0].children[6].children[0].attributes['aria-label'],
+    'Pré-jugement Louis — Élodie Martin');
+  assert.equal(tbody.children[0].children[6].children[1].attributes['aria-label'],
+    'Prendre en charge — Élodie Martin');
+  assert.match(summary.textContent, /4\/4/);
+  filter.value = 'overdue';
+  filter.onchange();
+  assert.deepEqual(tbody.children.map(row => row.hidden), [false, true, true, true]);
+  assert.match(summary.textContent, /1\/4/);
+  filter.value = 'all';
+  statusFilter.value = 'processing';
+  statusFilter.onchange();
+  assert.deepEqual(tbody.children.map(row => row.hidden), [true, true, false, true]);
+  filter.value = 'overdue';
+  filter.onchange();
+  assert.deepEqual(tbody.children.map(row => row.hidden), [true, true, true, true]);
+  assert.equal(searchEmpty.hidden, false);
+  statusFilter.value = 'all';
+  filter.value = 'all';
+  search.value = 'elodie';
+  search.oninput();
+  assert.deepEqual(tbody.children.map(row => row.hidden), [false, true, true, true]);
+  filter.value = 'unknown';
+  search.value = '';
+  filter.onchange();
+  assert.deepEqual(tbody.children.map(row => row.hidden), [true, true, true, false]);
+  search.value = 'personne absente';
+  search.oninput();
+  assert.equal(searchEmpty.hidden, false);
+  assert.match(summary.textContent, /0\/4/);
+});
+
+test('account closure rows update their translations when the language changes', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('    function accountClosureDeadlineStatus(');
+  const end = source.indexOf('    async function loadSeniorLinkRequests()', start);
+  assert.ok(start >= 0 && end > start);
+  class Element {
+    constructor(tag) {
+      this.tag = tag;
+      this.children = [];
+      this.dataset = {};
+      this.hidden = false;
+      this.value = '';
+      this.attributes = {};
+    }
+    append(...children) { this.children.push(...children); }
+    replaceChildren() { this.children = []; }
+    addEventListener() {}
+    setAttribute(name, value) { this.attributes[name] = value; }
+  }
+  const tbody = new Element('tbody');
+  const summary = new Element('p');
+  const search = new Element('input');
+  const statusFilter = new Element('select');
+  statusFilter.value = 'all';
+  const deadlineFilter = new Element('select');
+  deadlineFilter.value = 'all';
+  const searchEmpty = new Element('p');
+  const elements = {
+    'account-closure-requests-body': tbody,
+    'account-closure-summary': summary,
+    'account-closure-search': search,
+    'account-closure-status-filter': statusFilter,
+    'account-closure-deadline-filter': deadlineFilter,
+    'account-closure-search-empty': searchEmpty
+  };
+  const translations = {
+    'Soignant en établissement': 'Facility care staff',
+    'À examiner': 'Needs review',
+    'Demandée par le titulaire': 'Requested by the account holder',
+    'Dossier apparemment simple à examiner': 'Apparently straightforward to review',
+    'Messages entre contacts': 'Messages between contacts',
+    'Actualiser le pré-jugement Louis': 'Refresh the Louis preliminary assessment',
+    'Prendre en charge': 'Start processing',
+    'Demandes affichées': 'Requests shown',
+    'Échéances dans les 7 prochains jours': 'Due within the next 7 days',
+    'Délais dépassés': 'Overdue deadlines'
+  };
+  let language = 'fr';
+  let languageChangeHandler;
+  let loadCount = 0;
+  let seniorQueueRefreshCount = 0;
+  let removalQueueRefreshCount = 0;
+  let chartRefreshCount = 0;
+  const requests = [{
+    id: 'closure-id', name: 'Élodie Martin', email: 'elodie@example.test', role: 'staff',
+    status: 'pending', premiumStatus: 'active', requestedAt: '2026-01-01T12:00:00Z',
+    dueAt: '2026-02-01T12:00:00Z', initiatedBy: null,
+    aiReviewSummary: { preliminaryJudgment: 'simple_to_review', rationale: 'Review records.', checks: [] },
+    aiReviewInventory: { privateMessages: 3 }, aiReviewedAt: '2026-01-01T12:30:00Z'
+  }];
+  const context = {
+    document: { getElementById: id => elements[id], createElement: tag => new Element(tag) },
+    window: {
+      generationLiaisonTranslate: text => language === 'en' ? (translations[text] || text) : text,
+      addEventListener: (type, handler) => {
+        if (type === 'generationliaisonlanguagechange') languageChangeHandler = handler;
+      }
+    },
+    adminCan: () => true,
+    accountingChartState: { months: null, loading: true },
+    renderAccountingCharts: () => { chartRefreshCount++; },
+    loadSeniorLinkRequests: async () => { seniorQueueRefreshCount++; },
+    loadSeniorLinkRemovals: async () => { removalQueueRefreshCount++; },
+    adminRequest: async () => { loadCount++; return { requests }; },
+    closureRoleLabels: { staff: 'Soignant en établissement' },
+    closureJudgmentLabels: { simple_to_review: 'Dossier apparemment simple à examiner' },
+    closureInventoryLabels: { privateMessages: 'Messages entre contacts' },
+    adminSearchKey: value => String(value || '').normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '').toLowerCase(),
+    formatDate: value => value,
+    addCell: (row, value, title) => {
+      const cell = new Element('td');
+      cell.textContent = value || '—';
+      cell.title = title;
+      row.append(cell);
+      return cell;
+    },
+    addContactCell: (row, name) => {
+      const cell = new Element('td');
+      cell.textContent = name;
+      row.append(cell);
+    },
+    renderEmpty: () => {}
+  };
+  vm.runInNewContext(`${source.slice(start, end)}\nthis.load = loadAccountClosureRequests;`, context);
+  await context.load();
+  const row = () => tbody.children[0];
+  assert.equal(row().children[3].textContent, 'Soignant en établissement');
+  assert.equal(row().children[4].textContent, 'À examiner');
+  assert.equal(row().children[5].children[0].children[0].textContent,
+    'Dossier apparemment simple à examiner');
+  assert.equal(row().children[6].children[0].attributes['aria-label'],
+    'Actualiser le pré-jugement Louis — Élodie Martin');
+
+  search.value = 'elodie';
+  language = 'en';
+  await languageChangeHandler();
+
+  assert.equal(loadCount, 2);
+  assert.equal(seniorQueueRefreshCount, 1);
+  assert.equal(removalQueueRefreshCount, 1);
+  assert.equal(chartRefreshCount, 1);
+  assert.equal(search.value, 'elodie');
+  assert.equal(row().children[3].textContent, 'Facility care staff');
+  assert.equal(row().children[4].textContent, 'Needs review');
+  assert.equal(row().children[4].title, 'Requested by the account holder');
+  assert.equal(row().children[5].children[0].children[0].textContent,
+    'Apparently straightforward to review');
+  assert.equal(row().children[5].children[0].children[4].children[0].textContent,
+    'Messages between contacts : 3');
+  assert.equal(row().children[6].children[0].attributes['aria-label'],
+    'Refresh the Louis preliminary assessment — Élodie Martin');
+  assert.equal(row().hidden, false);
+});
+
+test('finalizing a closure request identifies the account in its confirmation and note prompt', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('    async function updateAccountClosureRequest(');
+  const end = source.indexOf('    async function loadAccountClosureRequests()', start);
+  assert.ok(start >= 0 && end > start);
+  const calls = [];
+  const prompts = [];
+  const confirmations = [];
+  const context = {
+    window: {
+      generationLiaisonTranslate: text => text,
+      confirm: message => { confirmations.push(message); return true; },
+      prompt: message => { prompts.push(message); return 'Suppression examinée et notes quotidiennes conservées.'; }
+    },
+    adminRequest: async (...args) => { calls.push(args); },
+    setStatus: () => {},
+    loadAccountClosureRequests: async () => {},
+    encodeURIComponent
+  };
+  vm.runInNewContext(`${source.slice(start, end)}\nthis.update = updateAccountClosureRequest;`, context);
+  const request = {
+    id: 'closure-id', name: 'Élodie Martin', status: 'processing', aiReviewSummary: { preliminaryJudgment: 'low' }
+  };
+  const button = { disabled: false };
+  await context.update(request, button);
+  assert.match(confirmations[0], /Élodie Martin/);
+  assert.match(prompts[0], /Élodie Martin/);
+  assert.equal(calls[0][0], '/api/admin/account-closure-requests/closure-id');
+  assert.equal(calls[0][1].body.status, 'completed');
+  assert.match(calls[0][1].body.resolutionNote, /notes quotidiennes conservées/);
+  assert.equal(button.disabled, true);
+});
+
+test('closure request loading errors render inside the table and clear the no-results notice', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('    async function loadAccountClosureRequests()');
+  const end = source.indexOf('    async function loadSeniorLinkRequests()', start);
+  assert.ok(start >= 0 && end > start);
+  const tbody = {};
+  const searchEmpty = { hidden: false };
+  const search = { oninput() {} };
+  const statusFilter = { onchange() {} };
+  const deadlineFilter = { onchange() {} };
+  let emptyRow;
+  const context = {
+    document: {
+      getElementById: id => ({
+        'account-closure-requests-body': tbody,
+        'account-closure-search': search,
+        'account-closure-status-filter': statusFilter,
+        'account-closure-deadline-filter': deadlineFilter,
+        'account-closure-search-empty': searchEmpty
+      })[id]
+    },
+    window: {
+      generationLiaisonTranslateError: (message, fallback) => `${fallback} ${message}`,
+      addEventListener() {}
+    },
+    adminRequest: async () => { throw new Error('offline'); },
+    renderEmpty: (...args) => { emptyRow = args; }
+  };
+  vm.runInNewContext(`${source.slice(start, end)}\nthis.load = loadAccountClosureRequests;`, context);
+  await context.load();
+  assert.deepEqual(emptyRow, [tbody, 7, 'Impossible de charger les demandes de clôture. offline']);
+  assert.equal(searchEmpty.hidden, true);
+  assert.equal(search.oninput, null);
+  assert.equal(statusFilter.onchange, null);
+  assert.equal(deadlineFilter.onchange, null);
 });
 
 test('recorded closures show a global total and a selectable monthly count without retaining names', () => {
@@ -1051,6 +1578,77 @@ test('search, clickable counters and priority records share the same account fil
   assert.equal(summary.children.find(card => card.className.includes('closures')).querySelector('button'), null);
 });
 
+test('account search finds a linked profile name', () => {
+  const { context, tbody, search } = makeAccountsContext();
+  const accounts = [
+    { id: 'caregiver', name: 'Compte de proche', profileName: 'Lise Martin', email: 'proche@example.test',
+      role: 'aidant', active: true }
+  ];
+  search.value = 'LISE';
+  context.render(accounts, {});
+  assert.equal(tbody.children.length, 1);
+  assert.equal(tbody.children[0].children[0].children[0].textContent, 'Compte de proche');
+});
+
+test('role filter combines with account search, country and status filters and scopes summary counts', () => {
+  const { context, tbody, summary, results, country, role, sort, search, state, resetFilters } = makeAccountsContext();
+  const accounts = [
+    { id: 'senior-fr', name: 'Senior France', role: 'senior', active: true, country: 'France' },
+    { id: 'pro-fr', name: 'Équipe Intervenant', role: 'pro', active: true, country: 'France', verificationStatus: 'pending' },
+    { id: 'senior-be', name: 'Senior Belgique', role: 'senior', active: true, country: 'Belgique' }
+  ];
+  role.value = 'pro';
+  country.value = 'country:france';
+  search.value = 'équipe';
+  state.value = 'pending';
+  context.render(accounts, {});
+  assert.equal(tbody.children.length, 1);
+  assert.equal(results.textContent, 'Comptes affichés : 1');
+  assert.equal(tbody.children[0].children[0].children[0].textContent, 'Équipe Intervenant');
+  assert.equal(summary.children[0].querySelector('strong').textContent, '1');
+  assert.equal(summary.children[2].querySelector('strong').textContent, '1');
+
+  role.value = 'senior';
+  country.value = '';
+  search.value = '';
+  state.value = '';
+  role.handlers.change();
+  assert.equal(tbody.children.length, 2);
+  assert.equal(summary.children[0].querySelector('strong').textContent, '2');
+  assert.equal(summary.children[2].querySelector('strong').textContent, '0');
+
+  search.value = 'no match';
+  role.value = 'senior';
+  context.render(accounts, {});
+  assert.equal(results.textContent, 'Aucun compte ne correspond aux filtres sélectionnés.');
+  resetFilters.handlers.click();
+  assert.equal(search.value, '');
+  assert.equal(country.value, '');
+  assert.equal(role.value, '');
+  assert.equal(state.value, '');
+  assert.equal(sort.value, 'country');
+  assert.equal(tbody.children.length, 3);
+});
+
+test('account creation sorting orders valid dates and leaves missing dates last', () => {
+  const { context, tbody, sort } = makeAccountsContext();
+  const accounts = [
+    { id: 'old', name: 'Oldest', role: 'senior', active: true, createdAt: '2024-01-01T10:00:00Z' },
+    { id: 'new', name: 'Newest', role: 'senior', active: true, createdAt: '2026-01-01T10:00:00Z' },
+    { id: 'missing', name: 'No date', role: 'senior', active: true },
+    { id: 'invalid', name: 'Invalid date', role: 'senior', active: true, createdAt: 'not-a-date' }
+  ];
+  sort.value = 'created-desc';
+  context.render(accounts, {});
+  assert.deepEqual(tbody.children.map(row => row.children[0].children[0].textContent),
+    ['Newest', 'Oldest', 'Invalid date', 'No date']);
+
+  sort.value = 'created-asc';
+  context.render(accounts, {});
+  assert.deepEqual(tbody.children.map(row => row.children[0].children[0].textContent),
+    ['Oldest', 'Newest', 'Invalid date', 'No date']);
+});
+
 test('priority shortcuts select each category while preserving search, country, sort and read-only permissions', () => {
   const { context, tbody, search, state, priority, country, sort, calls } = makeAccountsContext();
   context.adminCan = scope => scope === 'read';
@@ -1112,7 +1710,7 @@ test('monthly comparison separates registrations and sales from current rentals 
   const { context, monthlyNodes } = makeAccountsContext();
   const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
   const start = source.indexOf('    function adminParisMonth()');
-  const end = source.indexOf('    async function loadOverview()', start);
+  const end = source.indexOf('    async function loadOverview(', start);
   assert.ok(start >= 0 && end > start);
   vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.monthly = renderAdminMonthlyStatistics;`, context);
   monthlyNodes['admin-report-month'].value = '2020-01';

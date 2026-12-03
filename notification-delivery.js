@@ -154,13 +154,18 @@ function publicConfiguration() {
   };
 }
 
-function externalNotification(notificationType) {
-  const title = notificationType === 'emergency_alert' ? 'Alerte d’urgence'
-    : notificationType === 'wellbeing_safety_check' ? 'Vérification de sécurité sans réponse'
+function externalNotification(notificationType, language = 'fr') {
+  const english = language === 'en';
+  const title = notificationType === 'emergency_alert'
+    ? english ? 'Emergency alert' : 'Alerte d’urgence'
+    : notificationType === 'wellbeing_safety_check'
+      ? english ? 'Unanswered safety check' : 'Vérification de sécurité sans réponse'
       : 'Génération Liaison';
   return {
     title,
-    body: 'Connectez-vous à l’application pour consulter cette notification.'
+    body: english
+      ? 'Sign in to the app to view this notification.'
+      : 'Connectez-vous à l’application pour consulter cette notification.'
   };
 }
 
@@ -177,57 +182,84 @@ function notificationUrl(notificationId) {
 async function sendPush(delivery) {
   const subscriptions = delivery.subscriptions || [];
   if (!subscriptions.length) return false;
-  const notification = externalNotification(delivery.notification_type);
+  const stillRegistered = async candidates => {
+    if (!candidates.length) return [];
+    const { rows } = await delivery.pool.query(
+      `SELECT subscription.id FROM app_push_subscriptions subscription
+       JOIN app_users account ON account.id = subscription.user_id AND account.is_active = TRUE
+       LEFT JOIN app_sessions session ON session.token_hash = subscription.session_token_hash
+         AND session.user_id = subscription.user_id
+       WHERE subscription.user_id = $1 AND subscription.id = ANY($2::uuid[])
+         AND (subscription.session_token_hash IS NULL OR session.expires_at > CURRENT_TIMESTAMP)`,
+      [delivery.user_id, candidates.map(subscription => subscription.id)]
+    );
+    const ids = new Set(rows.map(row => row.id));
+    return candidates.filter(subscription => ids.has(subscription.id));
+  };
+  const nativeGroups = new Map();
+  for (const subscription of subscriptions.filter(item => item.platform === 'android')) {
+    const language = subscription.language === 'en' ? 'en' : 'fr';
+    nativeGroups.set(language, [...(nativeGroups.get(language) || []), subscription]);
+  }
+  const webCandidates = subscriptions.filter(subscription => subscription.platform === 'web');
+  let sent = false;
 
-  const nativeTokens = subscriptions
-    .filter(subscription => subscription.platform === 'android')
-    .map(subscription => subscription.token);
-  const webSubscriptions = subscriptions
-    .filter(subscription => subscription.platform === 'web')
-    .map(subscription => ({ id: subscription.id, subscription: JSON.parse(subscription.token) }));
-
-  if (nativeTokens.length) {
-    const app = getFirebaseApp();
-    const result = await getMessaging(app).sendEachForMulticast({
-      tokens: nativeTokens,
-      notification,
-      data: {
-        notificationId: delivery.notification_id,
-        url: `/app-mobile.html?notification=${encodeURIComponent(delivery.notification_id)}`
+  if (nativeGroups.size) {
+    let failureCount = 0;
+    for (const [language, candidates] of nativeGroups) {
+      const group = await stillRegistered(candidates);
+      if (!group.length) continue;
+      const result = await getMessaging(getFirebaseApp()).sendEachForMulticast({
+        tokens: group.map(subscription => subscription.token),
+        notification: externalNotification(delivery.notification_type, language),
+        data: {
+          notificationId: delivery.notification_id,
+          url: `/app-mobile.html?notification=${encodeURIComponent(delivery.notification_id)}`
+        }
+      });
+      sent = true;
+      const invalidIds = result.responses
+        .map((response, index) => ({ response, id: group[index].id }))
+        .filter(({ response }) => !response.success &&
+          ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token'].includes(response.error?.code))
+        .map(({ id }) => id);
+      if (invalidIds.length) {
+        await delivery.pool.query(
+          'DELETE FROM app_push_subscriptions WHERE id = ANY($1::uuid[])',
+          [invalidIds]
+        );
       }
-    });
-    const invalidTokens = result.responses
-      .map((response, index) => ({ response, token: nativeTokens[index] }))
-      .filter(({ response }) => !response.success &&
-        ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token'].includes(response.error?.code))
-      .map(({ token }) => token);
-    if (invalidTokens.length) {
-      await delivery.pool.query(
-        'DELETE FROM app_push_subscriptions WHERE platform = \'android\' AND token = ANY($1)',
-        [invalidTokens]
-      );
+      failureCount += result.failureCount;
     }
-    if (result.failureCount) {
-      throw new Error(`${result.failureCount} notification(s) push FCM non distribuée(s).`);
+    if (failureCount) {
+      throw new Error(`${failureCount} notification(s) push FCM non distribuée(s).`);
     }
   }
 
-  if (webSubscriptions.length) {
+  const currentWebSubscriptions = await stillRegistered(webCandidates);
+  if (currentWebSubscriptions.length) {
     if (!process.env.WEB_PUSH_PUBLIC_KEY || !process.env.WEB_PUSH_PRIVATE_KEY || !process.env.WEB_PUSH_SUBJECT) {
       throw new Error('Configuration Web Push incomplète.');
     }
+    const webSubscriptions = currentWebSubscriptions.map(subscription => ({
+      id: subscription.id,
+      language: subscription.language === 'en' ? 'en' : 'fr',
+      subscription: JSON.parse(subscription.token)
+    }));
     configureWebPush();
-    const payload = JSON.stringify({
-      title: notification.title,
-      body: notification.body,
-      data: {
-        notificationId: delivery.notification_id,
-        url: `/app-mobile.html?notification=${encodeURIComponent(delivery.notification_id)}`
-      }
-    });
-    const results = await Promise.allSettled(webSubscriptions.map(({ subscription }) =>
-      webPush.sendNotification(subscription, payload)
-    ));
+    const results = await Promise.allSettled(webSubscriptions.map(({ language, subscription }) => {
+      const notification = externalNotification(delivery.notification_type, language);
+      return webPush.sendNotification(subscription, JSON.stringify({
+        title: notification.title,
+        body: notification.body,
+        language,
+        notificationType: delivery.notification_type,
+        data: {
+          notificationId: delivery.notification_id,
+          url: `/app-mobile.html?notification=${encodeURIComponent(delivery.notification_id)}`
+        }
+      }));
+    }));
     const expiredIds = webSubscriptions
       .filter((_, index) => {
         const result = results[index];
@@ -240,9 +272,10 @@ async function sendPush(delivery) {
     if (results.some(result => result.status === 'rejected' && ![404, 410].includes(result.reason?.statusCode))) {
       throw new Error('Une ou plusieurs notifications Web Push n’ont pas été distribuées.');
     }
+    sent = true;
   }
 
-  return nativeTokens.length > 0 || webSubscriptions.length > 0;
+  return sent;
 }
 
 async function deliver(delivery) {
@@ -291,31 +324,38 @@ async function deliver(delivery) {
   if (delivery.channel === 'push') {
     return sendPush(delivery);
   }
+  if (delivery.channel !== 'sms' && delivery.channel !== 'email') {
+    throw new Error(`Canal de notification inconnu : ${delivery.channel}`);
+  }
+  const { rows } = await delivery.pool.query(
+    `SELECT email, notification_phone, email_notifications_enabled, sms_notifications_enabled
+     FROM app_users WHERE id = $1 AND is_active = TRUE`,
+    [delivery.user_id]
+  );
+  const account = rows[0];
+  if (!account) return false;
   if (delivery.channel === 'sms') {
-    if (!delivery.sms_enabled || !delivery.phone) return false;
+    if (!account.sms_notifications_enabled || !account.notification_phone) return false;
     const client = getTwilioClient();
     const notification = externalNotification(delivery.notification_type);
     await client.messages.create({
       body: `${notification.title} : ${notification.body} ${notificationUrl(delivery.notification_id)}`,
       from: process.env.TWILIO_FROM_NUMBER,
-      to: delivery.phone
+      to: account.notification_phone
     });
     return true;
   }
-  if (delivery.channel === 'email') {
-    if (!delivery.email_enabled || !delivery.email) return false;
-    const client = getResendClient();
-    const notification = externalNotification(delivery.notification_type);
-    const result = await client.emails.send({
-      from: process.env.NOTIFICATIONS_FROM_EMAIL,
-      to: delivery.email,
-      subject: notification.title,
-      text: `${notification.body}\n\n${notificationUrl(delivery.notification_id)}`
-    });
-    if (result.error) throw new Error(`Échec d’envoi e-mail Resend : ${result.error.message}`);
-    return true;
-  }
-  throw new Error(`Canal de notification inconnu : ${delivery.channel}`);
+  if (!account.email_notifications_enabled || !account.email) return false;
+  const client = getResendClient();
+  const notification = externalNotification(delivery.notification_type);
+  const result = await client.emails.send({
+    from: process.env.NOTIFICATIONS_FROM_EMAIL,
+    to: account.email,
+    subject: notification.title,
+    text: `${notification.body}\n\n${notificationUrl(delivery.notification_id)}`
+  });
+  if (result.error) throw new Error(`Échec d’envoi e-mail Resend : ${result.error.message}`);
+  return true;
 }
 
 function retryDelay(attempts) {
@@ -329,9 +369,7 @@ async function claimDelivery(pool) {
     const { rows } = await client.query(
       `SELECT delivery.id, delivery.notification_id, delivery.user_id,
               delivery.channel, delivery.attempts, notification.title,
-              notification.notification_type, notification.entity_id,
-              account.email, account.notification_phone, account.email_notifications_enabled,
-              account.sms_notifications_enabled
+              notification.notification_type, notification.entity_id
        FROM app_notification_deliveries delivery
        JOIN app_notifications notification ON notification.id = delivery.notification_id
        JOIN app_users account ON account.id = delivery.user_id
@@ -359,7 +397,7 @@ async function claimDelivery(pool) {
 
     const subscriptions = row.channel === 'push'
       ? (await pool.query(
-        `SELECT id, platform, token
+        `SELECT id, platform, token, language
          FROM app_push_subscriptions
          WHERE user_id = $1`,
         [row.user_id]
@@ -368,9 +406,6 @@ async function claimDelivery(pool) {
     return {
       ...row,
       attempts: row.attempts + 1,
-      email_enabled: row.email_notifications_enabled,
-      sms_enabled: row.sms_notifications_enabled,
-      phone: row.notification_phone,
       subscriptions,
       pool
     };

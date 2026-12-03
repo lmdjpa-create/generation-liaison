@@ -6,6 +6,112 @@ const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8');
 
+test('funeral wishes example retains its scope and privacy warning in English', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('Mes volontés après mon décès'), 'My wishes after my death');
+  assert.match(
+    translate('Cette rubrique donne un exemple pour la France. Elle ne crée pas de testament ni de document juridique. L’application ne recueille, n’enregistre et ne transmet ici aucune volonté personnelle.'),
+    /does not create a will or legal document.*does not collect, store or transmit/
+  );
+  assert.match(
+    translate('Elle concerne uniquement les obsèques, pas la succession ni les directives médicales. Aucun proche n’est prévenu automatiquement : parlez de vos souhaits à une personne de confiance.'),
+    /funeral wishes only.*No family member is notified automatically/
+  );
+});
+
+test('sales and rental charts have English labels and states', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('Ventes par mois'), 'Sales by month');
+  assert.equal(translate('Locations par mois'), 'Rentals by month');
+  assert.equal(translate('Chargement des diagrammes…'), 'Loading charts…');
+  assert.equal(translate('Impossible de charger les diagrammes.'), 'Unable to load charts.');
+  assert.equal(translate('Aucun dossier conservé pour ce diagramme.'), 'No retained records for this chart.');
+  assert.match(translate('Diagrammes par mois de date confirmée : dossiers conservés non annulés, y compris les locations terminées. Les dossiers supprimés avec un compte et les mois sans dossier ne sont pas affichés.'), /completed rentals.*deleted with an account/);
+});
+
+test('notification count refresh failures are translated', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('Impossible d’actualiser le compteur de notifications.'), 'Unable to refresh the notification count.');
+  assert.equal(translate('Réponse enregistrée, mais impossible d’actualiser les données.'), 'Response saved, but data could not be refreshed.');
+  assert.equal(translate('Cette invitation a déjà été traitée. Actualisez les notifications.'), 'This invitation has already been handled. Refresh notifications.');
+  assert.equal(translate('Cette invitation n’est plus à jour. Actualisez les notifications.'), 'This invitation is no longer up to date. Refresh notifications.');
+  assert.equal(translate('Le statut attendu de l’invitation est invalide.'), 'The expected invitation status is invalid.');
+});
+
+test('example account workspace content has English translations', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('Comptes exemples'), 'Example accounts');
+  assert.equal(translate('Voir les comptes exemples'), 'View example accounts');
+  assert.equal(
+    translate('Ces profils sont entièrement fictifs et disponibles en lecture seule. Aucune action ne crée de compte, ne modifie votre compte ni n’accède à des données réelles.'),
+    'These profiles are entirely fictional and read-only. No action creates an account, changes your account or accesses real data.'
+  );
+  assert.equal(
+    translate('Le profil senior de Jeanne est présenté comme exemple. Dans l’application réelle, un aidant accède au profil uniquement après autorisation.'),
+    'Jeanne’s senior profile is shown as an example. In the real app, a caregiver can access a profile only after authorization.'
+  );
+  assert.equal(translate('Prochain rendez-vous'), 'Next appointment');
+  assert.equal(translate('Visite du jour'), 'Today’s visit');
+  assert.equal(translate('Note du quotidien'), 'Daily update');
+});
+
+test('message and appointment read-aloud controls translate and explain the audible output', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('🔊 Écouter'), '🔊 Listen');
+  assert.equal(translate('Écouter le message'), 'Listen to the message');
+  assert.equal(translate('Écouter le rendez-vous'), 'Listen to the appointment');
+  assert.equal(translate('Arrêtez la dictée avant de lancer la lecture.'), 'Stop dictation before starting playback.');
+  assert.equal(translate('Attendez la fin de la confirmation vocale d’urgence avant de lancer la lecture.'),
+    'Wait until emergency voice confirmation ends before starting playback.');
+  assert.equal(translate('Arrêt du micro en cours. Vous pouvez confirmer avec le bouton.'),
+    'The microphone is stopping. You can confirm using the button.');
+  assert.equal(translate('L’arrêt du micro n’a pas été confirmé. Désactivez-le dans votre navigateur. Vous pouvez confirmer avec le bouton.'),
+    'The microphone has not confirmed it stopped. Disable it in your browser. You can confirm using the button.');
+  assert.equal(translate('Le micro est arrêté. Vous pouvez réessayer ou confirmer avec le bouton.'),
+    'The microphone has stopped. You can try again or confirm using the button.');
+  assert.equal(
+    translate('La lecture démarre uniquement lorsque vous appuyez sur « Écouter ». Les personnes à proximité peuvent entendre le contenu.'),
+    'Playback starts only when you tap “Listen”. People nearby may hear the content.'
+  );
+});
+
+test('daily reassurance explains that selecting a mood does not notify caregivers', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('Tout va bien aujourd’hui'), 'Everything is fine today');
+  assert.equal(
+    translate('Choisir une humeur ne prévient personne. Pour partager votre réponse, choisissez vos aidants et confirmez dans le formulaire.'),
+    'Choosing a mood does not notify anyone. To share your answer, select your caregivers and confirm in the form.'
+  );
+});
+
+test('professional voice dictation warns against sensitive information in English', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(
+    translate('Ne dictez pas de données de santé ou d’informations sensibles.'),
+    'Do not dictate health data or sensitive information.'
+  );
+});
+
+test('task dictation explains privacy and review in English', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('🎙️ Dicter la tâche'), '🎙️ Dictate the task');
+  assert.match(translate('La dictée dépend du navigateur : son fournisseur peut traiter votre voix. Vérifiez le titre avant d’ajouter la tâche. Évitez les informations médicales ou sensibles.'), /provider may process your voice.*Avoid medical or sensitive information/);
+  assert.match(translate('Dictée ajoutée. Vérifiez le titre avant d’ajouter la tâche.'), /Check the title/);
+  assert.equal(translate('La note a atteint 1 200 caractères. Vérifiez le texte.'), 'The note has reached 1,200 characters. Check the text.');
+  assert.equal(translate('La note est pleine. Effacez du texte avant de reprendre la dictée.'), 'The note is full. Delete some text before resuming dictation.');
+  assert.equal(translate('Caractères utilisés : {count} / {max}'), 'Characters used: {count} / {max}');
+  assert.equal(translate('Arrêtez la dictée avant d’effacer la note.'), 'Stop dictation before clearing the note.');
+  assert.equal(translate('Arrêtez la dictée avant de demander une proposition.'), 'Stop dictation before requesting a suggestion.');
+  assert.equal(translate('Arrêtez la dictée avant d’ajouter la tâche.'), 'Stop dictation before adding the task.');
+  assert.equal(translate('Arrêtez la dictée en cours avant d’en démarrer une autre.'), 'Stop the current dictation before starting another.');
+  assert.equal(translate('Effacer toute cette note ? Cette action est irréversible.'), 'Clear this entire note? This cannot be undone.');
+  assert.equal(translate('La note est déjà vide.'), 'The note is already empty.');
+  assert.equal(translate('Note effacée.'), 'Note cleared.');
+  assert.equal(translate('Tâche ajoutée. Vos modifications restent à ajouter.'), 'Task added. Your changes have not been added yet.');
+  assert.match(translate('Après votre confirmation, la note si elle est renseignée, sinon le titre, et la date du jour à Paris sont envoyés à OpenAI pour proposer un titre et éventuellement une date. L’IA peut se tromper. Ne transmettez aucune donnée de santé ou information sensible.'), /sent to OpenAI.*Do not send health data/);
+  assert.match(translate('Si vous demandez une proposition de tâche et confirmez, seule la note saisie (ou, si elle est vide, le titre) et la date du jour à Paris sont transmis à OpenAI avec le paramètre de non-stockage de l’API. Vérifiez le titre et la date proposés : aucune tâche n’est créée sans votre action.'), /no task is created without your action/);
+});
+
 function setup(initialLanguage = 'fr', texts = ['Date de naissance', 'Chargement des messages…']) {
   const listeners = new Map();
   const nodes = texts.map(textContent => ({
@@ -55,6 +161,15 @@ function setup(initialLanguage = 'fr', texts = ['Date de naissance', 'Chargement
   return { window, document, nodes, attributes };
 }
 
+test('skip link translates and returns to French when the language changes', () => {
+  const app = setup('en', ['Aller au contenu principal']);
+  assert.equal(app.nodes[0].textContent, 'Skip to main content');
+  app.window.generationLiaisonSetLanguage('fr');
+  assert.equal(app.nodes[0].textContent, 'Aller au contenu principal');
+  app.window.generationLiaisonSetLanguage('en');
+  assert.equal(app.nodes[0].textContent, 'Skip to main content');
+});
+
 test('static text and labels translate and return to French', () => {
   const app = setup('en');
   assert.equal(app.nodes[0].textContent, 'Date of birth');
@@ -75,6 +190,24 @@ test('static text and labels translate and return to French', () => {
     ['{count} conversations contiennent des messages non lus.', '{count} conversations have unread messages.'],
     ['Aucun message non lu dans les conversations récentes.', 'No unread messages in recent conversations.'],
     ['Aucun message non lu parmi les 20 conversations affichées. Des échanges plus anciens sont peut-être disponibles dans Messages.', 'No unread messages among the 20 conversations shown. Older conversations may be available in Messages.'],
+    ['Suivi des ventes et locations', 'Sales and rental tracking'],
+    ['Nombre de dossiers confirmés et conservés, ventilé entre ventes et locations.', 'Count of retained confirmed records, split between sales and rentals.'],
+    ['Total des dossiers', 'Total records'],
+    ['Répartition des dossiers', 'Record breakdown'],
+    ['Dossiers de vente', 'Sales records'],
+    ['Dossiers de location', 'Rental records'],
+    ['Location envisagée', 'Rental considered'],
+    ['Aucun contact pour le moment.', 'No key contacts at the moment.'],
+    ['Aucun correspondant disponible dans votre messagerie.', 'No contacts are available for messaging.'],
+    ['Aucun compte soignant.', 'No care staff accounts.'],
+    ['Ce compteur compte les enregistrements, pas les quantités de tablettes, les montants, les factures ou les encaissements. La facturation et les paiements en ligne ne sont pas activés.', 'This counter counts records, not tablet quantities, amounts, invoices or payments received. Invoicing and online payments are not enabled.'],
+    ['Objectifs comptables envisagés', 'Proposed accounting goals'],
+    ['Ces idées ne correspondent pas à des fonctions disponibles dans l’application.', 'These proposals are not features currently available in the application.'],
+    ['Des solutions numériques pour simplifier votre comptabilité et optimiser votre trésorerie.', 'Digital solutions to simplify your accounting and optimize your cash flow.'],
+    ['Automatisez vos processus comptables pour gagner en productivité.', 'Automate your accounting processes to improve productivity.'],
+    ['Outils performants pour une gestion simplifiée et un pilotage précis de votre entreprise.', 'Effective tools for simpler management and precise business oversight.'],
+    ['Quantité de tablettes vendues', 'Quantity of tablets sold'],
+    ['Historique agrégé, tous pays. La quantité mensuelle correspond aux ventes confirmées de tablettes, pas à un chiffre d’affaires. Les locations en cours restent un état actuel, pas un événement mensuel. Les anciennes données effacées ne peuvent pas être reconstituées.', 'Aggregate history across all countries. The monthly quantity is confirmed tablet units sold, not revenue. Ongoing rentals remain a current state, not a monthly event. Previously erased data cannot be reconstructed.'],
     ['Connexion Sécurisée', 'Secure sign-in'],
     ['Créer un Compte', 'Create an account'],
     ['Votre profil', 'Your profile']
@@ -133,6 +266,614 @@ test('homepage, administration and game labels translate without overwriting cha
   app.window.generationLiaisonSetLanguage('fr');
   assert.equal(app.document.title, 'Titre modifié par la page');
   assert.equal(app.nodes[2].textContent, 'Un espace pour la direction');
+});
+
+test('Louis simulation renders its dynamic stages and decision in the selected language', () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'simulation-louis-autonome.html'), 'utf8');
+  assert.match(page, /<script src="\/language\.js"><\/script>/);
+  const start = page.lastIndexOf('<script>');
+  const end = page.indexOf('</script>', start);
+  assert.ok(start >= 0 && end > start);
+  const app = setup('en', ['Louis progresse avec vous', 'Simulation fictive :', 'Le parcours proposé']);
+  assert.deepEqual(app.nodes.map(node => node.textContent), [
+    'Louis grows with you', 'Fictional simulation:', 'The proposed process'
+  ]);
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {
+      id, textContent: '', disabled: false, hidden: false, value: id === 'mission' ? 'accessibilite' : '',
+      children: [], events: {},
+      classList: { toggle() {} },
+      replaceChildren(...children) { this.children = children; },
+      append(...children) { this.children.push(...children); },
+      addEventListener(type, handler) { this.events[type] = handler; }
+    });
+    return elements.get(id);
+  };
+  const document = { getElementById: element, createElement: tag => element(tag) };
+  vm.runInNewContext(page.slice(start + '<script>'.length, end), { window: app.window, document });
+  const result = element('result');
+  const next = element('next');
+  assert.equal(result.children[0].textContent, 'Ready to begin');
+  assert.equal(element('next').textContent, 'Start');
+  next.events.click();
+  assert.equal(result.children[0].textContent, '1. A task is assigned to Louis');
+  assert.equal(result.children[1].textContent, 'Find an idea to make the senior home screen buttons easier to identify.');
+  next.events.click();
+  assert.match(result.children[1].textContent, /Louis imagines pairing each label with a clear icon/);
+  next.events.click();
+  next.events.click();
+  element('approve').events.click();
+  assert.equal(result.children[0].textContent, 'Proposal accepted in the simulation');
+  assert.equal(element('journal').textContent,
+    'Example note to review: Idea to verify: pair the text with an icon without replacing it. No real note was created.');
+  app.window.generationLiaisonSetLanguage('fr');
+  assert.equal(result.children[0].textContent, 'Proposition acceptée dans la simulation');
+  assert.match(element('journal').textContent, /Idée à vérifier/);
+  element('next-cycle').events.click();
+  assert.equal(result.children[0].textContent, 'La suite possible');
+  app.window.generationLiaisonSetLanguage('en');
+  assert.equal(result.children[0].textContent, 'What could happen next');
+  assert.match(result.children[1].textContent, /Louis could prepare a mockup/);
+});
+
+test('account closure queue labels, filters and actions translate to English', () => {
+  const app = setup('en');
+  for (const [french, english] of [
+    ['Demandes de clôture et d’effacement', 'Account closure and deletion requests'],
+    ['Le compte est désactivé dès la demande. Traitez chaque demande dans les 30 jours calendaires suivant sa réception. L’IA prépare un pré-jugement indicatif à partir d’un inventaire minimisé ; elle n’accède ni au contenu des notes et transmissions ni aux justificatifs professionnels. L’administration vérifie les données réelles, décide des suppressions ou conservations, puis confirme le traitement avec une note.',
+      'The account is disabled as soon as the request is made. Handle each request within 30 calendar days of receipt. The AI prepares an indicative preliminary assessment from a minimized inventory; it cannot access the content of notes or updates, or professional documents. The administration checks the actual data, decides what to delete or retain, then confirms processing with a note.'],
+    ['Demande reçue', 'Request received'],
+    ['Échéance (30 jours)', 'Due date (30 days)'],
+    ['Compte', 'Account'],
+    ['Rôle', 'Role'],
+    ['État', 'State'],
+    ['Actions', 'Actions'],
+    ['Pré-jugement Louis et inventaire', 'Louis preliminary assessment and inventory'],
+    ['Rechercher un nom ou un e-mail', 'Search by name or email'],
+    ['Filtrer par état', 'Filter by status'],
+    ['Toutes les demandes', 'All requests'],
+    ['À examiner', 'Needs review'],
+    ['En cours de traitement', 'In progress'],
+    ['Filtrer les échéances', 'Filter deadlines'],
+    ['Délais dépassés', 'Overdue deadlines'],
+    ['Échéance dans les 7 prochains jours', 'Due within the next 7 days'],
+    ['Échéances plus tard', 'Later deadlines'],
+    ['Échéances inconnues', 'Unknown deadlines'],
+    ['Demandes affichées', 'Requests shown'],
+    ['Dossier apparemment simple à examiner', 'Apparently straightforward to review'],
+    ['Données partagées à examiner', 'Shared data to review'],
+    ['Vérifications supplémentaires recommandées', 'Additional checks recommended'],
+    ['Justificatifs professionnels', 'Professional verification documents'],
+    ['Notifications', 'Notifications'],
+    ['Envois de notifications', 'Notification deliveries'],
+    ['Messages entre contacts', 'Messages between contacts'],
+    ['Abonnements push', 'Push subscriptions'],
+    ['Réservations annuaire', 'Directory bookings'],
+    ['Traces d’acceptation des conditions', 'Terms acceptance records'],
+    ['Organisations', 'Organizations'],
+    ['Associations aux équipes', 'Team memberships'],
+    ['Partenariats de services', 'Service partnerships'],
+    ['Journal de liaison', 'Activity log'],
+    ['Tâches partagées', 'Shared tasks'],
+    ['Annuaire partagé', 'Shared directory'],
+    ['Personnes suivies dans les équipes', 'People supported by teams'],
+    ['Notes partagées', 'Shared notes'],
+    ['Visites', 'Visits'],
+    ['Services', 'Services'],
+    ['Événements de visite', 'Visit events'],
+    ['Évaluations de visite', 'Visit evaluations'],
+    ['Traces d’accès au suivi', 'Access records for updates'],
+    ['Messages Louis', 'Louis messages'],
+    ['Senior', 'Senior'],
+    ['Aidant', 'Caregiver'],
+    ['Intervenant', 'Professional'],
+    ['Soignant en établissement', 'Facility care staff'],
+    ['Entreprise / résidence', 'Business / residence'],
+    ['Premium ou essai', 'Premium or trial'],
+    ['Gratuit ou formule inactive', 'Free or inactive plan'],
+    ['Initiée par l’administration', 'Started by the administration'],
+    ['Demandée par le titulaire', 'Requested by the account holder'],
+    ['Pré-jugement indicatif uniquement : l’administration prend la décision finale.',
+      'This preliminary assessment is indicative only; the administration makes the final decision.'],
+    ['Analyse du', 'Assessment on'],
+    ['Analyse Louis à effectuer', 'Louis assessment to be completed'],
+    ['Pré-jugement Louis disponible', 'Louis preliminary assessment available'],
+    ['Pré-jugement Louis', 'Louis preliminary assessment'],
+    ['Actualiser le pré-jugement Louis', 'Refresh the Louis preliminary assessment'],
+    ['Marquer la demande traitée', 'Mark request as processed'],
+    ['Prendre en charge', 'Start processing'],
+    ['Préparation du pré-jugement Louis à partir des seuls décomptes…',
+      'Preparing Louis’s preliminary assessment from record counts only…'],
+    ['Effectuez et examinez le pré-jugement Louis avant de confirmer la clôture.',
+      'Run and review Louis’s preliminary assessment before confirming account closure.'],
+    ['Pré-jugement indicatif prêt. L’administration doit vérifier les données et décider.',
+      'Indicative preliminary assessment ready. An administrator must review the data and make the decision.'],
+    ['Avez-vous vérifié le pré-jugement Louis et les données réelles ? La décision finale vous appartient.',
+      'Have you reviewed Louis’s preliminary assessment and the actual data? The final decision is yours.'],
+    ['Après vérification du pré-jugement Louis et des données réelles, décrivez les données effacées et celles conservées avec leur motif (au moins 20 caractères).',
+      'After reviewing Louis’s preliminary assessment and the actual data, describe the data deleted and retained, with reasons (at least 20 characters).'],
+    ['Ajoutez une note de traitement d’au moins 20 caractères.', 'Add a processing note of at least 20 characters.'],
+    ['Demande prise en charge.', 'Request is being processed.'],
+    ['Demande clôturée.', 'Request closed.'],
+    ['Impossible de charger les demandes de clôture.', 'Unable to load account closure requests.'],
+    ['Impossible de préparer le pré-jugement Louis.', 'Unable to prepare Louis’s preliminary assessment.'],
+    ['Impossible de mettre à jour la demande.', 'Unable to update the request.'],
+    ['Aucune demande en attente.', 'No pending requests.'],
+    ['Aucune demande ne correspond à ces filtres.', 'No requests match these filters.']
+  ]) assert.equal(app.window.generationLiaisonTranslate(french), english, french);
+});
+
+test('English confirmations and prompts preserve dynamic names', () => {
+  const app = setup('en');
+  for (const [french, english] of [
+    ['Indiquez le motif de cette clôture administrative (20 caractères minimum, sans donnée privée).',
+      'Enter the reason for this administrative closure (at least 20 characters, no private information).'],
+    ['Clôturer le compte de {name} ? Il sera désactivé immédiatement et certaines données seront effacées sans retour possible. L’effacement complet devra être examiné par l’administration.',
+      'Close {name}’s account? It will be deactivated immediately, and some data will be permanently erased. The administration must review complete erasure.'],
+    ['Valider ce dossier et supprimer immédiatement les justificatifs ?', 'Approve this application and immediately delete the supporting documents?'],
+    ['Refuser ce dossier et supprimer immédiatement les justificatifs ?', 'Reject this application and immediately delete the supporting documents?'],
+    ['Désactiver', 'Deactivate'],
+    ['Activer', 'Activate'],
+    ['Désactiver manuellement cet abonnement ?', 'Manually deactivate this subscription?'],
+    ['Activer manuellement cet abonnement ?', 'Manually activate this subscription?'],
+    ['Suspendre le compte', 'Suspend account'],
+    ['Réactiver le compte', 'Reactivate account'],
+    ['Suspendre ce compte établissement ?', 'Suspend this organization account?'],
+    ['Réactiver ce compte établissement ?', 'Reactivate this organization account?'],
+    ['Supprimer ce contact pour tous ?', 'Delete this contact for everyone?'],
+    ['Réserver ce créneau pour {name} ?', 'Book this time slot for {name}?'],
+    ['Votre accès sera désactivé immédiatement. Voulez-vous transmettre cette demande de clôture et d’effacement à l’équipe ?',
+      'Your access will be disabled immediately. Do you want to send this closure and erasure request to the team?'],
+    ['Envoyer une copie privée à : {names} ?', 'Send a private copy to: {names}?'],
+    ['Réinitialiser le mot de passe et déconnecter ce soignant ?', 'Reset this care staff member’s password and sign them out?'],
+    ['Désactiver ce compte soignant et fermer ses sessions ?', 'Disable this care staff account and close its sessions?'],
+    ['Réinitialiser ce mot de passe et déconnecter le résident ?', 'Reset this resident’s password and sign them out?'],
+    ['Supprimer ces coordonnées ?', 'Delete these contact details?'],
+    ['Désactiver votre compte et demander sa clôture ?', 'Disable your account and request its closure?'],
+    ['Supprimer cette photo de l’album ?', 'Delete this photo from the album?'],
+    ['Supprimer cet intervenant ?', 'Delete this professional?'],
+    ['Envoyer uniquement les compteurs anonymes à Louis pour obtenir des pistes de vérification ?',
+      'Send only the anonymous counters to Louis to get suggestions for checks?']
+  ]) assert.equal(app.window.generationLiaisonTranslate(french), english, french);
+
+  const template = app.window.generationLiaisonTranslate(
+    'Clôturer le compte de {name} ? Il sera désactivé immédiatement et certaines données seront effacées sans retour possible. L’effacement complet devra être examiné par l’administration.'
+  );
+  assert.match(template.replace('{name}', 'Équipe Exemple'), /^Close Équipe Exemple’s account\?/);
+});
+
+test('English dynamic admin, task and directory text preserves inserted values', () => {
+  const app = setup('en');
+  for (const [french, english] of [
+    ['{requests} requêtes API, {serverErrors} réponses serveur 5xx et {clientErrors} réponses 4xx. Suivi depuis {date}.',
+      '{requests} API requests, {serverErrors} server 5xx responses and {clientErrors} client 4xx responses. Tracked since {date}.'],
+    ['{label} : {serverErrors} réponses 5xx et {clientErrors} réponses 4xx sur {requests} requêtes.',
+      '{label}: {serverErrors} 5xx responses and {clientErrors} 4xx responses across {requests} requests.'],
+    ['Rendez-vous créé pour {recipient} avec {professional}.', 'Appointment created for {recipient} with {professional}.'],
+    ['Dossier intervenant validé ; notification mise en file.', 'Professional application approved; notification queued.'],
+    ['Dossier refusé ; notification mise en file.', 'Application rejected; notification queued.'],
+    ['Rémunération pour {name}', 'Compensation for {name}'],
+    ['Changer le statut du rendez-vous de {name}', 'Change the appointment status for {name}'],
+    ['En attente de l’intervenant', 'Awaiting the professional'],
+    ['Accepté et planifié', 'Accepted and scheduled'],
+    ['Refusé', 'Declined'],
+    ['Terminé', 'Completed'],
+    ['Planifié', 'Scheduled'],
+    ['Confirmer', 'Confirm'],
+    ['Marquer réalisé', 'Mark as completed'],
+    ['Nouvel horaire pour {name}', 'New time for {name}'],
+    ['Intervenant pour {name}', 'Professional for {name}'],
+    ['{name} (compte inactif)', '{name} (inactive account)'],
+    ['Aucun signalement rouge.', 'No critical reports.'],
+    ['Modifier le nombre de personnes', 'Edit the number of people'],
+    ['Location : {quantity}', 'Rental: {quantity}'],
+    ['Achat : {quantity}', 'Purchase: {quantity}'],
+    ['Pour : {name}', 'For: {name}'],
+    ['Date prévue : {date}', 'Due date: {date}'],
+    ['Aucune tâche confiée pour le moment.', 'No tasks assigned yet.'],
+    ['Téléphone : {phone}', 'Phone: {phone}'],
+    ['À environ {distance} km · rayon indiqué : {radius} km.',
+      'About {distance} km away · stated radius: {radius} km.'],
+    ['Supprimer {name}', 'Delete {name}'],
+    ['Début des rendez-vous le {day}', 'Appointment start time on {day}'],
+    ['Fin des rendez-vous le {day}', 'Appointment end time on {day}'],
+    ['Nouveau mot de passe provisoire pour {name}', 'New temporary password for {name}'],
+    ['Nombre de personnes pour {name}', 'Number of people for {name}']
+  ]) assert.equal(app.window.generationLiaisonTranslate(french), english, french);
+
+  assert.equal(app.window.generationLiaisonTranslate('Pour : {name}').replace('{name}', 'Alice'), 'For: Alice');
+  assert.equal(app.window.generationLiaisonTranslate('Location : {quantity}').replace('{quantity}', '2'), 'Rental: 2');
+  assert.equal(app.window.generationLiaisonTranslate('Supprimer {name}').replace('{name}', 'Alice Martin'), 'Delete Alice Martin');
+});
+
+test('English live admin, weather, task and account statuses are translated', () => {
+  const app = setup('en');
+  for (const [french, english] of [
+    ['Désactiver Louis', 'Disable Louis'],
+    ['Activer Louis', 'Enable Louis'],
+    ['Louis est disponible. Les consignes ci-dessous personnalisent ses réponses sans remplacer ses règles de sécurité.',
+      'Louis is available. The instructions below customize his responses without replacing his safety rules.'],
+    ['Clé du fournisseur IA non configurée : Louis ne répondra pas tant qu’elle n’est pas définie sur le serveur.',
+      'The AI provider key is not configured: Louis cannot respond until it is set on the server.'],
+    ['Intervenant : {professional} · Signalé par : {author} ({role}) · Intervention : {scheduledAt} · Signalement : {createdAt}',
+      'Professional: {professional} · Reported by: {author} ({role}) · Visit: {scheduledAt} · Reported: {createdAt}'],
+    ['À environ {distance} km de votre point de départ enregistré (distance à vol d’oiseau).',
+      'About {distance} km from your saved starting point (straight-line distance).'],
+    ['Attention : ce rendez-vous est hors de votre rayon déclaré de {radius} km.',
+      'Warning: this appointment is outside your stated service radius of {radius} km.'],
+    ['{type} · durée prévue {duration} min', '{type} · planned duration {duration} min'],
+    ['Source indiquée : {name}', 'Source: {name}'],
+    ['datée du {date}', 'dated {date}'],
+    ['Intervenant : {name}', 'Professional: {name}'],
+    ['Zone : {area}', 'Area: {area}'],
+    ['Votre précision : {note}', 'Your note: {note}'],
+    ['Photo de profil de {name}', 'Profile photo of {name}'],
+    ['Compte individuel', 'Individual account'],
+    ['ligne', 'row'],
+    ['lignes', 'rows'],
+    ['Du {start} au {end} inclus (heure de Paris).', 'From {start} to {end} inclusive (Paris time).'],
+    ['Rappel d’anniversaire', 'Birthday reminder'],
+    ['{name} : {age} ans aujourd’hui.', '{name} turns {age} today.'],
+    ['Livraison de repas', 'Meal delivery'],
+    ['Coiffure à domicile', 'Home hairdressing'],
+    ['Ménage à domicile', 'Home cleaning'],
+    ['Abonnement · paiement non activé', 'Subscription · payment not enabled'],
+    ['Participation après prestation réalisée · paiement non activé',
+      'Fee after completed service · payment not enabled'],
+    ['Échéances dans les 7 prochains jours', 'Deadlines in the next 7 days'],
+    ['Enregistrer les modifications', 'Save changes'],
+    ['Nombre non renseigné', 'Not provided'],
+    ['Sur devis', 'Quote required'],
+    ['{amount} € HT / mois', '{amount} € excluding VAT / month'],
+    ['Entreprise trouvée : complétez l’activité et le contact.',
+      'Business found: complete the activity and contact details.'],
+    ['Attention : cet établissement est fermé.', 'Warning: this facility is closed.'],
+    ['Micro activé', 'Microphone on'],
+    ['Son activé', 'Sound on'],
+    ['Sélectionnez une personne accompagnée dans vos réglages.',
+      'Select a person receiving support in your settings.'],
+    ['Personne accompagnée : {name}', 'Person receiving support: {name}'],
+    ['Impossible de lire ou enregistrer la commune météo. Réessayez plus tard.',
+      'Unable to read or save the weather municipality. Please try again later.'],
+    ['L’enregistrement de la commune est déjà en cours.', 'The municipality is already being saved.'],
+    ['Enregistrement de la commune…', 'Saving municipality…'],
+    ['Impossible d’enregistrer la commune météo. Réessayez plus tard.',
+      'Unable to save the weather municipality. Please try again later.'],
+    ['Votre profil Louis personnel est actif.', 'Your personal Louis profile is active.'],
+    ['Confirmez votre consentement pour activer Louis.', 'Confirm your consent to activate Louis.'],
+    ['Rendez-vous', 'Appointments'],
+    ['Attribuée à', 'Assigned to'],
+    ['Tâche non attribuée', 'Unassigned task'],
+    ['Attribuer à une personne', 'Assign to someone'],
+    ['Attribuer', 'Assign'],
+    ['Chargement des personnes…', 'Loading people…'],
+    ['Choisissez une personne', 'Choose a person'],
+    ['Choisissez une personne.', 'Choose a person.'],
+    ['Personne associée ou intervenant enregistré', 'Associated person or registered professional'],
+    ['Impossible de vérifier les associations. Consultez les réglages pour réessayer.',
+      'Unable to check associations. Review your settings and try again.'],
+    ['Votre demande a été transmise à l’équipe.', 'Your request was sent to the team.'],
+    ['Préparation des informations du jour…', 'Preparing today’s information…'],
+    ['Écrivez une question avant d’envoyer.', 'Write a question before sending.'],
+    ['Réponse de Louis reçue.', 'Louis’s response has arrived.'],
+    ['Agenda Google connecté.', 'Google Calendar connected.'],
+    ['Agenda Google connecté · point de départ à renseigner avant publication.',
+      'Google Calendar connected · add a starting location before publishing.'],
+    ['Agenda Google facultatif : connectez-le pour éviter les doubles réservations avec votre agenda personnel.',
+      'Google Calendar is optional: connect it to avoid double bookings with your personal calendar.'],
+    ['Agenda Google facultatif (non configuré pour le moment). Vos horaires suffisent pour publier.',
+      'Google Calendar is optional (not configured yet). Your availability is enough to publish.'],
+    ['Créneau occupé', 'Time slot unavailable'],
+    ['Expiré', 'Expired'],
+    ['Demande refusée', 'Request declined'],
+    ['Demande de rendez-vous refusée.', 'Appointment request declined.'],
+    ['Rendez-vous accepté et ajouté à votre agenda.', 'Appointment accepted and added to your calendar.'],
+    ['Réponse enregistrée, mais la notification n’a pas pu être marquée comme lue.',
+      'Response saved, but the notification could not be marked as read.'],
+    ['Louis est désactivé. Vos préférences ont été retirées.', 'Louis is disabled. Your preferences have been removed.'],
+    ['Aucun accès résident.', 'No resident access.'],
+    ['Aucune coordonnée enregistrée.', 'No contact details saved.'],
+    ['Nombre de personnes non renseigné.', 'Number of people not provided.'],
+    ['Nombre de personnes déclaré par l’administration : {count}.',
+      'Number of people reported by the administration: {count}.'],
+    ['Demande de clôture enregistrée.', 'Closure request saved.'],
+    ['Déconnexion réussie', 'Signed out successfully.'],
+    ['Compte désactivé côté serveur. Vérifiez la désactivation des notifications sur cet appareil.',
+      'Account disabled on the server. Check that notifications are disabled on this device.'],
+    ['Déconnecté localement, mais le serveur n’a pas confirmé la fermeture ou la désactivation push.',
+      'Signed out locally, but the server did not confirm sign-out or push notification deactivation.'],
+    ['E-mail : prêt · SMS : prêt.', 'Email: ready · SMS: ready.'],
+    ['E-mail : prêt · SMS : non configuré.', 'Email: ready · SMS: not configured.'],
+    ['E-mail : non configuré · SMS : prêt.', 'Email: not configured · SMS: ready.'],
+    ['E-mail : non configuré · SMS : non configuré.', 'Email: not configured · SMS: not configured.'],
+    ['Tâche', 'Task'],
+    ['Recommandation médicale retranscrite', 'Transcribed medical recommendation'],
+    ['À suivre', 'Follow-up'],
+    ['Téléphone d’urgence', 'Emergency phone'],
+    ['Rémunération à définir', 'Payment terms to be determined'],
+    ['🟠 À améliorer', '🟠 Needs improvement'],
+    ['🔴 Problème', '🔴 Issue'],
+    ['Autorisation retirée', 'Permission withdrawn'],
+    ['Partage autorisé', 'Sharing authorized'],
+    ['Liste enregistrée.', 'List saved.'],
+    ['La version précédente a été enregistrée. Enregistrez vos nouvelles modifications.',
+      'The previous version was saved. Save your latest changes.']
+  ]) assert.equal(app.window.generationLiaisonTranslate(french), english, french);
+
+  assert.equal(app.window.generationLiaisonTranslate('Personne accompagnée : {name}')
+    .replace('{name}', 'Alice Martin'), 'Person receiving support: Alice Martin');
+  assert.equal(app.window.generationLiaisonTranslate('Nombre de personnes déclaré par l’administration : {count}.')
+    .replace('{count}', 12), 'Number of people reported by the administration: 12.');
+  assert.equal(app.window.generationLiaisonTranslate('À environ {distance} km de votre point de départ enregistré (distance à vol d’oiseau).')
+    .replace('{distance}', 15), 'About 15 km from your saved starting point (straight-line distance).');
+  const photoOwner = '$& Alice';
+  assert.equal(app.window.generationLiaisonTranslate('Photo de profil de {name}')
+    .replace('{name}', () => photoOwner), `Profile photo of ${photoOwner}`);
+  assert.equal(app.window.generationLiaisonTranslate('Du {start} au {end} inclus (heure de Paris).')
+    .replace('{start}', () => '2026-11-30').replace('{end}', () => '2026-12-06'),
+  'From 2026-11-30 to 2026-12-06 inclusive (Paris time).');
+});
+
+test('English establishment tariffs translate without changing their amounts', () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = page.indexOf('    function establishmentTariff(count)');
+  const end = page.indexOf('    async function loadEstablishments', start);
+  assert.ok(start >= 0 && end > start);
+  const app = setup('en');
+  const context = { window: app.window };
+  vm.runInNewContext(page.slice(start, end), context);
+  assert.equal(context.establishmentTariff(null), 'Not provided');
+  assert.equal(context.establishmentTariff(5), '29 € excluding VAT / month');
+  assert.equal(context.establishmentTariff(101), 'Quote required');
+  app.window.generationLiaisonSetLanguage('fr');
+  assert.equal(context.establishmentTariff(5), '29 € HT / mois');
+});
+
+test('English daily recipes translate and refresh when the language changes', () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const start = page.indexOf('    let dateRecetteAffichee =');
+  const end = page.indexOf('    function authHeaders', start);
+  assert.ok(start >= 0 && end > start);
+  assert.match(page, /addEventListener\('generationliaisonlanguagechange', actualiserRecetteDuJour\)/);
+  const app = setup('fr');
+  const nodes = new Map();
+  let date = '1970-01-01';
+  let preferences = null;
+  for (const role of ['senior', 'aidant', 'aidant-no-senior']) {
+    nodes.set(`${role}-recipe-title`, { textContent: '' });
+    nodes.set(`${role}-recipe-content`, { textContent: '' });
+  }
+  const context = {
+    window: app.window,
+    document: { getElementById: id => nodes.get(id) },
+    dateCheckinBienEtre: () => date,
+    centresInteretEffectifs: () => preferences
+  };
+  vm.runInNewContext(page.slice(start, end), context);
+  app.window.addEventListener('generationliaisonlanguagechange', context.actualiserRecetteDuJour);
+  app.window.generationLiaisonSetLanguage('en');
+  const setDay = index => {
+    date = new Date(index * 86400000).toISOString().slice(0, 10);
+    context.actualiserRecetteDuJour();
+  };
+  const assertRecipe = (title, language) => {
+    assert.equal(nodes.get('senior-recipe-title').textContent, title);
+    assert.match(nodes.get('senior-recipe-content').textContent,
+      language === 'en' ? /^Serves 2/ : /^Pour 2 personnes/);
+  };
+  const savoryRecipes = [
+    'Zucchini omelet',
+    'Carrot and potato soup',
+    'Tomato and basil pasta',
+    'Apple and pear compote',
+    'Rice with peas and carrots',
+    'Potatoes with soft cheese and chives',
+    'White beans with tomatoes'
+  ];
+  savoryRecipes.forEach((title, index) => {
+    setDay(index);
+    assertRecipe(title, 'en');
+  });
+  preferences = ['sucre'];
+  ['Apple and pear compote', 'Fruit yogurt', 'Cinnamon bananas', 'Baked apple'].forEach((title, index) => {
+    setDay(index);
+    assertRecipe(title, 'en');
+  });
+
+  preferences = null;
+  app.window.generationLiaisonSetLanguage('fr');
+  setDay(0);
+  assertRecipe('Omelette aux courgettes', 'fr');
+});
+
+test('English composer placeholders and emoji controls have accessible labels', () => {
+  const app = setup('en');
+  for (const [french, english] of [
+    ['Exemple : réponses courtes et simples', 'Example: short and simple replies'],
+    ['Exemple : réponses courtes, me tutoyer, rappeler mes tâches autorisées.',
+      'Example: use short replies, address me informally, and remind me of my approved tasks.'],
+    ['Ajouter un emoji', 'Add an emoji'],
+    ['Ajouter sourire', 'Add a smiling face emoji'],
+    ['Ajouter rire', 'Add a laughing face emoji'],
+    ['Ajouter cœur', 'Add a heart emoji'],
+    ['Ajouter pouce en l’air', 'Add a thumbs-up emoji'],
+    ['Ajouter bravo', 'Add a clapping hands emoji'],
+    ['Ajouter merci', 'Add a thank-you emoji'],
+    ['Ajouter fleur', 'Add a flower emoji'],
+    ['Ajouter soleil', 'Add a sun emoji']
+  ]) assert.equal(app.window.generationLiaisonTranslate(french), english, french);
+});
+
+test('English account, call and service status messages translate', () => {
+  const app = setup('en');
+  for (const [french, english] of [
+    ['Choisissez une formule.', 'Choose a subscription plan.'],
+    ['Abonnement mis à jour.', 'Subscription updated.'],
+    ['Le motif doit contenir de 20 à 500 caractères.', 'The reason must be between 20 and 500 characters.'],
+    ['Clôture administrative lancée. Le compte est désactivé ; le traitement reste à examiner.',
+      'Administrative closure started. The account is disabled; the request still needs review.'],
+    ['Lien d’inscription copié.', 'Sign-up link copied.'],
+    ['La copie automatique est indisponible : copiez le lien sélectionné.',
+      'Automatic copying is unavailable: copy the selected link.'],
+    ['Reconnectez-vous et saisissez le code secret d’administration.',
+      'Sign in again and enter the administrative secret code.'],
+    ['Appel terminé', 'Call ended'],
+    ['Connectez-vous pour lancer un appel.', 'Sign in to start a call.'],
+    ['Aucun appel actif pour modifier le micro.', 'There is no active call to change the microphone.'],
+    ['Aucun appel actif pour modifier la caméra.', 'There is no active call to change the camera.'],
+    ['Profil annuaire enregistré', 'Directory profile saved'],
+    ['Choisissez une date pour consulter les disponibilités.', 'Choose a date to view availability.'],
+    ['Sélectionnez d’abord une personne accompagnée.', 'First select a person receiving support.'],
+    ['Demande envoyée : le créneau est réservé provisoirement 15 minutes.',
+      'Request sent: the time slot is reserved temporarily for 15 minutes.'],
+    ['Transmission enregistrée', 'Update saved'],
+    ['Demande envoyée au partenaire', 'Request sent to the partner'],
+    ['Information transmise à l’équipe', 'Information sent to the team'],
+    ['Justificatifs envoyés', 'Documents submitted'],
+    ['Sélectionnez une personne et confirmez son accord pour enregistrer son domicile.',
+      'Select a person and confirm their consent before saving their home address.'],
+    ['Intervenant ajouté à l’équipe', 'Professional added to the team'],
+    ['Partenaire ajouté au catalogue', 'Partner added to the directory'],
+    ['Demande de partage créée', 'Sharing request created'],
+    ['Coordonnées enregistrées', 'Contact details saved'],
+    ['Votre mot de passe est enregistré, mais la demande de partage est indisponible. Réessayez dans le carnet de votre établissement.',
+      'Your password is saved, but the sharing request is unavailable. Try again from your organization’s journal.'],
+    ['Complétez votre e-mail et votre mot de passe', 'Enter your email address and password.'],
+    ['Connexion réussie', 'Signed in successfully.'],
+    ['Complétez les champs et choisissez un mot de passe de 12 caractères minimum.',
+      'Complete all fields and choose a password with at least 12 characters.'],
+    ['Ajoutez la pièce d’identité et le Kbis pour soumettre votre dossier.',
+      'Add your identity document and Kbis extract to submit your application.'],
+    ['Action enregistrée', 'Action saved'],
+    ['Commande envoyée', 'Order sent'],
+    ['Appel vidéo lancé', 'Video call started'],
+    ['Appel vidéo lancé avec {name}', 'Video call started with {name}'],
+    ['En attente de réponse du partenaire', 'Waiting for a response from the partner'],
+    ['Rendez-vous confirmé', 'Appointment confirmed'],
+    ['Prestation réalisée', 'Service completed'],
+    ['Rendez-vous annulé', 'Appointment cancelled'],
+    ['Statut inconnu', 'Unknown status'],
+    ['Statut : {status}', 'Status: {status}'],
+    ['Statut du rendez-vous : {status}.', 'Appointment status: {status}.']
+  ]) assert.equal(app.window.generationLiaisonTranslate(french), english, french);
+  assert.equal(app.window.generationLiaisonTranslate('Appel vidéo lancé avec {name}').replace('{name}', 'Alice'), 'Video call started with Alice');
+});
+
+test('account closure API fallback errors translate to English', () => {
+  const app = setup('en');
+  for (const [french, english] of [
+    ['Impossible de charger les demandes de clôture.', 'Unable to load account closure requests.'],
+    ['Impossible de préparer l’analyse IA de cette demande.', 'Unable to prepare the AI analysis for this request.'],
+    ['Impossible de mettre à jour la demande de clôture.', 'Unable to update the closure request.']
+  ]) {
+    assert.equal(app.window.generationLiaisonTranslateError(french), english, french);
+  }
+});
+
+test('concurrent authentication error translates to English', () => {
+  const app = setup('en');
+  assert.equal(app.window.generationLiaisonTranslateError('Une connexion ou création de compte est déjà en cours.'),
+    'A sign-in or account creation is already in progress.');
+});
+
+test('push session conflict translates to English', () => {
+  const app = setup('en');
+  assert.equal(app.window.generationLiaisonTranslateError(
+    'Cet appareil est utilisé par une autre session. Reconnectez-vous avant de modifier les notifications.'
+  ), 'This device is used by another session. Sign in again before changing notifications.');
+  assert.equal(app.window.generationLiaisonTranslateError(
+    'Cet appareil a été réinscrit ou est utilisé par une autre session. Actualisez ses réglages de notifications.'
+  ), 'This device was registered again or is used by another session. Refresh its notification settings.');
+});
+
+test('stale session warning translates to English', () => {
+  const app = setup('en');
+  assert.equal(app.window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.'),
+    'The session has changed. Reload the page before continuing.');
+});
+
+test('stale journal warning translates to English', () => {
+  const app = setup('en');
+  assert.equal(app.window.generationLiaisonTranslate('Le carnet a changé. Actualisez-le avant de continuer.'),
+    'The journal has changed. Refresh it before continuing.');
+});
+
+test('account creation refresh warning translates to English', () => {
+  const app = setup('en');
+  assert.equal(app.window.generationLiaisonTranslate('Compte créé. Identifiant : {identifier}. Actualisation impossible ; vérifiez la liste avant de réessayer.'),
+    'Account created. Identifier: {identifier}. Refresh failed; check the list before trying again.');
+});
+
+test('notification draft warning translates to English', () => {
+  const app = setup('en');
+  assert.equal(app.window.generationLiaisonTranslate('Préférences enregistrées. Les modifications récentes ne sont pas encore enregistrées.'),
+    'Preferences saved. Recent changes have not been saved yet.');
+});
+
+test('push session registration warning translates to English', () => {
+  const app = setup('en');
+  assert.equal(app.window.generationLiaisonTranslate('Cet appareil n’est pas inscrit pour cette session. Activez les notifications dans les réglages.'),
+    'This device is not registered for this session. Enable notifications in settings.');
+});
+
+test('senior access and removal queues translate their user-facing labels and errors', () => {
+  const app = setup('en');
+  for (const [french, english] of [
+    ['Demandes d’accès des aidants', 'Caregiver access requests'],
+    ['Le senior peut normalement accepter lui-même. En cas d’oubli, confirmez uniquement après avoir vérifié son accord directement auprès de lui. Cette action ne donne pas accès à ses contenus privés à l’administration.',
+      'The person can normally accept the request themselves. If they forget, confirm only after checking their agreement directly with them. This does not give administrators access to private content.'],
+    ['Rechercher un nom ou un e-mail', 'Search by name or email'],
+    ['Aucune demande d’accès en cours.', 'No pending access requests.'],
+    ['Demandes d’accès en cours', 'Pending access requests'],
+    ['Demandes affichées', 'Requests shown'],
+    ['Demande reçue le', 'Request received on'],
+    ['Comment avez-vous vérifié l’accord du senior ?', 'How did you verify the person’s agreement?'],
+    ['Indiquez le mode de vérification, sans donnée de santé ni information privée (20 caractères minimum).',
+      'Describe how you verified it, without health or private information (at least 20 characters).'],
+    [' Je confirme avoir vérifié l’accord du senior.', ' I confirm that I verified the person’s agreement.'],
+    ['Confirmer à la place du senior', 'Confirm on the person’s behalf'],
+    ['Confirmer cet accès après avoir vérifié l’accord du senior ?', 'Confirm this access after verifying the person’s agreement?'],
+    ['Accord confirmé et accès activé.', 'Agreement confirmed and access activated.'],
+    ['Impossible de confirmer la demande.', 'Unable to confirm the request.'],
+    ['Impossible de charger les demandes d’accès.', 'Unable to load access requests.'],
+    ['Demandes de retrait d’accès', 'Access removal requests'],
+    ['Pour une demande du senior, l’accès est suspendu : envoyez-lui le code de confirmation par e-mail. Pour une demande de l’aidant, retirez l’association depuis ce tableau.',
+      'For a senior’s request, access is suspended: send them a confirmation code by email. For a caregiver’s request, remove the link from this panel.'],
+    ['Filtrer les demandes de retrait', 'Filter removal requests'],
+    ['Toutes', 'All'],
+    ['Demandées par le senior', 'Requested by the person'],
+    ['Demandées par l’aidant', 'Requested by the caregiver'],
+    ['Aucune demande ne correspond à ces filtres.', 'No requests match these filters.'],
+    ['Le senior doit accepter la demande de l’aidant dans son espace.', 'The senior must accept the caregiver’s request in their account.'],
+    ['Aucune demande de retrait en cours.', 'No pending removal requests.'],
+    ['Demandé par le senior : accès suspendu.', 'Requested by the senior: access suspended.'],
+    ['Demandé par l’aidant.', 'Requested by the caregiver.'],
+    ['Envoyer le code par e-mail', 'Send code by email'],
+    ['Renvoyer le code par e-mail', 'Resend code by email'],
+    ['Code envoyé le', 'Code sent on'],
+    ['valable jusqu’au', 'valid until'],
+    ['expiré le', 'expired on'],
+    ['validité inconnue', 'validity unknown'],
+    ['Retirer l’association', 'Remove link'],
+    ['Envoyer un code au senior ?', 'Send the senior a code?'],
+    ['Retirer cette association ?', 'Remove this link?'],
+    ['Code envoyé au senior.', 'Code sent to the senior.'],
+    ['Association retirée.', 'Link removed.']
+  ]) assert.equal(app.window.generationLiaisonTranslate(french), english, french);
+
+  assert.equal(app.window.generationLiaisonTranslateError('Impossible de traiter la demande.'),
+    'Unable to process the request.');
+  assert.equal(app.window.generationLiaisonTranslateError('Impossible de charger les demandes d’accès.'),
+    'Unable to load access requests.');
+  assert.equal(app.window.generationLiaisonTranslateError('Impossible de confirmer la demande.'),
+    'Unable to confirm the request.');
+  assert.equal(app.window.generationLiaisonTranslateError('Impossible de demander le retrait.'),
+    'Unable to request removal.');
+  assert.equal(app.window.generationLiaisonTranslateError('Impossible de charger les demandes de retrait.'),
+    'Unable to load access removal requests.');
+  assert.equal(app.window.generationLiaisonTranslateError('Impossible d’envoyer le code de confirmation.'),
+    'Unable to send the confirmation code.');
 });
 
 test('admin error display preserves unknown server details after translating known errors', () => {
@@ -254,7 +995,10 @@ test('notification settings switch language without reloading or replacing edite
         : selector.endsWith('.push-status') ? status : channels,
       querySelectorAll: () => [pushButton, status, channels]
     },
-    connectedUser: { role: 'senior' },
+    connectedUser: { id: 'user', role: 'senior' },
+    authHeaders: () => ({ Authorization: 'Bearer session' }), notificationPreferencesRevision: 0, notificationPreferencesSaving: null,
+    notificationPreferencesSession: { userId: 'user', role: 'senior', authorization: 'Bearer session' },
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
     localStorage: { getItem: () => null },
     PUSH_TOKEN_KEY: 'push',
     planningRequest: async url => {
@@ -285,11 +1029,46 @@ test('notification settings switch language without reloading or replacing edite
   assert.equal(pushButton.textContent, 'Enable notifications on this device');
 });
 
+test('push subscriptions follow the selected language on that device', async () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const start = page.indexOf('    async function synchroniserLangueAbonnementPush()');
+  const end = page.indexOf('    async function chargerPreferencesNotification()', start);
+  assert.ok(start >= 0 && end > start);
+  const calls = [];
+  let authorization = 'Bearer session';
+  const context = {
+    connectedUser: { id: 'user-1', role: 'senior' },
+    authHeaders: () => ({ Authorization: authorization }),
+    notificationPreferencesSession: { userId: 'user-1', role: 'senior', authorization },
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
+    document: { documentElement: { lang: 'en' } },
+    localStorage: { getItem: () => JSON.stringify({ platform: 'web', token: '{"endpoint":"https://example.test"}' }) },
+    PUSH_TOKEN_KEY: 'push-subscription',
+    planningRequest: async (url, options) => calls.push({ url, options }),
+    console
+  };
+  vm.runInNewContext(page.slice(start, end), context);
+  await context.synchroniserLangueAbonnementPush();
+  assert.equal(calls[0].options.method, 'PATCH');
+  assert.equal(calls[0].options.body.language, 'en');
+  context.document.documentElement.lang = 'fr';
+  await context.synchroniserLangueAbonnementPush();
+  assert.equal(calls[1].options.body.language, 'fr');
+  context.notificationPushOperations.add(authorization);
+  await context.synchroniserLangueAbonnementPush();
+  assert.equal(calls.length, 2);
+  context.notificationPushOperations.delete(authorization);
+  authorization = 'Bearer newer-session';
+  await context.synchroniserLangueAbonnementPush();
+  assert.equal(calls.length, 2);
+  assert.match(page, /addEventListener\('generationliaisonlanguagechange', synchroniserLangueAbonnementPush\)/);
+});
+
 test('notification availability and permission failures are clear in English', async () => {
   const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
   const helpers = page.slice(page.indexOf('    function afficherTexteNotification(element, texte)'),
     page.indexOf('    async function demanderNotificationsAutomatiquement(user)'));
-  const settings = page.slice(page.indexOf('    async function chargerPreferencesNotification()'),
+  const settings = page.slice(page.indexOf('    async function synchroniserLangueAbonnementPush()'),
     page.indexOf('    function cleVapidVersOctets(value)'));
   const app = setup('en');
   let platform = 'android';
@@ -304,7 +1083,10 @@ test('notification availability and permission failures are clear in English', a
     document: { querySelector: selector => selector.startsWith('.notification-preferences-form') ? form
       : selector.startsWith('.enable-push-button') ? button
       : selector.endsWith('.push-status') ? status : channels },
-    connectedUser: { role: 'senior' },
+    connectedUser: { id: 'user', role: 'senior' },
+    authHeaders: () => ({ Authorization: 'Bearer session' }), notificationPreferencesRevision: 0, notificationPreferencesSaving: null,
+    notificationPreferencesSession: { userId: 'user', role: 'senior', authorization: 'Bearer session' },
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
     localStorage: { getItem: key => key === 'push' ? token : null },
     PUSH_TOKEN_KEY: 'push',
     planningRequest: async url => url.endsWith('/preferences')
@@ -682,7 +1464,8 @@ test('English facility journal preserves the consent choice and personal message
   const context = {
     window: app.window, document: { getElementById: element, createElement: node },
     connectedUser: { id: 'one', role: 'senior' }, activeSeniorProfileId: 'senior', careLoadId: 0,
-    SERVER_URL: '', URLSearchParams, Date, authHeaders: () => ({}),
+    notificationPreferencesSession: { userId: 'one', role: 'senior', authorization: 'Bearer session' },
+    SERVER_URL: '', URLSearchParams, Date, authHeaders: () => ({ Authorization: 'Bearer session' }),
     confirm: text => { confirmation = text; return false; },
     fetch: async url => url === '/api/care/consent'
       ? { establishment: { establishment_name: 'Maison du Parc', consented: allowed } }
@@ -873,7 +1656,7 @@ test('English safety inbox translates the known automatic alert but not personal
       : { messages: [{ id: 'private', senderName: 'Alex', body: alert, createdAt: '2026-01-01' }] }
   };
   const start = page.indexOf('    function traduireMessageSecurite(body)');
-  const end = page.indexOf('    async function chargerCorrespondants(role)', start);
+  const end = page.indexOf('    async function chargerCorrespondants(role,', start);
   assert.ok(start >= 0 && end > start);
   vm.runInNewContext(page.slice(start, end), context);
   await context.chargerMessagesSecurite();
@@ -901,37 +1684,109 @@ test('English safety inbox translates the known automatic alert but not personal
   assert.match(page, /Certains messages automatiques de sécurité sont actuellement en français\./);
 });
 
+test('birthday notifications translate while preserving event names and unknown formats', () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const app = setup('en');
+  const start = page.indexOf('        function contenuNotification(notification)');
+  const end = page.indexOf('        let pendingNotificationId', start);
+  assert.ok(start >= 0 && end > start);
+  const context = { window: app.window };
+  vm.runInNewContext(`${page.slice(start, end)}\nglobalThis.renderContent = contenuNotification;`, context);
+
+  const eventTitle = 'Alice $& : organizer';
+  const notification = {
+    type: 'birthday_reminder', title: 'Rappel d’anniversaire',
+    message: `${eventTitle} : 75 ans aujourd’hui.`
+  };
+  const english = context.renderContent(notification);
+  assert.equal(english.title, 'Birthday reminder');
+  assert.equal(english.message, `${eventTitle} turns 75 today.`);
+
+  app.window.generationLiaisonSetLanguage('fr');
+  const french = context.renderContent(notification);
+  assert.equal(french.title, notification.title);
+  assert.equal(french.message, notification.message);
+
+  const unknown = { ...notification, message: 'A new server-provided format.' };
+  const unchanged = context.renderContent(unknown);
+  assert.equal(unchanged.title, unknown.title);
+  assert.equal(unchanged.message, unknown.message);
+});
+
+test('visit change notifications translate without altering names or unknown messages', () => {
+  const app = setup('en');
+  const translate = app.window.generationLiaisonTranslateVisitNotice;
+  const reassigned = {
+    type: 'care_visit_changed', title: 'Rendez-vous réaffecté',
+    message: 'La visite « Aide {person} $& » pour Alice {type} $& ne vous est plus affectée.'
+  };
+  assert.equal(translate(reassigned).title, 'Appointment reassigned');
+  assert.equal(translate(reassigned).message, 'The “Aide {person} $&” visit for Alice {type} $& is no longer assigned to you.');
+  const changed = {
+    type: 'care_visit_changed', title: 'Rendez-vous modifié, en attente d’acceptation',
+    message: 'La visite « Aide » pour Alice a été modifiée et attend l’accord de l’intervenant.'
+  };
+  assert.equal(translate(changed).title, 'Appointment changed, awaiting acceptance');
+  assert.equal(translate(changed).message, 'The “Aide” visit for Alice has changed and is awaiting the professional’s acceptance.');
+  assert.equal(translate({ ...changed, message: 'Autre format.' }).message, 'Autre format.');
+  assert.equal(translate({ ...changed, type: 'other' }).message, changed.message);
+  const ambiguous = { ...changed, message: 'La visite « Aide » pour Jean » pour Alice a été modifiée et attend l’accord de l’intervenant.' };
+  assert.equal(translate(ambiguous).message, ambiguous.message);
+  const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const start = page.indexOf('        function contenuNotification(notification)');
+  const end = page.indexOf('        let pendingNotificationId', start);
+  assert.ok(start >= 0 && end > start);
+  const context = { window: app.window };
+  vm.runInNewContext(`${page.slice(start, end)}\nglobalThis.renderContent = contenuNotification;`, context);
+  assert.equal(context.renderContent(reassigned).message, translate(reassigned).message);
+  app.window.generationLiaisonSetLanguage('fr');
+  assert.equal(translate(reassigned).title, reassigned.title);
+  assert.equal(translate(reassigned).message, reassigned.message);
+});
+
 test('English appointment invitations translate actions and read state without changing their content', async () => {
   const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
   const app = setup('en');
   const rect = { top: 0, bottom: 100, left: 0, right: 100, width: 100, height: 100 };
-  const node = () => ({
-    children: [], textContent: '', isConnected: true, listeners: {},
+  const node = tag => ({
+    tag,
+    children: [], textContent: '', isConnected: true, listeners: {}, dataset: {},
     classList: { contains: () => true, remove() {} },
     getBoundingClientRect: () => rect,
     append(...items) { this.children.push(...items); },
     replaceChildren(...items) { this.children = items; },
-    addEventListener(event, callback) { this.listeners[event] = callback; }
+    addEventListener(event, callback) { this.listeners[event] = callback; },
+    querySelector(selector) {
+      if (selector === 'small span') return this.children.find(child => child.tag === 'small')?.children[0];
+      return this.children.find(child => child.tag === selector);
+    }
   });
   const elements = {};
   const element = id => elements[id] ||= node();
-  let timer;
+  const timers = [];
   const requests = [];
   app.window.innerWidth = 100;
   app.window.innerHeight = 100;
   const context = {
     window: app.window, connectedUser: { id: 'alice', role: 'aidant' },
-    notificationLoadId: 0, notificationReadEntries: [],
-    document: { hidden: false, getElementById: element, createElement: node, querySelectorAll: () => [] },
-    setTimeout: (callback, delay) => { assert.equal(delay, 2000); timer = callback; return 1; },
+    notificationLoadId: 0, notificationCountLoadId: 0, notificationReadEntries: [],
+    invitationResponsesPending: new Map(), authHeaders: () => ({ Authorization: 'Bearer session' }),
+    document: { hidden: false, getElementById: element, createElement: node,
+      querySelectorAll: selector => selector === '[data-visit-notice-title]'
+        ? element('notifications-aidant').children.filter(card => card.dataset.visitNoticeTitle) : [] },
+    setTimeout: (callback, delay) => { assert.equal(delay, 2000); timers.push(callback); return timers.length; },
     clearTimeout() {}, formatDateTime: () => 'date',
-    makeTextElement: (tag, text) => Object.assign(node(), { tag, textContent: text }),
+    makeTextElement: (tag, text) => Object.assign(node(tag), { textContent: text }),
     planningRequest: async (url, options) => {
       requests.push({ url, options });
       if (url === '/api/notifications') return {
-        unreadCount: 1,
-        notifications: [{ id: 'invite', type: 'care_visit_invite', entityStatus: 'pending',
-          title: 'Votre réponse', message: 'Votre réponse', read: false, createdAt: '2026-01-01' }]
+        unreadCount: 2,
+        notifications: [
+          { id: 'invite', type: 'care_visit_invite', entityStatus: 'pending',
+            title: 'Votre réponse', message: 'Votre réponse', read: false, createdAt: '2026-01-01' },
+          { id: 'changed', type: 'care_visit_changed', title: 'Rendez-vous réaffecté',
+            message: 'La visite « Aide » pour Alice ne vous est plus affectée.', read: false, createdAt: '2026-01-01' }
+        ]
       };
       return {};
     },
@@ -948,10 +1803,26 @@ test('English appointment invitations translate actions and read state without c
   assert.equal(card.children[2].children[0].textContent, 'Unread');
   assert.equal(card.children[3].children[0].textContent, 'Accept the appointment');
   assert.equal(card.children[3].children[1].textContent, 'Reject');
-  assert.equal(element('home-notification-count-aidant').textContent, '1 unread');
-  await timer();
+  const changedCard = element('notifications-aidant').children[1];
+  assert.equal(changedCard.children[0].textContent, 'Appointment reassigned');
+  assert.equal(changedCard.children[1].textContent, 'The “Aide” visit for Alice is no longer assigned to you.');
+  const languageStart = page.indexOf('    function actualiserLangueAvisVisites()');
+  const languageEnd = page.indexOf('    async function demanderNotificationsAutomatiquement(user)', languageStart);
+  vm.runInNewContext(page.slice(languageStart, languageEnd), context);
+  app.window.generationLiaisonSetLanguage('fr');
+  context.actualiserLangueAvisVisites();
+  assert.equal(changedCard.children[0].textContent, 'Rendez-vous réaffecté');
+  assert.equal(changedCard.children[1].textContent, 'La visite « Aide » pour Alice ne vous est plus affectée.');
+  assert.equal(changedCard.children[2].children[0].textContent, 'Non lu');
+  await timers[1]();
+  assert.equal(changedCard.children[2].children[0].textContent, 'Lu');
+  app.window.generationLiaisonSetLanguage('en');
+  context.actualiserLangueAvisVisites();
+  assert.equal(changedCard.children[0].textContent, 'Appointment reassigned');
+  assert.equal(changedCard.children[2].children[0].textContent, 'Read');
+  await timers[0]();
   assert.equal(card.children[2].children[0].textContent, 'Read');
-  assert.equal(requests[1].options.method, 'PATCH');
+  assert.ok(requests.some(item => item.url === '/api/notifications/invite' && item.options?.method === 'PATCH'));
 });
 
 test('English announcements translate controls and preserve messages from staff', async () => {
@@ -969,6 +1840,7 @@ test('English announcements translate controls and preserve messages from staff'
     type: 'establishment_announcement', read: false, createdAt: '2026-01-01' };
   const context = {
     window: app.window, connectedUser: { id: 'resident' }, announcementLoadId: 0,
+    authHeaders: () => ({ Authorization: 'Bearer session' }),
     document: { getElementById: element, createElement: node },
     makeTextElement: (tag, text) => Object.assign(node(), { tag, textContent: text }),
     formatDateTime: value => value,
@@ -1034,6 +1906,8 @@ test('English calendar translates dates, empty states and deletion confirmation'
       scheduledAt: '2026-03-29T01:30:00Z', durationMinutes: 30, recurrence: 'weekly' }],
     connectedUser: { role: 'senior' },
     document: { getElementById: element, createElement: node, querySelectorAll: () => [] },
+    stopReadAloud() {},
+    createReadAloudButton: (text, ariaLabel) => ({ tag: 'button', textContent: text, ariaLabel }),
     makeTextElement: (tag, text, className) => ({ tag, textContent: text, className }),
     planningRequest() { throw new Error('Deletion was not confirmed'); },
     Intl, Date
@@ -1046,8 +1920,9 @@ test('English calendar translates dates, empty states and deletion confirmation'
   assert.match(element('calendar-title').textContent, /^Schedule for Sunday, March 29, 2026$/);
   const details = element('calendar-selected-day').children;
   assert.match(details[0].textContent, /03:30.*Votre réponse/);
-  assert.equal(details[1].textContent, 'Delete all appointments in this series');
-  await details[1].listeners.click();
+  const remove = details.find(item => item.textContent === 'Delete all appointments in this series');
+  assert.ok(remove);
+  await remove.listeners.click();
   assert.equal(confirmation, 'Delete all appointments in this series?');
   context.calendarEvents = [];
   context.calendarView = 'week';
@@ -1165,6 +2040,7 @@ test('professional planning uses the Paris date and time when the browser is on 
     return page.slice(from, to);
   };
   vm.runInNewContext(
+    extract('    const serviceLabels = {', '    function showToast(') +
     extract('    function dateCheckinBienEtre()', '    let dateRecetteAffichee') +
     extract('    function formatDateTime(', '    function dateTimeInputValue(') +
     extract('    function updatePlanningDateTitle()', '    function progressArray(') +
@@ -1196,12 +2072,116 @@ test('professional planning uses the Paris date and time when the browser is on 
     assert.match(heading.children[0].textContent, /Votre réponse/);
     assert.match(heading.children[1].textContent, /01:30 AM/);
   }
+  assert.match(element('pro-planning').children[0].children[0].children[0].textContent, /^Visit 1 ·/);
   element('planning-date').value = '2026-03-28';
   element('planning-today').listeners.click();
   assert.equal(element('planning-date').value, '2026-03-29');
   assert.match(page, /Les dates et heures des rendez-vous du planning sont indiquées à l’heure de Paris\./);
   assert.equal(app.window.generationLiaisonTranslate('Les dates et heures des rendez-vous du planning sont indiquées à l’heure de Paris.'),
     'Appointment dates and times in the schedule are shown in Paris time.');
+});
+
+test('service booking minimum is expressed in Paris time', () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const start = page.indexOf('    function dateTimeInputValue(date)');
+  const end = page.indexOf('    function definirVueCalendrier', start);
+  assert.ok(start >= 0 && end > start);
+  const context = {};
+  vm.runInNewContext(page.slice(start, end), context);
+  assert.equal(context.dateTimeInputValue(new Date('2028-01-15T09:00:00Z')), '2028-01-15T10:00');
+  assert.equal(context.dateTimeInputValue(new Date('2028-07-15T08:00:00Z')), '2028-07-15T10:00');
+});
+
+test('families can submit one verified rating only after a service booking is completed', async () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const start = page.indexOf('    async function chargerServicesFamiliaux(role)');
+  const end = page.indexOf('    function afficherPartenairesServices(partners)', start);
+  assert.ok(start >= 0 && end > start);
+  const makeElement = tag => ({
+    tag, children: [], listeners: {}, attributes: {}, value: '', textContent: '',
+    append(...items) { this.children.push(...items); },
+    replaceChildren(...items) { this.children = items; },
+    addEventListener(type, handler) { this.listeners[type] = handler; },
+    setAttribute(name, value) { this.attributes[name] = value; }
+  });
+  const container = makeElement('container');
+  const elements = { 'senior-service-area': container };
+  let familyRating = null;
+  const requests = [];
+  const displayTimeZones = [];
+  const context = {
+    connectedUser: { id: 'senior-account', role: 'senior' },
+    serviceFamilyLoadIds: { senior: 0, aidant: 0 },
+    document: {
+      getElementById: id => elements[id] || (elements[id] = makeElement(id)),
+      createElement: makeElement
+    },
+    window: {
+      generationLiaisonTranslate: text => text,
+      generationLiaisonTranslateError: message => message
+    },
+    makeTextElement: (tag, textContent, className = '') => Object.assign(makeElement(tag), { textContent, className }),
+    serviceLabel: () => 'Coiffure',
+    serviceBookingStatus: () => 'Terminé',
+    formatDateTime: (value, timeZone) => { displayTimeZones.push(timeZone); return 'Demain'; },
+    dateTimeInputValue: () => '2026-12-03T12:00',
+    showToast: () => {},
+    planningRequest: async (url, options = {}) => {
+      requests.push({ url, options });
+      if (url === '/api/planning/services/catalog') {
+        return { partners: [{
+          id: 'partner-id', displayName: 'Partenaire', serviceType: 'hairdresser',
+          organizationName: 'Equipe', recipientName: 'Senior', ratingAverage: 4.5, ratingCount: 2
+        }] };
+      }
+      if (url === '/api/planning/services/bookings') {
+        if (options.method === 'POST') return { status: 'requested' };
+        return { bookings: [{
+          id: 'completed-booking', partnerName: 'Partenaire', serviceType: 'hairdresser',
+          scheduledAt: '2026-12-03T12:00:00Z', status: 'completed', familyRating
+        }] };
+      }
+      if (url.endsWith('/review')) {
+        familyRating = options.body.rating;
+        return { rating: familyRating, verified: true };
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    }
+  };
+  vm.runInNewContext(page.slice(start, end), context);
+  await context.chargerServicesFamiliaux('senior');
+  assert.ok(displayTimeZones.includes('Europe/Paris'));
+  const allElements = root => [root, ...root.children.flatMap(allElements)];
+  const rendered = allElements(container);
+  assert.ok(rendered.some(node => node.textContent === 'Note moyenne : 4.5/5 · 2 avis vérifiés'));
+  const appointment = rendered.find(node => node.attributes['aria-label'] === 'Date et heure de Paris');
+  assert.ok(appointment);
+  appointment.value = '2028-07-15T10:00';
+  const bookingForm = rendered.find(node => node.tag === 'form' &&
+    allElements(node).includes(appointment));
+  await bookingForm.listeners.submit({ preventDefault() {} });
+  const bookingRequest = requests.find(request => request.url === '/api/planning/services/bookings' &&
+    request.options.method === 'POST');
+  assert.equal(bookingRequest.options.body.scheduledAt, '2028-07-15T10:00');
+  const updated = allElements(container);
+  const reviewForm = updated.find(node => node.tag === 'form' &&
+    node.children.some(child => child.tag === 'select' && child.attributes['aria-label'] === 'Votre note de 1 à 5'));
+  assert.ok(reviewForm, 'a completed, unrated booking gets a family rating form');
+  const ratingSelect = reviewForm.children.find(child => child.tag === 'select');
+  ratingSelect.value = '4';
+  await reviewForm.listeners.submit({ preventDefault() {} });
+  const submit = requests.find(request => request.url.endsWith('/review'));
+  assert.equal(submit.url, '/api/planning/services/bookings/completed-booking/review');
+  assert.equal(submit.options.body.rating, 4);
+  assert.equal(familyRating, 4);
+  assert.ok(allElements(container).some(node => node.textContent === 'Note vérifiée de la famille : 4/5'));
+});
+
+test('service rating privacy disclosures have English translations', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.match(translate('Pour les avis sur les services : note de 1 à 5, réservation concernée, profil senior et compte auteur ; aucun commentaire n’est demandé ;'), /For service ratings/);
+  assert.match(translate('Permettre au senior et à ses aidants associés d’évaluer une prestation après que le partenaire l’a marquée comme terminée. La note est liée à une réservation réelle ; le catalogue ne présente aux familles autorisées que la moyenne et le nombre d’avis, sans nom ni commentaire ;'), /Allow the senior/);
+  assert.match(translate('Les notes de service sont supprimées avec la réservation, le profil senior ou le compte qui les a déposées ; leur moyenne et leur nombre sont recalculés à partir des notes restantes.'), /Service ratings are deleted/);
 });
 
 test('professional planning reset clears personal data and rejects old service results', async () => {
@@ -1664,7 +2644,10 @@ test('visit evaluation drafts survive refreshes and edits made while saving', as
   const context = {
     sharedFollowingRevision: 0, sharedFollowingLoadId: 0,
     connectedUser: { id: 'alice', role: 'aidant' }, activeSeniorProfileId: 'first',
-    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: (message, fallback) => message || fallback },
+    window: {
+      generationLiaisonTranslate: text => text === 'Visite' ? 'Visit' : text,
+      generationLiaisonTranslateError: (message, fallback) => message || fallback
+    },
     document: { createElement: makeElement, getElementById: () => container },
     makeTextElement: (tag, text) => Object.assign(makeElement(tag), { textContent: text }),
     planningRequest: url => new Promise((resolve, reject) => requests.push({ url, resolve, reject })),
@@ -1679,6 +2662,7 @@ test('visit evaluation drafts survive refreshes and edits made while saving', as
   const initial = context.chargerSuiviPartage('aidant');
   requests[0].resolve(data);
   await initial;
+  assert.equal(container.children[0].children[0].textContent, 'date · Visit');
   const section = container.children[0].children[3];
   const pills = section.children[1];
   const comment = section.children[2];
@@ -2384,6 +3368,15 @@ test('Google synchronization settings translate live without changing server err
   assert.equal(element('calendar-google-new').hidden, false);
   context.actualiserLangueReglagesGoogle();
   assert.equal(status.textContent, 'Synchronisation du planning activée.');
+  const workerErrorLoad = context.chargerParametresGooglePlanning();
+  resolveRequest({ connected: true, enabled: false, needsReconnect: true,
+    workerError: 'Le service de synchronisation du planning est indisponible. Réessayez plus tard.' });
+  await workerErrorLoad;
+  assert.equal(status.textContent, 'The schedule synchronization service is unavailable. Try again later.');
+  app.window.generationLiaisonSetLanguage('fr');
+  context.actualiserLangueReglagesGoogle();
+  assert.equal(status.textContent, 'Le service de synchronisation du planning est indisponible. Réessayez plus tard.');
+  app.window.generationLiaisonSetLanguage('en');
   const staleLoad = context.chargerParametresGooglePlanning();
   context.connectedUser = { id: 'other', role: 'pro' };
   resolveRequest({ connected: true, enabled: true });
@@ -2915,6 +3908,10 @@ test('known safety and session messages translate without changing unknown serve
   const error = new Error(original);
   assert.equal(app.window.generationLiaisonTranslate(error.message), 'Your session has expired. Sign in again.');
   assert.equal(error.message, original);
+  assert.equal(app.window.generationLiaisonTranslateError('', 'Session expirée. Connectez-vous à nouveau.'),
+    'Your session has expired. Please sign in again.');
+  assert.equal(app.window.generationLiaisonTranslateError('', 'Impossible de vérifier la tutelle.'),
+    'Unable to verify the legal guardian.');
   assert.equal(app.window.generationLiaisonTranslate('Choisissez le 18 ou le 112.'), 'Choose 18 or 112.');
   assert.equal(app.window.generationLiaisonTranslate('Détail du serveur : Votre réponse'), 'Détail du serveur : Votre réponse');
   assert.equal(app.window.generationLiaisonTranslateError('Votre réponse'), 'Votre réponse');
@@ -2924,10 +3921,88 @@ test('known safety and session messages translate without changing unknown serve
 
 test('fixed server error responses have English translations', () => {
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  const errors = [...server.matchAll(/\berror:\s*'([^'\n]+)'/g)].map(match => match[1]);
+  const errors = [
+    ...[...server.matchAll(/\berror:\s*'([^'\n]+)'/g)].map(match => match[1]),
+    ...[...server.matchAll(/sendApiError\(res,\s*error,\s*'([^'\n]+)'/g)].map(match => match[1]),
+    ...[...server.matchAll(/new AuthError\(\d+,\s*'([^'\n]+)'/g)].map(match => match[1])
+  ];
+  errors.push(
+    'Impossible de gérer : tâches partagées.',
+    'Impossible de gérer : contacts utiles.',
+    'Impossible de gérer : annuaire partagé.'
+  );
   assert.ok(errors.length > 300);
   const app = setup('en');
   for (const error of new Set(errors)) {
     assert.notEqual(app.window.generationLiaisonTranslateError(error), error, `Untranslated server error: ${error}`);
+  }
+});
+
+test('dynamic shared-resource errors translate only known resource names', () => {
+  const app = setup('en');
+  for (const [message, expected] of [
+    ['Impossible de gérer : tâches partagées.', 'Unable to manage shared tasks.'],
+    ['Impossible de gérer : contacts utiles.', 'Unable to manage key contacts.'],
+    ['Impossible de gérer : annuaire partagé.', 'Unable to manage the shared directory.']
+  ]) {
+    assert.equal(app.window.generationLiaisonTranslateError(message), expected);
+  }
+  assert.equal(app.window.generationLiaisonTranslateError('Impossible de gérer : autre ressource.'),
+    'Impossible de gérer : autre ressource.');
+});
+
+test('dynamic validation errors translate the message and preserve unknown field labels', () => {
+  const app = setup('en');
+  assert.equal(app.window.generationLiaisonTranslateError(
+    'Vérifiez le champ « Champ personnalisé XQZ » (maximum 120 caractères).'
+  ), 'Check the “Champ personnalisé XQZ” field (maximum 120 characters).');
+  assert.equal(app.window.generationLiaisonTranslateError(
+    'Le champ « Champ personnalisé XQZ » est trop long.'
+  ), 'The “Champ personnalisé XQZ” field is too long.');
+  assert.equal(app.window.generationLiaisonTranslateError(
+    'Vérifiez le champ « Champ personnalisé XQZ ».'
+  ), 'Check the “Champ personnalisé XQZ” field.');
+});
+
+test('secondary page and push errors translate to English', () => {
+  const app = setup('en');
+  for (const [message, expected] of [
+    ['Ce compte n’est pas autorisé à accéder à l’administration.', 'This account is not authorized to access administration.'],
+    ['Le code secret doit contenir au moins 32 caractères.', 'The secret code must contain at least 32 characters.'],
+    ['Une erreur est survenue.', 'An error occurred.'],
+    ['Téléchargement impossible.', 'Download failed.'],
+    ['Vérification du compte impossible.', 'Unable to verify the account.'],
+    ['Impossible de charger les menus.', 'Unable to load the menus.'],
+    ['Impossible d’envoyer la commande.', 'Unable to send the order.'],
+    ['Erreur historique.', 'Unable to load history.'],
+    ['Erreur menus.', 'Unable to load the menus.'],
+    ['Autorisez les notifications dans les réglages de votre appareil.', 'Allow notifications in your device settings.'],
+    ['Le service push n’a pas répondu.', 'The push service did not respond.'],
+    ['Échec de l’inscription aux notifications push.', 'Unable to register for push notifications.']
+  ]) {
+    assert.equal(app.window.generationLiaisonTranslateError(message), expected);
+  }
+});
+
+test('caregiver and professional live status text translates to English', () => {
+  const app = setup('en');
+  for (const [message, expected] of [
+    ["Aucun événement aujourd'hui.", 'No events today.'],
+    ['Soignant', 'Care worker'],
+    ['Famille', 'Family'],
+    ['Médical', 'Medical'],
+    ['Traditionnel', 'Traditional'],
+    ['Plaisir', 'Treat'],
+    ["La reconnaissance vocale n'est pas supportée sur ce navigateur. Utilisez Google Chrome ou Edge.",
+      'Speech recognition is not supported in this browser. Use Google Chrome or Edge.'],
+    ['🎙️ Écoute en cours... Parlez maintenant.', '🎙️ Listening... Speak now.'],
+    ['⏸️ Dictée en pause.', '⏸️ Dictation paused.'],
+    ["Veuillez dicter ou écrire une note avant d'envoyer.", 'Please dictate or write a note before sending.'],
+    ['✅ Note transmise avec succès à la famille !', '✅ Note sent successfully to the family!'],
+    ["❌ Erreur lors de l'envoi.", '❌ Error while sending.'],
+    ['❌ Connexion serveur perdue.', '❌ Server connection lost.'],
+    ['🛒 Commande envoyée au prestataire !', '🛒 Order sent to the provider!']
+  ]) {
+    assert.equal(app.window.generationLiaisonTranslate(message), expected);
   }
 });

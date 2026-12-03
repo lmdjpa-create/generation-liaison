@@ -5,12 +5,14 @@ const vm = require('node:vm');
 const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+const warningHelpers = source.slice(source.indexOf('    function afficherAvertissementDicteeTache('),
+  source.indexOf('    function dicterTache(role'));
 
 test('shared task loads clear old data and ignore responses from an earlier profile', async () => {
   const elements = new Map();
   function element(id) {
     if (!elements.has(id)) elements.set(id, {
-      textContent: '', value: '', open: false, children: [],
+      textContent: '', value: '', maxLength: 1200, open: false, children: [],
       replaceChildren(...children) { this.children = children; },
       append(...children) { this.children.push(...children); },
       setAttribute() {}, addEventListener() {}, reset() {}
@@ -20,7 +22,13 @@ test('shared task loads clear old data and ignore responses from an earlier prof
   let resolveFirst;
   let calls = 0;
   const context = {
-    sharedTasksLoadId: 0, keyContactsLoadId: 0, shoppingListRevision: 0, shoppingListLoaded: false,
+    sharedTasksLoadId: 0, sharedTasksContextRevision: 0, keyContactsLoadId: 0, shoppingListRevision: 0, shoppingListLoaded: false,
+    emergencyPassportRevision: 0, annulerDicteeTache() {}, annulerPropositionTache() {},
+    shoppingListServerRevision: 0, shoppingListSavedContent: '',
+    sharedShoppingListLoadIds: { aidant: 0, pro: 0 },
+    sharedShoppingListIntervals: { senior: null, aidant: null, pro: null },
+    sharedShoppingListLoading: { aidant: false, pro: false },
+    clearInterval() {},
     window: { generationLiaisonTranslate: value => value, generationLiaisonTranslateError: (message, fallback) => message || fallback },
     document: { getElementById: element, createElement: () => element(Symbol()) },
     dateCheckinBienEtre: () => '2028-02-28',
@@ -31,14 +39,20 @@ test('shared task loads clear old data and ignore responses from an earlier prof
       return Promise.reject(new Error('Accès retiré'));
     }
   };
-  const start = source.indexOf('    function reinitialiserTachesPartagees()');
+  const start = source.indexOf('    function actualiserCompteurNoteTache(role)');
   const end = source.indexOf('    async function seniorLinksRequest', start);
   assert.ok(start >= 0 && end > start);
   vm.runInNewContext(`${source.slice(start, end)}
     globalThis.resetTasks = reinitialiserTachesPartagees;
     globalThis.loadTasks = chargerTachesPartagees;`, context);
   const first = context.loadTasks('aidant');
+  element('aidant-task-note').value = 'Note privée';
+  element('aidant-task-note-details').open = true;
   context.resetTasks();
+  assert.equal(element('aidant-task-submit').disabled, false);
+  assert.equal(element('aidant-task-note').value, '');
+  assert.equal(element('aidant-task-note-count').textContent, 'Caractères utilisés : 0 / 1200');
+  assert.equal(element('aidant-task-note-details').open, false);
   await context.loadTasks('aidant');
   resolveFirst({ tasks: [{ id: 'old', title: 'Ancien profil', completed: false }] });
   await first;
@@ -47,6 +61,568 @@ test('shared task loads clear old data and ignore responses from an earlier prof
   await context.loadTasks('aidant');
   assert.equal(element('aidant-tasks-list').children.length, 0);
   assert.equal(element('aidant-tasks-status').textContent, 'Accès retiré');
+});
+
+test('adding a task preserves edits, prevents duplicates and retains errors', async () => {
+  const elements = new Map(), pending = [], reloads = [];
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, { value: '', textContent: '', disabled: false });
+    return elements.get(id);
+  };
+  const context = {
+    sharedTasksContextRevision: 0, taskDictation: null, connectedUser: { id: 'alice', role: 'aidant' }, activeSeniorProfileId: 'senior-1',
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    annulerDicteeTache() {}, annulerPropositionTache() {},
+    planningRequest: (url, options) => new Promise((resolve, reject) => pending.push({ url, options, resolve, reject })),
+    chargerTachesPartagees: async role => reloads.push(role)
+  };
+  const start = source.indexOf('    async function ajouterTachePartagee(role, event)');
+  const end = source.indexOf('    function configurerFormulairesCoordination()', start);
+  assert.ok(start >= 0 && end > start);
+  vm.runInNewContext(warningHelpers + source.slice(start, end), context);
+  const event = { preventDefault() {} };
+  const title = element('aidant-task-title'), date = element('aidant-task-date');
+  const button = element('aidant-task-submit'), status = element('aidant-task-submit-status');
+  title.value = 'Acheter du pain';
+  date.value = '2028-07-15';
+  for (const target of ['title', 'note']) {
+    context.taskDictation = { taskRole: 'aidant', taskTarget: target };
+    await context.ajouterTachePartagee('aidant', event);
+    assert.equal(pending.length, 0);
+    assert.equal(title.value, 'Acheter du pain');
+    assert.match(status.textContent, /Arrêtez la dictée/);
+    assert.equal(button.disabled, false);
+    context.effacerAvertissementsDicteeTache(context.taskDictation);
+    assert.equal(status.textContent, '');
+  }
+  context.taskDictation = null;
+  const first = context.ajouterTachePartagee('aidant', event);
+  await context.ajouterTachePartagee('aidant', event);
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].options.body.title, 'Acheter du pain');
+  assert.equal(pending[0].options.body.dueDate, '2028-07-15');
+  title.value = 'Acheter du lait';
+  pending[0].resolve({});
+  await first;
+  assert.equal(title.value, 'Acheter du lait');
+  assert.equal(date.value, '2028-07-15');
+  assert.match(status.textContent, /modifications restent à ajouter/);
+  assert.deepEqual(reloads, ['aidant']);
+  assert.equal(button.disabled, false);
+
+  const failed = context.ajouterTachePartagee('aidant', event);
+  pending[1].reject(new Error('Connexion impossible'));
+  await failed;
+  assert.equal(title.value, 'Acheter du lait');
+  assert.equal(status.textContent, 'Connexion impossible');
+  assert.equal(button.disabled, false);
+  const saved = context.ajouterTachePartagee('aidant', event);
+  pending[2].resolve({});
+  await saved;
+  assert.equal(title.value, '');
+  assert.equal(date.value, '');
+  assert.equal(status.textContent, 'Tâche ajoutée.');
+  title.value = 'Rendez-vous';
+  date.value = '2028-07-15';
+  const dateEdit = context.ajouterTachePartagee('aidant', event);
+  date.value = '2028-07-16';
+  pending[3].resolve({});
+  await dateEdit;
+  assert.equal(title.value, 'Rendez-vous');
+  assert.equal(date.value, '2028-07-16');
+});
+
+test('a late task save cannot alter another senior profile or re-enable its pending save', async () => {
+  const elements = new Map(), pending = [], reloads = [];
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, { value: '', textContent: '', disabled: false });
+    return elements.get(id);
+  };
+  const context = {
+    sharedTasksContextRevision: 0, taskDictation: null, connectedUser: { id: 'alice', role: 'aidant' }, activeSeniorProfileId: 'senior-1',
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    annulerDicteeTache() {}, annulerPropositionTache() {},
+    planningRequest: () => new Promise(resolve => pending.push(resolve)),
+    chargerTachesPartagees: async role => reloads.push(role)
+  };
+  const start = source.indexOf('    async function ajouterTachePartagee(role, event)');
+  const end = source.indexOf('    function configurerFormulairesCoordination()', start);
+  vm.runInNewContext(warningHelpers + source.slice(start, end), context);
+  const event = { preventDefault() {} };
+  const title = element('aidant-task-title'), button = element('aidant-task-submit');
+  title.value = 'Ancien profil';
+  const old = context.ajouterTachePartagee('aidant', event);
+  context.sharedTasksContextRevision++;
+  context.activeSeniorProfileId = 'senior-2';
+  button.disabled = false;
+  title.value = 'Nouveau profil';
+  const current = context.ajouterTachePartagee('aidant', event);
+  pending[0]({});
+  await old;
+  assert.equal(title.value, 'Nouveau profil');
+  assert.equal(button.disabled, true);
+  assert.equal(reloads.length, 0);
+  pending[1]({});
+  await current;
+  assert.equal(title.value, '');
+  assert.equal(button.disabled, false);
+  assert.deepEqual(reloads, ['aidant']);
+});
+
+test('AI task suggestions require confirmation and explicit application and reject stale results', async () => {
+  const elements = new Map(), pending = [];
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {
+      value: '', textContent: '', disabled: false, hidden: false, open: false,
+      dispatchEvent() {}, focus() {}
+    });
+    return elements.get(id);
+  };
+  let confirmed = false;
+  const confirmations = [];
+  const context = {
+    taskSuggestionRevision: 0, taskSuggestion: null, taskDictation: null,
+    connectedUser: { id: 'alice', role: 'aidant' }, activeSeniorProfileId: 'senior-1',
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message,
+      generationLiaisonLocale: () => 'fr-FR',
+      confirm: message => { confirmations.push(message); return confirmed; } },
+    Event: class { constructor(type) { this.type = type; } },
+    annulerDicteeTache() {},
+    planningRequest: (url, options) => new Promise(resolve => pending.push({ url, options, resolve }))
+  };
+  const start = source.indexOf('    function annulerPropositionTache()');
+  const end = source.indexOf('    function annulerDicteeMessage()', start);
+  assert.ok(start >= 0 && end > start);
+  vm.runInNewContext(warningHelpers + source.slice(start, end), context);
+  const title = element('aidant-task-title'), date = element('aidant-task-date');
+  const button = element('aidant-task-suggest'), result = element('aidant-task-suggest-result');
+  element('aidant-tasks-details').open = true;
+  title.value = 'Pain demain';
+  date.value = '2028-07-14';
+  for (const target of ['title', 'note']) {
+    context.taskDictation = { taskRole: 'aidant', taskTarget: target };
+    await context.proposerTache('aidant');
+    assert.equal(pending.length, 0);
+    assert.equal(confirmations.length, 0);
+    assert.match(element('aidant-task-suggest-status').textContent, /Arrêtez la dictée/);
+    assert.equal(context.taskDictation.taskTarget, target);
+    context.effacerAvertissementsDicteeTache(context.taskDictation);
+    assert.equal(element('aidant-task-suggest-status').textContent, '');
+  }
+  context.taskDictation = null;
+  await context.proposerTache('aidant');
+  assert.equal(pending.length, 0);
+  confirmed = true;
+  const first = context.proposerTache('aidant');
+  assert.equal(pending[0].url, '/api/shared-tasks/suggestion');
+  assert.equal(pending[0].options.body.text, 'Pain demain');
+  assert.equal(pending[0].options.body.confirmed, true);
+  pending[0].resolve({ suggestion: { title: 'Acheter du pain', dueDate: '2028-07-16' } });
+  await first;
+  assert.equal(result.hidden, false);
+  assert.equal(element('aidant-task-suggest-date').textContent, 'Date proposée : 16 juillet 2028 (à vérifier)');
+  assert.equal(title.value, 'Pain demain');
+  assert.equal(date.value, '2028-07-14');
+  context.window.generationLiaisonLocale = () => 'en-US';
+  context.window.generationLiaisonTranslate = text => ({
+    'Date proposée : {date} (à vérifier)': 'Suggested date: {date} (check it)',
+    'Vérifiez la proposition avant de l’utiliser.': 'Check the suggestion before using it.',
+    'Aucune date proposée : votre date reste inchangée.': 'No date suggested: your date remains unchanged.'
+  })[text] || text;
+  context.actualiserLanguePropositionTache();
+  assert.equal(element('aidant-task-suggest-date').textContent, 'Suggested date: July 16, 2028 (check it)');
+  assert.equal(element('aidant-task-suggest-status').textContent, 'Check the suggestion before using it.');
+  assert.equal(title.value, 'Pain demain');
+  assert.equal(date.value, '2028-07-14');
+  context.window.generationLiaisonLocale = () => 'fr-FR';
+  context.window.generationLiaisonTranslate = text => text;
+  context.actualiserLanguePropositionTache();
+  assert.equal(element('aidant-task-suggest-date').textContent, 'Date proposée : 16 juillet 2028 (à vérifier)');
+  context.appliquerPropositionTache('aidant');
+  assert.equal(title.value, 'Acheter du pain');
+  assert.equal(date.value, '2028-07-16');
+  assert.equal(result.hidden, true);
+
+  const old = context.proposerTache('aidant');
+  context.annulerPropositionTache();
+  title.value = 'Acheter du lait';
+  const current = context.proposerTache('aidant');
+  pending[1].resolve({ suggestion: { title: 'Ancien', dueDate: null } });
+  await old;
+  assert.equal(button.disabled, true);
+  assert.equal(result.hidden, true);
+  pending[2].resolve({ suggestion: { title: 'Lait', dueDate: null } });
+  await current;
+  context.appliquerPropositionTache('aidant');
+  assert.equal(title.value, 'Lait');
+  assert.equal(date.value, '2028-07-16');
+  const staleProfile = context.proposerTache('aidant');
+  context.activeSeniorProfileId = 'senior-2';
+  pending[3].resolve({ suggestion: { title: 'Profil précédent', dueDate: null } });
+  await staleProfile;
+  assert.equal(result.hidden, true);
+  assert.equal(title.value, 'Lait');
+  const note = element('aidant-task-note');
+  note.value = 'Penser à prendre du lait, ' + 'car il en manque. '.repeat(12);
+  const staleNote = context.proposerTache('aidant');
+  assert.match(confirmations.at(-1), /La note, et non le titre/);
+  assert.equal(pending[4].options.body.text, note.value);
+  note.value += ' Autre détail.';
+  pending[4].resolve({ suggestion: { title: 'Ancienne note', dueDate: null } });
+  await staleNote;
+  assert.equal(result.hidden, true);
+  const noteRequest = context.proposerTache('aidant');
+  pending[5].resolve({ suggestion: { title: 'Acheter du lait', dueDate: null } });
+  await noteRequest;
+  assert.equal(element('aidant-task-suggest-date').textContent, 'Aucune date proposée : votre date reste inchangée.');
+  context.window.generationLiaisonTranslate = text => text === 'Aucune date proposée : votre date reste inchangée.'
+    ? 'No date suggested: your date remains unchanged.' : text;
+  context.actualiserLanguePropositionTache();
+  assert.equal(element('aidant-task-suggest-date').textContent, 'No date suggested: your date remains unchanged.');
+  context.window.generationLiaisonTranslate = text => text;
+  context.appliquerPropositionTache('aidant');
+  assert.equal(title.value, 'Acheter du lait');
+  assert.match(note.value, /Autre détail/);
+
+  context.window.generationLiaisonLocale = () => 'en-US';
+  const localized = context.proposerTache('aidant');
+  pending[6].resolve({ suggestion: { title: 'Buy milk', dueDate: '2028-01-01' } });
+  await localized;
+  assert.equal(element('aidant-task-suggest-date').textContent, 'Date proposée : January 1, 2028 (à vérifier)');
+  context.appliquerPropositionTache('aidant');
+  assert.equal(date.value, '2028-01-01');
+  context.actualiserLanguePropositionTache();
+  assert.equal(element('aidant-task-suggest-date').textContent, '');
+  assert.ok(source.includes("window.addEventListener('generationliaisonlanguagechange', actualiserLanguePropositionTache)"));
+});
+
+test('long task note dictation retains final fragments and ignores late results', () => {
+  const elements = new Map(), recognitions = [];
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {
+      value: '', textContent: '', disabled: false, maxLength: 1200, open: false,
+      dispatchEvent() {}, focus() {}
+    });
+    return elements.get(id);
+  };
+  class Recognition {
+    constructor() { recognitions.push(this); }
+    start() {}
+    stop() { this.stopped = true; }
+    abort() { this.aborted = true; }
+  }
+  const context = {
+    taskDictation: null, connectedUser: { id: 'alice', role: 'aidant' }, activeSeniorProfileId: 'senior-1',
+    document: { getElementById: element },
+    window: { SpeechRecognition: Recognition, generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
+    Event: class { constructor(type) { this.type = type; } }, console
+  };
+  const start = source.indexOf('    function annulerDicteeTache()');
+  const end = source.indexOf('    function annulerPropositionTache()', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  element('aidant-tasks-details').open = true;
+  const noteDetails = element('aidant-task-note-details');
+  noteDetails.open = true;
+  const note = element('aidant-task-note');
+  context.dicterTache('aidant', 'note');
+  const recognition = recognitions[0];
+  assert.equal(recognition.continuous, true);
+  const interim = [{ transcript: 'incomplet' }];
+  interim.isFinal = false;
+  recognition.onresult({ resultIndex: 0, results: [[{ transcript: 'Prévoir les courses' }], interim, [{ transcript: 'pour demain' }]] });
+  assert.equal(note.value, 'Prévoir les courses pour demain');
+  recognition.onresult({ resultIndex: 2, results: [[], [], [{ transcript: 'et du pain' }]] });
+  assert.equal(note.value, 'Prévoir les courses pour demain et du pain');
+  note.value = 'a'.repeat(1198);
+  recognition.onresult({ resultIndex: 0, results: [[{ transcript: 'un texte long' }]] });
+  assert.equal(note.value.length, 1200);
+  assert.match(element('aidant-task-note-dictation-status').textContent, /coupée/);
+  assert.equal(recognition.stopped, true);
+  assert.equal(element('aidant-task-note-dictation').disabled, true);
+  note.value = 'Texte corrigé';
+  recognition.onresult({ resultIndex: 0, results: [[{ transcript: 'fragment tardif' }]] });
+  assert.equal(note.value, 'Texte corrigé');
+  recognition.onerror({ error: 'network' });
+  assert.match(element('aidant-task-note-dictation-status').textContent, /coupée.*échoué/);
+  recognition.onend();
+  assert.equal(element('aidant-task-note-dictation').disabled, false);
+  assert.match(element('aidant-task-note-dictation-status').textContent, /coupée/);
+  context.dicterTache('aidant', 'note');
+  const next = recognitions[1];
+  noteDetails.open = false;
+  next.onresult({ resultIndex: 0, results: [[{ transcript: 'tardif' }]] });
+  assert.doesNotMatch(note.value, /tardif/);
+  context.annulerDicteeTache();
+  assert.equal(next.aborted, true);
+
+  noteDetails.open = true;
+  note.value = 'a'.repeat(1198);
+  context.dicterTache('aidant', 'note');
+  const manual = recognitions[2];
+  context.dicterTache('aidant', 'note');
+  manual.stop = () => { throw new Error('Already stopping'); };
+  manual.onresult({ resultIndex: 0, results: [[{ transcript: 'un texte long' }]] });
+  assert.match(element('aidant-task-note-dictation-status').textContent, /coupée/);
+  manual.onend();
+  assert.equal(element('aidant-task-note-dictation').disabled, false);
+
+  note.value = 'a'.repeat(1198);
+  context.dicterTache('aidant', 'note');
+  const exact = recognitions[3];
+  exact.onresult({ resultIndex: 0, results: [[{ transcript: 'a' }]] });
+  assert.equal(note.value.length, 1200);
+  assert.equal(exact.stopped, true);
+  assert.match(element('aidant-task-note-dictation-status').textContent, /atteint 1 200 caractères/);
+  assert.doesNotMatch(element('aidant-task-note-dictation-status').textContent, /coupée/);
+  exact.onend();
+
+  note.value = 'a'.repeat(1198);
+  context.dicterTache('aidant', 'note');
+  const failedStop = recognitions[4];
+  failedStop.stop = () => { throw new Error('stop failed'); };
+  const originalConsole = context.console;
+  context.console = { error() {} };
+  failedStop.onresult({ resultIndex: 0, results: [[{ transcript: 'a' }]] });
+  context.console = originalConsole;
+  assert.equal(failedStop.aborted, true);
+  assert.equal(element('aidant-task-note-dictation').disabled, false);
+  assert.match(element('aidant-task-note-dictation-status').textContent, /atteint.*Impossible d’arrêter/);
+
+  note.value = 'a'.repeat(1200);
+  context.dicterTache('aidant', 'note');
+  assert.equal(recognitions.length, 5);
+  assert.match(element('aidant-task-note-dictation-status').textContent, /pleine.*Effacez/);
+  note.value = 'a'.repeat(1199);
+  context.dicterTache('aidant', 'note');
+  assert.equal(recognitions.length, 5);
+  note.value = 'a'.repeat(1198) + ' ';
+  context.dicterTache('aidant', 'note');
+  const resumed = recognitions[5];
+  resumed.onresult({ resultIndex: 0, results: [[{ transcript: 'a' }]] });
+  assert.equal(note.value.length, 1200);
+  assert.equal(resumed.stopped, true);
+  resumed.onend();
+
+  note.value = '';
+  context.dicterTache('aidant', 'note');
+  const withWarning = recognitions[6];
+  withWarning.onresult({ resultIndex: 0, results: [[{ transcript: 'Texte dicté' }]] });
+  const status = element('aidant-task-note-dictation-status');
+  const resultMessage = status.textContent;
+  context.afficherAvertissementDicteeTache(status, 'Arrêtez la dictée', true);
+  context.afficherAvertissementDicteeTache(status, 'Arrêtez la dictée', true);
+  context.dicterTache('aidant', 'note');
+  withWarning.onend();
+  assert.equal(status.textContent, resultMessage);
+
+  context.dicterTache('aidant', 'note');
+  const errorAfterWarning = recognitions[7];
+  context.afficherAvertissementDicteeTache(status, 'Arrêtez la dictée', true);
+  errorAfterWarning.onerror({ error: 'network' });
+  errorAfterWarning.onend();
+  assert.match(status.textContent, /échoué/);
+});
+
+test('switching task dictation targets preserves the active speech until stopped', () => {
+  const elements = new Map(), recognitions = [];
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {
+      value: '', textContent: '', disabled: false, maxLength: 1200, open: true,
+      dispatchEvent() {}, focus() {}
+    });
+    return elements.get(id);
+  };
+  class Recognition {
+    constructor() { recognitions.push(this); }
+    start() {}
+    stop() { this.stopped = true; }
+    abort() { this.aborted = true; }
+  }
+  const context = {
+    taskDictation: null, connectedUser: { id: 'alice', role: 'aidant' }, activeSeniorProfileId: 'senior-1',
+    document: { getElementById: element },
+    window: { SpeechRecognition: Recognition, generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
+    Event: class { constructor(type) { this.type = type; } }, console
+  };
+  const start = source.indexOf('    function annulerDicteeTache()');
+  const end = source.indexOf('    function annulerPropositionTache()', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  for (const [first, second] of [['title', 'note'], ['note', 'title']]) {
+    context.dicterTache('aidant', first);
+    const active = recognitions.at(-1), count = recognitions.length;
+    context.dicterTache('aidant', second);
+    assert.equal(recognitions.length, count);
+    assert.equal(active.aborted, undefined);
+    assert.match(element(`aidant-task-${second === 'note' ? 'note-' : ''}dictation-status`).textContent, /Arrêtez la dictée/);
+    const submitStatus = element('aidant-task-submit-status');
+    const suggestStatus = element('aidant-task-suggest-status');
+    const newerStatus = element('newer-status');
+    context.afficherAvertissementDicteeTache(submitStatus, 'Attendez avant de créer');
+    context.afficherAvertissementDicteeTache(suggestStatus, 'Attendez avant de proposer');
+    context.afficherAvertissementDicteeTache(newerStatus, 'Ancien avertissement');
+    newerStatus.textContent = 'Information récente';
+    active.onresult({ resultIndex: 0, results: [[{ transcript: 'Texte conservé' }]] });
+    assert.match(element(`aidant-task-${first}`).value, /Texte conservé/);
+    context.dicterTache('aidant', first);
+    assert.equal(active.stopped, true);
+    active.onend();
+    assert.equal(element(`aidant-task-${second === 'note' ? 'note-' : ''}dictation-status`).textContent, '');
+    assert.equal(submitStatus.textContent, '');
+    assert.equal(suggestStatus.textContent, '');
+    assert.equal(newerStatus.textContent, 'Information récente');
+    context.dicterTache('aidant', second);
+    assert.equal(recognitions.length, count + 1);
+    context.dicterTache('aidant', first);
+    const firstStatus = element(`aidant-task-${first === 'note' ? 'note-' : ''}dictation-status`);
+    firstStatus.textContent = 'Autre information';
+    context.annulerDicteeTache();
+    assert.equal(firstStatus.textContent, 'Autre information');
+  }
+  context.dicterTache('aidant', 'title');
+  context.dicterTache('aidant', 'note');
+  context.annulerDicteeTache();
+  assert.equal(element('aidant-task-note-dictation-status').textContent, '');
+});
+
+test('task dictation does not split a Unicode character at the length limit', () => {
+  const elements = new Map(), recognitions = [];
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {
+      value: '', textContent: '', disabled: false, maxLength: id.endsWith('-note') ? 1200 : 120,
+      open: true, dispatchEvent() {}, focus() {}
+    });
+    return elements.get(id);
+  };
+  class Recognition {
+    constructor() { recognitions.push(this); }
+    start() {}
+    stop() {}
+    abort() {}
+  }
+  const context = {
+    taskDictation: null, connectedUser: { id: 'alice', role: 'senior', seniorId: 'senior-1' },
+    document: { getElementById: element },
+    window: { SpeechRecognition: Recognition, generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
+    Event: class { constructor(type) { this.type = type; } }, console
+  };
+  const start = source.indexOf('    function annulerDicteeTache()');
+  const end = source.indexOf('    function annulerPropositionTache()', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  const symbol = String.fromCodePoint(0x1f60a);
+  for (const [target, length] of [['note', 1200], ['title', 120]]) {
+    const input = element(`senior-task-${target}`);
+    input.value = 'a'.repeat(length - 2);
+    context.dicterTache('senior', target);
+    const recognition = recognitions.at(-1);
+    recognition.onresult({ resultIndex: 0, results: [[{ transcript: symbol }]] });
+    assert.equal(input.value, 'a'.repeat(length - 2) + ' ');
+    assert.match(element(`senior-task-${target === 'note' ? 'note-' : ''}dictation-status`).textContent, /coupée/);
+    recognition.onend();
+    input.value = 'a'.repeat(length - 3);
+    context.dicterTache('senior', target);
+    const fitting = recognitions.at(-1);
+    fitting.onresult({ resultIndex: 0, results: [[{ transcript: symbol }]] });
+    assert.equal(input.value, 'a'.repeat(length - 3) + ' ' + symbol);
+    fitting.onend();
+  }
+});
+
+test('task dictation keeps an editable draft and ignores cancelled or stale results', () => {
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {
+      value: '', textContent: '', disabled: false, maxLength: 120,
+      dispatchEvent() {}, focus() {}
+    });
+    return elements.get(id);
+  };
+  const recognitions = [];
+  class Recognition {
+    constructor() { recognitions.push(this); }
+    start() {}
+    stop() { this.stopped = true; }
+    abort() { this.aborted = true; }
+  }
+  const context = {
+    taskDictation: null, connectedUser: { id: 'alice', role: 'aidant' }, activeSeniorProfileId: 'senior-1',
+    document: { getElementById: element },
+    window: { SpeechRecognition: Recognition, generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
+    Event: class { constructor(type) { this.type = type; } },
+    console
+  };
+  const start = source.indexOf('    function annulerDicteeTache()');
+  const end = source.indexOf('    function annulerDicteeMessage()', start);
+  assert.ok(start >= 0 && end > start);
+  vm.runInNewContext(source.slice(start, end), context);
+  element('aidant-tasks-details').open = true;
+  element('senior-tasks-details').open = true;
+  const input = element('aidant-task-title');
+  input.value = 'Prévoir';
+  context.dicterTache('aidant');
+  const first = recognitions[0];
+  assert.equal(first.lang, 'fr-FR');
+  first.onresult({ resultIndex: 0, results: [[{ transcript: ' les courses ' }]] });
+  assert.equal(input.value, 'Prévoir les courses');
+  assert.match(element('aidant-task-dictation-status').textContent, /Vérifiez le titre/);
+  context.dicterTache('aidant');
+  assert.equal(first.stopped, true);
+  first.onend();
+
+  context.dicterTache('aidant');
+  const second = recognitions[1];
+  element('aidant-tasks-details').open = false;
+  second.onresult({ resultIndex: 0, results: [[{ transcript: 'fermé' }]] });
+  assert.equal(input.value, 'Prévoir les courses');
+  element('aidant-tasks-details').open = true;
+  context.activeSeniorProfileId = 'senior-2';
+  second.onresult({ resultIndex: 0, results: [[{ transcript: 'privé' }]] });
+  assert.equal(input.value, 'Prévoir les courses');
+  context.annulerDicteeTache();
+  assert.equal(second.aborted, true);
+  second.onresult({ resultIndex: 0, results: [[{ transcript: 'tardif' }]] });
+  assert.equal(input.value, 'Prévoir les courses');
+  assert.equal(element('aidant-task-dictation').disabled, false);
+
+  context.connectedUser = { id: 'sophie', role: 'senior', seniorId: 'senior-2' };
+  element('senior-task-title').value = 'a'.repeat(118);
+  context.dicterTache('senior');
+  recognitions[2].onresult({ resultIndex: 0, results: [[{ transcript: 'long texte' }]] });
+  assert.equal(element('senior-task-title').value.length, 120);
+  assert.match(element('senior-task-dictation-status').textContent, /coupée/);
+  context.annulerDicteeTache();
+});
+
+test('task dictation reports unsupported browsers and microphone refusal', () => {
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, { value: '', textContent: '', disabled: false, maxLength: 120 });
+    return elements.get(id);
+  };
+  let recognition;
+  const context = {
+    taskDictation: null, connectedUser: { id: 'sophie', role: 'senior', seniorId: 'senior-1' },
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
+    console
+  };
+  const start = source.indexOf('    function annulerDicteeTache()');
+  const end = source.indexOf('    function annulerDicteeMessage()', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  element('senior-tasks-details').open = true;
+  context.dicterTache('senior');
+  assert.match(element('senior-task-dictation-status').textContent, /pas disponible/);
+  context.window.SpeechRecognition = class {
+    constructor() { recognition = this; }
+    start() {}
+  };
+  context.dicterTache('senior');
+  recognition.onerror({ error: 'not-allowed' });
+  recognition.onend();
+  assert.match(element('senior-task-dictation-status').textContent, /refusé/);
+  assert.equal(element('senior-task-title').value, '');
 });
 
 test('shared task dates can be displayed, changed and cleared', async () => {
@@ -197,12 +773,12 @@ test('an unassigned task can be attributed only after choosing an associated per
   };
   const context = {
     sharedTasksLoadId: 0,
-    window: { generationLiaisonTranslate: value => value },
+    window: { generationLiaisonTranslate: value => value === 'Intervenant' ? 'Professional' : value },
     document: { getElementById, createElement: makeElement },
     dateCheckinBienEtre: () => '2028-02-29',
     planningRequest: async (url, options) => {
       requests.push({ url, options });
-      if (url === '/api/shared-tasks/assignees') return { assignees: [{ id: 'alice', name: 'Alice' }] };
+      if (url === '/api/shared-tasks/assignees') return { assignees: [{ id: 'alice', name: 'Alice', role: 'pro' }] };
       return { tasks: [{ id: 'task', title: 'Courses', completed: false, assigned: false }] };
     }
   };
@@ -214,7 +790,7 @@ test('an unassigned task can be attributed only after choosing an associated per
   details.open = true;
   await details.events.toggle();
   const select = details.children[1].children[0], assign = details.children[2];
-  assert.equal(select.children[1].textContent, 'Alice');
+  assert.equal(select.children[1].textContent, 'Alice (Professional)');
   await assign.events.click();
   assert.match(details.children[3].textContent, /Choisissez/);
   assert.equal(requests.length, 2);
@@ -239,29 +815,77 @@ test('the date used for task status follows Paris across midnight', () => {
 test('both task panels provide a manual refresh button that reloads the right list', () => {
   for (const role of ['senior', 'aidant']) {
     assert.match(source, new RegExp(`<button type="button" id="${role}-tasks-refresh">Actualiser les tâches</button>`));
+    assert.match(source, new RegExp(`<textarea id="${role}-task-note" maxlength="1200" aria-describedby="${role}-task-note-count">`));
   }
   const elements = new Map();
-  const loaded = [];
+  const loaded = [], confirmations = [];
+  let confirmed = false, cancellations = 0;
   const context = {
     document: {
       getElementById(id) {
         if (!elements.has(id)) elements.set(id, {
-          events: {},
-          addEventListener(type, handler) { this.events[type] = handler; }
+          events: {}, value: '', textContent: '', maxLength: 1200, focused: false,
+          addEventListener(type, handler) { this.events[type] = handler; },
+          focus() { this.focused = true; }
         });
         return elements.get(id);
       }
     },
+    window: {
+      generationLiaisonTranslate: text => text,
+      confirm: message => { confirmations.push(message); return confirmed; }
+    },
+    taskDictation: null,
+    annulerPropositionTache() { cancellations++; },
     chargerTachesPartagees: role => loaded.push(role),
     chargerTachesIntervenant() {}
   };
   const start = source.indexOf('        for (const role of [\'senior\', \'aidant\']) {', source.indexOf('    function configurerFormulairesCoordination()'));
   const end = source.indexOf("        document.getElementById('reg-role')", start);
+  const helperStart = source.indexOf('    function actualiserCompteurNoteTache(role)');
+  const helperEnd = source.indexOf('    function reinitialiserTachesPartagees()', helperStart);
   assert.ok(start >= 0 && end > start);
-  vm.runInNewContext(source.slice(start, end), context);
+  vm.runInNewContext(warningHelpers + source.slice(helperStart, helperEnd) + source.slice(start, end), context);
   elements.get('senior-tasks-refresh').events.click();
   elements.get('aidant-tasks-refresh').events.click();
   assert.deepEqual(loaded, ['senior', 'aidant']);
+  assert.equal(elements.get('senior-task-note-count').textContent, 'Caractères utilisés : 0 / 1200');
+  const note = elements.get('aidant-task-note');
+  note.value = 'Texte';
+  note.events.input();
+  assert.equal(elements.get('aidant-task-note-count').textContent, 'Caractères utilisés : 5 / 1200');
+  context.window.generationLiaisonTranslate = text => text === 'Caractères utilisés : {count} / {max}'
+    ? 'Characters used: {count} / {max}' : text;
+  context.actualiserCompteursNotesTache();
+  assert.equal(elements.get('aidant-task-note-count').textContent, 'Characters used: 5 / 1200');
+  assert.equal(note.value, 'Texte');
+  context.taskDictation = { taskRole: 'aidant', taskTarget: 'note' };
+  elements.get('aidant-task-note-clear').events.click();
+  assert.equal(note.value, 'Texte');
+  assert.match(elements.get('aidant-task-note-dictation-status').textContent, /Arrêtez la dictée/);
+  assert.equal(confirmations.length, 0);
+  assert.equal(cancellations, 1);
+  context.effacerAvertissementsDicteeTache(context.taskDictation);
+  assert.equal(elements.get('aidant-task-note-dictation-status').textContent, '');
+  context.taskDictation = null;
+  elements.get('aidant-task-note-clear').events.click();
+  assert.equal(note.value, 'Texte');
+  assert.equal(cancellations, 1);
+  assert.match(confirmations[0], /irréversible/);
+  confirmed = true;
+  elements.get('aidant-task-note-clear').events.click();
+  assert.equal(note.value, '');
+  assert.equal(elements.get('aidant-task-note-count').textContent, 'Characters used: 0 / 1200');
+  assert.equal(elements.get('aidant-task-note-dictation-status').textContent, 'Note effacée.');
+  assert.equal(note.focused, true);
+  assert.equal(cancellations, 2);
+  note.focused = false;
+  elements.get('aidant-task-note-clear').events.click();
+  assert.equal(elements.get('aidant-task-note-dictation-status').textContent, 'La note est déjà vide.');
+  assert.equal(note.focused, true);
+  assert.equal(confirmations.length, 2);
+  assert.equal(cancellations, 2);
+  assert.ok(source.includes("window.addEventListener('generationliaisonlanguagechange', actualiserCompteursNotesTache)"));
 });
 
 test('professional sees only returned assignments and can update their state', async () => {
@@ -303,7 +927,8 @@ test('shopping list loading ignores a response after logout', async () => {
   const elements = new Map();
   let resolve;
   const context = {
-    shoppingListRevision: 0, shoppingListLoaded: false, connectedUser: { id: 'senior', role: 'senior' },
+    shoppingListRevision: 0, shoppingListLoaded: false, shoppingListServerRevision: 0,
+    shoppingListSavedContent: '', connectedUser: { id: 'senior', role: 'senior' },
     window: { generationLiaisonTranslate: value => value },
     document: { getElementById(id) {
       if (!elements.has(id)) elements.set(id, { value: '', textContent: '', disabled: false });
@@ -318,9 +943,44 @@ test('shopping list loading ignores a response after logout', async () => {
   assert.equal(context.document.getElementById('senior-shopping-content').disabled, true);
   context.shoppingListRevision++;
   context.connectedUser = null;
-  resolve({ content: 'Contenu privé' });
+  resolve({ content: 'Contenu privé', revision: 1 });
   await loading;
   assert.equal(context.document.getElementById('senior-shopping-content').value, '');
+});
+
+test('senior refresh preserves edits made during the request and can discard a confirmed draft', async () => {
+  const content = { value: 'Pain' };
+  const status = { textContent: '' };
+  let resolve;
+  const context = {
+    shoppingListRevision: 1, shoppingListServerRevision: 1,
+    shoppingListSavedContent: 'Pain', connectedUser: { id: 'senior', role: 'senior' },
+    document: { getElementById: id => id === 'senior-shopping-content' ? content : status },
+    window: { generationLiaisonTranslate: value => value, confirm: () => true },
+    planningRequest: () => new Promise(done => { resolve = done; })
+  };
+  const start = source.indexOf('    async function actualiserListeCourses(');
+  const end = source.indexOf('    function creerCarteListeCoursesPartagee(', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  content.value = 'Ancien brouillon';
+  const pending = context.actualiserListeCourses(true);
+  content.value = 'Brouillon modifié';
+  resolve({ content: 'Pain', revision: 1 });
+  await pending;
+  assert.equal(content.value, 'Brouillon modifié');
+  assert.equal(status.textContent, 'Votre brouillon est conservé.');
+  const confirmed = context.actualiserListeCourses(true);
+  resolve({ content: 'Pain', revision: 1 });
+  await confirmed;
+  assert.equal(content.value, 'Pain');
+  const stale = context.actualiserListeCourses();
+  context.shoppingListSavedContent = 'Pain et lait';
+  context.shoppingListServerRevision = 2;
+  content.value = 'Pain et lait';
+  resolve({ content: 'Pain', revision: 1 });
+  await stale;
+  assert.equal(content.value, 'Pain et lait');
+  assert.equal(context.shoppingListServerRevision, 2);
 });
 
 test('shopping list is sent only to selected contacts and not automatically saved', async () => {
@@ -351,4 +1011,126 @@ test('shopping list is sent only to selected contacts and not automatically save
   assert.equal(requests[0].options.body.message, 'Liste de courses :\nPain\nPommes');
   assert.deepEqual(Array.from(requests[0].options.body.recipients), ['chosen']);
   assert.equal(element('senior-shopping-status').textContent, 'Liste envoyée par message.');
+});
+
+test('shared shopping lists synchronize revisions without replacing an unsaved draft', async () => {
+  class Element {
+    constructor(tag = '') {
+      this.tag = tag;
+      this.children = [];
+      this.dataset = {};
+      this.events = {};
+      this.value = '';
+      this.textContent = '';
+      this.disabled = false;
+      this.parentElement = null;
+    }
+    append(...children) {
+      for (const child of children) {
+        if (child instanceof Element) child.parentElement = this;
+        this.children.push(child);
+      }
+    }
+    replaceChildren(...children) { this.children = []; this.append(...children); }
+    setAttribute() {}
+    addEventListener(type, handler) { this.events[type] = handler; }
+    querySelector(selector) {
+      const tags = { h3: 'h3', textarea: 'textarea', button: 'button', '[role="status"]': 'p' };
+      return this.children.find(child => child instanceof Element && child.tag === tags[selector]);
+    }
+    remove() {
+      if (this.parentElement) this.parentElement.children = this.parentElement.children.filter(child => child !== this);
+    }
+  }
+  const elements = new Map();
+  const getElementById = id => {
+    if (!elements.has(id)) elements.set(id, new Element(id));
+    return elements.get(id);
+  };
+  const responses = [
+    { lists: [
+      { ownerUserId: 'owner', ownerName: 'Senior', content: 'Pain', revision: 1 },
+      { ownerUserId: 'other', ownerName: 'Autre senior', content: 'Thé', revision: 1 }
+    ] },
+    { saved: true, revision: 2 },
+    { lists: [
+      { ownerUserId: 'owner', ownerName: 'Senior', content: 'Pain\nLait', revision: 3 },
+      { ownerUserId: 'other', ownerName: 'Autre senior', content: 'Thé', revision: 1 }
+    ] }
+  ];
+  const requests = [];
+  const context = {
+    connectedUser: { id: 'caregiver', role: 'aidant' },
+    sharedShoppingListLoadIds: { aidant: 0, pro: 0 },
+    sharedShoppingListLoading: { aidant: false, pro: false },
+    window: {
+      generationLiaisonTranslate: value => value,
+      generationLiaisonTranslateError: (message, fallback) => message || fallback,
+      confirm: () => true
+    },
+    document: {
+      getElementById,
+      createElement: tag => new Element(tag),
+      createTextNode: value => value
+    },
+    planningRequest: async (url, options) => {
+      requests.push({ url, options });
+      return responses.shift();
+    }
+  };
+  const start = source.indexOf('    function creerCarteListeCoursesPartagee(');
+  const end = source.indexOf('    async function seniorLinksRequest', start);
+  assert.ok(start >= 0 && end > start);
+  vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.loadSharedShopping = chargerListesCoursesPartagees;`, context);
+
+  await context.loadSharedShopping('aidant');
+  const card = getElementById('aidant-shared-shopping-lists').children[0];
+  const textarea = card.querySelector('textarea');
+  assert.equal(textarea.value, 'Pain');
+  assert.equal(textarea.dataset.revision, '1');
+  textarea.value = 'Pain\nPommes';
+  await card.querySelector('button').events.click();
+  assert.equal(requests[1].url, '/api/shopping-list/shared/owner');
+  assert.deepEqual(JSON.parse(JSON.stringify(requests[1].options.body)), {
+    content: 'Pain\nPommes', expectedRevision: 1
+  });
+  assert.equal(textarea.dataset.revision, '2');
+  textarea.value = 'Brouillon local';
+
+  await context.loadSharedShopping('aidant');
+  assert.equal(textarea.value, 'Brouillon local');
+  assert.equal(card.querySelector('[role="status"]').textContent,
+    'Une nouvelle version existe. Votre brouillon est conservé; actualisez pour la charger.');
+  const other = getElementById('aidant-shared-shopping-lists').children[1].querySelector('textarea');
+  other.value = 'Autre brouillon';
+  responses.push({ lists: [
+    { ownerUserId: 'owner', ownerName: 'Senior', content: 'Pain\nLait', revision: 3 },
+    { ownerUserId: 'other', ownerName: 'Autre senior', content: 'Café', revision: 2 }
+  ] });
+  await card.children[3].events.click();
+  assert.equal(textarea.value, 'Pain\nLait');
+  assert.equal(other.value, 'Autre brouillon');
+
+  textarea.value = 'Avant actualisation';
+  let resolveRefresh;
+  responses.push(new Promise(resolve => { resolveRefresh = resolve; }));
+  const pending = card.children[3].events.click();
+  textarea.value = 'Modification pendant actualisation';
+  resolveRefresh({ lists: [
+    { ownerUserId: 'owner', ownerName: 'Senior', content: 'Pain\nLait\nThé', revision: 4 },
+    { ownerUserId: 'other', ownerName: 'Autre senior', content: 'Café', revision: 2 }
+  ] });
+  await pending;
+  assert.equal(textarea.value, 'Modification pendant actualisation');
+  assert.equal(other.value, 'Autre brouillon');
+  textarea.value = 'Version enregistrée';
+  textarea.dataset.savedContent = 'Version enregistrée';
+  textarea.dataset.revision = '5';
+  responses.push({ lists: [
+    { ownerUserId: 'owner', ownerName: 'Senior', content: 'Ancienne version', revision: 4 },
+    { ownerUserId: 'other', ownerName: 'Autre senior', content: 'Café', revision: 2 }
+  ] });
+  await context.loadSharedShopping('aidant');
+  assert.equal(textarea.value, 'Version enregistrée');
+  assert.equal(textarea.dataset.revision, '5');
 });

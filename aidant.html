@@ -114,12 +114,13 @@
             container.replaceChildren();
 
             if(logs.length === 0) {
-                container.textContent = "Aucun événement aujourd'hui.";
+                container.textContent = window.generationLiaisonTranslate("Aucun événement aujourd'hui.");
                 return;
             }
 
             logs.forEach(log => {
-                let auteur = log.author_id === 3 ? "🩺 Soignant" : log.author_id === 2 ? "👨‍👩‍👧 Famille" : `👴 ${seniorName}`;
+                const auteur = log.author_id === 3 ? `🩺 ${window.generationLiaisonTranslate('Soignant')}` :
+                    log.author_id === 2 ? `👨‍👩‍👧 ${window.generationLiaisonTranslate('Famille')}` : `👴 ${seniorName}`;
                 let dateStr = new Date(log.created_at).toLocaleTimeString(window.generationLiaisonLocale(), {hour: '2-digit', minute:'2-digit'});
 
                 const item = document.createElement('div');
@@ -140,15 +141,19 @@
             });
         } catch (error) {
             console.error('Chargement du carnet impossible :', error);
-            container.textContent = error.message || 'Erreur historique.';
+            container.textContent = window.generationLiaisonTranslateError(error.message || 'Erreur historique.');
         }
     }
 
-    function getMealBadgeClass(type) {
-        const normalized = String(type || '')
+    function normalizeMealType(type) {
+        return String(type || '')
             .toLowerCase()
             .normalize('NFD')
             .replace(/[\u0300-\u036f]/g, '');
+    }
+
+    function getMealBadgeClass(type) {
+        const normalized = normalizeMealType(type);
 
         const mapping = {
             medicalise: 'badge-medical',
@@ -157,6 +162,16 @@
         };
 
         return mapping[normalized] || 'badge-medical';
+    }
+
+    function getMealTypeLabel(type) {
+        const normalized = normalizeMealType(type);
+        const labels = {
+            medicalise: 'Médical',
+            traditionnel: 'Traditionnel',
+            plaisir: 'Plaisir'
+        };
+        return window.generationLiaisonTranslate(labels[normalized] || String(type || ''));
     }
 
     async function chargerMenus() {
@@ -171,7 +186,7 @@
                 container.innerHTML += `
                     <div class="meal-card">
                         <div>
-                            <span class="badge ${badgeClass}">${plat.type}</span>
+                            <span class="badge ${badgeClass}">${getMealTypeLabel(plat.type)}</span>
                             <h3 style="margin:5px 0 10px 0; font-size:1.1rem;">${plat.title}</h3>
                         </div>
                         <div>
@@ -183,7 +198,7 @@
             });
         } catch (error) {
             console.error('Chargement des menus impossible :', error);
-            container.textContent = error.message || 'Erreur menus.';
+            container.textContent = window.generationLiaisonTranslateError(error.message || 'Erreur menus.');
         }
     }
 
@@ -197,20 +212,20 @@
             });
             if (!response.ok) throw new Error('Impossible d’envoyer la commande.');
 
-            notif.textContent = '🛒 Commande envoyée au prestataire !';
+            notif.textContent = window.generationLiaisonTranslate('🛒 Commande envoyée au prestataire !');
             notif.style.display = "block";
             setTimeout(() => { notif.style.display = "none"; }, 3000);
             chargerHistorique();
         } catch (error) {
             console.error('Envoi de la commande impossible :', error);
-            notif.textContent = error.message || 'Impossible d’envoyer la commande.';
+            notif.textContent = window.generationLiaisonTranslateError(error.message || 'Impossible d’envoyer la commande.');
             notif.style.display = "block";
         }
     }
 
     init().catch(error => {
         console.error('Initialisation de l’espace aidant impossible :', error);
-        document.getElementById('logs-container').textContent = error.message;
+        document.getElementById('logs-container').textContent = window.generationLiaisonTranslateError(error.message);
     });
 </script>
 </body>

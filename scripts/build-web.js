@@ -23,6 +23,7 @@ const pages = [
   'aidant.html',
   'pro.html',
   'app-mobile.html',
+  'maquette-carnet-sante.html',
   'simulation-louis-autonome.html',
   'aide-installation-android.html',
   'reset-password.html',
@@ -96,6 +97,14 @@ esbuild.buildSync({
 esbuild.buildSync({
   entryPoints: [path.join(root, 'scripts', 'geolocation-client.js')],
   outfile: path.join(output, 'geolocation-client.js'),
+  bundle: true,
+  format: 'iife',
+  platform: 'browser',
+  target: ['es2020']
+});
+esbuild.buildSync({
+  entryPoints: [path.join(root, 'scripts', 'qr-client.js')],
+  outfile: path.join(output, 'qr-client.js'),
   bundle: true,
   format: 'iife',
   platform: 'browser',

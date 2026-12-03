@@ -19,6 +19,7 @@ const {
   generateWellbeingAssessment,
   generatePersonalReply,
   suggestMessageRewrite,
+  suggestTask,
   reviewSiteMetrics
 } = require('./ai-assistant');
 const { createSiteMonitor, siteArea } = require('./site-monitor');
@@ -105,7 +106,7 @@ function sendApiError(res, error, fallbackMessage) {
 function canAccessAccountSettings(req) {
   return (req.method === 'GET' && req.path === '/api/notifications/config') ||
     (['GET', 'PUT'].includes(req.method) && req.path === '/api/notifications/preferences') ||
-    (['POST', 'DELETE'].includes(req.method) && req.path === '/api/notifications/push-subscriptions') ||
+    (['POST', 'PATCH', 'DELETE'].includes(req.method) && req.path === '/api/notifications/push-subscriptions') ||
     (req.method === 'PUT' && req.path === '/api/account/profile') ||
     (['GET', 'PUT'].includes(req.method) && req.path === '/api/account/tablet-interest') ||
     (['GET', 'PUT', 'DELETE'].includes(req.method) && req.path === '/api/account/profile-photo') ||
@@ -879,8 +880,8 @@ function limitAssistantMessages(userId) {
 }
 
 app.post('/api/messages/rewrite', requireAuth, async (req, res) => {
-  if (req.authUser.role !== 'senior') {
-    return res.status(403).json({ error: 'Cette aide est réservée au compte senior.' });
+  if (!['senior', 'pro'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Cette aide est réservée aux seniors et aux intervenants.' });
   }
   const { message, confirmed } = req.body || {};
   if (confirmed !== true) {
@@ -900,6 +901,37 @@ app.post('/api/messages/rewrite', requireAuth, async (req, res) => {
     const suggestion = await suggestMessageRewrite({
       message: message.trim(), apiKey: process.env.OPENAI_API_KEY,
       model: process.env.OPENAI_MODEL || 'gpt-4.1-mini'
+    });
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ suggestion });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    sendApiError(res, error, 'Impossible de préparer une proposition.');
+  }
+});
+
+app.post('/api/shared-tasks/suggestion', requireAuth, requireAidantSeniorContext, async (req, res) => {
+  if (!['senior', 'aidant'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Cette aide est réservée aux seniors et aux aidants.' });
+  }
+  const { text, confirmed } = req.body || {};
+  if (confirmed !== true) {
+    return res.status(400).json({ error: 'Confirmez l’envoi de votre brouillon à OpenAI.' });
+  }
+  if (typeof text !== 'string' || !text.trim() || text.length > 1200) {
+    return res.status(400).json({ error: 'Écrivez une note de 1 à 1 200 caractères.' });
+  }
+  if (!limitAssistantMessages(req.authUser.id)) {
+    return res.status(429).json({ error: 'Vous avez fait plusieurs demandes. Réessayez dans une minute.' });
+  }
+  try {
+    const { rows } = await pool.query('SELECT enabled FROM app_ai_settings WHERE id = 1');
+    if (rows[0]?.enabled !== true) {
+      return res.status(503).json({ error: 'L’assistant IA est actuellement désactivé par l’équipe.' });
+    }
+    const suggestion = await suggestTask({
+      text: text.trim(), today: dateInTimeZone(new Date(), 'Europe/Paris'),
+      apiKey: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL || 'gpt-4.1-mini'
     });
     res.set('Cache-Control', 'private, no-store');
     res.json({ suggestion });
@@ -1032,6 +1064,19 @@ app.get('/api/assistant/conversation', requireAuth, async (req, res) => {
   }
 });
 
+const videoInvitationStatusSql = `
+  SELECT call.status FROM app_video_calls call
+  WHERE call.id = notification.entity_id AND call.callee_user_id = notification.user_id
+    AND call.created_at > CURRENT_TIMESTAMP - INTERVAL '5 minutes'
+    AND EXISTS (
+      SELECT 1 FROM app_user_contacts c JOIN app_users caller ON caller.id = c.user_id
+      WHERE c.user_id = call.caller_user_id AND c.contact_user_id = call.callee_user_id
+        AND caller.is_active = TRUE
+        AND caller.role IN ('senior', 'aidant', 'pro')
+        AND (caller.role <> 'pro' OR caller.verification_status = 'approved')
+        AND (caller.role <> 'aidant' OR NOT caller.is_legal_guardian OR caller.guardian_verification_status = 'approved')
+    )`;
+
 async function buildAssistantTodayContext(user, language = 'fr') {
   const today = dateInTimeZone(new Date(), 'Europe/Paris');
   const tomorrow = new Date(`${today}T12:00:00Z`);
@@ -1108,7 +1153,9 @@ async function buildAssistantTodayContext(user, language = 'fr') {
   }
 
   const notifications = await pool.query(
-    `SELECT count(*)::integer AS count FROM app_notifications WHERE user_id = $1 AND read_at IS NULL`,
+    `SELECT count(*)::integer AS count FROM app_notifications notification
+     WHERE notification.user_id = $1 AND notification.read_at IS NULL
+       AND (notification.notification_type <> 'video_call_invite' OR (${videoInvitationStatusSql}) = 'ringing')`,
     [user.id]
   );
   const inbox = await pool.query(
@@ -1275,13 +1322,17 @@ app.post('/api/admin/site-monitor/review', requireAuth, requireAdmin, async (req
   if (req.body?.confirmed !== true) {
     return res.status(400).json({ error: 'Confirmez l’envoi des compteurs anonymes à OpenAI.' });
   }
+  const language = req.body?.language === undefined ? 'fr' : req.body.language;
+  if (language !== 'fr' && language !== 'en') {
+    return res.status(400).json({ error: 'Choisissez une langue prise en charge.' });
+  }
   if (!limitAssistantMessages(req.authUser.id)) {
     return res.status(429).json({ error: 'Vous avez fait plusieurs demandes. Réessayez dans une minute.' });
   }
   try {
     const metrics = siteMonitor.snapshot();
     const review = await reviewSiteMetrics({
-      metrics, apiKey: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL || 'gpt-4.1-mini'
+      metrics, language, apiKey: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL || 'gpt-4.1-mini'
     });
     res.set('Cache-Control', 'private, no-store');
     res.json({ metrics, review });
@@ -1549,11 +1600,16 @@ async function createDailyRoom(roomName) {
     },
     body: JSON.stringify({
       name: roomName,
+      privacy: 'private',
       properties: {
+        exp: Math.floor(Date.now() / 1000) + 3600,
+        eject_at_room_exp: true,
+        max_participants: 2,
+        enable_knocking: false,
         start_video_off: false,
         start_audio_off: false,
         enable_chat: true,
-        enable_recording: false
+        enable_recording: []
       }
     })
   });
@@ -1564,14 +1620,15 @@ async function createDailyRoom(roomName) {
     throw new Error(message);
   }
 
+  if (!payload.url && !payload.room_url) throw new Error('Daily n’a pas fourni l’adresse de la salle.');
   return {
     roomName,
-    roomUrl: payload.url || payload.room_url || `https://${(process.env.DAILY_DOMAIN || 'example.daily.co').replace(/^https?:\/\//, '').replace(/\/$/, '')}/${roomName}`,
+    roomUrl: payload.url || payload.room_url,
     room: payload
   };
 }
 
-async function createDailyToken(roomName, userName, isOwner = false) {
+async function createDailyToken(roomName, userName) {
   const apiKey = process.env.DAILY_API_KEY;
   if (!apiKey) {
     throw new Error('Configurez DAILY_API_KEY pour activer la visio.');
@@ -1587,7 +1644,7 @@ async function createDailyToken(roomName, userName, isOwner = false) {
       properties: {
         room_name: roomName,
         user_name: userName,
-        is_owner: isOwner,
+        is_owner: false,
         exp: Math.floor((Date.now() + 60 * 60 * 1000) / 1000)
       }
     })
@@ -1599,7 +1656,18 @@ async function createDailyToken(roomName, userName, isOwner = false) {
     throw new Error(message);
   }
 
-  return payload.token || payload.meeting_token || null;
+  const token = payload.token || payload.meeting_token;
+  if (!token) throw new Error('Daily n’a pas fourni de jeton de visio.');
+  return token;
+}
+
+async function deleteDailyRoom(roomName) {
+  const apiKey = process.env.DAILY_API_KEY;
+  if (!apiKey) throw new Error('Configurez DAILY_API_KEY pour fermer la salle vidéo.');
+  const response = await fetch(`https://api.daily.co/v1/rooms/${encodeURIComponent(roomName)}`, {
+    method: 'DELETE', headers: { Authorization: `Bearer ${apiKey}` }
+  });
+  if (!response.ok && response.status !== 404) throw new Error('Impossible de fermer la salle vidéo.');
 }
 
 async function insertAppNotification(client, userId, type, title, message, entityType, entityId) {
@@ -1880,6 +1948,8 @@ app.delete('/api/contacts/:contactId', requireAuth, async (req, res) => {
 });
 
 app.post('/api/video/token', requireAuth, async (req, res) => {
+  let roomName;
+  let client;
   try {
     const contactId = req.body?.contactId || req.body?.contactUserId || req.body?.id;
     if (!isValidUuid(String(contactId || ''))) {
@@ -1890,7 +1960,10 @@ app.post('/api/video/token', requireAuth, async (req, res) => {
       `SELECT u.id, u.name, u.premium_status, u.premium_until
        FROM app_user_contacts c
        JOIN app_users u ON u.id = c.contact_user_id
-       WHERE c.user_id = $1 AND c.contact_user_id = $2 AND u.is_active = TRUE`,
+       WHERE c.user_id = $1 AND c.contact_user_id = $2 AND u.is_active = TRUE
+         AND u.role IN ('senior', 'aidant', 'pro')
+         AND (u.role <> 'pro' OR u.verification_status = 'approved')
+         AND (u.role <> 'aidant' OR NOT u.is_legal_guardian OR u.guardian_verification_status = 'approved')`,
       [req.authUser.id, contactId]
     );
 
@@ -1900,26 +1973,144 @@ app.post('/api/video/token', requireAuth, async (req, res) => {
 
     const contact = rows[0];
 
-    const roomName = `generation-liaison-${randomUUID().replace(/-/g, '')}`;
+    if (!process.env.DAILY_API_KEY) throw new Error('Configurez DAILY_API_KEY pour activer la visio.');
+    roomName = `generation-liaison-${randomUUID().replace(/-/g, '')}`;
     const room = await createDailyRoom(roomName);
-    const token = await createDailyToken(roomName, req.authUser.name, true);
+    const token = await createDailyToken(roomName, req.authUser.name);
 
     const callId = randomUUID();
-    await pool.query(
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const target = await client.query(
+      `SELECT c.id FROM app_user_contacts c
+       JOIN app_users u ON u.id = c.contact_user_id
+       WHERE c.user_id = $1 AND c.contact_user_id = $2 AND u.is_active = TRUE
+         AND u.role IN ('senior', 'aidant', 'pro')
+         AND (u.role <> 'pro' OR u.verification_status = 'approved')
+         AND (u.role <> 'aidant' OR NOT u.is_legal_guardian OR u.guardian_verification_status = 'approved')
+       FOR UPDATE OF c, u`,
+      [req.authUser.id, contactId]
+    );
+    if (!target.rows.length) throw new AuthError(403, 'Ce contact n’est plus disponible pour la visio.');
+    await client.query(
       `INSERT INTO app_video_calls (id, caller_user_id, callee_user_id, room_name, room_url, status, started_at)
-       VALUES ($1, $2, $3, $4, $5, 'created', CURRENT_TIMESTAMP)`,
+       VALUES ($1, $2, $3, $4, $5, 'ringing', CURRENT_TIMESTAMP)`,
       [callId, req.authUser.id, contactId, roomName, room.roomUrl]
     );
+    await client.query(
+      `INSERT INTO app_notifications
+         (id, user_id, notification_type, title, message, entity_type, entity_id)
+       VALUES ($1, $2, 'video_call_invite', 'Appel vidéo', $3, 'video_call', $4)`,
+      [randomUUID(), contactId, `${req.authUser.name} vous invite à un appel vidéo.`, callId]
+    );
+    await client.query('COMMIT');
+    roomName = null;
 
+    res.set('Cache-Control', 'private, no-store');
     res.json({
       callId,
-      roomName,
+      roomName: room.roomName,
       roomUrl: room.roomUrl,
       token,
       contactName: contact.name
     });
   } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    if (roomName) {
+      try { await deleteDailyRoom(roomName); }
+      catch (cleanupError) { console.error('Fermeture de la salle vidéo impossible :', cleanupError); }
+    }
     sendApiError(res, error, 'Impossible de lancer l’appel vidéo.');
+  } finally {
+    if (client) client.release();
+  }
+});
+
+app.post('/api/video/calls/:callId/join', requireAuth, async (req, res) => {
+  if (!isValidUuid(req.params.callId)) return res.status(400).json({ error: 'Appel invalide.' });
+  try {
+    const { rows } = await pool.query(
+      `SELECT call.room_name, call.room_url, caller.name
+       FROM app_video_calls call JOIN app_users caller ON caller.id = call.caller_user_id
+       WHERE call.id = $1 AND call.callee_user_id = $2 AND call.status = 'ringing'
+         AND call.created_at > CURRENT_TIMESTAMP - INTERVAL '5 minutes'
+         AND caller.is_active = TRUE
+         AND caller.role IN ('senior', 'aidant', 'pro')
+         AND (caller.role <> 'pro' OR caller.verification_status = 'approved')
+         AND (caller.role <> 'aidant' OR NOT caller.is_legal_guardian OR caller.guardian_verification_status = 'approved')
+         AND EXISTS (SELECT 1 FROM app_user_contacts c
+           WHERE c.user_id = call.caller_user_id AND c.contact_user_id = call.callee_user_id)`,
+      [req.params.callId, req.authUser.id]
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Cet appel n’est plus disponible.' });
+    const token = await createDailyToken(rows[0].room_name, req.authUser.name);
+    const claimed = await pool.query(
+      `UPDATE app_video_calls SET status = 'connected'
+       WHERE id = $1 AND callee_user_id = $2 AND status = 'ringing'
+         AND created_at > CURRENT_TIMESTAMP - INTERVAL '5 minutes'
+         AND EXISTS (SELECT 1 FROM app_users caller WHERE caller.id = caller_user_id AND caller.is_active = TRUE
+           AND caller.role IN ('senior', 'aidant', 'pro')
+           AND (caller.role <> 'pro' OR caller.verification_status = 'approved')
+           AND (caller.role <> 'aidant' OR NOT caller.is_legal_guardian OR caller.guardian_verification_status = 'approved'))
+         AND EXISTS (SELECT 1 FROM app_user_contacts c
+           WHERE c.user_id = caller_user_id AND c.contact_user_id = callee_user_id)
+       RETURNING id`,
+      [req.params.callId, req.authUser.id]
+    );
+    if (!claimed.rows.length) return res.status(404).json({ error: 'Cet appel n’est plus disponible.' });
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ callId: req.params.callId, roomUrl: rows[0].room_url, token, contactName: rows[0].name });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de rejoindre l’appel vidéo.');
+  }
+});
+
+app.get('/api/video/calls/:callId', requireAuth, async (req, res) => {
+  if (!isValidUuid(req.params.callId)) return res.status(400).json({ error: 'Appel invalide.' });
+  try {
+    const { rows } = await pool.query(
+      `SELECT CASE
+         WHEN call.status = 'ringing' AND call.created_at <= CURRENT_TIMESTAMP - INTERVAL '5 minutes'
+           THEN 'expired'
+         WHEN call.status IN ('ringing', 'connected') AND NOT EXISTS (
+           SELECT 1 FROM app_user_contacts c JOIN app_users caller ON caller.id = c.user_id
+           JOIN app_users recipient ON recipient.id = c.contact_user_id
+           WHERE c.user_id = call.caller_user_id AND c.contact_user_id = call.callee_user_id
+             AND caller.is_active = TRUE AND recipient.is_active = TRUE
+             AND caller.role IN ('senior', 'aidant', 'pro')
+             AND recipient.role IN ('senior', 'aidant', 'pro')
+             AND (caller.role <> 'pro' OR caller.verification_status = 'approved')
+             AND (caller.role <> 'aidant' OR NOT caller.is_legal_guardian OR caller.guardian_verification_status = 'approved')
+             AND (recipient.role <> 'pro' OR recipient.verification_status = 'approved')
+             AND (recipient.role <> 'aidant' OR NOT recipient.is_legal_guardian OR recipient.guardian_verification_status = 'approved')
+         ) THEN 'unavailable'
+         ELSE call.status END AS status
+       FROM app_video_calls call
+       WHERE call.id = $1 AND (call.caller_user_id = $2 OR call.callee_user_id = $2)`,
+      [req.params.callId, req.authUser.id]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Appel introuvable.' });
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ status: rows[0].status });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de vérifier l’appel vidéo.');
+  }
+});
+
+app.post('/api/video/calls/:callId/end', requireAuth, async (req, res) => {
+  if (!isValidUuid(req.params.callId)) return res.status(400).json({ error: 'Appel invalide.' });
+  try {
+    const { rows } = await pool.query(
+      `UPDATE app_video_calls SET status = 'ended', ended_at = COALESCE(ended_at, CURRENT_TIMESTAMP)
+       WHERE id = $1 AND (caller_user_id = $2 OR callee_user_id = $2)
+       RETURNING room_name`,
+      [req.params.callId, req.authUser.id]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Appel introuvable.' });
+    await deleteDailyRoom(rows[0].room_name);
+    res.json({ ended: true });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de fermer l’appel vidéo.');
   }
 });
 
@@ -1949,7 +2140,7 @@ app.get('/api/admin/monthly-statistics/export', requireAuth, requireAdmin, async
   }
   try {
     const months = await loadAdminMonthlyStatistics(from, to);
-    const csv = '\uFEFFMois;Inscriptions de comptes;Ventes de tablettes;Désinscriptions enregistrées\r\n' +
+    const csv = '\uFEFFMois;Inscriptions de comptes;Quantité de tablettes vendues;Désinscriptions enregistrées\r\n' +
       months.map(row => `${row.month};${row.registrations};${row.sales};${row.closures}`).join('\r\n');
     res.set('Cache-Control', 'private, no-store');
     res.set('Content-Disposition', `attachment; filename="statistiques-${from}-${to}.csv"`);
@@ -1973,7 +2164,24 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
       redEvaluationsResult
     ] = await Promise.all([
       pool.query(
-        `SELECT
+        `WITH tablet_summary AS (
+           SELECT
+             COALESCE(SUM(quantity) FILTER (WHERE kind = 'sale' AND cancelled_at IS NULL), 0)::int AS tablet_sales,
+             COALESCE(SUM(quantity) FILTER (WHERE kind = 'rental' AND cancelled_at IS NULL AND ended_on IS NULL), 0)::int AS tablet_rentals,
+             (COUNT(*) FILTER (WHERE cancelled_at IS NULL))::int AS tablet_transaction_count,
+             (COUNT(*) FILTER (WHERE kind = 'sale' AND cancelled_at IS NULL))::int AS tablet_sale_record_count,
+             (COUNT(*) FILTER (WHERE kind = 'rental' AND cancelled_at IS NULL))::int AS tablet_rental_record_count
+           FROM app_admin_tablet_transactions
+         ),
+         tablet_months AS (
+           SELECT to_char(started_on, 'YYYY-MM') AS month,
+             (COUNT(*) FILTER (WHERE kind = 'sale'))::int AS sales,
+             (COUNT(*) FILTER (WHERE kind = 'rental'))::int AS rentals
+           FROM app_admin_tablet_transactions
+           WHERE cancelled_at IS NULL
+           GROUP BY to_char(started_on, 'YYYY-MM')
+         )
+         SELECT
            (SELECT COUNT(*)::int FROM app_users) AS account_count,
            (SELECT COUNT(*)::int FROM planning_organizations) AS organization_count,
            (SELECT COUNT(*)::int FROM planning_recipients
@@ -1987,13 +2195,17 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
             WHERE booking.status = 'requested'
               AND recipient.consent_at IS NOT NULL
               AND recipient.consent_revoked_at IS NULL) AS pending_bookings,
-           (SELECT COALESCE(SUM(quantity), 0)::int FROM app_admin_tablet_transactions
-            WHERE kind = 'sale' AND cancelled_at IS NULL) AS tablet_sales,
-           (SELECT COALESCE(SUM(quantity), 0)::int FROM app_admin_tablet_transactions
-            WHERE kind = 'rental' AND cancelled_at IS NULL AND ended_on IS NULL) AS tablet_rentals,
+           tablet_summary.tablet_sales,
+           tablet_summary.tablet_rentals,
+           tablet_summary.tablet_transaction_count,
+           tablet_summary.tablet_sale_record_count,
+           tablet_summary.tablet_rental_record_count,
+           (SELECT COALESCE(json_agg(json_build_object('month', month, 'sales', sales, 'rentals', rentals)
+              ORDER BY month), '[]'::json) FROM tablet_months) AS tablet_transaction_months,
            (SELECT COALESCE(SUM(account_count), 0)::bigint FROM app_account_closure_monthly_counts) AS closure_total,
            (SELECT COALESCE(json_agg(json_build_object('month', to_char(month, 'YYYY-MM'), 'count', account_count)
-              ORDER BY month DESC), '[]'::json) FROM app_account_closure_monthly_counts) AS closure_months`
+              ORDER BY month DESC), '[]'::json) FROM app_account_closure_monthly_counts) AS closure_months
+         FROM tablet_summary`
       ),
       pool.query(
         `SELECT user_account.id, user_account.name, user_account.email, user_account.role,
@@ -2164,6 +2376,12 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
         pendingBookings: summary.pending_bookings,
         tabletSales: summary.tablet_sales,
         tabletRentals: summary.tablet_rentals,
+        tabletTransactionRecords: {
+          total: summary.tablet_transaction_count,
+          sales: summary.tablet_sale_record_count,
+          rentals: summary.tablet_rental_record_count
+        },
+        tabletTransactionMonths: summary.tablet_transaction_months,
         accountClosures: { total: Number(summary.closure_total), months: summary.closure_months }
       },
       accounts: usersResult.rows.map(row => ({
@@ -3457,7 +3675,7 @@ app.post('/api/admin/care-visits', requireAuth, requireAdmin, async (req, res) =
       rows[0].assigned_user_id,
       'care_visit_invite',
       'Demande de rendez-vous à accepter',
-      `Une visite « ${type} » pour ${rows[0].recipient_name} est proposée le ${new Date(scheduledAt).toLocaleString('fr-FR')}. Acceptez-la pour l’ajouter aux agendas.`,
+      `Une visite « ${type} » pour ${rows[0].recipient_name} est proposée le ${new Date(scheduledAt).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' })} (heure de Paris). Acceptez-la pour l’ajouter aux agendas.`,
       'care_visit',
       rows[0].id
     );
@@ -3498,11 +3716,13 @@ app.patch('/api/admin/care-visits/:visitId', requireAuth, requireAdmin, async (r
     const { rows: currentRows } = await client.query(
       `SELECT visit.id, visit.organization_id, visit.recipient_id, visit.assigned_user_id, visit.scheduled_at,
               visit.visit_type, recipient.name AS recipient_name, recipient.senior_id,
+              senior_account.id AS senior_user_id,
               organization.coordinator_user_id
        FROM planning_visits visit
        JOIN planning_recipients recipient
          ON recipient.id = visit.recipient_id
         AND recipient.organization_id = visit.organization_id
+       LEFT JOIN app_users senior_account ON senior_account.senior_id = recipient.senior_id
        JOIN planning_organizations organization ON organization.id = visit.organization_id
        WHERE visit.id = $1
          AND recipient.consent_at IS NOT NULL
@@ -3548,24 +3768,42 @@ app.patch('/api/admin/care-visits/:visitId', requireAuth, requireAdmin, async (r
          AND notification_type = 'care_visit_invite'`,
       [currentVisit.id]
     );
+    await client.query(
+      `DELETE FROM app_notifications
+       WHERE entity_type = 'care_visit'
+         AND entity_id = $1
+         AND user_id = $2
+         AND notification_type = 'care_visit_changed'
+         AND title = 'Rendez-vous réaffecté'`,
+      [currentVisit.id, targetUserId]
+    );
     await insertAppNotification(
       client,
       targetUserId,
       'care_visit_invite',
       'Demande de rendez-vous à accepter',
-      `Une visite « ${currentVisit.visit_type} » pour ${currentVisit.recipient_name} est proposée le ${new Date(scheduledAt || currentVisit.scheduled_at).toLocaleString('fr-FR')}. Acceptez-la pour l’ajouter aux agendas.`,
+      `Une visite « ${currentVisit.visit_type} » pour ${currentVisit.recipient_name} est proposée le ${new Date(scheduledAt || currentVisit.scheduled_at).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' })} (heure de Paris). Acceptez-la pour l’ajouter aux agendas.`,
       'care_visit',
       currentVisit.id
     );
-    const notificationTargets = new Set([currentVisit.senior_id, currentVisit.coordinator_user_id]);
+    const notificationTargets = new Set([
+      currentVisit.senior_user_id,
+      currentVisit.coordinator_user_id,
+      currentVisit.assigned_user_id
+    ]);
+    notificationTargets.delete(null);
     notificationTargets.delete(targetUserId);
     for (const userId of notificationTargets) {
       await insertAppNotification(
         client,
         userId,
         'care_visit_changed',
-        'Rendez-vous modifié, en attente d’acceptation',
-        `La visite « ${currentVisit.visit_type} » pour ${currentVisit.recipient_name} a été modifiée et attend l’accord de l’intervenant.`,
+        userId === currentVisit.assigned_user_id
+          ? 'Rendez-vous réaffecté'
+          : 'Rendez-vous modifié, en attente d’acceptation',
+        userId === currentVisit.assigned_user_id
+          ? `La visite « ${currentVisit.visit_type} » pour ${currentVisit.recipient_name} ne vous est plus affectée.`
+          : `La visite « ${currentVisit.visit_type} » pour ${currentVisit.recipient_name} a été modifiée et attend l’accord de l’intervenant.`,
         'care_visit',
         currentVisit.id
       );
@@ -3632,6 +3870,7 @@ app.patch('/api/admin/service-bookings/:bookingId', requireAuth, requireAdmin, a
       `SELECT booking.id, booking.status, booking.organization_id, booking.recipient_id, booking.requested_at,
               booking.created_by, partner.user_id, partner.display_name,
               recipient.senior_id, recipient.name AS recipient_name,
+              senior_account.id AS senior_user_id,
               organization.coordinator_user_id
        FROM planning_service_bookings booking
        JOIN planning_service_partners partner
@@ -3640,6 +3879,7 @@ app.patch('/api/admin/service-bookings/:bookingId', requireAuth, requireAdmin, a
        JOIN planning_recipients recipient
          ON recipient.id = booking.recipient_id
         AND recipient.organization_id = booking.organization_id
+       LEFT JOIN app_users senior_account ON senior_account.senior_id = recipient.senior_id
        JOIN planning_organizations organization ON organization.id = booking.organization_id
        WHERE booking.id = $1
          AND recipient.consent_at IS NOT NULL
@@ -3676,11 +3916,12 @@ app.patch('/api/admin/service-bookings/:bookingId', requireAuth, requireAdmin, a
     );
     if (status === 'confirmed' || status === 'cancelled') {
       const notificationTargets = new Set([
-        booking.senior_id,
+        booking.senior_user_id,
         booking.created_by,
         booking.coordinator_user_id,
         booking.user_id
       ]);
+      notificationTargets.delete(null);
       notificationTargets.delete(req.authUser.id);
       const declined = status === 'cancelled' && booking.status === 'requested';
       for (const userId of notificationTargets) {
@@ -6132,7 +6373,8 @@ app.post('/api/senior-links/removals', requireAuth, async (req, res) => {
 app.get('/api/admin/senior-link-removals', requireAuth, requireAdmin, async (req, res) => {
   try {
     const { rows } = await pool.query(
-      `SELECT request.id, request.requested_by, request.created_at, request.code_sent_at,
+      `SELECT request.id, request.requested_by, request.created_at, request.code_sent_at, request.code_expires_at,
+              request.code_expires_at <= CURRENT_TIMESTAMP AS code_expired,
               aidant.name AS aidant_name, senior.name AS senior_name,
               aidant.id AS aidant_id, senior.senior_id
        FROM app_aidant_unlink_requests request
@@ -6337,8 +6579,8 @@ app.get('/api/messages/inbox', requireAuth, async (req, res) => {
                   count(*) FILTER (WHERE message.read_at IS NULL) OVER (PARTITION BY sender.id)::integer AS unread_count
            ${accessibleIncomingMessages}
          ) conversations WHERE position = 1
-         ORDER BY created_at DESC, id DESC LIMIT 21`,
-        [req.authUser.id]
+         ORDER BY CASE WHEN $2::boolean THEN unread_count > 0 ELSE FALSE END DESC, created_at DESC, id DESC LIMIT 21`,
+        [req.authUser.id, req.query.unreadFirst === '1']
       );
       res.set('Cache-Control', 'private, no-store');
       return res.json({
@@ -6519,17 +6761,23 @@ app.get('/api/messages/:contactId', requireAuth, async (req, res) => {
       return res.status(403).json({ error: 'Ce correspondant n’est pas associé à votre compte.' });
     }
     const { rows } = await client.query(
-      `SELECT * FROM (
+      `WITH recent AS (
          SELECT id, sender_id, recipient_id, body, read_at, created_at
          FROM app_private_messages
-         WHERE (sender_id = $1 AND recipient_id = $2) OR (sender_id = $2 AND recipient_id = $1)
+         WHERE ((sender_id = $1 AND recipient_id = $2) OR (sender_id = $2 AND recipient_id = $1))
+           AND (NOT $4::boolean OR (sender_id = $2 AND recipient_id = $1 AND read_at IS NULL) OR id = $3::uuid)
+         ORDER BY CASE WHEN id = $3::uuid THEN 0 ELSE 1 END, created_at DESC, id DESC LIMIT 101
+       ), page AS (
+         SELECT * FROM recent
          ORDER BY CASE WHEN id = $3::uuid THEN 0 ELSE 1 END, created_at DESC, id DESC LIMIT 100
-       ) recent ORDER BY created_at, id`,
-      [req.authUser.id, req.params.contactId, req.query.focus || null]
+       )
+       SELECT page.*, (SELECT count(*) > 100 FROM recent) AS has_more
+       FROM page ORDER BY created_at, id`,
+      [req.authUser.id, req.params.contactId, req.query.focus || null, req.query.view === 'unread']
     );
     await client.query('COMMIT');
     res.set('Cache-Control', 'private, no-store');
-    res.json({ messages: rows.map(row => ({
+    res.json({ hasMore: rows.length > 0 && rows[0].has_more, messages: rows.map(row => ({
       id: row.id, mine: row.sender_id === req.authUser.id, body: row.body,
       readAt: row.read_at, createdAt: row.created_at
     })) });
@@ -6630,6 +6878,9 @@ app.get('/api/notifications', requireAuth, async (req, res) => {
                   FROM planning_service_bookings booking
                   WHERE booking.id = notification.entity_id
                 )
+                WHEN notification.entity_type = 'video_call' THEN (
+                  ${videoInvitationStatusSql}
+                )
                 ELSE NULL
               END AS entity_status
        FROM app_notifications notification
@@ -6639,7 +6890,8 @@ app.get('/api/notifications', requireAuth, async (req, res) => {
       [req.authUser.id]
     );
     res.json({
-      unreadCount: rows.filter(row => !row.read_at).length,
+      unreadCount: rows.filter(row => !row.read_at &&
+        (row.notification_type !== 'video_call_invite' || row.entity_status === 'ringing')).length,
       notifications: rows.map(row => ({
         id: row.id,
         type: row.notification_type,
@@ -6857,9 +7109,10 @@ app.put('/api/notifications/preferences', requireAuth, async (req, res) => {
 });
 
 app.post('/api/notifications/push-subscriptions', requireAuth, async (req, res) => {
-  const { platform, token } = req.body || {};
+  const { platform, token, language = 'fr' } = req.body || {};
   if (!['android', 'ios', 'web'].includes(platform) ||
-      typeof token !== 'string' || !token.trim() || token.length > 8192) {
+      typeof token !== 'string' || !token.trim() || token.length > 8192 ||
+      !['fr', 'en'].includes(language)) {
     return res.status(400).json({ error: 'Inscription push invalide.' });
   }
   if (platform === 'ios') {
@@ -6875,31 +7128,95 @@ app.post('/api/notifications/push-subscriptions', requireAuth, async (req, res) 
     return res.status(400).json({ error: 'Abonnement Web Push invalide ou fournisseur non autorisé.' });
   }
   try {
-    await pool.query(
-      `INSERT INTO app_push_subscriptions (id, user_id, platform, token)
-       VALUES ($1, $2, $3, $4)
+    const sessionHash = createHash('sha256').update(req.authToken).digest('hex');
+    const result = await pool.query(
+      `INSERT INTO app_push_subscriptions (id, user_id, platform, token, language, session_token_hash)
+       SELECT $1, $2, $3, $4, $5, session.token_hash
+       FROM app_sessions session
+       WHERE session.token_hash = $6 AND session.user_id = $2 AND session.expires_at > CURRENT_TIMESTAMP
        ON CONFLICT (platform, token)
-       DO UPDATE SET user_id = EXCLUDED.user_id, created_at = CURRENT_TIMESTAMP`,
-      [randomUUID(), req.authUser.id, platform, normalizedToken]
+       DO UPDATE SET id = EXCLUDED.id, user_id = EXCLUDED.user_id, language = EXCLUDED.language,
+         session_token_hash = EXCLUDED.session_token_hash, created_at = CURRENT_TIMESTAMP
+       RETURNING id`,
+      [randomUUID(), req.authUser.id, platform, normalizedToken, language, sessionHash]
     );
-    res.status(201).json({ registered: true });
+    if (!result.rows.length) return res.status(401).json({ error: 'Votre session a expiré. Reconnectez-vous.' });
+    res.status(201).json({ registered: true, registrationId: result.rows[0].id });
   } catch (error) {
+    if (error.code === '23503' && error.constraint === 'app_push_subscriptions_session_token_hash_fkey') {
+      return res.status(401).json({ error: 'Votre session a expiré. Reconnectez-vous.' });
+    }
     sendApiError(res, error, 'Impossible d’enregistrer cet appareil pour les notifications.');
   }
 });
 
-app.delete('/api/notifications/push-subscriptions', requireAuth, async (req, res) => {
-  const { platform, token } = req.body || {};
+app.patch('/api/notifications/push-subscriptions', requireAuth, async (req, res) => {
+  const { platform, token, language, registrationId } = req.body || {};
   if (!['android', 'ios', 'web'].includes(platform) ||
-      typeof token !== 'string' || !token.trim() || token.length > 8192) {
+      typeof token !== 'string' || !token.trim() || token.length > 8192 ||
+      !['fr', 'en'].includes(language) ||
+      (registrationId !== undefined && !isValidUuid(registrationId))) {
     return res.status(400).json({ error: 'Inscription push invalide.' });
   }
   try {
-    await pool.query(
-      `DELETE FROM app_push_subscriptions
-       WHERE user_id = $1 AND platform = $2 AND token = $3`,
-      [req.authUser.id, platform, token.trim()]
+    const sessionHash = createHash('sha256').update(req.authToken).digest('hex');
+    const result = await pool.query(
+      `UPDATE app_push_subscriptions
+       SET language = $5,
+           id = CASE WHEN session_token_hash IS NULL THEN $6::uuid ELSE id END,
+           session_token_hash = COALESCE(session_token_hash, $4)
+       WHERE user_id = $1 AND platform = $2 AND token = $3
+         AND (session_token_hash = $4 OR session_token_hash IS NULL)
+         AND ($7::uuid IS NULL OR id = $7::uuid)
+         AND EXISTS (
+           SELECT 1 FROM app_sessions session
+           WHERE session.token_hash = $4 AND session.user_id = $1 AND session.expires_at > CURRENT_TIMESTAMP
+         )
+       RETURNING id`,
+      [req.authUser.id, platform, token.trim(), sessionHash, language, randomUUID(), registrationId || null]
     );
+    if (!result.rows.length) {
+      const session = await pool.query(
+        'SELECT 1 FROM app_sessions WHERE token_hash = $1 AND user_id = $2 AND expires_at > CURRENT_TIMESTAMP',
+        [sessionHash, req.authUser.id]
+      );
+      if (!session.rows.length) return res.status(401).json({ error: 'Votre session a expiré. Reconnectez-vous.' });
+      return res.status(404).json({ error: 'Cet appareil n’est pas inscrit pour cette session.' });
+    }
+    res.json({ updated: true, registrationId: result.rows[0].id });
+  } catch (error) {
+    if (error.code === '23503' && error.constraint === 'app_push_subscriptions_session_token_hash_fkey') {
+      return res.status(401).json({ error: 'Votre session a expiré. Reconnectez-vous.' });
+    }
+    sendApiError(res, error, 'Impossible de mettre à jour la langue des notifications push.');
+  }
+});
+
+app.delete('/api/notifications/push-subscriptions', requireAuth, async (req, res) => {
+  const { platform, token, registrationId } = req.body || {};
+  if (!['android', 'ios', 'web'].includes(platform) ||
+      typeof token !== 'string' || !token.trim() || token.length > 8192 ||
+      (registrationId !== undefined && !isValidUuid(registrationId))) {
+    return res.status(400).json({ error: 'Inscription push invalide.' });
+  }
+  try {
+    const result = await pool.query(
+      `DELETE FROM app_push_subscriptions
+       WHERE user_id = $1 AND platform = $2 AND token = $3
+         AND (session_token_hash = $4 OR session_token_hash IS NULL)
+         AND ($5::uuid IS NULL OR id = $5::uuid)
+       RETURNING id`,
+      [req.authUser.id, platform, token.trim(), createHash('sha256').update(req.authToken).digest('hex'), registrationId || null]
+    );
+    if (!result.rows.length) {
+      const existing = await pool.query(
+        'SELECT id FROM app_push_subscriptions WHERE platform = $1 AND token = $2',
+        [platform, token.trim()]
+      );
+      if (existing.rows.length) {
+        return res.status(409).json({ error: 'Cet appareil a été réinscrit ou est utilisé par une autre session. Actualisez ses réglages de notifications.' });
+      }
+    }
     res.json({ registered: false });
   } catch (error) {
     sendApiError(res, error, 'Impossible de désactiver les notifications sur cet appareil.');
@@ -6982,11 +7299,8 @@ app.get('/api/planning/consents', requireAuth, requireAidantSeniorContext, async
     return res.status(403).json({ error: 'Cette page est réservée à la personne accompagnée et à son aidant.' });
   }
 
-  let client;
   try {
-    client = await pool.connect();
-    await client.query('BEGIN');
-    const { rows } = await client.query(
+    const { rows } = await pool.query(
       `SELECT recipient.id, recipient.name, organization.name AS organization_name,
               recipient.consent_at, recipient.consent_revoked_at
        FROM planning_recipients recipient
@@ -7279,9 +7593,22 @@ app.get('/api/planning/services/catalog', requireAuth, requireAidantSeniorContex
     const { rows } = await pool.query(
       `SELECT partner.id, partner.display_name, partner.service_type, partner.service_area,
               organization.name AS organization_name,
+              ratings.rating_count, ratings.rating_average,
               recipient.id AS recipient_id, recipient.name AS recipient_name
        FROM planning_service_partners partner
        JOIN planning_organizations organization ON organization.id = partner.organization_id
+       LEFT JOIN (
+         SELECT booking.partner_id, COUNT(review.booking_id)::int AS rating_count,
+                ROUND(AVG(review.rating)::numeric, 1) AS rating_average
+         FROM planning_service_reviews review
+         JOIN planning_service_bookings booking
+           ON booking.id = review.booking_id AND booking.status = 'completed'
+         JOIN planning_recipients reviewed_recipient
+           ON reviewed_recipient.id = review.recipient_id
+          AND reviewed_recipient.consent_at IS NOT NULL
+          AND reviewed_recipient.consent_revoked_at IS NULL
+         GROUP BY booking.partner_id
+       ) ratings ON ratings.partner_id = partner.id
        JOIN planning_org_members member
          ON member.organization_id = partner.organization_id
         AND member.user_id = partner.user_id
@@ -7306,6 +7633,8 @@ app.get('/api/planning/services/catalog', requireAuth, requireAidantSeniorContex
         serviceType: row.service_type,
         serviceArea: row.service_area,
         organizationName: row.organization_name,
+        ratingCount: row.rating_count || 0,
+        ratingAverage: row.rating_average === null ? null : Number(row.rating_average),
         recipientId: row.recipient_id,
         recipientName: row.recipient_name
       }))
@@ -7314,6 +7643,33 @@ app.get('/api/planning/services/catalog', requireAuth, requireAidantSeniorContex
     sendApiError(res, error, 'Impossible de charger les services disponibles.');
   }
 });
+
+function parseFutureParisAppointment(scheduledAt) {
+  const localStart = typeof scheduledAt === 'string' &&
+    /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):([0-5]\d)$/.exec(scheduledAt);
+  const zonedStart = typeof scheduledAt === 'string' &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(scheduledAt);
+  const startsAt = localStart && isValidIsoDate(localStart[1])
+    ? zonedDateTimeToUtc(localStart[1], `${localStart[2]}:${localStart[3]}`, 'Europe/Paris')
+    : zonedStart ? new Date(scheduledAt) : null;
+  if (!startsAt || !Number.isFinite(startsAt.getTime()) || startsAt.getTime() <= Date.now()) {
+    throw new AuthError(400, 'Choisissez une date et une heure futures valides (heure de Paris).');
+  }
+  if (localStart) {
+    const timeFormatter = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+    });
+    const ambiguous = [-3600000, 3600000].some(offset => {
+      const other = new Date(startsAt.getTime() + offset);
+      return dateInTimeZone(other, 'Europe/Paris') === localStart[1] &&
+        timeFormatter.format(other) === `${localStart[2]}:${localStart[3]}`;
+    });
+    if (ambiguous) {
+      throw new AuthError(400, 'Cette heure existe deux fois à Paris lors du changement d’heure. Choisissez une autre heure.');
+    }
+  }
+  return startsAt;
+}
 
 app.post('/api/planning/services/bookings', requireAuth, requireAidantSeniorContext, async (req, res) => {
   if (!['senior', 'aidant'].includes(req.authUser.role)) {
@@ -7324,14 +7680,9 @@ app.post('/api/planning/services/bookings', requireAuth, requireAidantSeniorCont
   if (typeof partnerId !== 'string' || !uuidPattern.test(partnerId)) {
     return res.status(400).json({ error: 'Sélectionnez un partenaire valide.' });
   }
-  if (typeof scheduledAt !== 'string' ||
-      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(scheduledAt) ||
-      !Number.isFinite(Date.parse(scheduledAt)) || Date.parse(scheduledAt) <= Date.now()) {
-    return res.status(400).json({ error: 'Choisissez une date et une heure futures.' });
-  }
-
   let client;
   try {
+    const startsAt = parseFutureParisAppointment(scheduledAt);
     const requestNote = optionalText(req.body?.requestNote ?? '', 500, 'précision pratique');
     client = await pool.connect();
     await client.query('BEGIN');
@@ -7363,7 +7714,7 @@ app.post('/api/planning/services/bookings', requireAuth, requireAidantSeniorCont
        JOIN planning_recipients recipient ON recipient.id = inserted.recipient_id
        JOIN planning_service_partners partner ON partner.id = inserted.partner_id
        JOIN planning_organizations organization ON organization.id = partner.organization_id`,
-      [randomUUID(), partnerId, req.authUser.seniorId, req.authUser.id, scheduledAt, requestNote]
+      [randomUUID(), partnerId, req.authUser.seniorId, req.authUser.id, startsAt.toISOString(), requestNote]
     );
     if (!rows[0]) {
       await client.query('ROLLBACK');
@@ -7375,7 +7726,7 @@ app.post('/api/planning/services/bookings', requireAuth, requireAidantSeniorCont
       booking.user_id,
       'service_booking_invite',
       'Nouvelle demande de rendez-vous',
-      `${booking.recipient_name} demande un rendez-vous « ${booking.display_name} » le ${new Date(scheduledAt).toLocaleString('fr-FR')}.`,
+      `${booking.recipient_name} demande un rendez-vous « ${booking.display_name} » le ${startsAt.toLocaleString('fr-FR', { timeZone: 'Europe/Paris' })} (heure de Paris).`,
       'service_booking',
       booking.id
     );
@@ -7413,6 +7764,7 @@ app.get('/api/planning/services/bookings', requireAuth, requireAidantSeniorConte
     await client.query('BEGIN');
     const { rows } = await client.query(
       `SELECT booking.id, booking.requested_at, booking.status, booking.request_note,
+              CASE WHEN $2 IN ('senior', 'aidant') THEN service_review.rating ELSE NULL END AS family_rating,
               partner.display_name, partner.service_type, partner.service_area,
               recipient.id AS recipient_id, recipient.name AS recipient_name,
               CASE WHEN booking.status IN ('confirmed', 'completed')
@@ -7435,6 +7787,8 @@ app.get('/api/planning/services/bookings', requireAuth, requireAidantSeniorConte
        JOIN planning_recipients recipient
          ON recipient.id = booking.recipient_id
         AND recipient.organization_id = booking.organization_id
+       LEFT JOIN planning_service_reviews service_review
+         ON service_review.booking_id = booking.id
        LEFT JOIN app_users professional
          ON professional.id = $3 AND $2 = 'pro'
        WHERE recipient.consent_at IS NOT NULL
@@ -7489,6 +7843,7 @@ app.get('/api/planning/services/bookings', requireAuth, requireAidantSeniorConte
         scheduledAt: row.requested_at,
         status: row.status,
         requestNote: row.request_note,
+        familyRating: row.family_rating === null ? null : Number(row.family_rating),
         serviceType: row.service_type,
         partnerName: row.display_name,
         serviceArea: row.service_area,
@@ -7522,9 +7877,12 @@ app.patch('/api/planning/services/bookings/:bookingId', requireAuth, requireAida
   if (!uuidPattern.test(req.params.bookingId)) {
     return res.status(400).json({ error: 'Identifiant de rendez-vous invalide.' });
   }
-  const { status } = req.body || {};
+  const { status, expectedStatus } = req.body || {};
   if (!['confirmed', 'completed', 'cancelled'].includes(status)) {
     return res.status(400).json({ error: 'Choisissez un statut de rendez-vous valide.' });
+  }
+  if (expectedStatus !== undefined && expectedStatus !== 'requested') {
+    return res.status(400).json({ error: 'Le statut attendu de l’invitation est invalide.' });
   }
 
   let client;
@@ -7535,6 +7893,7 @@ app.patch('/api/planning/services/bookings/:bookingId', requireAuth, requireAida
       `SELECT booking.id, booking.status, booking.organization_id, booking.recipient_id, booking.requested_at,
               booking.created_by, partner.user_id, partner.display_name,
               recipient.senior_id, recipient.name AS recipient_name,
+              senior_account.id AS senior_user_id,
               organization.coordinator_user_id
        FROM planning_service_bookings booking
        JOIN planning_service_partners partner
@@ -7543,6 +7902,7 @@ app.patch('/api/planning/services/bookings/:bookingId', requireAuth, requireAida
        JOIN planning_recipients recipient
          ON recipient.id = booking.recipient_id
         AND recipient.organization_id = booking.organization_id
+       LEFT JOIN app_users senior_account ON senior_account.senior_id = recipient.senior_id
        JOIN planning_organizations organization ON organization.id = booking.organization_id
        WHERE booking.id = $1
          AND recipient.consent_at IS NOT NULL
@@ -7567,6 +7927,10 @@ app.patch('/api/planning/services/bookings/:bookingId', requireAuth, requireAida
     if (!booking) {
       await client.query('ROLLBACK');
       return res.status(404).json({ error: 'Rendez-vous introuvable ou accès non autorisé.' });
+    }
+    if (expectedStatus === 'requested' && booking.status !== 'requested') {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Cette invitation a déjà été traitée. Actualisez les notifications.' });
     }
     const isFamily = ['senior', 'aidant'].includes(req.authUser.role);
     const isAssignedPartner = req.authUser.role === 'pro' && booking.user_id === req.authUser.id;
@@ -7596,11 +7960,12 @@ app.patch('/api/planning/services/bookings/:bookingId', requireAuth, requireAida
       [booking.id, status]
     );
     const notificationTargets = new Set([
-      booking.senior_id,
+      booking.senior_user_id,
       booking.created_by,
       booking.coordinator_user_id,
       booking.user_id
     ]);
+    notificationTargets.delete(null);
     notificationTargets.delete(req.authUser.id);
     const isRefused = status === 'cancelled' && booking.status === 'requested' && isAssignedPartner;
     if (status === 'confirmed' || isRefused) {
@@ -7637,6 +8002,67 @@ app.patch('/api/planning/services/bookings/:bookingId', requireAuth, requireAida
   } catch (error) {
     if (client) await client.query('ROLLBACK');
     sendApiError(res, error, 'Impossible de modifier le rendez-vous.');
+  } finally {
+    if (client) client.release();
+  }
+});
+
+app.post('/api/planning/services/bookings/:bookingId/review', requireAuth, requireAidantSeniorContext, async (req, res) => {
+  if (!['senior', 'aidant'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Seule la personne accompagnée ou son aidant peut noter une prestation.' });
+  }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.bookingId)) {
+    return res.status(400).json({ error: 'Identifiant de rendez-vous invalide.' });
+  }
+  const { rating } = req.body || {};
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+    return res.status(400).json({ error: 'Choisissez une note entre 1 et 5.' });
+  }
+
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `SELECT booking.id, booking.organization_id, booking.recipient_id
+       FROM planning_service_bookings booking
+       JOIN planning_recipients recipient
+         ON recipient.id = booking.recipient_id
+        AND recipient.organization_id = booking.organization_id
+       WHERE booking.id = $1
+         AND booking.status = 'completed'
+         AND recipient.senior_id = $2
+         AND recipient.consent_at IS NOT NULL
+         AND recipient.consent_revoked_at IS NULL
+       FOR UPDATE OF booking, recipient`,
+      [req.params.bookingId, req.authUser.seniorId]
+    );
+    if (!rows[0]) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Prestation terminée introuvable ou évaluation non autorisée.' });
+    }
+    const review = await client.query(
+      `INSERT INTO planning_service_reviews
+         (booking_id, organization_id, recipient_id, rated_by, rating)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (booking_id) DO NOTHING
+       RETURNING rating`,
+      [rows[0].id, rows[0].organization_id, rows[0].recipient_id, req.authUser.id, rating]
+    );
+    if (!review.rows[0]) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Une note a déjà été enregistrée pour cette prestation.' });
+    }
+    await client.query(
+      `INSERT INTO planning_access_audit (organization_id, recipient_id, user_id, action)
+       VALUES ($1, $2, $3, 'service_review')`,
+      [rows[0].organization_id, rows[0].recipient_id, req.authUser.id]
+    );
+    await client.query('COMMIT');
+    res.status(201).json({ rating: review.rows[0].rating, verified: true });
+  } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    sendApiError(res, error, 'Impossible d’enregistrer votre avis.');
   } finally {
     if (client) client.release();
   }
@@ -7795,29 +8221,7 @@ app.post('/api/planning/visits', requireAuth, requireCoordinator, async (req, re
         typeof assignedUserId !== 'string' || !uuidPattern.test(assignedUserId)) {
       throw new AuthError(400, 'Sélectionnez une personne et un intervenant valides.');
     }
-    const localStart = typeof scheduledAt === 'string' &&
-      /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):([0-5]\d)$/.exec(scheduledAt);
-    const zonedStart = typeof scheduledAt === 'string' &&
-      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(scheduledAt);
-    const startsAt = localStart && isValidIsoDate(localStart[1])
-      ? zonedDateTimeToUtc(localStart[1], `${localStart[2]}:${localStart[3]}`, 'Europe/Paris')
-      : zonedStart ? new Date(scheduledAt) : null;
-    if (!startsAt || !Number.isFinite(startsAt.getTime()) || startsAt.getTime() <= Date.now()) {
-      throw new AuthError(400, 'Choisissez une date et une heure futures valides (heure de Paris).');
-    }
-    if (localStart) {
-      const timeFormatter = new Intl.DateTimeFormat('en-GB', {
-        timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
-      });
-      const ambiguous = [-3600000, 3600000].some(offset => {
-        const other = new Date(startsAt.getTime() + offset);
-        return dateInTimeZone(other, 'Europe/Paris') === localStart[1] &&
-          timeFormatter.format(other) === `${localStart[2]}:${localStart[3]}`;
-      });
-      if (ambiguous) {
-        throw new AuthError(400, 'Cette heure existe deux fois à Paris lors du changement d’heure. Choisissez une autre heure.');
-      }
-    }
+    const startsAt = parseFutureParisAppointment(scheduledAt);
     if (!Number.isInteger(durationMinutes) || durationMinutes < 15 || durationMinutes > 480) {
       throw new AuthError(400, 'La durée doit être comprise entre 15 minutes et 8 heures.');
     }
@@ -7889,9 +8293,13 @@ app.post('/api/planning/visits/:visitId/response', requireAuth, async (req, res)
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.visitId)) {
     return res.status(400).json({ error: 'Identifiant de rendez-vous invalide.' });
   }
-  const { acceptanceStatus } = req.body || {};
+  const { acceptanceStatus, notificationId } = req.body || {};
   if (!['accepted', 'declined'].includes(acceptanceStatus)) {
     return res.status(400).json({ error: 'Acceptez ou refusez la demande de rendez-vous.' });
+  }
+  if (notificationId !== undefined &&
+      (typeof notificationId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(notificationId))) {
+    return res.status(400).json({ error: 'Identifiant de notification invalide.' });
   }
 
   let client;
@@ -7929,6 +8337,18 @@ app.post('/api/planning/visits/:visitId/response', requireAuth, async (req, res)
     if (!visit) {
       await client.query('ROLLBACK');
       return res.status(404).json({ error: 'Demande introuvable, déjà traitée ou non affectée à votre compte.' });
+    }
+    if (notificationId !== undefined) {
+      const { rows: invitations } = await client.query(
+        `SELECT id FROM app_notifications
+         WHERE id = $1 AND user_id = $2 AND notification_type = 'care_visit_invite'
+           AND entity_type = 'care_visit' AND entity_id = $3`,
+        [notificationId, req.authUser.id, visit.id]
+      );
+      if (!invitations[0]) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'Cette invitation n’est plus à jour. Actualisez les notifications.' });
+      }
     }
 
     if (acceptanceStatus === 'accepted') {
@@ -8566,9 +8986,13 @@ app.delete('/api/shared-tasks/:id/claim', requireAuth, (req, res) => {
 app.get('/api/shopping-list', requireAuth, async (req, res) => {
   if (req.authUser.role !== 'senior') return res.status(403).json({ error: 'Cette liste est privée et réservée au senior.' });
   try {
-    const { rows } = await pool.query('SELECT content FROM app_shopping_lists WHERE user_id = $1', [req.authUser.id]);
+    const { rows } = await pool.query('SELECT content, revision, updated_at FROM app_shopping_lists WHERE user_id = $1', [req.authUser.id]);
     res.set('Cache-Control', 'private, no-store');
-    res.json({ content: rows[0]?.content || '' });
+    res.json({
+      content: rows[0]?.content || '',
+      revision: Number(rows[0]?.revision || 0),
+      updatedAt: rows[0]?.updated_at || null
+    });
   } catch (error) {
     sendApiError(res, error, 'Impossible de charger votre liste de courses.');
   }
@@ -8579,27 +9003,190 @@ app.put('/api/shopping-list', requireAuth, async (req, res) => {
   if (typeof req.body?.content !== 'string' || req.body.content.length > 1800) {
     return res.status(400).json({ error: 'La liste ne doit pas dépasser 1 800 caractères.' });
   }
+  const expectedRevision = req.body.expectedRevision;
+  if (expectedRevision !== undefined && (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0)) {
+    return res.status(400).json({ error: 'Version de liste invalide.' });
+  }
   let client;
   try {
     client = await pool.connect();
     await client.query('BEGIN');
-    const active = await client.query("SELECT id FROM app_users WHERE id = $1 AND role = 'senior' AND is_active = TRUE FOR SHARE", [req.authUser.id]);
+    const active = await client.query("SELECT id FROM app_users WHERE id = $1 AND role = 'senior' AND is_active = TRUE FOR UPDATE", [req.authUser.id]);
     if (!active.rows.length) {
       await client.query('ROLLBACK');
       return res.status(403).json({ error: 'Ce compte n’est plus disponible.' });
     }
-    if (req.body.content.trim()) {
-      await client.query(`INSERT INTO app_shopping_lists (user_id, content) VALUES ($1, $2)
-        ON CONFLICT (user_id) DO UPDATE SET content = EXCLUDED.content`, [req.authUser.id, req.body.content]);
-    } else {
-      await client.query('DELETE FROM app_shopping_lists WHERE user_id = $1', [req.authUser.id]);
+    const current = await client.query('SELECT revision FROM app_shopping_lists WHERE user_id = $1 FOR UPDATE', [req.authUser.id]);
+    const currentRevision = Number(current.rows[0]?.revision || 0);
+    if (expectedRevision !== undefined && expectedRevision !== currentRevision) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'La liste a changé depuis son chargement. Actualisez-la avant de réessayer.' });
     }
+    const revision = currentRevision + 1;
+    await client.query(`INSERT INTO app_shopping_lists (user_id, content, revision, updated_at) VALUES ($1, $2, $3, CURRENT_TIMESTAMP)
+      ON CONFLICT (user_id) DO UPDATE SET content = EXCLUDED.content, revision = EXCLUDED.revision, updated_at = EXCLUDED.updated_at`,
+    [req.authUser.id, req.body.content, revision]);
     await client.query('COMMIT');
     res.set('Cache-Control', 'private, no-store');
-    res.json({ saved: true });
+    res.json({ saved: true, revision });
   } catch (error) {
     if (client) await client.query('ROLLBACK');
     sendApiError(res, error, 'Impossible d’enregistrer votre liste de courses.');
+  } finally {
+    if (client) client.release();
+  }
+});
+
+app.get('/api/shopping-list/shares', requireAuth, async (req, res) => {
+  if (req.authUser.role !== 'senior') return res.status(403).json({ error: 'Seul le senior peut gérer le partage de cette liste.' });
+  try {
+    const { rows } = await pool.query(
+      `SELECT share.recipient_user_id AS id
+       FROM app_shopping_list_shares share
+       JOIN app_user_contacts contact
+         ON contact.user_id = share.owner_user_id AND contact.contact_user_id = share.recipient_user_id
+       JOIN app_users recipient
+         ON recipient.id = share.recipient_user_id AND recipient.is_active = TRUE AND recipient.role <> 'establishment'
+       WHERE share.owner_user_id = $1
+       ORDER BY recipient.name, recipient.id`,
+      [req.authUser.id]
+    );
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ recipientIds: rows.map(row => row.id) });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de charger les personnes autorisées.');
+  }
+});
+
+app.put('/api/shopping-list/shares', requireAuth, async (req, res) => {
+  if (req.authUser.role !== 'senior') return res.status(403).json({ error: 'Seul le senior peut gérer le partage de cette liste.' });
+  const recipientIds = req.body?.recipientIds;
+  if (!Array.isArray(recipientIds) || recipientIds.length > 100 ||
+      recipientIds.some(id => typeof id !== 'string' || !isValidUuid(id)) ||
+      new Set(recipientIds).size !== recipientIds.length) {
+    return res.status(400).json({ error: 'Sélection de contacts invalide.' });
+  }
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const active = await client.query("SELECT id FROM app_users WHERE id = $1 AND role = 'senior' AND is_active = TRUE FOR UPDATE", [req.authUser.id]);
+    if (!active.rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'Ce compte n’est plus disponible.' });
+    }
+    if (recipientIds.length) {
+      const eligible = await client.query(
+        `SELECT contact.contact_user_id
+         FROM app_user_contacts contact
+         JOIN app_users recipient ON recipient.id = contact.contact_user_id
+           AND recipient.is_active = TRUE AND recipient.role <> 'establishment'
+         WHERE contact.user_id = $1 AND contact.contact_user_id = ANY($2::uuid[])
+         FOR SHARE OF recipient`,
+        [req.authUser.id, recipientIds]
+      );
+      if (eligible.rows.length !== recipientIds.length) {
+        await client.query('ROLLBACK');
+        return res.status(403).json({ error: 'Vous ne pouvez partager cette liste qu’avec vos contacts actifs.' });
+      }
+    }
+    await client.query('DELETE FROM app_shopping_list_shares WHERE owner_user_id = $1', [req.authUser.id]);
+    if (recipientIds.length) {
+      await client.query(
+        `INSERT INTO app_shopping_list_shares (owner_user_id, recipient_user_id)
+         SELECT $1, contact.contact_user_id
+         FROM app_user_contacts contact
+         WHERE contact.user_id = $1 AND contact.contact_user_id = ANY($2::uuid[])`,
+        [req.authUser.id, recipientIds]
+      );
+    }
+    await client.query('COMMIT');
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ saved: true, recipientIds });
+  } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    sendApiError(res, error, 'Impossible de mettre à jour le partage de la liste.');
+  } finally {
+    if (client) client.release();
+  }
+});
+
+app.get('/api/shopping-list/shared', requireAuth, async (req, res) => {
+  if (!['senior', 'aidant', 'pro'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Accès réservé aux comptes personnels.' });
+  }
+  try {
+    const { rows } = await pool.query(
+      `SELECT owner.id AS "ownerUserId", owner.name AS "ownerName",
+              COALESCE(list.content, '') AS content, COALESCE(list.revision, 0) AS revision,
+              list.updated_at AS "updatedAt"
+       FROM app_shopping_list_shares share
+       JOIN app_users owner ON owner.id = share.owner_user_id
+         AND owner.role = 'senior' AND owner.is_active = TRUE
+       JOIN app_user_contacts contact ON contact.user_id = owner.id
+         AND contact.contact_user_id = share.recipient_user_id
+       LEFT JOIN app_shopping_lists list ON list.user_id = owner.id
+       WHERE share.recipient_user_id = $1
+       ORDER BY owner.name, owner.id`,
+      [req.authUser.id]
+    );
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ lists: rows.map(row => ({ ...row, revision: Number(row.revision) })) });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de charger les listes partagées avec vous.');
+  }
+});
+
+app.put('/api/shopping-list/shared/:ownerUserId', requireAuth, async (req, res) => {
+  if (!['senior', 'aidant', 'pro'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Accès réservé aux comptes personnels.' });
+  }
+  if (!isValidUuid(req.params.ownerUserId) || req.params.ownerUserId === req.authUser.id ||
+      typeof req.body?.content !== 'string' || req.body.content.length > 1800 ||
+      !Number.isSafeInteger(req.body?.expectedRevision) || req.body.expectedRevision < 0) {
+    return res.status(400).json({ error: 'Liste ou version invalide.' });
+  }
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const owner = await client.query(
+      "SELECT id FROM app_users WHERE id = $1 AND role = 'senior' AND is_active = TRUE FOR UPDATE",
+      [req.params.ownerUserId]
+    );
+    if (!owner.rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Cette liste partagée n’est plus disponible.' });
+    }
+    const permission = await client.query(
+      `SELECT share.owner_user_id
+       FROM app_shopping_list_shares share
+       JOIN app_user_contacts contact ON contact.user_id = share.owner_user_id
+         AND contact.contact_user_id = share.recipient_user_id
+       WHERE share.owner_user_id = $1 AND share.recipient_user_id = $2
+       FOR UPDATE OF share`,
+      [req.params.ownerUserId, req.authUser.id]
+    );
+    if (!permission.rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'Le senior ne partage plus cette liste avec vous.' });
+    }
+    const current = await client.query('SELECT revision FROM app_shopping_lists WHERE user_id = $1 FOR UPDATE', [req.params.ownerUserId]);
+    const currentRevision = Number(current.rows[0]?.revision || 0);
+    if (req.body.expectedRevision !== currentRevision) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'La liste a été modifiée. Actualisez-la avant de réessayer.' });
+    }
+    const revision = currentRevision + 1;
+    await client.query(`INSERT INTO app_shopping_lists (user_id, content, revision, updated_at) VALUES ($1, $2, $3, CURRENT_TIMESTAMP)
+      ON CONFLICT (user_id) DO UPDATE SET content = EXCLUDED.content, revision = EXCLUDED.revision, updated_at = EXCLUDED.updated_at`,
+    [req.params.ownerUserId, req.body.content, revision]);
+    await client.query('COMMIT');
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ saved: true, revision });
+  } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    sendApiError(res, error, 'Impossible d’enregistrer les changements à cette liste.');
   } finally {
     if (client) client.release();
   }
@@ -9398,6 +9985,146 @@ app.post('/api/planning/visits/:visitId/progress', requireAuth, async (req, res)
   } catch (error) {
     if (client) await client.query('ROLLBACK');
     sendApiError(res, error, 'Impossible de terminer la visite.');
+  } finally {
+    if (client) client.release();
+  }
+});
+
+app.post('/api/home-visit-qr/rotate', requireAuth, async (req, res) => {
+  if (req.authUser.role !== 'senior') {
+    return res.status(403).json({ error: 'Le code QR du domicile est réservé au senior.' });
+  }
+  const token = randomBytes(32).toString('base64url');
+  const tokenHash = createHash('sha256').update(token).digest('hex');
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const active = await client.query(
+      "SELECT id FROM app_users WHERE id = $1 AND role = 'senior' AND is_active = TRUE FOR UPDATE",
+      [req.authUser.id]
+    );
+    if (!active.rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'Ce compte n’est plus disponible.' });
+    }
+    const { rows } = await client.query(
+      `INSERT INTO app_home_visit_qr_tokens (senior_user_id, token_hash)
+       VALUES ($1, $2)
+       ON CONFLICT (senior_user_id) DO UPDATE
+         SET token_hash = EXCLUDED.token_hash, created_at = CURRENT_TIMESTAMP
+       RETURNING created_at`,
+      [req.authUser.id, tokenHash]
+    );
+    await client.query('COMMIT');
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ token, createdAt: rows[0].created_at });
+  } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    sendApiError(res, error, 'Impossible de créer le code QR du domicile.');
+  } finally {
+    if (client) client.release();
+  }
+});
+
+app.delete('/api/home-visit-qr', requireAuth, async (req, res) => {
+  if (req.authUser.role !== 'senior') {
+    return res.status(403).json({ error: 'Le code QR du domicile est réservé au senior.' });
+  }
+  try {
+    const result = await pool.query(
+      'DELETE FROM app_home_visit_qr_tokens WHERE senior_user_id = $1 RETURNING senior_user_id',
+      [req.authUser.id]
+    );
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ revoked: result.rows.length > 0 });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de désactiver le code QR du domicile.');
+  }
+});
+
+app.post('/api/planning/visits/qr-arrival', requireAuth, async (req, res) => {
+  if (req.authUser.role !== 'pro') {
+    return res.status(403).json({ error: 'Le scan du code QR est réservé aux intervenants.' });
+  }
+  const token = req.body?.token;
+  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
+    return res.status(400).json({ error: 'Code QR invalide.' });
+  }
+  const tokenHash = createHash('sha256').update(token).digest('hex');
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const authorization = await client.query(
+      `SELECT senior.id AS "seniorUserId", senior.senior_id AS "seniorProfileId"
+       FROM app_home_visit_qr_tokens qr
+       JOIN app_users senior ON senior.id = qr.senior_user_id
+         AND senior.role = 'senior' AND senior.is_active = TRUE
+       WHERE qr.token_hash = $1
+       FOR SHARE OF qr, senior`,
+      [tokenHash]
+    );
+    if (!authorization.rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Code QR inconnu ou désactivé.' });
+    }
+    const { rows: visits } = await client.query(
+      `SELECT visit.id, visit.organization_id, visit.recipient_id
+       FROM planning_visits visit
+       JOIN planning_recipients recipient ON recipient.id = visit.recipient_id
+         AND recipient.organization_id = visit.organization_id
+         AND recipient.senior_id = $1
+         AND recipient.consent_at IS NOT NULL AND recipient.consent_revoked_at IS NULL
+       JOIN planning_org_members member ON member.organization_id = visit.organization_id
+         AND member.user_id = visit.assigned_user_id AND member.role = 'professional'
+       JOIN app_users professional ON professional.id = visit.assigned_user_id
+         AND professional.role = 'pro' AND professional.is_active = TRUE
+         AND professional.verification_status = 'approved'
+       WHERE visit.assigned_user_id = $2
+         AND visit.acceptance_status = 'accepted'
+         AND visit.status = 'scheduled'
+         AND visit.scheduled_at <= CURRENT_TIMESTAMP + INTERVAL '15 minutes'
+         AND visit.scheduled_at + (visit.duration_minutes * INTERVAL '1 minute') >= CURRENT_TIMESTAMP - INTERVAL '60 minutes'
+       ORDER BY visit.scheduled_at DESC, visit.id
+       LIMIT 2
+       FOR UPDATE OF visit, recipient`,
+      [authorization.rows[0].seniorProfileId, req.authUser.id]
+    );
+    if (!visits.length) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Aucune visite admissible pour ce code QR à cette heure.' });
+    }
+    if (visits.length > 1) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Plusieurs visites correspondent. Utilisez le suivi manuel de visite.' });
+    }
+    const visit = visits[0];
+    const previousArrival = await client.query(
+      "SELECT 1 FROM planning_visit_events WHERE visit_id = $1 AND event_type = 'arrived' LIMIT 1",
+      [visit.id]
+    );
+    if (previousArrival.rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Aucune visite admissible pour ce code QR à cette heure.' });
+    }
+    await client.query(
+      `INSERT INTO planning_visit_events
+         (id, visit_id, organization_id, recipient_id, user_id, event_type, practical_note, share_with_team)
+       VALUES ($1, $2, $3, $4, $5, 'arrived', NULL, FALSE)`,
+      [randomUUID(), visit.id, visit.organization_id, visit.recipient_id, req.authUser.id]
+    );
+    await client.query(
+      `INSERT INTO planning_access_audit (organization_id, recipient_id, user_id, action)
+       VALUES ($1, $2, $3, 'visit_arrived_qr')`,
+      [visit.organization_id, visit.recipient_id, req.authUser.id]
+    );
+    await client.query('COMMIT');
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ stage: 'arrived' });
+  } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    sendApiError(res, error, 'Impossible d’enregistrer l’arrivée par QR.');
   } finally {
     if (client) client.release();
   }

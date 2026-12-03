@@ -411,8 +411,22 @@ function createAuthService(pool) {
           ON app_safety_messages (notification_id);
         CREATE TABLE IF NOT EXISTS app_shopping_lists (
           user_id UUID PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
-          content VARCHAR(1800) NOT NULL
+          content VARCHAR(1800) NOT NULL,
+          revision BIGINT NOT NULL DEFAULT 1,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
+        ALTER TABLE app_shopping_lists
+          ADD COLUMN IF NOT EXISTS revision BIGINT NOT NULL DEFAULT 1,
+          ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP;
+        CREATE TABLE IF NOT EXISTS app_shopping_list_shares (
+          owner_user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          recipient_user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          granted_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (owner_user_id, recipient_user_id),
+          CHECK (owner_user_id <> recipient_user_id)
+        );
+        CREATE INDEX IF NOT EXISTS app_shopping_list_shares_recipient_idx
+          ON app_shopping_list_shares (recipient_user_id, owner_user_id);
         CREATE TABLE IF NOT EXISTS app_google_calendar_oauth_states (
           state_hash CHAR(64) PRIMARY KEY,
           user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
@@ -516,9 +530,13 @@ function createAuthService(pool) {
           user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
           platform VARCHAR(16) NOT NULL CHECK (platform IN ('android', 'ios', 'web')),
           token TEXT NOT NULL,
+          language VARCHAR(2) NOT NULL DEFAULT 'fr' CHECK (language IN ('fr', 'en')),
           created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
           UNIQUE (platform, token)
         );
+        ALTER TABLE app_push_subscriptions
+          ADD COLUMN IF NOT EXISTS language VARCHAR(2) NOT NULL DEFAULT 'fr'
+            CHECK (language IN ('fr', 'en'));
         CREATE TABLE IF NOT EXISTS app_notification_deliveries (
           id UUID PRIMARY KEY,
           notification_id UUID NOT NULL REFERENCES app_notifications(id) ON DELETE CASCADE,
@@ -542,6 +560,12 @@ function createAuthService(pool) {
           expires_at TIMESTAMPTZ NOT NULL,
           created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
+        ALTER TABLE app_push_subscriptions
+          ADD COLUMN IF NOT EXISTS session_token_hash CHAR(64)
+          REFERENCES app_sessions(token_hash) ON DELETE CASCADE;
+        CREATE INDEX IF NOT EXISTS app_push_subscriptions_session_idx
+          ON app_push_subscriptions (session_token_hash)
+          WHERE session_token_hash IS NOT NULL;
         CREATE TABLE IF NOT EXISTS app_password_resets (
           user_id UUID PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
           token_hash CHAR(64) NOT NULL UNIQUE,
@@ -828,6 +852,16 @@ function createAuthService(pool) {
           created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
+        CREATE TABLE IF NOT EXISTS planning_service_reviews (
+          booking_id UUID PRIMARY KEY REFERENCES planning_service_bookings(id) ON DELETE CASCADE,
+          organization_id UUID NOT NULL REFERENCES planning_organizations(id) ON DELETE CASCADE,
+          recipient_id UUID NOT NULL REFERENCES planning_recipients(id) ON DELETE CASCADE,
+          rated_by UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          rating SMALLINT NOT NULL CHECK (rating BETWEEN 1 AND 5),
+          created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS planning_service_reviews_org_rating_idx
+          ON planning_service_reviews (organization_id, rating);
         CREATE TABLE IF NOT EXISTS planning_google_events (
           id UUID PRIMARY KEY,
           professional_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
@@ -862,6 +896,11 @@ function createAuthService(pool) {
           share_with_team BOOLEAN NOT NULL DEFAULT FALSE,
           created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
           UNIQUE (visit_id, event_type)
+        );
+        CREATE TABLE IF NOT EXISTS app_home_visit_qr_tokens (
+          senior_user_id UUID PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+          token_hash CHAR(64) NOT NULL UNIQUE,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
         ALTER TABLE planning_visit_events
           ADD COLUMN IF NOT EXISTS share_with_team BOOLEAN NOT NULL DEFAULT FALSE;
@@ -1701,6 +1740,16 @@ function createAuthService(pool) {
       await client.query('UPDATE establishment_care_audit SET user_id = NULL WHERE user_id = $1', [userId]);
       await client.query('UPDATE app_logs SET author_user_id = NULL WHERE author_user_id = $1', [userId]);
       await client.query('DELETE FROM app_shopping_lists WHERE user_id = $1', [userId]);
+      await client.query('DELETE FROM app_shopping_list_shares WHERE owner_user_id = $1 OR recipient_user_id = $1', [userId]);
+      await client.query('DELETE FROM app_home_visit_qr_tokens WHERE senior_user_id = $1', [userId]);
+      await client.query(
+        `DELETE FROM planning_service_reviews
+         WHERE rated_by = $1 OR recipient_id IN (
+           SELECT id FROM planning_recipients
+           WHERE senior_id = (SELECT senior_id FROM app_users WHERE id = $1 AND role = 'senior')
+         )`,
+        [userId]
+      );
       await client.query('DELETE FROM app_louis_daily_entries WHERE user_id = $1', [userId]);
       await client.query('DELETE FROM app_admin_account_metadata WHERE user_id = $1', [userId]);
       await client.query('DELETE FROM app_admin_tablet_transactions WHERE user_id = $1', [userId]);

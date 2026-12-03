@@ -180,6 +180,7 @@
     .panel { box-shadow: var(--shadow); }
     .panel + .panel { margin-top: 16px; }
     .panel h2 { color: var(--green-dark); }
+    .admin-content .panel h2:focus { outline: 3px solid #163b72; outline-offset: 3px; }
     .layout { display: block; }
     thead th { background: #f6faf7; position: sticky; top: 0; }
     tbody tr:hover { background: #f8fbf9; }
@@ -212,6 +213,22 @@
     .admin-content td small { font-weight: 400; margin-top: 4px; }
     .admin-content .badge { padding: 5px 11px; }
     .stat-card { background: linear-gradient(135deg, white, #edf8f1); }
+    .accounting-counter { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: center; gap: 16px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--mint); }
+    .accounting-counter > div, .accounting-counts > div { display: grid; gap: 4px; }
+    .accounting-counts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .accounting-counter strong { color: var(--green-dark); font-size: 1.5rem; }
+    .accounting-counter > div:first-child strong { font-size: 2rem; }
+    .accounting-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; margin-top: 20px; }
+    .accounting-chart { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; }
+    .accounting-chart h3 { margin-top: 0; }
+    .accounting-chart ol { display: grid; gap: 10px; padding: 0; list-style: none; }
+    .accounting-chart li { display: grid; grid-template-columns: minmax(90px, 1fr) minmax(0, 3fr) auto; align-items: center; gap: 8px; }
+    .accounting-chart-track { height: 14px; background: #e6eee9; border-radius: 7px; overflow: hidden; }
+    .accounting-chart-bar { display: block; height: 100%; background: #24724e; border-radius: 7px; }
+    .accounting-chart-rental .accounting-chart-bar { background: #315d96; }
+    .accounting-goals { display: grid; gap: 8px; padding-left: 0; list-style: none; }
+    .accounting-goals li { position: relative; padding-left: 24px; }
+    .accounting-goals li::before { position: absolute; left: 0; color: var(--green); font-weight: 800; content: "✓"; }
     .stat-card:nth-child(2) { border-left-color: #3565a6; background: linear-gradient(135deg, white, #eef4fc); }
     .stat-card:nth-child(3) { border-left-color: #a5486a; background: linear-gradient(135deg, white, #fff0f5); }
     .stat-card:nth-child(4) { border-left-color: #7354a1; background: linear-gradient(135deg, white, #f4effb); }
@@ -234,6 +251,8 @@
     .account-status-card { padding: 14px 16px; border-radius: 12px; border-left: 5px solid #147d5b; background: #edf8f1; }
     .account-status-card.subscription { border-color: #3565a6; background: #eef4fc; }
     .account-status-card.pending { border-color: #966315; background: #fff7e7; }
+    .account-status-card.inactive { border-color: #913434; background: #fbe9e9; }
+    .account-status-card.returned { border-color: #a85a40; background: #fff2ed; }
     .account-status-card span { display: block; font-weight: 600; }
     .account-status-card strong { display: block; margin-top: 4px; font-size: 1.7rem; }
     .account-status-card small { display: block; margin-top: 8px; color: var(--muted); }
@@ -313,6 +332,7 @@
       .panel-head { flex-wrap: wrap; }
       .panel-icon { flex-basis: 34px; width: 34px; height: 34px; }
       .account-profile-fields, .account-record-form { grid-template-columns: 1fr; }
+      .accounting-counter { grid-template-columns: 1fr; }
     }
     @media (max-width: 420px) {
       .account-status-summary { grid-template-columns: 1fr; }
@@ -429,6 +449,39 @@
           <p class="hint">Si le quota météo journalier approche de sa limite, l’équipe devra rechercher un autre fournisseur. Cette surveillance ne mesure pas encore le quota météo et Louis ne recherche pas de fournisseur sur Internet.</p>
           <p id="site-monitor-review-status" role="status" aria-live="polite" style="white-space:pre-wrap"></p>
         </section>
+        <section class="panel" data-section="overview">
+          <div class="panel-head">
+            <div><h2>Suivi des ventes et locations</h2><p>Nombre de dossiers confirmés et conservés, ventilé entre ventes et locations.</p></div>
+          </div>
+          <div class="accounting-counter" role="status" aria-live="polite">
+            <div><span>Total des dossiers</span><strong id="accounting-record-count">—</strong></div>
+            <div class="accounting-counts" aria-label="Répartition des dossiers">
+              <div><span>Dossiers de vente</span><strong id="accounting-sale-record-count">—</strong></div>
+              <div><span>Dossiers de location</span><strong id="accounting-rental-record-count">—</strong></div>
+            </div>
+          </div>
+          <p class="hint">Ce compteur compte les enregistrements, pas les quantités de tablettes, les montants, les factures ou les encaissements. La facturation et les paiements en ligne ne sont pas activés.</p>
+          <p class="hint">Diagrammes par mois de date confirmée : dossiers conservés non annulés, y compris les locations terminées. Les dossiers supprimés avec un compte et les mois sans dossier ne sont pas affichés.</p>
+          <div class="accounting-charts">
+            <section class="accounting-chart" aria-labelledby="accounting-sales-title">
+              <h3 id="accounting-sales-title">Ventes par mois</h3>
+              <div id="accounting-sales-chart">Chargement des diagrammes…</div>
+            </section>
+            <section class="accounting-chart accounting-chart-rental" aria-labelledby="accounting-rentals-title">
+              <h3 id="accounting-rentals-title">Locations par mois</h3>
+              <div id="accounting-rentals-chart">Chargement des diagrammes…</div>
+            </section>
+          </div>
+          <details class="admin-info">
+            <summary>Objectifs comptables envisagés</summary>
+            <p>Ces idées ne correspondent pas à des fonctions disponibles dans l’application.</p>
+            <ul class="accounting-goals">
+              <li>Des solutions numériques pour simplifier votre comptabilité et optimiser votre trésorerie.</li>
+              <li>Automatisez vos processus comptables pour gagner en productivité.</li>
+              <li>Outils performants pour une gestion simplifiée et un pilotage précis de votre entreprise.</li>
+            </ul>
+          </details>
+        </section>
         <section class="panel" data-section="services">
           <div class="panel-head">
             <div><h2>Partenaires des services du quotidien</h2><p>Les modèles de rémunération sont des paramètres techniques ; aucun paiement n’est activé.</p></div>
@@ -489,7 +542,19 @@
           <div class="panel-head">
             <div><h2>Demandes de retrait d’accès</h2><p>Pour une demande du senior, l’accès est suspendu : envoyez-lui le code de confirmation par e-mail. Pour une demande de l’aidant, retirez l’association depuis ce tableau.</p></div>
           </div>
+          <label for="senior-link-removal-filter">Filtrer les demandes de retrait
+            <select id="senior-link-removal-filter">
+              <option value="all">Toutes</option>
+              <option value="senior">Demandées par le senior</option>
+              <option value="aidant">Demandées par l’aidant</option>
+            </select>
+          </label>
+          <label for="senior-link-removal-search">Rechercher un nom
+            <input id="senior-link-removal-search" type="search" maxlength="200">
+          </label>
+          <p id="senior-link-removal-count" role="status" aria-live="polite" aria-atomic="true"></p>
           <div id="senior-link-removals" aria-live="polite">Chargement des demandes…</div>
+          <p id="senior-link-removal-search-empty" role="status" aria-live="polite" hidden>Aucune demande ne correspond à ces filtres.</p>
         </section>
         <section class="panel" data-section="ai-chat">
           <div class="panel-head">
@@ -521,22 +586,35 @@
             <p id="admin-export-status" role="status"></p>
             <div id="admin-monthly-comparison" class="monthly-comparison"></div>
             <div class="table-wrap"><table>
-              <thead><tr><th>Mois</th><th>Inscriptions de comptes</th><th>Ventes de tablettes</th><th>Désinscriptions enregistrées</th></tr></thead>
+              <thead><tr><th>Mois</th><th>Inscriptions de comptes</th><th>Quantité de tablettes vendues</th><th>Désinscriptions enregistrées</th></tr></thead>
               <tbody id="admin-monthly-body"></tbody>
             </table></div>
-            <p>Historique agrégé, tous pays. Les locations en cours restent un état actuel, pas un événement mensuel. Les anciennes données effacées ne peuvent pas être reconstituées.</p>
+            <p>Historique agrégé, tous pays. La quantité mensuelle correspond aux ventes confirmées de tablettes, pas à un chiffre d’affaires. Les locations en cours restent un état actuel, pas un événement mensuel. Les anciennes données effacées ne peuvent pas être reconstituées.</p>
           </details>
           <div class="account-filters">
-            <label>Rechercher un nom ou un e-mail <input id="admin-account-search" type="search" maxlength="254"></label>
+            <label>Rechercher un nom, un profil ou un e-mail <input id="admin-account-search" type="search" maxlength="254"></label>
             <label>Pays <select id="admin-account-country"><option value="">Tous les pays</option><option value="unknown">Pays non renseigné</option></select></label>
+            <label>Rôle <select id="admin-account-role">
+              <option value="">Tous les rôles</option><option value="senior">Senior</option><option value="aidant">Aidant</option>
+              <option value="pro">Intervenant</option><option value="staff">Soignant en établissement</option>
+              <option value="establishment">Entreprise / résidence</option>
+            </select></label>
             <label>Afficher <select id="admin-account-state">
               <option value="">Tous les états</option><option value="active">Comptes autorisés</option>
+              <option value="inactive">Comptes suspendus</option>
               <option value="subscription">Abonnements personnels actifs</option><option value="pending">Vérifications en attente</option>
               <option value="delivered">Tablettes reçues</option><option value="ordered">Commandes non expédiées</option>
-              <option value="shipped">Réceptions à confirmer</option><option value="email">E-mails à vérifier</option>
+              <option value="shipped">Réceptions à confirmer</option><option value="returned">Tablettes retournées</option>
+              <option value="email">E-mails à vérifier</option>
             </select></label>
-            <label>Trier par <select id="admin-account-sort"><option value="country">Pays</option><option value="name">Nom</option></select></label>
+            <label>Trier par <select id="admin-account-sort">
+              <option value="country">Pays</option><option value="name">Nom</option>
+              <option value="created-desc">Date de création, du plus récent au plus ancien</option>
+              <option value="created-asc">Date de création, du plus ancien au plus récent</option>
+            </select></label>
+            <button id="admin-account-filter-reset" class="button secondary" type="button">Réinitialiser les filtres</button>
           </div>
+          <p id="admin-account-results" class="hint" role="status" aria-live="polite" aria-atomic="true"></p>
           <details data-admin-scope="accounts">
             <summary>Créer un compte</summary>
             <p class="hint">Avec l’accord de la personne, créez un nouveau compte. Elle reçoit un e-mail pour choisir elle-même son mot de passe et accepter les conditions. Cette création ne donne pas accès à ses contenus privés.</p>
@@ -571,7 +649,9 @@
             <summary>Intérêts pour les tablettes</summary>
             <p>Ces choix ne sont ni des commandes ni des paiements. Les options payantes ne sont pas encore disponibles.</p>
             <button type="button" class="button secondary" id="admin-tablet-refresh">Charger ou actualiser</button>
+            <label>Rechercher un nom, un e-mail, un choix ou une adresse <input id="admin-tablet-search" type="search" maxlength="254"></label>
             <p id="admin-tablet-status" role="status" aria-live="polite"></p>
+            <p id="admin-tablet-results" role="status" aria-live="polite" aria-atomic="true"></p>
             <div class="table-wrap"><table>
               <thead><tr><th>Nom</th><th>E-mail</th><th>Choix</th><th>Adresse de livraison</th></tr></thead>
               <tbody id="admin-tablet-body"></tbody>
@@ -580,16 +660,42 @@
         </section>
         <section class="panel" data-section="accounts">
           <div class="panel-head"><div><h2>Demandes d’accès des aidants</h2><p>Le senior peut normalement accepter lui-même. En cas d’oubli, confirmez uniquement après avoir vérifié son accord directement auprès de lui. Cette action ne donne pas accès à ses contenus privés à l’administration.</p></div></div>
+          <label for="senior-link-request-search">Rechercher un nom ou un e-mail
+            <input id="senior-link-request-search" type="search" maxlength="200">
+          </label>
+          <p id="senior-link-request-count" role="status" aria-live="polite" aria-atomic="true"></p>
           <div id="senior-link-requests" aria-live="polite">Chargement des demandes…</div>
+          <p id="senior-link-request-search-empty" role="status" aria-live="polite" hidden>Aucune demande ne correspond à cette recherche.</p>
         </section>
         <section class="panel" data-section="accounts">
           <div class="panel-head">
             <div><h2>Demandes de clôture et d’effacement</h2><p>Le compte est désactivé dès la demande. Traitez chaque demande dans les 30 jours calendaires suivant sa réception. L’IA prépare un pré-jugement indicatif à partir d’un inventaire minimisé ; elle n’accède ni au contenu des notes et transmissions ni aux justificatifs professionnels. L’administration vérifie les données réelles, décide des suppressions ou conservations, puis confirme le traitement avec une note.</p></div>
           </div>
+          <label for="account-closure-search">Rechercher un nom ou un e-mail
+            <input id="account-closure-search" type="search" maxlength="200">
+          </label>
+          <label for="account-closure-status-filter">Filtrer par état
+            <select id="account-closure-status-filter">
+              <option value="all">Toutes les demandes</option>
+              <option value="pending">À examiner</option>
+              <option value="processing">En cours de traitement</option>
+            </select>
+          </label>
+          <label for="account-closure-deadline-filter">Filtrer les échéances
+            <select id="account-closure-deadline-filter">
+              <option value="all">Toutes les demandes</option>
+              <option value="overdue">Délais dépassés</option>
+              <option value="due-soon">Échéances dans les 7 prochains jours</option>
+              <option value="future">Échéances plus tard</option>
+              <option value="unknown">Échéances inconnues</option>
+            </select>
+          </label>
+          <p id="account-closure-summary" role="status" aria-live="polite" aria-atomic="true"></p>
           <div class="table-wrap"><table>
             <thead><tr><th>Demande reçue</th><th>Échéance (30 jours)</th><th>Compte</th><th>Rôle</th><th>État</th><th>Pré-jugement Louis et inventaire</th><th>Actions</th></tr></thead>
             <tbody id="account-closure-requests-body"></tbody>
           </table></div>
+          <p id="account-closure-search-empty" role="status" aria-live="polite" hidden>Aucune demande ne correspond à ces filtres.</p>
         </section>
         <section class="panel" data-section="accounts" data-admin-scope="full" id="external-pro-panel">
           <div class="panel-head">
@@ -707,33 +813,40 @@
       staff: window.generationLiaisonTranslate('Soignant en établissement'),
       establishment: window.generationLiaisonTranslate('Entreprise / résidence')
     };
+    const closureRoleLabels = {
+      senior: 'Senior',
+      aidant: 'Aidant',
+      pro: 'Intervenant',
+      staff: 'Soignant en établissement',
+      establishment: 'Entreprise / résidence'
+    };
     const closureJudgmentLabels = {
-      simple_to_review: window.generationLiaisonTranslate('Dossier apparemment simple à examiner'),
-      shared_data_requires_review: window.generationLiaisonTranslate('Données partagées à examiner'),
-      extra_checks_required: window.generationLiaisonTranslate('Vérifications supplémentaires recommandées')
+      simple_to_review: 'Dossier apparemment simple à examiner',
+      shared_data_requires_review: 'Données partagées à examiner',
+      extra_checks_required: 'Vérifications supplémentaires recommandées'
     };
     const closureInventoryLabels = {
-      professionalDocuments: window.generationLiaisonTranslate('Justificatifs professionnels'),
-      notifications: window.generationLiaisonTranslate('Notifications'),
-      notificationDeliveries: window.generationLiaisonTranslate('Envois de notifications'),
-      privateMessages: window.generationLiaisonTranslate('Messages entre contacts'),
-      pushSubscriptions: window.generationLiaisonTranslate('Abonnements push'),
-      directoryBookings: window.generationLiaisonTranslate('Réservations annuaire'),
-      accountComplianceRecords: window.generationLiaisonTranslate('Traces d’acceptation des conditions'),
-      organizations: window.generationLiaisonTranslate('Organisations'),
-      teamMemberships: window.generationLiaisonTranslate('Associations aux équipes'),
-      servicePartners: window.generationLiaisonTranslate('Partenariats de services'),
-      liaisonLogs: window.generationLiaisonTranslate('Journal de liaison'),
-      sharedTasks: window.generationLiaisonTranslate('Tâches partagées'),
-      sharedDirectory: window.generationLiaisonTranslate('Annuaire partagé'),
-      planningRecipients: window.generationLiaisonTranslate('Personnes suivies dans les équipes'),
-      sharedNotes: window.generationLiaisonTranslate('Notes partagées'),
-      careVisits: window.generationLiaisonTranslate('Visites'),
-      serviceBookings: window.generationLiaisonTranslate('Services'),
-      visitEvents: window.generationLiaisonTranslate('Événements de visite'),
-      visitEvaluations: window.generationLiaisonTranslate('Évaluations de visite'),
-      planningAccessAudits: window.generationLiaisonTranslate('Traces d’accès au suivi'),
-      aiMessages: window.generationLiaisonTranslate('Messages Louis')
+      professionalDocuments: 'Justificatifs professionnels',
+      notifications: 'Notifications',
+      notificationDeliveries: 'Envois de notifications',
+      privateMessages: 'Messages entre contacts',
+      pushSubscriptions: 'Abonnements push',
+      directoryBookings: 'Réservations annuaire',
+      accountComplianceRecords: 'Traces d’acceptation des conditions',
+      organizations: 'Organisations',
+      teamMemberships: 'Associations aux équipes',
+      servicePartners: 'Partenariats de services',
+      liaisonLogs: 'Journal de liaison',
+      sharedTasks: 'Tâches partagées',
+      sharedDirectory: 'Annuaire partagé',
+      planningRecipients: 'Personnes suivies dans les équipes',
+      sharedNotes: 'Notes partagées',
+      careVisits: 'Visites',
+      serviceBookings: 'Services',
+      visitEvents: 'Événements de visite',
+      visitEvaluations: 'Évaluations de visite',
+      planningAccessAudits: 'Traces d’accès au suivi',
+      aiMessages: 'Messages Louis'
     };
 
     function regrouperInformationsAdmin() {
@@ -796,39 +909,71 @@
     }
 
     let tabletInterestsRevision = 0;
+    let tabletInterestsCache = [];
+    let tabletInterestsLoaded = false;
+    const tabletInterestLabels = {
+      purchase: 'Achat de la tablette seule',
+      purchase_premium: 'Achat de la tablette avec option Premium à venir',
+      rental_premium: 'Location de la tablette avec option Premium à venir'
+    };
+    function filterAdminTabletInterests(interests, query) {
+      const search = adminSearchKey(query).trim();
+      return interests.filter(interest => {
+        const address = interest.postalAddress || {};
+        return !search || adminSearchKey([
+          interest.name, interest.email, tabletInterestLabels[interest.tabletInterest],
+          address.street, address.postalCode, address.city, address.country
+        ].join(' ')).includes(search);
+      });
+    }
+    function renderAdminTabletInterests() {
+      const body = document.getElementById('admin-tablet-body');
+      const results = document.getElementById('admin-tablet-results');
+      body.replaceChildren();
+      results.textContent = '';
+      if (!tabletInterestsLoaded || !tabletInterestsCache.length) return;
+      const search = document.getElementById('admin-tablet-search').value;
+      const interests = filterAdminTabletInterests(tabletInterestsCache, search);
+      for (const interest of interests) {
+        const row = document.createElement('tr');
+        addCell(row, interest.name);
+        addCell(row, interest.email);
+        const label = tabletInterestLabels[interest.tabletInterest];
+        addCell(row, window.generationLiaisonTranslate(label || 'Non renseigné'));
+        const address = interest.postalAddress || {};
+        addCell(row, address.street
+          ? `${address.street}, ${address.postalCode} ${address.city}, ${address.country}`
+          : window.generationLiaisonTranslate('Non renseigné'));
+        body.append(row);
+      }
+      results.textContent = interests.length
+        ? `${window.generationLiaisonTranslate('Intérêts affichés')} : ${interests.length} / ${tabletInterestsCache.length}`
+        : window.generationLiaisonTranslate('Aucun intérêt ne correspond à la recherche.');
+    }
     document.getElementById('admin-tablet-interests').addEventListener('toggle', event => {
       if (!event.currentTarget.open) {
         tabletInterestsRevision++;
+        tabletInterestsCache = [];
+        tabletInterestsLoaded = false;
+        document.getElementById('admin-tablet-search').value = '';
         document.getElementById('admin-tablet-body').replaceChildren();
         document.getElementById('admin-tablet-status').textContent = '';
+        document.getElementById('admin-tablet-results').textContent = '';
       }
     });
+    document.getElementById('admin-tablet-search').addEventListener('input', renderAdminTabletInterests);
     document.getElementById('admin-tablet-refresh').addEventListener('click', async event => {
       const revision = ++tabletInterestsRevision;
       const button = event.currentTarget;
       const status = document.getElementById('admin-tablet-status');
-      const body = document.getElementById('admin-tablet-body');
       button.disabled = true;
       status.textContent = window.generationLiaisonTranslate('Chargement...');
       try {
         const result = await adminRequest('/api/admin/tablet-interests');
         if (revision !== tabletInterestsRevision) return;
-        body.replaceChildren();
-        for (const interest of result.interests) {
-          const row = document.createElement('tr');
-          addCell(row, interest.name);
-          addCell(row, interest.email);
-          const labels = {
-            purchase: 'Achat de la tablette seule',
-            purchase_premium: 'Achat de la tablette avec option Premium à venir',
-            rental_premium: 'Location de la tablette avec option Premium à venir'
-          };
-          const label = labels[interest.tabletInterest];
-          addCell(row, label ? window.generationLiaisonTranslate(label) : label);
-          const address = interest.postalAddress;
-          addCell(row, `${address.street}, ${address.postalCode} ${address.city}, ${address.country}`);
-          body.append(row);
-        }
+        tabletInterestsCache = result.interests;
+        tabletInterestsLoaded = true;
+        renderAdminTabletInterests();
         status.textContent = result.interests.length ? '' : window.generationLiaisonTranslate('Aucun intérêt enregistré.');
       } catch (error) {
         if (revision === tabletInterestsRevision) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les intérêts.');
@@ -912,7 +1057,7 @@
       }
       clearInterval(overviewRefreshTimer);
       overviewRefreshTimer = setInterval(() => {
-        if (!document.hidden) loadOverview();
+        if (!document.hidden) loadOverview({ quiet: true });
       }, 30000);
       return loadOverview();
     }
@@ -982,8 +1127,12 @@
     async function loadSiteMonitor() {
       try {
         const metrics = await adminRequest('/api/admin/site-monitor');
-        document.getElementById('site-monitor-status').textContent =
-          `${metrics.requests} requêtes API, ${metrics.serverErrors} réponses serveur 5xx et ${metrics.clientErrors} réponses 4xx. Suivi depuis ${formatDate(metrics.observedSince)}.`;
+        document.getElementById('site-monitor-status').textContent = window.generationLiaisonTranslate(
+          '{requests} requêtes API, {serverErrors} réponses serveur 5xx et {clientErrors} réponses 4xx. Suivi depuis {date}.'
+        ).replace('{requests}', metrics.requests)
+          .replace('{serverErrors}', metrics.serverErrors)
+          .replace('{clientErrors}', metrics.clientErrors)
+          .replace('{date}', formatDate(metrics.observedSince));
         const container = document.getElementById('site-monitor-areas');
         container.replaceChildren();
         const labels = {
@@ -994,7 +1143,12 @@
           const counts = metrics.byArea[key];
           if (!counts || (!counts.serverErrors && !counts.clientErrors)) return;
           const item = document.createElement('p');
-          item.textContent = `${label} : ${counts.serverErrors} réponses 5xx et ${counts.clientErrors} réponses 4xx sur ${counts.requests} requêtes.`;
+          item.textContent = window.generationLiaisonTranslate(
+            '{label} : {serverErrors} réponses 5xx et {clientErrors} réponses 4xx sur {requests} requêtes.'
+          ).replace('{label}', window.generationLiaisonTranslate(label))
+            .replace('{serverErrors}', counts.serverErrors)
+            .replace('{clientErrors}', counts.clientErrors)
+            .replace('{requests}', counts.requests);
           container.append(item);
         });
       } catch (error) {
@@ -1011,7 +1165,10 @@
       status.textContent = window.generationLiaisonTranslate('Analyse en cours…');
       try {
         const result = await adminRequest('/api/admin/site-monitor/review', {
-          method: 'POST', body: { confirmed: true }
+          method: 'POST', body: {
+            confirmed: true,
+            language: window.generationLiaisonLocale?.().startsWith('en') ? 'en' : 'fr'
+          }
         });
         status.textContent = result.review;
       } catch (error) {
@@ -1171,6 +1328,75 @@
       });
     }
 
+    function renderAccountingCounter(counts) {
+      const values = {
+        total: document.getElementById('accounting-record-count'),
+        sales: document.getElementById('accounting-sale-record-count'),
+        rentals: document.getElementById('accounting-rental-record-count')
+      };
+      if (counts === null) {
+        Object.values(values).forEach(value => { value.textContent = '—'; });
+        return;
+      }
+      const { total, sales, rentals } = counts;
+      if (![total, sales, rentals].every(Number.isSafeInteger) ||
+          total < 0 || sales < 0 || rentals < 0 || total !== sales + rentals) {
+        throw new TypeError('Invalid accounting record counts');
+      }
+      values.total.textContent = String(total);
+      values.sales.textContent = String(sales);
+      values.rentals.textContent = String(rentals);
+    }
+
+    let accountingChartState = { months: null, loading: true };
+    function renderAccountingCharts(months, loading = false) {
+      if (months !== null) {
+        if (!Array.isArray(months) || months.some((row, index) =>
+          !row || !/^\d{4}-(0[1-9]|1[0-2])$/.test(row.month) ||
+          ![row.sales, row.rentals].every(value => Number.isSafeInteger(value) && value >= 0) ||
+          (index > 0 && months[index - 1].month >= row.month))) {
+          throw new TypeError('Invalid accounting chart data');
+        }
+      }
+      accountingChartState = { months, loading };
+      const formatter = new Intl.DateTimeFormat(window.generationLiaisonLocale(), {
+        timeZone: 'UTC', month: 'long', year: 'numeric'
+      });
+      for (const [kind, id] of [['sales', 'accounting-sales-chart'], ['rentals', 'accounting-rentals-chart']]) {
+        const container = document.getElementById(id);
+        container.replaceChildren();
+        if (months === null) {
+          container.textContent = window.generationLiaisonTranslate(loading
+            ? 'Chargement des diagrammes…' : 'Impossible de charger les diagrammes.');
+          continue;
+        }
+        const entries = months.filter(row => row[kind] > 0);
+        if (!entries.length) {
+          container.textContent = window.generationLiaisonTranslate('Aucun dossier conservé pour ce diagramme.');
+          continue;
+        }
+        const maximum = entries.reduce((max, row) => Math.max(max, row[kind]), 0);
+        const list = document.createElement('ol');
+        entries.forEach(row => {
+          const item = document.createElement('li');
+          const month = document.createElement('span');
+          month.textContent = formatter.format(new Date(`${row.month}-01T12:00:00Z`));
+          const track = document.createElement('span');
+          track.className = 'accounting-chart-track';
+          track.setAttribute('aria-hidden', 'true');
+          const bar = document.createElement('span');
+          bar.className = 'accounting-chart-bar';
+          bar.style.width = `${row[kind] / maximum * 100}%`;
+          const count = document.createElement('strong');
+          count.textContent = String(row[kind]);
+          track.append(bar);
+          item.append(month, track, count);
+          list.append(item);
+        });
+        container.append(list);
+      }
+    }
+
     function renderPartners(partners) {
       const tbody = document.getElementById('partners-body');
       if (!partners.length) return renderEmpty(tbody, 8, 'Aucun partenaire référencé.');
@@ -1178,14 +1404,15 @@
       partners.forEach(partner => {
         const row = document.createElement('tr');
         addContactCell(row, partner.displayName, partner.email, partner.accountName);
-        addCell(row, serviceLabels[partner.serviceType] || 'Service');
+        addCell(row, serviceLabels[partner.serviceType] || window.generationLiaisonTranslate('Service'));
         addCell(row, partner.organizationName);
         addCell(row, partner.serviceArea);
         addCell(row, String(partner.bookingCount));
 
         const modelCell = document.createElement('td');
         const model = document.createElement('select');
-        model.setAttribute('aria-label', `Rémunération pour ${partner.displayName}`);
+        model.setAttribute('aria-label', window.generationLiaisonTranslate('Rémunération pour {name}')
+          .replace('{name}', partner.displayName));
         Object.entries(billingLabels).forEach(([value, label]) => model.add(new Option(label, value)));
         model.value = partner.billingModel;
         modelCell.append(model);
@@ -1194,7 +1421,7 @@
         const activeCell = document.createElement('td');
         const active = document.createElement('span');
         active.className = `badge${partner.active ? '' : ' off'}`;
-        active.textContent = partner.active ? 'Actif' : 'Suspendu';
+        active.textContent = window.generationLiaisonTranslate(partner.active ? 'Actif' : 'Suspendu');
         activeCell.append(active);
         row.append(activeCell);
 
@@ -1202,14 +1429,14 @@
         const save = document.createElement('button');
         save.className = 'button secondary';
         save.type = 'button';
-        save.textContent = 'Enregistrer';
+        save.textContent = window.generationLiaisonTranslate('Enregistrer');
         save.addEventListener('click', () => updatePartner(partner, model.value, save));
         actionCell.append(save);
         const toggle = document.createElement('button');
         toggle.className = 'button secondary';
         toggle.type = 'button';
         toggle.style.marginLeft = '6px';
-        toggle.textContent = partner.active ? 'Suspendre' : 'Réactiver';
+        toggle.textContent = window.generationLiaisonTranslate(partner.active ? 'Suspendre' : 'Réactiver');
         toggle.addEventListener('click', () => updatePartner(partner, model.value, toggle, !partner.active));
         actionCell.append(toggle);
         row.append(actionCell);
@@ -1248,15 +1475,16 @@
           const controls = document.createElement('div');
           controls.className = 'control-group';
           const next = document.createElement('select');
-          next.setAttribute('aria-label', `Changer le statut du rendez-vous de ${booking.recipientName}`);
+          next.setAttribute('aria-label', window.generationLiaisonTranslate('Changer le statut du rendez-vous de {name}')
+            .replace('{name}', booking.recipientName));
           const options = booking.status === 'requested'
             ? [['confirmed', 'Confirmer'], ['cancelled', 'Annuler']]
             : [['completed', 'Marquer réalisé'], ['cancelled', 'Annuler']];
-          options.forEach(([value, label]) => next.add(new Option(label, value)));
+          options.forEach(([value, label]) => next.add(new Option(window.generationLiaisonTranslate(label), value)));
           const save = document.createElement('button');
           save.className = 'button secondary';
           save.type = 'button';
-          save.textContent = 'Valider';
+          save.textContent = window.generationLiaisonTranslate('Valider');
           save.addEventListener('click', () => updateBooking(booking.id, next.value, save));
           controls.append(next, save);
           action.append(controls);
@@ -1325,19 +1553,27 @@
     }
 
     async function initiateAccountClosure(account, button) {
-      const reason = prompt('Indiquez le motif de cette clôture administrative (20 caractères minimum, sans donnée privée).');
+      const reason = prompt(window.generationLiaisonTranslate(
+        'Indiquez le motif de cette clôture administrative (20 caractères minimum, sans donnée privée).'
+      ));
       if (reason === null) return;
       if (reason.trim().length < 20 || reason.trim().length > 500) {
         setStatus('Le motif doit contenir de 20 à 500 caractères.', true);
         return;
       }
-      if (!confirm(`Clôturer le compte de ${account.name} ? Il sera désactivé immédiatement et certaines données seront effacées sans retour possible. L’effacement complet devra être examiné par l’administration.`)) return;
+      const confirmation = window.generationLiaisonTranslate(
+        'Clôturer le compte de {name} ? Il sera désactivé immédiatement et certaines données seront effacées sans retour possible. L’effacement complet devra être examiné par l’administration.'
+      ).replace('{name}', account.name);
+      if (!confirm(confirmation)) return;
       button.disabled = true;
       try {
         await adminRequest(`/api/admin/accounts/${encodeURIComponent(account.id)}/closure`, {
           method: 'POST', body: { confirmed: true, reason: reason.trim() }
         });
-        await loadOverview();
+        if (!await loadOverview()) {
+          setStatus('Action effectuée, mais le tableau de bord n’a pas pu être actualisé. Rechargez la page.', true);
+          return;
+        }
         setStatus('Clôture administrative lancée. Le compte est désactivé ; le traitement reste à examiner.');
       } catch (error) {
         setStatus(window.generationLiaisonTranslateError(error.message, 'Impossible de lancer la clôture.'), true, false);
@@ -1364,9 +1600,9 @@
           }
         });
         form.reset();
-        status.textContent = result.activationEmailSent
+        status.textContent = window.generationLiaisonTranslate(result.activationEmailSent
           ? 'Compte créé. Un lien d’activation a été envoyé à la personne.'
-          : 'Compte créé, mais l’e-mail n’a pas pu être envoyé. Après une minute, demandez à la personne de créer son mot de passe avec « Mot de passe oublié » sur la page de connexion.';
+          : 'Compte créé, mais l’e-mail n’a pas pu être envoyé. Après une minute, demandez à la personne de créer son mot de passe avec « Mot de passe oublié » sur la page de connexion.');
         await loadOverview();
       } catch (error) {
         status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de créer le compte.');
@@ -1447,9 +1683,9 @@
     }
 
     async function reviewProfessional(account, verificationStatus, button) {
-      const question = verificationStatus === 'approved'
+      const question = window.generationLiaisonTranslate(verificationStatus === 'approved'
         ? 'Valider ce dossier et supprimer immédiatement les justificatifs ?'
-        : 'Refuser ce dossier et supprimer immédiatement les justificatifs ?';
+        : 'Refuser ce dossier et supprimer immédiatement les justificatifs ?');
       if (!window.confirm(question)) return;
       button.disabled = true;
       try {
@@ -1457,7 +1693,9 @@
           method: 'PATCH',
           body: { verificationStatus }
         });
-        setStatus(verificationStatus === 'approved' ? 'Dossier intervenant validé ; notification mise en file.' : 'Dossier refusé ; notification mise en file.');
+        setStatus(window.generationLiaisonTranslate(verificationStatus === 'approved'
+          ? 'Dossier intervenant validé ; notification mise en file.'
+          : 'Dossier refusé ; notification mise en file.'), false, false);
         await loadOverview();
       } catch (error) {
         setStatus(window.generationLiaisonTranslateError(error.message, 'Impossible de traiter le dossier intervenant.'), true, false);
@@ -1476,41 +1714,44 @@
         dateInput.type = 'datetime-local';
         dateInput.value = localDateTimeValue(visit.scheduledAt);
         dateInput.min = localDateTimeValue(Date.now());
-        dateInput.setAttribute('aria-label', `Nouvel horaire pour ${visit.recipientName}`);
+        dateInput.setAttribute('aria-label', window.generationLiaisonTranslate('Nouvel horaire pour {name}')
+          .replace('{name}', visit.recipientName));
         dateCell.append(dateInput);
         row.append(dateCell);
         addCell(row, visit.recipientName);
         const professionalCell = document.createElement('td');
         const professional = document.createElement('select');
-        professional.setAttribute('aria-label', `Intervenant pour ${visit.recipientName}`);
+        professional.setAttribute('aria-label', window.generationLiaisonTranslate('Intervenant pour {name}')
+          .replace('{name}', visit.recipientName));
         (visit.professionals || []).forEach(option => {
           professional.add(new Option(`${option.name} · ${option.email}`, option.id));
         });
         if (!(visit.professionals || []).some(option => option.id === visit.assignedUserId)) {
-          professional.add(new Option(`${visit.professionalName} (compte inactif)`, visit.assignedUserId));
+          professional.add(new Option(window.generationLiaisonTranslate('{name} (compte inactif)')
+            .replace('{name}', visit.professionalName), visit.assignedUserId));
         }
         professional.value = visit.assignedUserId;
         professionalCell.append(professional);
         row.append(professionalCell);
         addCell(row, visit.organizationName);
         addCell(row, visit.visitType);
-        const acceptanceLabel = {
+        const acceptanceLabel = window.generationLiaisonTranslate({
           pending: 'En attente de l’intervenant',
           accepted: 'Accepté et planifié',
           declined: 'Refusé',
           cancelled: 'Annulé'
-        }[visit.acceptanceStatus] || (visit.status === 'completed' ? 'Terminé' : 'Planifié');
+        }[visit.acceptanceStatus] || (visit.status === 'completed' ? 'Terminé' : 'Planifié'));
         addCell(row, acceptanceLabel);
         const action = document.createElement('td');
         if (visit.status === 'scheduled' && visit.acceptanceStatus !== 'cancelled') {
           const save = document.createElement('button');
           save.className = 'button secondary';
           save.type = 'button';
-          save.textContent = 'Enregistrer';
+          save.textContent = window.generationLiaisonTranslate('Enregistrer');
           save.addEventListener('click', () => updateCareVisit(visit.id, dateInput.value, professional.value, save));
           action.append(save);
         } else {
-          action.textContent = 'Terminé';
+          action.textContent = window.generationLiaisonTranslate('Terminé');
         }
         row.append(action);
         tbody.append(row);
@@ -1521,17 +1762,22 @@
       const container = document.getElementById('red-visit-evaluations');
       container.replaceChildren();
       if (!evaluations.length) {
-        container.textContent = 'Aucun signalement rouge.';
+        container.textContent = window.generationLiaisonTranslate('Aucun signalement rouge.');
         return;
       }
       evaluations.forEach(evaluation => {
         const card = document.createElement('article');
         card.className = 'notice';
         const title = document.createElement('strong');
-        title.textContent = `${evaluation.visitType} · ${evaluation.recipientName}`;
+        title.textContent = `${window.generationLiaisonTranslate(evaluation.visitType)} · ${evaluation.recipientName}`;
         const details = document.createElement('p');
-        details.textContent =
-          `Intervenant : ${evaluation.professionalName} · Signalé par : ${evaluation.authorName} (${evaluation.authorRole === 'aidant' ? 'aidant' : 'senior'}) · Intervention : ${formatDate(evaluation.scheduledAt)} · Signalement : ${formatDate(evaluation.createdAt)}`;
+        details.textContent = window.generationLiaisonTranslate(
+          'Intervenant : {professional} · Signalé par : {author} ({role}) · Intervention : {scheduledAt} · Signalement : {createdAt}'
+        ).replace('{professional}', evaluation.professionalName)
+          .replace('{author}', evaluation.authorName)
+          .replace('{role}', window.generationLiaisonTranslate(evaluation.authorRole === 'aidant' ? 'Aidant' : 'Senior'))
+          .replace('{scheduledAt}', formatDate(evaluation.scheduledAt))
+          .replace('{createdAt}', formatDate(evaluation.createdAt));
         const comment = document.createElement('p');
         comment.textContent = evaluation.comment;
         card.append(title, details, comment);
@@ -1542,8 +1788,8 @@
     function renderCareSelectors(result) {
       const recipients = document.getElementById('care-recipient');
       const professionals = document.getElementById('care-professional');
-      recipients.replaceChildren(new Option('Choisir une personne autorisée', ''));
-      professionals.replaceChildren(new Option('Choisir un intervenant', ''));
+      recipients.replaceChildren(new Option(window.generationLiaisonTranslate('Choisir une personne autorisée'), ''));
+      professionals.replaceChildren(new Option(window.generationLiaisonTranslate('Choisir un intervenant'), ''));
       result.careRecipients.forEach(recipient => {
         const option = new Option(`${recipient.name} · ${recipient.organizationName}`, recipient.id);
         option.dataset.organizationId = recipient.organizationId;
@@ -1589,7 +1835,9 @@
         });
         form.reset();
         document.getElementById('care-duration').value = '30';
-        setStatus(`Rendez-vous créé pour ${selectedRecipient.textContent} avec ${selectedProfessional.textContent}.`);
+        setStatus(window.generationLiaisonTranslate('Rendez-vous créé pour {recipient} avec {professional}.')
+          .replace('{recipient}', selectedRecipient.textContent)
+          .replace('{professional}', selectedProfessional.textContent), false, false);
         await loadOverview();
       } catch (error) {
         setStatus(window.generationLiaisonTranslateError(error.message, 'Impossible de créer le rendez-vous.'), true, false);
@@ -1634,10 +1882,11 @@
     function adminMatchesState(account, state) {
       switch (state) {
         case 'active': return account.active;
+        case 'inactive': return account.active === false;
         case 'subscription': return !['establishment', 'staff'].includes(account.role) && account.premiumActive;
         case 'pending': return (account.role === 'pro' && account.verificationStatus === 'pending') ||
           (account.role === 'aidant' && account.isLegalGuardian && account.guardianVerificationStatus === 'pending');
-        case 'delivered': case 'ordered': case 'shipped': return account.tabletStatus === state;
+        case 'delivered': case 'ordered': case 'shipped': case 'returned': return account.tabletStatus === state;
         case 'email': return account.tabletEmailUnconfirmed;
         default: return true;
       }
@@ -1695,9 +1944,18 @@
         ? `country:${country.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()}` : 'unknown';
     }
 
-    function filterAdminAccounts(accounts, country, order) {
+    function filterAdminAccounts(accounts, country, order, role) {
       const collator = new Intl.Collator(window.generationLiaisonLocale(), { sensitivity: 'base', numeric: true });
-      return accounts.filter(account => !country || adminCountryKey(account.country) === country).sort((a, b) => {
+      return accounts.filter(account => (!country || adminCountryKey(account.country) === country) &&
+        (!role || account.role === role)).sort((a, b) => {
+        if (order === 'created-desc' || order === 'created-asc') {
+          const aDate = typeof a.createdAt === 'string' ? Date.parse(a.createdAt) : NaN;
+          const bDate = typeof b.createdAt === 'string' ? Date.parse(b.createdAt) : NaN;
+          const aHasDate = Number.isFinite(aDate);
+          const bHasDate = Number.isFinite(bDate);
+          if (aHasDate !== bHasDate) return aHasDate ? -1 : 1;
+          if (aHasDate && aDate !== bDate) return order === 'created-desc' ? bDate - aDate : aDate - bDate;
+        }
         if (order === 'country') {
           const aUnknown = adminCountryKey(a.country) === 'unknown';
           const bUnknown = adminCountryKey(b.country) === 'unknown';
@@ -1714,6 +1972,11 @@
       unknown: 'Non renseigné', none: 'Aucune tablette déclarée', ordered: 'Commande en cours', shipped: 'Envoi validé',
       delivered: 'Tablette reçue', returned: 'Tablette retournée'
     };
+
+    function establishmentTabletInterestLabel(interest) {
+      const labels = { purchase: 'Achat envisagé', rental: 'Location envisagée' };
+      return window.generationLiaisonTranslate(labels[interest] || interest);
+    }
 
     function adminProfileFields(container, account) {
       const fields = document.createElement('dl');
@@ -1787,7 +2050,7 @@
       const interest = document.createElement('p');
       interest.textContent = `${window.generationLiaisonTranslate('Intérêt déclaré, pas une livraison')} : ${
         window.generationLiaisonTranslate(interests[tablet.purchaseInterest] || 'Non renseigné')
-      }${tablet.establishmentInterest && tablet.establishmentInterest !== 'none' ? ` · ${tablet.establishmentInterest} · ${tablet.quantityRequested ?? ''}` : ''}`;
+      }${tablet.establishmentInterest && tablet.establishmentInterest !== 'none' ? ` · ${establishmentTabletInterestLabel(tablet.establishmentInterest)} · ${tablet.quantityRequested ?? ''}` : ''}`;
       body.append(interest);
       if (account.deliveryAddress) {
         const address = document.createElement('p');
@@ -2089,9 +2352,14 @@
       }
       countryFilter.value = countries.has(previousCountry) ? previousCountry : '';
       const search = adminSearchKey(document.getElementById('admin-account-search')?.value).trim();
-      const scopedAccounts = filterAdminAccounts(accounts, countryFilter.value, document.getElementById('admin-account-sort').value)
-        .filter(account => !search || adminSearchKey(`${account.name || ''} ${account.email || ''}`).includes(search));
+      const scopedAccounts = filterAdminAccounts(accounts, countryFilter.value, document.getElementById('admin-account-sort').value,
+        document.getElementById('admin-account-role').value)
+        .filter(account => !search || adminSearchKey(`${account.name || ''} ${account.profileName || ''} ${account.email || ''}`).includes(search));
       const regularAccounts = scopedAccounts.filter(account => adminMatchesState(account, document.getElementById('admin-account-state')?.value));
+      const results = document.getElementById('admin-account-results');
+      results.textContent = regularAccounts.length
+        ? `${window.generationLiaisonTranslate('Comptes affichés')} : ${regularAccounts.length}`
+        : window.generationLiaisonTranslate('Aucun compte ne correspond aux filtres sélectionnés.');
       renderAdminPriority(scopedAccounts);
       const statusSummary = document.getElementById('account-status-summary');
       statusSummary.replaceChildren();
@@ -2104,7 +2372,9 @@
           (account.role === 'aidant' && account.isLegalGuardian && account.guardianVerificationStatus === 'pending')).length, 'pending'],
         ['Tablettes', scopedAccounts.filter(account => account.tabletStatus === 'delivered').length, 'tablet'],
         ['Ventes confirmées', adminTabletCountersCache.sales, 'sale'],
-        ['Locations en cours', adminTabletCountersCache.rentals, 'rental']
+        ['Locations en cours', adminTabletCountersCache.rentals, 'rental'],
+        ['Comptes suspendus', scopedAccounts.filter(account => account.active === false).length, 'inactive'],
+        ['Tablettes retournées', scopedAccounts.filter(account => account.tabletStatus === 'returned').length, 'returned']
       ]) {
         const card = document.createElement('div');
         card.className = `account-status-card ${style}`;
@@ -2214,7 +2484,7 @@
         name.addEventListener('click', () => ouvrirFicheCompteAdmin(account.id));
         identity.replaceChildren(name);
         const role = document.createElement('small');
-        role.textContent = `${roleLabels[account.role] ? window.generationLiaisonTranslate(roleLabels[account.role]) : account.role}${account.administrator ? ' · Admin' : ''}`;
+        role.textContent = `${roleLabels[account.role] ? window.generationLiaisonTranslate(roleLabels[account.role]) : account.role}${account.administrator ? ` · ${window.generationLiaisonTranslate('Administrateur')}` : ''}`;
         const information = document.createElement('details');
         information.className = 'account-information';
         const informationTitle = document.createElement('summary');
@@ -2518,28 +2788,87 @@
       }
     }
 
+    function accountClosureDeadlineStatus(dueAt, now = Date.now()) {
+      const dueTime = Date.parse(dueAt);
+      if (!Number.isFinite(dueTime)) return '';
+      if (dueTime <= now) return 'Délai dépassé';
+      if (dueTime - now <= 7 * 24 * 60 * 60 * 1000) return 'Échéance dans les 7 prochains jours';
+      return '';
+    }
+
+    function accountClosureDeadlineCounts(requests, now = Date.now()) {
+      return requests.reduce((counts, request) => {
+        const status = accountClosureDeadlineStatus(request.dueAt, now);
+        if (status === 'Délai dépassé') counts.overdue++;
+        if (status === 'Échéance dans les 7 prochains jours') counts.dueSoon++;
+        return counts;
+      }, { dueSoon: 0, overdue: 0 });
+    }
+
     function renderAccountClosureRequests(requests) {
       const tbody = document.getElementById('account-closure-requests-body');
-      if (!requests.length) return renderEmpty(tbody, 7, 'Aucune demande en attente.');
+      const summary = document.getElementById('account-closure-summary');
+      const search = document.getElementById('account-closure-search');
+      const statusFilter = document.getElementById('account-closure-status-filter');
+      const filter = document.getElementById('account-closure-deadline-filter');
+      const searchEmpty = document.getElementById('account-closure-search-empty');
+      const deadlineCounts = accountClosureDeadlineCounts(requests);
+      const applyFilters = () => {
+        const query = adminSearchKey(search.value.trim());
+        let visibleCount = 0;
+        for (const row of tbody.children) {
+          if (!row.dataset.closureRequest) continue;
+          row.hidden = (filter.value !== 'all' && row.dataset.deadlineState !== filter.value) ||
+            (statusFilter.value !== 'all' && row.dataset.requestStatus !== statusFilter.value) ||
+            (Boolean(query) && !row.dataset.search.includes(query));
+          if (!row.hidden) visibleCount++;
+        }
+        summary.textContent = requests.length
+          ? `${window.generationLiaisonTranslate('Demandes affichées')} : ${visibleCount}/${requests.length} · ${
+            window.generationLiaisonTranslate('Échéances dans les 7 prochains jours')
+          } : ${deadlineCounts.dueSoon} · ${window.generationLiaisonTranslate('Délais dépassés')} : ${deadlineCounts.overdue}`
+          : '';
+        searchEmpty.hidden = requests.length === 0 || visibleCount > 0;
+      };
+      search.oninput = applyFilters;
+      statusFilter.onchange = applyFilters;
+      filter.onchange = applyFilters;
+      if (!requests.length) {
+        searchEmpty.hidden = true;
+        return renderEmpty(tbody, 7, 'Aucune demande en attente.');
+      }
       tbody.replaceChildren();
       requests.forEach(request => {
         const row = document.createElement('tr');
+        row.dataset.closureRequest = 'true';
+        row.dataset.requestStatus = request.status;
+        row.dataset.search = adminSearchKey([request.name, request.email].join(' '));
+        const dueTime = Date.parse(request.dueAt);
+        const deadlineStatus = accountClosureDeadlineStatus(request.dueAt);
+        row.dataset.deadlineState = !Number.isFinite(dueTime) ? 'unknown'
+          : deadlineStatus === 'Délai dépassé' ? 'overdue'
+            : deadlineStatus === 'Échéance dans les 7 prochains jours' ? 'due-soon' : 'future';
         addCell(row, formatDate(request.requestedAt));
-        const overdue = new Date(request.dueAt).getTime() < Date.now();
-        addCell(row, formatDate(request.dueAt), overdue ? 'Délai dépassé' : '');
+        addCell(row, formatDate(request.dueAt), deadlineStatus ? window.generationLiaisonTranslate(deadlineStatus) : '');
         addContactCell(row, request.name, request.email);
-        const accountTier = ['active', 'trial'].includes(request.premiumStatus)
+        const accountTier = window.generationLiaisonTranslate(['active', 'trial'].includes(request.premiumStatus)
           ? 'Premium ou essai'
-          : 'Gratuit ou formule inactive';
-        addCell(row, roleLabels[request.role] || request.role, accountTier);
-        addCell(row, request.status === 'processing' ? 'En cours de traitement' : 'À examiner',
-          request.initiatedBy ? `Initiée par l’administration : ${request.initiationReason}` : 'Demandée par le titulaire');
+          : 'Gratuit ou formule inactive');
+        addCell(row, window.generationLiaisonTranslate(closureRoleLabels[request.role] || request.role), accountTier);
+        const requestStatus = window.generationLiaisonTranslate(
+          request.status === 'processing' ? 'En cours de traitement' : 'À examiner'
+        );
+        const requestSource = request.initiatedBy
+          ? `${window.generationLiaisonTranslate('Initiée par l’administration')} : ${request.initiationReason}`
+          : window.generationLiaisonTranslate('Demandée par le titulaire');
+        addCell(row, requestStatus, requestSource);
         const reviewCell = document.createElement('td');
         if (request.aiReviewSummary) {
           const details = document.createElement('details');
           const heading = document.createElement('summary');
-          heading.textContent = closureJudgmentLabels[request.aiReviewSummary.preliminaryJudgment] ||
-            'Pré-jugement Louis disponible';
+          heading.textContent = window.generationLiaisonTranslate(
+            closureJudgmentLabels[request.aiReviewSummary.preliminaryJudgment] || 'Pré-jugement Louis disponible'
+          );
           const rationale = document.createElement('p');
           rationale.textContent = request.aiReviewSummary.rationale || '';
           const checks = document.createElement('ul');
@@ -2549,39 +2878,50 @@
             checks.append(item);
           });
           const decisionNote = document.createElement('p');
-          decisionNote.textContent = 'Pré-jugement indicatif uniquement : l’administration prend la décision finale.';
+          decisionNote.textContent = window.generationLiaisonTranslate(
+            'Pré-jugement indicatif uniquement : l’administration prend la décision finale.'
+          );
           const inventory = document.createElement('ul');
           Object.entries(closureInventoryLabels).forEach(([key, label]) => {
             const item = document.createElement('li');
             const count = request.aiReviewInventory?.[key];
-            item.textContent = `${label} : ${Number.isSafeInteger(count) && count >= 0 ? count : 'indisponible'}`;
+            item.textContent = `${window.generationLiaisonTranslate(label)} : ${
+              Number.isSafeInteger(count) && count >= 0 ? count : 'indisponible'
+            }`;
             inventory.append(item);
           });
           details.append(heading, rationale, checks, decisionNote, inventory);
           reviewCell.append(details);
           const reviewedAt = document.createElement('small');
-          reviewedAt.textContent = `Analyse du ${formatDate(request.aiReviewedAt)}`;
+          reviewedAt.textContent = `${window.generationLiaisonTranslate('Analyse du')} ${formatDate(request.aiReviewedAt)}`;
           reviewCell.append(reviewedAt);
         } else {
-          reviewCell.textContent = 'Analyse Louis à effectuer';
+          reviewCell.textContent = window.generationLiaisonTranslate('Analyse Louis à effectuer');
         }
         row.append(reviewCell);
         const actionCell = document.createElement('td');
         const reviewButton = document.createElement('button');
         reviewButton.className = 'button secondary';
         reviewButton.type = 'button';
-        reviewButton.textContent = request.aiReviewSummary ? 'Actualiser le pré-jugement Louis' : 'Pré-jugement Louis';
+        reviewButton.textContent = window.generationLiaisonTranslate(
+          request.aiReviewSummary ? 'Actualiser le pré-jugement Louis' : 'Pré-jugement Louis'
+        );
+        reviewButton.setAttribute('aria-label', `${reviewButton.textContent} — ${request.name}`);
         reviewButton.addEventListener('click', () => reviewAccountClosureRequest(request, reviewButton));
         actionCell.append(reviewButton);
         const button = document.createElement('button');
         button.className = 'button secondary';
         button.type = 'button';
-        button.textContent = request.status === 'processing' ? 'Marquer la demande traitée' : 'Prendre en charge';
+        button.textContent = window.generationLiaisonTranslate(
+          request.status === 'processing' ? 'Marquer la demande traitée' : 'Prendre en charge'
+        );
+        button.setAttribute('aria-label', `${button.textContent} — ${request.name}`);
         button.addEventListener('click', () => updateAccountClosureRequest(request, button));
         actionCell.append(button);
         row.append(actionCell);
         tbody.append(row);
       });
+      applyFilters();
     }
 
     async function reviewAccountClosureRequest(request, button) {
@@ -2610,11 +2950,16 @@
           setStatus('Effectuez et examinez le pré-jugement Louis avant de confirmer la clôture.', true);
           return;
         }
-        if (!window.confirm('Avez-vous vérifié le pré-jugement Louis et les données réelles ? La décision finale vous appartient.')) {
+        const confirmation = window.generationLiaisonTranslate(
+          'Avez-vous vérifié le pré-jugement Louis et les données réelles ? La décision finale vous appartient.'
+        );
+        if (!window.confirm(`${confirmation}\n\n${request.name}`)) {
           return;
         }
         const resolutionNote = window.prompt(
-          'Après vérification du pré-jugement Louis et des données réelles, décrivez les données effacées et celles conservées avec leur motif (au moins 20 caractères).'
+          `${request.name}\n\n${window.generationLiaisonTranslate(
+            'Après vérification du pré-jugement Louis et des données réelles, décrivez les données effacées et celles conservées avec leur motif (au moins 20 caractères).'
+          )}`
         );
         if (resolutionNote === null) return;
         if (resolutionNote.trim().length < 20) {
@@ -2639,38 +2984,83 @@
     }
 
     async function loadAccountClosureRequests() {
+      const tbody = document.getElementById('account-closure-requests-body');
+      const search = document.getElementById('account-closure-search');
+      const statusFilter = document.getElementById('account-closure-status-filter');
+      const deadlineFilter = document.getElementById('account-closure-deadline-filter');
+      const searchEmpty = document.getElementById('account-closure-search-empty');
       try {
         const result = await adminRequest('/api/admin/account-closure-requests');
         renderAccountClosureRequests(result.requests);
       } catch (error) {
-        document.getElementById('account-closure-requests-body').textContent =
-          window.generationLiaisonTranslateError(error.message, 'Impossible de charger les demandes de clôture.');
+        const message = window.generationLiaisonTranslateError(
+          error.message, 'Impossible de charger les demandes de clôture.'
+        );
+        search.oninput = null;
+        statusFilter.onchange = null;
+        deadlineFilter.onchange = null;
+        searchEmpty.hidden = true;
+        renderEmpty(tbody, 7, message);
       }
     }
 
+    window.addEventListener('generationliaisonlanguagechange', () => {
+      renderAccountingCharts(accountingChartState.months, accountingChartState.loading);
+      if (!adminCan('accounts')) return;
+      return Promise.all([
+        loadSeniorLinkRequests(),
+        loadSeniorLinkRemovals(),
+        loadAccountClosureRequests()
+      ]);
+    });
+
     async function loadSeniorLinkRequests() {
       const container = document.getElementById('senior-link-requests');
+      const count = document.getElementById('senior-link-request-count');
+      const search = document.getElementById('senior-link-request-search');
+      const searchEmpty = document.getElementById('senior-link-request-search-empty');
       const hasDraft = () => container.contains(document.activeElement) ||
           [...container.querySelectorAll('textarea')].some(input => input.value.trim()) ||
           container.querySelector('input[type="checkbox"]:checked');
       if (hasDraft()) return;
+      count.textContent = '';
       try {
         const { requests } = await adminRequest('/api/admin/senior-link-requests');
         if (hasDraft()) return;
         container.replaceChildren();
+        const applySearch = () => {
+          const query = adminSearchKey(search.value.trim());
+          let visibleCount = 0;
+          for (const item of container.children) {
+            item.hidden = Boolean(query) && !item.dataset.search.includes(query);
+            if (!item.hidden) visibleCount++;
+          }
+          count.textContent = `${window.generationLiaisonTranslate('Demandes d’accès en cours')} : ${requests.length} — ` +
+            `${window.generationLiaisonTranslate('Demandes affichées')} : ${visibleCount}`;
+          searchEmpty.hidden = requests.length === 0 || visibleCount > 0;
+        };
+        search.oninput = applySearch;
         if (!requests.length) {
+          applySearch();
           container.textContent = window.generationLiaisonTranslate('Aucune demande d’accès en cours.');
           return;
         }
         for (const request of requests) {
           const item = document.createElement('div');
           item.className = 'assistant-handoff';
+          item.dataset.search = adminSearchKey(
+            [request.aidant_name, request.aidant_email, request.senior_name, request.senior_email]
+              .map(value => String(value || '')).join(' ')
+          );
           const description = document.createElement('p');
           description.append(
             document.createTextNode(`${request.aidant_name} (`), emailNode(request.aidant_email),
             document.createTextNode(`) → ${request.senior_name} (`), emailNode(request.senior_email),
             document.createTextNode(')')
           );
+          const received = document.createElement('p');
+          received.className = 'hint';
+          received.textContent = `${window.generationLiaisonTranslate('Demande reçue le')} ${formatDate(request.created_at)}.`;
           const form = document.createElement('form');
           form.className = 'assistant-settings';
           const noteLabel = document.createElement('label');
@@ -2693,27 +3083,36 @@
           button.className = 'button secondary';
           button.type = 'submit';
           button.textContent = window.generationLiaisonTranslate('Confirmer à la place du senior');
+          button.setAttribute('aria-label', `${button.textContent} — ${request.aidant_name}, ${request.senior_name}`);
           form.append(noteLabel, hint, confirmationLabel, button);
           form.addEventListener('submit', async event => {
             event.preventDefault();
-            if (!window.confirm(window.generationLiaisonTranslate('Confirmer cet accès après avoir vérifié l’accord du senior ?'))) return;
+            const confirmationText = window.generationLiaisonTranslate('Confirmer cet accès après avoir vérifié l’accord du senior ?');
+            if (!window.confirm(`${confirmationText}\n\n${request.aidant_name} — ${request.senior_name}`)) return;
             button.disabled = true;
             try {
               await adminRequest(`/api/admin/senior-link-requests/${encodeURIComponent(request.id)}/confirm`, {
                 method: 'POST', body: { confirmed: confirmation.checked, note: note.value.trim() }
               });
               item.remove();
-              await loadOverview();
+              if (!await loadOverview()) {
+                setStatus('Action effectuée, mais le tableau de bord n’a pas pu être actualisé. Rechargez la page.', true);
+                return;
+              }
               setStatus('Accord confirmé et accès activé.');
             } catch (error) {
               setStatus(window.generationLiaisonTranslateError(error.message, 'Impossible de confirmer la demande.'), true, false);
               button.disabled = false;
             }
           });
-          item.append(description, form);
+          item.append(description, received, form);
           container.append(item);
         }
+        applySearch();
       } catch (error) {
+        count.textContent = '';
+        searchEmpty.hidden = true;
+        search.oninput = null;
         const message = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les demandes d’accès.');
         if (hasDraft()) setStatus(message, true, false);
         else container.textContent = message;
@@ -2722,30 +3121,78 @@
 
     async function loadSeniorLinkRemovals() {
       const container = document.getElementById('senior-link-removals');
+      const count = document.getElementById('senior-link-removal-count');
+      const filter = document.getElementById('senior-link-removal-filter');
+      const search = document.getElementById('senior-link-removal-search');
+      const searchEmpty = document.getElementById('senior-link-removal-search-empty');
+      count.textContent = '';
       try {
         const { requests } = await adminRequest('/api/admin/senior-link-removals');
         container.replaceChildren();
+        const seniorRequests = requests.filter(request => request.requested_by === 'senior').length;
+        const aidantRequests = requests.filter(request => request.requested_by === 'aidant').length;
+        const applyFilters = () => {
+          const query = adminSearchKey(search.value.trim());
+          let visibleCount = 0;
+          for (const item of container.children) {
+            item.hidden = (filter.value !== 'all' && item.dataset.requestedBy !== filter.value) ||
+              (Boolean(query) && !item.dataset.search.includes(query));
+            if (!item.hidden) visibleCount++;
+          }
+          count.textContent = `${window.generationLiaisonTranslate('Demandes de retrait en cours')} : ${requests.length} — ` +
+            `${window.generationLiaisonTranslate('du senior')} : ${seniorRequests}, ` +
+            `${window.generationLiaisonTranslate('de l’aidant')} : ${aidantRequests} — ` +
+            `${window.generationLiaisonTranslate('Demandes affichées')} : ${visibleCount}`;
+          searchEmpty.hidden = requests.length === 0 || visibleCount > 0;
+        };
+        filter.onchange = applyFilters;
+        search.oninput = applyFilters;
         if (!requests.length) {
+          applyFilters();
           container.textContent = window.generationLiaisonTranslate('Aucune demande de retrait en cours.');
           return;
         }
         for (const request of requests) {
           const item = document.createElement('div');
           item.className = 'assistant-handoff';
+          item.dataset.requestedBy = request.requested_by;
+          item.dataset.search = adminSearchKey(
+            [request.senior_name, request.aidant_name].map(value => String(value || '')).join(' ')
+          );
           const description = document.createElement('p');
           description.textContent = `${request.senior_name} · ${request.aidant_name} — ${
             window.generationLiaisonTranslate(request.requested_by === 'senior'
               ? 'Demandé par le senior : accès suspendu.'
               : 'Demandé par l’aidant.')
           }`;
+          const received = document.createElement('p');
+          received.className = 'hint';
+          received.textContent = `${window.generationLiaisonTranslate('Demande reçue le')} ${formatDate(request.created_at)}.`;
+          const codeSentAt = request.code_sent_at ? new Date(request.code_sent_at) : null;
+          const hasSentCode = codeSentAt && Number.isFinite(codeSentAt.getTime());
+          const codeExpiresAt = request.code_expires_at ? new Date(request.code_expires_at) : null;
+          const hasCodeExpiry = codeExpiresAt && Number.isFinite(codeExpiresAt.getTime());
+          const codeStatus = hasSentCode ? document.createElement('p') : null;
+          if (codeStatus) {
+            codeStatus.className = 'hint';
+            const expiryText = !hasCodeExpiry || typeof request.code_expired !== 'boolean'
+              ? window.generationLiaisonTranslate('validité inconnue')
+              : request.code_expired
+                ? `${window.generationLiaisonTranslate('expiré le')} ${formatDate(codeExpiresAt)}`
+                : `${window.generationLiaisonTranslate('valable jusqu’au')} ${formatDate(codeExpiresAt)}`;
+            codeStatus.textContent = `${window.generationLiaisonTranslate('Code envoyé le')} ${formatDate(codeSentAt)}, ${expiryText}.`;
+          }
           const button = document.createElement('button');
           button.className = 'button secondary';
           button.type = 'button';
           button.textContent = window.generationLiaisonTranslate(request.requested_by === 'senior'
-            ? 'Envoyer le code par e-mail' : 'Retirer l’association');
+            ? (hasSentCode ? 'Renvoyer le code par e-mail' : 'Envoyer le code par e-mail')
+            : 'Retirer l’association');
+          button.setAttribute('aria-label', `${button.textContent} — ${request.senior_name}, ${request.aidant_name}`);
           button.addEventListener('click', async () => {
-            if (!window.confirm(window.generationLiaisonTranslate(request.requested_by === 'senior'
-              ? 'Envoyer un code au senior ?' : 'Retirer cette association ?'))) return;
+            const action = window.generationLiaisonTranslate(request.requested_by === 'senior'
+              ? 'Envoyer un code au senior ?' : 'Retirer cette association ?');
+            if (!window.confirm(`${action}\n\n${request.senior_name} — ${request.aidant_name}`)) return;
             button.disabled = true;
             try {
               if (request.requested_by === 'senior') {
@@ -2758,7 +3205,10 @@
                 await adminRequest(`/api/admin/accounts/${encodeURIComponent(request.aidant_id)}/senior-links/${encodeURIComponent(request.senior_id)}`, {
                   method: 'DELETE'
                 });
-                await loadOverview();
+                if (!await loadOverview()) {
+                  setStatus('Action effectuée, mais le tableau de bord n’a pas pu être actualisé. Rechargez la page.', true);
+                  return;
+                }
                 setStatus('Association retirée.');
               }
             } catch (error) {
@@ -2766,10 +3216,17 @@
               button.disabled = false;
             }
           });
-          item.append(description, button);
+          item.append(description, received);
+          if (codeStatus) item.append(codeStatus);
+          item.append(button);
           container.append(item);
         }
+        applyFilters();
       } catch (error) {
+        count.textContent = '';
+        searchEmpty.hidden = true;
+        filter.onchange = null;
+        search.oninput = null;
         container.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les demandes de retrait.');
       }
     }
@@ -2815,7 +3272,7 @@
       const previousMonth = number === 1 ? `${String(year - 1).padStart(4, '0')}-12` : `${year}-${String(number - 1).padStart(2, '0')}`;
       const current = adminMonthlyCache.find(row => row.month === month);
       const previous = adminMonthlyCache.find(row => row.month === previousMonth);
-      for (const [key, label] of [['registrations', 'Inscriptions de comptes'], ['sales', 'Ventes de tablettes'], ['closures', 'Désinscriptions enregistrées']]) {
+      for (const [key, label] of [['registrations', 'Inscriptions de comptes'], ['sales', 'Quantité de tablettes vendues'], ['closures', 'Désinscriptions enregistrées']]) {
         const card = document.createElement('div');
         const title = document.createElement('span');
         title.textContent = window.generationLiaisonTranslate(label);
@@ -2857,12 +3314,18 @@
       } finally { button.disabled = false; }
     });
 
-    async function loadOverview() {
-      setStatus('Chargement du tableau de bord…');
+    async function loadOverview({ quiet = false } = {}) {
+      if (!quiet) {
+        renderAccountingCounter(null);
+        renderAccountingCharts(null, true);
+        setStatus('Chargement du tableau de bord…');
+      }
       try {
         const result = await adminRequest('/api/admin/overview');
         adminPermissions = result.permissions;
         renderStats(result.summary);
+        renderAccountingCounter(result.summary.tabletTransactionRecords);
+        renderAccountingCharts(result.summary.tabletTransactionMonths);
         if (adminCan('full')) {
           renderPartners(result.partners);
           renderBookings(result.bookings);
@@ -2885,9 +3348,15 @@
         await loadEstablishments();
         document.querySelectorAll('#establishments-body tr').forEach(row => disableAdminControls(row.lastElementChild, 'accounts'));
         applyAdminPermissions();
-        setStatus(`${window.generationLiaisonTranslate('Données actualisées à')} ${new Date().toLocaleTimeString(window.generationLiaisonLocale(), { hour: '2-digit', minute: '2-digit' })}.`);
+        if (!quiet) {
+          setStatus(`${window.generationLiaisonTranslate('Données actualisées à')} ${new Date().toLocaleTimeString(window.generationLiaisonLocale(), { hour: '2-digit', minute: '2-digit' })}.`);
+        }
+        return true;
       } catch (error) {
+        renderAccountingCounter(null);
+        renderAccountingCharts(null);
         setStatus(window.generationLiaisonTranslateError(error.message, 'Impossible de charger le tableau de bord.'), true, false);
+        return false;
       }
     }
 
@@ -2963,9 +3432,10 @@
     }
 
     function establishmentTariff(count) {
-      if (count === null) return 'Nombre non renseigné';
-      if (count > 100) return 'Sur devis';
-      return `${count <= 10 ? 29 : count <= 25 ? 49 : count <= 50 ? 79 : 129} € HT / mois`;
+      if (count === null) return window.generationLiaisonTranslate('Nombre non renseigné');
+      if (count > 100) return window.generationLiaisonTranslate('Sur devis');
+      return window.generationLiaisonTranslate('{amount} € HT / mois')
+        .replace('{amount}', count <= 10 ? '29' : count <= 25 ? '49' : count <= 50 ? '79' : '129');
     }
 
     async function loadEstablishments() {
@@ -2985,13 +3455,16 @@
         addCell(row, item.description);
         addCell(row, item.address);
         addContactCell(row, item.phone, item.email);
-        addCell(row, item.tablet_interest === 'rental' ? `Location : ${item.tablet_quantity}` :
-          item.tablet_interest === 'purchase' ? `Achat : ${item.tablet_quantity}` : 'Aucune demande');
+        addCell(row, item.tablet_interest === 'rental'
+          ? window.generationLiaisonTranslate('Location : {quantity}').replace('{quantity}', item.tablet_quantity)
+          : item.tablet_interest === 'purchase'
+            ? window.generationLiaisonTranslate('Achat : {quantity}').replace('{quantity}', item.tablet_quantity)
+            : window.generationLiaisonTranslate('Aucune demande'));
         const pricing = document.createElement('td');
         pricing.className = 'establishment-access';
         const pricingDetails = document.createElement('details');
         const pricingSummary = document.createElement('summary');
-        pricingSummary.textContent = 'Modifier le nombre de personnes';
+        pricingSummary.textContent = window.generationLiaisonTranslate('Modifier le nombre de personnes');
         const pricingForm = document.createElement('form');
         pricingForm.className = 'establishment-account-form';
         const count = document.createElement('input');
@@ -3000,12 +3473,13 @@
         count.max = '100000';
         count.required = true;
         count.value = item.user_count ?? '';
-        count.setAttribute('aria-label', `Nombre de personnes pour ${item.account_name}`);
+        count.setAttribute('aria-label', window.generationLiaisonTranslate('Nombre de personnes pour {name}')
+          .replace('{name}', item.account_name));
         const price = document.createElement('span');
         price.textContent = establishmentTariff(item.user_count);
         const save = document.createElement('button');
         save.type = 'submit';
-        save.textContent = 'Enregistrer';
+        save.textContent = window.generationLiaisonTranslate('Enregistrer');
         count.disabled = save.disabled = !item.account_active;
         pricingForm.append(count, save);
         pricingForm.addEventListener('submit', async event => {
@@ -3031,13 +3505,15 @@
         label.className = `badge ${item.active ? 'subscription' : 'inactive'}`;
         const subscriptionDetails = document.createElement('details');
         const subscriptionSummary = document.createElement('summary');
-        subscriptionSummary.textContent = 'Gérer l’abonnement';
+        subscriptionSummary.textContent = window.generationLiaisonTranslate('Gérer l’abonnement');
         const button = document.createElement('button');
         button.type = 'button';
-        button.textContent = item.active ? 'Désactiver' : 'Activer';
+        button.textContent = window.generationLiaisonTranslate(item.active ? 'Désactiver' : 'Activer');
         button.disabled = !item.account_active;
         button.addEventListener('click', async () => {
-          if (!confirm(`${item.active ? 'Désactiver' : 'Activer'} manuellement cet abonnement ?`)) return;
+          if (!confirm(window.generationLiaisonTranslate(item.active
+            ? 'Désactiver manuellement cet abonnement ?'
+            : 'Activer manuellement cet abonnement ?'))) return;
           button.disabled = true;
           try {
             await adminRequest(`/api/admin/establishments/${item.id}/subscription`, {
@@ -3056,9 +3532,12 @@
         accountCell.className = 'establishment-access';
         const accountButton = document.createElement('button');
         accountButton.type = 'button';
-        accountButton.textContent = item.account_active ? 'Suspendre le compte' : 'Réactiver le compte';
+        accountButton.textContent = window.generationLiaisonTranslate(item.account_active
+          ? 'Suspendre le compte' : 'Réactiver le compte');
         accountButton.addEventListener('click', async () => {
-          if (!confirm(`${item.account_active ? 'Suspendre' : 'Réactiver'} ce compte établissement ?`)) return;
+          if (!confirm(window.generationLiaisonTranslate(item.account_active
+            ? 'Suspendre ce compte établissement ?'
+            : 'Réactiver ce compte établissement ?'))) return;
           accountButton.disabled = true;
           try {
             await adminRequest(`/api/admin/accounts/${encodeURIComponent(item.id)}`, {
@@ -3075,7 +3554,7 @@
         const close = document.createElement('button');
         close.type = 'button';
         close.className = 'establishment-close';
-        close.textContent = 'Lancer la clôture';
+        close.textContent = window.generationLiaisonTranslate('Lancer la clôture');
         close.addEventListener('click', () => initiateAccountClosure({ id: item.id, name: item.account_name }, close));
         accountCell.append(close);
         row.append(accountCell);
@@ -3703,7 +4182,7 @@
           body: { enabled }
         });
         button.dataset.enabled = String(result.enabled);
-        button.textContent = result.enabled ? 'Désactiver Louis' : 'Activer Louis';
+        button.textContent = window.generationLiaisonTranslate(result.enabled ? 'Désactiver Louis' : 'Activer Louis');
         setStatus(result.enabled ? 'Louis activé.' : 'Louis désactivé.');
       } catch (error) {
         setStatus(window.generationLiaisonTranslateError(error.message, 'Impossible de modifier Louis.'), true, false);
@@ -3747,9 +4226,19 @@
     }
 
     document.getElementById('admin-account-country').addEventListener('change', () => renderAccounts(adminAccountsCache, adminLimitsCache));
+    document.getElementById('admin-account-role').addEventListener('change', () => renderAccounts(adminAccountsCache, adminLimitsCache));
     document.getElementById('admin-account-sort').addEventListener('change', () => renderAccounts(adminAccountsCache, adminLimitsCache));
     document.getElementById('admin-account-search').addEventListener('input', () => renderAccounts(adminAccountsCache, adminLimitsCache));
     document.getElementById('admin-account-state').addEventListener('change', () => renderAccounts(adminAccountsCache, adminLimitsCache));
+    document.getElementById('admin-account-filter-reset').addEventListener('click', () => {
+      document.getElementById('admin-account-search').value = '';
+      document.getElementById('admin-account-country').value = '';
+      document.getElementById('admin-account-role').value = '';
+      document.getElementById('admin-account-state').value = '';
+      document.getElementById('admin-account-sort').value = 'country';
+      renderAccounts(adminAccountsCache, adminLimitsCache);
+      document.getElementById('admin-account-search').focus({ preventScroll: true });
+    });
     document.getElementById('admin-account-details-close').addEventListener('click', () => document.getElementById('admin-account-details').close());
     document.getElementById('admin-account-details').addEventListener('close', () => {
       accountDetailsController?.abort();
@@ -3764,7 +4253,7 @@
       const nav = document.getElementById('admin-nav');
       const panels = Array.from(document.querySelectorAll('.panel[data-section]'));
       const stats = document.getElementById('stats');
-      function show(target) {
+      function show(target, focusHeading = false) {
         panels.forEach(panel => { panel.hidden = !adminCan(panel.dataset.adminScope || 'read') || ![panel.dataset.section, panel.dataset.also].includes(target); });
         stats.hidden = target !== 'overview';
         nav.querySelectorAll('.nav-item').forEach(item => {
@@ -3773,10 +4262,18 @@
           item.setAttribute('aria-current', active ? 'page' : 'false');
         });
         window.scrollTo({ top: 0 });
+        if (focusHeading) {
+          const heading = panels.find(panel =>
+            !panel.hidden && [panel.dataset.section, panel.dataset.also].includes(target))?.querySelector('h2');
+          if (heading) {
+            heading.setAttribute('tabindex', '-1');
+            heading.focus();
+          }
+        }
       }
       nav.addEventListener('click', event => {
         const item = event.target.closest('.nav-item');
-        if (item) show(item.dataset.target);
+        if (item) show(item.dataset.target, true);
       });
       showAdminSection = show;
       show('overview');

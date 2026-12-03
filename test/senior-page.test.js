@@ -6,6 +6,34 @@ const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
 
+test('funeral wishes example does not collect personal wishes or claim legal validity', () => {
+  const start = source.indexOf('<section class="form-card" id="senior-funeral-wishes"');
+  const end = source.indexOf('<section class="form-card" id="senior-game-section"', start);
+  assert.ok(start >= 0 && end > start);
+  const section = source.slice(start, end);
+  assert.doesNotMatch(section, /<(?:input|textarea|form|button)\b/i);
+  assert.match(section, /exemple fictif/i);
+  assert.match(section, /ne crée pas de testament ni de document juridique/);
+  assert.match(section, /ne recueille, n’enregistre et ne transmet ici aucune volonté personnelle/);
+  assert.match(section, /uniquement les obsèques, pas la succession ni les directives médicales/);
+  assert.match(section, /Aucun proche n’est prévenu automatiquement/);
+  assert.match(section, /entièrement à la main.*daté précisément.*signé/);
+  assert.match(section, /Ces conditions ne garantissent pas à elles seules la validité/);
+  assert.match(section, /Ne vous contentez pas de signer un texte tapé ou écrit par une autre personne/);
+  assert.match(section, /Autre exemple fictif, sans valeur juridique.*crémation/);
+  assert.match(section, /Illustration entièrement fictive, sans valeur juridique/);
+  assert.match(section, /ne constitue pas un document à imprimer ou à signer/);
+  assert.match(section, /Date fictive.*Signature fictive/);
+  assert.match(section, /ne peut pas être simplement imprimé puis signé/);
+  assert.match(section, /service-public\.gouv\.fr\/particuliers\/vosdroits\/F770/);
+  assert.match(section, /legifrance\.gouv\.fr\/loda\/article_lc\/LEGIARTI000022508670/);
+  assert.match(section, /https:\/\/www\.notaires\.fr\/fr\/directory/);
+  assert.match(section, /Un testament peut être modifié ou révoqué/);
+  assert.match(section, /service-public\.gouv\.fr\/particuliers\/vosdroits\/F14935/);
+  assert.match(section, /service-public\.gouv\.fr\/particuliers\/vosdroits\/F1558/);
+  assert.match(section, /service-public\.gouv\.fr\/particuliers\/vosdroits\/F17059/);
+});
+
 test('senior shortcuts pair decorative pictograms with their existing readable actions', () => {
   const actions = source.slice(source.indexOf('id="senior-simple-actions"'), source.indexOf('id="wellbeing-checkin-panel"'));
   for (const [action, label] of [['ouvrirNotifications()', 'Messages'], ['ouvrirJournalSenior()', 'Mon journal'],
@@ -247,6 +275,358 @@ function extract(start, end) {
   return source.slice(first, last);
 }
 
+test('message bubbles and calendar appointments offer explicit read-aloud controls', () => {
+  assert.match(source, /item\.append\(createReadAloudButton\(message\.body, 'Écouter le message'\)\)/);
+  assert.match(source, /summaryContent\.append\(createReadAloudButton\(label, 'Écouter le rendez-vous'\)\)/);
+  assert.match(source, /details\.append\(createReadAloudButton\(label, 'Écouter le rendez-vous'\)\)/);
+  assert.match(source, /window\.addEventListener\('generationliaisonlanguagechange', refreshReadAloudButtons\)/);
+  assert.match(source, /if \(document\.hidden\) stopReadAloud\(\)/);
+  assert.match(source, /Les personnes à proximité peuvent entendre le contenu/);
+});
+
+function readAloudTestContext(supported = true) {
+  const buttons = [];
+  const utterances = [];
+  const toasts = [];
+  let cancelCount = 0;
+  const context = {
+    document: {
+      createElement: () => {
+        const button = {
+          dataset: {}, attributes: {}, listeners: {},
+          setAttribute(name, value) { this.attributes[name] = value; },
+          getAttribute(name) { return this.attributes[name] || null; },
+          addEventListener(name, callback) { this.listeners[name] = callback; }
+        };
+        buttons.push(button);
+        return button;
+      },
+      querySelectorAll: () => buttons
+    },
+    window: {
+      speechSynthesis: supported ? {
+        speak: utterance => utterances.push(utterance),
+        cancel: () => { cancelCount++; }
+      } : null,
+      generationLiaisonTranslate: value => value,
+      generationLiaisonLocale: () => 'fr-FR',
+      clearTimeout() {}
+    },
+    SpeechSynthesisUtterance: supported ? class {
+      constructor(text) { this.text = text; }
+    } : undefined,
+    showToast: (...args) => toasts.push(args),
+    messageDictation: null,
+    taskDictation: null,
+    wellbeingDictation: null,
+    emergencyVoiceRecognition: null,
+    emergencyVoiceStopRequested: false,
+    emergencyVoiceStopTimer: null,
+    emergencyVoiceStopTimedOut: false,
+    emergencyVoiceStopNotice: null,
+    louisAccueil: null,
+    console
+  };
+  vm.runInNewContext(extract('    let activeReadAloud = null;', '    const videoCallState = {'), context);
+  return { context, buttons, utterances, toasts, get cancelCount() { return cancelCount; } };
+}
+
+test('read-aloud button starts, stops and resets speech state', () => {
+  const testContext = readAloudTestContext();
+  const { context, utterances } = testContext;
+  const button = context.createReadAloudButton('Bonjour Jeanne', 'Écouter le message');
+  assert.equal(button.textContent, '🔊 Écouter');
+  assert.equal(button.attributes['aria-pressed'], 'false');
+  button.listeners.click();
+  assert.equal(utterances[0].text, 'Bonjour Jeanne');
+  assert.equal(utterances[0].lang, 'fr-FR');
+  assert.equal(button.textContent, 'Arrêter la lecture');
+  assert.equal(button.attributes['aria-pressed'], 'true');
+  utterances[0].onend();
+  assert.equal(button.textContent, '🔊 Écouter');
+  assert.equal(button.attributes['aria-pressed'], 'false');
+  button.listeners.click();
+  button.listeners.click();
+  assert.equal(utterances.length, 2);
+  assert.equal(button.attributes['aria-pressed'], 'false');
+  assert.equal(testContext.cancelCount, 1);
+});
+
+test('read-aloud button reports unsupported devices and synthesis errors', () => {
+  const unsupported = readAloudTestContext(false);
+  const unsupportedButton = unsupported.context.createReadAloudButton('Bonjour', 'Écouter le message');
+  unsupportedButton.listeners.click();
+  assert.equal(unsupported.toasts[0][0], 'La lecture vocale n’est pas disponible sur cet appareil.');
+
+  const failed = readAloudTestContext();
+  const failedButton = failed.context.createReadAloudButton('Bonjour', 'Écouter le message');
+  failedButton.listeners.click();
+  failed.utterances[0].onerror({ error: 'synthesis-failed' });
+  assert.equal(failed.toasts[0][0], 'La lecture a échoué. Vérifiez le son et les réglages de votre appareil.');
+  assert.equal(failedButton.attributes['aria-pressed'], 'false');
+});
+
+test('read-aloud controls keep the current language after ending or stopping', () => {
+  const { context, utterances } = readAloudTestContext();
+  const button = context.createReadAloudButton('Bonjour', 'Écouter le message');
+  context.window.generationLiaisonTranslate = text => ({
+    '🔊 Écouter': '🔊 Listen',
+    'Écouter le message': 'Listen to the message',
+    'Arrêter la lecture': 'Stop reading'
+  })[text] || text;
+  context.window.generationLiaisonLocale = () => 'en-US';
+  context.refreshReadAloudButtons();
+  button.listeners.click();
+  assert.equal(utterances[0].lang, 'en-US');
+  utterances[0].onend();
+  assert.equal(button.textContent, '🔊 Listen');
+  assert.equal(button.attributes['aria-label'], 'Listen to the message');
+  button.listeners.click();
+  button.listeners.click();
+  assert.equal(button.textContent, '🔊 Listen');
+  assert.equal(button.attributes['aria-label'], 'Listen to the message');
+  button.listeners.click();
+  context.window.generationLiaisonTranslate = text => text;
+  context.refreshReadAloudButtons();
+  assert.equal(button.textContent, '🔊 Écouter');
+  assert.equal(button.attributes['aria-label'], 'Écouter le message');
+  utterances[2].onend();
+  assert.equal(button.textContent, '🔊 Écouter');
+});
+
+test('starting message or task dictation resets any active read-aloud button', () => {
+  const testContext = readAloudTestContext();
+  const { context, utterances } = testContext;
+  const elements = new Map();
+  context.document.getElementById = id => {
+    if (!elements.has(id)) elements.set(id, {
+      value: '', textContent: '', disabled: false, maxLength: 1200, open: true
+    });
+    return elements.get(id);
+  };
+  context.connectedUser = { id: 'alice', role: 'senior', seniorId: 'senior-1' };
+  context.messageDictation = null;
+  context.taskDictation = null;
+  context.window.SpeechRecognition = class {
+    start() {}
+    abort() {}
+  };
+  vm.runInNewContext(extract('    function annulerDicteeMessage()', '    function annulerPropositionMessage()'), context);
+  vm.runInNewContext(extract('    function annulerDicteeTache()', '    function annulerPropositionTache()'), context);
+  const button = context.createReadAloudButton('Bonjour', 'Écouter le message');
+
+  button.listeners.click();
+  context.dicterMessage('senior');
+  assert.equal(button.attributes['aria-pressed'], 'false');
+  assert.equal(button.textContent, '🔊 Écouter');
+  assert.equal(testContext.cancelCount, 1);
+  utterances[0].onend();
+  assert.equal(button.attributes['aria-pressed'], 'false');
+  context.annulerDicteeMessage();
+
+  button.listeners.click();
+  context.dicterTache('senior');
+  assert.equal(button.attributes['aria-pressed'], 'false');
+  assert.equal(testContext.cancelCount, 2);
+  context.annulerDicteeTache();
+  context.dicterTache('senior');
+  assert.equal(testContext.cancelCount, 3);
+  context.annulerDicteeTache();
+});
+
+test('read-aloud waits until message or task dictation has finished', () => {
+  const { context, utterances, toasts } = readAloudTestContext();
+  const elements = new Map();
+  context.document.getElementById = id => {
+    if (!elements.has(id)) elements.set(id, {
+      value: '', textContent: '', disabled: false, maxLength: 1200, open: true, focus() {}
+    });
+    return elements.get(id);
+  };
+  context.connectedUser = { id: 'alice', role: 'senior', seniorId: 'senior-1' };
+  const recognitions = [];
+  context.window.SpeechRecognition = class {
+    constructor() { recognitions.push(this); }
+    start() {}
+    stop() {}
+  };
+  context.annulerPropositionMessage = () => {};
+  vm.runInNewContext(extract('    function annulerDicteeMessage()', '    function annulerPropositionMessage()'), context);
+  vm.runInNewContext(extract('    function annulerDicteeTache()', '    function annulerPropositionTache()'), context);
+  const button = context.createReadAloudButton('Bonjour', 'Écouter le message');
+
+  for (const [start, stop, inputId] of [
+    [() => context.dicterMessage('senior'), () => context.dicterMessage('senior'), 'message-text-senior'],
+    [() => context.dicterTache('senior', 'note'), () => context.dicterTache('senior', 'note'), 'senior-task-note']
+  ]) {
+    start();
+    const recognition = recognitions[recognitions.length - 1];
+    button.listeners.click();
+    assert.equal(utterances.length, 0);
+    assert.equal(button.attributes['aria-pressed'], 'false');
+    assert.equal(toasts[toasts.length - 1][0], 'Arrêtez la dictée avant de lancer la lecture.');
+    stop();
+    button.listeners.click();
+    assert.equal(utterances.length, 0);
+    recognition.onresult({ resultIndex: 0, results: [{ 0: { transcript: 'Texte dicté' }, isFinal: true }] });
+    assert.equal(context.document.getElementById(inputId).value, 'Texte dicté');
+    recognition.onend();
+  }
+  button.listeners.click();
+  assert.equal(utterances.length, 1);
+  assert.equal(button.attributes['aria-pressed'], 'true');
+});
+
+test('wellbeing dictation and read-aloud do not play over each other', () => {
+  const testContext = readAloudTestContext();
+  const { context, utterances, toasts } = testContext;
+  const elements = new Map();
+  context.document.getElementById = id => {
+    if (!elements.has(id)) elements.set(id, {
+      value: '', textContent: '', disabled: false, listeners: {},
+      addEventListener(name, callback) { this.listeners[name] = callback; },
+      focus() {}
+    });
+    return elements.get(id);
+  };
+  let recognition;
+  context.window.SpeechRecognition = class {
+    constructor() { recognition = this; }
+    start() {}
+  };
+  vm.runInNewContext(extract("    document.getElementById('wellbeing-dictation-button').addEventListener", "    document.getElementById('wellbeing-checkin-form').addEventListener"), context);
+  const button = context.createReadAloudButton('Bonjour', 'Écouter le message');
+  const dictationButton = context.document.getElementById('wellbeing-dictation-button');
+
+  button.listeners.click();
+  dictationButton.listeners.click({ currentTarget: dictationButton });
+  assert.equal(button.attributes['aria-pressed'], 'false');
+  assert.equal(testContext.cancelCount, 1);
+  utterances[0].onend();
+  button.listeners.click();
+  assert.equal(utterances.length, 1);
+  assert.equal(toasts[toasts.length - 1][0], 'Arrêtez la dictée avant de lancer la lecture.');
+  recognition.onresult({ results: [[{ transcript: 'Tout va bien' }]] });
+  assert.equal(context.document.getElementById('wellbeing-checkin-response').value, 'Tout va bien');
+  recognition.onend();
+  button.listeners.click();
+  assert.equal(utterances.length, 2);
+  assert.equal(button.attributes['aria-pressed'], 'true');
+  utterances[1].onend();
+  dictationButton.listeners.click({ currentTarget: dictationButton });
+  recognition.onerror({ error: 'not-allowed' });
+  button.listeners.click();
+  assert.equal(utterances.length, 2);
+  recognition.onend();
+  context.window.SpeechRecognition = class { start() { throw new Error('start failed'); } };
+  dictationButton.listeners.click({ currentTarget: dictationButton });
+  assert.equal(dictationButton.disabled, false);
+  button.listeners.click();
+  assert.equal(utterances.length, 3);
+});
+
+test('emergency voice confirmation stops and blocks read-aloud until recognition ends', () => {
+  const testContext = readAloudTestContext();
+  const { context, utterances, toasts } = testContext;
+  const elements = new Map();
+  context.document.getElementById = id => {
+    if (!elements.has(id)) elements.set(id, {
+      textContent: '', disabled: false, hidden: false, listeners: {},
+      addEventListener(name, callback) { this.listeners[name] = callback; }
+    });
+    return elements.get(id);
+  };
+  let recognition;
+  let confirmations = 0;
+  context.emergencyNumberSelected = '112';
+  context.emergencyAlertStarted = false;
+  context.emergencyConfirmationRevision = 0;
+  context.surveillerArretConfirmationVocaleUrgence = () => { context.emergencyVoiceStopRequested = true; };
+  context.confirmerAppelUrgence = () => { confirmations++; };
+  context.window.SpeechRecognition = class {
+    constructor() { recognition = this; }
+    start() {}
+    abort() { this.aborted = true; }
+  };
+  vm.runInNewContext(extract("    document.getElementById('emergency-call-confirm-voice').addEventListener", '    const humeursBienEtre ='), context);
+  const readButton = context.createReadAloudButton('Bonjour', 'Écouter le message');
+  const voiceButton = context.document.getElementById('emergency-call-confirm-voice');
+  readButton.listeners.click();
+  voiceButton.listeners.click({ currentTarget: voiceButton });
+  assert.equal(readButton.attributes['aria-pressed'], 'false');
+  assert.equal(testContext.cancelCount, 1);
+  readButton.listeners.click();
+  assert.equal(utterances.length, 1);
+  assert.equal(toasts[toasts.length - 1][0], 'Attendez la fin de la confirmation vocale d’urgence avant de lancer la lecture.');
+  recognition.onresult({ results: [[{ transcript: 'Je confirme l’appel d’urgence' }]] });
+  assert.equal(confirmations, 1);
+  recognition.onend();
+  readButton.listeners.click();
+  assert.equal(utterances.length, 2);
+  utterances[1].onend();
+  voiceButton.listeners.click({ currentTarget: voiceButton });
+  recognition.onerror({ error: 'not-allowed' });
+  readButton.listeners.click();
+  assert.equal(utterances.length, 2);
+  recognition.onend();
+  context.window.SpeechRecognition = class { start() { throw new Error('start failed'); } };
+  voiceButton.listeners.click({ currentTarget: voiceButton });
+  assert.equal(voiceButton.disabled, false);
+  readButton.listeners.click();
+  assert.equal(utterances.length, 3);
+});
+
+test('emergency passport uses current contacts and keeps entered details client-side', async () => {
+  const elements = new Map();
+  function element(tag = '') {
+    return {
+      tag, value: '', textContent: '', hidden: false, disabled: false, children: [],
+      append(...children) { this.children.push(...children); },
+      replaceChildren(...children) { this.children = children; }
+    };
+  }
+  const getElementById = id => {
+    if (!elements.has(id)) elements.set(id, element(id));
+    return elements.get(id);
+  };
+  for (const [id, value] of [
+    ['senior-passport-address', '1 rue du Test'],
+    ['senior-passport-allergies', 'Arachides'],
+    ['senior-passport-treatments', 'Traitement à vérifier'],
+    ['senior-passport-routines', 'Appeler ma fille'],
+    ['senior-passport-providers', 'Pharmacie du quartier']
+  ]) getElementById(id).value = value;
+  const requests = [];
+  const context = {
+    emergencyPassportRevision: 0,
+    connectedUser: { id: 'senior-id', role: 'senior', name: 'Camille' },
+    window: {
+      generationLiaisonTranslate: value => value,
+      generationLiaisonTranslateError: (message, fallback) => message || fallback,
+      generationLiaisonLocale: () => 'fr-FR'
+    },
+    document: { getElementById, createElement: tag => element(tag) },
+    makeTextElement(tag, text) { const result = element(tag); result.textContent = text; return result; },
+    planningRequest: async (url, options) => {
+      requests.push({ url, options });
+      return { contacts: [{ name: 'Médecin', description: 'Médecin traitant', phone: '0102030405' }] };
+    }
+  };
+  const start = source.indexOf('    async function preparerPasseportUrgence()');
+  const end = source.indexOf('    function imprimerPasseportUrgence()', start);
+  assert.ok(start >= 0 && end > start);
+  vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.prepare = preparerPasseportUrgence;`, context);
+  await context.prepare();
+  assert.deepEqual(requests, [{ url: '/api/key-contacts', options: undefined }]);
+  assert.equal(getElementById('senior-passport-preview').hidden, false);
+  assert.equal(getElementById('senior-passport-print').hidden, false);
+  const rendered = JSON.stringify(getElementById('senior-passport-preview').children);
+  for (const value of ['Camille', '1 rue du Test', 'Arachides', 'Traitement à vérifier', 'Appeler ma fille', 'Pharmacie du quartier', '0102030405']) {
+    assert.ok(rendered.includes(value), `Missing passport detail: ${value}`);
+  }
+  assert.match(source, /Elles restent dans cette page et ne sont pas enregistrées par l’application/);
+});
+
 function voiceTestContext() {
   const elements = {};
   const element = id => elements[id] ||= {
@@ -291,6 +671,42 @@ test('message dictation handles unsupported devices, microphone errors and stale
   assert.equal(element('message-text-senior').value, 'original');
 });
 
+test('professional dictation creates an editable draft and ignores results after a contact change', () => {
+  const { context, element } = voiceTestContext();
+  context.connectedUser = { id: 'professional', role: 'pro' };
+  element('message-contact-pro').value = 'contact';
+  let inputEvents = 0;
+  element('message-text-pro').dispatchEvent = event => {
+    assert.equal(event.type, 'input');
+    inputEvents++;
+  };
+  context.Event = class { constructor(type) { this.type = type; } };
+  let recognition;
+  context.window.SpeechRecognition = function() {
+    recognition = this;
+    this.start = () => {};
+    this.abort = () => { this.aborted = true; };
+  };
+  context.configurerDicteeMessagerie();
+  element('message-dictation-pro').handlers.click();
+  recognition.onresult({ resultIndex: 0, results: [[{ transcript: 'Bonjour' }]] });
+  assert.equal(element('message-text-pro').value, 'Bonjour');
+  assert.equal(inputEvents, 1);
+  assert.match(element('message-dictation-status-pro').textContent, /Vérifiez/);
+  element('message-contact-pro').value = 'another-contact';
+  context.restaurerBrouillonMessage = () => {};
+  element('message-list-pro').replaceChildren = () => {};
+  context.appliquerChangementCorrespondantMessage('pro');
+  assert.equal(recognition.aborted, true);
+  recognition.onresult({ resultIndex: 0, results: [[{ transcript: 'Trop tard' }]] });
+  assert.equal(element('message-text-pro').value, 'Bonjour');
+  assert.equal(element('message-dictation-pro').disabled, false);
+  assert.equal(element('message-dictation-status-pro').textContent, '');
+  const proForm = source.slice(source.indexOf('<form id="message-form-pro">'), source.indexOf('</form>', source.indexOf('<form id="message-form-pro">')));
+  assert.match(proForm, /fournisseur peut traiter votre voix/);
+  assert.match(proForm, /Ne dictez pas de données de santé ou d’informations sensibles/);
+});
+
 test('AI message suggestion requires confirmation and only applies after an explicit choice', async () => {
   const { context, element } = voiceTestContext();
   let calls = 0;
@@ -320,6 +736,52 @@ test('AI message suggestion requires confirmation and only applies after an expl
   assert.equal(element('message-rewrite-result').hidden, true);
 });
 
+test('professional writing assistance requires consent and discards suggestions after a contact change', async () => {
+  const { context, element } = voiceTestContext();
+  context.connectedUser = { id: 'professional', role: 'pro' };
+  element('message-contact-pro').value = 'contact';
+  element('message-text-pro').value = 'Je passe demain';
+  let resolve;
+  const requests = [];
+  context.seniorLinksRequest = async (url, options) => {
+    requests.push({ url, options });
+    return new Promise(done => { resolve = done; });
+  };
+  let confirmation;
+  context.window.confirm = text => { confirmation = text; return false; };
+  context.configurerDicteeMessagerie();
+  await element('message-rewrite-pro').handlers.click();
+  assert.equal(requests.length, 0);
+  assert.match(confirmation, /OpenAI/);
+  assert.match(confirmation, /donnée de santé/);
+  context.window.confirm = () => true;
+  const pending = element('message-rewrite-pro').handlers.click();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].options.body.confirmed, true);
+  assert.equal(requests[0].options.body.message, 'Je passe demain');
+  element('message-contact-pro').value = 'other';
+  context.restaurerBrouillonMessage = () => {};
+  element('message-list-pro').replaceChildren = () => {};
+  context.appliquerChangementCorrespondantMessage('pro');
+  const resolveOld = resolve;
+  const next = element('message-rewrite-pro').handlers.click();
+  resolveOld({ suggestion: 'Proposition périmée' });
+  await pending;
+  assert.equal(element('message-rewrite-result-pro').hidden, true);
+  assert.equal(element('message-rewrite-pro').disabled, true);
+  resolve({ suggestion: 'Je passerai demain.' });
+  await next;
+  assert.equal(element('message-text-pro').value, 'Je passe demain');
+  assert.equal(element('message-rewrite-result-pro').hidden, false);
+  let dispatched = false;
+  context.Event = class { constructor(type) { this.type = type; } };
+  element('message-text-pro').dispatchEvent = event => { dispatched = event.type === 'input'; };
+  element('message-rewrite-apply-pro').handlers.click();
+  assert.equal(element('message-text-pro').value, 'Je passerai demain.');
+  assert.equal(dispatched, true);
+  assert.equal(element('message-rewrite-result-pro').hidden, true);
+});
+
 test('senior speech output is removed while dictation and emergency confirmation remain available', () => {
   assert.doesNotMatch(source, /settings-senior-voice|wellbeing-question-speak/);
   assert.match(source, /SpeechSynthesisUtterance/);
@@ -331,6 +793,10 @@ test('senior speech output is removed while dictation and emergency confirmation
 test('message dictation stops when the page becomes hidden', () => {
   const { context } = voiceTestContext();
   let aborted = false;
+  let taskCancelled = false;
+  context.interrompreConfirmationVocaleUrgence = () => {};
+  context.annulerDicteeTache = () => { taskCancelled = true; };
+  context.annulerPropositionTache = () => {};
   context.window.SpeechRecognition = function() {
     this.start = () => {};
     this.abort = () => { aborted = true; };
@@ -343,6 +809,7 @@ test('message dictation stops when the page becomes hidden', () => {
   context.document.hidden = true;
   context.document.visibilitychange();
   assert.equal(aborted, true);
+  assert.equal(taskCancelled, true);
 });
 
 test('message contacts show availability per contact rather than a premium requirement', async () => {
@@ -370,7 +837,7 @@ test('message contacts show availability per contact rather than a premium requi
     })
   };
   vm.runInNewContext(
-    `${extract('    async function chargerCorrespondants(role)', '    async function ouvrirConversation(')}\n` +
+    `${extract('    async function chargerCorrespondants(role,', '    async function ouvrirConversation(')}\n` +
     'globalThis.loadContacts = chargerCorrespondants;', context
   );
   assert.equal(await context.loadContacts('senior'), true);
@@ -379,6 +846,128 @@ test('message contacts show availability per contact rather than a premium requi
   assert.equal(list.children[0].children[0].disabled, false);
   assert.equal(list.children[2].children[0].disabled, true);
   assert.equal(status.textContent, '');
+});
+
+test('superseded contact requests do not replace the current account UI or show late errors', async () => {
+  for (const [fail, changeAccount] of [[false, false], [true, false], [false, true], [true, true]]) {
+    let active = true;
+    let resolveRequest;
+    let rejectRequest;
+    const request = new Promise((resolve, reject) => { resolveRequest = resolve; rejectRequest = reject; });
+    const status = { textContent: 'current' };
+    const select = { value: '', replaceChildren() { throw new Error('stale update'); } };
+    const logged = [];
+    const context = {
+      connectedUser: { id: 'user', role: 'pro' },
+      document: { getElementById: id => id.startsWith('message-contact-') ? select : status },
+      window: { generationLiaisonTranslateError: message => message },
+      console: { error: (...args) => logged.push(args) },
+      seniorLinksRequest: () => request
+    };
+    vm.runInNewContext(`${extract('    async function chargerCorrespondants(role,', '    function appliquerFiltreMessages(')}\nthis.load = chargerCorrespondants;`, context);
+    const loading = context.load('pro', () => active);
+    if (changeAccount) context.connectedUser = { id: 'new-user', role: 'pro' };
+    else active = false;
+    if (fail) rejectRequest(new Error('late error'));
+    else resolveRequest({ contacts: [{ id: 'old', name: 'Old' }] });
+    assert.equal(await loading, false);
+    assert.equal(status.textContent, 'current');
+    assert.equal(logged.length, fail ? 1 : 0);
+  }
+});
+
+test('a late read confirmation does not finalize a superseded conversation', async () => {
+  let active = true;
+  let finishRead;
+  let enteredRead;
+  const entered = new Promise(resolve => { enteredRead = resolve; });
+  const read = new Promise(resolve => { finishRead = resolve; });
+  const select = { value: 'contact', options: [{ value: 'contact' }], selectedOptions: [{ text: 'Contact' }] };
+  const status = { textContent: 'current' };
+  const container = { replaceChildren() {}, append() {} };
+  let refreshes = 0;
+  const context = {
+    connectedUser: { id: 'user', role: 'pro' }, openMessageConversations: {},
+    document: {
+      getElementById: id => id.startsWith('message-contact-') ? select
+        : id.startsWith('message-list-') ? container : id.startsWith('message-filter-') ? { value: 'all' } : status,
+      createElement: () => ({ style: { setProperty() {} }, setAttribute() {}, append() {} })
+    },
+    window: { generationLiaisonTranslate: text => text },
+    stopReadAloud() {}, reinitialiserPhotoMessages() {}, chargerPhotoMessages() {},
+    makeTextElement: () => ({}), formatDateTime: () => '', createReadAloudButton: () => ({}),
+    appliquerFiltreMessages() {}, chargerNotifications: () => { refreshes++; },
+    seniorLinksRequest: async (url, options) => {
+      if (options) { enteredRead(); return read; }
+      return { messages: [{ id: 'message', mine: false, body: 'Bonjour', readAt: null }] };
+    }
+  };
+  vm.runInNewContext(`${extract('    async function ouvrirConversation(role, focusId', '    let seniorConversationLoadingRevision')}\nthis.open = ouvrirConversation;`, context);
+  const opening = context.open('pro', 'message', () => active);
+  await entered;
+  active = false;
+  finishRead({});
+  assert.equal(await opening, false);
+  assert.equal(context.openMessageConversations.pro, undefined);
+  assert.equal(status.textContent, 'current');
+  assert.equal(refreshes, 0);
+});
+
+test('superseded message requests do not render or report errors to the current view', async () => {
+  for (const fail of [false, true]) {
+    let active = true;
+    let resolveRequest;
+    let rejectRequest;
+    const request = new Promise((resolve, reject) => { resolveRequest = resolve; rejectRequest = reject; });
+    const status = { textContent: 'current' };
+    const select = { value: 'contact' };
+    const container = { replaceChildren() { throw new Error('stale update'); } };
+    const logged = [];
+    const context = {
+      connectedUser: { id: 'user', role: 'pro' },
+      document: { getElementById: id => id.startsWith('message-contact-') ? select : id.startsWith('message-list-') ? container : status },
+      window: { generationLiaisonTranslateError: message => message },
+      console: { error: (...args) => logged.push(args) },
+      stopReadAloud() {}, seniorLinksRequest: () => request
+    };
+    vm.runInNewContext(`${extract('    async function ouvrirConversation(role, focusId', '    let seniorConversationLoadingRevision')}\nthis.open = ouvrirConversation;`, context);
+    const opening = context.open('pro', 'message', () => active);
+    active = false;
+    if (fail) rejectRequest(new Error('late error'));
+    else resolveRequest({ messages: [{ id: 'message', mine: false }] });
+    assert.equal(await opening, false);
+    assert.equal(status.textContent, 'current');
+    assert.equal(logged.length, fail ? 1 : 0);
+  }
+});
+
+test('shopping-list empty contact state follows the selected language', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const start = source.indexOf('    async function chargerDestinatairesCourses()');
+  const end = source.indexOf('    async function seniorLinksRequest(', start);
+  assert.ok(start >= 0 && end > start);
+  const status = { textContent: '' };
+  const list = { replaceChildren() {}, append() {} };
+  const shareList = { replaceChildren() {}, append() {} };
+  const context = {
+    shoppingListRevision: 0,
+    connectedUser: { id: 'senior', role: 'senior' },
+    window: {
+      generationLiaisonTranslate: text => text === 'Aucun correspondant disponible dans votre messagerie.'
+        ? 'No contacts are available for messaging.' : text
+    },
+    document: {
+      getElementById: id => id === 'senior-shopping-contacts' ? list
+        : id === 'senior-shopping-share-contacts' ? shareList : status,
+      createElement: () => ({ append() {} }),
+      createTextNode: value => value
+    },
+    seniorLinksRequest: async () => ({ contacts: [] }),
+    planningRequest: async () => ({ recipientIds: [] })
+  };
+  vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.load = chargerDestinatairesCourses;`, context);
+  await context.load();
+  assert.equal(status.textContent, 'No contacts are available for messaging.');
 });
 
 test('multiple message delivery confirms selected recipients and keeps the draft on failure', async () => {
@@ -500,7 +1089,8 @@ test('senior conversation loading is cleared safely when a newer request replace
   const nodes = {
     'message-contact-senior': { value: 'alice' },
     'message-open-senior': { disabled: false },
-    'message-loading-senior': { hidden: true }
+    'message-loading-senior': { hidden: true },
+    'message-more-unread-senior': { hidden: false }
   };
   const pending = [];
   const context = {
@@ -513,6 +1103,7 @@ test('senior conversation loading is cleared safely when a newer request replace
   assert.equal(nodes['message-loading-senior'].hidden, false);
   assert.equal(nodes['message-open-senior'].disabled, true);
   context.reinitialiserChargementConversationSenior();
+  assert.equal(nodes['message-more-unread-senior'].hidden, true);
   nodes['message-contact-senior'].value = 'bob';
   const second = context.ouvrirConversationSenior();
   pending[0](false);
@@ -750,6 +1341,7 @@ test('key contacts render safe call links and discard responses from a previous 
     }
   };
   const requests = [];
+  let emptyContacts = false;
   const makeNode = tag => ({
     tagName: tag, children: [], textContent: '',
     append(...items) { this.children.push(...items); },
@@ -759,8 +1351,12 @@ test('key contacts render safe call links and discard responses from a previous 
     keyContactsLoadId: 0,
     document: { getElementById: id => nodes[id], createElement: makeNode },
     makeTextElement: (tag, text) => ({ tagName: tag, textContent: text }),
-    planningRequest: () => new Promise(resolve => requests.push(resolve)),
-    window: { confirm: () => true, generationLiaisonTranslate: value => value }
+    planningRequest: () => emptyContacts ? Promise.resolve({ contacts: [] }) : new Promise(resolve => requests.push(resolve)),
+    window: {
+      confirm: () => true,
+      generationLiaisonTranslate: value => value === 'Aucun contact pour le moment.'
+        ? 'No key contacts at the moment.' : value
+    }
   };
   vm.runInNewContext(extract('    async function chargerContactsUtiles(', '    async function chargerTachesPartagees('), context);
   const old = context.chargerContactsUtiles('aidant');
@@ -773,6 +1369,9 @@ test('key contacts render safe call links and discard responses from a previous 
   requests[0]({ contacts: [{ id: 'old', name: 'Ancien profil', description: 'Voisin', phone: '123' }] });
   await old;
   assert.equal(nodes['aidant-key-contacts-list'].children[0].children[0].textContent, '<img>');
+  emptyContacts = true;
+  await context.chargerContactsUtiles('aidant');
+  assert.equal(nodes['aidant-key-contacts-status'].textContent, 'No key contacts at the moment.');
 });
 
 test('the optional color game can be played locally without sending data', () => {
@@ -1560,13 +2159,18 @@ test('senior settings remain accessible from navigation and the association shor
 
 test('next appointment displays Paris time, handles empty and failed loads, and ignores stale responses', async () => {
   const text = { textContent: '' };
+  const readButton = { remove() {} };
+  const readButtons = [];
+  text.after = button => readButtons.push(button);
   let response = { events: [{ title: 'Médecin', scheduledAt: '2026-03-29T08:30:00Z' }] };
   let resolveRequest;
   const context = {
     connectedUser: { id: 'senior', role: 'senior' },
     nextVisitLoadId: 0, nextVisitEvent: null, nextVisitMessage: '',
-    document: { getElementById: () => text },
+    document: { getElementById: id => id === 'senior-next-visit-read' ? readButton : text },
     window: { generationLiaisonTranslate: value => value, generationLiaisonLocale: () => 'fr-FR' },
+    createReadAloudButton: (label, ariaLabel) => ({ label, ariaLabel }),
+    stopReadAloud() {},
     planningRequest: async path => {
       assert.equal(path, '/api/planning/calendar?next=1');
       if (response instanceof Error) throw response;
@@ -1594,6 +2198,8 @@ test('next appointment displays Paris time, handles empty and failed loads, and 
   resolveRequest({ events: [{ title: 'Ancien compte', scheduledAt: '2026-03-29T08:30:00Z' }] });
   await old;
   assert.equal(text.textContent, 'Impossible de charger le prochain rendez-vous.');
+  assert.equal(readButtons.length, 1);
+  assert.equal(readButtons[0].ariaLabel, 'Écouter le rendez-vous');
 });
 
 test('companionship and daily services have one control each on the senior home', () => {
@@ -1767,6 +2373,8 @@ test('day view displays only the selected day and preserves week and month views
     ],
     connectedUser: { role: 'senior' },
     window: { generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
+    stopReadAloud() {},
+    createReadAloudButton: (text, ariaLabel) => ({ tag: 'button', textContent: text, ariaLabel }),
     document: { getElementById: element, createElement: node },
     makeTextElement: (tag, text, className) => ({ tag, textContent: text, className }),
     Date, Intl
@@ -1782,6 +2390,7 @@ test('day view displays only the selected day and preserves week and month views
   assert.match(element('calendar-title').textContent, /29 mars 2026/);
   const details = element('calendar-selected-day').children;
   assert.equal(details.filter(item => item.tag === 'p').length, 2);
+  assert.equal(details.filter(item => item.tag === 'button').length, 2);
   assert.ok(details.some(item => item.textContent?.includes('Médecin')));
   assert.ok(details.some(item => item.textContent?.includes('en attente')));
   assert.ok(details.some(item => item.textContent === 'Supprimer ce rendez-vous'));
@@ -1828,6 +2437,8 @@ test('weekly summary orders authorized events by Paris day and time', () => {
     ],
     connectedUser: { role: 'senior' },
     window: { generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
+    stopReadAloud() {},
+    createReadAloudButton: (text, ariaLabel) => ({ tag: 'button', textContent: text, ariaLabel }),
     document: { getElementById: element, createElement: node },
     makeTextElement: (tag, text, className) => ({ tag, textContent: text, className }),
     Date, Intl
@@ -1839,11 +2450,12 @@ test('weekly summary orders authorized events by Paris day and time', () => {
   context.render();
   const children = element('calendar-week-summary-content').children;
   assert.equal(element('calendar-week-summary').hidden, false);
-  assert.equal(children.length, 4);
+  assert.equal(children.filter(item => item.tag === 'button').length, 3);
   assert.match(children[0].textContent, /dimanche 29 mars/);
-  assert.match(children[1].textContent, /00:30.*Minuit/);
-  assert.match(children[2].textContent, /10:00.*À confirmer.*en attente/);
-  assert.match(children[3].textContent, /12:00.*Dernier/);
+  const appointmentLabels = children.filter(item => item.tag === 'p');
+  assert.match(appointmentLabels[0].textContent, /00:30.*Minuit/);
+  assert.match(appointmentLabels[1].textContent, /10:00.*À confirmer.*en attente/);
+  assert.match(appointmentLabels[2].textContent, /12:00.*Dernier/);
   assert.ok(children.every(item => !item.textContent?.includes('Hors semaine')));
 });
 
@@ -2039,7 +2651,9 @@ test('check-in is collapsed while safety follow-up remains outside the collapsed
     '        <section class="form-card emergency-call-card"');
   assert.match(checkin, /<details class="senior-disclosure" id="wellbeing-checkin-details">/);
   assert.match(checkin, /Vérification de bien-être/);
-  assert.match(checkin, /<\/details>\s*<div id="wellbeing-safety-result"/);
+  assert.match(checkin, /data-wellbeing-mood="bien"[^>]*>[\s\S]*?Tout va bien aujourd’hui<\/button>/);
+  assert.match(checkin, /Choisir une humeur ne prévient personne/);
+  assert.match(checkin, /<\/details>\s*<p id="wellbeing-checkin-status"[^>]*role="status"[^>]*><\/p>\s*<button[^>]*id="wellbeing-checkin-retry"[\s\S]*?<\/button>\s*<div id="wellbeing-safety-result"/);
 });
 
 test('safety follow-up is rendered separately from the collapsed check-in', () => {
@@ -2128,7 +2742,7 @@ test('senior shortcuts open the messages page', () => {
   }
 });
 
-test('only pending invitations appear in today, retain actions and are read when visible', async () => {
+test('pending invitations retain actions and are read when visible', async () => {
   for (const role of ['senior', 'aidant', 'pro']) {
     const timers = new Map();
     let timerId = 0;
@@ -2137,18 +2751,20 @@ test('only pending invitations appear in today, retain actions and are read when
     const badge = {};
     const rect = { top: 0, bottom: 100, left: 0, right: 100, width: 100, height: 100 };
     const node = tag => ({
-      tag, children: [], listeners: {}, isConnected: true, rect: { ...rect },
+      tag, children: [], listeners: {}, dataset: {}, isConnected: true, rect: { ...rect },
       append(...items) { this.children.push(...items); },
       replaceChildren(...items) { this.children = items; },
       addEventListener(event, callback) { this.listeners[event] = callback; },
       getBoundingClientRect() { return this.rect; },
       classList: { remove(name) { this.removed = name; } }
     });
+
     const container = node('div');
     const screen = { active: false, classList: { contains: () => screen.active }, getBoundingClientRect: () => rect };
     const context = {
       connectedUser: { id: 'user', role },
-      notificationLoadId: 0, notificationReadEntries: [],
+      notificationLoadId: 0, notificationCountLoadId: 0, notificationReadEntries: [],
+      invitationResponsesPending: new Map(), authHeaders: () => ({ Authorization: 'Bearer session' }),
       document: {
         hidden: true,
         getElementById: id => id === 'notification-unread-count' || id.startsWith('home-notification-count-')
@@ -2164,7 +2780,7 @@ test('only pending invitations appear in today, retain actions and are read when
       planningRequest: async (url, options) => {
         requests.push({ url, options });
         if (url === '/api/notifications') return {
-          unreadCount: 2,
+          unreadCount: requests.some(item => item.options?.method === 'PATCH' && item.url.endsWith('first')) ? 2 : 3,
           notifications: [
             { id: 'message', type: 'private_message', senderUserId: 'other', title: 'Message', message: 'Bonjour', read: false },
             { id: 'first', type: 'service_booking_invite', entityStatus: 'requested', title: 'Demande', message: 'Service', read: false },
@@ -2178,11 +2794,13 @@ test('only pending invitations appear in today, retain actions and are read when
       repondreInvitation() {}
     };
     vm.runInNewContext(
-      `${extract('    function actualiserCompteurNotifications(count)', '    async function chargerCorrespondants(role)')}\n` +
+      `${extract('    function actualiserCompteurNotifications(count)', '    async function chargerCorrespondants(role,')}\n` +
       'globalThis.load = chargerNotifications; globalThis.check = surveillerNotificationsVisibles;', context
     );
+    context.invitationResponsesPending.set('invite', { userId: 'user', role, authorization: 'Bearer session' });
     await context.load();
-    assert.equal(badge.textContent, '2 non lues');
+    assert.equal(requests[0].options.includeSenior, false);
+    assert.equal(badge.textContent, '3 non lues');
     assert.equal(timers.size, 0);
     assert.equal(container.children.length, 2);
     const [firstInvitation, invitation] = container.children;
@@ -2194,6 +2812,8 @@ test('only pending invitations appear in today, retain actions and are read when
     assert.equal(firstMetadata.children[0].textContent, 'Non lu');
     assert.equal(firstInvitation.children.find(child => child.className === 'notification-actions').children.length, 2);
     assert.equal(invitation.children.find(child => child.className === 'notification-actions').children.length, 2);
+    assert.ok(invitation.children.find(child => child.className === 'notification-actions').children.every(button => button.disabled));
+    assert.ok(firstInvitation.children.find(child => child.className === 'notification-actions').children.every(button => !button.disabled));
 
     invitation.rect = { ...rect, top: 150, bottom: 250 };
     context.document.hidden = false;
@@ -2206,8 +2826,10 @@ test('only pending invitations appear in today, retain actions and are read when
     timers.clear();
     await first();
     assert.equal(firstMetadata.children[0].textContent, 'Lu');
-    assert.equal(badge.textContent, '1 non lue');
+    assert.equal(badge.textContent, '2 non lues');
     assert.equal(requests.filter(item => item.options?.method === 'PATCH').length, 1);
+    assert.equal(requests.find(item => item.options?.method === 'PATCH').options.includeSenior, false);
+    assert.equal(requests.filter(item => item.url === '/api/notifications').at(-1).options.includeSenior, false);
 
     invitation.rect = { ...rect };
     context.check();
@@ -2224,16 +2846,727 @@ test('only pending invitations appear in today, retain actions and are read when
   }
 });
 
+test('association notices can be read in the app and open the correct settings', async () => {
+  for (const [role, type] of [['senior', 'senior_link_request'], ['senior', 'senior_link_decision'], ['aidant', 'senior_link_decision']]) {
+    let authorization = 'Bearer session';
+    const node = () => ({
+      children: [], dataset: {}, classList: { remove() {} },
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; },
+      addEventListener(event, callback) { this[event] = callback; }
+    });
+    const container = node();
+    const details = {};
+    const screens = [];
+    const context = {
+      connectedUser: { id: 'user', role }, notificationLoadId: 0, notificationCountLoadId: 0,
+      notificationReadEntries: [], invitationResponsesPending: new Map(),
+      authHeaders: () => ({ Authorization: authorization }),
+      document: { getElementById: id => id === `notifications-${role}` ? container : details, createElement: node },
+      window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+      clearTimeout() {}, surveillerNotificationsVisibles() {}, actualiserCompteurNotifications() {},
+      formatDateTime: () => 'date',
+      makeTextElement: (tag, text) => Object.assign(node(), { textContent: text }),
+      afficherTexteNotification: (element, text) => { element.textContent = text; },
+      switchScreen: screen => screens.push(screen),
+      planningRequest: async () => ({ unreadCount: 1, notifications: [{
+        id: 'notice', type, title: 'Réponse', message: 'Une demande vous attend.', read: false
+      }] })
+    };
+    vm.runInNewContext(`${extract('    async function chargerNotifications()', '    function traduireMessageSecurite(body)')}\nglobalThis.load = chargerNotifications;`, context);
+    await context.load();
+    assert.equal(container.children.length, 1);
+    assert.equal(context.notificationReadEntries[0].id, 'notice');
+    const card = container.children[0];
+    if (type === 'senior_link_request') assert.match(card.children[1].textContent, /a été reçue/);
+    const button = card.children.at(-1);
+    assert.equal(button.textContent, 'Gérer mes associations');
+    authorization = 'Bearer new';
+    button.click();
+    assert.deepEqual(screens, []);
+    authorization = 'Bearer session';
+    button.click();
+    assert.deepEqual(screens, ['settings']);
+    assert.equal(details.open, true);
+  }
+});
+
+test('visit change notifications appear in today without response buttons and become read when visible', async () => {
+  for (const role of ['senior', 'aidant', 'pro']) {
+    const rect = { top: 0, bottom: 100, left: 0, right: 100, width: 100, height: 100 };
+    const node = tag => ({
+      tag, children: [], dataset: {}, isConnected: true,
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; },
+      getBoundingClientRect: () => rect,
+      classList: { remove() {} }
+    });
+    const container = node('div');
+    const screen = { classList: { contains: () => true }, getBoundingClientRect: () => rect };
+    const badge = {};
+    let timer;
+    const requests = [];
+    const context = {
+      connectedUser: { id: 'user', role }, notificationLoadId: 0, notificationCountLoadId: 0,
+      notificationReadEntries: [], invitationResponsesPending: new Map(), authHeaders: () => ({}),
+      document: {
+        hidden: false,
+        getElementById: id => id === `screen-${role}` ? screen : id === `notifications-${role}` ? container : badge,
+        createElement: node
+      },
+      window: { innerWidth: 100, innerHeight: 100, generationLiaisonTranslate: text => text,
+        generationLiaisonTranslateVisitNotice: notification => notification,
+        generationLiaisonTranslateError: message => { throw new Error(message); } },
+      setTimeout: (callback, delay) => { assert.equal(delay, 2000); timer = callback; return 1; },
+      clearTimeout() {},
+      makeTextElement: (tag, text) => Object.assign(node(tag), { textContent: text }),
+      formatDateTime: () => 'date',
+      planningRequest: async (url, options) => {
+        requests.push({ url, options });
+        if (url === '/api/notifications') return {
+          unreadCount: 1,
+          notifications: [
+            { id: 'changed', type: 'care_visit_changed', title: 'Rendez-vous réaffecté',
+              message: 'La visite ne vous est plus affectée.', read: false },
+            { id: 'message', type: 'private_message', title: 'Message', message: 'Bonjour', read: false }
+          ]
+        };
+        if (url === '/api/notifications/unread-count') return { unreadCount: 0 };
+        return {};
+      }
+    };
+    vm.runInNewContext(
+      `${extract('    function actualiserCompteurNotifications(count)', '    async function chargerCorrespondants(role,')}\n` +
+      'globalThis.load = chargerNotifications;', context
+    );
+    await context.load();
+    assert.equal(container.children.length, 1);
+    const card = container.children[0];
+    assert.equal(card.children[0].textContent, 'Rendez-vous réaffecté');
+    assert.equal(card.children[1].textContent, 'La visite ne vous est plus affectée.');
+    assert.ok(!card.children.some(child => child.className === 'notification-actions'));
+    assert.equal(card.children[2].children[0].textContent, 'Non lu');
+    assert.equal(typeof timer, 'function');
+    await timer();
+    assert.ok(requests.some(item => item.url === '/api/notifications/changed' && item.options?.method === 'PATCH'));
+    assert.equal(card.children[2].children[0].textContent, 'Lu');
+  }
+});
+
+test('late notification read responses never update or alert another account or role', async () => {
+  for (const [fail, change] of [[false, 'account'], [true, 'account'], [false, 'role'], [true, 'role'], [false, 'replaced'], [true, 'replaced']]) {
+    let timer;
+    let resolveRequest;
+    let rejectRequest;
+    const request = new Promise((resolve, reject) => { resolveRequest = resolve; rejectRequest = reject; });
+    const errors = [];
+    const logs = [];
+    const status = { textContent: 'Non lu' };
+    const card = { isConnected: true, classList: { remove() { throw new Error('stale update'); } } };
+    const entry = { id: 'notice', userId: 'old', role: 'pro', card, status };
+    let refreshes = 0;
+    const context = {
+      connectedUser: { id: 'old', role: 'pro' }, notificationLoadId: 0, notificationReadEntries: [entry],
+      authHeaders: () => ({}),
+      notificationVisible: () => true,
+      setTimeout: callback => { timer = callback; return 1; }, clearTimeout() {},
+      planningRequest: () => request, rafraichirCompteurNotifications: () => { refreshes++; },
+      showToast: message => errors.push(message),
+      console: { error: (...args) => logs.push(args) },
+      window: { generationLiaisonTranslateError: message => message }
+    };
+    vm.runInNewContext(`${extract('    function surveillerNotificationsVisibles()', '    async function chargerMessagesAdministration()')}\nthis.check = surveillerNotificationsVisibles;`, context);
+    context.check();
+    const pending = timer();
+    if (change === 'account') context.connectedUser = { id: 'new', role: 'pro' };
+    if (change === 'role') context.connectedUser = { id: 'old', role: 'aidant' };
+    if (change === 'replaced') context.notificationReadEntries = [];
+    if (fail) rejectRequest(new Error('late error'));
+    else resolveRequest({});
+    await pending;
+    assert.equal(status.textContent, 'Non lu');
+    assert.equal(refreshes, change === 'replaced' && !fail ? 1 : 0);
+    assert.deepEqual(errors, []);
+    assert.equal(logs.length, fail ? 1 : 0);
+  }
+});
+
+test('a removed notification refreshes the current list without affecting another account', async () => {
+  for (const scenario of ['current', 'replacement', 'account', 'already-refreshing', 'refresh-error', 'other-error']) {
+    let timer;
+    let rejectRead;
+    const request = new Promise((resolve, reject) => { rejectRead = reject; });
+    const status = { textContent: 'Non lu' };
+    const card = { isConnected: true, classList: { remove() {} } };
+    const entry = { id: 'notice', userId: 'old', role: 'pro', card, status };
+    const toasts = [];
+    const logs = [];
+    let refreshes = 0;
+    const context = {
+      connectedUser: { id: 'old', role: 'pro' }, notificationReadEntries: [entry],
+      authHeaders: () => ({}),
+      notificationVisible: () => true,
+      setTimeout: callback => { timer = callback; return 1; }, clearTimeout() {},
+      planningRequest: () => request,
+      chargerNotifications: async () => {
+        refreshes++;
+        if (scenario === 'refresh-error') throw new Error('Refresh failed');
+      },
+      showToast: message => toasts.push(message),
+      console: { error: (...args) => logs.push(args) },
+      window: { generationLiaisonTranslateError: message => message }
+    };
+    vm.runInNewContext(`${extract('    function surveillerNotificationsVisibles()', '    async function chargerMessagesAdministration()')}\nthis.check = surveillerNotificationsVisibles;`, context);
+    context.check();
+    const pending = timer();
+    if (scenario === 'replacement') {
+      context.notificationReadEntries = [{ ...entry, card: { isConnected: true }, timer: 12 }];
+    }
+    if (scenario === 'account') context.connectedUser = { id: 'new', role: 'pro' };
+    if (scenario === 'already-refreshing') entry.failed = true;
+    const error = new Error('Notification introuvable.');
+    error.status = scenario === 'other-error' ? 500 : 404;
+    rejectRead(error);
+    await pending;
+    assert.equal(refreshes, ['current', 'replacement', 'refresh-error'].includes(scenario) ? 1 : 0);
+    assert.deepEqual(toasts, scenario === 'refresh-error' ? ['Refresh failed']
+      : scenario === 'other-error' ? ['Notification introuvable.'] : []);
+    assert.equal(status.textContent, 'Non lu');
+    assert.equal(logs.length, ['account', 'refresh-error'].includes(scenario) ? 1 : 0);
+  }
+});
+
+test('a confirmed read updates a replacement card and cancels its pending timer', async () => {
+  let timer;
+  let finishRead;
+  const pending = new Promise(resolve => { finishRead = resolve; });
+  const oldCard = { isConnected: false };
+  const oldEntry = { id: 'notice', userId: 'user', role: 'pro', card: oldCard, status: {} };
+  const status = { textContent: 'Non lu' };
+  const removed = [];
+  const cleared = [];
+  const newEntry = {
+    id: 'notice', userId: 'user', role: 'pro', timer: 12, status,
+    card: { isConnected: true, classList: { remove: value => removed.push(value) } }
+  };
+  const otherEntry = { id: 'other', userId: 'user', role: 'pro' };
+  let refreshed = 0;
+  const context = {
+    connectedUser: { id: 'user', role: 'pro' }, notificationLoadId: 7, notificationReadEntries: [oldEntry],
+    authHeaders: () => ({}),
+    notificationVisible: () => true, setTimeout: callback => { timer = callback; return 1; },
+    clearTimeout: id => cleared.push(id), planningRequest: () => pending,
+    rafraichirCompteurNotifications: () => { refreshed++; },
+    window: { generationLiaisonTranslate: text => text }
+  };
+  vm.runInNewContext(`${extract('    function surveillerNotificationsVisibles()', '    async function chargerMessagesAdministration()')}\nthis.check = surveillerNotificationsVisibles;`, context);
+  context.check();
+  const reading = timer();
+  context.notificationReadEntries = [newEntry, otherEntry];
+  finishRead({});
+  await reading;
+  assert.equal(status.textContent, 'Lu');
+  assert.deepEqual(removed, ['unread']);
+  assert.deepEqual(cleared, [12]);
+  assert.equal(context.notificationReadEntries.length, 1);
+  assert.equal(context.notificationReadEntries[0], otherEntry);
+  assert.equal(context.notificationLoadId, 8);
+  assert.equal(refreshed, 1);
+});
+
+test('a list requested before a confirmed read cannot restore unread cards', async () => {
+  let timer;
+  let finishList;
+  let listRequests = 0;
+  const badge = {};
+  const container = { updates: 0, replaceChildren() { this.updates++; } };
+  const status = { textContent: 'Non lu' };
+  const card = { isConnected: true, classList: { remove() {} } };
+  const entry = { id: 'notice', userId: 'user', role: 'pro', card, status };
+  const context = {
+    connectedUser: { id: 'user', role: 'pro' }, notificationLoadId: 0,
+    notificationCountLoadId: 0, notificationReadEntries: [entry],
+    authHeaders: () => ({}),
+    document: { getElementById: id => id === 'notifications-pro' ? container : badge },
+    window: { generationLiaisonTranslate: text => text },
+    setTimeout: callback => { timer = callback; return 1; }, clearTimeout() {},
+    planningRequest: (url, options) => {
+      if (options?.method === 'PATCH') return Promise.resolve({});
+      if (++listRequests === 1) return new Promise(resolve => { finishList = resolve; });
+      return Promise.resolve({ unreadCount: 1 });
+    }
+  };
+  vm.runInNewContext(`${extract('    function actualiserCompteurNotifications(count)', '    async function chargerCorrespondants(role,')}\nthis.load = chargerNotifications; this.check = surveillerNotificationsVisibles;`, context);
+  context.notificationVisible = () => true;
+  context.check();
+  const oldList = context.load();
+  await timer();
+  finishList({ unreadCount: 2, notifications: [{ id: 'notice', type: 'care_visit_invite', entityStatus: 'pending', read: false }] });
+  await oldList;
+  assert.equal(status.textContent, 'Lu');
+  assert.equal(container.updates, 0);
+  assert.equal(badge.textContent, '1 non lue');
+});
+
+test('an older notification list cannot overwrite a newer unread count', async () => {
+  const pending = [];
+  const badge = {};
+  const container = { replaceChildren() {} };
+  const context = {
+    connectedUser: { id: 'user', role: 'pro' }, notificationLoadId: 0,
+    notificationCountLoadId: 0, notificationReadEntries: [],
+    authHeaders: () => ({}),
+    document: {
+      getElementById: id => id === 'notifications-pro' ? container : badge
+    },
+    window: { generationLiaisonTranslate: text => text },
+    planningRequest: () => new Promise(resolve => pending.push(resolve))
+  };
+  vm.runInNewContext(`${extract('    function actualiserCompteurNotifications(count)', '    async function chargerCorrespondants(role,')}\nthis.load = chargerNotifications; this.refresh = rafraichirCompteurNotifications;`, context);
+  const oldList = context.load();
+  const newCount = context.refresh('user', 'pro');
+  pending[1]({ unreadCount: 1 });
+  await newCount;
+  pending[0]({ unreadCount: 2, notifications: [] });
+  await oldList;
+  assert.equal(badge.textContent, '1 non lue');
+});
+
+test('notification count ignores older responses and reports current failures', async () => {
+  const pending = [];
+  const counts = [];
+  const errors = [];
+  const logs = [];
+  const context = {
+    connectedUser: { id: 'user', role: 'pro' }, notificationCountLoadId: 0,
+    authHeaders: () => ({}),
+    planningRequest: () => new Promise((resolve, reject) => pending.push({ resolve, reject })),
+    actualiserCompteurNotifications: count => counts.push(count),
+    showToast: message => errors.push(message), console: { error: (...args) => logs.push(args) },
+    window: { generationLiaisonTranslateError: (message, fallback) => message || fallback }
+  };
+  vm.runInNewContext(`${extract('    async function rafraichirCompteurNotifications(userId, role,', '    function surveillerNotificationsVisibles()')}\nthis.refresh = rafraichirCompteurNotifications;`, context);
+  const first = context.refresh('user', 'pro');
+  const second = context.refresh('user', 'pro');
+  pending[1].resolve({ unreadCount: 2 });
+  await second;
+  pending[0].resolve({ unreadCount: 3 });
+  await first;
+  assert.deepEqual(counts, [2]);
+  const stale = context.refresh('user', 'pro');
+  const current = context.refresh('user', 'pro');
+  pending[2].reject(new Error('old error'));
+  pending[3].reject(new Error('offline'));
+  await Promise.all([stale, current]);
+  assert.deepEqual(errors, ['offline']);
+  assert.equal(logs.length, 1);
+});
+
+test('notification loading errors cannot update a different account or role', async () => {
+  for (const change of ['account', 'role', 'none']) {
+    let rejectLoad;
+    const pending = new Promise((resolve, reject) => { rejectLoad = reject; });
+    const container = { children: [], replaceChildren(...children) { this.children = children; } };
+    const logs = [];
+    const context = {
+      connectedUser: { id: 'old', role: 'pro' }, notificationLoadId: 0, notificationCountLoadId: 0,
+      authHeaders: () => ({}),
+      document: { getElementById: () => container },
+      planningRequest: () => pending,
+      makeTextElement: (tag, text) => ({ tag, text }),
+      window: { generationLiaisonTranslateError: message => message },
+      console: { error: (...args) => logs.push(args) }
+    };
+    vm.runInNewContext(`${extract('    async function chargerNotifications()', '    function traduireMessageSecurite(')}\nthis.load = chargerNotifications;`, context);
+    const loading = context.load();
+    if (change === 'account') context.connectedUser = { id: 'new', role: 'pro' };
+    if (change === 'role') context.connectedUser = { id: 'old', role: 'aidant' };
+    rejectLoad(new Error('offline'));
+    await loading;
+    assert.equal(container.children.length, change === 'none' ? 1 : 0);
+    assert.equal(logs.length, change === 'none' ? 0 : 1);
+    if (change === 'none') assert.equal(container.children[0].text, 'offline');
+  }
+});
+
+test('notification lists and counters ignore responses from an earlier session', async () => {
+  for (const kind of ['list', 'counter']) {
+    for (const fail of [false, true]) {
+      let authorization = 'Bearer old';
+      let resolveRequest;
+      let rejectRequest;
+      const pending = new Promise((resolve, reject) => { resolveRequest = resolve; rejectRequest = reject; });
+      const container = { updates: 0, replaceChildren() { this.updates++; } };
+      const badge = { textContent: 'current' };
+      const logs = [];
+      const toasts = [];
+      const context = {
+        connectedUser: { id: 'user', role: 'pro' }, notificationLoadId: 0,
+        notificationCountLoadId: 0, notificationReadEntries: [],
+        authHeaders: () => ({ Authorization: authorization }),
+        document: { getElementById: id => id === 'notifications-pro' ? container : badge },
+        planningRequest: () => pending,
+        console: { error: (...args) => logs.push(args) },
+        showToast: message => toasts.push(message),
+        window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message }
+      };
+      vm.runInNewContext(`${extract('    function actualiserCompteurNotifications(count)', '    async function chargerCorrespondants(role,')}\nthis.load = chargerNotifications; this.refresh = rafraichirCompteurNotifications;`, context);
+      const loading = kind === 'list' ? context.load() : context.refresh('user', 'pro');
+      authorization = 'Bearer new';
+      if (fail) rejectRequest(new Error('old session'));
+      else resolveRequest({ unreadCount: 4, notifications: [] });
+      await loading;
+      assert.equal(container.updates, 0);
+      assert.equal(badge.textContent, 'current');
+      assert.deepEqual(toasts, []);
+      assert.equal(logs.length, fail ? 1 : 0);
+    }
+  }
+});
+
+test('notification read timers and replies cannot affect a reconnected session', async () => {
+  for (const phase of ['before-timer', 'success', 'missing', 'failure']) {
+    let authorization = 'Bearer old';
+    let timer;
+    let resolveRead;
+    let rejectRead;
+    let requests = 0;
+    let refreshes = 0;
+    const pending = new Promise((resolve, reject) => { resolveRead = resolve; rejectRead = reject; });
+    const status = { textContent: 'Non lu' };
+    const entry = { id: 'notice', userId: 'user', role: 'pro', authorization, status,
+      card: { isConnected: true, classList: { remove() { throw new Error('stale update'); } } } };
+    const toasts = [];
+    const logs = [];
+    const context = {
+      connectedUser: { id: 'user', role: 'pro' }, notificationReadEntries: [entry],
+      authHeaders: () => ({ Authorization: authorization }), notificationVisible: () => true,
+      setTimeout: callback => { timer = callback; return 1; }, clearTimeout() {},
+      planningRequest: () => { requests++; return pending; },
+      rafraichirCompteurNotifications: () => { refreshes++; },
+      chargerNotifications: () => { refreshes++; },
+      showToast: message => toasts.push(message), console: { error: (...args) => logs.push(args) },
+      window: { generationLiaisonTranslateError: message => message }
+    };
+    vm.runInNewContext(`${extract('    function surveillerNotificationsVisibles()', '    async function chargerMessagesAdministration()')}\nthis.check = surveillerNotificationsVisibles;`, context);
+    context.check();
+    if (phase === 'before-timer') authorization = 'Bearer new';
+    const reading = timer();
+    authorization = 'Bearer new';
+    if (phase === 'missing' || phase === 'failure') {
+      rejectRead(Object.assign(new Error('old session'), { status: phase === 'missing' ? 404 : 500 }));
+    } else resolveRead({});
+    await reading;
+    assert.equal(requests, phase === 'before-timer' ? 0 : 1);
+    assert.equal(refreshes, 0);
+    assert.equal(status.textContent, 'Non lu');
+    assert.deepEqual(toasts, []);
+    assert.equal(logs.length, ['missing', 'failure'].includes(phase) ? 1 : 0);
+  }
+});
+
+test('invitation buttons from an old session cannot submit in the new session', async () => {
+  let authorization = 'Bearer old';
+  const node = () => ({
+    children: [], dataset: {}, isConnected: true,
+    append(...items) { this.children.push(...items); },
+    replaceChildren(...items) { this.children = items; },
+    addEventListener(event, callback) { this[event] = callback; }
+  });
+  const container = node();
+  const badge = {};
+  const responses = [];
+  const context = {
+    connectedUser: { id: 'user', role: 'pro' }, notificationLoadId: 0, notificationCountLoadId: 0,
+    notificationReadEntries: [], invitationResponsesPending: new Map(),
+    authHeaders: () => ({ Authorization: authorization }),
+    document: { getElementById: id => id === 'notifications-pro' ? container : badge, createElement: node },
+    window: { generationLiaisonTranslate: text => text }, clearTimeout() {},
+    planningRequest: async () => ({ unreadCount: 0, notifications: [
+      { id: 'invite', type: 'care_visit_invite', entityStatus: 'pending', read: true }
+    ] }),
+    makeTextElement: () => node(), formatDateTime: () => '',
+    repondreInvitation: (...args) => responses.push(args)
+  };
+  vm.runInNewContext(`${extract('    function actualiserCompteurNotifications(count)', '    async function chargerCorrespondants(role,')}\nthis.load = chargerNotifications;`, context);
+  context.surveillerNotificationsVisibles = () => {};
+  await context.load();
+  const actions = container.children[0].children[3].children;
+  authorization = 'Bearer new';
+  actions[0].click();
+  actions[1].click();
+  assert.deepEqual(responses, []);
+});
+
+test('an in-flight invitation response disables both actions even after a card refresh', async () => {
+  for (const fail of [false, true]) {
+    let finish;
+    let reject;
+    const pending = new Promise((resolve, rejectPromise) => { finish = resolve; reject = rejectPromise; });
+    const groups = [];
+    const group = () => {
+      const actions = [{ disabled: false }, { disabled: false }];
+      const result = { dataset: { notificationId: 'notice' }, querySelectorAll: () => actions };
+      actions.forEach(button => { button.closest = () => result; });
+      return { result, actions };
+    };
+    const old = group();
+    groups.push(old.result);
+    const requests = [];
+    const context = {
+      connectedUser: { id: 'user', role: 'senior' }, invitationResponsesPending: new Map(),
+      document: { getElementById: () => ({ querySelectorAll: () => groups }) },
+      authHeaders: () => ({ Authorization: 'Bearer session' }),
+      planningRequest: (url, options) => {
+        requests.push({ url, options });
+        return requests.length === 1 ? pending : Promise.resolve({});
+      },
+      chargerNotifications: async () => {}, chargerPlanningPro: async () => {}, chargerPlanningServices: async () => {},
+      window: { generationLiaisonTranslateError: message => message }, showToast() {}
+    };
+    vm.runInNewContext(extract('    function definirActionsInvitation(', '    function formatDateTime('), context);
+    const notification = { id: 'notice', type: 'care_visit_invite', entityId: 'visit' };
+    const first = context.repondreInvitation(notification, 'accepted', old.actions[0]);
+    assert.ok(old.actions.every(button => button.disabled));
+    const replacement = group();
+    replacement.actions.forEach(button => { button.disabled = true; });
+    groups.splice(0, groups.length, replacement.result);
+    const second = context.repondreInvitation(notification, 'declined', replacement.actions[1]);
+    await second;
+    assert.equal(requests.length, 1);
+    if (fail) reject(new Error('offline'));
+    else finish({});
+    await first;
+    assert.equal(context.invitationResponsesPending.size, 0);
+    assert.ok(old.actions.every(button => button.disabled === !fail));
+    assert.ok(replacement.actions.every(button => button.disabled === !fail));
+    assert.equal(requests.length, fail ? 1 : 2);
+  }
+});
+
+test('an old invitation response cannot unlock a newer session response', async () => {
+  for (const failOld of [false, true]) {
+    let token = 'Bearer old';
+    const deferred = [];
+    const group = () => {
+      const buttons = [{ disabled: false }, { disabled: false }];
+      const actions = { dataset: { notificationId: 'notice' }, querySelectorAll: () => buttons };
+      buttons.forEach(button => { button.closest = () => actions; });
+      return { actions, buttons };
+    };
+    const old = group();
+    const current = group();
+    const visible = [old.actions];
+    const context = {
+      connectedUser: { id: 'user', role: 'senior' }, invitationResponsesPending: new Map(),
+      document: { getElementById: () => ({ querySelectorAll: () => visible }) },
+      authHeaders: () => ({ Authorization: token }),
+      planningRequest: () => new Promise((resolve, reject) => deferred.push({ resolve, reject })),
+      chargerNotifications: async () => {}, chargerPlanningPro: async () => {}, chargerPlanningServices: async () => {},
+      window: { generationLiaisonTranslateError: message => message }, showToast() {}, console: { error() {} }
+    };
+    vm.runInNewContext(extract('    function definirActionsInvitation(', '    function formatDateTime('), context);
+    const notification = { id: 'notice', type: 'care_visit_invite', entityId: 'visit' };
+    const first = context.repondreInvitation(notification, 'accepted', old.buttons[0]);
+    token = 'Bearer new';
+    visible.splice(0, visible.length, current.actions);
+    const second = context.repondreInvitation(notification, 'declined', current.buttons[1]);
+    assert.equal(deferred.length, 2);
+    if (failOld) deferred[0].reject(new Error('old error'));
+    else deferred[0].resolve({});
+    await first;
+    assert.equal(context.invitationResponsesPending.size, 1);
+    assert.ok(current.buttons.every(button => button.disabled));
+    deferred[1].reject(new Error('new error'));
+    await second;
+    assert.equal(context.invitationResponsesPending.size, 0);
+    assert.ok(current.buttons.every(button => !button.disabled));
+  }
+});
+
+test('invitation responses report saved and failed operations accurately', async () => {
+  for (const kind of ['care_visit_invite', 'service_booking_invite']) {
+    for (const failure of ['none', 'answer', 'read', 'refresh']) {
+      const requests = [];
+      const toasts = [];
+      const logs = [];
+      const button = { disabled: false };
+      const context = {
+        connectedUser: { id: 'user', role: 'senior' }, invitationResponsesPending: new Map(),
+        document: { getElementById: () => null },
+        authHeaders: () => ({ Authorization: 'Bearer session' }),
+        planningRequest: async (url, options) => {
+          requests.push({ url, options });
+          if (requests.length === 1 && failure === 'answer') throw new Error('answer failed');
+          if (requests.length === 2 && failure === 'read') throw new Error('read failed');
+        },
+        chargerNotifications: async () => { if (failure === 'refresh') throw new Error('refresh failed'); },
+        chargerPlanningPro: async () => {}, chargerPlanningServices: async () => {},
+        window: { generationLiaisonTranslateError: message => message },
+        console: { error: (...args) => logs.push(args) },
+        showToast: (...args) => toasts.push(args)
+      };
+      vm.runInNewContext(extract('    function definirActionsInvitation(', '    function formatDateTime('), context);
+      await context.repondreInvitation({ type: kind, entityId: 'visit', id: 'notice' }, 'accepted', button);
+      assert.match(requests[0].url, kind === 'care_visit_invite' ? /visits\/visit\/response/ : /bookings\/visit/);
+      if (kind === 'care_visit_invite') assert.equal(requests[0].options.body.notificationId, 'notice');
+      if (kind === 'service_booking_invite') assert.equal(requests[0].options.body.expectedStatus, 'requested');
+      assert.equal(button.disabled, failure !== 'answer');
+      if (failure === 'answer') {
+        assert.equal(requests.length, 1);
+        assert.equal(toasts[0][0], 'answer failed');
+      } else {
+        assert.equal(requests.length, 2);
+        assert.equal(toasts[0][0], failure === 'read'
+          ? 'Réponse enregistrée, mais la notification n’a pas pu être marquée comme lue.'
+          : failure === 'refresh' ? 'Réponse enregistrée, mais impossible d’actualiser les données.'
+            : 'Rendez-vous accepté et ajouté à votre agenda.');
+      }
+      assert.equal(logs.length, ['read', 'refresh'].includes(failure) ? 1 : 0);
+    }
+  }
+});
+
+test('invitation refusal uses the correct status and requires a connected account', async () => {
+  for (const kind of ['care_visit_invite', 'service_booking_invite']) {
+    const requests = [];
+    const toasts = [];
+    const context = {
+      connectedUser: null, invitationResponsesPending: new Map(), document: { getElementById: () => null },
+      authHeaders: () => ({ Authorization: 'Bearer session' }),
+      planningRequest: async (url, options) => { requests.push({ url, options }); },
+      chargerNotifications: async () => {}, chargerPlanningPro: async () => {}, chargerPlanningServices: async () => {},
+      window: { generationLiaisonTranslateError: message => message }, showToast: (...args) => toasts.push(args)
+    };
+    vm.runInNewContext(extract('    function definirActionsInvitation(', '    function formatDateTime('), context);
+    const notification = { type: kind, entityId: 'visit', id: 'notice' };
+    const button = { disabled: false };
+    await context.repondreInvitation(notification, 'declined', button);
+    assert.equal(requests.length, 0);
+    assert.equal(button.disabled, false);
+    assert.equal(toasts[0][0], 'Veuillez vous connecter pour continuer.');
+    context.connectedUser = { id: 'user', role: 'senior' };
+    await context.repondreInvitation(notification, 'declined', button);
+    assert.equal(kind === 'care_visit_invite' ? requests[0].options.body.acceptanceStatus : requests[0].options.body.status,
+      kind === 'care_visit_invite' ? 'declined' : 'cancelled');
+    if (kind === 'care_visit_invite') assert.equal(requests[0].options.body.notificationId, 'notice');
+    if (kind === 'service_booking_invite') assert.equal(requests[0].options.body.expectedStatus, 'requested');
+    assert.equal(toasts[1][0], 'Demande de rendez-vous refusée.');
+  }
+});
+
+test('stale invitation errors refresh the list without hiding the original error', async () => {
+  for (const [status, refreshFailure] of [[404, false], [409, false], [409, true], [500, false]]) {
+    let refreshes = 0;
+    const toasts = [];
+    const logs = [];
+    const button = { disabled: false };
+    const context = {
+      connectedUser: { id: 'user', role: 'pro' }, invitationResponsesPending: new Map(),
+      document: { getElementById: () => null }, authHeaders: () => ({ Authorization: 'Bearer session' }),
+      planningRequest: async () => { const error = new Error('answer rejected'); error.status = status; throw error; },
+      chargerNotifications: async () => { refreshes++; if (refreshFailure) throw new Error('refresh failed'); },
+      window: { generationLiaisonTranslateError: message => message },
+      showToast: (...args) => toasts.push(args), console: { error: (...args) => logs.push(args) }
+    };
+    vm.runInNewContext(extract('    function definirActionsInvitation(', '    function formatDateTime('), context);
+    await context.repondreInvitation({ type: 'service_booking_invite', entityId: 'visit', id: 'notice' }, 'declined', button);
+    assert.equal(refreshes, status === 500 ? 0 : 1);
+    assert.equal(toasts[0][0], 'answer rejected');
+    assert.equal(logs.length, refreshFailure ? 1 : 0);
+    assert.equal(button.disabled, false);
+  }
+});
+
+test('an invitation conflict refresh cannot alert a different session', async () => {
+  let token = 'Bearer old';
+  let entered;
+  let finish;
+  const waiting = new Promise(resolve => { entered = resolve; });
+  const refresh = new Promise(resolve => { finish = resolve; });
+  const toasts = [];
+  const context = {
+    connectedUser: { id: 'user', role: 'pro' }, invitationResponsesPending: new Map(),
+    document: { getElementById: () => null }, authHeaders: () => ({ Authorization: token }),
+    planningRequest: async () => { const error = new Error('already handled'); error.status = 409; throw error; },
+    chargerNotifications: () => { entered(); return refresh; },
+    window: { generationLiaisonTranslateError: message => message }, showToast: (...args) => toasts.push(args)
+  };
+  vm.runInNewContext(extract('    function definirActionsInvitation(', '    function formatDateTime('), context);
+  const result = context.repondreInvitation({ type: 'care_visit_invite', entityId: 'visit', id: 'notice' }, 'declined', { disabled: false });
+  await waiting;
+  token = 'Bearer new';
+  finish();
+  await result;
+  assert.deepEqual(toasts, []);
+  assert.equal(context.invitationResponsesPending.size, 0);
+});
+
+test('invitation responses stop when account, role or session changes', async () => {
+  for (const phase of ['answer', 'answer-error', 'read', 'read-error', 'refresh', 'refresh-error']) {
+    for (const change of ['account', 'role', 'token']) {
+      let token = 'Bearer old';
+      let entered;
+      let resolveDeferred;
+      let rejectDeferred;
+      const waiting = new Promise(resolve => { entered = resolve; });
+      const deferred = new Promise((resolve, reject) => { resolveDeferred = resolve; rejectDeferred = reject; });
+      const requests = [];
+      const toasts = [];
+      const logs = [];
+      let refreshes = 0;
+      const context = {
+        connectedUser: { id: 'old', role: 'senior' }, invitationResponsesPending: new Map(),
+        document: { getElementById: () => null },
+        authHeaders: () => ({ Authorization: token }),
+        planningRequest: (url, options) => {
+          requests.push({ url, options });
+          if ((phase.startsWith('answer') && requests.length === 1) ||
+              (phase.startsWith('read') && requests.length === 2)) {
+            entered();
+            return deferred;
+          }
+          return Promise.resolve({});
+        },
+        chargerNotifications: () => {
+          refreshes++;
+          if (phase.startsWith('refresh')) { entered(); return deferred; }
+          return Promise.resolve();
+        },
+        chargerPlanningPro: async () => {}, chargerPlanningServices: async () => {},
+        window: { generationLiaisonTranslateError: message => message },
+        console: { error: (...args) => logs.push(args) },
+        showToast: (...args) => toasts.push(args)
+      };
+      vm.runInNewContext(extract('    function definirActionsInvitation(', '    function formatDateTime('), context);
+      const response = context.repondreInvitation(
+        { type: 'care_visit_invite', entityId: 'visit', id: 'notice' }, 'accepted', { disabled: false }
+      );
+      await waiting;
+      if (change === 'account') context.connectedUser = { id: 'new', role: 'senior' };
+      if (change === 'role') context.connectedUser = { id: 'old', role: 'aidant' };
+      if (change === 'token') token = 'Bearer new';
+      if (phase.endsWith('error')) rejectDeferred(new Error('late error'));
+      else resolveDeferred({});
+      await response;
+      assert.equal(requests.length, phase.startsWith('answer') ? 1 : 2, `${phase}/${change}`);
+      assert.equal(refreshes, phase.startsWith('refresh') ? 1 : 0, `${phase}/${change}`);
+      assert.deepEqual(toasts, [], `${phase}/${change}`);
+      assert.equal(logs.length, phase.endsWith('error') ? 1 : 0, `${phase}/${change}`);
+    }
+  }
+});
+
 test('read receipts refresh only for the open and visible conversation', () => {
   const calls = [];
   const select = { value: 'contact' };
-  const container = {};
+  const container = { contains: element => element === 'in-list', scrollTop: 0 };
   const context = {
-    connectedUser: { id: 'senior', role: 'senior' },
+    connectedUser: { id: 'senior', role: 'senior' }, activeReadAloud: null,
     openMessageConversations: { senior: 'contact' },
     document: { getElementById: id => id === 'message-contact-senior' ? select : container },
     notificationVisible: () => context.visible,
-    ouvrirConversation: role => calls.push(role),
+    ouvrirConversation: (role, focusId, isCurrent) => calls.push({ role, isCurrent }),
     visible: true
   };
   vm.runInNewContext(
@@ -2241,12 +3574,171 @@ test('read receipts refresh only for the open and visible conversation', () => {
     'globalThis.refresh = rafraichirConversationVisible;', context
   );
   context.refresh();
+  assert.equal(calls[0].isCurrent(), true);
+  context.document.activeElement = 'in-list';
+  assert.equal(calls[0].isCurrent(), false);
+  context.refresh();
+  context.document.activeElement = null;
+  context.activeReadAloud = { button: {} };
+  context.refresh();
+  context.activeReadAloud = null;
+  container.scrollTop = 40;
+  context.refresh();
+  container.scrollTop = 0;
   context.visible = false;
   context.refresh();
   context.visible = true;
   select.value = 'different';
   context.refresh();
-  assert.deepEqual(calls, ['senior']);
+  assert.deepEqual(calls.map(call => call.role), ['senior']);
+});
+
+test('senior unread messages advance only after confirmed individual reading', async () => {
+  const elements = new Map(), calls = [];
+  const node = () => ({
+    children: [], attributes: {}, listeners: {}, style: { setProperty() {} },
+    hidden: false,
+    setAttribute(name, value) { this.attributes[name] = value; },
+    getAttribute(name) { return this.attributes[name]; },
+    append(...items) { items.forEach(item => { item.parent = this; this.children.push(item); }); },
+    replaceChildren(...items) { this.children = []; this.append(...items); },
+    addEventListener(name, callback) { this.listeners[name] = callback; },
+    querySelector(selector) { return this.children.find(child => selector === '[data-mark-message-read]' && 'data-mark-message-read' in child.attributes); },
+    querySelectorAll() { return this.children.filter(child => 'data-message-direction' in child.attributes); },
+    remove() { this.parent.children = this.parent.children.filter(child => child !== this); },
+    focus() { context.document.activeElement = this; },
+    scrollIntoView() {}
+  });
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, node());
+    return elements.get(id);
+  };
+  const select = element('message-contact-senior');
+  select.value = 'contact';
+  select.options = [{ value: 'contact' }];
+  select.selectedOptions = [{ text: 'Camille' }];
+  const filter = element('message-filter-senior');
+  filter.value = 'unread';
+  let shouldFail = false;
+  const context = {
+    connectedUser: { id: 'senior', role: 'senior' }, seniorMessageLoadRevision: 0, authenticatedViewRevision: 0,
+    openMessageConversations: {}, accountPhotoObjectUrl: null,
+    document: { getElementById: element, createElement: node },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: () => 'Erreur' },
+    stopReadAloud() {}, reinitialiserPhotoMessages() {}, chargerPhotoMessages() {},
+    makeTextElement: (tag, text) => Object.assign(node(), { textContent: text }),
+    createReadAloudButton: () => node(), formatDateTime: () => 'date',
+    chargerNotifications() {}, chargerBoiteReception() {},
+    seniorLinksRequest: async (url, options) => {
+      calls.push({ url, options });
+      if (options) {
+        if (shouldFail) throw new Error('offline');
+        return {};
+      }
+      return { hasMore: true, messages: [
+        { id: 'old', mine: false, body: 'Lu', readAt: 'today' },
+        { id: 'first', mine: false, body: 'Bonjour', readAt: null },
+        { id: 'second', mine: false, body: 'À bientôt', readAt: null }
+      ] };
+    }
+  };
+  vm.runInNewContext(
+    `${extract('    function appliquerFiltreMessages(', '    function reinitialiserFiltresMessages()')}\n` +
+    `${extract('    async function ouvrirConversation(role, focusId', '    let seniorConversationLoadingRevision')}`, context);
+  assert.equal(await context.ouvrirConversation('senior'), true);
+  const list = element('message-list-senior');
+  assert.deepEqual(list.children.map(item => item.hidden), [true, false, false]);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].url, /\?view=unread$/);
+  assert.equal(element('message-more-unread-senior').hidden, false);
+  const firstButton = list.children[1].querySelector('[data-mark-message-read]');
+  shouldFail = true;
+  await firstButton.listeners.click();
+  assert.equal(firstButton.disabled, false);
+  assert.equal(list.children[1].hidden, false);
+  assert.equal(element('message-status-senior').textContent, 'Erreur');
+  shouldFail = false;
+  context.document.activeElement = firstButton;
+  await firstButton.listeners.click();
+  assert.deepEqual(Array.from(calls.at(-1).options.body.ids), ['first']);
+  assert.deepEqual(list.children.map(item => item.hidden), [true, true, false]);
+  assert.equal(context.document.activeElement, list.children[2]);
+  filter.value = 'all';
+  context.appliquerFiltreMessages(list, filter, element('message-filter-status-senior'));
+  assert.deepEqual(list.children.map(item => item.hidden), [false, false, false]);
+
+  filter.value = 'unread';
+  context.appliquerFiltreMessages(list, filter, element('message-filter-status-senior'));
+  let finishLoad;
+  const load = new Promise(resolve => { finishLoad = resolve; });
+  context.seniorLinksRequest = async (url, options) => options ? {} : load;
+  const pendingLoad = context.ouvrirConversation('senior');
+  const secondButton = list.children[2].querySelector('[data-mark-message-read]');
+  await secondButton.listeners.click();
+  finishLoad({ messages: [{ id: 'second', mine: false, body: 'À bientôt', readAt: null }] });
+  assert.equal(await pendingLoad, false);
+  assert.deepEqual(list.children.map(item => item.hidden), [true, true, true]);
+  assert.match(element('message-filter-status-senior').textContent, /Aucun message non lu/);
+
+  let finishRead;
+  context.seniorLinksRequest = async (url, options) => options
+    ? new Promise(resolve => { finishRead = resolve; })
+    : { messages: [{ id: 'new', mine: false, body: 'Bonjour', readAt: null }] };
+  await context.ouvrirConversation('senior');
+  const pendingRead = list.children[0].querySelector('[data-mark-message-read]').listeners.click();
+  context.authenticatedViewRevision++;
+  element('message-status-senior').textContent = 'Nouvelle session';
+  finishRead({});
+  await pendingRead;
+  assert.equal(element('message-status-senior').textContent, 'Nouvelle session');
+  assert.equal(list.children[0].hidden, false);
+
+  const paths = [];
+  context.seniorLinksRequest = async url => {
+    paths.push(url);
+    return { messages: [{ id: 'old', mine: false, body: 'Déjà lu', readAt: 'today' }] };
+  };
+  assert.equal(await context.ouvrirConversation('senior', 'old'), true);
+  assert.deepEqual(paths, ['/api/messages/contact?focus=old&view=unread', '/api/messages/contact?focus=old']);
+  assert.equal(filter.value, 'all');
+  assert.equal(element('message-more-unread-senior').hidden, true);
+
+  let finishFilteredLoad;
+  const filteredLoad = new Promise(resolve => { finishFilteredLoad = resolve; });
+  paths.length = 0;
+  filter.value = 'unread';
+  context.seniorLinksRequest = async url => {
+    paths.push(url);
+    return paths.length === 1 ? filteredLoad : { messages: [] };
+  };
+  const pendingFilter = context.ouvrirConversation('senior');
+  filter.value = 'all';
+  finishFilteredLoad({ messages: [] });
+  assert.equal(await pendingFilter, true);
+  assert.deepEqual(paths, ['/api/messages/contact?view=unread', '/api/messages/contact']);
+
+  filter.value = 'unread';
+  context.seniorLinksRequest = async () => ({ messages: [{ id: 'm1', mine: false, body: 'À lire', readAt: null }] });
+  await context.ouvrirConversation('senior');
+  let finishMark, finishStale, loads = 0;
+  context.seniorLinksRequest = (url, options) => {
+    if (options) return new Promise(resolve => { finishMark = resolve; });
+    if (++loads === 1) return new Promise(resolve => { finishStale = resolve; });
+    return Promise.resolve({ messages: [
+      { id: 'older', mine: true, body: 'Réponse précédente', readAt: null },
+      { id: 'm1', mine: false, body: 'À lire', readAt: 'today' }
+    ] });
+  };
+  const marking = list.children[0].querySelector('[data-mark-message-read]').listeners.click();
+  filter.value = 'all';
+  const staleAll = context.ouvrirConversation('senior');
+  finishMark({});
+  await marking;
+  await new Promise(resolve => setImmediate(resolve));
+  finishStale({ messages: [{ id: 'm1', mine: false, body: 'À lire', readAt: null }] });
+  assert.equal(await staleAll, false);
+  assert.equal(list.getAttribute('data-loaded-filter'), 'all');
+  assert.deepEqual(list.children.map(item => item.getAttribute('data-message-id')), ['older', 'm1']);
 });
 
 test('message direction filter keeps transmissions visible and reports an empty selection', () => {
@@ -2276,7 +3768,7 @@ test('message direction filter keeps transmissions visible and reports an empty 
   assert.match(status.textContent, /Aucun message/);
 });
 
-test('opening a conversation marks received messages read and displays the sender receipt after refresh', async () => {
+test('opening a caregiver conversation marks received messages read and displays sender receipts', async () => {
   const container = { children: [], replaceChildren() { this.children = []; }, append(item) { this.children.push(item); } };
   const select = { value: 'contact', options: [{ value: '' }, { value: 'contact' }], selectedOptions: [{ text: 'Contact' }] };
   const status = {};
@@ -2284,13 +3776,15 @@ test('opening a conversation marks received messages read and displays the sende
   const calls = [];
   let senderRead = false;
   const context = {
-    connectedUser: { id: 'senior', role: 'senior' },
+    connectedUser: { id: 'aidant', role: 'aidant' },
     openMessageConversations: {},
+    stopReadAloud() {},
+    createReadAloudButton: (text, ariaLabel) => ({ text, ariaLabel }),
     window: { generationLiaisonTranslate: text => text },
     accountPhotoObjectUrl: null, messagePhotoObjectUrl: null, messagePhotoLoadId: 0,
     SERVER_URL: '', authHeaders: () => ({}), fetch: async () => ({ status: 404 }),
     document: {
-      getElementById: id => id === 'message-contact-senior' ? select : id === 'message-list-senior' ? container : id === 'message-filter-senior' ? filter : status,
+      getElementById: id => id === 'message-contact-aidant' ? select : id === 'message-list-aidant' ? container : id === 'message-filter-aidant' ? filter : status,
       createElement: () => ({
         children: [], style: { setProperty() {} }, setAttribute() {},
         append(...items) { this.children.push(...items); }, replaceChildren(...items) { this.children = items; }
@@ -2313,15 +3807,15 @@ test('opening a conversation marks received messages read and displays the sende
     `${extract('    async function ouvrirConversation(role, focusId', '    function rafraichirConversationVisible()')}\n` +
     'globalThis.open = ouvrirConversation;', context
   );
-  assert.equal(await context.open('senior'), true);
+  assert.equal(await context.open('aidant'), true);
   assert.match(container.children[0].children[2].text, /Non lu/);
   assert.deepEqual(Array.from(calls[1].options.body.ids), ['received']);
   senderRead = true;
-  assert.equal(await context.open('senior'), true);
+  assert.equal(await context.open('aidant'), true);
   assert.match(container.children[0].children[2].text, /· Lu/);
   filter.value = 'sent';
   const before = calls.length;
-  assert.equal(await context.open('senior'), true);
+  assert.equal(await context.open('aidant'), true);
   assert.equal(calls.length, before + 1);
   assert.equal(calls.at(-1).options, undefined);
 });
@@ -2360,15 +3854,17 @@ test('message bubbles use the full conversation width and stay left-aligned', ()
 
 test('message bubbles distinguish participants and keep contact colours when options are reordered', async () => {
   for (const role of ['senior', 'aidant', 'pro']) {
-    const container = { children: [], replaceChildren() { this.children = []; }, append(item) { this.children.push(item); } };
+    const container = { children: [], setAttribute() {}, replaceChildren() { this.children = []; }, append(item) { this.children.push(item); } };
     const select = {
       value: 'alice', options: [{ value: '' }, { value: 'alice' }, { value: 'bob' }],
       selectedOptions: [{ text: 'Alice' }]
     };
     const status = {};
     const context = {
-      connectedUser: { id: 'user', role },
+      connectedUser: { id: 'user', role }, seniorMessageLoadRevision: 0, authenticatedViewRevision: 0,
       openMessageConversations: {},
+      stopReadAloud() {},
+      createReadAloudButton: (text, ariaLabel) => ({ text, ariaLabel }),
       window: { generationLiaisonTranslate: text => text },
       accountPhotoObjectUrl: null, messagePhotoObjectUrl: null, messagePhotoLoadId: 0,
       SERVER_URL: '', authHeaders: () => ({}), fetch: async () => ({ status: 404 }),
@@ -2397,6 +3893,8 @@ test('message bubbles distinguish participants and keep contact colours when opt
     assert.equal(container.children[1].className, 'message-bubble');
     assert.equal(container.children[0].children[0].children[0].textContent, '🧑');
     assert.equal(container.children[1].children[0].children[0].textContent, '🧑');
+    assert.equal(container.children[0].children[3].ariaLabel, 'Écouter le message');
+    assert.equal(container.children[1].children[3].ariaLabel, 'Écouter le message');
     const aliceColour = container.children[1].style['--message-background'];
     assert.match(aliceColour, /^hsl\(/);
     select.options.reverse();
@@ -2482,7 +3980,10 @@ test('notification activation is offered only when the server is configured', as
   const channelStatus = {};
   let configured = false;
   const context = {
-    connectedUser: { role: 'senior' },
+    connectedUser: { id: 'user', role: 'senior' },
+    authHeaders: () => ({ Authorization: 'Bearer session' }), notificationPreferencesRevision: 0, notificationPreferencesSaving: null,
+    notificationPreferencesSession: { userId: 'user', role: 'senior', authorization: 'Bearer session' },
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
     afficherTexteNotification: (element, text) => { element.textContent = text; },
     document: { querySelector: selector => {
       if (selector.startsWith('.notification-preferences-form')) return form;
@@ -2497,11 +3998,12 @@ test('notification activation is offered only when the server is configured', as
       : { channels: { email: false, sms: false, webPush: configured } }
   };
   vm.runInNewContext(
-    `${extract('    async function chargerPreferencesNotification()', '    async function activerNotificationsPush(button)')}\n` +
+    `${extract('    async function synchroniserLangueAbonnementPush()', '    async function activerNotificationsPush(button)')}\n` +
     'globalThis.loadPreferences = chargerPreferencesNotification;', context
   );
   for (const role of ['senior', 'aidant', 'pro']) {
     context.connectedUser.role = role;
+    context.notificationPreferencesSession.role = role;
     configured = false;
     await context.loadPreferences();
     assert.equal(button.disabled, true);
@@ -2513,6 +4015,118 @@ test('notification activation is offered only when the server is configured', as
   }
 });
 
+test('notification preferences ignore stale sessions and do not reload during a save', async () => {
+  let authorization = 'Bearer old';
+  const pending = [];
+  const fields = {
+    '[data-notification-phone]': { value: '' },
+    '[data-email-enabled]': { checked: false },
+    '[data-sms-enabled]': { checked: false },
+    'button[type="submit"]': { disabled: false }
+  };
+  const form = {
+    dataset: { role: 'aidant' },
+    querySelector: key => fields[key],
+    reset() { fields['[data-notification-phone]'].value = ''; fields['[data-email-enabled]'].checked = false; fields['[data-sms-enabled]'].checked = false; },
+    addEventListener(event, callback) { this[event] = callback; }
+  };
+  const pushButton = {}, status = {}, channels = {}, toasts = [];
+  const context = {
+    connectedUser: { id: 'user', role: 'aidant' }, notificationPreferencesRevision: 0,
+    notificationPreferencesSession: null, notificationPreferencesSaving: null, notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
+    authHeaders: () => ({ Authorization: authorization }),
+    document: {
+      querySelector: selector => selector.startsWith('.notification-preferences-form') ? form
+        : selector.startsWith('.enable-push-button') ? pushButton
+          : selector.endsWith('.push-status') ? status : channels,
+      querySelectorAll: selector => selector === '.notification-preferences-form' ? [form] : []
+    },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    localStorage: { getItem: () => null }, PUSH_TOKEN_KEY: 'push',
+    afficherTexteNotification: (element, text) => { element.textContent = text; },
+    planningRequest: (url, options) => new Promise((resolve, reject) => pending.push({ url, options, resolve, reject })),
+    showToast: message => toasts.push(message), console: { error() {} }
+  };
+  vm.runInNewContext(
+    `${extract('    async function synchroniserLangueAbonnementPush()', '    async function activerNotificationsPush(button)')}\n` +
+    `${extract('    function configurerPreferencesNotification()', '    async function demanderClotureCompte(button)')}\n` +
+    'globalThis.load = chargerPreferencesNotification; globalThis.configure = configurerPreferencesNotification; globalThis.session = actualiserSessionPreferencesNotification;', context
+  );
+  context.configure();
+  context.session(context.connectedUser);
+  authorization = 'Bearer other-session';
+  await context.load();
+  await form.submit({ preventDefault() {} });
+  assert.equal(pending.length, 0);
+  assert.match(toasts.pop(), /session a changé/);
+  authorization = 'Bearer old';
+  const old = context.load();
+  assert.ok(pending.slice(0, 2).every(request => request.options.includeSenior === false));
+  authorization = 'Bearer new';
+  context.session(context.connectedUser);
+  const current = context.load();
+  pending[0].resolve({ phone: 'old', emailEnabled: true, smsEnabled: true });
+  pending[1].resolve({ channels: { email: true, sms: true, webPush: true } });
+  await old;
+  assert.equal(fields['[data-notification-phone]'].value, '');
+  pending[2].resolve({ phone: 'new', emailEnabled: false, smsEnabled: false });
+  pending[3].resolve({ channels: { email: true, sms: true, webPush: true } });
+  await current;
+  assert.equal(fields['[data-notification-phone]'].value, 'new');
+  fields['[data-notification-phone]'].value = '+33612345678';
+  const saving = form.submit({ preventDefault() {} });
+  assert.equal(pending[4].options.includeSenior, false);
+  assert.equal(fields['button[type="submit"]'].disabled, true);
+  await context.load();
+  assert.equal(pending.length, 5);
+  context.session(null);
+  assert.equal(fields['[data-notification-phone]'].value, '');
+  assert.equal(fields['button[type="submit"]'].disabled, false);
+  authorization = 'Bearer another';
+  pending[4].resolve({ phone: 'old saved value' });
+  await saving;
+  assert.equal(fields['[data-notification-phone]'].value, '');
+  assert.deepEqual(toasts, []);
+  context.session(context.connectedUser);
+  fields['[data-notification-phone]'].value = '+33612345678';
+  const saved = form.submit({ preventDefault() {} });
+  pending[5].resolve({ phone: '+33612345678' });
+  await saved;
+  assert.equal(fields['[data-notification-phone]'].value, '+33612345678');
+  assert.equal(fields['button[type="submit"]'].disabled, false);
+  assert.deepEqual(toasts, ['Préférences de notification enregistrées']);
+  const failed = form.submit({ preventDefault() {} });
+  pending[6].reject(new Error('Enregistrement impossible.'));
+  await failed;
+  assert.equal(fields['[data-notification-phone]'].value, '+33612345678');
+  assert.equal(fields['button[type="submit"]'].disabled, false);
+  assert.equal(toasts.at(-1), 'Enregistrement impossible.');
+  const loadingEdited = context.load();
+  fields['[data-notification-phone]'].value = 'nouveau brouillon';
+  fields['[data-sms-enabled]'].checked = true;
+  pending[7].resolve({ phone: 'serveur', emailEnabled: true, smsEnabled: false });
+  pending[8].resolve({ channels: { email: true, sms: false, webPush: true } });
+  await loadingEdited;
+  assert.equal(fields['[data-notification-phone]'].value, 'nouveau brouillon');
+  assert.equal(fields['[data-email-enabled]'].checked, true);
+  assert.equal(fields['[data-sms-enabled]'].checked, true);
+  assert.equal(fields['[data-sms-enabled]'].disabled, false);
+  fields['[data-notification-phone]'].value = '+33612345678';
+  const editedDuringSave = form.submit({ preventDefault() {} });
+  fields['[data-notification-phone]'].value = 'édition ultérieure';
+  pending[9].resolve({ phone: '+33 6 12 34 56 78' });
+  await editedDuringSave;
+  assert.equal(fields['[data-notification-phone]'].value, 'édition ultérieure');
+  assert.match(toasts.at(-1), /modifications récentes ne sont pas encore enregistrées/);
+  context.notificationPushOperations.add(authorization);
+  const loadingWhilePushChanges = context.load();
+  pending[10].resolve({ phone: 'serveur', emailEnabled: true, smsEnabled: true });
+  pending[11].resolve({ channels: { email: true, sms: true, webPush: true } });
+  await loadingWhilePushChanges;
+  assert.equal(pushButton.disabled, true);
+  context.notificationPushOperations.delete(authorization);
+});
+
 test('iOS native push is unavailable without affecting Android or existing removal', async () => {
   const form = { querySelector: () => ({}) };
   const button = {};
@@ -2522,6 +4136,9 @@ test('iOS native push is unavailable without affecting Android or existing remov
   let permissionRequests = 0;
   const context = {
     connectedUser: { id: 'user-1', role: 'senior' },
+    authHeaders: () => ({ Authorization: 'Bearer session' }), notificationPreferencesRevision: 0, notificationPreferencesSaving: null,
+    notificationPreferencesSession: { userId: 'user-1', role: 'senior', authorization: 'Bearer session' },
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
     afficherTexteNotification: (element, text) => { element.textContent = text; },
     document: { querySelector: selector => {
       if (selector.startsWith('.notification-preferences-form')) return form;
@@ -2537,7 +4154,8 @@ test('iOS native push is unavailable without affecting Android or existing remov
     console
   };
   vm.runInNewContext(
-    `${extract('    async function demanderNotificationsAutomatiquement(user)', '    async function activerNotificationsPush(button)')}\n` +
+    `${extract('    async function demanderNotificationsAutomatiquement(user)', '    async function chargerPreferencesNotification()')}\n` +
+    `${extract('    async function synchroniserLangueAbonnementPush()', '    async function activerNotificationsPush(button)')}\n` +
     'globalThis.loadPreferences = chargerPreferencesNotification; globalThis.requestAutomatically = demanderNotificationsAutomatiquement;', context
   );
   await context.requestAutomatically(context.connectedUser);
@@ -2564,6 +4182,9 @@ test('notification permission is requested once only when supported and configur
   const notification = { permission: 'default', requestPermission: async () => { calls.push('permission'); return 'granted'; } };
   const context = {
     connectedUser: { id: 'user-1', role: 'senior' },
+    authHeaders: () => ({ Authorization: 'Bearer session' }),
+    notificationPreferencesSession: { userId: 'user-1', role: 'senior', authorization: 'Bearer session' },
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
     afficherTexteNotification: (element, text) => { element.textContent = text; },
     navigator: { serviceWorker: {} },
     window: { PushManager: {}, Notification: notification },
@@ -2588,6 +4209,7 @@ test('notification permission is requested once only when supported and configur
   await context.requestAutomatically(context.connectedUser);
   assert.equal(calls.filter(item => item === 'permission').length, 1);
   context.connectedUser = { id: 'user-2', role: 'aidant' };
+  context.notificationPreferencesSession = { userId: 'user-2', role: 'aidant', authorization: 'Bearer session' };
   stored.set('pushWasDisabled', '1');
   await context.requestAutomatically(context.connectedUser);
   stored.delete('pushWasDisabled');
@@ -2605,6 +4227,124 @@ test('notification permission is requested once only when supported and configur
   };
   await context.requestAutomatically({ id: 'user-2', role: 'aidant' });
   assert.equal(calls.filter(item => item === 'permission').length, 1);
+});
+
+test('automatic notification permission ignores an earlier session of the same account', async () => {
+  for (const phase of ['configuration', 'permission']) {
+    let authorization = 'Bearer old';
+    let finishConfiguration, finishPermission;
+    const configuration = new Promise(resolve => { finishConfiguration = resolve; });
+    const permission = new Promise(resolve => { finishPermission = resolve; });
+    const stored = new Map(), calls = [], status = {};
+    const notification = {
+      permission: 'default',
+      requestPermission: () => { calls.push('permission'); return permission; }
+    };
+    const context = {
+      connectedUser: { id: 'user', role: 'senior' },
+      authHeaders: () => ({ Authorization: authorization }),
+      notificationPreferencesSession: { userId: 'user', role: 'senior', authorization },
+      notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
+      navigator: { serviceWorker: {} }, window: { PushManager: {}, Notification: notification },
+      Notification: notification, PUSH_TOKEN_KEY: 'push',
+      localStorage: { getItem: key => stored.get(key) || null, setItem: (key, value) => stored.set(key, value) },
+      planningRequest: (url, options) => {
+        assert.equal(url, '/api/notifications/config');
+        assert.equal(options.includeSenior, false);
+        return configuration;
+      },
+      document: { querySelector: () => status },
+      afficherTexteNotification: (element, text) => { element.textContent = text; },
+      showToast: message => calls.push(message), console: { error() {} }
+    };
+    vm.runInNewContext(
+      `${extract('    async function demanderNotificationsAutomatiquement(user)', '    async function synchroniserLangueAbonnementPush()')}\n` +
+      'globalThis.requestAutomatically = demanderNotificationsAutomatiquement;', context
+    );
+    const request = context.requestAutomatically(context.connectedUser);
+    if (phase === 'permission') {
+      finishConfiguration({ channels: { webPush: true } });
+      await new Promise(setImmediate);
+      assert.deepEqual(calls, ['permission']);
+    }
+    authorization = 'Bearer new';
+    if (phase === 'configuration') finishConfiguration({ channels: { webPush: true } });
+    else finishPermission('granted');
+    await request;
+    assert.deepEqual(calls, phase === 'configuration' ? [] : ['permission']);
+    assert.equal(status.textContent, undefined);
+    assert.equal(stored.has('generation-liaison-push-requested-user'), phase === 'permission');
+  }
+});
+
+test('automatic notification permission cannot use an outdated view or overlap a push change', async () => {
+  let authorization = 'Bearer new', requests = 0;
+  const context = {
+    connectedUser: { id: 'user', role: 'senior' },
+    authHeaders: () => ({ Authorization: authorization }),
+    notificationPreferencesSession: { userId: 'user', role: 'senior', authorization: 'Bearer old' },
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
+    navigator: { serviceWorker: {} }, window: { PushManager: {}, Notification: {} },
+    Notification: { permission: 'default' }, PUSH_TOKEN_KEY: 'push',
+    localStorage: { getItem: () => null, setItem() {} },
+    planningRequest: async () => { requests++; return { channels: { webPush: false } }; },
+    console: { error() {} }
+  };
+  vm.runInNewContext(
+    `${extract('    async function demanderNotificationsAutomatiquement(user)', '    async function synchroniserLangueAbonnementPush()')}\n` +
+    'globalThis.requestAutomatically = demanderNotificationsAutomatiquement;', context
+  );
+  await context.requestAutomatically(context.connectedUser);
+  assert.equal(requests, 0);
+  authorization = 'Bearer old';
+  context.notificationPushOperations.add(authorization);
+  await context.requestAutomatically(context.connectedUser);
+  assert.equal(requests, 0);
+  context.notificationPushOperations.clear();
+  let finish, permissionRequests = 0;
+  const pending = new Promise(resolve => { finish = resolve; });
+  context.planningRequest = () => pending;
+  context.Notification.requestPermission = () => { permissionRequests++; return 'granted'; };
+  const request = context.requestAutomatically(context.connectedUser);
+  context.notificationPushOperations.add(authorization);
+  finish({ channels: { webPush: true } });
+  await request;
+  assert.equal(permissionRequests, 0);
+});
+
+test('a late permission response cannot overwrite a completed push deactivation', async () => {
+  let finish;
+  const permission = new Promise(resolve => { finish = resolve; });
+  const stored = new Map(), status = {}, toasts = [];
+  const context = {
+    connectedUser: { id: 'user', role: 'senior' },
+    authHeaders: () => ({ Authorization: 'Bearer session' }),
+    notificationPreferencesSession: { userId: 'user', role: 'senior', authorization: 'Bearer session' },
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
+    window: {
+      Capacitor: { getPlatform: () => 'android', isNativePlatform: () => true },
+      requestNativePushPermission: () => permission, generationLiaisonTranslate: text => text
+    },
+    PUSH_TOKEN_KEY: 'push',
+    localStorage: { getItem: key => stored.get(key) || null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
+    planningRequest: async () => ({ channels: { nativePush: true } }),
+    document: { querySelector: () => status },
+    afficherTexteNotification: (element, text) => { element.textContent = text; },
+    chargerPreferencesNotification: async () => {}, showToast: text => toasts.push(text), console: { error() {} }
+  };
+  vm.runInNewContext(
+    extract('    async function demanderNotificationsAutomatiquement(user)', '    async function synchroniserLangueAbonnementPush()') +
+    extract('    async function desactiverNotificationsPush(button)', '    function actualiserCompteurNotifications(count)') +
+    'globalThis.requestAutomatically = demanderNotificationsAutomatiquement; globalThis.disablePush = desactiverNotificationsPush;', context
+  );
+  const request = context.requestAutomatically(context.connectedUser);
+  await new Promise(setImmediate);
+  await context.disablePush({ dataset: { role: 'senior' } });
+  assert.equal(status.textContent, 'Notifications push désactivées sur cet appareil.');
+  finish('granted');
+  await request;
+  assert.equal(status.textContent, 'Notifications push désactivées sur cet appareil.');
+  assert.deepEqual(toasts, ['Notifications push désactivées']);
 });
 
 test('automatic native permission requests respect previously refused permissions', async () => {
@@ -2649,12 +4389,723 @@ test('iOS native push registration does not request permission or register a tok
   assert.equal(requests, 0);
 });
 
+test('web push activation stops local updates when its session changes', async () => {
+  for (const phase of ['permission', 'configuration', 'browser-registration', 'subscription', 'post']) {
+    let authorization = 'Bearer old', finish;
+    const pending = new Promise(resolve => { finish = resolve; });
+    const calls = [], stored = new Map(), status = {};
+    const button = { dataset: { role: 'aidant' } };
+    const subscription = { toJSON: () => ({ endpoint: 'https://push.example.test/device' }) };
+    const context = {
+      connectedUser: { id: 'user', role: 'aidant' },
+      authHeaders: () => ({ Authorization: authorization }),
+      notificationPreferencesSession: { userId: 'user', role: 'aidant', authorization },
+      notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
+      window: { PushManager: {}, Notification: {}, generationLiaisonTranslate: text => text },
+      Notification: { permission: phase === 'permission' ? 'default' : 'granted',
+        requestPermission: () => pending },
+      navigator: { serviceWorker: { register: async () => phase === 'browser-registration'
+        ? pending : { pushManager: { getSubscription: async () => phase === 'subscription' ? pending : subscription } } } },
+      document: { documentElement: { lang: 'fr' }, querySelector: () => status },
+      localStorage: { getItem: key => stored.get(key) || null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
+      PUSH_TOKEN_KEY: 'push',
+      planningRequest: async (url, options) => {
+        calls.push({ url, options });
+        if (url.endsWith('/config')) return phase === 'configuration' ? pending : { webPushPublicKey: 'key' };
+        if (phase === 'post') return pending;
+        throw new Error('registration should not be sent');
+      },
+      afficherTexteNotification: (element, text) => { element.textContent = text; },
+      chargerPreferencesNotification: async () => {}, showToast: () => { throw new Error('stale toast'); }, console: { error() {} }
+    };
+    vm.runInNewContext(
+      `${extract('    async function activerNotificationsPush(button)', '    function configurerPreferencesNotification()')}\n` +
+      'cleVapidVersOctets = () => []; globalThis.enablePush = activerNotificationsPush;', context
+    );
+    const activating = context.enablePush(button);
+    await new Promise(setImmediate);
+    authorization = 'Bearer new';
+    finish(phase === 'permission' ? 'granted' : phase === 'configuration'
+      ? { webPushPublicKey: 'key' } : phase === 'post' ? {} : phase === 'subscription'
+        ? subscription : { pushManager: { getSubscription: async () => subscription } });
+    await activating;
+    assert.equal(calls.some(call => call.url.endsWith('/push-subscriptions')), phase === 'post');
+    assert.equal(stored.has('push'), false);
+    assert.equal(status.textContent, undefined);
+  }
+});
+
+test('native push does not post a token after its session changes', async () => {
+  const client = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'push-client.js'), 'utf8');
+  const start = client.indexOf('window.registerNativePush = async');
+  const end = client.indexOf('window.unregisterNativePush = async', start);
+  let current = true, registration, posted = false;
+  const context = {
+    window: { Capacitor: { getPlatform: () => 'android' }, requestNativePushPermission: async () => 'granted' },
+    PushNotifications: {
+      addListener: async (event, callback) => {
+        if (event === 'registration') registration = callback;
+        return { remove: async () => {} };
+      },
+      register: async () => {}
+    },
+    fetch: async () => { posted = true; }, document: { documentElement: { lang: 'fr' } },
+    setTimeout: () => 1, clearTimeout() {}
+  };
+  vm.runInNewContext(client.slice(start, end), context);
+  const request = context.window.registerNativePush('', 'token', () => current);
+  const rejected = assert.rejects(request, /session a changé/);
+  await new Promise(setImmediate);
+  current = false;
+  await registration({ value: 'token' });
+  await rejected;
+  assert.equal(posted, false);
+});
+
+test('native push retains the server registration identifier', async () => {
+  const client = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'push-client.js'), 'utf8');
+  const start = client.indexOf('window.registerNativePush = async');
+  const end = client.indexOf('window.unregisterNativePush = async', start);
+  let registration;
+  const context = {
+    window: { Capacitor: { getPlatform: () => 'android' }, requestNativePushPermission: async () => 'granted' },
+    PushNotifications: {
+      addListener: async (event, callback) => {
+        if (event === 'registration') registration = callback;
+        return { remove: async () => {} };
+      },
+      register: async () => {}
+    },
+    fetch: async () => ({ ok: true, json: async () => ({ registrationId: 'server-id' }) }),
+    document: { documentElement: { lang: 'fr' } }, setTimeout: () => 1, clearTimeout() {}
+  };
+  vm.runInNewContext(client.slice(start, end), context);
+  const request = context.window.registerNativePush('', 'token');
+  await new Promise(setImmediate);
+  await registration({ value: 'device' });
+  const result = await request;
+  assert.equal(result.registrationId, 'server-id');
+  assert.equal(result.token, 'device');
+});
+
+test('native push settles when listener cleanup fails', async () => {
+  const client = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'push-client.js'), 'utf8');
+  const start = client.indexOf('window.registerNativePush = async');
+  const end = client.indexOf('window.unregisterNativePush = async', start);
+  for (const phase of ['registration', 'registrationError', 'timeout']) {
+    const listeners = {}, removed = [], errors = [];
+    let timeout, posted = false;
+    const context = {
+      window: { Capacitor: { getPlatform: () => 'android' }, requestNativePushPermission: async () => 'granted' },
+      PushNotifications: {
+        addListener: async (event, callback) => {
+          listeners[event] = callback;
+          return { remove: async () => {
+            removed.push(event);
+            if (event === 'registration') throw new Error('cleanup failed');
+          } };
+        },
+        register: async () => {}
+      },
+      fetch: async () => { posted = true; },
+      document: { documentElement: { lang: 'fr' } },
+      setTimeout: callback => { timeout = callback; return 1; }, clearTimeout() {},
+      console: { error: (...args) => errors.push(args) }
+    };
+    vm.runInNewContext(client.slice(start, end), context);
+    const request = context.window.registerNativePush('', 'token');
+    const rejected = assert.rejects(request, phase === 'registration' ? /cleanup failed/
+      : phase === 'registrationError' ? /device error/ : /service push n’a pas répondu/);
+    await new Promise(setImmediate);
+    if (phase === 'registration') await listeners.registration({ value: 'device' });
+    else if (phase === 'registrationError') await listeners.registrationError({ error: 'device error' });
+    else await timeout();
+    await rejected;
+    assert.deepEqual(removed.sort(), ['registration', 'registrationError']);
+    assert.equal(posted, false);
+    assert.equal(errors.length, phase === 'registration' ? 0 : 1);
+    await listeners.registration({ value: 'device' });
+    assert.equal(posted, false);
+  }
+});
+
+test('native push settles when listener cleanup never responds', async () => {
+  const client = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'push-client.js'), 'utf8');
+  const start = client.indexOf('window.registerNativePush = async');
+  const end = client.indexOf('window.unregisterNativePush = async', start);
+  for (const phase of ['registration', 'registrationError', 'timeout']) {
+    const listeners = {}, timers = new Map(), removed = [], errors = [];
+    let timerId = 0, finishRemoval, posted = false;
+    const context = {
+      window: { Capacitor: { getPlatform: () => 'android' }, requestNativePushPermission: async () => 'granted' },
+      PushNotifications: {
+        addListener: async (event, callback) => {
+          listeners[event] = callback;
+          return { remove: () => {
+            removed.push(event);
+            return event === 'registration' ? new Promise(resolve => { finishRemoval = resolve; }) : Promise.resolve();
+          } };
+        },
+        register: async () => {}
+      },
+      fetch: async () => { posted = true; },
+      document: { documentElement: { lang: 'fr' } },
+      setTimeout: (callback, delay) => { const id = ++timerId; timers.set(id, { callback, delay }); return id; },
+      clearTimeout: id => timers.delete(id),
+      console: { error: (...args) => errors.push(args) }
+    };
+    vm.runInNewContext(client.slice(start, end), context);
+    const request = context.window.registerNativePush('', 'token');
+    const rejected = assert.rejects(request, phase === 'registration' ? /nettoyage des écouteurs push a expiré/
+      : phase === 'registrationError' ? /device error/ : /service push n’a pas répondu/);
+    await new Promise(setImmediate);
+    if (phase === 'registration') void listeners.registration({ value: 'device' });
+    else if (phase === 'registrationError') void listeners.registrationError({ error: 'device error' });
+    else void [...timers.values()].find(timer => timer.delay === 20000).callback();
+    await new Promise(setImmediate);
+    assert.deepEqual(removed.sort(), ['registration', 'registrationError']);
+    const cleanupTimer = [...timers.values()].find(timer => timer.delay === 5000);
+    assert.ok(cleanupTimer);
+    cleanupTimer.callback();
+    await rejected;
+    assert.equal(timers.size, 0);
+    assert.equal(posted, false);
+    assert.equal(errors.length, phase === 'registration' ? 0 : 1);
+    finishRemoval();
+    await listeners.registration({ value: 'device' });
+    assert.equal(posted, false);
+  }
+});
+
+test('native push cleans a listener whose cached registration arrives during setup', async () => {
+  const client = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'push-client.js'), 'utf8');
+  const start = client.indexOf('window.registerNativePush = async');
+  const end = client.indexOf('window.unregisterNativePush = async', start);
+  let removed = 0, registrations = 0, posted = 0;
+  const context = {
+    window: { Capacitor: { getPlatform: () => 'android' }, requestNativePushPermission: async () => 'granted' },
+    PushNotifications: {
+      addListener: async (event, callback) => {
+        if (event === 'registration') void callback({ value: 'device' });
+        return { remove: async () => { removed++; } };
+      },
+      register: async () => { registrations++; }
+    },
+    fetch: async () => { posted++; return { ok: true, json: async () => ({ registrationId: 'server-id' }) }; },
+    document: { documentElement: { lang: 'fr' } },
+    setTimeout: () => 1, clearTimeout() {}, console
+  };
+  vm.runInNewContext(client.slice(start, end), context);
+  const result = await context.window.registerNativePush('', 'token');
+  await new Promise(setImmediate);
+  assert.equal(result.registrationId, 'server-id');
+  assert.equal(posted, 1);
+  assert.equal(removed, 1);
+  assert.equal(registrations, 0);
+});
+
+test('native push waits for listener installation before cleaning up a cached event', async () => {
+  const client = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'push-client.js'), 'utf8');
+  const start = client.indexOf('window.registerNativePush = async');
+  const end = client.indexOf('window.unregisterNativePush = async', start);
+  for (const phase of ['registration', 'registrationError']) {
+    let registration, posted = false, finishInstallation;
+    const removed = [];
+    const context = {
+      window: { Capacitor: { getPlatform: () => 'android' }, requestNativePushPermission: async () => 'granted' },
+      PushNotifications: {
+        addListener: async (event, callback) => {
+          if (event === 'registration') registration = callback;
+          if (event === phase) {
+            void registration({ value: 'device' });
+            await new Promise(resolve => { finishInstallation = resolve; });
+          }
+          return { remove: async () => {
+            removed.push(event);
+            if (event === phase) throw new Error('cleanup failed');
+          } };
+        },
+        register: async () => { throw new Error('unexpected registration'); }
+      },
+      fetch: async () => { posted = true; },
+      document: { documentElement: { lang: 'fr' } },
+      setTimeout: () => 1, clearTimeout() {}, console
+    };
+    vm.runInNewContext(client.slice(start, end), context);
+    const request = context.window.registerNativePush('', 'token');
+    const rejected = assert.rejects(request, /cleanup failed/);
+    await new Promise(setImmediate);
+    assert.equal(posted, false);
+    finishInstallation();
+    await rejected;
+    assert.equal(posted, false);
+    assert.deepEqual(removed.sort(), phase === 'registration' ? ['registration'] : ['registration', 'registrationError']);
+  }
+});
+
+test('native push cleans a listener installed after the attempt times out', async () => {
+  const client = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'push-client.js'), 'utf8');
+  const start = client.indexOf('window.registerNativePush = async');
+  const end = client.indexOf('window.unregisterNativePush = async', start);
+  for (const phase of ['registration', 'registrationError']) {
+    const listeners = {}, removed = [];
+    let finishInstallation, timeout, posted = false, registrations = 0;
+    const context = {
+      window: { Capacitor: { getPlatform: () => 'android' }, requestNativePushPermission: async () => 'granted' },
+      PushNotifications: {
+        addListener: async (event, callback) => {
+          listeners[event] = callback;
+          if (event === phase) await new Promise(resolve => { finishInstallation = resolve; });
+          return { remove: async () => { removed.push(event); } };
+        },
+        register: async () => { registrations++; }
+      },
+      fetch: async () => { posted = true; },
+      document: { documentElement: { lang: 'fr' } },
+      setTimeout: (callback, delay) => { if (delay === 20000) timeout = callback; return delay; },
+      clearTimeout() {}, console
+    };
+    vm.runInNewContext(client.slice(start, end), context);
+    const request = context.window.registerNativePush('', 'token');
+    const rejected = assert.rejects(request, /service push n’a pas répondu/);
+    await new Promise(setImmediate);
+    await timeout();
+    await rejected;
+    await listeners.registration({ value: 'late-device' });
+    finishInstallation();
+    await new Promise(setImmediate);
+    assert.deepEqual(removed.sort(), phase === 'registration' ? ['registration'] : ['registration', 'registrationError']);
+    assert.equal(posted, false);
+    assert.equal(registrations, 0);
+  }
+});
+
+test('web push activation uses account scope rather than the selected senior', async () => {
+  const stored = new Map(), calls = [], status = {};
+  const button = { dataset: { role: 'aidant' } };
+  const subscription = { toJSON: () => ({ endpoint: 'https://push.example.test/device' }) };
+  const context = {
+    connectedUser: { id: 'user', role: 'aidant' },
+    authHeaders: () => ({ Authorization: 'Bearer session' }),
+    notificationPreferencesSession: { userId: 'user', role: 'aidant', authorization: 'Bearer session' },
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
+    window: { PushManager: {}, Notification: {}, generationLiaisonTranslate: text => text },
+    Notification: { permission: 'granted' },
+    navigator: { serviceWorker: { register: async () => ({
+      pushManager: { getSubscription: async () => subscription }
+    }) } },
+    document: { documentElement: { lang: 'fr' }, querySelector: () => status },
+    localStorage: { getItem: key => stored.get(key) || null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
+    PUSH_TOKEN_KEY: 'push',
+    planningRequest: async (url, options) => {
+      calls.push({ url, options });
+      return url.endsWith('/config') ? { webPushPublicKey: 'key' } : { registrationId: 'server-id' };
+    },
+    afficherTexteNotification: (element, text) => { element.textContent = text; },
+    chargerPreferencesNotification: async () => {}, showToast() {}
+  };
+  vm.runInNewContext(
+    `${extract('    async function activerNotificationsPush(button)', '    function configurerPreferencesNotification()')}\n` +
+    'cleVapidVersOctets = () => []; globalThis.enablePush = activerNotificationsPush;', context
+  );
+  await context.enablePush(button);
+  assert.deepEqual(calls.map(call => call.url), ['/api/notifications/config', '/api/notifications/push-subscriptions']);
+  assert.ok(calls.every(call => call.options.includeSenior === false));
+  assert.equal(JSON.parse(stored.get('push')).platform, 'web');
+  assert.equal(JSON.parse(stored.get('push')).registrationId, 'server-id');
+});
+
+test('push activation and deactivation cannot overlap in the same session', async () => {
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const stored = new Map(), calls = [], status = {};
+  const button = { dataset: { role: 'aidant' } };
+  const context = {
+    connectedUser: { id: 'user', role: 'aidant' },
+    authHeaders: () => ({ Authorization: 'Bearer original-token' }),
+    notificationPreferencesSession: { userId: 'user', role: 'aidant', authorization: 'Bearer original-token' },
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
+    window: {
+      Capacitor: { getPlatform: () => 'android', isNativePlatform: () => true },
+      registerNativePush: (url, token) => { calls.push(['register', token]); return pending; },
+      unregisterNativePush: async () => calls.push(['unregister']),
+      generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message
+    },
+    SERVER_URL: '', PUSH_TOKEN_KEY: 'push',
+    document: { querySelector: () => status },
+    localStorage: { getItem: key => stored.get(key) || null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
+    planningRequest: async (url, options) => { calls.push([options.method]); return {}; },
+    afficherTexteNotification: (element, text) => { element.textContent = text; },
+    chargerPreferencesNotification: async () => {}, showToast() {}, console: { error() {} }
+  };
+  vm.runInNewContext(
+    extract('    async function activerNotificationsPush(button)', '    function configurerPreferencesNotification()') +
+    extract('    async function desactiverNotificationsPush(button)', '    function actualiserCompteurNotifications(count)') +
+    'globalThis.enablePush = activerNotificationsPush; globalThis.disablePush = desactiverNotificationsPush;', context
+  );
+  const enabling = context.enablePush(button);
+  button.disabled = false;
+  await context.enablePush(button);
+  await context.disablePush(button);
+  assert.deepEqual(calls, [['register', 'original-token']]);
+  assert.equal(stored.has('pushWasDisabled'), false);
+  finish({ platform: 'android', token: 'device' });
+  await enabling;
+  await context.disablePush(button);
+  assert.deepEqual(calls, [['register', 'original-token'], ['DELETE']]);
+  assert.equal(stored.has('push'), false);
+  assert.equal(context.notificationPushOperations.size, 0);
+  context.window.registerNativePush = async () => { throw new Error('registration failed'); };
+  await context.enablePush(button);
+  assert.equal(status.textContent, 'registration failed');
+  assert.equal(context.notificationPushOperations.size, 0);
+  context.window.registerNativePush = async () => ({ platform: 'android', token: 'new-device' });
+  await context.enablePush(button);
+  assert.equal(JSON.parse(stored.get('push')).token, 'new-device');
+});
+
+function createPushLanguageRace() {
+  let authorization = 'Bearer old', finish, reject;
+  const pending = new Promise((resolve, fail) => { finish = resolve; reject = fail; });
+  const stored = new Map([['push', JSON.stringify({ platform: 'android', token: 'device' })]]);
+  const status = {}, calls = [];
+  const context = {
+    connectedUser: { id: 'user', role: 'senior' },
+    authHeaders: () => ({ Authorization: authorization }),
+    notificationPreferencesSession: { userId: 'user', role: 'senior', authorization },
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
+    window: {
+      Capacitor: { getPlatform: () => 'android', isNativePlatform: () => true },
+      unregisterNativePush: async () => calls.push({ method: 'unregister' }),
+      registerNativePush: async () => { calls.push({ method: 'register' }); return { platform: 'android', token: 'device' }; },
+      generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message
+    },
+    document: { documentElement: { lang: 'fr' }, querySelector: () => status },
+    PUSH_TOKEN_KEY: 'push', SERVER_URL: '',
+    localStorage: { getItem: key => stored.get(key) || null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
+    planningRequest: (url, options) => {
+      calls.push({ method: options.method, body: options.body });
+      if (options.method === 'PATCH' && calls.filter(call => call.method === 'PATCH').length === 1) return pending;
+      return Promise.resolve({});
+    },
+    afficherTexteNotification: (element, text) => { element.textContent = text; },
+    chargerPreferencesNotification: async () => {}, showToast() {}, console: { error() {} }
+  };
+  vm.runInNewContext(
+    extract('    async function synchroniserLangueAbonnementPush()', '    function actualiserSessionPreferencesNotification(user)') +
+    extract('    async function activerNotificationsPush(button)', '    function configurerPreferencesNotification()') +
+    extract('    async function desactiverNotificationsPush(button)', '    function actualiserCompteurNotifications(count)') +
+    'globalThis.sync = synchroniserLangueAbonnementPush; globalThis.enablePush = activerNotificationsPush; globalThis.disablePush = desactiverNotificationsPush;', context
+  );
+  return {
+    context, calls, stored, finish, reject,
+    setAuthorization: value => { authorization = value; }
+  };
+}
+
+test('push deactivation waits for an earlier language update', async () => {
+  for (const outcome of ['success', 'failure', 'session-change']) {
+    const app = createPushLanguageRace();
+    const syncing = app.context.sync();
+    const queued = app.context.sync();
+    const disabling = app.context.disablePush({ dataset: { role: 'senior' } });
+    await app.context.sync();
+    assert.deepEqual(app.calls.map(call => call.method), ['PATCH']);
+    if (outcome === 'session-change') app.setAuthorization('Bearer new');
+    if (outcome === 'failure') app.reject(new Error('network error'));
+    else app.finish({});
+    await syncing;
+    await queued;
+    await disabling;
+    assert.deepEqual(app.calls.map(call => call.method),
+      outcome === 'session-change' ? ['PATCH'] : ['PATCH', 'DELETE']);
+    assert.equal(app.stored.has('push'), outcome === 'session-change');
+    assert.equal(app.context.notificationPushLanguageSyncs.size, 0);
+    assert.equal(app.context.notificationPushOperations.size, 0);
+  }
+});
+
+test('push activation waits for an earlier language update', async () => {
+  const app = createPushLanguageRace();
+  const syncing = app.context.sync();
+  const enabling = app.context.enablePush({ dataset: { role: 'senior' } });
+  assert.deepEqual(app.calls.map(call => call.method), ['PATCH']);
+  app.finish({});
+  await syncing;
+  await enabling;
+  assert.deepEqual(app.calls.map(call => call.method), ['PATCH', 'register']);
+  assert.equal(app.context.notificationPushOperations.size, 0);
+});
+
+test('push language updates are ordered and use the latest language', async () => {
+  const app = createPushLanguageRace();
+  const first = app.context.sync();
+  app.context.document.documentElement.lang = 'en';
+  const second = app.context.sync();
+  assert.equal(app.calls.length, 1);
+  assert.equal(app.calls[0].body.language, 'fr');
+  app.finish({});
+  await Promise.all([first, second]);
+  assert.deepEqual(app.calls.map(call => call.body.language), ['fr', 'en']);
+  assert.equal(app.context.notificationPushLanguageSyncs.size, 0);
+});
+
+test('language synchronization saves its identifier without overwriting a newer registration', async () => {
+  for (const replaced of [false, true]) {
+    const app = createPushLanguageRace();
+    const syncing = app.context.sync();
+    if (replaced) {
+      app.stored.set('push', JSON.stringify({ platform: 'android', token: 'device', registrationId: 'new-id' }));
+    }
+    app.finish({ registrationId: 'old-id' });
+    await syncing;
+    assert.equal(JSON.parse(app.stored.get('push')).registrationId, replaced ? 'new-id' : 'old-id');
+  }
+});
+
+test('a session without push ownership can explicitly activate the device', async () => {
+  const stored = new Map([['push', JSON.stringify({ platform: 'android', token: 'device' })]]);
+  const fields = {}, status = {}, calls = [];
+  const button = {
+    dataset: { role: 'senior' },
+    addEventListener(name, callback) { this[name] = callback; }
+  };
+  const form = {
+    dataset: { role: 'senior' },
+    querySelector: key => fields[key] || (fields[key] = {}),
+    addEventListener() {}
+  };
+  const context = {
+    connectedUser: { id: 'user', role: 'senior' },
+    authHeaders: () => ({ Authorization: 'Bearer session' }),
+    notificationPreferencesSession: { userId: 'user', role: 'senior', authorization: 'Bearer session' },
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(),
+    notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
+    window: {
+      Capacitor: { getPlatform: () => 'android' },
+      registerNativePush: async () => { calls.push('activate'); return { platform: 'android', token: 'device' }; },
+      generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message
+    },
+    document: {
+      documentElement: { lang: 'fr' },
+      querySelector: selector => selector.startsWith('.enable-push-button') ? button : status,
+      querySelectorAll: selector => selector === '.notification-preferences-form' ? [form]
+        : selector === '.enable-push-button' ? [button] : []
+    },
+    SERVER_URL: '', PUSH_TOKEN_KEY: 'push',
+    localStorage: { getItem: key => stored.get(key) || null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
+    planningRequest: async () => { const error = new Error('not registered'); error.status = 404; throw error; },
+    afficherTexteNotification: (element, text) => { element.textContent = text; },
+    chargerPreferencesNotification: async () => {}, showToast() {}, console: { error() {} },
+    desactiverNotificationsPush: async () => { calls.push('disable'); }
+  };
+  vm.runInNewContext(
+    extract('    async function synchroniserLangueAbonnementPush()', '    function actualiserSessionPreferencesNotification(user)') +
+    extract('    async function activerNotificationsPush(button)', '    async function demanderClotureCompte(button)') +
+    'globalThis.sync = synchroniserLangueAbonnementPush; globalThis.configure = configurerPreferencesNotification;', context
+  );
+  context.configure();
+  await context.sync();
+  assert.match(status.textContent, /pas inscrit pour cette session/);
+  assert.equal(button.textContent, 'Activer les notifications sur cet appareil');
+  assert.equal(context.notificationPushUnavailableAuthorization, 'Bearer session');
+  await button.click();
+  assert.deepEqual(calls, ['activate']);
+  assert.equal(context.notificationPushUnavailableAuthorization, null);
+  await button.click();
+  assert.deepEqual(calls, ['activate', 'disable']);
+});
+
+test('a stale language-update failure cannot change the active push control', async () => {
+  const app = createPushLanguageRace();
+  const syncing = app.context.sync();
+  app.context.notificationPushRevision++;
+  const error = new Error('not registered');
+  error.status = 404;
+  app.reject(error);
+  await syncing;
+  assert.equal(app.context.notificationPushUnavailableAuthorization, null);
+  assert.deepEqual(app.calls.map(call => call.method), ['PATCH']);
+});
+
+test('a late language failure cannot mark a newer registration unavailable', async () => {
+  const app = createPushLanguageRace();
+  const button = {}, status = {};
+  app.context.document.querySelector = selector => selector.startsWith('.enable-push-button') ? button : status;
+  app.stored.set('push', JSON.stringify({ platform: 'android', token: 'device', registrationId: 'old-id' }));
+  const syncing = app.context.sync();
+  assert.equal(app.calls[0].body.registrationId, 'old-id');
+  const replacement = JSON.stringify({ platform: 'android', token: 'device', registrationId: 'new-id' });
+  app.stored.set('push', replacement);
+  const error = new Error('not registered');
+  error.status = 404;
+  app.reject(error);
+  await syncing;
+  assert.equal(app.context.notificationPushUnavailableAuthorization, null);
+  assert.equal(app.stored.get('push'), replacement);
+  assert.equal(button.textContent, undefined);
+  assert.equal(status.textContent, undefined);
+});
+
+test('an expired session is reported only for the current push registration', async () => {
+  for (const replaced of [false, true]) {
+    const app = createPushLanguageRace();
+    const button = {}, status = {};
+    app.context.document.querySelector = selector => selector.startsWith('.enable-push-button') ? button : status;
+    const syncing = app.context.sync();
+    if (replaced) app.stored.set('push', JSON.stringify({ platform: 'android', token: 'device', registrationId: 'new-id' }));
+    const error = new Error('expired');
+    error.status = 401;
+    app.reject(error);
+    await syncing;
+    assert.equal(button.disabled, replaced ? undefined : true);
+    assert.equal(status.textContent, replaced ? undefined : 'Votre session a expiré. Reconnectez-vous.');
+    assert.equal(app.context.notificationPushUnavailableAuthorization, null);
+  }
+});
+
+test('a later successful language check restores the push control', async () => {
+  const app = createPushLanguageRace();
+  const button = {}, status = {};
+  app.context.document.querySelector = selector => selector.startsWith('.enable-push-button') ? button : status;
+  const first = app.context.sync();
+  const error = new Error('not registered');
+  error.status = 404;
+  app.reject(error);
+  await first;
+  assert.equal(app.context.notificationPushUnavailableAuthorization, 'Bearer old');
+  app.stored.set('push', JSON.stringify({ platform: 'android', token: 'device', registrationId: 'new-id' }));
+  app.context.planningRequest = async () => ({ registrationId: 'new-id' });
+  await app.context.sync();
+  assert.equal(app.context.notificationPushUnavailableAuthorization, null);
+  assert.equal(button.textContent, 'Désactiver les notifications sur cet appareil');
+  assert.equal(button.disabled, false);
+  assert.equal(status.textContent, 'Cet appareil est inscrit pour les notifications push.');
+});
+
+test('a late push deactivation does not change the new session on this device', async () => {
+  let authorization = 'Bearer old', finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const stored = new Map([['push', JSON.stringify({ platform: 'web', token: 'old-token' })]]);
+  const status = {}, button = { dataset: { role: 'aidant' } };
+  const context = {
+    connectedUser: { id: 'user', role: 'aidant' },
+    authHeaders: () => ({ Authorization: authorization }),
+    notificationPreferencesSession: { userId: 'user', role: 'aidant', authorization },
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    navigator: { serviceWorker: { getRegistration: async () => { throw new Error('must not touch the device'); } } },
+    document: { querySelector: () => status },
+    localStorage: { getItem: key => stored.get(key) || null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
+    PUSH_TOKEN_KEY: 'push',
+    planningRequest: async () => pending,
+    afficherTexteNotification: (element, text) => { element.textContent = text; },
+    chargerPreferencesNotification: async () => {}, showToast: () => { throw new Error('stale toast'); }, console: { error() {} }
+  };
+  vm.runInNewContext(
+    `${extract('    async function desactiverNotificationsPush(button)', '    function actualiserCompteurNotifications(count)')}\n` +
+    'globalThis.disablePush = desactiverNotificationsPush;', context
+  );
+  const disabling = context.disablePush(button);
+  await new Promise(setImmediate);
+  authorization = 'Bearer new';
+  const newPush = JSON.stringify({ platform: 'web', token: 'new-token' });
+  stored.set('push', newPush);
+  finish({});
+  await disabling;
+  assert.equal(stored.get('push'), newPush);
+  assert.equal(stored.has('pushWasDisabled'), false);
+  assert.equal(status.textContent, undefined);
+});
+
+test('a late push deactivation preserves a newer registration in the same session', async () => {
+  const app = createPushLanguageRace();
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const calls = [];
+  app.stored.set('push', JSON.stringify({ platform: 'android', token: 'device', registrationId: 'old-id' }));
+  app.context.planningRequest = (url, options) => { calls.push(options); return pending; };
+  app.context.chargerPreferencesNotification = async () => { calls.push('refresh'); };
+  app.context.showToast = () => { throw new Error('must not display stale success'); };
+  const disabling = app.context.disablePush({ dataset: { role: 'senior' } });
+  app.stored.set('push', JSON.stringify({ platform: 'android', token: 'device', registrationId: 'new-id' }));
+  finish({});
+  await disabling;
+  assert.equal(calls[0].body.registrationId, 'old-id');
+  assert.equal(calls[1], 'refresh');
+  assert.equal(JSON.parse(app.stored.get('push')).registrationId, 'new-id');
+  assert.equal(app.stored.has('pushWasDisabled'), false);
+});
+
+test('a later activation is not reported as disabled after preferences refresh', async () => {
+  const app = createPushLanguageRace();
+  const status = {}, toasts = [];
+  let finish, refreshes = 0;
+  const pending = new Promise(resolve => { finish = resolve; });
+  app.context.document.querySelector = () => status;
+  app.context.planningRequest = async () => ({});
+  app.context.chargerPreferencesNotification = async () => {
+    refreshes++;
+    if (refreshes === 1) await pending;
+    status.textContent = 'registered';
+  };
+  app.context.showToast = (...args) => toasts.push(args);
+  const disabling = app.context.disablePush({ dataset: { role: 'senior' } });
+  await new Promise(setImmediate);
+  const replacement = JSON.stringify({ platform: 'android', token: 'device', registrationId: 'new-id' });
+  app.stored.set('push', replacement);
+  app.stored.delete('pushWasDisabled');
+  finish();
+  await disabling;
+  assert.equal(app.stored.get('push'), replacement);
+  assert.equal(refreshes, 2);
+  assert.equal(status.textContent, 'registered');
+  assert.deepEqual(toasts, []);
+});
+
+test('a push ownership conflict does not unsubscribe the device', async () => {
+  const stored = new Map([['push', JSON.stringify({ platform: 'web', token: 'shared-token' })]]);
+  const status = {}, button = { dataset: { role: 'aidant' } }, toasts = [];
+  let unsubscribed = false;
+  const context = {
+    connectedUser: { id: 'user', role: 'aidant' },
+    authHeaders: () => ({ Authorization: 'Bearer old' }),
+    notificationPreferencesSession: { userId: 'user', role: 'aidant', authorization: 'Bearer old' },
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    navigator: { serviceWorker: { getRegistration: async () => {
+      unsubscribed = true;
+      throw new Error('device must not be touched');
+    } } },
+    document: { querySelector: () => status },
+    localStorage: { getItem: key => stored.get(key) || null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
+    PUSH_TOKEN_KEY: 'push',
+    planningRequest: async () => { throw new Error('Cet appareil est utilisé par une autre session.'); },
+    afficherTexteNotification: (element, text) => { element.textContent = text; },
+    showToast: (...args) => toasts.push(args)
+  };
+  vm.runInNewContext(
+    `${extract('    async function desactiverNotificationsPush(button)', '    function actualiserCompteurNotifications(count)')}\n` +
+    'globalThis.disablePush = desactiverNotificationsPush;', context
+  );
+  await context.disablePush(button);
+  assert.equal(unsubscribed, false);
+  assert.equal(stored.has('push'), true);
+  assert.equal(stored.has('pushWasDisabled'), false);
+  assert.match(status.textContent, /autre session/);
+  assert.equal(toasts[0][1], false);
+});
+
 test('removing a legacy iOS push registration leaves activation disabled', async () => {
   const stored = new Map([['push', JSON.stringify({ platform: 'ios', token: 'legacy-token' })]]);
   const status = {};
   const button = { dataset: { role: 'senior' } };
   const calls = [];
   const context = {
+    connectedUser: { id: 'user', role: 'senior' },
+    authHeaders: () => ({ Authorization: 'Bearer session' }),
+    notificationPreferencesSession: { userId: 'user', role: 'senior', authorization: 'Bearer session' },
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
     window: {
       Capacitor: { getPlatform: () => 'ios', isNativePlatform: () => true },
       unregisterNativePush: async () => calls.push('unregister'),
@@ -2668,7 +5119,7 @@ test('removing a legacy iOS push registration leaves activation disabled', async
       removeItem: key => stored.delete(key)
     },
     PUSH_TOKEN_KEY: 'push',
-    planningRequest: async (path, options) => calls.push({ path, method: options.method, body: options.body }),
+    planningRequest: async (path, options) => calls.push({ path, method: options.method, body: options.body, includeSenior: options.includeSenior }),
     chargerPreferencesNotification: async () => {},
     showToast: () => {}
   };
@@ -2678,10 +5129,54 @@ test('removing a legacy iOS push registration leaves activation disabled', async
   );
   await context.disablePush(button);
   assert.equal(calls[0].method, 'DELETE');
+  assert.equal(calls[0].includeSenior, false);
   assert.equal(calls[0].body.platform, 'ios');
-  assert.equal(calls[1], 'unregister');
+  assert.equal(calls.length, 1);
   assert.equal(stored.has('push'), false);
   assert.equal(button.disabled, true);
+});
+
+test('disabling web push preserves the device subscription for a later activation', async () => {
+  const stored = new Map([['push', JSON.stringify({ platform: 'web', token: 'device' })]]);
+  const calls = [], status = {}, button = { dataset: { role: 'aidant' } };
+  let unsubscribed = false;
+  const subscription = {
+    toJSON: () => ({ endpoint: 'https://push.example.test/device' }),
+    unsubscribe: async () => { unsubscribed = true; }
+  };
+  const context = {
+    connectedUser: { id: 'user', role: 'aidant' },
+    authHeaders: () => ({ Authorization: 'Bearer session' }),
+    notificationPreferencesSession: { userId: 'user', role: 'aidant', authorization: 'Bearer session' },
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
+    window: { PushManager: {}, Notification: {}, generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    Notification: { permission: 'granted' },
+    navigator: { serviceWorker: {
+      getRegistration: async () => ({ pushManager: { getSubscription: async () => subscription } }),
+      register: async () => ({ pushManager: { getSubscription: async () => subscription } })
+    } },
+    document: { documentElement: { lang: 'fr' }, querySelector: () => status },
+    localStorage: { getItem: key => stored.get(key) || null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
+    PUSH_TOKEN_KEY: 'push',
+    planningRequest: async (url, options) => {
+      calls.push({ url, options });
+      return url.endsWith('/config') ? { webPushPublicKey: 'key' } : {};
+    },
+    afficherTexteNotification: (element, text) => { element.textContent = text; },
+    chargerPreferencesNotification: async () => {}, showToast() {}
+  };
+  vm.runInNewContext(
+    extract('    async function activerNotificationsPush(button)', '    function configurerPreferencesNotification()') +
+    extract('    async function desactiverNotificationsPush(button)', '    function actualiserCompteurNotifications(count)') +
+    'globalThis.enablePush = activerNotificationsPush; globalThis.disablePush = desactiverNotificationsPush;', context
+  );
+  await context.disablePush(button);
+  assert.equal(stored.has('push'), false);
+  assert.equal(unsubscribed, false);
+  await context.enablePush(button);
+  assert.equal(unsubscribed, false);
+  assert.equal(JSON.parse(JSON.parse(stored.get('push')).token).endpoint, 'https://push.example.test/device');
+  assert.deepEqual(calls.map(call => call.options.method || 'GET'), ['DELETE', 'GET', 'POST']);
 });
 
 test('emergency details are optional while numbers, confirmation and status stay accessible', () => {
@@ -2739,12 +5234,25 @@ test('emergency calls require confirmation and can be confirmed again after a co
   const controls = ['emergency-call-confirm-click', 'emergency-call-confirm-voice', 'emergency-call-cancel'].map(element);
   element('emergency-call-confirmation').querySelectorAll = () => controls;
   const requests = [];
+  const timers = new Map();
+  let nextTimer = 0;
   const context = {
+    emergencyVoiceRecognition: null,
+    emergencyVoiceStopRequested: false,
+    emergencyVoiceStopTimer: null,
+    emergencyVoiceStopTimedOut: false,
+    emergencyVoiceStopNotice: null,
+    stopReadAloud() {},
     document: {
       getElementById: element,
       querySelectorAll: selector => selector === '[data-emergency-number]' ? numbers : []
     },
-    window: { location: { href: '' }, setTimeout() {}, generationLiaisonTranslate: text => text },
+    window: {
+      location: { href: '' },
+      setTimeout(callback, delay) { const id = ++nextTimer; timers.set(id, { callback, delay }); return id; },
+      clearTimeout(id) { timers.delete(id); },
+      generationLiaisonTranslate: text => text
+    },
     planningRequest: async (url, options) => {
       requests.push({ url, number: options.body.number, confirmed: options.body.confirmed });
       return { notificationsQueued: 0 };
@@ -2770,13 +5278,168 @@ test('emergency calls require confirmation and can be confirmed again after a co
   context.window.SpeechRecognition = class {
     constructor() { recognition = this; }
     start() {}
+    abort() { this.aborted = true; this.abortCount = (this.abortCount || 0) + 1; }
   };
   element('emergency-call-confirm-voice').listeners.click({ currentTarget: element('emergency-call-confirm-voice') });
   assert.equal(recognition.lang, 'fr-FR');
   recognition.onresult({ results: [[{ transcript: 'Je confirme l’appel d’urgence' }]] });
+  assert.equal(recognition.aborted, true);
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(requests[1], { url: '/api/emergency-alert', number: '15', confirmed: false });
   assert.equal(context.window.location.href, 'tel:15');
+  assert.equal(element('emergency-call-confirm-voice').disabled, true);
+  assert.equal(element('emergency-call-confirm-click').disabled, false);
+  recognition.onend();
+  assert.equal(element('emergency-call-confirm-voice').disabled, false);
+
+  context.window.location.href = '';
+  context.document.addEventListener = (name, handler) => { context.document[name] = handler; };
+  context.annulerDicteeMessage = () => {};
+  context.annulerDicteeTache = () => {};
+  context.annulerPropositionTache = () => {};
+  const visibilityStart = source.lastIndexOf("    document.addEventListener('visibilitychange', () => {");
+  const visibilityEnd = source.indexOf('    });', visibilityStart);
+  vm.runInNewContext(source.slice(visibilityStart, visibilityEnd + '    });'.length), context);
+  context.window.addEventListener = (name, handler) => { context.window[name] = handler; };
+  vm.runInNewContext("window.addEventListener('pagehide', interrompreConfirmationVocaleUrgence);", context);
+  assert.match(source, /window\.addEventListener\('pagehide', interrompreConfirmationVocaleUrgence\)/);
+  numbers[1].listeners.click();
+  element('emergency-call-confirm-voice').listeners.click({ currentTarget: element('emergency-call-confirm-voice') });
+  const hiddenRecognition = recognition;
+  context.document.hidden = true;
+  context.document.visibilitychange();
+  context.window.pagehide();
+  assert.equal(hiddenRecognition.aborted, true);
+  assert.equal(hiddenRecognition.abortCount, 1);
+  assert.match(element('emergency-call-status').textContent, /Arrêt du micro en cours/);
+  hiddenRecognition.onresult({ results: [[{ transcript: 'Je confirme l’appel d’urgence' }]] });
+  assert.equal(requests.length, 2);
+  assert.equal(context.window.location.href, '');
+  const [stopTimerId, stopTimer] = [...timers.entries()].find(([, timer]) => timer.delay === 10000);
+  assert.ok(stopTimer);
+  timers.delete(stopTimerId);
+  stopTimer.callback();
+  assert.match(element('emergency-call-status').textContent, /n’a pas été confirmé/);
+  assert.equal(element('emergency-call-confirm-click').disabled, false);
+  context.window.generationLiaisonTranslate = text => text === 'Le micro est arrêté. Vous pouvez réessayer ou confirmer avec le bouton.'
+    ? 'The microphone has stopped. You can try again or confirm using the button.' : text;
+  hiddenRecognition.onend();
+  assert.match(element('emergency-call-status').textContent, /microphone has stopped/);
+  context.window.generationLiaisonTranslate = text => text;
+
+  numbers[1].listeners.click();
+  element('emergency-call-confirm-voice').listeners.click({ currentTarget: element('emergency-call-confirm-voice') });
+  recognition.onerror({ error: 'not-allowed' });
+  recognition.onresult({ results: [[{ transcript: 'Je confirme l’appel d’urgence' }]] });
+  assert.equal(requests.length, 2);
+  assert.equal(context.window.location.href, '');
+  recognition.onend();
+
+  numbers[1].listeners.click();
+  element('emergency-call-confirm-voice').listeners.click({ currentTarget: element('emergency-call-confirm-voice') });
+  recognition.abort = () => recognition.onend();
+  context.interrompreConfirmationVocaleUrgence();
+  assert.match(element('emergency-call-status').textContent, /micro est arrêté/);
+  assert.equal(element('emergency-call-confirm-voice').disabled, false);
+
+  numbers[1].listeners.click();
+  element('emergency-call-confirm-voice').listeners.click({ currentTarget: element('emergency-call-confirm-voice') });
+  const replacedRecognition = recognition;
+  numbers[0].listeners.click();
+  assert.equal(replacedRecognition.aborted, true);
+  replacedRecognition.onresult({ results: [[{ transcript: 'Je confirme l’appel d’urgence' }]] });
+  assert.equal(requests.length, 2);
+  assert.equal(context.window.location.href, '');
+  element('emergency-call-status').textContent = 'Message plus récent';
+  const [replacementTimerId, replacementTimer] = [...timers.entries()].find(([, timer]) => timer.delay === 10000);
+  timers.delete(replacementTimerId);
+  replacementTimer.callback();
+  assert.equal(element('emergency-call-status').textContent, 'Message plus récent');
+  replacedRecognition.onend();
+  assert.equal(element('emergency-call-status').textContent, 'Message plus récent');
+
+  numbers[1].listeners.click();
+  element('emergency-call-confirm-voice').listeners.click({ currentTarget: element('emergency-call-confirm-voice') });
+  const cancelledRecognition = recognition;
+  element('emergency-call-cancel').listeners.click();
+  assert.equal(cancelledRecognition.aborted, true);
+  numbers[0].listeners.click();
+  cancelledRecognition.onresult({ results: [[{ transcript: 'Je confirme l’appel d’urgence' }]] });
+  cancelledRecognition.onerror({ error: 'aborted' });
+  assert.equal(requests.length, 2);
+  assert.equal(context.window.location.href, '');
+  assert.match(element('emergency-call-status').textContent, /Arrêt du micro en cours/);
+  element('emergency-call-confirm-click').listeners.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(requests[2], { url: '/api/emergency-alert', number: '15', confirmed: true });
+  assert.equal(element('emergency-call-confirm-voice').disabled, true);
+  assert.equal(element('emergency-call-confirm-click').disabled, false);
+  cancelledRecognition.onend();
+  assert.equal(element('emergency-call-confirm-voice').disabled, false);
+
+  let resolveSlowRequest;
+  context.planningRequest = () => new Promise(resolve => { resolveSlowRequest = resolve; });
+  numbers[1].listeners.click();
+  element('emergency-call-confirm-voice').listeners.click({ currentTarget: element('emergency-call-confirm-voice') });
+  recognition.onresult({ results: [[{ transcript: 'Je confirme l’appel d’urgence' }]] });
+  const [requestTimerId, requestTimer] = [...timers.entries()].reverse().find(([, timer]) => timer.delay === 1500);
+  timers.delete(requestTimerId);
+  requestTimer.callback();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(element('emergency-call-confirm-voice').disabled, true);
+  recognition.onend();
+  assert.equal(element('emergency-call-confirm-voice').disabled, false);
+  resolveSlowRequest({ notificationsQueued: 0 });
+  await new Promise(resolve => setImmediate(resolve));
+
+  context.window.location.href = '';
+  numbers[1].listeners.click();
+  element('emergency-call-confirm-voice').listeners.click({ currentTarget: element('emergency-call-confirm-voice') });
+  const previousAccountRecognition = recognition;
+  context.reinitialiserConfirmationUrgence();
+  assert.equal(previousAccountRecognition.aborted, true);
+  assert.equal(element('emergency-call-confirmation').hidden, true);
+  previousAccountRecognition.onresult({ results: [[{ transcript: 'Je confirme l’appel d’urgence' }]] });
+  element('emergency-call-confirm-click').listeners.click();
+  assert.equal(requests.length, 3);
+  assert.equal(context.window.location.href, '');
+  previousAccountRecognition.onend();
+});
+
+test('professional QR check-in validates the token format before recording an assigned visit', async () => {
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, { disabled: false, value: '', textContent: '' });
+    return elements.get(id);
+  };
+  const requests = [];
+  let refreshed = 0;
+  const context = {
+    connectedUser: { role: 'pro', id: 'professional-id' },
+    document: { getElementById: element },
+    window: {
+      generationLiaisonTranslate: text => text,
+      generationLiaisonTranslateError: error => error
+    },
+    planningRequest: async (url, options) => {
+      requests.push({ url, options });
+      return { stage: 'arrived' };
+    },
+    chargerPlanningPro: async () => { refreshed++; }
+  };
+  vm.runInNewContext(
+    extract('    async function validerArriveeParQr(rawCode)', '    async function demarrerScanQrVisite()'),
+    context
+  );
+  await context.validerArriveeParQr('not-a-qr');
+  assert.equal(requests.length, 0);
+  assert.match(element('pro-home-visit-qr-status').textContent, /QR non reconnu/);
+  await context.validerArriveeParQr(`GLV1:${'a'.repeat(43)}`);
+  assert.equal(requests[0].url, '/api/planning/visits/qr-arrival');
+  assert.equal(requests[0].options.body.token, 'a'.repeat(43));
+  assert.equal(element('pro-home-visit-qr-code').value, '');
+  assert.equal(element('pro-home-visit-qr-status').textContent, 'Arrivée enregistrée pour votre visite.');
+  assert.equal(refreshed, 1);
 });
 
 test('professional messages shortcut stays separate from today', () => {
@@ -2825,14 +5488,19 @@ test('opening an inbox message loads correspondents only once while regular navi
     let contactLoads = 0;
     const context = {
       connectedUser: { id: role, role, verificationStatus: 'approved' },
+      videoCallState: { active: false },
       document: { getElementById: element, querySelectorAll: () => [] },
       annulerDicteeMessage() {},
+      annulerDicteeTache() {},
+      annulerPropositionTache() {},
       annulerPropositionMessage() {},
       reinitialiserChargementConversationSenior() {},
       sauvegarderBrouillonMessage() {},
       appliquerChangementCorrespondantMessage() {},
       arreterAccueilLouis() {},
       fermerAccueilLouis() {},
+      stopReadAloud() {},
+      interrompreConfirmationVocaleUrgence() {},
       chargerNotifications() {},
       chargerMessagesSecurite() {},
       chargerCorrespondants: async () => { contactLoads++; return true; },
@@ -2937,12 +5605,13 @@ test('opening a senior message notification opens the separate page and conversa
   const id = '0b4a1f2c-1234-4567-8123-123456789abc';
   const calls = [];
   const context = {
-    pendingNotificationId: id,
-    connectedUser: { role: 'senior' },
+    pendingNotificationId: id, notificationOpeningRevision: 0, authHeaders: () => ({ Authorization: 'Bearer session' }),
+    connectedUser: { id: 'senior', role: 'senior' },
     window: {
       pendingPushNotificationId: '',
       location: { href: `https://example.test/app-mobile.html?notification=${id}` },
-      history: { replaceState() {} }
+      history: { replaceState() {} },
+      generationLiaisonTranslateError: message => message
     },
     document: {
       getElementById: element,
@@ -2966,6 +5635,7 @@ test('opening a senior message notification opens the separate page and conversa
   };
   vm.runInNewContext(
     extract('    function mettreAJourCompteurMessage(role)', '    function configurerCompteursMessages()') +
+    extract('        function contenuNotification(notification)', '        let pendingNotificationId') +
     extract('        window.handlePendingNotification = async () => {',
       "        window.addEventListener('generation-notification-opened'"), context
   );
@@ -3010,9 +5680,9 @@ test('opening a professional notification shows it in today and marks it read', 
   const id = '0b4a1f2c-1234-4567-8123-123456789abc';
   const requests = [];
   const context = {
-    pendingNotificationId: id,
-    connectedUser: { role: 'pro', verificationStatus: 'approved' },
-    window: { pendingPushNotificationId: '', location: { href: `https://example.test/?notification=${id}` }, history: { replaceState() {} } },
+    pendingNotificationId: id, notificationOpeningRevision: 0, authHeaders: () => ({ Authorization: 'Bearer session' }),
+    connectedUser: { id: 'pro', role: 'pro', verificationStatus: 'approved' },
+    window: { pendingPushNotificationId: '', location: { href: `https://example.test/?notification=${id}` }, history: { replaceState() {} }, generationLiaisonTranslateError: message => message },
     document: { getElementById: element, createElement: () => ({ append() {} }) },
     URL, switchScreen() {}, makeTextElement: () => ({}), formatDateTime: () => '',
     chargerMessagesAdministration: async () => ({ announcements: [] }),
@@ -3023,11 +5693,108 @@ test('opening a professional notification shows it in today and marks it read', 
     chargerNotifications: async () => {},
     showToast: message => { throw new Error(message); }
   };
-  vm.runInNewContext(extract('        window.handlePendingNotification = async () => {',
+  vm.runInNewContext(extract('        function contenuNotification(notification)', '        let pendingNotificationId') +
+    extract('        window.handlePendingNotification = async () => {',
     "        window.addEventListener('generation-notification-opened'"), context);
   await context.window.handlePendingNotification();
   assert.equal(element('notification-opened-pro').scrolled, true);
   assert.equal(requests[1][1].body.read, true);
+});
+
+test('opening a notification removes only its own link after success', async () => {
+  for (const kind of ['announcement', 'notification']) {
+    for (const newerLink of [false, true]) {
+      const id = '0b4a1f2c-1234-4567-8123-123456789abc';
+      const newerId = '0b4a1f2c-1234-4567-8123-123456789abd';
+      const replacements = [];
+      let finish;
+      let notifyStarted;
+      const started = new Promise(resolve => { notifyStarted = resolve; });
+      const pending = new Promise(resolve => { finish = resolve; });
+      const element = { replaceChildren() {}, scrollIntoView() {} };
+      const context = {
+        pendingNotificationId: id, notificationOpeningRevision: 0,
+        authHeaders: () => ({ Authorization: 'Bearer session' }),
+        connectedUser: { id: 'pro', role: 'pro', verificationStatus: 'approved' },
+        window: {
+          pendingPushNotificationId: '',
+          location: { href: `https://example.test/app-mobile.html?other=1&notification=${id}#today` },
+          history: { replaceState: (state, title, url) => replacements.push(url) },
+          generationLiaisonTranslateError: message => message
+        },
+        document: { getElementById: () => element, createElement: () => ({ append() {} }) },
+        URL, switchScreen() {}, makeTextElement: () => ({}), formatDateTime: () => '',
+        chargerMessagesAdministration: () => {
+          if (kind === 'announcement') { notifyStarted(); return pending; }
+          return Promise.resolve({ announcements: [] });
+        },
+        seniorLinksRequest: (path, options) => {
+          if (options) { notifyStarted(); return pending; }
+          return Promise.resolve({ type: 'other', title: 'Rappel', message: 'Information' });
+        },
+        chargerNotifications: async () => {},
+        showToast: message => { throw new Error(message); }
+      };
+      vm.runInNewContext(extract('        function contenuNotification(notification)', '        let pendingNotificationId') +
+        extract('        window.handlePendingNotification = async () => {',
+          "        window.addEventListener('generation-notification-opened'"), context);
+      const opening = context.window.handlePendingNotification();
+      await started;
+      if (newerLink) context.window.location.href = `https://example.test/app-mobile.html?other=1&notification=${newerId}#today`;
+      finish(kind === 'announcement' ? { announcements: [{ id }] } : {});
+      await opening;
+      assert.deepEqual(replacements, newerLink ? [] : ['/app-mobile.html?other=1#today']);
+      assert.equal(context.pendingNotificationId, '');
+    }
+  }
+});
+
+test('opening a removed notification clears only its stale link and keeps other failures retryable', async () => {
+  for (const scenario of ['open-404', 'patch-404', 'open-500', 'refresh-404', 'newer-link']) {
+    const id = '0b4a1f2c-1234-4567-8123-123456789abc';
+    const newerId = '0b4a1f2c-1234-4567-8123-123456789abd';
+    const errors = [];
+    const replacements = [];
+    let removed = 0;
+    let refreshes = 0;
+    const missing = Object.assign(new Error('Notification introuvable.'), { status: 404 });
+    const element = { replaceChildren() {}, scrollIntoView() {} };
+    const context = {
+      pendingNotificationId: id, notificationOpeningRevision: 0, authHeaders: () => ({ Authorization: 'Bearer session' }),
+      connectedUser: { id: 'pro', role: 'pro', verificationStatus: 'approved' },
+      window: {
+        pendingPushNotificationId: '',
+        location: { href: `https://example.test/app-mobile.html?other=1&notification=${scenario === 'newer-link' ? newerId : id}#today` },
+        history: { replaceState: (state, title, url) => replacements.push(url) },
+        generationLiaisonTranslateError: message => message
+      },
+      document: { getElementById: () => element, createElement: () => ({ append() {}, remove() { removed++; } }) },
+      URL, switchScreen() {}, makeTextElement: () => ({}), formatDateTime: () => '',
+      chargerMessagesAdministration: async () => ({ announcements: [] }),
+      seniorLinksRequest: async (path, options) => {
+        if (!options && (scenario === 'open-404' || scenario === 'newer-link')) throw missing;
+        if (!options && scenario === 'open-500') throw Object.assign(new Error('Erreur serveur.'), { status: 500 });
+        if (options && scenario === 'patch-404') throw missing;
+        return { type: 'other', title: 'Rappel', message: 'Information' };
+      },
+      chargerNotifications: async () => {
+        refreshes++;
+        if (scenario === 'refresh-404') throw missing;
+      },
+      showToast: message => errors.push(message)
+    };
+    vm.runInNewContext(extract('        function contenuNotification(notification)', '        let pendingNotificationId') +
+      extract('        window.handlePendingNotification = async () => {',
+        "        window.addEventListener('generation-notification-opened'"), context);
+    await context.window.handlePendingNotification();
+    const removedNotification = ['open-404', 'patch-404', 'newer-link'].includes(scenario);
+    assert.equal(context.pendingNotificationId, removedNotification ? '' : id, scenario);
+    assert.equal(refreshes, removedNotification || scenario === 'refresh-404' ? 1 : 0, scenario);
+    assert.deepEqual(replacements, removedNotification && scenario !== 'newer-link' ? ['/app-mobile.html?other=1#today'] : [], scenario);
+    assert.equal(removed, scenario === 'patch-404' ? 1 : 0, scenario);
+    assert.equal(errors.length, 1, scenario);
+    assert.equal(errors[0], scenario === 'open-500' ? 'Erreur serveur.' : 'Notification introuvable.', scenario);
+  }
 });
 
 test('opening a safety message notification goes to the automatic messages inbox', async () => {
@@ -3041,9 +5808,9 @@ test('opening a safety message notification goes to the automatic messages inbox
   const id = '0b4a1f2c-1234-4567-8123-123456789abc';
   const screens = [];
   const context = {
-    pendingNotificationId: id,
-    connectedUser: { role: 'aidant' },
-    window: { pendingPushNotificationId: '', location: { href: `https://example.test/?notification=${id}` }, history: { replaceState() {} } },
+    pendingNotificationId: id, notificationOpeningRevision: 0, authHeaders: () => ({ Authorization: 'Bearer session' }),
+    connectedUser: { id: 'aidant', role: 'aidant' },
+    window: { pendingPushNotificationId: '', location: { href: `https://example.test/?notification=${id}` }, history: { replaceState() {} }, generationLiaisonTranslateError: message => message },
     document: { getElementById: element, createElement: () => ({ append() {} }) },
     URL, switchScreen: screen => screens.push(screen), makeTextElement: () => ({}), formatDateTime: () => '',
     chargerMessagesAdministration: async () => ({ announcements: [] }),
@@ -3051,12 +5818,192 @@ test('opening a safety message notification goes to the automatic messages inbox
     chargerNotifications: async () => {},
     showToast: message => { throw new Error(message); }
   };
-  vm.runInNewContext(extract('        window.handlePendingNotification = async () => {',
+  vm.runInNewContext(extract('        function contenuNotification(notification)', '        let pendingNotificationId') +
+    extract('        window.handlePendingNotification = async () => {',
     "        window.addEventListener('generation-notification-opened'"), context);
   await context.window.handlePendingNotification();
   assert.deepEqual(screens, ['messages']);
   assert.equal(element('safety-messages-details').open, true);
   assert.equal(element('safety-messages-details').scrolled, true);
+});
+
+test('notification opening ignores late results and errors after an account or role change', async () => {
+  for (const phase of ['conversation', 'safety-patch', 'other-patch', 'refresh', 'patch-error']) {
+    const elements = new Map();
+    const element = id => {
+      if (!elements.has(id)) elements.set(id, {
+        open: false, value: '', replaceChildren() {}, scrollIntoView() { this.scrolled = true; }
+      });
+      return elements.get(id);
+    };
+    const id = '0b4a1f2c-1234-4567-8123-123456789abc';
+    const role = phase === 'conversation' ? 'senior' : phase === 'safety-patch' ? 'aidant' : 'pro';
+    let resolveDeferred;
+    let rejectDeferred;
+    let entered;
+    const waiting = new Promise(resolve => { entered = resolve; });
+    const deferred = new Promise((resolve, reject) => { resolveDeferred = resolve; rejectDeferred = reject; });
+    let refreshes = 0;
+    let navigationClears = 0;
+    const errors = [];
+    const loggedErrors = [];
+    const context = {
+      pendingNotificationId: id, notificationOpeningRevision: 0, authHeaders: () => ({ Authorization: 'Bearer session' }),
+      connectedUser: { id: 'old', role, verificationStatus: 'approved' },
+      window: {
+        pendingPushNotificationId: '', location: { href: `https://example.test/?notification=${id}` },
+        history: { replaceState() { navigationClears++; } }, generationLiaisonTranslateError: message => message
+      },
+      document: { getElementById: element, createElement: () => ({ append() {} }) },
+      URL, console: { error: (...args) => loggedErrors.push(args) },
+      switchScreen() {}, makeTextElement: () => ({}), formatDateTime: () => '',
+      chargerMessagesAdministration: async () => ({ announcements: [] }),
+      seniorLinksRequest: async (path, options) => {
+        if (!options) return phase === 'conversation'
+          ? { type: 'private_message', senderUserId: 'contact', entityId: 'message' }
+          : phase === 'safety-patch' ? { type: 'wellbeing_safety_check', safetyMessageId: 'message' }
+            : { type: 'other' };
+        if (phase.endsWith('patch') || phase === 'patch-error') { entered(); return deferred; }
+        return {};
+      },
+      chargerNotifications: async () => {
+        refreshes++;
+        if (phase === 'refresh') { entered(); return deferred; }
+      },
+      sauvegarderBrouillonMessage() {}, appliquerChangementCorrespondantMessage() {},
+      chargerCorrespondants: async () => true,
+      ouvrirConversation: async () => { entered(); return deferred; },
+      showToast: message => errors.push(message)
+    };
+    vm.runInNewContext(extract('        function contenuNotification(notification)', '        let pendingNotificationId') +
+      extract('        window.handlePendingNotification = async () => {',
+        "        window.addEventListener('generation-notification-opened'"), context);
+    const opening = context.window.handlePendingNotification();
+    await waiting;
+    context.connectedUser = phase === 'patch-error'
+      ? { id: 'old', role: 'aidant' } : { id: 'new', role };
+    if (phase === 'patch-error') rejectDeferred(Object.assign(new Error('Ancien compte'), { status: 404 }));
+    else resolveDeferred(true);
+    await opening;
+    assert.equal(navigationClears, 0, phase);
+    assert.equal(context.pendingNotificationId, id, phase);
+    assert.deepEqual(errors, [], phase);
+    assert.equal(loggedErrors.length, phase === 'patch-error' ? 1 : 0, phase);
+    if (phase === 'conversation') {
+      assert.equal(element('message-details-senior').open, false);
+      assert.equal(element('messages-senior').scrolled, undefined);
+    }
+    if (phase.endsWith('patch') || phase === 'patch-error') assert.equal(refreshes, 0, phase);
+  }
+});
+
+test('notification opening stops after the same account reconnects with another session', async () => {
+  for (const phase of ['announcement', 'open', 'patch', 'refresh', 'open-404']) {
+    let authorization = 'Bearer old';
+    let resolveDeferred;
+    let rejectDeferred;
+    let started;
+    const waiting = new Promise(resolve => { started = resolve; });
+    const deferred = new Promise((resolve, reject) => { resolveDeferred = resolve; rejectDeferred = reject; });
+    const id = '0b4a1f2c-1234-4567-8123-123456789abc';
+    const events = [];
+    const logs = [];
+    const element = { replaceChildren() { events.push('render'); }, scrollIntoView() {} };
+    const context = {
+      pendingNotificationId: id, notificationOpeningRevision: 0,
+      authHeaders: () => ({ Authorization: authorization }),
+      connectedUser: { id: 'user', role: 'pro', verificationStatus: 'approved' },
+      window: { pendingPushNotificationId: '', location: { href: `https://example.test/?notification=${id}` },
+        history: { replaceState() { events.push('clear'); } }, generationLiaisonTranslateError: message => message },
+      document: { getElementById: () => element, createElement: () => ({ append() {}, remove() { events.push('remove'); } }) },
+      URL, console: { error: (...args) => logs.push(args) },
+      switchScreen: () => events.push('navigate'), makeTextElement: () => ({}), formatDateTime: () => '',
+      chargerMessagesAdministration: async () => {
+        if (phase === 'announcement') { started(); return deferred; }
+        return { announcements: [] };
+      },
+      seniorLinksRequest: async (path, options) => {
+        if (!options && (phase === 'open' || phase === 'open-404')) { started(); return deferred; }
+        if (options && phase === 'patch') { started(); return deferred; }
+        return { type: 'other', title: 'Rappel', message: 'Information' };
+      },
+      chargerNotifications: async () => {
+        events.push('refresh');
+        if (phase === 'refresh') { started(); return deferred; }
+      },
+      showToast: () => events.push('toast')
+    };
+    vm.runInNewContext(extract('        function contenuNotification(notification)', '        let pendingNotificationId') +
+      extract('        window.handlePendingNotification = async () => {',
+        "        window.addEventListener('generation-notification-opened'"), context);
+    const opening = context.window.handlePendingNotification();
+    await waiting;
+    const before = events.slice();
+    authorization = 'Bearer new';
+    if (phase === 'open-404') rejectDeferred(Object.assign(new Error('Introuvable'), { status: 404 }));
+    else resolveDeferred(phase === 'announcement' ? { announcements: [] } : { type: 'other' });
+    await opening;
+    assert.deepEqual(events, before, phase);
+    assert.equal(context.pendingNotificationId, id, phase);
+    assert.equal(logs.length, phase === 'open-404' ? 1 : 0, phase);
+  }
+});
+
+test('a newer notification supersedes an earlier opening without losing its pending state', async () => {
+  for (const newerFinishesFirst of [false, true]) {
+    for (const rejectOld of [false, true]) {
+      const firstId = '0b4a1f2c-1234-4567-8123-123456789abc';
+      const secondId = '1b4a1f2c-1234-4567-8123-123456789abc';
+      const deferred = [];
+      const screens = [];
+      const requests = [];
+      const errors = [];
+      const logged = [];
+      let clears = 0;
+      const context = {
+        pendingNotificationId: firstId, notificationOpeningRevision: 0, authHeaders: () => ({ Authorization: 'Bearer session' }),
+        connectedUser: { id: 'user', role: 'pro', verificationStatus: 'approved' },
+        window: {
+          pendingPushNotificationId: '', location: { href: `https://example.test/?notification=${firstId}` },
+          history: { replaceState() { clears++; } }, generationLiaisonTranslateError: message => message
+        },
+        document: { getElementById: () => ({ replaceChildren() {}, scrollIntoView() {} }), createElement: () => ({ append() {} }) },
+        URL, console: { error: (...args) => logged.push(args) },
+        chargerMessagesAdministration: () => new Promise((resolve, reject) => deferred.push({ resolve, reject })),
+        seniorLinksRequest: async path => { requests.push(path); return { type: 'other' }; },
+        chargerNotifications: async () => {},
+        switchScreen: screen => screens.push(screen), makeTextElement: () => ({}), formatDateTime: () => '',
+        showToast: message => errors.push(message)
+      };
+      vm.runInNewContext(extract('        function contenuNotification(notification)', '        let pendingNotificationId') +
+        extract('        window.handlePendingNotification = async () => {',
+          "        window.addEventListener('generation-notification-opened'"), context);
+      const oldOpening = context.window.handlePendingNotification();
+      context.window.pendingPushNotificationId = secondId;
+      const newOpening = context.window.handlePendingNotification();
+      const finishOld = async () => {
+        if (rejectOld) deferred[0].reject(new Error('ancienne ouverture'));
+        else deferred[0].resolve({ announcements: [] });
+        await oldOpening;
+      };
+      const finishNew = async () => { deferred[1].resolve({ announcements: [] }); await newOpening; };
+      if (newerFinishesFirst) {
+        await finishNew();
+        await finishOld();
+      } else {
+        await finishOld();
+        assert.equal(context.pendingNotificationId, secondId);
+        assert.equal(clears, 0);
+        await finishNew();
+      }
+      assert.deepEqual(screens, ['informations-pro']);
+      assert.equal(requests.filter(path => path.includes('/open/')).length, 1);
+      assert.ok(requests[0].includes(secondId));
+      assert.equal(clears, 0);
+      assert.deepEqual(errors, []);
+      assert.equal(logged.length, rejectOld ? 1 : 0);
+    }
+  }
 });
 
 test('opening an announcement notification works in the staff workspace', async () => {
@@ -3067,7 +6014,7 @@ test('opening an announcement notification works in the staff workspace', async 
   };
   const id = '0b4a1f2c-1234-4567-8123-123456789abc';
   const context = {
-    pendingNotificationId: id,
+    pendingNotificationId: id, notificationOpeningRevision: 0, authHeaders: () => ({ Authorization: 'Bearer session' }),
     connectedUser: { id: 'staff-1', role: 'staff' },
     window: { pendingPushNotificationId: '', location: { href: `https://example.test/?notification=${id}` }, history: { replaceState() {} } },
     document: { getElementById: element },
@@ -3126,7 +6073,7 @@ test('today inbox shows received messages and opens the selected conversation', 
     ouvrirConversation: async (role, id) => { opened.push([role, id]); return true; },
     showToast: message => { throw new Error(message); }
   };
-  vm.runInNewContext(extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role)'), context);
+  vm.runInNewContext(extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role,'), context);
   await context.chargerBoiteReception('aidant');
   const [card, safety, other, limitNotice] = element('aidant-today-inbox').children;
   assert.equal(safety.children[0].textContent, 'Message automatique pour Marie');
@@ -3199,26 +6146,24 @@ test('senior inbox filters unread conversations without hiding older-message lim
     makeTextElement: (tag, text) => ({ tag, textContent: text }),
     formatDateTime: value => value
   };
-  vm.runInNewContext(extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role)'), context);
+  vm.runInNewContext(extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role,'), context);
   await context.chargerBoiteReception('senior');
   let cards = element('senior-today-inbox').children.filter(card =>
     typeof card.className === 'string' && card.className.includes('today-inbox-item'));
   assert.equal(cards.length, 2);
-  assert.equal(cards.every(card => !card.hidden), true);
-  context.basculerFiltreMessagesNonLusSenior();
+  assert.deepEqual(cards.map(card => card.hidden), [false, true]);
   assert.equal(attributes.get('senior-today-unread-filter:aria-pressed'), 'true');
   assert.equal(element('senior-today-unread-filter').textContent, 'Afficher toutes les conversations');
-  assert.deepEqual(cards.map(card => card.hidden), [false, true]);
   assert.equal(element('senior-today-unread-status').textContent, 'Une conversation contient des messages non lus.');
   unreadCounts = [2, 1];
   await context.chargerBoiteReception('senior');
   assert.equal(element('senior-today-unread-status').textContent, '2 conversations contiennent des messages non lus.');
   unreadCounts = [0, 0];
   await context.chargerBoiteReception('senior');
-  assert.match(element('senior-today-unread-status').textContent, /échanges plus anciens sont peut-être disponibles/);
+  assert.equal(element('senior-today-unread-status').textContent, 'Aucun message non lu parmi les conversations affichées.');
   hasMore = false;
   await context.chargerBoiteReception('senior');
-  assert.equal(element('senior-today-unread-status').textContent, 'Aucun message non lu dans les conversations récentes.');
+  assert.equal(element('senior-today-unread-status').textContent, 'Aucun message non lu.');
   context.basculerFiltreMessagesNonLusSenior();
   assert.equal(element('senior-today-unread-status').textContent, '');
   assert.equal(element('senior-today-unread-filter').textContent, 'Afficher uniquement les messages non lus');
@@ -3247,7 +6192,7 @@ test('today inbox distinguishes failed conversations from automatic messages', a
     },
     makeTextElement: (tag, text) => ({ tag, textContent: text })
   };
-  vm.runInNewContext(extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role)'), context);
+  vm.runInNewContext(extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role,'), context);
   await context.chargerBoiteReception('aidant');
   const children = element('aidant-today-inbox').children;
   assert.equal(children[0].textContent, 'Les conversations n’ont pas pu être chargées.');
@@ -3279,7 +6224,7 @@ test('English inbox translates interface text without changing message content',
     traduireMessageSecurite: text => text,
     formatDateTime: value => value
   };
-  vm.runInNewContext(extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role)'), context);
+  vm.runInNewContext(extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role,'), context);
   await context.chargerBoiteReception('aidant');
   const [conversation, automatic] = element('aidant-today-inbox').children;
   assert.equal(conversation.children[1].textContent, 'Bonjour');
@@ -3316,7 +6261,7 @@ test('SMS-style inbox groups private messages by correspondent for every messagi
       ouvrirConversation: async () => true,
       showToast() {}
     };
-    vm.runInNewContext(extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role)'), context);
+    vm.runInNewContext(extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role,'), context);
     await context.chargerBoiteReception(role);
     const inbox = element(`${role}-today-inbox`);
     assert.equal(inbox.children.length, 1, `${role} should show one thread per correspondent`);
@@ -3369,37 +6314,245 @@ test('contact video calls use the selected contact and report failures without a
   const calls = [];
   const context = {
     connectedUser: { id: 'senior' },
-    videoCallState: { active: false, callFrame: null, localStream: null },
+    videoCallState: { active: false, callFrame: null, localStream: null, revision: 0 },
+    authHeaders: () => ({ Authorization: 'Bearer session' }),
     document: { getElementById: element, querySelectorAll: () => [] },
-    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: (message, fallback) => message || fallback },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: (message, fallback) => message || fallback,
+      DailyIframe: { createFrame() { throw new Error('unexpected frame'); } } },
     console: { warn() {} },
     setVideoCallPlaceholder() {},
     switchScreen: screen => calls.push({ screen }),
     showToast: (message, success) => calls.push({ message, success }),
     planningRequest: async (url, options) => {
-      calls.push({ url, contactId: options.body.contactId });
+      calls.push({ url, contactId: options.body.contactId, includeSenior: options.includeSenior });
       throw new Error('Contact indisponible');
     }
   };
   vm.runInNewContext(
-    `${extract('    function terminerAppelVideo(', "    document.getElementById('toggle-mic-button')")}\n` +
+    `${extract('    async function fermerSalleVideo(', "    document.getElementById('end-call-button')?.addEventListener")}\n` +
     'globalThis.callContact = appelerContactEnVisio;', context
   );
   await context.callContact({ id: 'contact-1', name: 'Contact' });
-  assert.deepEqual(calls[0], { url: '/api/video/token', contactId: 'contact-1' });
+  assert.deepEqual(calls[0], { url: '/api/video/token', contactId: 'contact-1', includeSenior: false });
   assert.deepEqual(calls[1], { screen: 'contacts' });
   assert.deepEqual(calls[2], { message: 'Contact indisponible', success: false });
   assert.equal(context.videoCallState.active, false);
 
   calls.length = 0;
-  context.planningRequest = async () => ({ roomUrl: 'https://example.test/room', token: 'token' });
+  context.planningRequest = async () => ({ callId: 'call', roomUrl: 'https://example.test/room', token: 'token' });
   context.window.DailyIframe = {
-    createFrame: () => ({
+    createFrame: parent => ({
       on() {},
-      async join(options) { calls.push({ url: options.url, token: options.token }); }
+      async join(options) {
+        assert.equal(parent, element('remote-video'));
+        calls.push({ url: options.url, token: options.token });
+      }
     })
   };
   await context.callContact({ id: 'contact-1', name: 'Contact' });
   assert.deepEqual(calls[0], { url: 'https://example.test/room', token: 'token' });
   assert.equal(context.videoCallState.active, true);
+});
+
+test('video calls do not create or accept an invitation when Daily is unavailable', async () => {
+  const requests = [];
+  const messages = [];
+  const context = {
+    connectedUser: { id: 'senior' },
+    videoCallState: { active: false, revision: 0 },
+    window: { generationLiaisonTranslate: text => text },
+    planningRequest: (...args) => { requests.push(args); },
+    showToast: (...args) => messages.push(args)
+  };
+  vm.runInNewContext(
+    `${extract('    async function fermerSalleVideo(', "    document.getElementById('end-call-button')?.addEventListener")}\n` +
+    'globalThis.callContact = appelerContactEnVisio; globalThis.join = rejoindreAppelVideo;', context
+  );
+  for (const sdk of [undefined, { createFrame: true }]) {
+    context.window.DailyIframe = sdk;
+    await context.callContact({ id: 'contact' });
+    await context.join('call');
+  }
+  assert.equal(requests.length, 0);
+  assert.equal(context.videoCallState.active, false);
+  assert.equal(messages.length, 4);
+  for (const message of messages) {
+    assert.equal(message[0], 'Le SDK Daily n’est pas disponible pour cette session.');
+  }
+});
+
+test('an incomplete video response closes its room and reports a failure', async () => {
+  const calls = [];
+  const element = () => ({ classList: { add() {}, remove() {} }, replaceChildren() {} });
+  const context = {
+    connectedUser: { id: 'senior' },
+    videoCallState: { active: false, callFrame: null, localStream: null, revision: 0 },
+    authHeaders: () => ({ Authorization: 'Bearer session' }), SERVER_URL: '',
+    document: { getElementById: element, querySelectorAll: () => [] },
+    window: { DailyIframe: { createFrame() { throw new Error('must not open'); } },
+      generationLiaisonTranslate: text => text, generationLiaisonTranslateError: text => text },
+    console: { warn() {}, error() {} },
+    setVideoCallPlaceholder() {}, switchScreen() {},
+    planningRequest: async () => ({ callId: 'call', roomUrl: 'https://example.test/room' }),
+    fetch: async (url, options) => { calls.push([url, options.method]); return { ok: true }; },
+    showToast: text => calls.push(['toast', text])
+  };
+  vm.runInNewContext(
+    `${extract('    async function fermerSalleVideo(', "    document.getElementById('end-call-button')?.addEventListener")}\n` +
+    'globalThis.callContact = appelerContactEnVisio;', context
+  );
+  await context.callContact({ id: 'contact' });
+  assert.equal(context.videoCallState.active, false);
+  assert.deepEqual(calls, [
+    ['/api/video/calls/call/end', 'POST'],
+    ['toast', 'Le service vidéo a renvoyé une réponse incomplète.']
+  ]);
+});
+
+test('a late video invitation cannot reopen the camera after logout or cancellation', async () => {
+  let resolveCall;
+  const requests = [];
+  const elements = new Map();
+  const context = {
+    connectedUser: { id: 'senior' },
+    videoCallState: { active: false, callFrame: null, localStream: null, revision: 0 },
+    authHeaders: () => ({ Authorization: 'Bearer old-session' }),
+    SERVER_URL: '',
+    fetch: async (url, options) => { requests.push({ url, options }); return { ok: true }; },
+    document: {
+      getElementById: id => {
+        if (!elements.has(id)) elements.set(id, { classList: { add() {}, remove() {} }, replaceChildren() {} });
+        return elements.get(id);
+      },
+      querySelectorAll: () => []
+    },
+    window: { generationLiaisonTranslate: text => text, DailyIframe: { createFrame() { throw new Error('must not open'); } } },
+    console, setVideoCallPlaceholder() {}, switchScreen() {}, showToast() {},
+    planningRequest: () => new Promise(resolve => { resolveCall = resolve; })
+  };
+  vm.runInNewContext(
+    `${extract('    async function fermerSalleVideo(', "    document.getElementById('end-call-button')?.addEventListener")}\n` +
+    'globalThis.callContact = appelerContactEnVisio; globalThis.endCall = terminerAppelVideo;', context
+  );
+  const pending = context.callContact({ id: 'contact', name: 'Contact' });
+  context.endCall(false, false);
+  context.connectedUser = null;
+  resolveCall({ callId: 'call-1', roomUrl: 'https://example.test/room', token: 'token' });
+  await pending;
+  await new Promise(setImmediate);
+  assert.equal(context.videoCallState.active, false);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, '/api/video/calls/call-1/end');
+  assert.equal(requests[0].options.headers.Authorization, 'Bearer old-session');
+});
+
+test('video status closes an expired invitation and ignores an old call after reconnecting', async () => {
+  const pending = [];
+  const calls = [];
+  let authorization = 'Bearer first';
+  const context = {
+    videoCallState: { active: true, callId: 'old', revision: 1, authorization, statusChecking: false, statusError: false },
+    authHeaders: () => ({ Authorization: authorization }),
+    planningRequest: () => new Promise(resolve => pending.push(resolve)),
+    terminerAppelVideo: () => { calls.push('end'); context.videoCallState.active = false; },
+    window: { generationLiaisonTranslate: text => text },
+    showToast: text => calls.push(text), console
+  };
+  vm.runInNewContext(extract('    async function actualiserEtatAppelVideo()', '    function terminerAppelVideo('), context);
+  const old = context.actualiserEtatAppelVideo();
+  authorization = 'Bearer second';
+  Object.assign(context.videoCallState, { active: true, callId: 'new', revision: 2, authorization, statusChecking: false });
+  const current = context.actualiserEtatAppelVideo();
+  pending[0]({ status: 'ended' });
+  await old;
+  assert.equal(context.videoCallState.statusChecking, true);
+  assert.equal(calls.length, 0);
+  pending[1]({ status: 'expired' });
+  await current;
+  assert.deepEqual(calls, ['end', 'L’invitation vidéo a expiré sans réponse.']);
+});
+
+test('video status distinguishes an expired session from denied access, network failure and a missing call', async () => {
+  for (const status of [401, 403, 404, 503]) {
+    const calls = [];
+    const error = Object.assign(new Error('Erreur'), { status });
+    const context = {
+      videoCallState: { active: true, callId: 'call', revision: 1, authorization: 'Bearer session', statusChecking: false, statusError: false },
+      authHeaders: () => ({ Authorization: 'Bearer session' }),
+      planningRequest: async () => { throw error; },
+      terminerAppelVideo: (...args) => { calls.push(['end', ...args]); context.videoCallState.active = false; },
+      deconnecterUtilisateur: async options => calls.push(['logout', options.sessionAlreadyRevoked]),
+      window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+      showToast: text => calls.push(['toast', text]), console: { error() {} }
+    };
+    vm.runInNewContext(extract('    async function actualiserEtatAppelVideo()', '    function terminerAppelVideo('), context);
+    await context.actualiserEtatAppelVideo();
+    if (status === 401) {
+      assert.deepEqual(calls, [['end', false, false, false], ['logout', true]]);
+    } else if (status === 403) {
+      assert.deepEqual(calls, [['end', false, true, false], ['toast', 'Accès à la visio refusé. L’appel est fermé sur cet appareil ; la fermeture de la salle n’est pas confirmée.']]);
+    } else if (status === 404) {
+      assert.deepEqual(calls, [['end', false], ['toast', 'Cet appel n’est plus disponible.']]);
+    } else {
+      assert.deepEqual(calls, [['toast', 'Erreur']]);
+      assert.equal(context.videoCallState.active, true);
+    }
+  }
+});
+
+test('active video invitations offer join and decline actions only to the current session', async () => {
+  const node = () => ({
+    children: [], dataset: {}, classList: { remove() {} },
+    append(...items) { this.children.push(...items); },
+    replaceChildren(...items) { this.children = items; },
+    addEventListener(type, handler) { this[type] = handler; }
+  });
+  const container = node();
+  const actions = [];
+  let authorization = 'Bearer first';
+  let entityStatus = 'ringing';
+  let failClose = false;
+  const context = {
+    connectedUser: { id: 'user', role: 'senior' },
+    notificationLoadId: 0, notificationCountLoadId: 0, notificationReadEntries: [],
+    invitationResponsesPending: new Map(),
+    authHeaders: () => ({ Authorization: authorization }),
+    document: { getElementById: id => id === 'notifications-senior' ? container : node(), createElement: node },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    clearTimeout() {}, surveillerNotificationsVisibles() {},
+    actualiserCompteurNotifications() {}, formatDateTime: () => 'date',
+    makeTextElement: (tag, text) => Object.assign(node(), { textContent: text }),
+    showToast: text => actions.push(['error', text]),
+    rejoindreAppelVideo: async id => { actions.push(['join', id]); },
+    planningRequest: async (url, options) => {
+      if (url === '/api/notifications') return { unreadCount: 0, notifications: [
+        { id: 'notice', type: 'video_call_invite', entityId: 'call', entityStatus, read: true }
+      ] };
+      actions.push([url, options.method, options.includeSenior]);
+      if (failClose) {
+        entityStatus = 'ended';
+        throw new Error('Fermeture non confirmée');
+      }
+    }
+  };
+  vm.runInNewContext(`${extract('    async function chargerNotifications()', '    function traduireMessageSecurite(body)')}\nglobalThis.load = chargerNotifications;`, context);
+  await context.load();
+  const buttons = container.children[0].children.at(-1).children;
+  assert.equal(buttons[0].textContent, 'Rejoindre l’appel vidéo');
+  authorization = 'Bearer second';
+  buttons[0].click();
+  await buttons[1].click();
+  assert.equal(actions.length, 0);
+  await context.load();
+  const fresh = container.children[0].children.at(-1).children;
+  fresh[0].click();
+  await new Promise(setImmediate);
+  assert.deepEqual(actions, [['join', 'call']]);
+  await context.load();
+  await container.children[0].children.at(-1).children[1].click();
+  assert.deepEqual(actions.at(-1), ['/api/video/calls/call/end', 'POST', false]);
+  failClose = true;
+  await container.children[0].children.at(-1).children[1].click();
+  assert.deepEqual(actions.at(-1), ['error', 'Fermeture non confirmée']);
+  assert.equal(container.children.length, 0);
 });

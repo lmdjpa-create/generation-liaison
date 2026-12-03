@@ -5,7 +5,7 @@ const pg = require('pg');
 const delivery = require('../notification-delivery');
 const { TERMS_VERSION, createAuthService } = require('../auth');
 const { assertScheduleAvailable, lockScheduleParticipants } = require('../schedule-conflicts');
-const { randomUUID } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -30,12 +30,29 @@ const sentRegistrationInvitations = [];
 const sentAdministrativeActivations = [];
 const sentTabletMails = [];
 let failTabletMail = false;
+let checkedOutClients = 0;
+let failConsentListing = false;
+let beforePushInsert = null;
+let beforePushLanguageUpdate = null;
+let beforePushDelete = null;
 
 before(async () => {
   db = new PGlite();
   await db.waitReady;
   pg.Pool = class {
     async query(sql, values) {
+      if (beforePushInsert && sql.includes('INSERT INTO app_push_subscriptions') && sql.includes('session_token_hash')) {
+        await beforePushInsert();
+      }
+      if (beforePushLanguageUpdate && sql.includes('UPDATE app_push_subscriptions') && sql.includes('SET language')) {
+        await beforePushLanguageUpdate();
+      }
+      if (beforePushDelete && sql.includes('DELETE FROM app_push_subscriptions') && sql.includes('RETURNING id')) {
+        await beforePushDelete();
+      }
+      if (failConsentListing && sql.includes('SELECT recipient.id, recipient.name, organization.name AS organization_name')) {
+        throw new Error('test consent listing failure');
+      }
       if (sql.includes('CREATE TABLE IF NOT EXISTS senior_profiles')) {
         authSchemaSql = sql;
         await db.exec(sql);
@@ -44,7 +61,10 @@ before(async () => {
       const result = await db.query(sql, values);
       return { ...result, rowCount: result.affectedRows };
     }
-    async connect() { return { query: this.query.bind(this), release() {} }; }
+    async connect() {
+      checkedOutClients++;
+      return { query: this.query.bind(this), release() { checkedOutClients--; } };
+    }
   };
   process.env.DATABASE_URL = 'postgresql://isolated-test';
   process.env.ADMIN_EMAILS = 'admin@example.test,chat-admin@example.test,photo-admin@example.test,monitor-admin@example.test,establishment-admin@example.test,establishment-admin-2@example.test,care-admin@example.test,closure-admin@example.test,access-admin@example.test,provision-admin@example.test,overview-admin@example.test,broadcast-admin@example.test,tablet-admin@example.test,tablet-details-admin@example.test';
@@ -52,7 +72,7 @@ before(async () => {
   process.env.ADMIN_READONLY_EMAILS = 'rights-read@example.test,rights-pending@example.test';
   process.env.ADMIN_ACCOUNTS_EMAILS = 'rights-accounts@example.test';
   process.env.ADMIN_TABLETS_EMAILS = 'rights-tablets@example.test';
-  process.env.ADMIN_EMAILS += ',external-directory-admin@example.test';
+  process.env.ADMIN_EMAILS += ',external-directory-admin@example.test,service-race-admin@example.test,visit-reschedule-admin@example.test';
   process.env.ADMIN_READONLY_EMAILS += ',external-directory-read@example.test';
   process.env.PLANNING_COORDINATOR_EMAILS = 'paris-coordinator@example.test';
   process.env.VISUAL_CROSSING_API_KEY = '';
@@ -112,6 +132,54 @@ async function register(email, role, isLegalGuardian = false) {
   assert.equal(result.status, 201, JSON.stringify(result.data));
   return result.data;
 }
+
+test('account logout and push removal do not require a selected senior', async () => {
+  const aidant = await register('logout-unlinked-aidant@example.test', 'aidant');
+  const staleSenior = randomUUID();
+  await db.query(
+    "INSERT INTO app_push_subscriptions (id, user_id, platform, token) VALUES ($1, $2, 'android', 'logout-test-token')",
+    [randomUUID(), aidant.user.id]
+  );
+  const body = { platform: 'android', token: 'logout-test-token' };
+  assert.equal((await request('/api/notifications/push-subscriptions', {
+    user: aidant, seniorId: staleSenior, method: 'DELETE', body
+  })).status, 403);
+  assert.equal((await request('/api/notifications/push-subscriptions', {
+    user: aidant, method: 'DELETE', body
+  })).status, 200);
+  assert.equal((await request('/api/auth/logout', { user: aidant, seniorId: staleSenior, body: {} })).status, 403);
+  const logout = await fetch(`${baseUrl}/api/auth/logout`, {
+    method: 'POST', headers: { Authorization: `Bearer ${aidant.token}` }
+  });
+  assert.equal(logout.status, 204);
+  assert.equal((await request('/api/auth/me', { user: aidant })).status, 401);
+});
+
+test('listing planning consents does not retain database connections', async () => {
+  const senior = await register('consent-list-senior@example.test', 'senior');
+  const otherSenior = await register('consent-list-other@example.test', 'senior');
+  const organization = randomUUID();
+  const recipient = randomUUID();
+  await db.query('INSERT INTO planning_organizations (id, name, coordinator_user_id) VALUES ($1, $2, $3)',
+    [organization, 'Equipe test', senior.user.id]);
+  await db.query(`INSERT INTO planning_recipients (id, organization_id, senior_id, name, created_by)
+    VALUES ($1, $2, $3, $4, $5)`, [recipient, organization, senior.user.seniorId, 'Personne test', senior.user.id]);
+  const baseline = checkedOutClients;
+  for (let i = 0; i < 3; i++) {
+    const result = await request('/api/planning/consents', { user: senior });
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.data, [{ id: recipient, name: 'Personne test', organizationName: 'Equipe test', consented: false }]);
+    assert.equal(checkedOutClients, baseline);
+  }
+  assert.deepEqual((await request('/api/planning/consents', { user: otherSenior })).data, []);
+  failConsentListing = true;
+  try {
+    assert.equal((await request('/api/planning/consents', { user: senior })).status, 500);
+    assert.equal(checkedOutClients, baseline);
+  } finally {
+    failConsentListing = false;
+  }
+});
 
 test('external directory edits need full admin access, not a SIRET, and imports report rejected rows without truncation', async () => {
   const admin = await register('external-directory-admin@example.test', 'senior');
@@ -258,7 +326,7 @@ test('administrative roles enforce scopes on the server without allowing public 
   assert.equal((await request(base, { user: accounts, admin: true, method: 'PATCH', body: { active: false } })).status, 200);
 });
 
-test('monthly registrations and net confirmed sales survive erasure and schema refresh with anonymous CSV export', async () => {
+test('monthly registrations and net confirmed tablet quantities survive erasure and schema refresh with anonymous CSV export', async () => {
   const admin = (await request('/api/auth/login', { body: { email: 'tablet-details-admin@example.test', password: 'a-test-password-123' } })).data;
   const overview = async () => (await request('/api/admin/overview', { user: admin, admin: true })).data;
   const before = await overview();
@@ -288,6 +356,7 @@ test('monthly registrations and net confirmed sales survive erasure and schema r
   assert.equal(csv.status, 200);
   assert.match(csv.headers.get('content-type'), /text\/csv/);
   const text = await csv.text();
+  assert.match(text.split('\r\n')[0], /Quantité de tablettes vendues/);
   assert.match(text, /2011-04;0;4;0/);
   assert.doesNotMatch(text, /@|monthly-history-person|user_id/);
   assert.equal((await request('/api/admin/monthly-statistics/export?from=2020-13&to=2020-12', { user: reader, admin: true })).status, 400);
@@ -343,6 +412,10 @@ test('monthly registrations and net confirmed sales survive erasure and schema r
       const overview = async () => (await request('/api/admin/overview', { user: admin, admin: true })).data;
       await db.query("UPDATE app_users SET tablet_purchase_interest = 'purchase_premium' WHERE id = $1", [person.user.id]);
       const before = (await overview()).summary;
+      const monthCounts = (summary, month) => {
+        const row = summary.tabletTransactionMonths.find(item => item.month === month);
+        return row ? { sales: row.sales, rentals: row.rentals } : { sales: 0, rentals: 0 };
+      };
       const sale = { id: randomUUID(), kind: 'sale', quantity: 4, startedOn: '2020-01-01', confirmed: true };
       const post = body => request(base, { user: admin, admin: true, body });
       assert.equal((await request(base, { user: person, admin: true, body: sale })).status, 403);
@@ -352,24 +425,47 @@ test('monthly registrations and net confirmed sales survive erasure and schema r
       assert.equal((await post(sale)).status, 201);
       assert.equal((await post(sale)).status, 200);
       assert.equal((await post({ ...sale, quantity: 5 })).status, 409);
-      const rental = { ...sale, id: randomUUID(), kind: 'rental', quantity: 3 };
+      const rental = { ...sale, id: randomUUID(), kind: 'rental', quantity: 3, startedOn: '2020-02-01' };
       assert.equal((await post(rental)).status, 201);
       let totals = (await overview()).summary;
+      assert.deepEqual(totals.tabletTransactionRecords, {
+        total: before.tabletTransactionRecords.total + 2,
+        sales: before.tabletTransactionRecords.sales + 1,
+        rentals: before.tabletTransactionRecords.rentals + 1
+      });
       assert.equal(totals.tabletSales, before.tabletSales + 4);
       assert.equal(totals.tabletRentals, before.tabletRentals + 3);
+      assert.deepEqual(monthCounts(totals, '2020-01'), {
+        sales: monthCounts(before, '2020-01').sales + 1,
+        rentals: monthCounts(before, '2020-01').rentals
+      });
+      assert.deepEqual(monthCounts(totals, '2020-02'), {
+        sales: monthCounts(before, '2020-02').sales,
+        rentals: monthCounts(before, '2020-02').rentals + 1
+      });
+      assert.ok(totals.tabletTransactionMonths.every((row, i, rows) =>
+        Object.keys(row).sort().join(',') === 'month,rentals,sales' && (!i || rows[i - 1].month < row.month)));
       const change = (id, body) => request(`${base}/${id}`, { user: admin, admin: true, method: 'PATCH', body });
       assert.equal((await change(rental.id, { action: 'end', endedOn: '2019-12-31', confirmed: true })).status, 409);
-      assert.equal((await change(rental.id, { action: 'end', endedOn: '2020-01-02', confirmed: true })).status, 200);
+      assert.equal((await change(rental.id, { action: 'end', endedOn: '2020-02-02', confirmed: true })).status, 200);
       assert.equal((await change(sale.id, { action: 'cancel', confirmed: true })).status, 200);
       totals = (await overview()).summary;
+      assert.deepEqual(totals.tabletTransactionRecords, {
+        total: before.tabletTransactionRecords.total + 1,
+        sales: before.tabletTransactionRecords.sales,
+        rentals: before.tabletTransactionRecords.rentals + 1
+      });
       assert.equal(totals.tabletSales, before.tabletSales);
       assert.equal(totals.tabletRentals, before.tabletRentals);
+      assert.deepEqual(monthCounts(totals, '2020-01'), monthCounts(before, '2020-01'));
+      assert.equal(monthCounts(totals, '2020-02').rentals, monthCounts(before, '2020-02').rentals + 1);
       assert.equal((await request(`/api/admin/accounts/${person.user.id}/details`, { user: admin, admin: true })).data.tabletTransactions.length, 2);
       const closure = await request('/api/account/closure-request', {
         user: person, body: { password: 'a-test-password-123', confirmed: true }
       });
       assert.equal(closure.status, 200, JSON.stringify(closure.data));
       assert.equal((await db.query('SELECT id FROM app_admin_tablet_transactions WHERE user_id = $1', [person.user.id])).rows.length, 0);
+      assert.deepEqual((await overview()).summary.tabletTransactionMonths, before.tabletTransactionMonths);
     });
 
 test('recorded closure counts exclude suspensions, group Paris months and survive erasure and schema refresh', async () => {
@@ -1079,9 +1175,27 @@ test('iOS native push registration is rejected but existing registrations can be
     assert.equal(ios.status, 503);
     assert.match(ios.data.error, /iPhone.*pas encore disponibles/);
     const android = await request('/api/notifications/push-subscriptions', {
-      user, body: { platform: 'android', token: 'fcm-token' }
+      user, body: { platform: 'android', token: 'fcm-token', language: 'en' }
     });
     assert.equal(android.status, 201);
+    const savedLanguage = await db.query(
+      'SELECT language FROM app_push_subscriptions WHERE user_id = $1 AND platform = $2 AND token = $3',
+      [user.user.id, 'android', 'fcm-token']
+    );
+    assert.equal(savedLanguage.rows[0].language, 'en');
+    const legacy = await request('/api/notifications/push-subscriptions', {
+      user, body: { platform: 'android', token: 'legacy-fcm-token' }
+    });
+    assert.equal(legacy.status, 201);
+    const legacyLanguage = await db.query(
+      'SELECT language FROM app_push_subscriptions WHERE user_id = $1 AND platform = $2 AND token = $3',
+      [user.user.id, 'android', 'legacy-fcm-token']
+    );
+    assert.equal(legacyLanguage.rows[0].language, 'fr');
+    const invalidLanguage = await request('/api/notifications/push-subscriptions', {
+      user, body: { platform: 'android', token: 'invalid-language-token', language: 'en-US' }
+    });
+    assert.equal(invalidLanguage.status, 400);
     await db.query('INSERT INTO app_push_subscriptions (id, user_id, platform, token) VALUES ($1, $2, $3, $4)',
       [randomUUID(), user.user.id, 'ios', 'legacy-apns-token']);
     const removed = await request('/api/notifications/push-subscriptions', {
@@ -1092,6 +1206,613 @@ test('iOS native push registration is rejected but existing registrations can be
   } finally {
     delivery.isConfigured = previous;
   }
+});
+
+test('push subscriptions follow the session that last registered the device', async () => {
+  const email = 'session-push-owner@example.test';
+  const first = await register(email, 'senior');
+  const login = await request('/api/auth/login', { body: { email, password: 'a-test-password-123' } });
+  assert.equal(login.status, 200);
+  const second = login.data;
+  const original = delivery.isConfigured;
+  delivery.isConfigured = () => ({ nativePush: true });
+  const body = { platform: 'android', token: 'session-device' };
+  const subscription = async () => (await db.query(
+    'SELECT id, user_id, session_token_hash FROM app_push_subscriptions WHERE platform = $1 AND token = $2',
+    [body.platform, body.token]
+  )).rows;
+  try {
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: first, body })).status, 201);
+    const originalId = (await subscription())[0].id;
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: second, body })).status, 201);
+    assert.notEqual((await subscription())[0].id, originalId);
+    const staleRemoval = await request('/api/notifications/push-subscriptions', { user: first, method: 'DELETE', body });
+    assert.equal(staleRemoval.status, 409);
+    assert.match(staleRemoval.data.error, /autre session/);
+    assert.equal((await subscription()).length, 1);
+    const logoutFirst = await fetch(`${baseUrl}/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${first.token}` } });
+    assert.equal(logoutFirst.status, 204);
+    assert.equal((await subscription()).length, 1);
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: first, body })).status, 401);
+    const logoutSecond = await fetch(`${baseUrl}/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${second.token}` } });
+    assert.equal(logoutSecond.status, 204);
+    assert.equal((await subscription()).length, 0);
+  } finally {
+    delivery.isConfigured = original;
+  }
+});
+
+test('push removal protects a device reassigned to another account and remains idempotent', async () => {
+  const first = await register('push-first-account@example.test', 'senior');
+  const second = await register('push-second-account@example.test', 'senior');
+  const original = delivery.isConfigured;
+  delivery.isConfigured = () => ({ nativePush: true });
+  const body = { platform: 'android', token: 'shared-device' };
+  try {
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: first, body })).status, 201);
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: second, body })).status, 201);
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: first, method: 'DELETE', body })).status, 409);
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: second, method: 'DELETE', body })).status, 200);
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: first, method: 'DELETE', body })).status, 200);
+  } finally {
+    delivery.isConfigured = original;
+  }
+});
+
+test('a late push deletion cannot remove a newer registration in the same session', async () => {
+  const user = await register('push-same-session-race@example.test', 'senior');
+  const previous = delivery.isConfigured;
+  delivery.isConfigured = () => ({ nativePush: true });
+  const body = { platform: 'android', token: 'same-session-device' };
+  let release, reached;
+  const blocked = new Promise(resolve => { release = resolve; });
+  const atDelete = new Promise(resolve => { reached = resolve; });
+  try {
+    const first = await request('/api/notifications/push-subscriptions', { user, body });
+    assert.equal(first.status, 201);
+    beforePushDelete = async () => { reached(); await blocked; };
+    const deletion = request('/api/notifications/push-subscriptions', {
+      user, method: 'DELETE', body: { ...body, registrationId: first.data.registrationId }
+    });
+    await atDelete;
+    const second = await request('/api/notifications/push-subscriptions', { user, body });
+    assert.equal(second.status, 201);
+    assert.notEqual(second.data.registrationId, first.data.registrationId);
+    release();
+    assert.equal((await deletion).status, 409);
+    beforePushDelete = null;
+    const { rows } = await db.query('SELECT id FROM app_push_subscriptions WHERE token = $1', [body.token]);
+    assert.equal(rows[0].id, second.data.registrationId);
+    assert.equal((await request('/api/notifications/push-subscriptions', {
+      user, method: 'DELETE', body: { ...body, registrationId: 'invalid' }
+    })).status, 400);
+    assert.equal((await request('/api/notifications/push-subscriptions', {
+      user, method: 'DELETE', body: { ...body, registrationId: second.data.registrationId }
+    })).status, 200);
+  } finally {
+    release();
+    beforePushDelete = null;
+    delivery.isConfigured = previous;
+  }
+});
+
+test('a late language update cannot change a newer registration in the same session', async () => {
+  const user = await register('push-language-same-session@example.test', 'senior');
+  const previous = delivery.isConfigured;
+  delivery.isConfigured = () => ({ nativePush: true });
+  const body = { platform: 'android', token: 'language-same-session-device', language: 'fr' };
+  let release, reached;
+  const blocked = new Promise(resolve => { release = resolve; });
+  const atUpdate = new Promise(resolve => { reached = resolve; });
+  try {
+    const first = await request('/api/notifications/push-subscriptions', { user, body });
+    assert.equal(first.status, 201);
+    beforePushLanguageUpdate = async () => { reached(); await blocked; };
+    const updating = request('/api/notifications/push-subscriptions', {
+      user, method: 'PATCH', body: { ...body, registrationId: first.data.registrationId, language: 'en' }
+    });
+    await atUpdate;
+    const second = await request('/api/notifications/push-subscriptions', { user, body });
+    assert.equal(second.status, 201);
+    assert.notEqual(first.data.registrationId, second.data.registrationId);
+    release();
+    assert.equal((await updating).status, 404);
+    beforePushLanguageUpdate = null;
+    const { rows } = await db.query('SELECT id, language FROM app_push_subscriptions WHERE token = $1', [body.token]);
+    assert.equal(rows[0].id, second.data.registrationId);
+    assert.equal(rows[0].language, 'fr');
+    assert.equal((await request('/api/notifications/push-subscriptions', {
+      user, method: 'PATCH', body: { ...body, registrationId: 'invalid' }
+    })).status, 400);
+    assert.equal((await request('/api/notifications/push-subscriptions', {
+      user, method: 'PATCH', body: { ...body, registrationId: second.data.registrationId, language: 'en' }
+    })).status, 200);
+  } finally {
+    release();
+    beforePushLanguageUpdate = null;
+    delivery.isConfigured = previous;
+  }
+});
+
+test('push language updates only an existing subscription of the owning session', async () => {
+  const first = await register('push-language-first@example.test', 'senior');
+  const second = (await request('/api/auth/login', {
+    body: { email: 'push-language-first@example.test', password: 'a-test-password-123' }
+  })).data;
+  const other = await register('push-language-other@example.test', 'senior');
+  const original = delivery.isConfigured;
+  delivery.isConfigured = () => ({ nativePush: true });
+  const body = { platform: 'android', token: 'language-device', language: 'en' };
+  const getSubscription = async token => (await db.query(
+    'SELECT id, user_id, session_token_hash, language FROM app_push_subscriptions WHERE platform = $1 AND token = $2',
+    ['android', token]
+  )).rows;
+  try {
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: first, body })).status, 201);
+    const ownedId = (await getSubscription(body.token))[0].id;
+    assert.equal((await request('/api/notifications/push-subscriptions', {
+      user: first, method: 'PATCH', body: { ...body, language: 'fr' }
+    })).status, 200);
+    assert.equal((await getSubscription(body.token))[0].language, 'fr');
+    assert.equal((await getSubscription(body.token))[0].id, ownedId);
+    for (const user of [second, other]) {
+      assert.equal((await request('/api/notifications/push-subscriptions', { user, method: 'PATCH', body })).status, 404);
+      assert.equal((await getSubscription(body.token))[0].language, 'fr');
+    }
+    assert.equal((await request('/api/notifications/push-subscriptions', {
+      user: first, method: 'PATCH', body: { ...body, language: 'en-US' }
+    })).status, 400);
+    assert.equal((await request('/api/notifications/push-subscriptions', {
+      method: 'PATCH', body
+    })).status, 401);
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: second, body })).status, 201);
+    assert.equal((await request('/api/notifications/push-subscriptions', {
+      user: first, method: 'PATCH', body: { ...body, language: 'fr' }
+    })).status, 404);
+    assert.equal((await getSubscription(body.token))[0].language, 'en');
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: second, method: 'DELETE', body })).status, 200);
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: second, method: 'PATCH', body })).status, 404);
+    assert.equal((await getSubscription(body.token)).length, 0);
+
+    const legacyId = randomUUID();
+    await db.query(
+      "INSERT INTO app_push_subscriptions (id, user_id, platform, token) VALUES ($1, $2, 'android', $3)",
+      [legacyId, first.user.id, 'legacy-language-device']
+    );
+    const legacy = { ...body, token: 'legacy-language-device' };
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: other, method: 'PATCH', body: legacy })).status, 404);
+    const legacyUpdate = await request('/api/notifications/push-subscriptions', { user: first, method: 'PATCH', body: legacy });
+    assert.equal(legacyUpdate.status, 200);
+    const legacyRow = (await getSubscription(legacy.token))[0];
+    assert.notEqual(legacyRow.id, legacyId);
+    assert.equal(legacyUpdate.data.registrationId, legacyRow.id);
+    assert.equal(legacyRow.language, 'en');
+    assert.equal(legacyRow.session_token_hash, createHash('sha256').update(first.token).digest('hex'));
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: first, method: 'PATCH', body: legacy })).status, 200);
+    assert.equal((await getSubscription(legacy.token))[0].id, legacyRow.id);
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: second, method: 'PATCH', body: legacy })).status, 404);
+    const logout = await fetch(`${baseUrl}/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${first.token}` } });
+    assert.equal(logout.status, 204);
+    assert.equal((await getSubscription(legacy.token)).length, 0);
+  } finally {
+    delivery.isConfigured = original;
+  }
+});
+
+test('a late provider rejection cannot delete a newly attached legacy subscription', async () => {
+  const user = await register('push-legacy-provider-race@example.test', 'senior');
+  const oldId = randomUUID();
+  const token = 'legacy-provider-race';
+  await db.query(
+    "INSERT INTO app_push_subscriptions (id, user_id, platform, token) VALUES ($1, $2, 'android', $3)",
+    [oldId, user.user.id, token]
+  );
+  let release, reached;
+  const blocked = new Promise(resolve => { release = resolve; });
+  const providerStarted = new Promise(resolve => { reached = resolve; });
+  const context = {
+    require: name => {
+      if (name === 'firebase-admin/app') return { applicationDefault: () => ({}), getApps: () => [{}] };
+      if (name === 'firebase-admin/messaging') return { getMessaging: () => ({
+        sendEachForMulticast: () => { reached(); return blocked; }
+      }) };
+      return require(name);
+    },
+    process: { env: {} }, module: { exports: {} }, URL, console
+  };
+  vm.runInNewContext(`${fs.readFileSync(path.join(__dirname, '..', 'notification-delivery.js'), 'utf8')}
+    this.sendPush = sendPush;`, context);
+  const sending = context.sendPush({
+    user_id: user.user.id, notification_id: randomUUID(),
+    subscriptions: [{ id: oldId, platform: 'android', token, language: 'fr' }], pool: db
+  });
+  const rejected = assert.rejects(sending, /FCM/);
+  try {
+    await providerStarted;
+    const updated = await request('/api/notifications/push-subscriptions', {
+      user, method: 'PATCH', body: { platform: 'android', token, language: 'en' }
+    });
+    assert.equal(updated.status, 200);
+  } finally {
+    release({ responses: [{ success: false, error: { code: 'messaging/registration-token-not-registered' } }], failureCount: 1 });
+    await rejected;
+  }
+  const { rows } = await db.query('SELECT id, session_token_hash, language FROM app_push_subscriptions WHERE token = $1', [token]);
+  assert.equal(rows.length, 1);
+  assert.notEqual(rows[0].id, oldId);
+  assert.equal(rows[0].session_token_hash, createHash('sha256').update(user.token).digest('hex'));
+  assert.equal(rows[0].language, 'en');
+});
+
+test('a late language update cannot attach a legacy subscription to a logged-out session', async () => {
+  const user = await register('push-legacy-late-logout@example.test', 'senior');
+  const token = 'legacy-language-late-logout';
+  await db.query(
+    "INSERT INTO app_push_subscriptions (id, user_id, platform, token) VALUES ($1, $2, 'android', $3)",
+    [randomUUID(), user.user.id, token]
+  );
+  let release, reached;
+  const blocked = new Promise(resolve => { release = resolve; });
+  const atUpdate = new Promise(resolve => { reached = resolve; });
+  beforePushLanguageUpdate = async () => { reached(); await blocked; };
+  try {
+    const updating = request('/api/notifications/push-subscriptions', {
+      user, method: 'PATCH', body: { platform: 'android', token, language: 'en' }
+    });
+    await atUpdate;
+    const logout = await fetch(`${baseUrl}/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${user.token}` } });
+    assert.equal(logout.status, 204);
+    release();
+    assert.equal((await updating).status, 401);
+    const { rows } = await db.query('SELECT session_token_hash, language FROM app_push_subscriptions WHERE token = $1', [token]);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].session_token_hash, null);
+    assert.equal(rows[0].language, 'fr');
+  } finally {
+    release();
+    beforePushLanguageUpdate = null;
+  }
+});
+
+test('a session expiring during a push language update returns an authentication error', async () => {
+  const user = await register('push-language-expired@example.test', 'senior');
+  const previous = delivery.isConfigured;
+  delivery.isConfigured = () => ({ nativePush: true });
+  const body = { platform: 'android', token: 'language-expired-device', language: 'fr' };
+  try {
+    const registration = await request('/api/notifications/push-subscriptions', { user, body });
+    assert.equal(registration.status, 201);
+    beforePushLanguageUpdate = async () => {
+      await db.query("UPDATE app_sessions SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE token_hash = $1",
+        [createHash('sha256').update(user.token).digest('hex')]);
+    };
+    const response = await request('/api/notifications/push-subscriptions', {
+      user, method: 'PATCH', body: { ...body, registrationId: registration.data.registrationId, language: 'en' }
+    });
+    assert.equal(response.status, 401);
+    assert.match(response.data.error, /session a expiré/);
+    const { rows } = await db.query('SELECT id, language FROM app_push_subscriptions WHERE token = $1', [body.token]);
+    assert.equal(rows[0].id, registration.data.registrationId);
+    assert.equal(rows[0].language, 'fr');
+  } finally {
+    beforePushLanguageUpdate = null;
+    delivery.isConfigured = previous;
+  }
+});
+
+test('a session revoked during legacy push attachment returns an authentication error', async () => {
+  const user = await register('push-legacy-foreign-key@example.test', 'senior');
+  beforePushLanguageUpdate = async () => {
+    const error = new Error('session was removed');
+    error.code = '23503';
+    error.constraint = 'app_push_subscriptions_session_token_hash_fkey';
+    throw error;
+  };
+  try {
+    const response = await request('/api/notifications/push-subscriptions', {
+      user, method: 'PATCH', body: { platform: 'android', token: 'legacy-device', language: 'en' }
+    });
+    assert.equal(response.status, 401);
+    assert.match(response.data.error, /session a expiré/);
+  } finally {
+    beforePushLanguageUpdate = null;
+  }
+});
+
+test('a late push language update cannot restore or reclaim a device', async () => {
+  const first = await register('push-language-race-first@example.test', 'senior');
+  const second = await register('push-language-race-second@example.test', 'senior');
+  const original = delivery.isConfigured;
+  delivery.isConfigured = () => ({ nativePush: true });
+  try {
+    for (const action of ['delete', 'reassign']) {
+      const body = { platform: 'android', token: `language-race-${action}`, language: 'fr' };
+      assert.equal((await request('/api/notifications/push-subscriptions', { user: first, body })).status, 201);
+      let release, reached;
+      const blocked = new Promise(resolve => { release = resolve; });
+      const atUpdate = new Promise(resolve => { reached = resolve; });
+      beforePushLanguageUpdate = async () => { reached(); await blocked; };
+      try {
+        const updating = request('/api/notifications/push-subscriptions', {
+          user: first, method: 'PATCH', body: { ...body, language: 'en' }
+        });
+        await atUpdate;
+        const replacement = action === 'delete'
+          ? await request('/api/notifications/push-subscriptions', { user: first, method: 'DELETE', body })
+          : await request('/api/notifications/push-subscriptions', { user: second, body });
+        assert.equal(replacement.status, action === 'delete' ? 200 : 201);
+        release();
+        assert.equal((await updating).status, 404);
+        const rows = (await db.query(
+          'SELECT user_id, language FROM app_push_subscriptions WHERE platform = $1 AND token = $2',
+          [body.platform, body.token]
+        )).rows;
+        if (action === 'delete') assert.equal(rows.length, 0);
+        else {
+          assert.equal(rows.length, 1);
+          assert.equal(rows[0].user_id, second.user.id);
+          assert.equal(rows[0].language, 'fr');
+        }
+      } finally {
+        release();
+        beforePushLanguageUpdate = null;
+      }
+    }
+  } finally {
+    delivery.isConfigured = original;
+  }
+});
+
+test('a pending professional can update the language of their device', async () => {
+  const professional = await register('push-language-pending-pro@example.test', 'pro');
+  await db.query(
+    "INSERT INTO app_push_subscriptions (id, user_id, platform, token) VALUES ($1, $2, 'android', $3)",
+    [randomUUID(), professional.user.id, 'pending-pro-language-device']
+  );
+  const response = await request('/api/notifications/push-subscriptions', {
+    user: professional, method: 'PATCH',
+    body: { platform: 'android', token: 'pending-pro-language-device', language: 'en' }
+  });
+  assert.equal(response.status, 200);
+  const result = await db.query(
+    'SELECT language FROM app_push_subscriptions WHERE user_id = $1 AND token = $2',
+    [professional.user.id, 'pending-pro-language-device']
+  );
+  assert.equal(result.rows[0].language, 'en');
+});
+
+test('a push registration arriving after logout cannot restore the subscription', async () => {
+  const user = await register('push-late-logout@example.test', 'senior');
+  const original = delivery.isConfigured;
+  delivery.isConfigured = () => ({ nativePush: true });
+  let release, reached;
+  const blocked = new Promise(resolve => { release = resolve; });
+  const atInsert = new Promise(resolve => { reached = resolve; });
+  beforePushInsert = async () => { reached(); await blocked; };
+  try {
+    const registration = request('/api/notifications/push-subscriptions', {
+      user, body: { platform: 'android', token: 'late-device' }
+    });
+    await atInsert;
+    const logout = await fetch(`${baseUrl}/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${user.token}` } });
+    assert.equal(logout.status, 204);
+    release();
+    assert.equal((await registration).status, 401);
+    assert.equal((await db.query('SELECT id FROM app_push_subscriptions WHERE token = $1', ['late-device'])).rows.length, 0);
+  } finally {
+    release();
+    beforePushInsert = null;
+    delivery.isConfigured = original;
+  }
+});
+
+test('revoking all sessions removes their push subscriptions but keeps legacy subscriptions', async () => {
+  const user = await register('push-revoke-all@example.test', 'senior');
+  const original = delivery.isConfigured;
+  delivery.isConfigured = () => ({ nativePush: true });
+  try {
+    assert.equal((await request('/api/notifications/push-subscriptions', {
+      user, body: { platform: 'android', token: 'bound-device' }
+    })).status, 201);
+    await db.query(
+      `INSERT INTO app_push_subscriptions (id, user_id, platform, token)
+       VALUES ($1, $2, 'android', 'legacy-device')`,
+      [randomUUID(), user.user.id]
+    );
+    await db.query('DELETE FROM app_sessions WHERE user_id = $1', [user.user.id]);
+    const remaining = await db.query(
+      'SELECT token FROM app_push_subscriptions WHERE user_id = $1 ORDER BY token',
+      [user.user.id]
+    );
+    assert.deepEqual(remaining.rows.map(row => row.token), ['legacy-device']);
+  } finally {
+    delivery.isConfigured = original;
+  }
+});
+
+test('service booking times use Paris time and preserve explicit offsets', async () => {
+  const senior = await register('paris-service-senior@example.test', 'senior');
+  const professional = await register('paris-service-pro@example.test', 'pro');
+  await db.query("UPDATE app_users SET verification_status = 'approved' WHERE id = $1", [professional.user.id]);
+  const organizationId = randomUUID();
+  const partnerId = randomUUID();
+  await db.query('INSERT INTO planning_organizations (id, name, coordinator_user_id) VALUES ($1, $2, $3)',
+    [organizationId, 'Paris service team', professional.user.id]);
+  await db.query("INSERT INTO planning_org_members (organization_id, user_id, role) VALUES ($1, $2, 'professional')",
+    [organizationId, professional.user.id]);
+  await db.query(`INSERT INTO planning_recipients (id, organization_id, senior_id, name, consent_at, created_by)
+    VALUES ($1, $2, $3, 'Personne', CURRENT_TIMESTAMP, $4)`,
+  [randomUUID(), organizationId, senior.user.seniorId, professional.user.id]);
+  await db.query(`INSERT INTO planning_service_partners (id, organization_id, user_id, service_type, display_name)
+    VALUES ($1, $2, $3, 'hairdresser', 'Coiffure')`, [partnerId, organizationId, professional.user.id]);
+  const year = new Date().getUTCFullYear() + 2;
+  for (const [scheduledAt, expected] of [
+    [`${year}-01-15T10:00`, `${year}-01-15T09:00:00.000Z`],
+    [`${year}-07-15T10:00`, `${year}-07-15T08:00:00.000Z`],
+    [`${year}-07-15T10:00:00+05:00`, `${year}-07-15T05:00:00.000Z`]
+  ]) {
+    const result = await request('/api/planning/services/bookings', { user: senior, body: { partnerId, scheduledAt } });
+    assert.equal(result.status, 201, JSON.stringify(result.data));
+    const row = (await db.query('SELECT requested_at FROM planning_service_bookings WHERE id = $1',
+      [result.data.bookingId])).rows[0];
+    assert.equal(new Date(row.requested_at).toISOString(), expected);
+    const notification = (await db.query('SELECT message FROM app_notifications WHERE entity_id = $1',
+      [result.data.bookingId])).rows[0];
+    assert.match(notification.message, /heure de Paris/);
+  }
+  const marchSunday = 31 - new Date(Date.UTC(year, 2, 31)).getUTCDay();
+  const octoberSunday = 31 - new Date(Date.UTC(year, 9, 31)).getUTCDay();
+  for (const scheduledAt of [`${year}-03-${marchSunday}T02:30`, `${year}-10-${octoberSunday}T02:30`,
+    `${year}-02-30T10:00`, `${year}-01-15T25:00`, '2000-01-15T10:00']) {
+    const result = await request('/api/planning/services/bookings', { user: senior, body: { partnerId, scheduledAt } });
+    assert.equal(result.status, 400, scheduledAt);
+  }
+  const explicit = await request('/api/planning/services/bookings', {
+    user: senior, body: { partnerId, scheduledAt: `${year}-10-${octoberSunday}T02:30:00+02:00` }
+  });
+  assert.equal(explicit.status, 201);
+});
+
+test('service ratings require a completed shared booking and publish only aggregate verified scores', async () => {
+  const senior = await register('service-review-senior@example.test', 'senior');
+  const otherSenior = await register('service-review-other@example.test', 'senior');
+  const professional = await register('service-review-pro@example.test', 'pro');
+  await db.query("UPDATE app_users SET verification_status = 'approved' WHERE id = $1", [professional.user.id]);
+  const organizationId = randomUUID();
+  const partnerId = randomUUID();
+  const recipientIds = [randomUUID(), randomUUID()];
+  const bookingIds = [randomUUID(), randomUUID(), randomUUID()];
+  await db.query('INSERT INTO planning_organizations (id, name, coordinator_user_id) VALUES ($1, $2, $3)',
+    [organizationId, 'Service review team', professional.user.id]);
+  await db.query("INSERT INTO planning_org_members (organization_id, user_id, role) VALUES ($1, $2, 'professional')",
+    [organizationId, professional.user.id]);
+  await db.query(`INSERT INTO planning_recipients (id, organization_id, senior_id, name, consent_at, created_by)
+    VALUES ($1, $2, $3, 'Review senior', CURRENT_TIMESTAMP, $5),
+           ($4, $2, $6, 'Other review senior', CURRENT_TIMESTAMP, $5)`,
+  [recipientIds[0], organizationId, senior.user.seniorId, recipientIds[1], professional.user.id, otherSenior.user.seniorId]);
+  await db.query(`INSERT INTO planning_service_partners
+    (id, organization_id, user_id, service_type, display_name)
+    VALUES ($1, $2, $3, 'hairdresser', 'Service review provider')`,
+  [partnerId, organizationId, professional.user.id]);
+  await db.query(`INSERT INTO planning_service_bookings
+    (id, organization_id, recipient_id, partner_id, created_by, requested_at, status)
+    VALUES ($1, $2, $3, $6, $4, CURRENT_TIMESTAMP, 'completed'),
+           ($5, $2, $7, $6, $8, CURRENT_TIMESTAMP, 'completed'),
+           ($9, $2, $3, $6, $4, CURRENT_TIMESTAMP, 'requested')`,
+  [bookingIds[0], organizationId, recipientIds[0], senior.user.id, bookingIds[1], partnerId,
+    recipientIds[1], otherSenior.user.id, bookingIds[2]]);
+
+  assert.equal((await request(`/api/planning/services/bookings/${bookingIds[0]}/review`, {
+    user: senior, body: { rating: 0 }
+  })).status, 400);
+  const review = await request(`/api/planning/services/bookings/${bookingIds[0]}/review`, {
+    user: senior, body: { rating: 5 }
+  });
+  assert.equal(review.status, 201, JSON.stringify(review.data));
+  assert.deepEqual(review.data, { rating: 5, verified: true });
+  assert.equal((await request(`/api/planning/services/bookings/${bookingIds[0]}/review`, {
+    user: senior, body: { rating: 4 }
+  })).status, 409);
+  assert.equal((await request(`/api/planning/services/bookings/${bookingIds[2]}/review`, {
+    user: senior, body: { rating: 3 }
+  })).status, 404);
+  assert.equal((await request(`/api/planning/services/bookings/${bookingIds[0]}/review`, {
+    user: otherSenior, body: { rating: 1 }
+  })).status, 404);
+  assert.equal((await request(`/api/planning/services/bookings/${bookingIds[0]}/review`, {
+    user: professional, body: { rating: 1 }
+  })).status, 403);
+
+  let catalog = await request('/api/planning/services/catalog', { user: senior });
+  assert.equal(catalog.data.partners[0].ratingAverage, 5);
+  assert.equal(catalog.data.partners[0].ratingCount, 1);
+  assert.equal(JSON.stringify(catalog.data.partners[0]).includes('service-review-senior'), false);
+  const bookings = await request('/api/planning/services/bookings', { user: senior });
+  assert.equal(bookings.data.bookings.find(item => item.id === bookingIds[0]).familyRating, 5);
+
+  assert.equal((await request(`/api/planning/services/bookings/${bookingIds[1]}/review`, {
+    user: otherSenior, body: { rating: 1 }
+  })).status, 201);
+  catalog = await request('/api/planning/services/catalog', { user: senior });
+  assert.equal(catalog.data.partners[0].ratingAverage, 3);
+  assert.equal(catalog.data.partners[0].ratingCount, 2);
+  await db.query('UPDATE planning_recipients SET consent_revoked_at = CURRENT_TIMESTAMP WHERE id = $1',
+    [recipientIds[1]]);
+  catalog = await request('/api/planning/services/catalog', { user: senior });
+  assert.equal(catalog.data.partners[0].ratingAverage, 5);
+  assert.equal(catalog.data.partners[0].ratingCount, 1);
+});
+
+test('home visit QR codes reveal no profile data and record arrival only for the assigned professional', async () => {
+  const senior = await register('visit-qr-senior@example.test', 'senior');
+  const professional = await register('visit-qr-professional@example.test', 'pro');
+  const otherProfessional = await register('visit-qr-other@example.test', 'pro');
+  await db.query("UPDATE app_users SET verification_status = 'approved' WHERE id = ANY($1::uuid[])",
+    [[professional.user.id, otherProfessional.user.id]]);
+  const organizationId = randomUUID();
+  const recipientId = randomUUID();
+  const visitId = randomUUID();
+  await db.query('INSERT INTO planning_organizations (id, name, coordinator_user_id) VALUES ($1, $2, $3)',
+    [organizationId, 'QR visit team', professional.user.id]);
+  await db.query("INSERT INTO planning_org_members (organization_id, user_id, role) VALUES ($1, $2, 'professional')",
+    [organizationId, professional.user.id]);
+  await db.query(`INSERT INTO planning_recipients (id, organization_id, senior_id, name, consent_at, created_by)
+    VALUES ($1, $2, $3, 'QR profile fixture', CURRENT_TIMESTAMP, $4)`,
+  [recipientId, organizationId, senior.user.seniorId, professional.user.id]);
+  await db.query(`INSERT INTO planning_visits
+    (id, organization_id, recipient_id, assigned_user_id, scheduled_at, duration_minutes, visit_type, created_by, acceptance_status)
+    VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP, 30, 'Visite', $4, 'accepted')`,
+  [visitId, organizationId, recipientId, professional.user.id]);
+
+  assert.equal((await request('/api/home-visit-qr/rotate', { user: professional, method: 'POST' })).status, 403);
+  const rotated = await request('/api/home-visit-qr/rotate', { user: senior, method: 'POST' });
+  assert.equal(rotated.status, 200, JSON.stringify(rotated.data));
+  assert.equal(rotated.data.token.length, 43);
+  assert.equal(rotated.data.token.includes(senior.user.id), false);
+  assert.equal(rotated.data.token.includes(senior.user.seniorId), false);
+  const storedTokenHash = (await db.query(
+    'SELECT token_hash FROM app_home_visit_qr_tokens WHERE senior_user_id = $1', [senior.user.id]
+  )).rows[0].token_hash.trim();
+  assert.match(storedTokenHash, /^[a-f0-9]{64}$/);
+  assert.notEqual(storedTokenHash, rotated.data.token);
+  assert.equal((await request('/api/planning/visits/qr-arrival', {
+    user: senior, method: 'POST', body: { token: rotated.data.token }
+  })).status, 403);
+  assert.equal((await request('/api/planning/visits/qr-arrival', {
+    user: professional, method: 'POST', body: { token: 'bad' }
+  })).status, 400);
+  assert.equal((await request('/api/planning/visits/qr-arrival', {
+    user: otherProfessional, method: 'POST', body: { token: rotated.data.token }
+  })).status, 409);
+
+  const concurrentArrivals = await Promise.all([
+    request('/api/planning/visits/qr-arrival', {
+      user: professional, method: 'POST', body: { token: rotated.data.token }
+    }),
+    request('/api/planning/visits/qr-arrival', {
+      user: professional, method: 'POST', body: { token: rotated.data.token }
+    })
+  ]);
+  assert.deepEqual(concurrentArrivals.map(result => result.status).sort(), [200, 409]);
+  assert.deepEqual(concurrentArrivals.find(result => result.status === 200).data, { stage: 'arrived' });
+  assert.equal((await db.query(
+    `SELECT practical_note FROM planning_visit_events WHERE visit_id = $1 AND event_type = 'arrived'`,
+    [visitId]
+  )).rows[0].practical_note, null);
+  assert.equal((await request('/api/planning/visits/qr-arrival', {
+    user: professional, method: 'POST', body: { token: rotated.data.token }
+  })).status, 409);
+
+  const oldToken = rotated.data.token;
+  const replaced = await request('/api/home-visit-qr/rotate', { user: senior, method: 'POST' });
+  assert.equal(replaced.status, 200);
+  assert.equal((await request('/api/planning/visits/qr-arrival', {
+    user: professional, method: 'POST', body: { token: oldToken }
+  })).status, 404);
+  assert.equal((await request('/api/home-visit-qr', { user: senior, method: 'DELETE' })).data.revoked, true);
+  assert.equal((await request('/api/planning/visits/qr-arrival', {
+    user: professional, method: 'POST', body: { token: replaced.data.token }
+  })).status, 404);
 });
 
 test('visit comments stay private from seniors and are shared with authorized colleagues only by choice', async () => {
@@ -1463,9 +2184,65 @@ test('wellbeing check-in validates language and sends the selected language to t
   }
 });
 
+test('task suggestion requires consent and an authorized profile without creating a task', async () => {
+  const senior = await register('task-suggest-senior@example.test', 'senior');
+  const aidant = await register('task-suggest-aidant@example.test', 'aidant');
+  const unlinked = await register('task-suggest-unlinked@example.test', 'aidant');
+  const pro = await register('task-suggest-pro@example.test', 'pro');
+  await db.query("UPDATE app_users SET verification_status = 'approved' WHERE id = $1", [pro.user.id]);
+  await db.query(`INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
+    VALUES ($1, $2, $1)`, [aidant.user.id, senior.user.seniorId]);
+  const originalFetch = global.fetch, oldKey = process.env.OPENAI_API_KEY;
+  const originalEnabled = (await db.query('SELECT enabled FROM app_ai_settings WHERE id = 1')).rows[0].enabled;
+  let payload, count = 0;
+  global.fetch = async (url, options) => {
+    if (url === 'https://api.openai.com/v1/responses') {
+      count++;
+      payload = JSON.parse(options.body);
+      return new Response(JSON.stringify({ output_text: JSON.stringify({ title: 'Acheter du pain', dueDate: null }) }), { status: 200 });
+    }
+    return originalFetch(url, options);
+  };
+  process.env.OPENAI_API_KEY = 'test-key';
+  const endpoint = '/api/shared-tasks/suggestion';
+  try {
+    assert.equal((await request(endpoint, { body: { text: 'Pain', confirmed: true } })).status, 401);
+    assert.equal((await request(endpoint, { user: pro, body: { text: 'Pain', confirmed: true } })).status, 403);
+    assert.equal((await request(endpoint, { user: unlinked, body: { text: 'Pain', confirmed: true } })).status, 409);
+    assert.equal((await request(endpoint, { user: unlinked, seniorId: senior.user.seniorId,
+      body: { text: 'Pain', confirmed: true } })).status, 403);
+    assert.equal((await request(endpoint, { user: senior, body: { text: 'Pain' } })).status, 400);
+    assert.equal((await request(endpoint, { user: senior, body: { text: 'x'.repeat(1201), confirmed: true } })).status, 400);
+    assert.equal(count, 0);
+    await db.query('UPDATE app_ai_settings SET enabled = FALSE WHERE id = 1');
+    assert.equal((await request(endpoint, { user: senior, body: { text: 'Pain', confirmed: true } })).status, 503);
+    await db.query('UPDATE app_ai_settings SET enabled = TRUE WHERE id = 1');
+    const before = (await db.query('SELECT COUNT(*)::int AS count FROM app_shared_tasks')).rows[0].count;
+    for (const user of [senior, aidant]) {
+      const response = await request(endpoint, { user, seniorId: senior.user.seniorId,
+        body: { text: 'Acheter du pain', confirmed: true } });
+      assert.equal(response.status, 200, JSON.stringify(response.data));
+      assert.deepEqual(response.data.suggestion, { title: 'Acheter du pain', dueDate: null });
+      assert.equal(payload.store, false);
+      assert.deepEqual(payload.input, [{ role: 'user', content: 'Acheter du pain' }]);
+    }
+    const longNote = 'x'.repeat(1200);
+    const longResponse = await request(endpoint, { user: senior, body: { text: longNote, confirmed: true } });
+    assert.equal(longResponse.status, 200);
+    assert.deepEqual(payload.input, [{ role: 'user', content: longNote }]);
+    assert.equal((await db.query('SELECT COUNT(*)::int AS count FROM app_shared_tasks')).rows[0].count, before);
+  } finally {
+    global.fetch = originalFetch;
+    if (oldKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = oldKey;
+    await db.query('UPDATE app_ai_settings SET enabled = $1 WHERE id = 1', [originalEnabled]);
+  }
+});
+
 test('message writing assistance requires explicit confirmation and never sends the draft', async () => {
   const senior = await register('rewrite-senior@example.test', 'senior');
   const aidant = await register('rewrite-aidant@example.test', 'aidant');
+  const professional = await register('rewrite-pro@example.test', 'pro');
   const originalFetch = global.fetch;
   const oldKey = process.env.OPENAI_API_KEY;
   let sentPayload;
@@ -1481,6 +2258,9 @@ test('message writing assistance requires explicit confirmation and never sends 
     const path = '/api/messages/rewrite';
     assert.equal((await request(path, { user: aidant, body: { message: 'Bonjour', confirmed: true } })).status, 403);
     assert.equal((await request(path, { user: senior, body: { message: 'Bonjour' } })).status, 400);
+    assert.equal((await request(path, { user: professional, body: { message: 'Bonjour', confirmed: true } })).status, 403);
+    await db.query("UPDATE app_users SET verification_status = 'approved' WHERE id = $1", [professional.user.id]);
+    assert.equal((await request(path, { user: professional, body: { message: 'Bonjour' } })).status, 400);
     assert.equal((await request(path, { user: senior, body: { message: 'a'.repeat(2001), confirmed: true } })).status, 400);
     await db.query('UPDATE app_ai_settings SET enabled = FALSE WHERE id = 1');
     assert.equal((await request(path, { user: senior, body: { message: 'Bonjour', confirmed: true } })).status, 503);
@@ -1490,6 +2270,11 @@ test('message writing assistance requires explicit confirmation and never sends 
     assert.equal(result.data.suggestion, 'Bonjour, comment allez-vous ?');
     assert.equal(sentPayload.store, false);
     assert.deepEqual(sentPayload.input, [{ role: 'user', content: 'Bonjour, ça va ?' }]);
+    const proResult = await request(path, { user: professional, body: { message: 'Je passe demain.', confirmed: true } });
+    assert.equal(proResult.status, 200);
+    assert.equal(proResult.data.suggestion, 'Bonjour, comment allez-vous ?');
+    assert.equal(sentPayload.store, false);
+    assert.deepEqual(sentPayload.input, [{ role: 'user', content: 'Je passe demain.' }]);
     assert.equal((await db.query('SELECT COUNT(*)::int AS count FROM app_private_messages')).rows[0].count, 0);
   } finally {
     global.fetch = originalFetch;
@@ -1859,6 +2644,34 @@ test('unread message counts exclude inaccessible contacts and other accounts', a
   assert.deepEqual((await request('/api/messages/inbox', { user: aidant })).data.messages, []);
 });
 
+test('inbox can prioritize older unread conversations without exposing inaccessible messages', async () => {
+  const senior = await register('priority-inbox-senior@example.test', 'senior');
+  const contacts = [];
+  for (let index = 0; index < 21; index++) {
+    const contact = await register(`priority-inbox-${index}@example.test`, 'aidant');
+    contacts.push(contact);
+    await db.query(`INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
+      VALUES ($1, $2, $1)`, [contact.user.id, senior.user.seniorId]);
+    await db.query(`INSERT INTO app_private_messages (id, sender_id, recipient_id, body, created_at, read_at)
+      VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP + $5::integer * INTERVAL '1 second',
+        CASE WHEN $5::integer = 0 THEN NULL ELSE CURRENT_TIMESTAMP END)`,
+    [randomUUID(), contact.user.id, senior.user.id, `Message ${index}`, index]);
+  }
+  const defaultInbox = await request('/api/messages/inbox?view=conversations', { user: senior });
+  assert.equal(defaultInbox.data.hasMore, true);
+  assert.equal(defaultInbox.data.messages.some(message => message.senderUserId === contacts[0].user.id), false);
+  const priorityInbox = await request('/api/messages/inbox?view=conversations&unreadFirst=1', { user: senior });
+  assert.equal(priorityInbox.status, 200);
+  assert.equal(priorityInbox.data.hasMore, true);
+  assert.equal(priorityInbox.data.messages.length, 20);
+  assert.equal(priorityInbox.data.messages[0].senderUserId, contacts[0].user.id);
+  assert.equal(priorityInbox.data.messages[0].unreadCount, 1);
+  await db.query(`UPDATE app_aidant_senior_links SET suspended_at = CURRENT_TIMESTAMP
+    WHERE aidant_user_id = $1 AND senior_profile_id = $2`, [contacts[0].user.id, senior.user.seniorId]);
+  const suspended = await request('/api/messages/inbox?view=conversations&unreadFirst=1', { user: senior });
+  assert.equal(suspended.data.messages.some(message => message.senderUserId === contacts[0].user.id), false);
+});
+
 test('key contacts are private to the senior and active caregivers, validated and removed on senior closure', async () => {
   const senior = await register('key-senior@example.test', 'senior');
   const other = await register('key-other@example.test', 'senior');
@@ -2039,7 +2852,7 @@ test('shared task assignment only targets active associated accounts and does no
   assert.equal(task.assigned, false);
 });
 
-test('a senior shopping list remains private until a copy is sent', async () => {
+test('a senior shopping list is private by default and supports explicitly shared, versioned access', async () => {
   const senior = await register('shopping-senior@example.test', 'senior');
   const other = await register('shopping-other@example.test', 'senior');
   const aidant = await register('shopping-aidant@example.test', 'aidant');
@@ -2048,20 +2861,50 @@ test('a senior shopping list remains private until a copy is sent', async () => 
   assert.equal((await request('/api/shopping-list')).status, 401);
   assert.equal((await request('/api/shopping-list', { user: aidant, seniorId: senior.user.seniorId })).status, 403);
   assert.equal((await request('/api/shopping-list', { user: senior, method: 'PUT', body: { content: 'x'.repeat(1801) } })).status, 400);
-  assert.equal((await request('/api/shopping-list', { user: senior, method: 'PUT', body: { content: 'Pain\nPommes' } })).status, 200);
+  assert.deepEqual((await request('/api/shopping-list/shared', { user: aidant })).data.lists, []);
+  await request('/api/contacts', { user: senior, body: { contactUserId: aidant.user.id } });
+  const saved = await request('/api/shopping-list', { user: senior, method: 'PUT', body: { content: 'Pain\nPommes', expectedRevision: 0 } });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.data.revision, 1);
   assert.equal((await request('/api/shopping-list', { user: senior })).data.content, 'Pain\nPommes');
   assert.equal((await request('/api/shopping-list', { user: other })).data.content, '');
+  assert.equal((await request('/api/shopping-list/shares', { user: aidant })).status, 403);
+  assert.equal((await request('/api/shopping-list/shares', { user: senior, method: 'PUT', body: { recipientIds: [other.user.id] } })).status, 403);
+  const shared = await request('/api/shopping-list/shares', { user: senior, method: 'PUT', body: { recipientIds: [aidant.user.id] } });
+  assert.equal(shared.status, 200, JSON.stringify(shared.data));
+  assert.deepEqual(shared.data.recipientIds, [aidant.user.id]);
+  const aidantLists = await request('/api/shopping-list/shared', { user: aidant });
+  assert.equal(aidantLists.status, 200);
+  assert.equal(aidantLists.data.lists[0].content, 'Pain\nPommes');
+  assert.equal(aidantLists.data.lists[0].revision, 1);
+  const collaborativeEdit = await request(`/api/shopping-list/shared/${senior.user.id}`, {
+    user: aidant, method: 'PUT', body: { content: 'Pain\nPommes\nLait', expectedRevision: 1 }
+  });
+  assert.equal(collaborativeEdit.status, 200);
+  assert.equal(collaborativeEdit.data.revision, 2);
+  assert.equal((await request('/api/shopping-list', { user: senior })).data.content, 'Pain\nPommes\nLait');
+  assert.equal((await request('/api/shopping-list', {
+    user: senior, method: 'PUT', body: { content: 'Pain', expectedRevision: 1 }
+  })).status, 409);
+  assert.equal((await request('/api/shopping-list/shares', {
+    user: senior, method: 'PUT', body: { recipientIds: [] }
+  })).status, 200);
+  assert.deepEqual((await request('/api/shopping-list/shared', { user: aidant })).data.lists, []);
+  assert.equal((await request(`/api/shopping-list/shared/${senior.user.id}`, {
+    user: aidant, method: 'PUT', body: { content: 'Lait', expectedRevision: 2 }
+  })).status, 403);
   const sent = await request('/api/messages/multiple', { user: senior, body: {
-    recipients: [aidant.user.id], message: 'Liste de courses :\nPain\nPommes'
+    recipients: [aidant.user.id], message: 'Liste de courses :\nPain\nPommes\nLait'
   } });
   assert.equal(sent.status, 201);
-  assert.equal((await request('/api/shopping-list', { user: senior, method: 'PUT', body: { content: 'Lait' } })).status, 200);
+  assert.equal((await request('/api/shopping-list', { user: senior, method: 'PUT', body: { content: 'Thé', expectedRevision: 2 } })).status, 200);
   const messages = await request(`/api/messages/${senior.user.id}`, { user: aidant });
-  assert.equal(messages.data.messages[0].body, 'Liste de courses :\nPain\nPommes');
+  assert.equal(messages.data.messages[0].body, 'Liste de courses :\nPain\nPommes\nLait');
   assert.equal((await request('/api/account/closure-request', {
     user: senior, body: { password: 'a-test-password-123' }
   })).status, 200);
   assert.equal((await db.query('SELECT user_id FROM app_shopping_lists WHERE user_id = $1', [senior.user.id])).rows.length, 0);
+  assert.equal((await db.query('SELECT owner_user_id FROM app_shopping_list_shares WHERE owner_user_id = $1', [senior.user.id])).rows.length, 0);
 });
 
 test('only tasks explicitly assigned to an available saved professional are shared', async () => {
@@ -2106,9 +2949,13 @@ test('only tasks explicitly assigned to an available saved professional are shar
   };
   vm.runInNewContext(`${fs.readFileSync(path.join(__dirname, '..', 'notification-delivery.js'), 'utf8')}
     this.checkDelivery = deliver;`, deliveryContext);
+  await db.query(
+    'UPDATE app_users SET sms_notifications_enabled = TRUE, notification_phone = $2 WHERE id = $1',
+    [pro.user.id, '+33612345678']
+  );
   const checkDelivery = () => deliveryContext.checkDelivery({
     notification_type: 'task_assignment', notification_id: notices[0].id, entity_id: task.data.id,
-    user_id: pro.user.id, channel: 'sms', sms_enabled: true, phone: '+33612345678',
+    user_id: pro.user.id, channel: 'sms',
     pool: { query: (sql, params) => db.query(sql, params) }
   });
   assert.equal(await checkDelivery(), true);
@@ -2285,7 +3132,31 @@ test('private messages require an active senior link and confirm reading only to
   [aidant.user.id, senior.user.id]);
   const focused = await request(`/api/messages/${aidant.user.id}?focus=${sent.data.id}`, { user: senior });
   assert.equal(focused.data.messages.length, 100);
+  assert.equal(focused.data.hasMore, true);
   assert.ok(focused.data.messages.some(message => message.id === sent.data.id));
+  const unreadPage = await request(`/api/messages/${aidant.user.id}?view=unread`, { user: senior });
+  assert.equal(unreadPage.data.messages.length, 100);
+  assert.equal(unreadPage.data.hasMore, true);
+  assert.equal(unreadPage.data.messages.some(message => message.id === sent.data.id), false);
+  assert.equal((await request(`/api/messages/${aidant.user.id}/read`, {
+    user: senior, method: 'PATCH', body: { ids: [unreadPage.data.messages[0].id] }
+  })).status, 200);
+  const exactlyOnePage = await request(`/api/messages/${aidant.user.id}?view=unread`, { user: senior });
+  assert.equal(exactlyOnePage.data.messages.length, 100);
+  assert.equal(exactlyOnePage.data.hasMore, false);
+  assert.ok(exactlyOnePage.data.messages.some(message => message.id === sent.data.id));
+  assert.equal((await request(`/api/messages/${aidant.user.id}/read`, {
+    user: senior, method: 'PATCH', body: { ids: unreadPage.data.messages.slice(1).map(message => message.id) }
+  })).status, 200);
+  await db.query(`INSERT INTO app_private_messages (id, sender_id, recipient_id, body)
+    SELECT gen_random_uuid(), $1, $2, 'réponse' FROM generate_series(1, 101)`,
+  [senior.user.id, aidant.user.id]);
+  const recentForSenior = await request(`/api/messages/${aidant.user.id}`, { user: senior });
+  assert.equal(recentForSenior.data.messages.some(message => message.id === sent.data.id), false);
+  const unreadForSenior = await request(`/api/messages/${aidant.user.id}?view=unread`, { user: senior });
+  assert.deepEqual(unreadForSenior.data.messages.map(message => message.id), [sent.data.id]);
+  assert.equal(unreadForSenior.data.hasMore, false);
+  assert.equal((await request(`/api/messages/${aidant.user.id}?view=unread`, { user: stranger })).status, 403);
   assert.equal((await request(`/api/messages/${senior.user.id}/read`, {
     user: aidant, method: 'PATCH', body: { ids: [sent.data.id] }
   })).status, 200);
@@ -2293,6 +3164,9 @@ test('private messages require an active senior link and confirm reading only to
   assert.equal((await request(`/api/messages/${aidant.user.id}/read`, {
     user: senior, method: 'PATCH', body: { ids: [sent.data.id] }
   })).status, 200);
+  const readFocus = await request(`/api/messages/${aidant.user.id}?focus=${sent.data.id}&view=unread`, { user: senior });
+  assert.equal(readFocus.data.messages[0].id, sent.data.id);
+  assert.ok(readFocus.data.messages[0].readAt);
   assert.ok((await request(`${messages}?focus=${sent.data.id}`, { user: aidant })).data.messages.find(message => message.id === sent.data.id).readAt);
   assert.equal((await request('/api/notifications', { user: senior })).data.notifications.find(item => item.id === notification.id).read, true);
   await db.query(`UPDATE app_users SET premium_status = 'active', premium_until = CURRENT_TIMESTAMP - INTERVAL '1 day' WHERE id = $1`, [senior.user.id]);
@@ -2636,6 +3510,44 @@ test('free accounts can add several contacts of the same role', async () => {
   assert.equal((await request('/api/contacts', { user: senior })).data.contacts.length, 2);
 });
 
+test('five saved contacts can each start a video room and useful phone contacts are not capped at five', async () => {
+  const senior = await register('five-video-senior@example.test', 'senior');
+  const contacts = [];
+  for (let i = 0; i < 5; i++) {
+    const contact = await register(`five-video-contact-${i}@example.test`, 'aidant');
+    contacts.push(contact);
+    assert.equal((await request('/api/contacts', { user: senior, body: { contactUserId: contact.user.id } })).status, 201);
+  }
+  const originalFetch = global.fetch;
+  const originalKey = process.env.DAILY_API_KEY;
+  process.env.DAILY_API_KEY = 'test-key';
+  global.fetch = async (url, options) => {
+    if (url === 'https://api.daily.co/v1/rooms') {
+      return { ok: true, json: async () => ({ url: 'https://example.test/room' }) };
+    }
+    if (url === 'https://api.daily.co/v1/meeting-tokens') {
+      return { ok: true, json: async () => ({ token: 'test-token' }) };
+    }
+    return originalFetch(url, options);
+  };
+  try {
+    for (const contact of contacts) {
+      assert.equal((await request('/api/video/token', { user: senior, body: { contactId: contact.user.id } })).status, 200);
+    }
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.DAILY_API_KEY;
+    else process.env.DAILY_API_KEY = originalKey;
+  }
+  for (let i = 0; i < 10; i++) {
+    const result = await request('/api/key-contacts', { user: senior, body: {
+      name: `Contact ${i}`, description: 'Proche', phone: `01020304${String(i).padStart(2, '0')}`
+    } });
+    assert.equal(result.status, 201);
+  }
+  assert.equal((await request('/api/key-contacts', { user: senior })).data.contacts.length, 10);
+});
+
 test('video calls are free for saved contacts but reject unauthorized callers and contacts', async () => {
   const senior = await register('video-free-senior@example.test', 'senior');
   const contact = await register('video-free-contact@example.test', 'aidant');
@@ -2661,6 +3573,238 @@ test('video calls are free for saved contacts but reject unauthorized callers an
     assert.equal(result.status, 200);
     assert.equal(result.data.token, 'test-token');
     assert.equal(result.data.contactName, contact.user.name);
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.DAILY_API_KEY;
+    else process.env.DAILY_API_KEY = originalKey;
+  }
+});
+
+test('video invitations allow only the intended contact to join an active private room', async () => {
+  const caller = await register('video-invite-caller@example.test', 'senior');
+  const callee = await register('video-invite-callee@example.test', 'aidant');
+  const stranger = await register('video-invite-stranger@example.test', 'aidant');
+  await request('/api/contacts', { user: caller, body: { contactUserId: callee.user.id } });
+  const originalFetch = global.fetch;
+  const originalKey = process.env.DAILY_API_KEY;
+  const providerRequests = [];
+  process.env.DAILY_API_KEY = 'test-key';
+  global.fetch = async (url, options) => {
+    if (url.startsWith('https://api.daily.co/v1/')) {
+      providerRequests.push({ url, options });
+      if (options.method === 'DELETE') return { ok: true };
+      if (url.endsWith('/rooms')) return { ok: true, json: async () => ({ url: 'https://example.test/room' }) };
+      return { ok: true, json: async () => ({ token: 'test-token' }) };
+    }
+    return originalFetch(url, options);
+  };
+  try {
+    const create = () => request('/api/video/token', { user: caller, body: { contactId: callee.user.id } });
+    const created = await create();
+    assert.equal(created.status, 200);
+    const room = JSON.parse(providerRequests[0].options.body);
+    assert.equal(room.privacy, 'private');
+    assert.equal(room.properties.max_participants, 2);
+    assert.equal(room.properties.eject_at_room_exp, true);
+    assert.deepEqual(room.properties.enable_recording, []);
+    assert.ok(room.properties.exp > Date.now() / 1000 && room.properties.exp <= Date.now() / 1000 + 3600);
+    assert.ok(created.data.roomName);
+    assert.equal(JSON.parse(providerRequests[1].options.body).properties.is_owner, false);
+    const invite = (await request('/api/notifications', { user: callee })).data.notifications
+      .find(item => item.entityId === created.data.callId);
+    assert.equal(invite.type, 'video_call_invite');
+    assert.equal(invite.entityStatus, 'ringing');
+    const deliveries = await db.query('SELECT id FROM app_notification_deliveries WHERE notification_id = $1', [invite.id]);
+    assert.equal(deliveries.rows.length, 0);
+    const joinPath = `/api/video/calls/${created.data.callId}/join`;
+    const endPath = `/api/video/calls/${created.data.callId}/end`;
+    const statusPath = `/api/video/calls/${created.data.callId}`;
+    assert.equal((await request(statusPath)).status, 401);
+    assert.equal((await request(statusPath, { user: stranger })).status, 404);
+    assert.equal((await request(statusPath, { user: caller })).data.status, 'ringing');
+    assert.equal((await request(statusPath, { user: callee })).data.status, 'ringing');
+    assert.equal((await request(joinPath, { user: stranger, body: {} })).status, 404);
+    assert.equal((await request(joinPath, { user: caller, body: {} })).status, 404);
+    assert.equal((await request(endPath, { user: stranger, body: {} })).status, 404);
+    const joined = await request(joinPath, { user: callee, body: {} });
+    assert.equal(joined.status, 200);
+    assert.equal(joined.data.token, 'test-token');
+    assert.equal(joined.data.contactName, caller.user.name);
+    assert.equal((await request(statusPath, { user: caller })).data.status, 'connected');
+    assert.equal(JSON.parse(providerRequests.at(-1).options.body).properties.is_owner, false);
+    assert.equal((await request(joinPath, { user: callee, body: {} })).status, 404);
+    assert.equal((await request(endPath, { user: caller, body: {} })).status, 200);
+    assert.equal((await request(statusPath, { user: callee })).data.status, 'ended');
+    assert.equal(providerRequests.at(-1).options.method, 'DELETE');
+    assert.equal((await request(endPath, { user: callee, body: {} })).status, 200);
+
+    const expired = await create();
+    await db.query("UPDATE app_video_calls SET created_at = CURRENT_TIMESTAMP - INTERVAL '6 minutes' WHERE id = $1", [expired.data.callId]);
+    assert.equal((await request(`/api/video/calls/${expired.data.callId}`, { user: caller })).data.status, 'expired');
+    assert.equal((await request(`/api/video/calls/${expired.data.callId}/join`, { user: callee, body: {} })).status, 404);
+    const removed = await create();
+    const connectedRemoved = await create();
+    assert.equal((await request(`/api/video/calls/${connectedRemoved.data.callId}/join`, { user: callee, body: {} })).status, 200);
+    await request(`/api/contacts/${callee.user.id}`, { user: caller, method: 'DELETE' });
+    assert.equal((await request(`/api/video/calls/${removed.data.callId}`, { user: caller })).data.status, 'unavailable');
+    assert.equal((await request(`/api/video/calls/${connectedRemoved.data.callId}`, { user: callee })).data.status, 'unavailable');
+    const removedInvite = (await request('/api/notifications', { user: callee })).data.notifications
+      .find(item => item.entityId === removed.data.callId);
+    assert.equal(removedInvite.entityStatus, null);
+    assert.equal((await request(`/api/video/calls/${removed.data.callId}/join`, { user: callee, body: {} })).status, 404);
+
+    const professional = await register('video-invite-pro@example.test', 'pro');
+    await db.query("UPDATE app_users SET verification_status = 'approved' WHERE id = $1", [professional.user.id]);
+    assert.equal((await request('/api/contacts', { user: professional, body: { contactUserId: callee.user.id } })).status, 201);
+    const proCall = await request('/api/video/token', { user: professional, body: { contactId: callee.user.id } });
+    assert.equal(proCall.status, 200);
+    await db.query("UPDATE app_users SET verification_status = 'pending' WHERE id = $1", [professional.user.id]);
+    assert.equal((await request(`/api/video/calls/${proCall.data.callId}`, { user: callee })).data.status, 'unavailable');
+    assert.equal((await request(`/api/video/calls/${proCall.data.callId}/join`, { user: callee, body: {} })).status, 404);
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.DAILY_API_KEY;
+    else process.env.DAILY_API_KEY = originalKey;
+  }
+});
+
+test('unread counts exclude video invitations that can no longer be answered', async () => {
+  const caller = await register('video-count-caller@example.test', 'aidant');
+  const callee = await register('video-count-callee@example.test', 'senior');
+  await db.query("UPDATE app_users SET premium_status = 'active', premium_until = NULL WHERE id = $1", [callee.user.id]);
+  await request('/api/contacts', { user: caller, body: { contactUserId: callee.user.id } });
+  const callId = randomUUID();
+  const inviteId = randomUUID();
+  await db.query(
+    `INSERT INTO app_video_calls (id, caller_user_id, callee_user_id, room_name, status)
+     VALUES ($1, $2, $3, 'test-room', 'ringing')`, [callId, caller.user.id, callee.user.id]
+  );
+  await db.query(
+    `INSERT INTO app_notifications (id, user_id, notification_type, title, message, entity_type, entity_id)
+     VALUES ($1, $2, 'video_call_invite', 'Appel', 'Invitation', 'video_call', $3)`,
+    [inviteId, callee.user.id, callId]
+  );
+  await db.query(
+    `INSERT INTO app_notifications (id, user_id, notification_type, title, message)
+     VALUES ($1, $2, 'care_visit_changed', 'Rendez-vous', 'Modifié')`,
+    [randomUUID(), callee.user.id]
+  );
+  async function checkCount(count) {
+    const list = await request('/api/notifications', { user: callee });
+    assert.equal(list.status, 200);
+    assert.equal(list.data.unreadCount, count);
+    const context = await request('/api/assistant/context/today', { user: callee });
+    assert.equal(context.status, 200);
+    assert.match(context.data.text, new RegExp(`${count} notification\\(s\\) non lue\\(s\\)`));
+    return list.data.notifications.find(item => item.id === inviteId);
+  }
+  assert.equal((await checkCount(2)).entityStatus, 'ringing');
+  await db.query('UPDATE app_notifications SET read_at = CURRENT_TIMESTAMP WHERE id = $1', [inviteId]);
+  await checkCount(1);
+  await db.query('UPDATE app_notifications SET read_at = NULL WHERE id = $1', [inviteId]);
+  await db.query("UPDATE app_video_calls SET status = 'connected' WHERE id = $1", [callId]);
+  assert.equal((await checkCount(1)).entityStatus, 'connected');
+  await db.query("UPDATE app_video_calls SET status = 'ended' WHERE id = $1", [callId]);
+  await checkCount(1);
+  await db.query("UPDATE app_video_calls SET status = 'ringing', created_at = CURRENT_TIMESTAMP - INTERVAL '6 minutes' WHERE id = $1", [callId]);
+  assert.equal((await checkCount(1)).entityStatus, null);
+  await db.query("UPDATE app_video_calls SET created_at = CURRENT_TIMESTAMP WHERE id = $1", [callId]);
+  await checkCount(2);
+  await request(`/api/contacts/${callee.user.id}`, { user: caller, method: 'DELETE' });
+  assert.equal((await checkCount(1)).entityStatus, null);
+});
+
+test('removing a contact while Daily creates a room cancels the invitation and closes that room', async () => {
+  const caller = await register('video-race-caller@example.test', 'senior');
+  const callee = await register('video-race-callee@example.test', 'aidant');
+  await request('/api/contacts', { user: caller, body: { contactUserId: callee.user.id } });
+  const originalFetch = global.fetch;
+  const originalKey = process.env.DAILY_API_KEY;
+  let releaseRoom;
+  let startedRoom;
+  const roomStarted = new Promise(resolve => { startedRoom = resolve; });
+  const deletedRooms = [];
+  process.env.DAILY_API_KEY = 'test-key';
+  global.fetch = async (url, options) => {
+    if (url === 'https://api.daily.co/v1/rooms') {
+      startedRoom();
+      await new Promise(resolve => { releaseRoom = resolve; });
+      return { ok: true, json: async () => ({ url: 'https://example.test/room' }) };
+    }
+    if (url === 'https://api.daily.co/v1/meeting-tokens') {
+      return { ok: true, json: async () => ({ token: 'test-token' }) };
+    }
+    if (url.startsWith('https://api.daily.co/v1/rooms/')) {
+      deletedRooms.push(url);
+      return { ok: true };
+    }
+    return originalFetch(url, options);
+  };
+  try {
+    const pending = request('/api/video/token', { user: caller, body: { contactId: callee.user.id } });
+    await roomStarted;
+    assert.equal((await request(`/api/contacts/${callee.user.id}`, { user: caller, method: 'DELETE' })).status, 200);
+    releaseRoom();
+    const result = await pending;
+    assert.equal(result.status, 403);
+    assert.equal(result.data.error, 'Ce contact n’est plus disponible pour la visio.');
+    assert.equal(deletedRooms.length, 1);
+    assert.equal((await request('/api/notifications', { user: callee })).data.notifications
+      .filter(item => item.type === 'video_call_invite').length, 0);
+    assert.equal((await db.query('SELECT id FROM app_video_calls WHERE caller_user_id = $1', [caller.user.id])).rows.length, 0);
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.DAILY_API_KEY;
+    else process.env.DAILY_API_KEY = originalKey;
+  }
+});
+
+test('video provider failures do not leave a usable invitation and failed room closure can be retried', async () => {
+  const caller = await register('video-failure-caller@example.test', 'senior');
+  const callee = await register('video-failure-callee@example.test', 'aidant');
+  await request('/api/contacts', { user: caller, body: { contactUserId: callee.user.id } });
+  const originalFetch = global.fetch;
+  const originalKey = process.env.DAILY_API_KEY;
+  let tokenFails = true;
+  let deleteFails = false;
+  let deleteCount = 0;
+  process.env.DAILY_API_KEY = 'test-key';
+  global.fetch = async (url, options) => {
+    if (url === 'https://api.daily.co/v1/rooms') {
+      return { ok: true, json: async () => ({ url: 'https://example.test/room' }) };
+    }
+    if (url === 'https://api.daily.co/v1/meeting-tokens') {
+      return tokenFails
+        ? { ok: false, json: async () => ({ error: 'provider error' }) }
+        : { ok: true, json: async () => ({ token: 'test-token' }) };
+    }
+    if (url.startsWith('https://api.daily.co/v1/rooms/') && options.method === 'DELETE') {
+      deleteCount++;
+      return { ok: !deleteFails, status: deleteFails ? 503 : 200 };
+    }
+    return originalFetch(url, options);
+  };
+  try {
+    const create = () => request('/api/video/token', { user: caller, body: { contactId: callee.user.id } });
+    delete process.env.DAILY_API_KEY;
+    assert.equal((await create()).status, 500);
+    assert.equal(deleteCount, 0);
+    process.env.DAILY_API_KEY = 'test-key';
+    assert.equal((await create()).status, 500);
+    assert.equal(deleteCount, 1);
+    assert.equal((await request('/api/notifications', { user: callee })).data.notifications
+      .filter(item => item.type === 'video_call_invite').length, 0);
+    tokenFails = false;
+    const created = await create();
+    assert.equal(created.status, 200);
+    const endPath = `/api/video/calls/${created.data.callId}/end`;
+    deleteFails = true;
+    assert.equal((await request(endPath, { user: callee, body: {} })).status, 500);
+    assert.equal((await request(`/api/video/calls/${created.data.callId}`, { user: caller })).data.status, 'ended');
+    assert.equal((await request(`/api/video/calls/${created.data.callId}/join`, { user: callee, body: {} })).status, 404);
+    deleteFails = false;
+    assert.equal((await request(endPath, { user: callee, body: {} })).status, 200);
+    assert.equal(deleteCount, 3);
   } finally {
     global.fetch = originalFetch;
     if (originalKey === undefined) delete process.env.DAILY_API_KEY;
@@ -2902,6 +4046,10 @@ test('consent, suspension, administrator email and confirmation protect senior d
   failEmail = false;
   assert.equal((await request(send, { user: admin, admin: true, body: {} })).status, 200);
   assert.equal(sentCode.email, 'senior@example.test');
+  const updatedRemoval = (await request('/api/admin/senior-link-removals', { user: admin, admin: true }))
+    .data.requests.find(item => item.id === removal.id);
+  assert.ok(Date.parse(updatedRemoval.code_expires_at) > Date.now());
+  assert.equal(updatedRemoval.code_expired, false);
   const confirm = `/api/senior-links/removals/${removal.id}/confirm`;
   assert.equal((await request(send, { user: admin, admin: true, body: {} })).status, 429);
   assert.equal((await request(confirm, { user: senior, body: { code: '0'.repeat(32) } })).status, 400);
@@ -2911,6 +4059,9 @@ test('consent, suspension, administrator email and confirmation protect senior d
     "UPDATE app_aidant_unlink_requests SET code_sent_at = CURRENT_TIMESTAMP - INTERVAL '31 minutes', code_expires_at = CURRENT_TIMESTAMP - INTERVAL '1 minute' WHERE id = $1",
     [removal.id]
   );
+  const expiredRemoval = (await request('/api/admin/senior-link-removals', { user: admin, admin: true }))
+    .data.requests.find(item => item.id === removal.id);
+  assert.equal(expiredRemoval.code_expired, true);
   assert.equal((await request(confirm, { user: senior, body: { code: expiredCode } })).status, 400);
   assert.equal((await request(send, { user: admin, admin: true, body: {} })).status, 200);
   assert.notEqual(sentCode.code, expiredCode);
@@ -3033,6 +4184,221 @@ test('association refuses an existing conflict with an unidentified legacy booki
   assert.equal((await request(`/api/admin/accounts/${aidant.user.id}/senior-links/${senior.user.seniorId}`,
     { user: admin.data, admin: true, method: 'DELETE' })).status, 200);
   await check();
+});
+
+test('rescheduling visits notifies the account owner and replaces the old invitation', async () => {
+  const senior = await register('visit-reschedule-senior@example.test', 'senior');
+  const oldPro = await register('visit-reschedule-old@example.test', 'pro');
+  const newPro = await register('visit-reschedule-new@example.test', 'pro');
+  const admin = await register('visit-reschedule-admin@example.test', 'senior');
+  for (const professional of [oldPro, newPro]) {
+    await db.query("UPDATE app_users SET verification_status = 'approved' WHERE id = $1", [professional.user.id]);
+  }
+  const organization = randomUUID();
+  const recipient = randomUUID();
+  const unownedProfile = randomUUID();
+  const unownedRecipient = randomUUID();
+  const visits = [randomUUID(), randomUUID()];
+  await db.query('INSERT INTO planning_organizations (id, name, coordinator_user_id) VALUES ($1, $2, $3)',
+    [organization, 'Equipe', admin.user.id]);
+  for (const professional of [oldPro, newPro]) {
+    await db.query("INSERT INTO planning_org_members (organization_id, user_id, role) VALUES ($1, $2, 'professional')",
+      [organization, professional.user.id]);
+  }
+  await db.query('INSERT INTO senior_profiles (id, name) VALUES ($1, $2)', [unownedProfile, 'Sans compte']);
+  await db.query(`INSERT INTO planning_recipients (id, organization_id, senior_id, name, consent_at, created_by)
+    VALUES ($1, $2, $3, 'Personne', CURRENT_TIMESTAMP, $4),
+           ($5, $2, $6, 'Sans compte', CURRENT_TIMESTAMP, $4)`,
+  [recipient, organization, senior.user.seniorId, oldPro.user.id, unownedRecipient, unownedProfile]);
+  for (const scheduledAt of ['2098-02-02T10:00:00Z', '2098-07-02T10:00:00Z']) {
+    const created = await request('/api/admin/care-visits', {
+      user: admin, admin: true, body: {
+        recipientId: recipient, organizationId: organization, assignedUserId: newPro.user.id,
+        scheduledAt, durationMinutes: 30, visitType: 'Visite'
+      }
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.data));
+    const invitation = (await db.query(`SELECT user_id, message FROM app_notifications
+      WHERE entity_id = $1 AND notification_type = 'care_visit_invite'`, [created.data.visitId])).rows[0];
+    assert.equal(invitation.user_id, newPro.user.id);
+    assert.ok(invitation.message.includes(new Date(scheduledAt).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' })));
+    assert.match(invitation.message, /heure de Paris/);
+  }
+  for (const [index, visit] of visits.entries()) {
+    await db.query(`INSERT INTO planning_visits
+      (id, organization_id, recipient_id, assigned_user_id, scheduled_at, duration_minutes, visit_type, created_by, acceptance_status)
+      VALUES ($1, $2, $3, $4, '2098-02-01T10:00:00Z', 30, 'Visite', $4, 'accepted')`,
+    [visit, organization, index ? unownedRecipient : recipient, oldPro.user.id]);
+    await db.query(`INSERT INTO app_notifications
+      (id, user_id, notification_type, title, message, entity_type, entity_id)
+      VALUES ($1, $2, 'care_visit_invite', 'Ancienne invitation', 'Ancienne', 'care_visit', $3)`,
+    [randomUUID(), oldPro.user.id, visit]);
+  }
+  const scheduledAt = '2098-02-02T10:00:00Z';
+  const update = (visit, user) => request(`/api/admin/care-visits/${visit}`, {
+    user, admin: true, method: 'PATCH', body: { scheduledAt, assignedUserId: newPro.user.id }
+  });
+  assert.equal((await update(visits[0], senior)).status, 403);
+  for (const [index, visit] of visits.entries()) {
+    const result = await update(visit, admin);
+    assert.equal(result.status, 200, JSON.stringify(result.data));
+    const row = (await db.query('SELECT assigned_user_id, scheduled_at, acceptance_status FROM planning_visits WHERE id = $1', [visit])).rows[0];
+    assert.equal(row.assigned_user_id, newPro.user.id);
+    assert.equal(new Date(row.scheduled_at).toISOString(), new Date(scheduledAt).toISOString());
+    assert.equal(row.acceptance_status, 'pending');
+    const notifications = (await db.query('SELECT id, user_id, notification_type, title, message FROM app_notifications WHERE entity_id = $1', [visit])).rows;
+    const invite = notifications.filter(item => item.notification_type === 'care_visit_invite');
+    assert.equal(invite.length, 1);
+    assert.equal(invite[0].user_id, newPro.user.id);
+    assert.ok(invite[0].message.includes(new Date(scheduledAt).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' })));
+    assert.match(invite[0].message, /heure de Paris/);
+    const changed = notifications.filter(item => item.notification_type === 'care_visit_changed').map(item => item.user_id).sort();
+    assert.deepEqual(changed, (index ? [admin.user.id, oldPro.user.id] : [senior.user.id, admin.user.id, oldPro.user.id]).sort());
+    const formerProNotice = notifications.find(item => item.user_id === oldPro.user.id);
+    assert.equal(formerProNotice.title, 'Rendez-vous réaffecté');
+    assert.match(formerProNotice.message, /ne vous est plus affectée/);
+    const formerProList = await request('/api/notifications', { user: oldPro });
+    assert.equal(formerProList.status, 200);
+    const listedNotice = formerProList.data.notifications.find(item => item.id === formerProNotice.id);
+    assert.equal(listedNotice.type, 'care_visit_changed');
+    assert.equal(listedNotice.message, formerProNotice.message);
+    assert.equal(listedNotice.read, false);
+    const openedNotice = await request(`/api/notifications/open/${formerProNotice.id}`, { user: oldPro });
+    assert.equal(openedNotice.status, 200);
+    assert.equal(openedNotice.data.message, formerProNotice.message);
+    assert.equal((await request(`/api/notifications/open/${formerProNotice.id}`, { user: newPro })).status, 404);
+  }
+  const sameProVisit = randomUUID();
+  const staleNotice = randomUUID();
+  await db.query(`INSERT INTO planning_visits
+    (id, organization_id, recipient_id, assigned_user_id, scheduled_at, duration_minutes, visit_type, created_by, acceptance_status)
+    VALUES ($1, $2, $3, $4, '2098-02-01T10:00:00Z', 30, 'Visite', $4, 'pending')`,
+  [sameProVisit, organization, recipient, newPro.user.id]);
+  await db.query(`INSERT INTO app_notifications
+    (id, user_id, notification_type, title, message, entity_type, entity_id)
+    VALUES ($1, $2, 'care_visit_invite', 'Ancienne invitation', 'Ancienne', 'care_visit', $3)`,
+  [staleNotice, newPro.user.id, sameProVisit]);
+  assert.equal((await update(sameProVisit, admin)).status, 200);
+  const sameProNotices = (await db.query(`SELECT notification_type FROM app_notifications
+    WHERE entity_id = $1 AND user_id = $2`, [sameProVisit, newPro.user.id])).rows;
+  assert.deepEqual(sameProNotices.map(item => item.notification_type), ['care_visit_invite']);
+  const respond = notificationId => request(`/api/planning/visits/${sameProVisit}/response`, {
+    user: newPro, body: { acceptanceStatus: 'accepted', notificationId }
+  });
+  assert.equal((await respond('not-a-uuid')).status, 400);
+  assert.equal((await respond(null)).status, 400);
+  const obsolete = await respond(staleNotice);
+  assert.equal(obsolete.status, 409);
+  assert.match(obsolete.data.error, /plus à jour/);
+  assert.equal((await db.query('SELECT acceptance_status FROM planning_visits WHERE id = $1', [sameProVisit])).rows[0].acceptance_status, 'pending');
+  const currentNotice = (await db.query(`SELECT id FROM app_notifications
+    WHERE entity_id = $1 AND user_id = $2 AND notification_type = 'care_visit_invite'`,
+  [sameProVisit, newPro.user.id])).rows[0].id;
+  const unrelatedNotice = (await db.query(`SELECT id FROM app_notifications
+    WHERE entity_id = $1 AND user_id = $2 AND notification_type = 'care_visit_invite'`,
+  [visits[0], newPro.user.id])).rows[0].id;
+  assert.equal((await respond(unrelatedNotice)).status, 409);
+  const foreignNotice = randomUUID();
+  await db.query(`INSERT INTO app_notifications
+    (id, user_id, notification_type, title, message, entity_type, entity_id)
+    VALUES ($1, $2, 'care_visit_invite', 'Autre compte', 'Autre compte', 'care_visit', $3)`,
+  [foreignNotice, oldPro.user.id, sameProVisit]);
+  assert.equal((await respond(foreignNotice)).status, 409);
+  assert.equal((await request(`/api/notifications/${currentNotice}`, {
+    user: newPro, method: 'PATCH', body: { read: true }
+  })).status, 200);
+  const accepted = await respond(currentNotice);
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.data));
+  assert.equal(accepted.data.acceptanceStatus, 'accepted');
+  assert.equal((await request(`/api/planning/visits/${visits[1]}/response`, {
+    user: newPro, body: { acceptanceStatus: 'declined' }
+  })).status, 200);
+  const removedNotice = (await db.query(`SELECT id FROM app_notifications
+    WHERE entity_id = $1 AND user_id = $2 AND notification_type = 'care_visit_changed'
+      AND title = 'Rendez-vous réaffecté'`, [visits[0], oldPro.user.id])).rows[0].id;
+  const unrelatedChange = (await db.query(`SELECT id FROM app_notifications
+    WHERE entity_id = $1 AND user_id = $2 AND notification_type = 'care_visit_changed'
+      AND title = 'Rendez-vous réaffecté'`, [visits[1], oldPro.user.id])).rows[0].id;
+  const otherNotice = randomUUID();
+  await db.query(`INSERT INTO app_notifications
+    (id, user_id, notification_type, title, message, entity_type, entity_id)
+    VALUES ($1, $2, 'care_visit_changed', 'Rendez-vous modifié, en attente d’acceptation', 'Information', 'care_visit', $3)`,
+  [otherNotice, oldPro.user.id, visits[0]]);
+  assert.equal((await db.query('SELECT COUNT(*)::int AS count FROM app_notification_deliveries WHERE notification_id = $1',
+    [removedNotice])).rows[0].count, 3);
+  const reassign = assignedUserId => request(`/api/admin/care-visits/${visits[0]}`, {
+    user: admin, admin: true, method: 'PATCH', body: { assignedUserId }
+  });
+  assert.equal((await reassign(senior.user.id)).status, 400);
+  assert.equal((await request(`/api/notifications/open/${removedNotice}`, { user: oldPro })).status, 200);
+  assert.equal((await reassign(oldPro.user.id)).status, 200);
+  assert.equal((await request(`/api/notifications/open/${removedNotice}`, { user: oldPro })).status, 404);
+  assert.equal((await db.query('SELECT COUNT(*)::int AS count FROM app_notification_deliveries WHERE notification_id = $1',
+    [removedNotice])).rows[0].count, 0);
+  assert.equal((await request(`/api/notifications/open/${unrelatedChange}`, { user: oldPro })).status, 200);
+  assert.equal((await request(`/api/notifications/open/${otherNotice}`, { user: oldPro })).status, 200);
+  const returnedAssignment = await request('/api/notifications', { user: oldPro });
+  assert.ok(returnedAssignment.data.notifications.some(item =>
+    item.entityId === visits[0] && item.type === 'care_visit_invite' && item.entityStatus === 'pending'));
+  const replacedProNotice = await request('/api/notifications', { user: newPro });
+  assert.ok(replacedProNotice.data.notifications.some(item =>
+    item.entityId === visits[0] && item.type === 'care_visit_changed' && item.title === 'Rendez-vous réaffecté'));
+});
+
+test('service invitation responses reject stale choices and notify the account owner', async () => {
+  const senior = await register('service-race-senior@example.test', 'senior');
+  const pro = await register('service-race-pro@example.test', 'pro');
+  const outsider = await register('service-race-outsider@example.test', 'senior');
+  const admin = await register('service-race-admin@example.test', 'senior');
+  await db.query("UPDATE app_users SET verification_status = 'approved' WHERE id = $1", [pro.user.id]);
+  const organization = randomUUID();
+  const partner = randomUUID();
+  const recipient = randomUUID();
+  const unownedProfile = randomUUID();
+  const unownedRecipient = randomUUID();
+  const bookings = Array.from({ length: 4 }, () => randomUUID());
+  await db.query('INSERT INTO planning_organizations (id, name, coordinator_user_id) VALUES ($1, $2, $3)',
+    [organization, 'Service team', pro.user.id]);
+  await db.query("INSERT INTO planning_org_members (organization_id, user_id, role) VALUES ($1, $2, 'professional')",
+    [organization, pro.user.id]);
+  await db.query('INSERT INTO senior_profiles (id, name) VALUES ($1, $2)', [unownedProfile, 'Sans compte']);
+  await db.query(`INSERT INTO planning_recipients (id, organization_id, senior_id, name, consent_at, created_by)
+    VALUES ($1, $2, $3, 'Personne', CURRENT_TIMESTAMP, $4),
+           ($5, $2, $6, 'Sans compte', CURRENT_TIMESTAMP, $4)`,
+  [recipient, organization, senior.user.seniorId, pro.user.id, unownedRecipient, unownedProfile]);
+  await db.query(`INSERT INTO planning_service_partners (id, organization_id, user_id, service_type, display_name)
+    VALUES ($1, $2, $3, 'hairdresser', 'Service')`, [partner, organization, pro.user.id]);
+  for (const [index, id] of bookings.entries()) {
+    await db.query(`INSERT INTO planning_service_bookings
+      (id, organization_id, recipient_id, partner_id, created_by, requested_at, status)
+      VALUES ($1, $2, $3, $4, $5, $6, 'requested')`,
+    [id, organization, index === 3 ? unownedRecipient : recipient, partner,
+      index === 3 ? pro.user.id : senior.user.id, `2098-01-${String(10 + index).padStart(2, '0')}T10:00:00Z`]);
+  }
+  const update = (id, user, body) => request(`/api/planning/services/bookings/${id}`, { user, method: 'PATCH', body });
+  assert.equal((await update(bookings[0], pro, { status: 'confirmed', expectedStatus: null })).status, 400);
+  assert.equal((await update(bookings[0], outsider, { status: 'cancelled', expectedStatus: 'requested' })).status, 404);
+  const accepted = await update(bookings[0], pro, { status: 'confirmed', expectedStatus: 'requested' });
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.data));
+  assert.deepEqual((await db.query('SELECT user_id FROM app_notifications WHERE entity_id = $1', [bookings[0]])).rows
+    .map(row => row.user_id), [senior.user.id]);
+  const staleDecline = await update(bookings[0], pro, { status: 'cancelled', expectedStatus: 'requested' });
+  assert.equal(staleDecline.status, 409);
+  assert.match(staleDecline.data.error, /déjà été traitée/);
+  assert.equal((await db.query('SELECT status FROM planning_service_bookings WHERE id = $1', [bookings[0]])).rows[0].status, 'confirmed');
+  assert.equal((await db.query('SELECT id FROM app_notifications WHERE entity_id = $1', [bookings[0]])).rows.length, 1);
+  assert.equal((await update(bookings[0], pro, { status: 'cancelled' })).status, 200);
+  assert.equal((await update(bookings[1], pro, { status: 'cancelled', expectedStatus: 'requested' })).status, 200);
+  assert.equal((await update(bookings[1], pro, { status: 'confirmed', expectedStatus: 'requested' })).status, 409);
+  const adminUpdate = await request(`/api/admin/service-bookings/${bookings[2]}`, {
+    user: admin, admin: true, method: 'PATCH', body: { status: 'confirmed' }
+  });
+  assert.equal(adminUpdate.status, 200, JSON.stringify(adminUpdate.data));
+  const notified = (await db.query('SELECT user_id FROM app_notifications WHERE entity_id = $1', [bookings[2]])).rows.map(row => row.user_id).sort();
+  assert.deepEqual(notified, [senior.user.id, pro.user.id].sort());
+  const unowned = await update(bookings[3], pro, { status: 'cancelled', expectedStatus: 'requested' });
+  assert.equal(unowned.status, 200, JSON.stringify(unowned.data));
+  assert.equal((await db.query('SELECT id FROM app_notifications WHERE entity_id = $1', [bookings[3]])).rows.length, 0);
 });
 
 test('visit decisions notify the profile owner, or nobody when the profile has no account', async () => {

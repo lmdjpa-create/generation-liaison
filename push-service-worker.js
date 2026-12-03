@@ -45,13 +45,21 @@ self.addEventListener('push', event => {
   } catch {
     payload = {};
   }
-  const title = payload.title === 'Alerte d’urgence' ||
-      /^Alerte d’urgence : appel au (15|18|112) demandé$/.test(payload.title || '')
-    ? 'Alerte d’urgence'
-    : payload.title === 'Vérification de sécurité sans réponse'
-      ? 'Vérification de sécurité sans réponse' : 'Génération Liaison';
+  const emergencyAlert = payload.notificationType === 'emergency_alert' ||
+    payload.title === 'Alerte d’urgence' ||
+    /^Alerte d’urgence : appel au (15|18|112) demandé$/.test(payload.title || '');
+  const safetyCheck = payload.notificationType === 'wellbeing_safety_check' ||
+    payload.title === 'Vérification de sécurité sans réponse';
+  const english = payload.language === 'en';
+  const title = emergencyAlert
+    ? english ? 'Emergency alert' : 'Alerte d’urgence'
+    : safetyCheck
+      ? english ? 'Unanswered safety check' : 'Vérification de sécurité sans réponse'
+      : 'Génération Liaison';
   event.waitUntil(self.registration.showNotification(title, {
-    body: 'Connectez-vous à l’application pour consulter cette notification.',
+    body: english
+      ? 'Sign in to the app to view this notification.'
+      : 'Connectez-vous à l’application pour consulter cette notification.',
     data: payload.data || { url: '/app-mobile.html' }
   }));
 });

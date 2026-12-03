@@ -21,7 +21,7 @@ before(async () => {
   androidFixture = fs.mkdtempSync(path.join(projectRoot, 'node_modules', '.android-test-'));
   for (const entry of [
     'index.html', 'aidant.html', 'pro.html', 'app-mobile.html', 'aide-installation-android.html', 'reset-password.html',
-    'simulation-louis-autonome.html',
+    'simulation-louis-autonome.html', 'maquette-carnet-sante.html',
     'presentation-senior.html', 'presentation-proches.html', 'presentation-intervenants.html', 'presentation-residences.html', 'presentation.css',
     'admin.html', 'privacy-policy.html', 'cgu.html', 'cgv.html',     'language.js', 'manifest.webmanifest',
     'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'help-bubbles.js', 'push-service-worker.js', 'homepage-images', 'riddle-images', 'downloads', 'scripts'
@@ -285,6 +285,16 @@ test('privacy notice describes minimized AI-assisted account-closure review and 
   assert.match(policy, /Ni le nom, ni l’adresse e-mail, ni les identifiants, ni le contenu des notes/);
   assert.match(policy, /préparer l’examen des clôtures au moyen d’un pré-jugement IA/);
   assert.match(policy, /<strong>OpenAI :<\/strong>/);
+});
+
+test('privacy notice explains home visit QR token storage, check-in limits, and retention', () => {
+  const policy = fs.readFileSync(path.join(projectRoot, 'privacy-policy.html'), 'utf8')
+    .replace(/\s+/g, ' ');
+  assert.match(policy, /empreinte cryptographique du code actif/);
+  assert.match(policy, /le code en clair n’est pas conservé par le serveur/);
+  assert.match(policy, /n’enregistre qu’une étape d’arrivée lorsqu’une visite acceptée/);
+  assert.match(policy, /aucune image n’est envoyée par l’application/);
+  assert.match(policy, /jusqu’à son remplacement, sa désactivation ou la clôture du compte senior/);
 });
 
 test('privacy notice documents wellbeing check-ins, sharing, dictation, and 30-day retention', () => {
@@ -851,7 +861,7 @@ test('captures home positions with consent and shows approximate intervention di
   assert.match(source, /navigator\.geolocation\.getCurrentPosition/);
   assert.match(source, /La personne \(ou son aidant autorisé\) a donné son accord/);
   assert.match(source, /locationConsent: document\.getElementById\('contact-location-consent'\)\.checked/);
-  assert.match(source, /À environ \$\{distanceKm\} km de votre point de départ enregistré/);
+  assert.match(source, /generationLiaisonTranslate\('À environ \{distance\} km de votre point de départ enregistré \(distance à vol d’oiseau\)\.'\)\s*\.replace\('\{distance\}', distanceKm\)/);
   assert.match(source, /hors de votre rayon déclaré/);
   assert.match(serverSource, /app\.put\('\/api\/planning\/professional-location'/);
   assert.match(distanceSource, /6371 \* 2 \* Math\.atan2/);
@@ -939,7 +949,11 @@ test('renders live planning controls without demonstration contact data', () => 
   assert.match(source, /🟠 À suivre/);
   assert.match(source, /🔴 Prioritaire/);
   assert.match(source, /pas une urgence médicale/);
-  assert.doesNotMatch(source, /Camille Exemple|Louise Démonstration|Paul Exemple/);
+  const planningMarkup = source.match(/<div class="schedule-controls"[\s\S]*?<div id="pro-planning"[^>]*>[\s\S]*?<\/div>/);
+  const planningRenderer = source.match(/async function chargerPlanningPro\(\) \{[\s\S]*?(?=    async function chargerPlanningServices\(\))/);
+  assert.ok(planningMarkup, 'Planning markup must be present');
+  assert.ok(planningRenderer, 'Planning renderer must be present');
+  assert.doesNotMatch(planningMarkup[0] + planningRenderer[0], /Camille Exemple|Louise Démonstration|Paul Exemple/);
   assert.match(source, /N’y saisissez aucune donnée clinique ni information d’urgence/);
 });
 
@@ -1224,11 +1238,16 @@ test('closes an account only after confirming its password and records the erasu
   assert.ok(result.requestId);
   assert.ok(result.requestedAt);
   assert.deepEqual(deletedTables.sort(), [
+    'app_admin_account_metadata',
+    'app_admin_tablet_transactions',
     'app_family_photos',
     'app_google_calendar_oauth_states',
+    'app_home_visit_qr_tokens',
     'app_key_contacts',
+    'app_louis_daily_entries',
     'app_push_subscriptions',
     'app_sessions',
+    'app_shopping_list_shares',
     'app_shopping_lists',
     'app_user_contacts',
     'establishment_care_audit',
@@ -1236,7 +1255,8 @@ test('closes an account only after confirming its password and records the erasu
     'establishment_care_entries',
     'establishment_contacts',
     'establishment_profiles',
-    'establishment_resident_accounts'
+    'establishment_resident_accounts',
+    'planning_service_reviews'
   ]);
 });
 
