@@ -15,6 +15,8 @@ test('funeral wishes example does not collect personal wishes or claim legal val
   assert.match(section, /exemple fictif/i);
   assert.match(section, /ne crée pas de testament ni de document juridique/);
   assert.match(section, /ne recueille, n’enregistre et ne transmet ici aucune volonté personnelle/);
+  assert.match(section, /uniquement les obsèques, pas la succession ni les directives médicales/);
+  assert.match(section, /Aucun proche n’est prévenu automatiquement/);
   assert.match(section, /entièrement à la main.*daté précisément.*signé/);
   assert.match(section, /Ces conditions ne garantissent pas à elles seules la validité/);
   assert.match(section, /Ne vous contentez pas de signer un texte tapé ou écrit par une autre personne/);

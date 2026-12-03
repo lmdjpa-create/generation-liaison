@@ -6,6 +6,19 @@ const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8');
 
+test('funeral wishes example retains its scope and privacy warning in English', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('Mes volontés après mon décès'), 'My wishes after my death');
+  assert.match(
+    translate('Cette rubrique donne un exemple pour la France. Elle ne crée pas de testament ni de document juridique. L’application ne recueille, n’enregistre et ne transmet ici aucune volonté personnelle.'),
+    /does not create a will or legal document.*does not collect, store or transmit/
+  );
+  assert.match(
+    translate('Elle concerne uniquement les obsèques, pas la succession ni les directives médicales. Aucun proche n’est prévenu automatiquement : parlez de vos souhaits à une personne de confiance.'),
+    /funeral wishes only.*No family member is notified automatically/
+  );
+});
+
 test('sales and rental charts have English labels and states', () => {
   const translate = setup('en').window.generationLiaisonTranslate;
   assert.equal(translate('Ventes par mois'), 'Sales by month');
