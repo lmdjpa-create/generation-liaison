@@ -143,6 +143,7 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
     globalThis.authorizeAndTalk = autoriserEtParlerLouis;
     globalThis.resumeListening = reprendreEcouteLouis;
     globalThis.quoteFreeText = texteVocalLouis;
+    globalThis.splitReading = decouperLectureLouis;
     globalThis.readingAgreement = accordLectureLouis;
     globalThis.saveResponse = enregistrerReponseLouis;
     globalThis.readMessages = lireMessagesLouis;
@@ -566,6 +567,26 @@ test('long readings preserve text, wait for every segment and ignore stale speec
   assert.equal(view.recognitions.length, 0);
   view.utterances.at(-1).onend();
   assert.equal(view.recognitions.length, 1);
+});
+
+test('long readings do not split combined emojis or accented characters', () => {
+  const view = createContext();
+  for (const cluster of ['👩‍👩‍👧‍👦', 'e\u0301', '🦋\uFE0F']) {
+    const text = `${'a'.repeat(239)}${cluster}${'b'.repeat(260)}`;
+    const parts = Array.from(view.context.splitReading(text));
+    assert.equal(parts.join(''), text);
+    assert.equal(parts.some(part => part.includes(cluster)), true);
+    assert.ok(parts.every(part => Array.from(part).length <= 240));
+  }
+});
+
+test('long readings remain available when grapheme segmentation is unsupported', () => {
+  const view = createContext();
+  view.context.Intl = { Segmenter: undefined };
+  const text = 'a'.repeat(500);
+  const parts = Array.from(view.context.splitReading(text));
+  assert.equal(parts.join(''), text);
+  assert.ok(parts.every(part => Array.from(part).length <= 240));
 });
 
 test('stopping a long reading prevents subsequent segments even after late callbacks', async () => {

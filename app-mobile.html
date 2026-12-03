@@ -7773,11 +7773,20 @@
     }
 
     function decouperLectureLouis(text) {
-        const characters = Array.from(text);
+        const characters = typeof Intl.Segmenter === 'function'
+            ? Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text), item => item.segment)
+            : Array.from(text);
         const parts = [];
         let start = 0;
         while (start < characters.length) {
-            let end = Math.min(start + 240, characters.length);
+            let end = start;
+            let length = 0;
+            while (end < characters.length) {
+                const nextLength = Array.from(characters[end]).length;
+                if (end > start && length + nextLength > 240) break;
+                length += nextLength;
+                end++;
+            }
             if (end < characters.length) {
                 let space = -1;
                 let sentence = -1;
