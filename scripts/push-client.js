@@ -30,19 +30,54 @@ window.registerNativePush = async (serverUrl, sessionToken, isCurrentSession = (
   return new Promise(async (resolve, reject) => {
     let registrationListener;
     let errorListener;
+    let finished = false;
+    let installingListener = false;
+    let pendingEvent;
+    const dispatch = callback => {
+      if (installingListener) {
+        if (!pendingEvent) pendingEvent = callback;
+        return;
+      }
+      return callback();
+    };
+    const dispatchPending = () => {
+      installingListener = false;
+      const callback = pendingEvent;
+      pendingEvent = undefined;
+      if (callback) void callback();
+    };
+    const finish = () => {
+      if (finished) return false;
+      finished = true;
+      return true;
+    };
     const cleanup = async () => {
       clearTimeout(timeout);
-      await registrationListener?.remove();
-      await errorListener?.remove();
+      const listeners = [registrationListener, errorListener].filter(Boolean);
+      registrationListener = undefined;
+      errorListener = undefined;
+      const results = await Promise.allSettled(listeners.map(listener => Promise.resolve().then(() => listener.remove())));
+      const failure = results.find(result => result.status === 'rejected');
+      if (failure) throw failure.reason;
+    };
+    const cleanupAfterFailure = async () => {
+      try {
+        await cleanup();
+      } catch (error) {
+        console.error('Nettoyage des écouteurs push impossible :', error);
+      }
     };
     const timeout = setTimeout(async () => {
-      await cleanup();
+      if (!finish()) return;
+      await cleanupAfterFailure();
       reject(new Error('Le service push n’a pas répondu.'));
     }, 20000);
     try {
-      registrationListener = await PushNotifications.addListener('registration', async ({ value }) => {
-        await cleanup();
+      installingListener = true;
+      registrationListener = await PushNotifications.addListener('registration', ({ value }) => dispatch(async () => {
+        if (!finish()) return;
         try {
+          await cleanup();
           if (!isCurrentSession()) throw new Error('La session a changé pendant l’activation des notifications.');
           const response = await fetch(`${serverUrl}/api/notifications/push-subscriptions`, {
             method: 'POST',
@@ -62,14 +97,31 @@ window.registerNativePush = async (serverUrl, sessionToken, isCurrentSession = (
         } catch (error) {
           reject(error);
         }
-      });
-      errorListener = await PushNotifications.addListener('registrationError', async error => {
-        await cleanup();
+      }));
+      dispatchPending();
+      if (finished) {
+        await cleanupAfterFailure();
+        return;
+      }
+      installingListener = true;
+      errorListener = await PushNotifications.addListener('registrationError', error => dispatch(async () => {
+        if (!finish()) return;
+        await cleanupAfterFailure();
         reject(new Error(error?.error || 'Échec de l’inscription aux notifications push.'));
-      });
+      }));
+      dispatchPending();
+      if (finished) {
+        await cleanupAfterFailure();
+        return;
+      }
       await PushNotifications.register();
     } catch (error) {
-      await cleanup();
+      if (!finish()) {
+        console.error('Initialisation des notifications push devenue obsolète :', error);
+        await cleanupAfterFailure();
+        return;
+      }
+      await cleanupAfterFailure();
       reject(error);
     }
   });

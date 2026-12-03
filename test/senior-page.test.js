@@ -4299,6 +4299,113 @@ test('native push retains the server registration identifier', async () => {
   assert.equal(result.token, 'device');
 });
 
+test('native push settles when listener cleanup fails', async () => {
+  const client = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'push-client.js'), 'utf8');
+  const start = client.indexOf('window.registerNativePush = async');
+  const end = client.indexOf('window.unregisterNativePush = async', start);
+  for (const phase of ['registration', 'registrationError', 'timeout']) {
+    const listeners = {}, removed = [], errors = [];
+    let timeout, posted = false;
+    const context = {
+      window: { Capacitor: { getPlatform: () => 'android' }, requestNativePushPermission: async () => 'granted' },
+      PushNotifications: {
+        addListener: async (event, callback) => {
+          listeners[event] = callback;
+          return { remove: async () => {
+            removed.push(event);
+            if (event === 'registration') throw new Error('cleanup failed');
+          } };
+        },
+        register: async () => {}
+      },
+      fetch: async () => { posted = true; },
+      document: { documentElement: { lang: 'fr' } },
+      setTimeout: callback => { timeout = callback; return 1; }, clearTimeout() {},
+      console: { error: (...args) => errors.push(args) }
+    };
+    vm.runInNewContext(client.slice(start, end), context);
+    const request = context.window.registerNativePush('', 'token');
+    const rejected = assert.rejects(request, phase === 'registration' ? /cleanup failed/
+      : phase === 'registrationError' ? /device error/ : /service push n’a pas répondu/);
+    await new Promise(setImmediate);
+    if (phase === 'registration') await listeners.registration({ value: 'device' });
+    else if (phase === 'registrationError') await listeners.registrationError({ error: 'device error' });
+    else await timeout();
+    await rejected;
+    assert.deepEqual(removed.sort(), ['registration', 'registrationError']);
+    assert.equal(posted, false);
+    assert.equal(errors.length, phase === 'registration' ? 0 : 1);
+    await listeners.registration({ value: 'device' });
+    assert.equal(posted, false);
+  }
+});
+
+test('native push cleans a listener whose cached registration arrives during setup', async () => {
+  const client = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'push-client.js'), 'utf8');
+  const start = client.indexOf('window.registerNativePush = async');
+  const end = client.indexOf('window.unregisterNativePush = async', start);
+  let removed = 0, registrations = 0, posted = 0;
+  const context = {
+    window: { Capacitor: { getPlatform: () => 'android' }, requestNativePushPermission: async () => 'granted' },
+    PushNotifications: {
+      addListener: async (event, callback) => {
+        if (event === 'registration') void callback({ value: 'device' });
+        return { remove: async () => { removed++; } };
+      },
+      register: async () => { registrations++; }
+    },
+    fetch: async () => { posted++; return { ok: true, json: async () => ({ registrationId: 'server-id' }) }; },
+    document: { documentElement: { lang: 'fr' } },
+    setTimeout: () => 1, clearTimeout() {}, console
+  };
+  vm.runInNewContext(client.slice(start, end), context);
+  const result = await context.window.registerNativePush('', 'token');
+  await new Promise(setImmediate);
+  assert.equal(result.registrationId, 'server-id');
+  assert.equal(posted, 1);
+  assert.equal(removed, 1);
+  assert.equal(registrations, 0);
+});
+
+test('native push waits for listener installation before cleaning up a cached event', async () => {
+  const client = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'push-client.js'), 'utf8');
+  const start = client.indexOf('window.registerNativePush = async');
+  const end = client.indexOf('window.unregisterNativePush = async', start);
+  for (const phase of ['registration', 'registrationError']) {
+    let registration, posted = false, finishInstallation;
+    const removed = [];
+    const context = {
+      window: { Capacitor: { getPlatform: () => 'android' }, requestNativePushPermission: async () => 'granted' },
+      PushNotifications: {
+        addListener: async (event, callback) => {
+          if (event === 'registration') registration = callback;
+          if (event === phase) {
+            void registration({ value: 'device' });
+            await new Promise(resolve => { finishInstallation = resolve; });
+          }
+          return { remove: async () => {
+            removed.push(event);
+            if (event === phase) throw new Error('cleanup failed');
+          } };
+        },
+        register: async () => { throw new Error('unexpected registration'); }
+      },
+      fetch: async () => { posted = true; },
+      document: { documentElement: { lang: 'fr' } },
+      setTimeout: () => 1, clearTimeout() {}, console
+    };
+    vm.runInNewContext(client.slice(start, end), context);
+    const request = context.window.registerNativePush('', 'token');
+    const rejected = assert.rejects(request, /cleanup failed/);
+    await new Promise(setImmediate);
+    assert.equal(posted, false);
+    finishInstallation();
+    await rejected;
+    assert.equal(posted, false);
+    assert.deepEqual(removed.sort(), phase === 'registration' ? ['registration'] : ['registration', 'registrationError']);
+  }
+});
+
 test('web push activation uses account scope rather than the selected senior', async () => {
   const stored = new Map(), calls = [], status = {};
   const button = { dataset: { role: 'aidant' } };
