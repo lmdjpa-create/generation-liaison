@@ -6,6 +6,26 @@ const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
 
+test('funeral wishes are a closed disclosure inside the senior establishment journal', () => {
+  const more = source.slice(source.indexOf('<div id="screen-more"'), source.indexOf('<div id="screen-senior-pro"'));
+  const details = [];
+  let matches = 0;
+  for (const token of more.matchAll(/<\/?details\b[^>]*>|<section\b[^>]*id="senior-funeral-wishes"[^>]*>/gi)) {
+    if (token[0].startsWith('</details')) {
+      details.pop();
+    } else if (token[0].startsWith('<details')) {
+      details.push(token[0]);
+    } else {
+      matches++;
+      assert.match(details.at(-1), /id="senior-establishment-journal"/);
+      assert.doesNotMatch(details.at(-1), /\sopen(?:[=\s>])/);
+    }
+  }
+  assert.equal(matches, 1);
+  const wishes = more.slice(more.indexOf('id="senior-funeral-wishes"'));
+  assert.match(wishes, /^\s*[^>]*>\s*<details class="senior-disclosure senior-tab-disclosure">\s*<summary>Mes volontés après mon décès<\/summary>/);
+});
+
 test('funeral wishes example does not collect personal wishes or claim legal validity', () => {
   const start = source.indexOf('<section class="form-card" id="senior-funeral-wishes"');
   const end = source.indexOf('<section class="form-card" id="senior-game-section"', start);

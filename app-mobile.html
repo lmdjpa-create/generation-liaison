@@ -1621,6 +1621,20 @@
             <button type="button" class="action-tile" onclick="ouvrirNotifications()"><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">💬</span>Messages</button>
             <button type="button" class="action-tile" onclick="switchScreen('contacts')"><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">&#128101;</span>Contacts</button>
         </div>
+        <section class="form-card" style="text-align:left;">
+          <details class="senior-disclosure senior-tab-disclosure" id="senior-establishment-journal">
+            <summary>Carnet de mon établissement</summary>
+            <p>Ce carnet de liaison sert aux nouvelles du quotidien, pas aux informations de santé. Votre accord permet aux soignants de votre établissement de lire et d’écrire les nouvelles. Vos proches associés et les soignants peuvent aussi échanger des messages entre eux, sans que vous puissiez les consulter. Vos notes familiales privées ne leur sont pas ouvertes. Vous pouvez retirer cet accord à tout moment.</p>
+            <button type="button" onclick="chargerCarnetEtablissement('senior')">Afficher mon accord et les transmissions</button>
+            <div id="care-senior-consent"></div><p id="care-senior-status" role="status"></p><div id="care-senior-entries"></div>
+            <details class="senior-disclosure">
+                <summary>QR du carnet de liaison</summary>
+                <p>Ce QR identifie votre compte, sans contenir de nouvelles ni de données de santé. Un soignant de votre établissement doit être connecté et votre accord au partage reste nécessaire. Une photo du QR peut révéler votre identifiant : partagez-le uniquement avec votre soignant. Il ne peut pas être remplacé indépendamment du compte.</p>
+                <button type="button" onclick="creerQrCarnetEtablissement()">Afficher mon QR</button>
+                <p id="care-senior-qr-status" role="status"></p>
+                <img id="care-senior-qr-image" alt="QR du carnet de liaison" hidden>
+                <code id="care-senior-qr-code"></code>
+            </details>
         <section class="form-card" id="senior-funeral-wishes" style="text-align:left;">
           <details class="senior-disclosure senior-tab-disclosure">
             <summary>Mes volontés après mon décès</summary>
@@ -1664,6 +1678,8 @@
             </details>
             <p>Sources officielles : <a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F770" target="_blank" rel="noopener noreferrer">Service Public : faire un testament</a> · <a href="https://www.legifrance.gouv.fr/loda/article_lc/LEGIARTI000022508670/" target="_blank" rel="noopener noreferrer">Loi du 15 novembre 1887, article 3</a>.</p>
             <p><a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F14935" target="_blank" rel="noopener noreferrer">Inhumation</a> · <a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F1558" target="_blank" rel="noopener noreferrer">Crémation</a> · <a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F17059" target="_blank" rel="noopener noreferrer">Frais et contrats d’obsèques</a> : informations de Service Public.</p>
+          </details>
+        </section>
           </details>
         </section>
         <section class="form-card" id="senior-game-section" style="text-align:left;">
@@ -1898,22 +1914,6 @@
             <div class="gl-help-bubble">
               <p class="helper-text">Retrouvez les nouvelles et étapes des jours précédents. Les informations du jour apparaissent dans « Aujourd’hui ».</p>
             </div>
-          </details>
-        </section>
-        <section class="form-card" style="text-align:left;">
-          <details class="senior-disclosure senior-tab-disclosure">
-            <summary>Carnet de mon établissement</summary>
-            <p>Ce carnet de liaison sert aux nouvelles du quotidien, pas aux informations de santé. Votre accord permet aux soignants de votre établissement de lire et d’écrire les nouvelles. Vos proches associés et les soignants peuvent aussi échanger des messages entre eux, sans que vous puissiez les consulter. Vos notes familiales privées ne leur sont pas ouvertes. Vous pouvez retirer cet accord à tout moment.</p>
-            <button type="button" onclick="chargerCarnetEtablissement('senior')">Afficher mon accord et les transmissions</button>
-            <div id="care-senior-consent"></div><p id="care-senior-status" role="status"></p><div id="care-senior-entries"></div>
-            <details class="senior-disclosure">
-                <summary>QR du carnet de liaison</summary>
-                <p>Ce QR identifie votre compte, sans contenir de nouvelles ni de données de santé. Un soignant de votre établissement doit être connecté et votre accord au partage reste nécessaire. Une photo du QR peut révéler votre identifiant : partagez-le uniquement avec votre soignant. Il ne peut pas être remplacé indépendamment du compte.</p>
-                <button type="button" onclick="creerQrCarnetEtablissement()">Afficher mon QR</button>
-                <p id="care-senior-qr-status" role="status"></p>
-                <img id="care-senior-qr-image" alt="QR du carnet de liaison" hidden>
-                <code id="care-senior-qr-code"></code>
-            </details>
           </details>
         </section>
     </div>
