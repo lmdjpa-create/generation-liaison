@@ -75,6 +75,19 @@ test('message and appointment read-aloud controls translate and explain the audi
   );
 });
 
+test('Louis voice selection and its privacy notice translate to English', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('Voix de Louis'), 'Louis voice');
+  assert.equal(translate('Voix par défaut de l’appareil'), 'Default device voice');
+  assert.equal(translate('Écouter la voix choisie'), 'Listen to the selected voice');
+  assert.equal(translate('Selon la voix et l’appareil, son fournisseur peut traiter le texte lu.'),
+    'Depending on the voice and device, its provider may process the text read aloud.');
+  assert.equal(translate('La voix enregistrée est indisponible. La voix par défaut sera utilisée en attendant.'),
+    'The saved voice is unavailable. The default voice will be used until it returns.');
+  assert.equal(translate('Lecture de la voix d’essai en cours…'), 'Playing the sample voice…');
+  assert.equal(translate('L’essai de la voix est terminé.'), 'The voice sample has finished.');
+});
+
 test('daily reassurance explains that selecting a mood does not notify caregivers', () => {
   const translate = setup('en').window.generationLiaisonTranslate;
   assert.equal(translate('Tout va bien aujourd’hui'), 'Everything is fine today');

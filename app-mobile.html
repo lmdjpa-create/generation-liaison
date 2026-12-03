@@ -2919,6 +2919,15 @@
           <option value="1.3">Rapide</option>
         </select>
         <p class="helper-text">Ce choix est mémorisé pour votre compte sur cet appareil et s’applique à la prochaine phrase de Louis.</p>
+        <label for="louis-speech-voice">Voix de Louis</label>
+        <select id="louis-speech-voice" data-louis-paid-action disabled aria-describedby="louis-speech-voice-help louis-speech-voice-status" onchange="reglerVoixLouis(this.value)">
+          <option value="">Voix par défaut de l’appareil</option>
+        </select>
+        <p id="louis-speech-voice-help" class="helper-text">Choisissez une voix disponible sur cet appareil. Son nom et sa langue sont affichés ; les voix proposées dépendent de l’appareil et du navigateur. Le choix est mémorisé pour votre compte sur cet appareil.</p>
+        <p class="helper-text">Selon la voix et l’appareil, son fournisseur peut traiter le texte lu.</p>
+        <p id="louis-speech-voice-status" class="helper-text" role="status" aria-live="polite"></p>
+        <button type="button" data-louis-paid-action disabled onclick="testerAutorisationAppareil('son')">Écouter la voix choisie</button>
+        <p class="helper-text">L’essai arrête la conversation vocale en cours.</p>
         <label class="notification-choice"><input id="louis-microphone-enabled" type="checkbox" onchange="reglerMicroLouis(this.checked)"> Autoriser le dialogue vocal avec Louis et l’enregistrement de ma réponse dans mon carnet personnel</label>
         <p class="helper-text">La reconnaissance vocale dépend du navigateur ou du téléphone ; son fournisseur peut traiter votre voix. L’application ne conserve pas l’audio et ne l’envoie pas à OpenAI. Le carnet est privé, conservé 30 jours et ne fait pas partie du carnet partagé avec l’établissement. Louis demande votre accord avant de lire les messages et notifications ; les passages entre guillemets ne sont pas prononcés. Les personnes à proximité peuvent entendre la lecture.</p>
         <button type="button" onclick="arreterLouisAvecConfirmation()">Arrêter Louis</button>
@@ -7301,6 +7310,7 @@
     const LOUIS_MICRO_STORAGE_PREFIX = 'generation-liaison-louis-micro-';
     const LOUIS_SPEECH_RATE = 1.15;
     const LOUIS_SPEECH_RATE_STORAGE_PREFIX = 'generation-liaison-louis-speech-rate-';
+    const LOUIS_SPEECH_VOICE_STORAGE_PREFIX = 'generation-liaison-louis-speech-voice-';
     const LOUIS_SPEECH_RATES = [0.8, 0.9, 1, LOUIS_SPEECH_RATE, 1.3];
     let preparationInscription = null;
     let terminerAttentePreparationInscription = null;
@@ -7313,6 +7323,7 @@
     let louisStopGuardNotice = null;
     let louisPermissionRevision = 0;
     let louisRenderedAccount = null;
+    let louisSoundTest = null;
     const louisTargets = {
         senior: { detailsId: 'senior-auto-louis-details', prefix: 'senior-louis' },
         aidant: { detailsId: 'personal-auto-louis-details', prefix: 'personal-louis' },
@@ -7521,6 +7532,13 @@
     function arreterAccueilLouis(message = 'Louis est arrêté. Vous pouvez continuer avec les boutons.', protegerReconnaissance = false) {
         if (louisOpeningTimer !== null) window.clearTimeout(louisOpeningTimer);
         louisOpeningTimer = null;
+        if (louisSoundTest) {
+            window.clearTimeout(louisSoundTest.timer);
+            if (connectedUser?.id === louisSoundTest.userId && connectedUser?.role === louisSoundTest.role) {
+                statutAutorisationAppareil('L’essai de la voix a été interrompu.');
+            }
+            louisSoundTest = null;
+        }
         const cycle = louisAccueil;
         louisAccueil = null;
         window.speechSynthesis?.cancel();
@@ -7574,6 +7592,73 @@
         return defaultRate;
     }
 
+    function identifiantVoixLouis(voice) {
+        return JSON.stringify([voice.voiceURI, voice.name, voice.lang]);
+    }
+
+    function voixDisponiblesLouis() {
+        return typeof window.speechSynthesis?.getVoices === 'function'
+            ? window.speechSynthesis.getVoices() : [];
+    }
+
+    function appliquerVoixLouis(utterance, user = connectedUser) {
+        if (!user?.isPremium) return;
+        const selected = localStorage.getItem(`${LOUIS_SPEECH_VOICE_STORAGE_PREFIX}${user.id}`);
+        const voice = selected && voixDisponiblesLouis().find(item => identifiantVoixLouis(item) === selected);
+        if (voice) utterance.voice = voice;
+    }
+
+    function actualiserVoixLouis(user = connectedUser) {
+        const select = document.getElementById('louis-speech-voice');
+        const status = document.getElementById('louis-speech-voice-status');
+        if (!select || !status || !user) return;
+        const voices = voixDisponiblesLouis();
+        const stored = localStorage.getItem(`${LOUIS_SPEECH_VOICE_STORAGE_PREFIX}${user.id}`) || '';
+        const defaultOption = document.createElement('option');
+        defaultOption.value = '';
+        defaultOption.textContent = window.generationLiaisonTranslate('Voix par défaut de l’appareil');
+        select.replaceChildren(defaultOption);
+        for (const voice of voices) {
+            const option = document.createElement('option');
+            option.value = identifiantVoixLouis(voice);
+            option.textContent = `${voice.name} (${voice.lang})`;
+            select.append(option);
+        }
+        const available = voices.some(voice => identifiantVoixLouis(voice) === stored);
+        if (stored && !available) {
+            const missing = document.createElement('option');
+            missing.value = stored;
+            missing.disabled = true;
+            missing.textContent = window.generationLiaisonTranslate('Voix enregistrée indisponible');
+            select.append(missing);
+        }
+        select.value = stored;
+        select.disabled = !user.isPremium;
+        status.textContent = window.generationLiaisonTranslate(!voices.length
+            ? 'Les voix sont en cours de chargement ou indisponibles sur cet appareil.'
+            : stored && !available
+                ? 'La voix enregistrée est indisponible. La voix par défaut sera utilisée en attendant.'
+                : '');
+    }
+
+    function reglerVoixLouis(value) {
+        if (!connectedUser) return;
+        if (!connectedUser.isPremium) {
+            statutAutorisationAppareil('Louis personnel est disponible uniquement avec la version payante active.');
+            return;
+        }
+        if (value && !voixDisponiblesLouis().some(voice => identifiantVoixLouis(voice) === value)) {
+            actualiserVoixLouis();
+            statutAutorisationAppareil('La voix choisie n’est pas disponible. Sélectionnez une voix proposée.');
+            return;
+        }
+        const key = `${LOUIS_SPEECH_VOICE_STORAGE_PREFIX}${connectedUser.id}`;
+        if (value) localStorage.setItem(key, value);
+        else localStorage.removeItem(key);
+        actualiserVoixLouis();
+        statutAutorisationAppareil('La voix choisie s’appliquera à la prochaine phrase de Louis.');
+    }
+
     function reglerDebitVoixLouis(value) {
         if (!connectedUser) return;
         if (!connectedUser.isPremium) {
@@ -7624,6 +7709,7 @@
         });
         const speechRate = document.getElementById('louis-speech-rate');
         if (speechRate) speechRate.value = String(debitVoixLouis(user));
+        actualiserVoixLouis(user);
         if (louisRenderedAccount === `${user.id}:${user.role}`) return;
         document.getElementById('louis-automatic-panel').hidden = true;
         document.getElementById('assistant-chat-panel').hidden = user.role !== 'senior';
@@ -7718,14 +7804,32 @@
                 const utterance = new SpeechSynthesisUtterance(window.generationLiaisonTranslate('Bonjour. Je suis Louis.'));
                 utterance.rate = debitVoixLouis();
                 utterance.lang = window.generationLiaisonLocale();
-                utterance.onerror = event => {
-                    if (['canceled', 'interrupted'].includes(event.error)) return;
-                    if (connectedUser?.id === userId) statutAutorisationAppareil('Le son est bloqué ou indisponible. Vérifiez les réglages de cet appareil.');
+                appliquerVoixLouis(utterance);
+                const test = { userId, role: connectedUser.role, timer: null };
+                louisSoundTest = test;
+                const finish = message => {
+                    if (louisSoundTest !== test) return;
+                    window.clearTimeout(test.timer);
+                    louisSoundTest = null;
+                    if (connectedUser?.id === test.userId && connectedUser?.role === test.role) statutAutorisationAppareil(message);
                 };
+                utterance.onend = () => finish('L’essai de la voix est terminé.');
+                utterance.onerror = event => {
+                    finish(['canceled', 'interrupted'].includes(event.error)
+                        ? 'L’essai de la voix a été interrompu.'
+                        : 'Le son est bloqué ou indisponible. Vérifiez les réglages de cet appareil.');
+                };
+                statutAutorisationAppareil('Lecture de la voix d’essai en cours…');
+                test.timer = window.setTimeout(() => finish('La voix d’essai n’a pas terminé. Vérifiez le son de cet appareil.'), 15000);
                 window.speechSynthesis.speak(utterance);
+                return;
             } else return;
             if (connectedUser?.id === userId) statutAutorisationAppareil('Accès testé. Aucune image ni position n’a été conservée. Vérifiez le volume pour le son.');
         } catch (error) {
+            if (kind === 'son' && louisSoundTest?.userId === userId) {
+                window.clearTimeout(louisSoundTest.timer);
+                louisSoundTest = null;
+            }
             if (connectedUser?.id === userId) statutAutorisationAppareil(window.generationLiaisonTranslateError(error.message, 'Accès refusé ou indisponible. Vérifiez les autorisations de cet appareil.'));
         } finally {
             stream?.getTracks().forEach(track => track.stop());
@@ -7839,6 +7943,7 @@
                 const utterance = new SpeechSynthesisUtterance(part);
                 utterance.rate = debitVoixLouis(cycle.user);
                 utterance.lang = window.generationLiaisonLocale();
+                appliquerVoixLouis(utterance, cycle.user);
                 cycle.utterance = utterance;
                 utterance.onend = () => {
                     if (!accueilLouisActif(cycle) || cycle.utterance !== utterance) return;
@@ -8409,6 +8514,8 @@
 
     function configurerAccueilLouis() {
         window.addEventListener('generationliaisonlanguagechange', afficherPreparationInscription);
+        window.addEventListener('generationliaisonlanguagechange', () => actualiserVoixLouis());
+        window.speechSynthesis?.addEventListener?.('voiceschanged', () => actualiserVoixLouis());
         const settings = document.getElementById('screen-settings');
         for (const id of ['assistant-chat-panel', 'staff-louis-panel']) {
             settings.append(document.getElementById(id));
@@ -8606,6 +8713,7 @@
                 const utterance = new SpeechSynthesisUtterance(texteVocalLouis(result.text, language));
                 utterance.rate = debitVoixLouis();
                 utterance.lang = language === 'en' ? 'en-US' : 'fr-FR';
+                appliquerVoixLouis(utterance);
                 window.speechSynthesis.speak(utterance);
             }
         } catch (error) {
