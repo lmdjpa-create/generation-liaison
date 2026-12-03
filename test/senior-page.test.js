@@ -19,6 +19,10 @@ test('funeral wishes example does not collect personal wishes or claim legal val
   assert.match(section, /Ces conditions ne garantissent pas à elles seules la validité/);
   assert.match(section, /Ne vous contentez pas de signer un texte tapé ou écrit par une autre personne/);
   assert.match(section, /Autre exemple fictif, sans valeur juridique.*crémation/);
+  assert.match(section, /Illustration entièrement fictive, sans valeur juridique/);
+  assert.match(section, /ne constitue pas un document à imprimer ou à signer/);
+  assert.match(section, /Date fictive.*Signature fictive/);
+  assert.match(section, /ne peut pas être simplement imprimé puis signé/);
   assert.match(section, /service-public\.gouv\.fr\/particuliers\/vosdroits\/F770/);
   assert.match(section, /legifrance\.gouv\.fr\/loda\/article_lc\/LEGIARTI000022508670/);
   assert.match(section, /Un testament peut être modifié ou révoqué/);
