@@ -525,6 +525,8 @@
     'C’est une bonne nouvelle. Merci pour votre réponse.': 'That is good news. Thank you for your answer.',
     'Je suis désolé que cela n’aille pas. Merci pour votre réponse.': 'I am sorry things are not going well. Thank you for your answer.',
     'Débit de la voix de Louis': 'Louis speech speed',
+    'Très lent': 'Very slow',
+    'Un peu plus lent': 'A little slower',
     'Normal': 'Normal',
     'Un peu plus rapide': 'A little faster',
     'Rapide': 'Fast',
