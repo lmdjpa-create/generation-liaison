@@ -926,6 +926,21 @@
   };
 
   const translations = {
+    'Coordination des 7 prochains jours': 'Coordination for the next 7 days',
+    'La liste « À organiser » comprend aussi les tâches sans date ou en retard. Une proposition en attente n’est pas encore acceptée.': 'The “Needs arranging” list also includes undated and overdue tasks. A pending proposal has not yet been accepted.',
+    '7 prochains jours': 'Next 7 days',
+    'Aucune tâche prévue pour les 7 prochains jours.': 'No tasks scheduled for the next 7 days.',
+    'À organiser (toutes dates)': 'Needs arranging (all dates)',
+    'Aucune tâche à organiser.': 'No tasks need arranging.',
+    'Préparer une question': 'Prepare a question',
+    'Comprendre une démarche': 'Understand a procedure',
+    'Préparer des questions à poser': 'Prepare questions to ask',
+    'Préparer sans envoyer': 'Prepare without sending',
+    'Complétez et vérifiez la question avant de l’envoyer. Ne renseignez pas de données de santé ou sensibles. Louis peut se tromper : vérifiez auprès de l’organisme concerné.': 'Complete and check the question before sending it. Do not enter health or sensitive information. Louis can make mistakes: check with the relevant organization.',
+    'Votre question est conservée. Effacez-la avant de préparer une autre question.': 'Your question has been kept. Clear it before preparing another one.',
+    'Question préparée, non envoyée. Complétez-la et vérifiez-la avant l’envoi.': 'Question prepared, not sent. Complete and check it before sending.',
+    'Explique-moi simplement les étapes de cette démarche et indique-moi où vérifier les informations :': 'Simply explain the steps of this procedure and tell me where to check the information:',
+    'Aide-moi à préparer une liste de questions à poser à cet organisme au sujet de :': 'Help me prepare a list of questions to ask this organization about:',
     'Simulation : Louis progresse avec vous': 'Simulation: Louis grows with you',
     'Louis progresse avec vous': 'Louis grows with you',
     'Un exemple pour imaginer une autonomie progressive, avec vous aux commandes.':

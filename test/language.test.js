@@ -6,6 +6,18 @@ const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8');
 
+test('coordination and Louis question templates translate to English', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('Coordination des 7 prochains jours'), 'Coordination for the next 7 days');
+  assert.equal(translate('À organiser (toutes dates)'), 'Needs arranging (all dates)');
+  assert.equal(translate('Préparer sans envoyer'), 'Prepare without sending');
+  assert.equal(
+    translate('Explique-moi simplement les étapes de cette démarche et indique-moi où vérifier les informations : '),
+    'Simply explain the steps of this procedure and tell me where to check the information: '
+  );
+  assert.match(translate('Question préparée, non envoyée. Complétez-la et vérifiez-la avant l’envoi.'), /not sent/);
+});
+
 test('funeral wishes example retains its scope and privacy warning in English', () => {
   const translate = setup('en').window.generationLiaisonTranslate;
   assert.equal(translate('Mes volontés après mon décès'), 'My wishes after my death');

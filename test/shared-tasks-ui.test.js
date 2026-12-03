@@ -30,10 +30,11 @@ test('only the proposed caregiver can respond and stale controls cannot submit',
     sharedTasksLoadId: 0,
     document: { getElementById: element, createElement: makeElement },
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    makeTextElement: (tag, text) => ({ tag, textContent: text }),
     dateCheckinBienEtre: () => '2028-02-29',
     planningRequest: async (url, options) => { requests.push({ url, options }); return { tasks }; }
   };
-  const start = source.indexOf('    async function chargerTachesPartagees(role)');
+  const start = source.indexOf('    function afficherSemaineTaches(tasks, today)');
   const end = source.indexOf('    async function chargerTachesIntervenant()', start);
   vm.runInNewContext(source.slice(start, end), context);
   await context.chargerTachesPartagees('aidant');
@@ -75,6 +76,7 @@ test('shared task loads clear old data and ignore responses from an earlier prof
     sharedShoppingListLoading: { aidant: false, pro: false },
     clearInterval() {},
     window: { generationLiaisonTranslate: value => value, generationLiaisonTranslateError: (message, fallback) => message || fallback },
+    makeTextElement: (tag, text) => ({ tag, textContent: text }),
     document: { getElementById: element, createElement: () => element(Symbol()) },
     dateCheckinBienEtre: () => '2028-02-28',
     planningRequest: () => {
@@ -103,9 +105,123 @@ test('shared task loads clear old data and ignore responses from an earlier prof
   await first;
   assert.equal(element('aidant-tasks-list').children.length, 1);
   assert.equal(element('aidant-tasks-list').children[0].children[0].textContent, 'Nouvelle tâche');
+  assert.match(element('aidant-tasks-week').children[3].textContent, /Nouvelle tâche/);
   await context.loadTasks('aidant');
   assert.equal(element('aidant-tasks-list').children.length, 0);
+  assert.equal(element('aidant-tasks-week').children.length, 0);
   assert.equal(element('aidant-tasks-status').textContent, 'Accès retiré');
+});
+
+test('weekly coordination includes only upcoming dates and flags unassigned and pending tasks at any date', () => {
+  const container = { children: [], replaceChildren(...children) { this.children = children; } };
+  const context = {
+    document: { getElementById: () => container },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
+    makeTextElement: (tag, text) => ({ tag, textContent: text })
+  };
+  const start = source.indexOf('    function afficherSemaineTaches(tasks, today)');
+  const end = source.indexOf('    async function chargerTachesPartagees(role)', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  context.afficherSemaineTaches([
+    { title: 'Aujourd’hui', dueDate: '2028-02-28', assigned: true, assignmentStatus: 'accepted' },
+    { title: 'Fin de période', dueDate: '2028-03-05', assigned: true, assignmentStatus: 'pending' },
+    { title: 'Plus tard', dueDate: '2028-03-06', assigned: true, assignmentStatus: 'accepted' },
+    { title: 'Sans date', assigned: false },
+    { title: 'En retard', dueDate: '2028-02-27', assigned: false },
+    { title: 'Terminée', dueDate: '2028-02-28', completed: true, assigned: false }
+  ], '2028-02-28');
+  assert.match(container.children[1].textContent, /Aujourd’hui/);
+  assert.match(container.children[1].textContent, /Fin de période/);
+  assert.doesNotMatch(container.children[1].textContent, /Plus tard|Sans date|En retard|Terminée/);
+  assert.match(container.children[3].textContent, /Fin de période.*Proposition en attente/);
+  assert.match(container.children[3].textContent, /Sans date/);
+  assert.match(container.children[3].textContent, /En retard/);
+  assert.doesNotMatch(container.children[3].textContent, /Aujourd’hui|Terminée/);
+});
+
+test('Louis preparation keeps existing text and never sends the question', () => {
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, { value: '', textContent: '', focus() {} });
+    return elements.get(id);
+  };
+  const context = {
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text }
+  };
+  const start = source.indexOf('    function preparerQuestionLouis(prefix)');
+  const end = source.indexOf('    async function envoyerLouis(prefix)', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  element('personal-louis-guide').value = 'questions';
+  context.preparerQuestionLouis('personal-louis');
+  const input = element('personal-louis-message');
+  assert.match(input.value, /liste de questions/);
+  assert.match(element('personal-louis-status').textContent, /non envoyée/);
+  input.value = 'Mon texte personnel';
+  context.preparerQuestionLouis('personal-louis');
+  assert.equal(input.value, 'Mon texte personnel');
+  assert.match(element('personal-louis-status').textContent, /conservée/);
+});
+
+test('Louis keeps edits made during a request and ignores a response from an earlier session', async () => {
+  const elements = new Map(), pending = [], reloads = [];
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, { value: '', textContent: '', disabled: false });
+    return elements.get(id);
+  };
+  const context = {
+    connectedUser: { id: 'alice', isPremium: true }, authenticatedViewRevision: 1,
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    planningRequest: () => new Promise(resolve => pending.push(resolve)),
+    chargerConversationLouis: async prefix => reloads.push(prefix)
+  };
+  const start = source.indexOf('    async function envoyerLouis(prefix)');
+  const end = source.indexOf('    async function chargerProfilLouisPersonnel()', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  const input = element('personal-louis-message'), send = element('personal-louis-send');
+  input.value = 'Première question';
+  const first = context.envoyerLouis('personal-louis');
+  input.value = 'Autre question en préparation';
+  pending[0]({});
+  await first;
+  assert.equal(input.value, 'Autre question en préparation');
+  assert.deepEqual(reloads, ['personal-louis']);
+  const second = context.envoyerLouis('personal-louis');
+  context.authenticatedViewRevision++;
+  context.connectedUser = { id: 'bob', isPremium: true };
+  input.value = 'Question du nouveau compte';
+  send.disabled = false;
+  pending[1]({});
+  await second;
+  assert.equal(input.value, 'Question du nouveau compte');
+  assert.equal(send.disabled, false);
+  assert.equal(reloads.length, 1);
+});
+
+test('a late Louis conversation cannot reveal messages after a session change', async () => {
+  const elements = new Map(), pending = [];
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {
+      textContent: '', children: [], replaceChildren(...children) { this.children = children; }
+    });
+    return elements.get(id);
+  };
+  const context = {
+    connectedUser: { id: 'alice' }, authenticatedViewRevision: 1,
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    planningRequest: () => new Promise(resolve => pending.push(resolve))
+  };
+  const start = source.indexOf('    async function chargerConversationLouis(prefix)');
+  const end = source.indexOf('    async function lireLouisAujourdhui(prefix)', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  const loading = context.chargerConversationLouis('personal-louis');
+  context.authenticatedViewRevision++;
+  context.connectedUser = { id: 'bob' };
+  pending[0]({ messages: [{ role: 'user', content: 'Contenu privé' }] });
+  await loading;
+  assert.equal(element('personal-louis-messages').children.length, 0);
 });
 
 test('adding a task preserves edits, prevents duplicates and retains errors', async () => {
@@ -736,6 +852,7 @@ test('task summary and date labels distinguish overdue and today in Paris, exclu
     sharedTasksLoadId: 0,
     window: { generationLiaisonTranslate: value => value, generationLiaisonLocale: () => 'fr-FR' },
     document: { getElementById, createElement: makeElement },
+    makeTextElement: (tag, text) => ({ tag, textContent: text }),
     dateCheckinBienEtre: () => '2028-02-29',
     planningRequest: async () => ({ tasks })
   };
@@ -778,6 +895,7 @@ test('task assignment shows who volunteered and offers only allowed actions', as
     sharedTasksLoadId: 0,
     window: { generationLiaisonTranslate: value => value, confirm: () => true },
     document: { getElementById, createElement: makeElement },
+    makeTextElement: (tag, text) => ({ tag, textContent: text }),
     dateCheckinBienEtre: () => '2028-02-29',
     planningRequest: async (url, options) => { requests.push({ url, options }); return { tasks }; }
   };
@@ -820,6 +938,7 @@ test('an unassigned task can be attributed only after choosing an associated per
     sharedTasksLoadId: 0,
     window: { generationLiaisonTranslate: value => value === 'Intervenant' ? 'Professional' : value },
     document: { getElementById, createElement: makeElement },
+    makeTextElement: (tag, text) => ({ tag, textContent: text }),
     dateCheckinBienEtre: () => '2028-02-29',
     planningRequest: async (url, options) => {
       requests.push({ url, options });

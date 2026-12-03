@@ -133,6 +133,7 @@
         .establishment-actions-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
         .establishment-actions-buttons button { flex: 1 1 170px; text-align: left; }
         #aidant-daily-summary p, #senior-daily-summary p, #pro-daily-summary p { white-space: pre-line; overflow-wrap: anywhere; }
+        #aidant-tasks-week p { white-space: pre-line; overflow-wrap: anywhere; }
         [id$="-daily-recap"] { white-space: pre-line; overflow-wrap: anywhere; }
         #pro-daily-summary > p[role="status"] { margin: 10px 0; padding: 12px; border-left: 4px solid #78a7c7; border-radius: 8px; background: #f0f7fc; color: #173c55; }
         #pro-daily-summary > #pro-summary-tasks { border-color: #b58b37; background: #fff7e6; color: #503a12; }
@@ -1466,6 +1467,13 @@
             <div id="senior-louis-status" class="helper-text" role="status" aria-live="polite"></div>
             <div id="senior-louis-messages" class="assistant-messages" aria-live="polite"></div>
             <form id="senior-louis-form" class="assistant-chat-form">
+              <label for="senior-louis-guide">Préparer une question</label>
+              <select id="senior-louis-guide">
+                <option value="demarche">Comprendre une démarche</option>
+                <option value="questions">Préparer des questions à poser</option>
+              </select>
+              <button type="button" onclick="preparerQuestionLouis('senior-louis')">Préparer sans envoyer</button>
+              <p class="helper-text">Complétez et vérifiez la question avant de l’envoyer. Ne renseignez pas de données de santé ou sensibles. Louis peut se tromper : vérifiez auprès de l’organisme concerné.</p>
               <label for="senior-louis-message">Votre demande à Louis</label>
               <textarea id="senior-louis-message" maxlength="1200" required></textarea>
               <button type="submit" id="senior-louis-send">Envoyer à Louis</button>
@@ -2458,6 +2466,11 @@
         </form>
         <button type="button" id="aidant-tasks-refresh">Actualiser les tâches</button>
         <p id="aidant-tasks-status" role="status" aria-live="polite"></p>
+        <section aria-labelledby="aidant-tasks-week-heading">
+          <h3 id="aidant-tasks-week-heading">Coordination des 7 prochains jours</h3>
+          <p class="helper-text">La liste « À organiser » comprend aussi les tâches sans date ou en retard. Une proposition en attente n’est pas encore acceptée.</p>
+          <div id="aidant-tasks-week" aria-live="polite"></div>
+        </section>
         <div id="aidant-tasks-list"></div>
       </details>
     </section>
@@ -2970,6 +2983,13 @@
         <div class="assistant-chat">
           <div id="personal-louis-messages" class="assistant-messages" aria-live="polite"></div>
           <form id="personal-louis-form" class="assistant-chat-form">
+            <label for="personal-louis-guide">Préparer une question</label>
+            <select id="personal-louis-guide">
+              <option value="demarche">Comprendre une démarche</option>
+              <option value="questions">Préparer des questions à poser</option>
+            </select>
+            <button type="button" onclick="preparerQuestionLouis('personal-louis')">Préparer sans envoyer</button>
+            <p class="helper-text">Complétez et vérifiez la question avant de l’envoyer. Ne renseignez pas de données de santé ou sensibles. Louis peut se tromper : vérifiez auprès de l’organisme concerné.</p>
             <label for="personal-louis-message">Votre demande à Louis</label>
             <textarea id="personal-louis-message" maxlength="1200" required></textarea>
             <button type="submit" id="personal-louis-send">Envoyer à Louis</button>
@@ -6001,6 +6021,7 @@
         document.getElementById('pro-intervention-tasks-list').replaceChildren();
         document.getElementById('pro-intervention-tasks-status').textContent = '';
         document.getElementById('pro-intervention-tasks-details').open = false;
+        document.getElementById('aidant-tasks-week').replaceChildren();
         for (const role of ['senior', 'aidant']) {
             document.getElementById(`${role}-tasks-list`).replaceChildren();
             document.getElementById(`${role}-tasks-status`).textContent = '';
@@ -6061,16 +6082,44 @@
         }
     }
 
+    function afficherSemaineTaches(tasks, today) {
+        const container = document.getElementById('aidant-tasks-week');
+        const t = value => window.generationLiaisonTranslate(value);
+        const end = new Date(`${today}T00:00:00Z`);
+        end.setUTCDate(end.getUTCDate() + 6);
+        const lastDay = end.toISOString().slice(0, 10);
+        const open = tasks.filter(task => !task.completed);
+        const week = open.filter(task => task.dueDate && task.dueDate >= today && task.dueDate <= lastDay)
+            .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+        const needsAction = open.filter(task => !task.assigned || task.assignmentStatus === 'pending');
+        const label = task => {
+            const date = task.dueDate ? new Date(`${task.dueDate}T00:00:00Z`).toLocaleDateString(
+                window.generationLiaisonLocale(), { timeZone: 'UTC' }) : t('Sans date prévue');
+            const state = task.assignmentStatus === 'pending' ? t('Proposition en attente de réponse') :
+                !task.assigned ? t('Tâche non attribuée') :
+                    task.assignmentStatus === 'accepted' ? t('Prise en charge acceptée') : t('Attribution sans accord confirmé');
+            return `• ${task.title} · ${date} · ${state}`;
+        };
+        container.replaceChildren(
+            makeTextElement('h4', t('7 prochains jours')),
+            makeTextElement('p', week.length ? week.map(label).join('\n') : t('Aucune tâche prévue pour les 7 prochains jours.')),
+            makeTextElement('h4', t('À organiser (toutes dates)')),
+            makeTextElement('p', needsAction.length ? needsAction.map(label).join('\n') : t('Aucune tâche à organiser.'))
+        );
+    }
+
     async function chargerTachesPartagees(role) {
         const loadId = ++sharedTasksLoadId;
         const list = document.getElementById(`${role}-tasks-list`);
         const status = document.getElementById(`${role}-tasks-status`);
         list.replaceChildren();
+        if (role === 'aidant') document.getElementById('aidant-tasks-week').replaceChildren();
         status.textContent = window.generationLiaisonTranslate('Chargement des tâches…');
         try {
             const result = await planningRequest('/api/shared-tasks');
             if (loadId !== sharedTasksLoadId) return;
             const today = dateCheckinBienEtre();
+            if (role === 'aidant') afficherSemaineTaches(result.tasks, today);
             const pending = result.tasks.filter(task => !task.completed);
             const overdue = pending.filter(task => task.dueDate && task.dueDate < today);
             status.textContent = result.tasks.length
@@ -6252,6 +6301,7 @@
         } catch (error) {
             if (loadId === sharedTasksLoadId) {
                 document.getElementById(`${role}-tasks-list`).replaceChildren();
+                if (role === 'aidant') document.getElementById('aidant-tasks-week').replaceChildren();
                 document.getElementById(`${role}-tasks-status`).textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de modifier la tâche.');
             }
         }
@@ -7786,6 +7836,11 @@
         document.getElementById('assistant-chat-panel').hidden = user.role !== 'senior';
         document.getElementById('staff-louis-panel').hidden = user.role !== 'staff';
         louisRenderedAccount = `${user.id}:${user.role}`;
+        for (const prefix of ['senior-louis', 'personal-louis']) {
+            document.getElementById(`${prefix}-message`).value = '';
+            document.getElementById(`${prefix}-messages`).replaceChildren();
+            document.getElementById(`${prefix}-status`).textContent = '';
+        }
         document.querySelectorAll('[data-louis-welcome]').forEach(container => {
             const input = document.getElementById(`${container.dataset.louisWelcome}-welcome-response`);
             if (input) input.value = '';
@@ -8841,9 +8896,13 @@
     async function chargerConversationLouis(prefix) {
         const messages = document.getElementById(`${prefix}-messages`);
         const status = document.getElementById(`${prefix}-status`);
-        if (!messages) return;
+        if (!messages || !connectedUser) return;
+        const userId = connectedUser.id;
+        const revision = authenticatedViewRevision;
+        const current = () => revision === authenticatedViewRevision && connectedUser?.id === userId;
         try {
             const result = await planningRequest('/api/assistant/conversation');
+            if (!current()) return;
             messages.replaceChildren();
             result.messages.forEach(message => {
                 const item = document.createElement('div');
@@ -8855,7 +8914,7 @@
                 status.textContent = window.generationLiaisonTranslate('Votre demande a été transmise à l’équipe.');
             }
         } catch (error) {
-            if (error.status !== 402) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger la conversation.');
+            if (current() && error.status !== 402) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger la conversation.');
         }
     }
 
@@ -8892,26 +8951,50 @@
         }
     }
 
+    function preparerQuestionLouis(prefix) {
+        const input = document.getElementById(`${prefix}-message`);
+        const status = document.getElementById(`${prefix}-status`);
+        if (input.value.trim()) {
+            status.textContent = window.generationLiaisonTranslate('Votre question est conservée. Effacez-la avant de préparer une autre question.');
+            return;
+        }
+        const choice = document.getElementById(`${prefix}-guide`).value;
+        const prompts = {
+            demarche: 'Explique-moi simplement les étapes de cette démarche et indique-moi où vérifier les informations : ',
+            questions: 'Aide-moi à préparer une liste de questions à poser à cet organisme au sujet de : '
+        };
+        if (!Object.prototype.hasOwnProperty.call(prompts, choice)) return;
+        input.value = window.generationLiaisonTranslate(prompts[choice]);
+        status.textContent = window.generationLiaisonTranslate('Question préparée, non envoyée. Complétez-la et vérifiez-la avant l’envoi.');
+        input.focus();
+    }
+
     async function envoyerLouis(prefix) {
         if (!connectedUser?.isPremium) return;
         const input = document.getElementById(`${prefix}-message`);
         const send = document.getElementById(`${prefix}-send`);
         const status = document.getElementById(`${prefix}-status`);
-        const message = input.value.trim();
+        if (send.disabled) return;
+        const original = input.value;
+        const message = original.trim();
         if (!message) {
             status.textContent = window.generationLiaisonTranslate('Écrivez une question avant d’envoyer.');
             return;
         }
+        const userId = connectedUser.id;
+        const revision = authenticatedViewRevision;
+        const current = () => revision === authenticatedViewRevision && connectedUser?.id === userId;
         send.disabled = true;
         try {
-            const result = await planningRequest('/api/assistant/message', { method: 'POST', body: { message } });
-            input.value = '';
+            await planningRequest('/api/assistant/message', { method: 'POST', body: { message } });
+            if (!current()) return;
+            if (input.value === original) input.value = '';
             status.textContent = window.generationLiaisonTranslate('Réponse de Louis reçue.');
             await chargerConversationLouis(prefix);
         } catch (error) {
-            status.textContent = window.generationLiaisonTranslateError(error.message, 'Louis n’a pas pu préparer de réponse.');
+            if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Louis n’a pas pu préparer de réponse.');
         } finally {
-            send.disabled = false;
+            if (current()) send.disabled = false;
         }
     }
 
@@ -16604,6 +16687,11 @@
         document.getElementById('pro-home-visit-qr-status').textContent = '';
         fermerAccueilLouis();
         annulerPreparationInscription();
+        for (const prefix of ['senior-louis', 'personal-louis']) {
+            document.getElementById(`${prefix}-message`).value = '';
+            document.getElementById(`${prefix}-messages`).replaceChildren();
+            document.getElementById(`${prefix}-status`).textContent = '';
+        }
         louisPermissionRevision++;
         document.getElementById('device-permission-intro').hidden = true;
         louisRenderedAccount = null;
