@@ -53,6 +53,60 @@ const todayEnd = source.indexOf('    async function envoyerLouis(', todayStart);
 const todayHelper = source.slice(todayStart, todayEnd);
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
+test('Louis profile requests cannot overwrite a newer account or profile save', async () => {
+  const elements = new Map(), pending = [], conversations = [];
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, { value: '', textContent: '', checked: false, disabled: false });
+    return elements.get(id);
+  };
+  const context = {
+    connectedUser: { id: 'alice', role: 'aidant', isPremium: true },
+    authenticatedViewRevision: 1, louisProfileRevisions: {}, louisProfileSaving: {},
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    planningRequest: (url, options) => new Promise((resolve, reject) => pending.push({ url, options, resolve, reject })),
+    chargerConversationLouis: async prefix => conversations.push(prefix)
+  };
+  const start = source.indexOf('    async function chargerProfilLouis(prefix)');
+  const end = source.indexOf('    async function chargerConversationLouis(prefix)', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  const first = context.chargerProfilLouis('personal-louis');
+  context.connectedUser = { id: 'bob', role: 'aidant', isPremium: true };
+  context.authenticatedViewRevision++;
+  const second = context.chargerProfilLouis('personal-louis');
+  pending[0].resolve({ consented: true, enabled: true, customInstructions: 'Préférences privées Alice' });
+  await first;
+  assert.equal(element('personal-louis-instructions').value, '');
+  pending[1].resolve({ consented: true, enabled: true, language: 'fr', customInstructions: 'Préférences Bob' });
+  await second;
+  assert.equal(element('personal-louis-instructions').value, 'Préférences Bob');
+  assert.equal(element('personal-louis-send').disabled, false);
+  const save = context.enregistrerProfilLouis('personal-louis');
+  await context.enregistrerProfilLouis('personal-louis');
+  await context.chargerProfilLouis('personal-louis');
+  assert.equal(pending.length, 3);
+  context.connectedUser = { id: 'claire', role: 'aidant', isPremium: true };
+  context.authenticatedViewRevision++;
+  element('personal-louis-status').textContent = 'Nouveau compte';
+  element('personal-louis-save').disabled = true;
+  pending[2].resolve({ enabled: true });
+  await save;
+  assert.equal(element('personal-louis-status').textContent, 'Nouveau compte');
+  assert.equal(element('personal-louis-save').disabled, true);
+  assert.deepEqual(conversations, ['personal-louis']);
+  const failed = context.chargerProfilLouis('personal-louis');
+  pending[3].reject(new Error('Connexion impossible'));
+  await failed;
+  assert.equal(element('personal-louis-status').textContent, 'Connexion impossible');
+  assert.equal(element('personal-louis-retry').hidden, false);
+  assert.equal(element('personal-louis-send').disabled, true);
+  const retry = context.chargerProfilLouis('personal-louis');
+  assert.equal(element('personal-louis-retry').hidden, true);
+  pending[4].resolve({ consented: true, enabled: true, customInstructions: '' });
+  await retry;
+  assert.equal(element('personal-louis-send').disabled, false);
+});
+
 function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true }, preferences = {}) {
   const values = new Map(Object.entries(preferences));
   const elements = new Map();
@@ -111,6 +165,7 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
   const inputs = [element('louis-auto-open')];
   const context = {
     connectedUser: user,
+    authenticatedViewRevision: 0,
     messageDictation: null,
     taskDictation: null,
     wellbeingDictation: null,
@@ -224,6 +279,26 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
   return { context, element, values, voices, voiceListeners, windowListeners, utterances, recognitions, requests, screens, tick, documentListeners,
     stoppedTracks: () => stoppedTracks };
 }
+
+test('stopping Louis or changing session prevents a pending daily reading', async () => {
+  const view = createContext();
+  const pending = [];
+  view.context.planningRequest = () => new Promise(resolve => pending.push(resolve));
+  const first = view.context.readToday('senior-louis');
+  view.context.stopLouis();
+  pending[0]({ text: 'Rendez-vous privé' });
+  await first;
+  assert.equal(view.utterances.length, 0);
+  assert.equal(view.element('senior-louis-status').textContent, 'Lecture annulée.');
+  assert.equal(view.element('senior-louis-messages').children.length, 0);
+  const second = view.context.readToday('senior-louis');
+  view.context.authenticatedViewRevision++;
+  view.context.connectedUser = { id: 'other', role: 'senior', isPremium: true };
+  pending[1]({ text: 'Autre rendez-vous privé' });
+  await second;
+  assert.equal(view.utterances.length, 0);
+  assert.equal(view.element('senior-louis-messages').children.length, 0);
+});
 
 test('Louis waits exactly five seconds after opening each supported Premium account', () => {
   for (const [role, id] of [

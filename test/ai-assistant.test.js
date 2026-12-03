@@ -39,6 +39,8 @@ test('personal Louis uses role-specific, non-medical instructions', async () => 
     });
     assert.match(payload.instructions, /tu aides un soignant/i);
     assert.match(payload.instructions, /ne peux modifier aucun compte, document ou dossier/i);
+    assert.match(payload.instructions, /pose une question simple plutôt que d’inventer/i);
+    assert.match(payload.instructions, /aucun brouillon ni aucune action ne sont envoyés/i);
     assert.match(payload.instructions, /Bonjour Nora/);
     assert.match(payload.instructions, /Réponds avec trois points/);
     assert.equal(payload.store, false);

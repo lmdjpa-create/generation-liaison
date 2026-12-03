@@ -161,6 +161,14 @@ test('Louis preparation keeps existing text and never sends the question', () =>
   context.preparerQuestionLouis('personal-louis');
   assert.equal(input.value, 'Mon texte personnel');
   assert.match(element('personal-louis-status').textContent, /conservée/);
+  input.value = '';
+  element('personal-louis-guide').value = 'organisation';
+  context.preparerQuestionLouis('personal-louis');
+  assert.match(input.value, /organiser cette activité/);
+  input.value = '';
+  element('personal-louis-guide').value = 'message';
+  context.preparerQuestionLouis('personal-louis');
+  assert.match(input.value, /message simple à relire/);
 });
 
 test('Louis keeps edits made during a request and ignores a response from an earlier session', async () => {
@@ -170,7 +178,7 @@ test('Louis keeps edits made during a request and ignores a response from an ear
     return elements.get(id);
   };
   const context = {
-    connectedUser: { id: 'alice', isPremium: true }, authenticatedViewRevision: 1,
+    connectedUser: { id: 'alice', isPremium: true }, authenticatedViewRevision: 1, louisProfileRevisions: {},
     document: { getElementById: element },
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
     planningRequest: () => new Promise(resolve => pending.push(resolve)),
@@ -208,7 +216,7 @@ test('a late Louis conversation cannot reveal messages after a session change', 
     return elements.get(id);
   };
   const context = {
-    connectedUser: { id: 'alice' }, authenticatedViewRevision: 1,
+    connectedUser: { id: 'alice', isPremium: true }, authenticatedViewRevision: 1, louisProfileRevisions: {},
     document: { getElementById: element },
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
     planningRequest: () => new Promise(resolve => pending.push(resolve))

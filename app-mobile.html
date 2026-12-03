@@ -1465,12 +1465,15 @@
             <button type="button" id="senior-louis-save">Enregistrer mon profil Louis</button>
             <button type="button" id="senior-louis-today">Lire les rendez-vous d’aujourd’hui</button>
             <div id="senior-louis-status" class="helper-text" role="status" aria-live="polite"></div>
+            <button type="button" id="senior-louis-retry" hidden>Réessayer de charger le profil Louis</button>
             <div id="senior-louis-messages" class="assistant-messages" aria-live="polite"></div>
             <form id="senior-louis-form" class="assistant-chat-form">
               <label for="senior-louis-guide">Préparer une question</label>
               <select id="senior-louis-guide">
                 <option value="demarche">Comprendre une démarche</option>
                 <option value="questions">Préparer des questions à poser</option>
+                <option value="organisation">Organiser une activité</option>
+                <option value="message">Préparer un message</option>
               </select>
               <button type="button" onclick="preparerQuestionLouis('senior-louis')">Préparer sans envoyer</button>
               <p class="helper-text">Complétez et vérifiez la question avant de l’envoyer. Ne renseignez pas de données de santé ou sensibles. Louis peut se tromper : vérifiez auprès de l’organisme concerné.</p>
@@ -2279,6 +2282,7 @@
                 <button type="button" id="staff-louis-save">Enregistrer mon profil Louis</button>
                 <button type="button" id="staff-louis-today">Lire les rendez-vous et tâches d’aujourd’hui</button>
                 <p id="staff-louis-status" class="helper-text" role="status" aria-live="polite"></p>
+                <button type="button" id="staff-louis-retry" hidden>Réessayer de charger le profil Louis</button>
                 <div class="assistant-chat">
                     <div id="staff-louis-messages" class="assistant-messages" aria-live="polite"></div>
                     <form id="staff-louis-form" class="assistant-chat-form">
@@ -2980,6 +2984,7 @@
         <button type="button" id="personal-louis-save">Enregistrer mon profil Louis</button>
         <button type="button" id="personal-louis-today">Lire les rendez-vous d’aujourd’hui</button>
         <p id="personal-louis-status" class="helper-text" role="status" aria-live="polite"></p>
+        <button type="button" id="personal-louis-retry" hidden>Réessayer de charger le profil Louis</button>
         <div class="assistant-chat">
           <div id="personal-louis-messages" class="assistant-messages" aria-live="polite"></div>
           <form id="personal-louis-form" class="assistant-chat-form">
@@ -2987,6 +2992,8 @@
             <select id="personal-louis-guide">
               <option value="demarche">Comprendre une démarche</option>
               <option value="questions">Préparer des questions à poser</option>
+              <option value="organisation">Organiser une activité</option>
+              <option value="message">Préparer un message</option>
             </select>
             <button type="button" onclick="preparerQuestionLouis('personal-louis')">Préparer sans envoyer</button>
             <p class="helper-text">Complétez et vérifiez la question avant de l’envoyer. Ne renseignez pas de données de santé ou sensibles. Louis peut se tromper : vérifiez auprès de l’organisme concerné.</p>
@@ -7430,6 +7437,9 @@
     let louisStopGuardNotice = null;
     let louisPermissionRevision = 0;
     let louisRenderedAccount = null;
+    const louisProfileRevisions = Object.create(null);
+    const louisProfileSaving = Object.create(null);
+    let louisTodayReadRevision = 0;
     let louisSoundTest = null;
     let louisSoundRetryNotice = null;
     const louisUnconfirmedMicrophones = new Set();
@@ -7685,7 +7695,14 @@
     }
 
     function arreterLouisAvecConfirmation() {
+        louisTodayReadRevision++;
         arreterAccueilLouis(undefined, true);
+        for (const prefix of ['senior-louis', 'personal-louis', 'staff-louis']) {
+            const status = document.getElementById(`${prefix}-status`);
+            if (status && status.textContent === window.generationLiaisonTranslate('Préparation des informations du jour…')) {
+                status.textContent = window.generationLiaisonTranslate('Lecture annulée.');
+            }
+        }
     }
 
     function louisAutoOpenEnabled(user) {
@@ -7836,10 +7853,17 @@
         document.getElementById('assistant-chat-panel').hidden = user.role !== 'senior';
         document.getElementById('staff-louis-panel').hidden = user.role !== 'staff';
         louisRenderedAccount = `${user.id}:${user.role}`;
-        for (const prefix of ['senior-louis', 'personal-louis']) {
+        for (const prefix of ['senior-louis', 'personal-louis', 'staff-louis']) {
+            louisProfileRevisions[prefix] = (louisProfileRevisions[prefix] || 0) + 1;
             document.getElementById(`${prefix}-message`).value = '';
             document.getElementById(`${prefix}-messages`).replaceChildren();
             document.getElementById(`${prefix}-status`).textContent = '';
+            document.getElementById(`${prefix}-consent`).checked = false;
+            document.getElementById(`${prefix}-language`).value = 'fr';
+            document.getElementById(`${prefix}-instructions`).value = '';
+            document.getElementById(`${prefix}-save`).disabled = true;
+            document.getElementById(`${prefix}-send`).disabled = true;
+            document.getElementById(`${prefix}-retry`).hidden = true;
         }
         document.querySelectorAll('[data-louis-welcome]').forEach(container => {
             const input = document.getElementById(`${container.dataset.louisWelcome}-welcome-response`);
@@ -8825,12 +8849,21 @@
 
     async function chargerProfilLouis(prefix) {
         if (!connectedUser || !['senior', 'aidant', 'pro', 'staff'].includes(connectedUser.role)) return;
+        if (louisProfileSaving[prefix]?.userId === connectedUser.id &&
+            louisProfileSaving[prefix]?.viewRevision === authenticatedViewRevision) return;
+        const userId = connectedUser.id;
+        const viewRevision = authenticatedViewRevision;
+        const profileRevision = louisProfileRevisions[prefix] = (louisProfileRevisions[prefix] || 0) + 1;
+        const current = () => connectedUser?.id === userId && connectedUser?.isPremium &&
+            authenticatedViewRevision === viewRevision && louisProfileRevisions[prefix] === profileRevision;
         const status = document.getElementById(`${prefix}-status`);
         const consent = document.getElementById(`${prefix}-consent`);
         const language = document.getElementById(`${prefix}-language`);
         const instructions = document.getElementById(`${prefix}-instructions`);
         const send = document.getElementById(`${prefix}-send`);
         const save = document.getElementById(`${prefix}-save`);
+        const retry = document.getElementById(`${prefix}-retry`);
+        if (retry) retry.hidden = true;
         if (!connectedUser.isPremium) {
             status.textContent = window.generationLiaisonTranslate('Louis personnel est disponible uniquement avec la version payante active.');
             if (consent) consent.disabled = true;
@@ -8840,21 +8873,29 @@
             if (send) send.disabled = true;
             return;
         }
-        for (const input of [consent, language, instructions, save]) {
-            if (input) input.disabled = false;
+        for (const input of [consent, language, instructions, save, send]) {
+            if (input) input.disabled = true;
         }
+        status.textContent = window.generationLiaisonTranslate('Chargement…');
         try {
             const result = await planningRequest('/api/assistant/profile');
+            if (!current()) return;
             if (consent) consent.checked = result.consented;
             if (language) language.value = result.language || 'fr';
             if (instructions) instructions.value = result.customInstructions || '';
             status.textContent = result.enabled
                 ? window.generationLiaisonTranslate('Votre profil Louis personnel est actif.')
                 : window.generationLiaisonTranslate('Confirmez votre consentement pour activer Louis.');
+            for (const input of [consent, language, instructions, save]) {
+                if (input) input.disabled = false;
+            }
             if (send) send.disabled = !result.enabled;
             await chargerConversationLouis(prefix);
         } catch (error) {
-            status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger votre profil Louis.');
+            if (current()) {
+                status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger votre profil Louis.');
+                if (retry) retry.hidden = false;
+            }
         }
     }
 
@@ -8870,26 +8911,37 @@
         const status = document.getElementById(`${prefix}-status`);
         const send = document.getElementById(`${prefix}-send`);
         const save = document.getElementById(`${prefix}-save`);
-        if (save) save.disabled = true;
+        if (save?.disabled) return;
+        const userId = connectedUser.id;
+        const viewRevision = authenticatedViewRevision;
+        const profileRevision = louisProfileRevisions[prefix] = (louisProfileRevisions[prefix] || 0) + 1;
+        const current = () => connectedUser?.id === userId && connectedUser?.isPremium &&
+            authenticatedViewRevision === viewRevision && louisProfileRevisions[prefix] === profileRevision;
+        const saving = { userId, viewRevision };
+        louisProfileSaving[prefix] = saving;
+        const body = { enabled: consent.checked, consent: consent.checked, language: language.value, customInstructions: instructions.value };
+        for (const input of [consent, language, instructions, save, send]) {
+            if (input) input.disabled = true;
+        }
         try {
             const result = await planningRequest('/api/assistant/profile', {
-                method: 'PATCH',
-                body: {
-                    enabled: consent.checked,
-                    consent: consent.checked,
-                    language: language.value,
-                    customInstructions: instructions.value
-                }
+                method: 'PATCH', body
             });
+            if (!current()) return;
             status.textContent = result.enabled
                 ? window.generationLiaisonTranslate('Votre profil Louis personnel est actif.')
                 : window.generationLiaisonTranslate('Louis est désactivé. Vos préférences ont été retirées.');
             if (send) send.disabled = !result.enabled;
             await chargerConversationLouis(prefix);
         } catch (error) {
-            status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer votre profil Louis.');
+            if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer votre profil Louis.');
         } finally {
-            if (save) save.disabled = false;
+            if (louisProfileSaving[prefix] === saving) delete louisProfileSaving[prefix];
+            if (current()) {
+                for (const input of [consent, language, instructions, save]) {
+                    if (input) input.disabled = false;
+                }
+            }
         }
     }
 
@@ -8899,7 +8951,9 @@
         if (!messages || !connectedUser) return;
         const userId = connectedUser.id;
         const revision = authenticatedViewRevision;
-        const current = () => revision === authenticatedViewRevision && connectedUser?.id === userId;
+        const profileRevision = louisProfileRevisions[prefix];
+        const current = () => revision === authenticatedViewRevision && connectedUser?.id === userId &&
+            connectedUser?.isPremium && louisProfileRevisions[prefix] === profileRevision;
         try {
             const result = await planningRequest('/api/assistant/conversation');
             if (!current()) return;
@@ -8926,11 +8980,19 @@
         }
         const status = document.getElementById(`${prefix}-status`);
         const messages = document.getElementById(`${prefix}-messages`);
+        const userId = connectedUser.id;
+        const viewRevision = authenticatedViewRevision;
+        const readRevision = ++louisTodayReadRevision;
+        const profileRevision = louisProfileRevisions[prefix];
+        const current = () => connectedUser?.id === userId && connectedUser?.isPremium &&
+            authenticatedViewRevision === viewRevision && readRevision === louisTodayReadRevision &&
+            louisProfileRevisions[prefix] === profileRevision && !document.hidden;
         status.textContent = window.generationLiaisonTranslate('Préparation des informations du jour…');
         try {
             const languageSelect = document.getElementById(`${prefix}-language`);
             const language = languageSelect?.value === 'en' ? 'en' : 'fr';
             const result = await planningRequest(`/api/assistant/context/today?language=${encodeURIComponent(language)}`);
+            if (!current()) return;
             status.textContent = result.text;
             if (messages) {
                 const item = document.createElement('div');
@@ -8947,7 +9009,7 @@
                 window.speechSynthesis.speak(utterance);
             }
         } catch (error) {
-            status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de lire les informations du jour.');
+            if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de lire les informations du jour.');
         }
     }
 
@@ -8961,7 +9023,9 @@
         const choice = document.getElementById(`${prefix}-guide`).value;
         const prompts = {
             demarche: 'Explique-moi simplement les étapes de cette démarche et indique-moi où vérifier les informations : ',
-            questions: 'Aide-moi à préparer une liste de questions à poser à cet organisme au sujet de : '
+            questions: 'Aide-moi à préparer une liste de questions à poser à cet organisme au sujet de : ',
+            organisation: 'Aide-moi à organiser cette activité en petites étapes et indique ce que je dois vérifier : ',
+            message: 'Aide-moi à préparer un message simple à relire avant envoi au sujet de : '
         };
         if (!Object.prototype.hasOwnProperty.call(prompts, choice)) return;
         input.value = window.generationLiaisonTranslate(prompts[choice]);
@@ -8983,7 +9047,9 @@
         }
         const userId = connectedUser.id;
         const revision = authenticatedViewRevision;
-        const current = () => revision === authenticatedViewRevision && connectedUser?.id === userId;
+        const profileRevision = louisProfileRevisions[prefix];
+        const current = () => revision === authenticatedViewRevision && connectedUser?.id === userId &&
+            connectedUser?.isPremium && louisProfileRevisions[prefix] === profileRevision;
         send.disabled = true;
         try {
             await planningRequest('/api/assistant/message', { method: 'POST', body: { message } });
@@ -9014,11 +9080,16 @@
 
     async function chargerAssistantConversation() {
         if (!connectedUser || connectedUser.role !== 'senior') return;
+        const userId = connectedUser.id;
+        const viewRevision = authenticatedViewRevision;
+        const current = () => connectedUser?.id === userId && connectedUser?.role === 'senior' &&
+            authenticatedViewRevision === viewRevision;
         const status = document.getElementById('senior-louis-status');
         const messages = document.getElementById('senior-louis-messages');
         const handoffButton = document.getElementById('assistant-handoff-button');
         try {
             const result = await planningRequest('/api/assistant/conversation');
+            if (!current()) return;
             messages.replaceChildren();
             result.messages.forEach(message => {
                 const item = document.createElement('div');
@@ -9036,6 +9107,7 @@
             }
             handoffButton.disabled = result.status === 'human_requested';
         } catch (error) {
+            if (!current()) return;
             status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger la conversation.');
             handoffButton.disabled = true;
         }
@@ -9043,12 +9115,18 @@
 
     document.getElementById('assistant-handoff-button').addEventListener('click', async event => {
         const button = event.currentTarget;
+        if (button.disabled || connectedUser?.role !== 'senior') return;
+        const userId = connectedUser.id;
+        const viewRevision = authenticatedViewRevision;
+        const current = () => connectedUser?.id === userId && connectedUser?.role === 'senior' &&
+            authenticatedViewRevision === viewRevision;
         const status = document.getElementById('senior-louis-status');
         button.disabled = true;
         try {
             await planningRequest('/api/assistant/handoff', { method: 'POST', body: {} });
-            await chargerAssistantConversation();
+            if (current()) await chargerAssistantConversation();
         } catch (error) {
+            if (!current()) return;
             status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de transmettre votre demande.');
             button.disabled = false;
         }
@@ -16687,10 +16765,17 @@
         document.getElementById('pro-home-visit-qr-status').textContent = '';
         fermerAccueilLouis();
         annulerPreparationInscription();
-        for (const prefix of ['senior-louis', 'personal-louis']) {
+        for (const prefix of ['senior-louis', 'personal-louis', 'staff-louis']) {
+            louisProfileRevisions[prefix] = (louisProfileRevisions[prefix] || 0) + 1;
             document.getElementById(`${prefix}-message`).value = '';
             document.getElementById(`${prefix}-messages`).replaceChildren();
             document.getElementById(`${prefix}-status`).textContent = '';
+            document.getElementById(`${prefix}-consent`).checked = false;
+            document.getElementById(`${prefix}-language`).value = 'fr';
+            document.getElementById(`${prefix}-instructions`).value = '';
+            document.getElementById(`${prefix}-save`).disabled = true;
+            document.getElementById(`${prefix}-send`).disabled = true;
+            document.getElementById(`${prefix}-retry`).hidden = true;
         }
         louisPermissionRevision++;
         document.getElementById('device-permission-intro').hidden = true;
@@ -18015,7 +18100,9 @@
             const save = document.getElementById(`${prefix}-save`);
             const form = document.getElementById(`${prefix}-form`);
             const today = document.getElementById(`${prefix}-today`);
+            const retry = document.getElementById(`${prefix}-retry`);
             if (save) save.addEventListener('click', () => enregistrerProfilLouis(prefix));
+            if (retry) retry.addEventListener('click', () => { void chargerProfilLouis(prefix); });
             if (form) form.addEventListener('submit', event => {
                 event.preventDefault();
                 envoyerLouis(prefix);
