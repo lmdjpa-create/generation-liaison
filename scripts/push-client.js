@@ -57,7 +57,8 @@ window.registerNativePush = async (serverUrl, sessionToken, isCurrentSession = (
             })
           });
           if (!response.ok) throw new Error('Impossible d’enregistrer cet appareil pour les notifications.');
-          resolve({ platform: window.Capacitor.getPlatform(), token: value });
+          const result = await response.json();
+          resolve({ platform: window.Capacitor.getPlatform(), token: value, registrationId: result.registrationId });
         } catch (error) {
           reject(error);
         }

@@ -7135,7 +7135,7 @@ app.post('/api/notifications/push-subscriptions', requireAuth, async (req, res) 
       [randomUUID(), req.authUser.id, platform, normalizedToken, language, sessionHash]
     );
     if (!result.rows.length) return res.status(401).json({ error: 'Votre session a expiré. Reconnectez-vous.' });
-    res.status(201).json({ registered: true });
+    res.status(201).json({ registered: true, registrationId: result.rows[0].id });
   } catch (error) {
     if (error.code === '23503' && error.constraint === 'app_push_subscriptions_session_token_hash_fkey') {
       return res.status(401).json({ error: 'Votre session a expiré. Reconnectez-vous.' });
@@ -7169,7 +7169,7 @@ app.patch('/api/notifications/push-subscriptions', requireAuth, async (req, res)
     if (!result.rows.length) {
       return res.status(404).json({ error: 'Cet appareil n’est pas inscrit pour cette session.' });
     }
-    res.json({ updated: true });
+    res.json({ updated: true, registrationId: result.rows[0].id });
   } catch (error) {
     if (error.code === '23503' && error.constraint === 'app_push_subscriptions_session_token_hash_fkey') {
       return res.status(401).json({ error: 'Votre session a expiré. Reconnectez-vous.' });
@@ -7179,9 +7179,11 @@ app.patch('/api/notifications/push-subscriptions', requireAuth, async (req, res)
 });
 
 app.delete('/api/notifications/push-subscriptions', requireAuth, async (req, res) => {
-  const { platform, token } = req.body || {};
+  const { platform, token, registrationId } = req.body || {};
   if (!['android', 'ios', 'web'].includes(platform) ||
-      typeof token !== 'string' || !token.trim() || token.length > 8192) {
+      typeof token !== 'string' || !token.trim() || token.length > 8192 ||
+      (registrationId !== undefined && (typeof registrationId !== 'string' ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(registrationId)))) {
     return res.status(400).json({ error: 'Inscription push invalide.' });
   }
   try {
@@ -7189,8 +7191,9 @@ app.delete('/api/notifications/push-subscriptions', requireAuth, async (req, res
       `DELETE FROM app_push_subscriptions
        WHERE user_id = $1 AND platform = $2 AND token = $3
          AND (session_token_hash = $4 OR session_token_hash IS NULL)
+         AND ($5::uuid IS NULL OR id = $5::uuid)
        RETURNING id`,
-      [req.authUser.id, platform, token.trim(), createHash('sha256').update(req.authToken).digest('hex')]
+      [req.authUser.id, platform, token.trim(), createHash('sha256').update(req.authToken).digest('hex'), registrationId || null]
     );
     if (!result.rows.length) {
       const existing = await pool.query(
@@ -7198,7 +7201,7 @@ app.delete('/api/notifications/push-subscriptions', requireAuth, async (req, res
         [platform, token.trim()]
       );
       if (existing.rows.length) {
-        return res.status(409).json({ error: 'Cet appareil est utilisé par une autre session. Reconnectez-vous avant de modifier les notifications.' });
+        return res.status(409).json({ error: 'Cet appareil a été réinscrit ou est utilisé par une autre session. Actualisez ses réglages de notifications.' });
       }
     }
     res.json({ registered: false });

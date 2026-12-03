@@ -9271,8 +9271,9 @@
             if (previous) await previous;
             if (!isCurrentSession() || notificationPushOperations.has(authorization)) return;
             let registered;
+            const storedPush = localStorage.getItem(PUSH_TOKEN_KEY);
             try {
-                registered = JSON.parse(localStorage.getItem(PUSH_TOKEN_KEY) || 'null');
+                registered = JSON.parse(storedPush || 'null');
             } catch (error) {
                 console.error('Impossible de lire l’abonnement push de cet appareil :', error);
                 return;
@@ -9280,7 +9281,7 @@
             if (!registered || !['android', 'web'].includes(registered.platform) ||
                 typeof registered.token !== 'string' || !isCurrentSession()) return;
             try {
-                await planningRequest('/api/notifications/push-subscriptions', {
+                const result = await planningRequest('/api/notifications/push-subscriptions', {
                     method: 'PATCH',
                     includeSenior: false,
                     body: {
@@ -9289,10 +9290,27 @@
                         language: document.documentElement.lang === 'en' ? 'en' : 'fr'
                     }
                 });
+                if (isCurrentSession() && localStorage.getItem(PUSH_TOKEN_KEY) === storedPush) {
+                    if (typeof result?.registrationId === 'string') {
+                        registered.registrationId = result.registrationId;
+                        localStorage.setItem(PUSH_TOKEN_KEY, JSON.stringify(registered));
+                    }
+                    if (notificationPushUnavailableAuthorization === authorization &&
+                        notificationPushRevision === pushRevision && !notificationPushOperations.has(authorization)) {
+                        notificationPushUnavailableAuthorization = null;
+                        const button = document.querySelector(`.enable-push-button[data-role="${role}"]`);
+                        const status = document.querySelector(`#notification-settings-${role} .push-status`);
+                        if (button) {
+                            button.disabled = false;
+                            afficherTexteNotification(button, 'Désactiver les notifications sur cet appareil');
+                        }
+                        if (status) afficherTexteNotification(status, 'Cet appareil est inscrit pour les notifications push.');
+                    }
+                }
             } catch (error) {
                 if (isCurrentSession()) {
                     if (error.status === 404 && notificationPushRevision === pushRevision &&
-                        !notificationPushOperations.has(authorization)) {
+                        !notificationPushOperations.has(authorization) && localStorage.getItem(PUSH_TOKEN_KEY) === storedPush) {
                         notificationPushUnavailableAuthorization = authorization;
                         const button = document.querySelector(`.enable-push-button[data-role="${role}"]`);
                         const status = document.querySelector(`#notification-settings-${role} .push-status`);
@@ -9453,7 +9471,7 @@
                         applicationServerKey: cleVapidVersOctets(configuration.webPushPublicKey)
                     });
                 if (!isCurrentSession()) return;
-                await planningRequest('/api/notifications/push-subscriptions', {
+                const result = await planningRequest('/api/notifications/push-subscriptions', {
                     method: 'POST',
                     includeSenior: false,
                     body: {
@@ -9465,7 +9483,8 @@
                 if (!isCurrentSession()) return;
                 localStorage.setItem(PUSH_TOKEN_KEY, JSON.stringify({
                     platform: 'web',
-                    token: JSON.stringify(subscription.toJSON())
+                    token: JSON.stringify(subscription.toJSON()),
+                    registrationId: result?.registrationId
                 }));
             }
             if (notificationPushUnavailableAuthorization === authorization) notificationPushUnavailableAuthorization = null;
@@ -9639,7 +9658,8 @@
             const languageSync = notificationPushLanguageSyncs.get(authorization);
             if (languageSync) await languageSync;
             if (!isCurrentSession()) return;
-            const registered = JSON.parse(localStorage.getItem(PUSH_TOKEN_KEY) || 'null');
+            const storedPush = localStorage.getItem(PUSH_TOKEN_KEY);
+            const registered = JSON.parse(storedPush || 'null');
             if (registered) {
                 await planningRequest('/api/notifications/push-subscriptions', {
                     method: 'DELETE',
@@ -9647,12 +9667,24 @@
                     body: registered
                 });
                 if (!isCurrentSession()) return;
+                if (localStorage.getItem(PUSH_TOKEN_KEY) !== storedPush) {
+                    await chargerPreferencesNotification();
+                    return;
+                }
                 localStorage.removeItem(PUSH_TOKEN_KEY);
+            }
+            if (localStorage.getItem(PUSH_TOKEN_KEY)) {
+                await chargerPreferencesNotification();
+                return;
             }
             localStorage.setItem('pushWasDisabled', '1');
             afficherTexteNotification(status, 'Notifications push désactivées sur cet appareil.');
             await chargerPreferencesNotification();
             if (!isCurrentSession()) return;
+            if (localStorage.getItem(PUSH_TOKEN_KEY)) {
+                await chargerPreferencesNotification();
+                return;
+            }
             afficherTexteNotification(status, 'Notifications push désactivées sur cet appareil.');
             showToast(window.generationLiaisonTranslate('Notifications push désactivées'));
         } catch (error) {

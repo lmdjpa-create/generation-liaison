@@ -4273,6 +4273,32 @@ test('native push does not post a token after its session changes', async () => 
   assert.equal(posted, false);
 });
 
+test('native push retains the server registration identifier', async () => {
+  const client = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'push-client.js'), 'utf8');
+  const start = client.indexOf('window.registerNativePush = async');
+  const end = client.indexOf('window.unregisterNativePush = async', start);
+  let registration;
+  const context = {
+    window: { Capacitor: { getPlatform: () => 'android' }, requestNativePushPermission: async () => 'granted' },
+    PushNotifications: {
+      addListener: async (event, callback) => {
+        if (event === 'registration') registration = callback;
+        return { remove: async () => {} };
+      },
+      register: async () => {}
+    },
+    fetch: async () => ({ ok: true, json: async () => ({ registrationId: 'server-id' }) }),
+    document: { documentElement: { lang: 'fr' } }, setTimeout: () => 1, clearTimeout() {}
+  };
+  vm.runInNewContext(client.slice(start, end), context);
+  const request = context.window.registerNativePush('', 'token');
+  await new Promise(setImmediate);
+  await registration({ value: 'device' });
+  const result = await request;
+  assert.equal(result.registrationId, 'server-id');
+  assert.equal(result.token, 'device');
+});
+
 test('web push activation uses account scope rather than the selected senior', async () => {
   const stored = new Map(), calls = [], status = {};
   const button = { dataset: { role: 'aidant' } };
@@ -4292,7 +4318,7 @@ test('web push activation uses account scope rather than the selected senior', a
     PUSH_TOKEN_KEY: 'push',
     planningRequest: async (url, options) => {
       calls.push({ url, options });
-      return url.endsWith('/config') ? { webPushPublicKey: 'key' } : {};
+      return url.endsWith('/config') ? { webPushPublicKey: 'key' } : { registrationId: 'server-id' };
     },
     afficherTexteNotification: (element, text) => { element.textContent = text; },
     chargerPreferencesNotification: async () => {}, showToast() {}
@@ -4305,6 +4331,7 @@ test('web push activation uses account scope rather than the selected senior', a
   assert.deepEqual(calls.map(call => call.url), ['/api/notifications/config', '/api/notifications/push-subscriptions']);
   assert.ok(calls.every(call => call.options.includeSenior === false));
   assert.equal(JSON.parse(stored.get('push')).platform, 'web');
+  assert.equal(JSON.parse(stored.get('push')).registrationId, 'server-id');
 });
 
 test('push activation and deactivation cannot overlap in the same session', async () => {
@@ -4442,6 +4469,19 @@ test('push language updates are ordered and use the latest language', async () =
   assert.equal(app.context.notificationPushLanguageSyncs.size, 0);
 });
 
+test('language synchronization saves its identifier without overwriting a newer registration', async () => {
+  for (const replaced of [false, true]) {
+    const app = createPushLanguageRace();
+    const syncing = app.context.sync();
+    if (replaced) {
+      app.stored.set('push', JSON.stringify({ platform: 'android', token: 'device', registrationId: 'new-id' }));
+    }
+    app.finish({ registrationId: 'old-id' });
+    await syncing;
+    assert.equal(JSON.parse(app.stored.get('push')).registrationId, replaced ? 'new-id' : 'old-id');
+  }
+});
+
 test('a session without push ownership can explicitly activate the device', async () => {
   const stored = new Map([['push', JSON.stringify({ platform: 'android', token: 'device' })]]);
   const fields = {}, status = {}, calls = [];
@@ -4507,6 +4547,42 @@ test('a stale language-update failure cannot change the active push control', as
   assert.deepEqual(app.calls.map(call => call.method), ['PATCH']);
 });
 
+test('a late language failure cannot mark a newer registration unavailable', async () => {
+  const app = createPushLanguageRace();
+  const button = {}, status = {};
+  app.context.document.querySelector = selector => selector.startsWith('.enable-push-button') ? button : status;
+  const syncing = app.context.sync();
+  const replacement = JSON.stringify({ platform: 'android', token: 'device', registrationId: 'new-id' });
+  app.stored.set('push', replacement);
+  const error = new Error('not registered');
+  error.status = 404;
+  app.reject(error);
+  await syncing;
+  assert.equal(app.context.notificationPushUnavailableAuthorization, null);
+  assert.equal(app.stored.get('push'), replacement);
+  assert.equal(button.textContent, undefined);
+  assert.equal(status.textContent, undefined);
+});
+
+test('a later successful language check restores the push control', async () => {
+  const app = createPushLanguageRace();
+  const button = {}, status = {};
+  app.context.document.querySelector = selector => selector.startsWith('.enable-push-button') ? button : status;
+  const first = app.context.sync();
+  const error = new Error('not registered');
+  error.status = 404;
+  app.reject(error);
+  await first;
+  assert.equal(app.context.notificationPushUnavailableAuthorization, 'Bearer old');
+  app.stored.set('push', JSON.stringify({ platform: 'android', token: 'device', registrationId: 'new-id' }));
+  app.context.planningRequest = async () => ({ registrationId: 'new-id' });
+  await app.context.sync();
+  assert.equal(app.context.notificationPushUnavailableAuthorization, null);
+  assert.equal(button.textContent, 'Désactiver les notifications sur cet appareil');
+  assert.equal(button.disabled, false);
+  assert.equal(status.textContent, 'Cet appareil est inscrit pour les notifications push.');
+});
+
 test('a late push deactivation does not change the new session on this device', async () => {
   let authorization = 'Bearer old', finish;
   const pending = new Promise(resolve => { finish = resolve; });
@@ -4540,6 +4616,51 @@ test('a late push deactivation does not change the new session on this device', 
   assert.equal(stored.get('push'), newPush);
   assert.equal(stored.has('pushWasDisabled'), false);
   assert.equal(status.textContent, undefined);
+});
+
+test('a late push deactivation preserves a newer registration in the same session', async () => {
+  const app = createPushLanguageRace();
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const calls = [];
+  app.stored.set('push', JSON.stringify({ platform: 'android', token: 'device', registrationId: 'old-id' }));
+  app.context.planningRequest = (url, options) => { calls.push(options); return pending; };
+  app.context.chargerPreferencesNotification = async () => { calls.push('refresh'); };
+  app.context.showToast = () => { throw new Error('must not display stale success'); };
+  const disabling = app.context.disablePush({ dataset: { role: 'senior' } });
+  app.stored.set('push', JSON.stringify({ platform: 'android', token: 'device', registrationId: 'new-id' }));
+  finish({});
+  await disabling;
+  assert.equal(calls[0].body.registrationId, 'old-id');
+  assert.equal(calls[1], 'refresh');
+  assert.equal(JSON.parse(app.stored.get('push')).registrationId, 'new-id');
+  assert.equal(app.stored.has('pushWasDisabled'), false);
+});
+
+test('a later activation is not reported as disabled after preferences refresh', async () => {
+  const app = createPushLanguageRace();
+  const status = {}, toasts = [];
+  let finish, refreshes = 0;
+  const pending = new Promise(resolve => { finish = resolve; });
+  app.context.document.querySelector = () => status;
+  app.context.planningRequest = async () => ({});
+  app.context.chargerPreferencesNotification = async () => {
+    refreshes++;
+    if (refreshes === 1) await pending;
+    status.textContent = 'registered';
+  };
+  app.context.showToast = (...args) => toasts.push(args);
+  const disabling = app.context.disablePush({ dataset: { role: 'senior' } });
+  await new Promise(setImmediate);
+  const replacement = JSON.stringify({ platform: 'android', token: 'device', registrationId: 'new-id' });
+  app.stored.set('push', replacement);
+  app.stored.delete('pushWasDisabled');
+  finish();
+  await disabling;
+  assert.equal(app.stored.get('push'), replacement);
+  assert.equal(refreshes, 2);
+  assert.equal(status.textContent, 'registered');
+  assert.deepEqual(toasts, []);
 });
 
 test('a push ownership conflict does not unsubscribe the device', async () => {

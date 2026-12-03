@@ -760,6 +760,9 @@ test('push session conflict translates to English', () => {
   assert.equal(app.window.generationLiaisonTranslateError(
     'Cet appareil est utilisé par une autre session. Reconnectez-vous avant de modifier les notifications.'
   ), 'This device is used by another session. Sign in again before changing notifications.');
+  assert.equal(app.window.generationLiaisonTranslateError(
+    'Cet appareil a été réinscrit ou est utilisé par une autre session. Actualisez ses réglages de notifications.'
+  ), 'This device was registered again or is used by another session. Refresh its notification settings.');
 });
 
 test('stale session warning translates to English', () => {

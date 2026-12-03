@@ -34,6 +34,7 @@ let checkedOutClients = 0;
 let failConsentListing = false;
 let beforePushInsert = null;
 let beforePushLanguageUpdate = null;
+let beforePushDelete = null;
 
 before(async () => {
   db = new PGlite();
@@ -45,6 +46,9 @@ before(async () => {
       }
       if (beforePushLanguageUpdate && sql.includes('UPDATE app_push_subscriptions') && sql.includes('SET language')) {
         await beforePushLanguageUpdate();
+      }
+      if (beforePushDelete && sql.includes('DELETE FROM app_push_subscriptions') && sql.includes('RETURNING id')) {
+        await beforePushDelete();
       }
       if (failConsentListing && sql.includes('SELECT recipient.id, recipient.name, organization.name AS organization_name')) {
         throw new Error('test consent listing failure');
@@ -1255,6 +1259,43 @@ test('push removal protects a device reassigned to another account and remains i
   }
 });
 
+test('a late push deletion cannot remove a newer registration in the same session', async () => {
+  const user = await register('push-same-session-race@example.test', 'senior');
+  const previous = delivery.isConfigured;
+  delivery.isConfigured = () => ({ nativePush: true });
+  const body = { platform: 'android', token: 'same-session-device' };
+  let release, reached;
+  const blocked = new Promise(resolve => { release = resolve; });
+  const atDelete = new Promise(resolve => { reached = resolve; });
+  try {
+    const first = await request('/api/notifications/push-subscriptions', { user, body });
+    assert.equal(first.status, 201);
+    beforePushDelete = async () => { reached(); await blocked; };
+    const deletion = request('/api/notifications/push-subscriptions', {
+      user, method: 'DELETE', body: { ...body, registrationId: first.data.registrationId }
+    });
+    await atDelete;
+    const second = await request('/api/notifications/push-subscriptions', { user, body });
+    assert.equal(second.status, 201);
+    assert.notEqual(second.data.registrationId, first.data.registrationId);
+    release();
+    assert.equal((await deletion).status, 409);
+    beforePushDelete = null;
+    const { rows } = await db.query('SELECT id FROM app_push_subscriptions WHERE token = $1', [body.token]);
+    assert.equal(rows[0].id, second.data.registrationId);
+    assert.equal((await request('/api/notifications/push-subscriptions', {
+      user, method: 'DELETE', body: { ...body, registrationId: 'invalid' }
+    })).status, 400);
+    assert.equal((await request('/api/notifications/push-subscriptions', {
+      user, method: 'DELETE', body: { ...body, registrationId: second.data.registrationId }
+    })).status, 200);
+  } finally {
+    release();
+    beforePushDelete = null;
+    delivery.isConfigured = previous;
+  }
+});
+
 test('push language updates only an existing subscription of the owning session', async () => {
   const first = await register('push-language-first@example.test', 'senior');
   const second = (await request('/api/auth/login', {
@@ -1302,9 +1343,11 @@ test('push language updates only an existing subscription of the owning session'
     );
     const legacy = { ...body, token: 'legacy-language-device' };
     assert.equal((await request('/api/notifications/push-subscriptions', { user: other, method: 'PATCH', body: legacy })).status, 404);
-    assert.equal((await request('/api/notifications/push-subscriptions', { user: first, method: 'PATCH', body: legacy })).status, 200);
+    const legacyUpdate = await request('/api/notifications/push-subscriptions', { user: first, method: 'PATCH', body: legacy });
+    assert.equal(legacyUpdate.status, 200);
     const legacyRow = (await getSubscription(legacy.token))[0];
     assert.notEqual(legacyRow.id, legacyId);
+    assert.equal(legacyUpdate.data.registrationId, legacyRow.id);
     assert.equal(legacyRow.language, 'en');
     assert.equal(legacyRow.session_token_hash, createHash('sha256').update(first.token).digest('hex'));
     assert.equal((await request('/api/notifications/push-subscriptions', { user: first, method: 'PATCH', body: legacy })).status, 200);
