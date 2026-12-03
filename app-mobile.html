@@ -3528,6 +3528,8 @@
     let notificationPreferencesRevision = 0;
     let notificationPreferencesSession = null;
     let notificationPreferencesSaving = null;
+    const notificationPushOperations = new Set();
+    let notificationPushRevision = 0;
     const invitationResponsesPending = new Map();
     const associationResponsesPending = new Map();
     let inboxLoadId = 0;
@@ -9209,9 +9211,13 @@
         const userId = user.id;
         const role = user.role;
         const authorization = authHeaders(false).Authorization;
-        const isCurrentSession = () => connectedUser?.id === userId && connectedUser?.role === role &&
-            authHeaders(false).Authorization === authorization;
-        if (!isCurrentSession()) return;
+        const pushRevision = notificationPushRevision;
+        const isCurrentSession = () => Boolean(userId && authorization && connectedUser?.id === userId &&
+            connectedUser?.role === role && authHeaders(false).Authorization === authorization &&
+            notificationPreferencesSession?.userId === userId && notificationPreferencesSession.role === role &&
+            notificationPreferencesSession.authorization === authorization);
+        const isCurrentRequest = () => isCurrentSession() && notificationPushRevision === pushRevision;
+        if (!isCurrentSession() || notificationPushOperations.has(authorization)) return;
         const requestKey = `generation-liaison-push-requested-${userId}`;
         if (localStorage.getItem(requestKey) || localStorage.getItem('pushWasDisabled') ||
             localStorage.getItem(PUSH_TOKEN_KEY)) return;
@@ -9223,14 +9229,14 @@
             !('Notification' in window) || Notification.permission !== 'default') return;
         try {
             const configuration = await planningRequest('/api/notifications/config', { includeSenior: false });
-            if (!isCurrentSession() || localStorage.getItem(requestKey) ||
+            if (!isCurrentRequest() || notificationPushOperations.has(authorization) || localStorage.getItem(requestKey) ||
                 localStorage.getItem('pushWasDisabled') || localStorage.getItem(PUSH_TOKEN_KEY)) return;
             if (!(native ? configuration.channels.nativePush : configuration.channels.webPush)) return;
             localStorage.setItem(requestKey, '1');
             const permission = native
                 ? await window.requestNativePushPermission(true)
                 : await Notification.requestPermission();
-            if (!isCurrentSession()) return;
+            if (!isCurrentRequest() || notificationPushOperations.has(authorization)) return;
             const status = document.querySelector(`#notification-settings-${role} .push-status`);
             if (permission === 'granted') {
                 afficherTexteNotification(status, 'Autorisation accordée. Activez les notifications dans les réglages.');
@@ -9247,7 +9253,13 @@
 
     async function synchroniserLangueAbonnementPush() {
         const userId = connectedUser?.id;
-        if (!userId) return;
+        const role = connectedUser?.role;
+        const authorization = authHeaders(false).Authorization;
+        const isCurrentSession = () => Boolean(userId && authorization && connectedUser?.id === userId &&
+            connectedUser?.role === role && authHeaders(false).Authorization === authorization &&
+            notificationPreferencesSession?.userId === userId && notificationPreferencesSession.role === role &&
+            notificationPreferencesSession.authorization === authorization);
+        if (!isCurrentSession() || notificationPushOperations.has(authorization)) return;
         let registered;
         try {
             registered = JSON.parse(localStorage.getItem(PUSH_TOKEN_KEY) || 'null');
@@ -9256,7 +9268,7 @@
             return;
         }
         if (!registered || !['android', 'web'].includes(registered.platform) ||
-            typeof registered.token !== 'string' || connectedUser?.id !== userId) return;
+            typeof registered.token !== 'string' || !isCurrentSession()) return;
         try {
             await planningRequest('/api/notifications/push-subscriptions', {
                 method: 'POST',
@@ -9268,9 +9280,9 @@
                 }
             });
         } catch (error) {
-            if (connectedUser?.id === userId) {
+            if (isCurrentSession()) {
                 console.error('Impossible de mettre à jour la langue des notifications push :', error);
-            }
+            } else console.error('Mise à jour de la langue push devenue obsolète :', error);
         }
     }
 
@@ -9293,12 +9305,22 @@
         const role = connectedUser.role;
         const userId = connectedUser.id;
         const authorization = authHeaders(false).Authorization;
+        const isCurrentSession = () => Boolean(userId && authorization && connectedUser?.id === userId &&
+            connectedUser?.role === role && authHeaders(false).Authorization === authorization &&
+            notificationPreferencesSession?.userId === userId && notificationPreferencesSession.role === role &&
+            notificationPreferencesSession.authorization === authorization);
+        if (!isCurrentSession()) return;
         if (notificationPreferencesSaving && notificationPreferencesSaving.userId === userId && notificationPreferencesSaving.role === role &&
             notificationPreferencesSaving.authorization === authorization) return;
         const revision = ++notificationPreferencesRevision;
-        const isCurrent = () => connectedUser?.id === userId && connectedUser?.role === role &&
-            authHeaders(false).Authorization === authorization && notificationPreferencesRevision === revision;
+        const isCurrent = () => isCurrentSession() && notificationPreferencesRevision === revision;
         const form = document.querySelector(`.notification-preferences-form[data-role="${role}"]`);
+        const phone = form.querySelector('[data-notification-phone]');
+        const email = form.querySelector('[data-email-enabled]');
+        const sms = form.querySelector('[data-sms-enabled]');
+        const originalPhone = phone.value;
+        const originalEmail = email.checked;
+        const originalSms = sms.checked;
         const pushButton = document.querySelector(`.enable-push-button[data-role="${role}"]`);
         const status = document.querySelector(`#notification-settings-${role} .push-status`);
         try {
@@ -9308,13 +9330,13 @@
             ]);
             if (!isCurrent()) return;
             synchroniserLangueAbonnementPush();
-            form.querySelector('[data-notification-phone]').value = preferences.phone;
-            form.querySelector('[data-email-enabled]').checked = preferences.emailEnabled;
-            form.querySelector('[data-sms-enabled]').checked = preferences.smsEnabled;
-            form.querySelector('[data-email-enabled]').disabled =
-                !configuration.channels.email && !preferences.emailEnabled;
-            form.querySelector('[data-sms-enabled]').disabled =
-                !configuration.channels.sms && !preferences.smsEnabled;
+            if (phone.value === originalPhone) phone.value = preferences.phone;
+            if (email.checked === originalEmail) email.checked = preferences.emailEnabled;
+            if (sms.checked === originalSms) sms.checked = preferences.smsEnabled;
+            email.disabled =
+                !configuration.channels.email && !email.checked;
+            sms.disabled =
+                !configuration.channels.sms && !sms.checked;
             afficherTexteNotification(
                 document.querySelector(`#notification-settings-${role} .channel-status`),
                 `E-mail : ${configuration.channels.email ? 'prêt' : 'non configuré'} · SMS : ${configuration.channels.sms ? 'prêt' : 'non configuré'}.`
@@ -9324,7 +9346,7 @@
                 ? configuration.channels.nativePush
                 : configuration.channels.webPush;
             const pushRegistered = Boolean(localStorage.getItem(PUSH_TOKEN_KEY));
-            pushButton.disabled = !pushConfigured && !pushRegistered;
+            pushButton.disabled = notificationPushOperations.has(authorization) || (!pushConfigured && !pushRegistered);
             afficherTexteNotification(pushButton, pushRegistered
                 ? 'Désactiver les notifications sur cet appareil'
                 : localStorage.getItem('pushWasDisabled')
@@ -9355,7 +9377,9 @@
             authHeaders(false).Authorization === authorization &&
             notificationPreferencesSession && notificationPreferencesSession.userId === userId &&
             notificationPreferencesSession.role === role && notificationPreferencesSession.authorization === authorization;
-        if (!isCurrentSession()) return;
+        if (!authorization || !isCurrentSession() || notificationPushOperations.has(authorization)) return;
+        notificationPushOperations.add(authorization);
+        notificationPushRevision++;
         button.disabled = true;
         const status = document.querySelector(`#notification-settings-${role} .push-status`);
         const platform = window.Capacitor?.getPlatform?.();
@@ -9367,7 +9391,7 @@
                 if (typeof window.registerNativePush !== 'function') {
                     throw new Error(window.generationLiaisonTranslate('Le module de notifications mobiles n’est pas chargé.'));
                 }
-                const registered = await window.registerNativePush(SERVER_URL, localStorage.getItem(SESSION_KEY), isCurrentSession);
+                const registered = await window.registerNativePush(SERVER_URL, authorization.slice(7), isCurrentSession);
                 if (!isCurrentSession()) return;
                 localStorage.setItem(PUSH_TOKEN_KEY, JSON.stringify(registered));
             } else {
@@ -9420,6 +9444,7 @@
             status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’activer les notifications push.');
             showToast(status.textContent, false);
         } finally {
+            notificationPushOperations.delete(authorization);
             if (isCurrentSession()) button.disabled = platform === 'ios' && !localStorage.getItem(PUSH_TOKEN_KEY);
         }
     }
@@ -9440,10 +9465,23 @@
                 const userId = connectedUser.id;
                 const role = connectedUser.role;
                 const authorization = authHeaders(false).Authorization;
+                const isCurrentSession = () => Boolean(userId && authorization && connectedUser?.id === userId &&
+                    connectedUser?.role === role && authHeaders(false).Authorization === authorization &&
+                    notificationPreferencesSession?.userId === userId && notificationPreferencesSession.role === role &&
+                    notificationPreferencesSession.authorization === authorization);
+                if (!isCurrentSession()) {
+                    showToast(window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.'), false);
+                    return;
+                }
                 const revision = ++notificationPreferencesRevision;
-                const isCurrent = () => connectedUser?.id === userId && connectedUser?.role === role &&
-                    authHeaders(false).Authorization === authorization && notificationPreferencesRevision === revision;
+                const isCurrent = () => isCurrentSession() && notificationPreferencesRevision === revision;
                 const saving = { userId, role, authorization };
+                const phone = form.querySelector('[data-notification-phone]');
+                const phoneValue = phone.value;
+                const email = form.querySelector('[data-email-enabled]');
+                const sms = form.querySelector('[data-sms-enabled]');
+                const emailValue = email.checked;
+                const smsValue = sms.checked;
                 notificationPreferencesSaving = saving;
                 button.disabled = true;
                 try {
@@ -9451,14 +9489,17 @@
                         method: 'PUT',
                         includeSenior: false,
                         body: {
-                            phone: form.querySelector('[data-notification-phone]').value.trim(),
-                            emailEnabled: form.querySelector('[data-email-enabled]').checked,
-                            smsEnabled: form.querySelector('[data-sms-enabled]').checked
+                            phone: phoneValue.trim(),
+                            emailEnabled: emailValue,
+                            smsEnabled: smsValue
                         }
                     });
                     if (!isCurrent()) return;
-                    form.querySelector('[data-notification-phone]').value = result.phone;
-                    showToast(window.generationLiaisonTranslate('Préférences de notification enregistrées'));
+                    const edited = phone.value !== phoneValue || email.checked !== emailValue || sms.checked !== smsValue;
+                    if (phone.value === phoneValue) phone.value = result.phone;
+                    showToast(window.generationLiaisonTranslate(edited
+                        ? 'Préférences enregistrées. Les modifications récentes ne sont pas encore enregistrées.'
+                        : 'Préférences de notification enregistrées'));
                 } catch (error) {
                     if (!isCurrent()) {
                         console.error('Enregistrement des préférences de notification devenu obsolète :', error);
@@ -9550,7 +9591,9 @@
             authHeaders(false).Authorization === authorization &&
             notificationPreferencesSession && notificationPreferencesSession.userId === userId &&
             notificationPreferencesSession.role === role && notificationPreferencesSession.authorization === authorization;
-        if (!isCurrentSession()) return;
+        if (!authorization || !isCurrentSession() || notificationPushOperations.has(authorization)) return;
+        notificationPushOperations.add(authorization);
+        notificationPushRevision++;
         button.disabled = true;
         const status = document.querySelector(`#notification-settings-${role} .push-status`);
         try {
@@ -9588,6 +9631,7 @@
             status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de désactiver les notifications push.');
             showToast(status.textContent, false);
         } finally {
+            notificationPushOperations.delete(authorization);
             if (isCurrentSession()) button.disabled = window.Capacitor?.getPlatform?.() === 'ios' && !localStorage.getItem(PUSH_TOKEN_KEY);
         }
     }

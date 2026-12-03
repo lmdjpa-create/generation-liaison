@@ -780,6 +780,12 @@ test('account creation refresh warning translates to English', () => {
     'Account created. Identifier: {identifier}. Refresh failed; check the list before trying again.');
 });
 
+test('notification draft warning translates to English', () => {
+  const app = setup('en');
+  assert.equal(app.window.generationLiaisonTranslate('Préférences enregistrées. Les modifications récentes ne sont pas encore enregistrées.'),
+    'Preferences saved. Recent changes have not been saved yet.');
+});
+
 test('senior access and removal queues translate their user-facing labels and errors', () => {
   const app = setup('en');
   for (const [french, english] of [
@@ -958,8 +964,10 @@ test('notification settings switch language without reloading or replacing edite
         : selector.endsWith('.push-status') ? status : channels,
       querySelectorAll: () => [pushButton, status, channels]
     },
-    connectedUser: { role: 'senior' },
-    authHeaders: () => ({}), notificationPreferencesRevision: 0, notificationPreferencesSaving: null,
+    connectedUser: { id: 'user', role: 'senior' },
+    authHeaders: () => ({ Authorization: 'Bearer session' }), notificationPreferencesRevision: 0, notificationPreferencesSaving: null,
+    notificationPreferencesSession: { userId: 'user', role: 'senior', authorization: 'Bearer session' },
+    notificationPushOperations: new Set(), notificationPushRevision: 0,
     localStorage: { getItem: () => null },
     PUSH_TOKEN_KEY: 'push',
     planningRequest: async url => {
@@ -996,8 +1004,12 @@ test('push subscriptions follow the selected language on that device', async () 
   const end = page.indexOf('    async function chargerPreferencesNotification()', start);
   assert.ok(start >= 0 && end > start);
   const calls = [];
+  let authorization = 'Bearer session';
   const context = {
-    connectedUser: { id: 'user-1' },
+    connectedUser: { id: 'user-1', role: 'senior' },
+    authHeaders: () => ({ Authorization: authorization }),
+    notificationPreferencesSession: { userId: 'user-1', role: 'senior', authorization },
+    notificationPushOperations: new Set(), notificationPushRevision: 0,
     document: { documentElement: { lang: 'en' } },
     localStorage: { getItem: () => JSON.stringify({ platform: 'web', token: '{"endpoint":"https://example.test"}' }) },
     PUSH_TOKEN_KEY: 'push-subscription',
@@ -1010,6 +1022,13 @@ test('push subscriptions follow the selected language on that device', async () 
   context.document.documentElement.lang = 'fr';
   await context.synchroniserLangueAbonnementPush();
   assert.equal(calls[1].options.body.language, 'fr');
+  context.notificationPushOperations.add(authorization);
+  await context.synchroniserLangueAbonnementPush();
+  assert.equal(calls.length, 2);
+  context.notificationPushOperations.delete(authorization);
+  authorization = 'Bearer newer-session';
+  await context.synchroniserLangueAbonnementPush();
+  assert.equal(calls.length, 2);
   assert.match(page, /addEventListener\('generationliaisonlanguagechange', synchroniserLangueAbonnementPush\)/);
 });
 
@@ -1033,8 +1052,9 @@ test('notification availability and permission failures are clear in English', a
       : selector.startsWith('.enable-push-button') ? button
       : selector.endsWith('.push-status') ? status : channels },
     connectedUser: { id: 'user', role: 'senior' },
-    authHeaders: () => ({}), notificationPreferencesRevision: 0, notificationPreferencesSaving: null,
-    notificationPreferencesSession: { userId: 'user', role: 'senior', authorization: undefined },
+    authHeaders: () => ({ Authorization: 'Bearer session' }), notificationPreferencesRevision: 0, notificationPreferencesSaving: null,
+    notificationPreferencesSession: { userId: 'user', role: 'senior', authorization: 'Bearer session' },
+    notificationPushOperations: new Set(), notificationPushRevision: 0,
     localStorage: { getItem: key => key === 'push' ? token : null },
     PUSH_TOKEN_KEY: 'push',
     planningRequest: async url => url.endsWith('/preferences')

@@ -1218,6 +1218,7 @@
     'Notifications push activées': 'Push notifications enabled',
     'Impossible d’activer les notifications push.': 'Unable to enable push notifications.',
     'Préférences de notification enregistrées': 'Notification preferences saved',
+    'Préférences enregistrées. Les modifications récentes ne sont pas encore enregistrées.': 'Preferences saved. Recent changes have not been saved yet.',
     'Impossible d’enregistrer vos préférences.': 'Unable to save your preferences.',
     'Notifications push désactivées sur cet appareil.': 'Push notifications disabled on this device.',
     'Notifications push désactivées': 'Push notifications disabled',

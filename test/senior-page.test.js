@@ -3791,8 +3791,10 @@ test('notification activation is offered only when the server is configured', as
   const channelStatus = {};
   let configured = false;
   const context = {
-    connectedUser: { role: 'senior' },
-    authHeaders: () => ({}), notificationPreferencesRevision: 0, notificationPreferencesSaving: null,
+    connectedUser: { id: 'user', role: 'senior' },
+    authHeaders: () => ({ Authorization: 'Bearer session' }), notificationPreferencesRevision: 0, notificationPreferencesSaving: null,
+    notificationPreferencesSession: { userId: 'user', role: 'senior', authorization: 'Bearer session' },
+    notificationPushOperations: new Set(), notificationPushRevision: 0,
     afficherTexteNotification: (element, text) => { element.textContent = text; },
     document: { querySelector: selector => {
       if (selector.startsWith('.notification-preferences-form')) return form;
@@ -3812,6 +3814,7 @@ test('notification activation is offered only when the server is configured', as
   );
   for (const role of ['senior', 'aidant', 'pro']) {
     context.connectedUser.role = role;
+    context.notificationPreferencesSession.role = role;
     configured = false;
     await context.loadPreferences();
     assert.equal(button.disabled, true);
@@ -3841,7 +3844,7 @@ test('notification preferences ignore stale sessions and do not reload during a 
   const pushButton = {}, status = {}, channels = {}, toasts = [];
   const context = {
     connectedUser: { id: 'user', role: 'aidant' }, notificationPreferencesRevision: 0,
-    notificationPreferencesSession: null, notificationPreferencesSaving: null,
+    notificationPreferencesSession: null, notificationPreferencesSaving: null, notificationPushOperations: new Set(), notificationPushRevision: 0,
     authHeaders: () => ({ Authorization: authorization }),
     document: {
       querySelector: selector => selector.startsWith('.notification-preferences-form') ? form
@@ -3862,6 +3865,12 @@ test('notification preferences ignore stale sessions and do not reload during a 
   );
   context.configure();
   context.session(context.connectedUser);
+  authorization = 'Bearer other-session';
+  await context.load();
+  await form.submit({ preventDefault() {} });
+  assert.equal(pending.length, 0);
+  assert.match(toasts.pop(), /session a changé/);
+  authorization = 'Bearer old';
   const old = context.load();
   assert.ok(pending.slice(0, 2).every(request => request.options.includeSenior === false));
   authorization = 'Bearer new';
@@ -3903,6 +3912,30 @@ test('notification preferences ignore stale sessions and do not reload during a 
   assert.equal(fields['[data-notification-phone]'].value, '+33612345678');
   assert.equal(fields['button[type="submit"]'].disabled, false);
   assert.equal(toasts.at(-1), 'Enregistrement impossible.');
+  const loadingEdited = context.load();
+  fields['[data-notification-phone]'].value = 'nouveau brouillon';
+  fields['[data-sms-enabled]'].checked = true;
+  pending[7].resolve({ phone: 'serveur', emailEnabled: true, smsEnabled: false });
+  pending[8].resolve({ channels: { email: true, sms: false, webPush: true } });
+  await loadingEdited;
+  assert.equal(fields['[data-notification-phone]'].value, 'nouveau brouillon');
+  assert.equal(fields['[data-email-enabled]'].checked, true);
+  assert.equal(fields['[data-sms-enabled]'].checked, true);
+  assert.equal(fields['[data-sms-enabled]'].disabled, false);
+  fields['[data-notification-phone]'].value = '+33612345678';
+  const editedDuringSave = form.submit({ preventDefault() {} });
+  fields['[data-notification-phone]'].value = 'édition ultérieure';
+  pending[9].resolve({ phone: '+33 6 12 34 56 78' });
+  await editedDuringSave;
+  assert.equal(fields['[data-notification-phone]'].value, 'édition ultérieure');
+  assert.match(toasts.at(-1), /modifications récentes ne sont pas encore enregistrées/);
+  context.notificationPushOperations.add(authorization);
+  const loadingWhilePushChanges = context.load();
+  pending[10].resolve({ phone: 'serveur', emailEnabled: true, smsEnabled: true });
+  pending[11].resolve({ channels: { email: true, sms: true, webPush: true } });
+  await loadingWhilePushChanges;
+  assert.equal(pushButton.disabled, true);
+  context.notificationPushOperations.delete(authorization);
 });
 
 test('iOS native push is unavailable without affecting Android or existing removal', async () => {
@@ -3914,7 +3947,9 @@ test('iOS native push is unavailable without affecting Android or existing remov
   let permissionRequests = 0;
   const context = {
     connectedUser: { id: 'user-1', role: 'senior' },
-    authHeaders: () => ({}), notificationPreferencesRevision: 0, notificationPreferencesSaving: null,
+    authHeaders: () => ({ Authorization: 'Bearer session' }), notificationPreferencesRevision: 0, notificationPreferencesSaving: null,
+    notificationPreferencesSession: { userId: 'user-1', role: 'senior', authorization: 'Bearer session' },
+    notificationPushOperations: new Set(), notificationPushRevision: 0,
     afficherTexteNotification: (element, text) => { element.textContent = text; },
     document: { querySelector: selector => {
       if (selector.startsWith('.notification-preferences-form')) return form;
@@ -3958,7 +3993,9 @@ test('notification permission is requested once only when supported and configur
   const notification = { permission: 'default', requestPermission: async () => { calls.push('permission'); return 'granted'; } };
   const context = {
     connectedUser: { id: 'user-1', role: 'senior' },
-    authHeaders: () => ({}),
+    authHeaders: () => ({ Authorization: 'Bearer session' }),
+    notificationPreferencesSession: { userId: 'user-1', role: 'senior', authorization: 'Bearer session' },
+    notificationPushOperations: new Set(), notificationPushRevision: 0,
     afficherTexteNotification: (element, text) => { element.textContent = text; },
     navigator: { serviceWorker: {} },
     window: { PushManager: {}, Notification: notification },
@@ -3983,6 +4020,7 @@ test('notification permission is requested once only when supported and configur
   await context.requestAutomatically(context.connectedUser);
   assert.equal(calls.filter(item => item === 'permission').length, 1);
   context.connectedUser = { id: 'user-2', role: 'aidant' };
+  context.notificationPreferencesSession = { userId: 'user-2', role: 'aidant', authorization: 'Bearer session' };
   stored.set('pushWasDisabled', '1');
   await context.requestAutomatically(context.connectedUser);
   stored.delete('pushWasDisabled');
@@ -4016,6 +4054,8 @@ test('automatic notification permission ignores an earlier session of the same a
     const context = {
       connectedUser: { id: 'user', role: 'senior' },
       authHeaders: () => ({ Authorization: authorization }),
+      notificationPreferencesSession: { userId: 'user', role: 'senior', authorization },
+      notificationPushOperations: new Set(), notificationPushRevision: 0,
       navigator: { serviceWorker: {} }, window: { PushManager: {}, Notification: notification },
       Notification: notification, PUSH_TOKEN_KEY: 'push',
       localStorage: { getItem: key => stored.get(key) || null, setItem: (key, value) => stored.set(key, value) },
@@ -4046,6 +4086,76 @@ test('automatic notification permission ignores an earlier session of the same a
     assert.equal(status.textContent, undefined);
     assert.equal(stored.has('generation-liaison-push-requested-user'), phase === 'permission');
   }
+});
+
+test('automatic notification permission cannot use an outdated view or overlap a push change', async () => {
+  let authorization = 'Bearer new', requests = 0;
+  const context = {
+    connectedUser: { id: 'user', role: 'senior' },
+    authHeaders: () => ({ Authorization: authorization }),
+    notificationPreferencesSession: { userId: 'user', role: 'senior', authorization: 'Bearer old' },
+    notificationPushOperations: new Set(), notificationPushRevision: 0,
+    navigator: { serviceWorker: {} }, window: { PushManager: {}, Notification: {} },
+    Notification: { permission: 'default' }, PUSH_TOKEN_KEY: 'push',
+    localStorage: { getItem: () => null, setItem() {} },
+    planningRequest: async () => { requests++; return { channels: { webPush: false } }; },
+    console: { error() {} }
+  };
+  vm.runInNewContext(
+    `${extract('    async function demanderNotificationsAutomatiquement(user)', '    async function synchroniserLangueAbonnementPush()')}\n` +
+    'globalThis.requestAutomatically = demanderNotificationsAutomatiquement;', context
+  );
+  await context.requestAutomatically(context.connectedUser);
+  assert.equal(requests, 0);
+  authorization = 'Bearer old';
+  context.notificationPushOperations.add(authorization);
+  await context.requestAutomatically(context.connectedUser);
+  assert.equal(requests, 0);
+  context.notificationPushOperations.clear();
+  let finish, permissionRequests = 0;
+  const pending = new Promise(resolve => { finish = resolve; });
+  context.planningRequest = () => pending;
+  context.Notification.requestPermission = () => { permissionRequests++; return 'granted'; };
+  const request = context.requestAutomatically(context.connectedUser);
+  context.notificationPushOperations.add(authorization);
+  finish({ channels: { webPush: true } });
+  await request;
+  assert.equal(permissionRequests, 0);
+});
+
+test('a late permission response cannot overwrite a completed push deactivation', async () => {
+  let finish;
+  const permission = new Promise(resolve => { finish = resolve; });
+  const stored = new Map(), status = {}, toasts = [];
+  const context = {
+    connectedUser: { id: 'user', role: 'senior' },
+    authHeaders: () => ({ Authorization: 'Bearer session' }),
+    notificationPreferencesSession: { userId: 'user', role: 'senior', authorization: 'Bearer session' },
+    notificationPushOperations: new Set(), notificationPushRevision: 0,
+    window: {
+      Capacitor: { getPlatform: () => 'android', isNativePlatform: () => true },
+      requestNativePushPermission: () => permission, generationLiaisonTranslate: text => text
+    },
+    PUSH_TOKEN_KEY: 'push',
+    localStorage: { getItem: key => stored.get(key) || null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
+    planningRequest: async () => ({ channels: { nativePush: true } }),
+    document: { querySelector: () => status },
+    afficherTexteNotification: (element, text) => { element.textContent = text; },
+    chargerPreferencesNotification: async () => {}, showToast: text => toasts.push(text), console: { error() {} }
+  };
+  vm.runInNewContext(
+    extract('    async function demanderNotificationsAutomatiquement(user)', '    async function synchroniserLangueAbonnementPush()') +
+    extract('    async function desactiverNotificationsPush(button)', '    function actualiserCompteurNotifications(count)') +
+    'globalThis.requestAutomatically = demanderNotificationsAutomatiquement; globalThis.disablePush = desactiverNotificationsPush;', context
+  );
+  const request = context.requestAutomatically(context.connectedUser);
+  await new Promise(setImmediate);
+  await context.disablePush({ dataset: { role: 'senior' } });
+  assert.equal(status.textContent, 'Notifications push désactivées sur cet appareil.');
+  finish('granted');
+  await request;
+  assert.equal(status.textContent, 'Notifications push désactivées sur cet appareil.');
+  assert.deepEqual(toasts, ['Notifications push désactivées']);
 });
 
 test('automatic native permission requests respect previously refused permissions', async () => {
@@ -4101,6 +4211,7 @@ test('web push activation stops local updates when its session changes', async (
       connectedUser: { id: 'user', role: 'aidant' },
       authHeaders: () => ({ Authorization: authorization }),
       notificationPreferencesSession: { userId: 'user', role: 'aidant', authorization },
+      notificationPushOperations: new Set(), notificationPushRevision: 0,
       window: { PushManager: {}, Notification: {}, generationLiaisonTranslate: text => text },
       Notification: { permission: phase === 'permission' ? 'default' : 'granted',
         requestPermission: () => pending },
@@ -4170,6 +4281,7 @@ test('web push activation uses account scope rather than the selected senior', a
     connectedUser: { id: 'user', role: 'aidant' },
     authHeaders: () => ({ Authorization: 'Bearer session' }),
     notificationPreferencesSession: { userId: 'user', role: 'aidant', authorization: 'Bearer session' },
+    notificationPushOperations: new Set(), notificationPushRevision: 0,
     window: { PushManager: {}, Notification: {}, generationLiaisonTranslate: text => text },
     Notification: { permission: 'granted' },
     navigator: { serviceWorker: { register: async () => ({
@@ -4195,6 +4307,55 @@ test('web push activation uses account scope rather than the selected senior', a
   assert.equal(JSON.parse(stored.get('push')).platform, 'web');
 });
 
+test('push activation and deactivation cannot overlap in the same session', async () => {
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const stored = new Map(), calls = [], status = {};
+  const button = { dataset: { role: 'aidant' } };
+  const context = {
+    connectedUser: { id: 'user', role: 'aidant' },
+    authHeaders: () => ({ Authorization: 'Bearer original-token' }),
+    notificationPreferencesSession: { userId: 'user', role: 'aidant', authorization: 'Bearer original-token' },
+    notificationPushOperations: new Set(), notificationPushRevision: 0,
+    window: {
+      Capacitor: { getPlatform: () => 'android', isNativePlatform: () => true },
+      registerNativePush: (url, token) => { calls.push(['register', token]); return pending; },
+      unregisterNativePush: async () => calls.push(['unregister']),
+      generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message
+    },
+    SERVER_URL: '', PUSH_TOKEN_KEY: 'push',
+    document: { querySelector: () => status },
+    localStorage: { getItem: key => stored.get(key) || null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
+    planningRequest: async (url, options) => { calls.push([options.method]); return {}; },
+    afficherTexteNotification: (element, text) => { element.textContent = text; },
+    chargerPreferencesNotification: async () => {}, showToast() {}, console: { error() {} }
+  };
+  vm.runInNewContext(
+    extract('    async function activerNotificationsPush(button)', '    function configurerPreferencesNotification()') +
+    extract('    async function desactiverNotificationsPush(button)', '    function actualiserCompteurNotifications(count)') +
+    'globalThis.enablePush = activerNotificationsPush; globalThis.disablePush = desactiverNotificationsPush;', context
+  );
+  const enabling = context.enablePush(button);
+  button.disabled = false;
+  await context.enablePush(button);
+  await context.disablePush(button);
+  assert.deepEqual(calls, [['register', 'original-token']]);
+  assert.equal(stored.has('pushWasDisabled'), false);
+  finish({ platform: 'android', token: 'device' });
+  await enabling;
+  await context.disablePush(button);
+  assert.deepEqual(calls, [['register', 'original-token'], ['DELETE'], ['unregister']]);
+  assert.equal(stored.has('push'), false);
+  assert.equal(context.notificationPushOperations.size, 0);
+  context.window.registerNativePush = async () => { throw new Error('registration failed'); };
+  await context.enablePush(button);
+  assert.equal(status.textContent, 'registration failed');
+  assert.equal(context.notificationPushOperations.size, 0);
+  context.window.registerNativePush = async () => ({ platform: 'android', token: 'new-device' });
+  await context.enablePush(button);
+  assert.equal(JSON.parse(stored.get('push')).token, 'new-device');
+});
+
 test('a late push deactivation does not change the new session on this device', async () => {
   for (const phase of ['server', 'registration', 'subscription']) {
     let authorization = 'Bearer old', finish;
@@ -4207,6 +4368,7 @@ test('a late push deactivation does not change the new session on this device', 
       connectedUser: { id: 'user', role: 'aidant' },
       authHeaders: () => ({ Authorization: authorization }),
       notificationPreferencesSession: { userId: 'user', role: 'aidant', authorization },
+      notificationPushOperations: new Set(), notificationPushRevision: 0,
       window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
       navigator: { serviceWorker: { getRegistration: async () => phase === 'registration' ? pending : registration } },
       document: { querySelector: () => status },
@@ -4241,6 +4403,7 @@ test('a push ownership conflict does not unsubscribe the device', async () => {
     connectedUser: { id: 'user', role: 'aidant' },
     authHeaders: () => ({ Authorization: 'Bearer old' }),
     notificationPreferencesSession: { userId: 'user', role: 'aidant', authorization: 'Bearer old' },
+    notificationPushOperations: new Set(), notificationPushRevision: 0,
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
     navigator: { serviceWorker: { getRegistration: async () => {
       unsubscribed = true;
@@ -4274,6 +4437,7 @@ test('removing a legacy iOS push registration leaves activation disabled', async
     connectedUser: { id: 'user', role: 'senior' },
     authHeaders: () => ({ Authorization: 'Bearer session' }),
     notificationPreferencesSession: { userId: 'user', role: 'senior', authorization: 'Bearer session' },
+    notificationPushOperations: new Set(), notificationPushRevision: 0,
     window: {
       Capacitor: { getPlatform: () => 'ios', isNativePlatform: () => true },
       unregisterNativePush: async () => calls.push('unregister'),
