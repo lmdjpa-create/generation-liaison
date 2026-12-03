@@ -27,6 +27,7 @@ test('funeral wishes example does not collect personal wishes or claim legal val
   assert.match(section, /ne peut pas être simplement imprimé puis signé/);
   assert.match(section, /service-public\.gouv\.fr\/particuliers\/vosdroits\/F770/);
   assert.match(section, /legifrance\.gouv\.fr\/loda\/article_lc\/LEGIARTI000022508670/);
+  assert.match(section, /https:\/\/www\.notaires\.fr\/fr\/directory/);
   assert.match(section, /Un testament peut être modifié ou révoqué/);
   assert.match(section, /service-public\.gouv\.fr\/particuliers\/vosdroits\/F14935/);
   assert.match(section, /service-public\.gouv\.fr\/particuliers\/vosdroits\/F1558/);
