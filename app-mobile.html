@@ -9287,6 +9287,7 @@
                     body: {
                         platform: registered.platform,
                         token: registered.token,
+                        registrationId: registered.registrationId,
                         language: document.documentElement.lang === 'en' ? 'en' : 'fr'
                     }
                 });
@@ -9309,6 +9310,14 @@
                 }
             } catch (error) {
                 if (isCurrentSession()) {
+                    if (error.status === 401 && notificationPushRevision === pushRevision &&
+                        !notificationPushOperations.has(authorization) && localStorage.getItem(PUSH_TOKEN_KEY) === storedPush) {
+                        const button = document.querySelector(`.enable-push-button[data-role="${role}"]`);
+                        const status = document.querySelector(`#notification-settings-${role} .push-status`);
+                        if (button) button.disabled = true;
+                        if (status) afficherTexteNotification(status, 'Votre session a expiré. Reconnectez-vous.');
+                        return;
+                    }
                     if (error.status === 404 && notificationPushRevision === pushRevision &&
                         !notificationPushOperations.has(authorization) && localStorage.getItem(PUSH_TOKEN_KEY) === storedPush) {
                         notificationPushUnavailableAuthorization = authorization;

@@ -1296,6 +1296,44 @@ test('a late push deletion cannot remove a newer registration in the same sessio
   }
 });
 
+test('a late language update cannot change a newer registration in the same session', async () => {
+  const user = await register('push-language-same-session@example.test', 'senior');
+  const previous = delivery.isConfigured;
+  delivery.isConfigured = () => ({ nativePush: true });
+  const body = { platform: 'android', token: 'language-same-session-device', language: 'fr' };
+  let release, reached;
+  const blocked = new Promise(resolve => { release = resolve; });
+  const atUpdate = new Promise(resolve => { reached = resolve; });
+  try {
+    const first = await request('/api/notifications/push-subscriptions', { user, body });
+    assert.equal(first.status, 201);
+    beforePushLanguageUpdate = async () => { reached(); await blocked; };
+    const updating = request('/api/notifications/push-subscriptions', {
+      user, method: 'PATCH', body: { ...body, registrationId: first.data.registrationId, language: 'en' }
+    });
+    await atUpdate;
+    const second = await request('/api/notifications/push-subscriptions', { user, body });
+    assert.equal(second.status, 201);
+    assert.notEqual(first.data.registrationId, second.data.registrationId);
+    release();
+    assert.equal((await updating).status, 404);
+    beforePushLanguageUpdate = null;
+    const { rows } = await db.query('SELECT id, language FROM app_push_subscriptions WHERE token = $1', [body.token]);
+    assert.equal(rows[0].id, second.data.registrationId);
+    assert.equal(rows[0].language, 'fr');
+    assert.equal((await request('/api/notifications/push-subscriptions', {
+      user, method: 'PATCH', body: { ...body, registrationId: 'invalid' }
+    })).status, 400);
+    assert.equal((await request('/api/notifications/push-subscriptions', {
+      user, method: 'PATCH', body: { ...body, registrationId: second.data.registrationId, language: 'en' }
+    })).status, 200);
+  } finally {
+    release();
+    beforePushLanguageUpdate = null;
+    delivery.isConfigured = previous;
+  }
+});
+
 test('push language updates only an existing subscription of the owning session', async () => {
   const first = await register('push-language-first@example.test', 'senior');
   const second = (await request('/api/auth/login', {
@@ -1425,7 +1463,7 @@ test('a late language update cannot attach a legacy subscription to a logged-out
     const logout = await fetch(`${baseUrl}/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${user.token}` } });
     assert.equal(logout.status, 204);
     release();
-    assert.equal((await updating).status, 404);
+    assert.equal((await updating).status, 401);
     const { rows } = await db.query('SELECT session_token_hash, language FROM app_push_subscriptions WHERE token = $1', [token]);
     assert.equal(rows.length, 1);
     assert.equal(rows[0].session_token_hash, null);
@@ -1433,6 +1471,32 @@ test('a late language update cannot attach a legacy subscription to a logged-out
   } finally {
     release();
     beforePushLanguageUpdate = null;
+  }
+});
+
+test('a session expiring during a push language update returns an authentication error', async () => {
+  const user = await register('push-language-expired@example.test', 'senior');
+  const previous = delivery.isConfigured;
+  delivery.isConfigured = () => ({ nativePush: true });
+  const body = { platform: 'android', token: 'language-expired-device', language: 'fr' };
+  try {
+    const registration = await request('/api/notifications/push-subscriptions', { user, body });
+    assert.equal(registration.status, 201);
+    beforePushLanguageUpdate = async () => {
+      await db.query("UPDATE app_sessions SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE token_hash = $1",
+        [createHash('sha256').update(user.token).digest('hex')]);
+    };
+    const response = await request('/api/notifications/push-subscriptions', {
+      user, method: 'PATCH', body: { ...body, registrationId: registration.data.registrationId, language: 'en' }
+    });
+    assert.equal(response.status, 401);
+    assert.match(response.data.error, /session a expiré/);
+    const { rows } = await db.query('SELECT id, language FROM app_push_subscriptions WHERE token = $1', [body.token]);
+    assert.equal(rows[0].id, registration.data.registrationId);
+    assert.equal(rows[0].language, 'fr');
+  } finally {
+    beforePushLanguageUpdate = null;
+    delivery.isConfigured = previous;
   }
 });
 

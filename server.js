@@ -7145,13 +7145,15 @@ app.post('/api/notifications/push-subscriptions', requireAuth, async (req, res) 
 });
 
 app.patch('/api/notifications/push-subscriptions', requireAuth, async (req, res) => {
-  const { platform, token, language } = req.body || {};
+  const { platform, token, language, registrationId } = req.body || {};
   if (!['android', 'ios', 'web'].includes(platform) ||
       typeof token !== 'string' || !token.trim() || token.length > 8192 ||
-      !['fr', 'en'].includes(language)) {
+      !['fr', 'en'].includes(language) ||
+      (registrationId !== undefined && !isValidUuid(registrationId))) {
     return res.status(400).json({ error: 'Inscription push invalide.' });
   }
   try {
+    const sessionHash = createHash('sha256').update(req.authToken).digest('hex');
     const result = await pool.query(
       `UPDATE app_push_subscriptions
        SET language = $5,
@@ -7159,14 +7161,20 @@ app.patch('/api/notifications/push-subscriptions', requireAuth, async (req, res)
            session_token_hash = COALESCE(session_token_hash, $4)
        WHERE user_id = $1 AND platform = $2 AND token = $3
          AND (session_token_hash = $4 OR session_token_hash IS NULL)
+         AND ($7::uuid IS NULL OR id = $7::uuid)
          AND EXISTS (
            SELECT 1 FROM app_sessions session
            WHERE session.token_hash = $4 AND session.user_id = $1 AND session.expires_at > CURRENT_TIMESTAMP
          )
        RETURNING id`,
-      [req.authUser.id, platform, token.trim(), createHash('sha256').update(req.authToken).digest('hex'), language, randomUUID()]
+      [req.authUser.id, platform, token.trim(), sessionHash, language, randomUUID(), registrationId || null]
     );
     if (!result.rows.length) {
+      const session = await pool.query(
+        'SELECT 1 FROM app_sessions WHERE token_hash = $1 AND user_id = $2 AND expires_at > CURRENT_TIMESTAMP',
+        [sessionHash, req.authUser.id]
+      );
+      if (!session.rows.length) return res.status(401).json({ error: 'Votre session a expiré. Reconnectez-vous.' });
       return res.status(404).json({ error: 'Cet appareil n’est pas inscrit pour cette session.' });
     }
     res.json({ updated: true, registrationId: result.rows[0].id });
@@ -7182,8 +7190,7 @@ app.delete('/api/notifications/push-subscriptions', requireAuth, async (req, res
   const { platform, token, registrationId } = req.body || {};
   if (!['android', 'ios', 'web'].includes(platform) ||
       typeof token !== 'string' || !token.trim() || token.length > 8192 ||
-      (registrationId !== undefined && (typeof registrationId !== 'string' ||
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(registrationId)))) {
+      (registrationId !== undefined && !isValidUuid(registrationId))) {
     return res.status(400).json({ error: 'Inscription push invalide.' });
   }
   try {

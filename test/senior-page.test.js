@@ -4551,7 +4551,9 @@ test('a late language failure cannot mark a newer registration unavailable', asy
   const app = createPushLanguageRace();
   const button = {}, status = {};
   app.context.document.querySelector = selector => selector.startsWith('.enable-push-button') ? button : status;
+  app.stored.set('push', JSON.stringify({ platform: 'android', token: 'device', registrationId: 'old-id' }));
   const syncing = app.context.sync();
+  assert.equal(app.calls[0].body.registrationId, 'old-id');
   const replacement = JSON.stringify({ platform: 'android', token: 'device', registrationId: 'new-id' });
   app.stored.set('push', replacement);
   const error = new Error('not registered');
@@ -4562,6 +4564,23 @@ test('a late language failure cannot mark a newer registration unavailable', asy
   assert.equal(app.stored.get('push'), replacement);
   assert.equal(button.textContent, undefined);
   assert.equal(status.textContent, undefined);
+});
+
+test('an expired session is reported only for the current push registration', async () => {
+  for (const replaced of [false, true]) {
+    const app = createPushLanguageRace();
+    const button = {}, status = {};
+    app.context.document.querySelector = selector => selector.startsWith('.enable-push-button') ? button : status;
+    const syncing = app.context.sync();
+    if (replaced) app.stored.set('push', JSON.stringify({ platform: 'android', token: 'device', registrationId: 'new-id' }));
+    const error = new Error('expired');
+    error.status = 401;
+    app.reject(error);
+    await syncing;
+    assert.equal(button.disabled, replaced ? undefined : true);
+    assert.equal(status.textContent, replaced ? undefined : 'Votre session a expiré. Reconnectez-vous.');
+    assert.equal(app.context.notificationPushUnavailableAuthorization, null);
+  }
 });
 
 test('a later successful language check restores the push control', async () => {
