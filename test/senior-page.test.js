@@ -17,6 +17,8 @@ test('funeral wishes example does not collect personal wishes or claim legal val
   assert.match(section, /ne recueille, n’enregistre et ne transmet ici aucune volonté personnelle/);
   assert.match(section, /entièrement à la main.*daté précisément.*signé/);
   assert.match(section, /Ces conditions ne garantissent pas à elles seules la validité/);
+  assert.match(section, /Ne vous contentez pas de signer un texte tapé ou écrit par une autre personne/);
+  assert.match(section, /Autre exemple fictif, sans valeur juridique.*crémation/);
   assert.match(section, /service-public\.gouv\.fr\/particuliers\/vosdroits\/F770/);
   assert.match(section, /legifrance\.gouv\.fr\/loda\/article_lc\/LEGIARTI000022508670/);
   assert.match(section, /Un testament peut être modifié ou révoqué/);
