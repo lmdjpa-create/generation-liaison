@@ -190,6 +190,7 @@ SMS and e-mail preferences belong to the account, not the selected senior profil
 Automatic notification permission checks are tied to the requesting session; a late result does not update a new session. A device permission prompt already opened by the browser or operating system cannot be cancelled by the app.
 
 If removing a native push listener fails, the attempt reports the error instead of remaining pending; a failed cleanup before registration prevents the server request. Late native callbacks from a completed attempt are ignored.
+Native listener cleanup times out after five seconds if the platform does not respond. Removal may still finish later; the app ignores callbacks from the completed attempt.
 
 Manual push setup stops local changes and avoids starting a registration after a session change. New server registrations are tied to the session that last registered the device: revoking that session removes its registration, and a late registration cannot survive its revocation. When the server detects that an older session is trying to remove a registration reassigned to another session or account, it rejects the removal. A language update from an active session attaches that session to an existing legacy registration of the same account; it does not transfer a registration owned by another session. Expiry alone does not delete a session row or its registration, but the worker no longer sends push using an expired session's registration. Legacy registrations that have not yet been attached to a session cannot be checked for expiry.
 

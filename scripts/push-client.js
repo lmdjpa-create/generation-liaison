@@ -56,9 +56,20 @@ window.registerNativePush = async (serverUrl, sessionToken, isCurrentSession = (
       const listeners = [registrationListener, errorListener].filter(Boolean);
       registrationListener = undefined;
       errorListener = undefined;
-      const results = await Promise.allSettled(listeners.map(listener => Promise.resolve().then(() => listener.remove())));
-      const failure = results.find(result => result.status === 'rejected');
-      if (failure) throw failure.reason;
+      if (!listeners.length) return;
+      let cleanupTimeout;
+      try {
+        const results = await Promise.race([
+          Promise.allSettled(listeners.map(listener => Promise.resolve().then(() => listener.remove()))),
+          new Promise((_, reject) => {
+            cleanupTimeout = setTimeout(() => reject(new Error('Le nettoyage des écouteurs push a expiré.')), 5000);
+          })
+        ]);
+        const failure = results.find(result => result.status === 'rejected');
+        if (failure) throw failure.reason;
+      } finally {
+        clearTimeout(cleanupTimeout);
+      }
     };
     const cleanupAfterFailure = async () => {
       try {

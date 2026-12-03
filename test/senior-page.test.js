@@ -4340,6 +4340,54 @@ test('native push settles when listener cleanup fails', async () => {
   }
 });
 
+test('native push settles when listener cleanup never responds', async () => {
+  const client = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'push-client.js'), 'utf8');
+  const start = client.indexOf('window.registerNativePush = async');
+  const end = client.indexOf('window.unregisterNativePush = async', start);
+  for (const phase of ['registration', 'registrationError', 'timeout']) {
+    const listeners = {}, timers = new Map(), removed = [], errors = [];
+    let timerId = 0, finishRemoval, posted = false;
+    const context = {
+      window: { Capacitor: { getPlatform: () => 'android' }, requestNativePushPermission: async () => 'granted' },
+      PushNotifications: {
+        addListener: async (event, callback) => {
+          listeners[event] = callback;
+          return { remove: () => {
+            removed.push(event);
+            return event === 'registration' ? new Promise(resolve => { finishRemoval = resolve; }) : Promise.resolve();
+          } };
+        },
+        register: async () => {}
+      },
+      fetch: async () => { posted = true; },
+      document: { documentElement: { lang: 'fr' } },
+      setTimeout: (callback, delay) => { const id = ++timerId; timers.set(id, { callback, delay }); return id; },
+      clearTimeout: id => timers.delete(id),
+      console: { error: (...args) => errors.push(args) }
+    };
+    vm.runInNewContext(client.slice(start, end), context);
+    const request = context.window.registerNativePush('', 'token');
+    const rejected = assert.rejects(request, phase === 'registration' ? /nettoyage des écouteurs push a expiré/
+      : phase === 'registrationError' ? /device error/ : /service push n’a pas répondu/);
+    await new Promise(setImmediate);
+    if (phase === 'registration') void listeners.registration({ value: 'device' });
+    else if (phase === 'registrationError') void listeners.registrationError({ error: 'device error' });
+    else void [...timers.values()].find(timer => timer.delay === 20000).callback();
+    await new Promise(setImmediate);
+    assert.deepEqual(removed.sort(), ['registration', 'registrationError']);
+    const cleanupTimer = [...timers.values()].find(timer => timer.delay === 5000);
+    assert.ok(cleanupTimer);
+    cleanupTimer.callback();
+    await rejected;
+    assert.equal(timers.size, 0);
+    assert.equal(posted, false);
+    assert.equal(errors.length, phase === 'registration' ? 0 : 1);
+    finishRemoval();
+    await listeners.registration({ value: 'device' });
+    assert.equal(posted, false);
+  }
+});
+
 test('native push cleans a listener whose cached registration arrives during setup', async () => {
   const client = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'push-client.js'), 'utf8');
   const start = client.indexOf('window.registerNativePush = async');
