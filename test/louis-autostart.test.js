@@ -23,6 +23,9 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
   const screens = [];
   const paidButtons = new Set();
   const documentListeners = {};
+  const windowListeners = {};
+  const voiceListeners = {};
+  const voices = [];
   let clock = 0;
   let nextTimer = 0;
   let stoppedTracks = 0;
@@ -43,7 +46,7 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
       children.forEach(child => { child.parentElement = this; });
       this.children.unshift(...children);
     }
-    replaceChildren() { this.children = []; this.textContent = ''; }
+    replaceChildren(...children) { this.children = []; this.textContent = ''; this.append(...children); }
     setAttribute(name) {
       if (name === 'data-louis-paid-action') paidButtons.add(this);
     }
@@ -68,9 +71,14 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
   const inputs = [element('louis-auto-open')];
   const context = {
     connectedUser: user,
+    messageDictation: null,
+    taskDictation: null,
+    wellbeingDictation: null,
+    emergencyVoiceRecognition: null,
     localStorage: {
       getItem: key => values.get(key) ?? null,
-      setItem: (key, value) => values.set(key, value)
+      setItem: (key, value) => values.set(key, value),
+      removeItem: key => values.delete(key)
     },
     AbortController,
     document: {
@@ -100,8 +108,12 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
       generationLiaisonLocale: () => 'fr-FR',
       setTimeout(callback, delay) { const id = ++nextTimer; timers.set(id, { callback, at: clock + delay }); return id; },
       clearTimeout: id => timers.delete(id),
-      addEventListener() {},
-      speechSynthesis: { speak: utterance => utterances.push(utterance), cancel() {} },
+      addEventListener(name, listener) { (windowListeners[name] ||= []).push(listener); },
+      speechSynthesis: {
+        speak: utterance => utterances.push(utterance), cancel() {},
+        getVoices: () => voices,
+        addEventListener: (name, listener) => { voiceListeners[name] = listener; }
+      },
       SpeechRecognition: class {
         constructor() { recognitions.push(this); }
         start() { this.started = true; }
@@ -138,6 +150,7 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
     globalThis.stopLouis = arreterLouisAvecConfirmation;
     globalThis.setPreference = reglerOuvertureLouis;
     globalThis.setSpeechRate = reglerDebitVoixLouis;
+    globalThis.setSpeechVoice = reglerVoixLouis;
     globalThis.refreshPreference = actualiserReglageOuvertureLouis;
     globalThis.authorizeMicrophone = reglerMicroLouis;
     globalThis.authorizeAndTalk = autoriserEtParlerLouis;
@@ -168,7 +181,7 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
     }
     clock = target;
   }
-  return { context, element, values, utterances, recognitions, requests, screens, tick, documentListeners,
+  return { context, element, values, voices, voiceListeners, windowListeners, utterances, recognitions, requests, screens, tick, documentListeners,
     stoppedTracks: () => stoppedTracks };
 }
 
@@ -245,6 +258,191 @@ test('slow speeds are available and existing preferences remain effective', () =
     assert.equal(view.utterances[0].rate, Number(rate));
     view.context.refreshPreference(view.context.connectedUser);
     assert.equal(view.element('louis-speech-rate').value, rate);
+  }
+});
+
+test('voice choice lists device voices, persists per account and is used by Louis and the sound test', async () => {
+  const view = createContext();
+  const voice = { voiceURI: 'device-1', name: 'Jean', lang: 'fr-FR' };
+  const another = { voiceURI: 'device-2', name: 'Alex', lang: 'en-US' };
+  view.voices.push(voice, another);
+  view.context.refreshPreference(view.context.connectedUser);
+  const select = view.element('louis-speech-voice');
+  assert.deepEqual(select.children.map(option => option.textContent), [
+    'Voix par défaut de l’appareil', 'Jean (fr-FR)', 'Alex (en-US)'
+  ]);
+  const selected = select.children[1].value;
+  view.context.setSpeechVoice(selected);
+  assert.equal(view.values.get('generation-liaison-louis-speech-voice-senior-1'), selected);
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  assert.equal(view.utterances.at(-1).voice, voice);
+  await view.context.testPermission('son');
+  assert.equal(view.utterances.at(-1).voice, voice);
+  view.context.planningRequest = async () => ({ text: 'Bonjour 🌷' });
+  await view.context.readToday('senior-louis');
+  assert.equal(view.utterances.at(-1).voice, voice);
+  view.context.connectedUser = { id: 'other', role: 'aidant', isPremium: true };
+  view.context.refreshPreference(view.context.connectedUser);
+  assert.equal(select.value, '');
+  await view.context.testPermission('son');
+  assert.equal(view.utterances.at(-1).voice, undefined);
+  view.context.connectedUser = { id: 'senior-1', role: 'senior', isPremium: true };
+  view.context.refreshPreference(view.context.connectedUser);
+  assert.equal(select.value, selected);
+  view.context.setSpeechVoice('');
+  assert.equal(view.values.has('generation-liaison-louis-speech-voice-senior-1'), false);
+});
+
+test('late or missing voices retain the selection and use the device default until it returns', async () => {
+  const voice = { voiceURI: 'device-1', name: 'Jean', lang: 'fr-FR' };
+  const selected = JSON.stringify([voice.voiceURI, voice.name, voice.lang]);
+  const key = 'generation-liaison-louis-speech-voice-senior-1';
+  const view = createContext(undefined, { [key]: selected });
+  view.context.refreshPreference(view.context.connectedUser);
+  assert.equal(view.element('louis-speech-voice').disabled, false);
+  await view.context.testPermission('son');
+  assert.equal(view.utterances.at(-1).voice, undefined);
+  assert.equal(view.values.get(key), selected);
+  view.voices.push({ voiceURI: 'other', name: 'Autre', lang: 'fr-FR' });
+  view.voiceListeners.voiceschanged();
+  assert.match(view.element('louis-speech-voice-status').textContent, /indisponible/);
+  assert.equal(view.element('louis-speech-voice').value, selected);
+  view.voices.push(voice);
+  view.voiceListeners.voiceschanged();
+  assert.equal(view.element('louis-speech-voice-status').textContent, '');
+  assert.equal(view.element('louis-speech-voice').value, selected);
+  await view.context.testPermission('son');
+  assert.equal(view.utterances.at(-1).voice, voice);
+});
+
+test('voices matching the app language appear first without changing the saved choice', () => {
+  const view = createContext();
+  const voices = [
+    { voiceURI: 'en', name: 'English', lang: 'en-US' },
+    { voiceURI: 'fr-ca', name: 'Canada', lang: 'fr-CA' },
+    { voiceURI: 'fr-fr', name: 'France', lang: 'fr-FR' },
+    { voiceURI: 'de', name: 'Deutsch', lang: 'de-DE' }
+  ];
+  view.voices.push(...voices);
+  view.context.refreshPreference(view.context.connectedUser);
+  const select = view.element('louis-speech-voice');
+  assert.deepEqual(select.children.slice(1).map(option => option.textContent),
+    ['France (fr-FR)', 'Canada (fr-CA)', 'English (en-US)', 'Deutsch (de-DE)']);
+  const selected = select.children[2].value;
+  view.context.setSpeechVoice(selected);
+  view.context.window.generationLiaisonLocale = () => 'en-US';
+  view.windowListeners.generationliaisonlanguagechange.forEach(listener => listener());
+  assert.deepEqual(select.children.slice(1).map(option => option.textContent),
+    ['English (en-US)', 'Canada (fr-CA)', 'France (fr-FR)', 'Deutsch (de-DE)']);
+  assert.equal(select.value, selected);
+});
+
+test('the default voice remains selectable when voice enumeration is unavailable', async () => {
+  const key = 'generation-liaison-louis-speech-voice-senior-1';
+  const view = createContext(undefined, { [key]: 'unavailable-voice' });
+  delete view.context.window.speechSynthesis.getVoices;
+  view.context.refreshPreference(view.context.connectedUser);
+  assert.equal(view.element('louis-speech-voice').disabled, false);
+  assert.match(view.element('louis-speech-voice-status').textContent, /indisponibles/);
+  view.context.setSpeechVoice('');
+  assert.equal(view.values.has(key), false);
+  await view.context.testPermission('son');
+  assert.equal(view.utterances.at(-1).voice, undefined);
+});
+
+test('invalid voice choices and free accounts cannot overwrite saved voice preferences', () => {
+  const voice = { voiceURI: 'device-1', name: 'Jean', lang: 'fr-FR' };
+  const selected = JSON.stringify([voice.voiceURI, voice.name, voice.lang]);
+  const key = 'generation-liaison-louis-speech-voice-senior-1';
+  const view = createContext(undefined, { [key]: selected });
+  view.voices.push(voice);
+  view.context.setSpeechVoice('not an available voice');
+  assert.equal(view.values.get(key), selected);
+  assert.match(view.element('louis-permission-status').textContent, /pas disponible/);
+  view.context.connectedUser.isPremium = false;
+  view.context.setSpeechVoice('');
+  assert.equal(view.values.get(key), selected);
+  assert.match(view.element('louis-permission-status').textContent, /version payante/);
+});
+
+test('changing voice during a long reading takes effect on the next segment without restarting it', async () => {
+  const view = createContext();
+  const voice = { voiceURI: 'device-1', name: 'Jean', lang: 'fr-FR' };
+  view.voices.push(voice);
+  view.context.planningRequest = async path => path === '/api/messages/inbox'
+    ? { messages: [{ senderName: 'Famille', body: 'bonjour '.repeat(100) }] } : { notifications: [] };
+  await view.context.readMessages('senior-louis');
+  const first = view.utterances[0];
+  view.context.setSpeechVoice(JSON.stringify([voice.voiceURI, voice.name, voice.lang]));
+  assert.equal(view.utterances.length, 1);
+  assert.equal(first.voice, undefined);
+  first.onend();
+  assert.equal(view.utterances[1].voice, voice);
+});
+
+test('voice sample reports completion only when playback ends, and reports errors and timeouts', async () => {
+  const view = createContext();
+  await view.context.testPermission('son');
+  assert.match(view.element('louis-permission-status').textContent, /en cours/);
+  view.utterances.at(-1).onend();
+  assert.match(view.element('louis-permission-status').textContent, /est terminé/);
+  await view.context.testPermission('son');
+  view.utterances.at(-1).onerror({ error: 'audio-busy' });
+  assert.match(view.element('louis-permission-status').textContent, /son est bloqué/);
+  await view.context.testPermission('son');
+  const timedOut = view.utterances.at(-1);
+  view.tick(15000);
+  assert.match(view.element('louis-permission-status').textContent, /n’a pas terminé/);
+  timedOut.onend();
+  assert.match(view.element('louis-permission-status').textContent, /n’a pas terminé/);
+});
+
+test('stopped and superseded voice samples cannot report a later success', async () => {
+  const view = createContext();
+  await view.context.testPermission('son');
+  const first = view.utterances.at(-1);
+  await view.context.testPermission('son');
+  const second = view.utterances.at(-1);
+  first.onend();
+  assert.match(view.element('louis-permission-status').textContent, /en cours/);
+  view.context.stopLouis();
+  assert.match(view.element('louis-permission-status').textContent, /interrompu/);
+  second.onend();
+  view.tick(15000);
+  assert.match(view.element('louis-permission-status').textContent, /interrompu/);
+});
+
+test('voice sample waits for Louis microphone stop confirmation and needs an explicit retry', async () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  view.utterances[0].onend();
+  const recognition = view.recognitions[0];
+  recognition.abort = () => { recognition.aborted = true; };
+  await view.context.testPermission('son');
+  assert.equal(recognition.aborted, true);
+  assert.equal(view.utterances.length, 1);
+  assert.match(view.element('louis-permission-status').textContent, /Attendez l’arrêt du microphone/);
+  assert.equal(view.context.startWelcome(), false);
+  view.tick(10000);
+  await view.context.testPermission('son');
+  assert.equal(view.utterances.length, 1, 'a stop timeout must not be mistaken for microphone confirmation');
+  recognition.onend();
+  assert.equal(view.utterances.length, 1);
+  await view.context.testPermission('son');
+  assert.equal(view.utterances.length, 2);
+  assert.equal(view.utterances[1].text, 'Bonjour. Je suis Louis.');
+});
+
+test('voice sample does not start during other dictation or emergency voice confirmation', async () => {
+  for (const active of ['messageDictation', 'taskDictation', 'wellbeingDictation', 'emergencyVoiceRecognition']) {
+    const view = createContext();
+    view.context[active] = {};
+    await view.context.testPermission('son');
+    assert.equal(view.utterances.length, 0, active);
+    assert.match(view.element('louis-permission-status').textContent,
+      active === 'emergencyVoiceRecognition' ? /confirmation vocale d’urgence/ : /Arrêtez la dictée/);
   }
 });
 
