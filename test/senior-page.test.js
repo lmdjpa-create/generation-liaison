@@ -6,6 +6,25 @@ const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
 
+test('funeral wishes example does not collect personal wishes or claim legal validity', () => {
+  const start = source.indexOf('<section class="form-card" id="senior-funeral-wishes"');
+  const end = source.indexOf('<section class="form-card" id="senior-game-section"', start);
+  assert.ok(start >= 0 && end > start);
+  const section = source.slice(start, end);
+  assert.doesNotMatch(section, /<(?:input|textarea|form|button)\b/i);
+  assert.match(section, /exemple fictif/i);
+  assert.match(section, /ne crée pas de testament ni de document juridique/);
+  assert.match(section, /ne recueille, n’enregistre et ne transmet ici aucune volonté personnelle/);
+  assert.match(section, /entièrement à la main.*daté précisément.*signé/);
+  assert.match(section, /Ces conditions ne garantissent pas à elles seules la validité/);
+  assert.match(section, /service-public\.gouv\.fr\/particuliers\/vosdroits\/F770/);
+  assert.match(section, /legifrance\.gouv\.fr\/loda\/article_lc\/LEGIARTI000022508670/);
+  assert.match(section, /Un testament peut être modifié ou révoqué/);
+  assert.match(section, /service-public\.gouv\.fr\/particuliers\/vosdroits\/F14935/);
+  assert.match(section, /service-public\.gouv\.fr\/particuliers\/vosdroits\/F1558/);
+  assert.match(section, /service-public\.gouv\.fr\/particuliers\/vosdroits\/F17059/);
+});
+
 test('senior shortcuts pair decorative pictograms with their existing readable actions', () => {
   const actions = source.slice(source.indexOf('id="senior-simple-actions"'), source.indexOf('id="wellbeing-checkin-panel"'));
   for (const [action, label] of [['ouvrirNotifications()', 'Messages'], ['ouvrirJournalSenior()', 'Mon journal'],
