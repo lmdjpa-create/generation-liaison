@@ -7154,7 +7154,9 @@ app.patch('/api/notifications/push-subscriptions', requireAuth, async (req, res)
   try {
     const result = await pool.query(
       `UPDATE app_push_subscriptions
-       SET language = $5
+       SET language = $5,
+           id = CASE WHEN session_token_hash IS NULL THEN $6::uuid ELSE id END,
+           session_token_hash = COALESCE(session_token_hash, $4)
        WHERE user_id = $1 AND platform = $2 AND token = $3
          AND (session_token_hash = $4 OR session_token_hash IS NULL)
          AND EXISTS (
@@ -7162,13 +7164,16 @@ app.patch('/api/notifications/push-subscriptions', requireAuth, async (req, res)
            WHERE session.token_hash = $4 AND session.user_id = $1 AND session.expires_at > CURRENT_TIMESTAMP
          )
        RETURNING id`,
-      [req.authUser.id, platform, token.trim(), createHash('sha256').update(req.authToken).digest('hex'), language]
+      [req.authUser.id, platform, token.trim(), createHash('sha256').update(req.authToken).digest('hex'), language, randomUUID()]
     );
     if (!result.rows.length) {
       return res.status(404).json({ error: 'Cet appareil n’est pas inscrit pour cette session.' });
     }
     res.json({ updated: true });
   } catch (error) {
+    if (error.code === '23503' && error.constraint === 'app_push_subscriptions_session_token_hash_fkey') {
+      return res.status(401).json({ error: 'Votre session a expiré. Reconnectez-vous.' });
+    }
     sendApiError(res, error, 'Impossible de mettre à jour la langue des notifications push.');
   }
 });

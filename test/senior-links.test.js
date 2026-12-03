@@ -5,7 +5,7 @@ const pg = require('pg');
 const delivery = require('../notification-delivery');
 const { TERMS_VERSION, createAuthService } = require('../auth');
 const { assertScheduleAvailable, lockScheduleParticipants } = require('../schedule-conflicts');
-const { randomUUID } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -1265,15 +1265,17 @@ test('push language updates only an existing subscription of the owning session'
   delivery.isConfigured = () => ({ nativePush: true });
   const body = { platform: 'android', token: 'language-device', language: 'en' };
   const getSubscription = async token => (await db.query(
-    'SELECT user_id, session_token_hash, language FROM app_push_subscriptions WHERE platform = $1 AND token = $2',
+    'SELECT id, user_id, session_token_hash, language FROM app_push_subscriptions WHERE platform = $1 AND token = $2',
     ['android', token]
   )).rows;
   try {
     assert.equal((await request('/api/notifications/push-subscriptions', { user: first, body })).status, 201);
+    const ownedId = (await getSubscription(body.token))[0].id;
     assert.equal((await request('/api/notifications/push-subscriptions', {
       user: first, method: 'PATCH', body: { ...body, language: 'fr' }
     })).status, 200);
     assert.equal((await getSubscription(body.token))[0].language, 'fr');
+    assert.equal((await getSubscription(body.token))[0].id, ownedId);
     for (const user of [second, other]) {
       assert.equal((await request('/api/notifications/push-subscriptions', { user, method: 'PATCH', body })).status, 404);
       assert.equal((await getSubscription(body.token))[0].language, 'fr');
@@ -1293,18 +1295,120 @@ test('push language updates only an existing subscription of the owning session'
     assert.equal((await request('/api/notifications/push-subscriptions', { user: second, method: 'PATCH', body })).status, 404);
     assert.equal((await getSubscription(body.token)).length, 0);
 
+    const legacyId = randomUUID();
     await db.query(
       "INSERT INTO app_push_subscriptions (id, user_id, platform, token) VALUES ($1, $2, 'android', $3)",
-      [randomUUID(), first.user.id, 'legacy-language-device']
+      [legacyId, first.user.id, 'legacy-language-device']
     );
     const legacy = { ...body, token: 'legacy-language-device' };
     assert.equal((await request('/api/notifications/push-subscriptions', { user: other, method: 'PATCH', body: legacy })).status, 404);
     assert.equal((await request('/api/notifications/push-subscriptions', { user: first, method: 'PATCH', body: legacy })).status, 200);
     const legacyRow = (await getSubscription(legacy.token))[0];
+    assert.notEqual(legacyRow.id, legacyId);
     assert.equal(legacyRow.language, 'en');
-    assert.equal(legacyRow.session_token_hash, null);
+    assert.equal(legacyRow.session_token_hash, createHash('sha256').update(first.token).digest('hex'));
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: first, method: 'PATCH', body: legacy })).status, 200);
+    assert.equal((await getSubscription(legacy.token))[0].id, legacyRow.id);
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: second, method: 'PATCH', body: legacy })).status, 404);
+    const logout = await fetch(`${baseUrl}/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${first.token}` } });
+    assert.equal(logout.status, 204);
+    assert.equal((await getSubscription(legacy.token)).length, 0);
   } finally {
     delivery.isConfigured = original;
+  }
+});
+
+test('a late provider rejection cannot delete a newly attached legacy subscription', async () => {
+  const user = await register('push-legacy-provider-race@example.test', 'senior');
+  const oldId = randomUUID();
+  const token = 'legacy-provider-race';
+  await db.query(
+    "INSERT INTO app_push_subscriptions (id, user_id, platform, token) VALUES ($1, $2, 'android', $3)",
+    [oldId, user.user.id, token]
+  );
+  let release, reached;
+  const blocked = new Promise(resolve => { release = resolve; });
+  const providerStarted = new Promise(resolve => { reached = resolve; });
+  const context = {
+    require: name => {
+      if (name === 'firebase-admin/app') return { applicationDefault: () => ({}), getApps: () => [{}] };
+      if (name === 'firebase-admin/messaging') return { getMessaging: () => ({
+        sendEachForMulticast: () => { reached(); return blocked; }
+      }) };
+      return require(name);
+    },
+    process: { env: {} }, module: { exports: {} }, URL, console
+  };
+  vm.runInNewContext(`${fs.readFileSync(path.join(__dirname, '..', 'notification-delivery.js'), 'utf8')}
+    this.sendPush = sendPush;`, context);
+  const sending = context.sendPush({
+    user_id: user.user.id, notification_id: randomUUID(),
+    subscriptions: [{ id: oldId, platform: 'android', token, language: 'fr' }], pool: db
+  });
+  const rejected = assert.rejects(sending, /FCM/);
+  try {
+    await providerStarted;
+    const updated = await request('/api/notifications/push-subscriptions', {
+      user, method: 'PATCH', body: { platform: 'android', token, language: 'en' }
+    });
+    assert.equal(updated.status, 200);
+  } finally {
+    release({ responses: [{ success: false, error: { code: 'messaging/registration-token-not-registered' } }], failureCount: 1 });
+    await rejected;
+  }
+  const { rows } = await db.query('SELECT id, session_token_hash, language FROM app_push_subscriptions WHERE token = $1', [token]);
+  assert.equal(rows.length, 1);
+  assert.notEqual(rows[0].id, oldId);
+  assert.equal(rows[0].session_token_hash, createHash('sha256').update(user.token).digest('hex'));
+  assert.equal(rows[0].language, 'en');
+});
+
+test('a late language update cannot attach a legacy subscription to a logged-out session', async () => {
+  const user = await register('push-legacy-late-logout@example.test', 'senior');
+  const token = 'legacy-language-late-logout';
+  await db.query(
+    "INSERT INTO app_push_subscriptions (id, user_id, platform, token) VALUES ($1, $2, 'android', $3)",
+    [randomUUID(), user.user.id, token]
+  );
+  let release, reached;
+  const blocked = new Promise(resolve => { release = resolve; });
+  const atUpdate = new Promise(resolve => { reached = resolve; });
+  beforePushLanguageUpdate = async () => { reached(); await blocked; };
+  try {
+    const updating = request('/api/notifications/push-subscriptions', {
+      user, method: 'PATCH', body: { platform: 'android', token, language: 'en' }
+    });
+    await atUpdate;
+    const logout = await fetch(`${baseUrl}/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${user.token}` } });
+    assert.equal(logout.status, 204);
+    release();
+    assert.equal((await updating).status, 404);
+    const { rows } = await db.query('SELECT session_token_hash, language FROM app_push_subscriptions WHERE token = $1', [token]);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].session_token_hash, null);
+    assert.equal(rows[0].language, 'fr');
+  } finally {
+    release();
+    beforePushLanguageUpdate = null;
+  }
+});
+
+test('a session revoked during legacy push attachment returns an authentication error', async () => {
+  const user = await register('push-legacy-foreign-key@example.test', 'senior');
+  beforePushLanguageUpdate = async () => {
+    const error = new Error('session was removed');
+    error.code = '23503';
+    error.constraint = 'app_push_subscriptions_session_token_hash_fkey';
+    throw error;
+  };
+  try {
+    const response = await request('/api/notifications/push-subscriptions', {
+      user, method: 'PATCH', body: { platform: 'android', token: 'legacy-device', language: 'en' }
+    });
+    assert.equal(response.status, 401);
+    assert.match(response.data.error, /session a expiré/);
+  } finally {
+    beforePushLanguageUpdate = null;
   }
 });
 
