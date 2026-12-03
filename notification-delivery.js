@@ -185,7 +185,7 @@ async function sendPush(delivery) {
   const nativeGroups = new Map();
   for (const subscription of subscriptions.filter(item => item.platform === 'android')) {
     const language = subscription.language === 'en' ? 'en' : 'fr';
-    nativeGroups.set(language, [...(nativeGroups.get(language) || []), subscription.token]);
+    nativeGroups.set(language, [...(nativeGroups.get(language) || []), subscription]);
   }
   const webSubscriptions = subscriptions
     .filter(subscription => subscription.platform === 'web')
@@ -198,24 +198,24 @@ async function sendPush(delivery) {
   if (nativeGroups.size) {
     const app = getFirebaseApp();
     let failureCount = 0;
-    for (const [language, tokens] of nativeGroups) {
+    for (const [language, group] of nativeGroups) {
       const result = await getMessaging(app).sendEachForMulticast({
-        tokens,
+        tokens: group.map(subscription => subscription.token),
         notification: externalNotification(delivery.notification_type, language),
         data: {
           notificationId: delivery.notification_id,
           url: `/app-mobile.html?notification=${encodeURIComponent(delivery.notification_id)}`
         }
       });
-      const invalidTokens = result.responses
-        .map((response, index) => ({ response, token: tokens[index] }))
+      const invalidIds = result.responses
+        .map((response, index) => ({ response, id: group[index].id }))
         .filter(({ response }) => !response.success &&
           ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token'].includes(response.error?.code))
-        .map(({ token }) => token);
-      if (invalidTokens.length) {
+        .map(({ id }) => id);
+      if (invalidIds.length) {
         await delivery.pool.query(
-          'DELETE FROM app_push_subscriptions WHERE platform = \'android\' AND token = ANY($1)',
-          [invalidTokens]
+          'DELETE FROM app_push_subscriptions WHERE id = ANY($1::uuid[])',
+          [invalidIds]
         );
       }
       failureCount += result.failureCount;

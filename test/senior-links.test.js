@@ -33,6 +33,7 @@ let failTabletMail = false;
 let checkedOutClients = 0;
 let failConsentListing = false;
 let beforePushInsert = null;
+let beforePushLanguageUpdate = null;
 
 before(async () => {
   db = new PGlite();
@@ -41,6 +42,9 @@ before(async () => {
     async query(sql, values) {
       if (beforePushInsert && sql.includes('INSERT INTO app_push_subscriptions') && sql.includes('session_token_hash')) {
         await beforePushInsert();
+      }
+      if (beforePushLanguageUpdate && sql.includes('UPDATE app_push_subscriptions') && sql.includes('SET language')) {
+        await beforePushLanguageUpdate();
       }
       if (failConsentListing && sql.includes('SELECT recipient.id, recipient.name, organization.name AS organization_name')) {
         throw new Error('test consent listing failure');
@@ -1210,12 +1214,14 @@ test('push subscriptions follow the session that last registered the device', as
   delivery.isConfigured = () => ({ nativePush: true });
   const body = { platform: 'android', token: 'session-device' };
   const subscription = async () => (await db.query(
-    'SELECT user_id, session_token_hash FROM app_push_subscriptions WHERE platform = $1 AND token = $2',
+    'SELECT id, user_id, session_token_hash FROM app_push_subscriptions WHERE platform = $1 AND token = $2',
     [body.platform, body.token]
   )).rows;
   try {
     assert.equal((await request('/api/notifications/push-subscriptions', { user: first, body })).status, 201);
+    const originalId = (await subscription())[0].id;
     assert.equal((await request('/api/notifications/push-subscriptions', { user: second, body })).status, 201);
+    assert.notEqual((await subscription())[0].id, originalId);
     const staleRemoval = await request('/api/notifications/push-subscriptions', { user: first, method: 'DELETE', body });
     assert.equal(staleRemoval.status, 409);
     assert.match(staleRemoval.data.error, /autre session/);
@@ -1247,6 +1253,121 @@ test('push removal protects a device reassigned to another account and remains i
   } finally {
     delivery.isConfigured = original;
   }
+});
+
+test('push language updates only an existing subscription of the owning session', async () => {
+  const first = await register('push-language-first@example.test', 'senior');
+  const second = (await request('/api/auth/login', {
+    body: { email: 'push-language-first@example.test', password: 'a-test-password-123' }
+  })).data;
+  const other = await register('push-language-other@example.test', 'senior');
+  const original = delivery.isConfigured;
+  delivery.isConfigured = () => ({ nativePush: true });
+  const body = { platform: 'android', token: 'language-device', language: 'en' };
+  const getSubscription = async token => (await db.query(
+    'SELECT user_id, session_token_hash, language FROM app_push_subscriptions WHERE platform = $1 AND token = $2',
+    ['android', token]
+  )).rows;
+  try {
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: first, body })).status, 201);
+    assert.equal((await request('/api/notifications/push-subscriptions', {
+      user: first, method: 'PATCH', body: { ...body, language: 'fr' }
+    })).status, 200);
+    assert.equal((await getSubscription(body.token))[0].language, 'fr');
+    for (const user of [second, other]) {
+      assert.equal((await request('/api/notifications/push-subscriptions', { user, method: 'PATCH', body })).status, 404);
+      assert.equal((await getSubscription(body.token))[0].language, 'fr');
+    }
+    assert.equal((await request('/api/notifications/push-subscriptions', {
+      user: first, method: 'PATCH', body: { ...body, language: 'en-US' }
+    })).status, 400);
+    assert.equal((await request('/api/notifications/push-subscriptions', {
+      method: 'PATCH', body
+    })).status, 401);
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: second, body })).status, 201);
+    assert.equal((await request('/api/notifications/push-subscriptions', {
+      user: first, method: 'PATCH', body: { ...body, language: 'fr' }
+    })).status, 404);
+    assert.equal((await getSubscription(body.token))[0].language, 'en');
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: second, method: 'DELETE', body })).status, 200);
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: second, method: 'PATCH', body })).status, 404);
+    assert.equal((await getSubscription(body.token)).length, 0);
+
+    await db.query(
+      "INSERT INTO app_push_subscriptions (id, user_id, platform, token) VALUES ($1, $2, 'android', $3)",
+      [randomUUID(), first.user.id, 'legacy-language-device']
+    );
+    const legacy = { ...body, token: 'legacy-language-device' };
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: other, method: 'PATCH', body: legacy })).status, 404);
+    assert.equal((await request('/api/notifications/push-subscriptions', { user: first, method: 'PATCH', body: legacy })).status, 200);
+    const legacyRow = (await getSubscription(legacy.token))[0];
+    assert.equal(legacyRow.language, 'en');
+    assert.equal(legacyRow.session_token_hash, null);
+  } finally {
+    delivery.isConfigured = original;
+  }
+});
+
+test('a late push language update cannot restore or reclaim a device', async () => {
+  const first = await register('push-language-race-first@example.test', 'senior');
+  const second = await register('push-language-race-second@example.test', 'senior');
+  const original = delivery.isConfigured;
+  delivery.isConfigured = () => ({ nativePush: true });
+  try {
+    for (const action of ['delete', 'reassign']) {
+      const body = { platform: 'android', token: `language-race-${action}`, language: 'fr' };
+      assert.equal((await request('/api/notifications/push-subscriptions', { user: first, body })).status, 201);
+      let release, reached;
+      const blocked = new Promise(resolve => { release = resolve; });
+      const atUpdate = new Promise(resolve => { reached = resolve; });
+      beforePushLanguageUpdate = async () => { reached(); await blocked; };
+      try {
+        const updating = request('/api/notifications/push-subscriptions', {
+          user: first, method: 'PATCH', body: { ...body, language: 'en' }
+        });
+        await atUpdate;
+        const replacement = action === 'delete'
+          ? await request('/api/notifications/push-subscriptions', { user: first, method: 'DELETE', body })
+          : await request('/api/notifications/push-subscriptions', { user: second, body });
+        assert.equal(replacement.status, action === 'delete' ? 200 : 201);
+        release();
+        assert.equal((await updating).status, 404);
+        const rows = (await db.query(
+          'SELECT user_id, language FROM app_push_subscriptions WHERE platform = $1 AND token = $2',
+          [body.platform, body.token]
+        )).rows;
+        if (action === 'delete') assert.equal(rows.length, 0);
+        else {
+          assert.equal(rows.length, 1);
+          assert.equal(rows[0].user_id, second.user.id);
+          assert.equal(rows[0].language, 'fr');
+        }
+      } finally {
+        release();
+        beforePushLanguageUpdate = null;
+      }
+    }
+  } finally {
+    delivery.isConfigured = original;
+  }
+});
+
+test('a pending professional can update the language of their device', async () => {
+  const professional = await register('push-language-pending-pro@example.test', 'pro');
+  await db.query(
+    "INSERT INTO app_push_subscriptions (id, user_id, platform, token) VALUES ($1, $2, 'android', $3)",
+    [randomUUID(), professional.user.id, 'pending-pro-language-device']
+  );
+  const response = await request('/api/notifications/push-subscriptions', {
+    user: professional, method: 'PATCH',
+    body: { platform: 'android', token: 'pending-pro-language-device', language: 'en' }
+  });
+  assert.equal(response.status, 200);
+  const result = await db.query(
+    'SELECT language FROM app_push_subscriptions WHERE user_id = $1 AND token = $2',
+    [professional.user.id, 'pending-pro-language-device']
+  );
+  assert.equal(result.rows[0].language, 'en');
 });
 
 test('a push registration arriving after logout cannot restore the subscription', async () => {

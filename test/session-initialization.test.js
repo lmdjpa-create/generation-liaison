@@ -962,6 +962,23 @@ test('a corrupt push record does not prevent server logout', async () => {
   assert.equal(app.calls[0][1], false);
 });
 
+test('account closure leaves shared device push subscriptions intact', async () => {
+  for (const platform of ['web', 'android']) {
+    const app = createLogout({ platform, token: 'shared-token' });
+    let deviceTouched = false;
+    app.context.navigator.serviceWorker = { getRegistration: async () => {
+      deviceTouched = true;
+      return { pushManager: { getSubscription: async () => ({ unsubscribe: async () => {} }) } };
+    } };
+    app.context.window.Capacitor = { isNativePlatform: () => true };
+    app.context.window.unregisterNativePush = async () => { deviceTouched = true; };
+    await app.context.logout({ sessionAlreadyRevoked: true });
+    assert.equal(deviceTouched, false);
+    assert.equal(app.storage.has('push'), false);
+    assert.equal(app.storage.has('session'), false);
+  }
+});
+
 test('a late account closure response cannot log out or alter a new session', async () => {
   for (const outcome of ['success', 'failure']) {
     let authorization = 'Bearer old', finish, reject;
@@ -1167,40 +1184,6 @@ test('a late server logout does not return a newly connected user to login', asy
   assert.equal(app.element('auth-box').style.display, 'new-session');
   assert.equal(app.element('nav-bar').style.display, 'new-session');
   assert.deepEqual(app.calls, []);
-});
-
-test('revoked-session push cleanup stops when another session connects', async () => {
-  for (const phase of ['registration', 'subscription']) {
-    const app = createLogout({ platform: 'web', token: 'old-push' });
-    let finishRegistration;
-    let finishSubscription;
-    let notifySubscriptionStarted;
-    const subscriptionStarted = new Promise(resolve => { notifySubscriptionStarted = resolve; });
-    let unsubscribed = 0;
-    const registration = { pushManager: {
-      getSubscription: () => new Promise(resolve => { finishSubscription = resolve; notifySubscriptionStarted(); })
-    } };
-    app.context.navigator.serviceWorker = {
-      getRegistration: () => new Promise(resolve => { finishRegistration = resolve; })
-    };
-    const logout = app.context.logout({ sessionAlreadyRevoked: true });
-    if (phase === 'subscription') {
-      finishRegistration(registration);
-      await subscriptionStarted;
-    }
-    app.storage.set('session', 'new-token');
-    app.storage.set('push', JSON.stringify({ platform: 'web', token: 'new-push' }));
-    app.context.authenticatedViewRevision++;
-    app.element('auth-box').style.display = 'new-session';
-    if (phase === 'registration') finishRegistration(registration);
-    else finishSubscription({ unsubscribe: () => { unsubscribed++; } });
-    await logout;
-    assert.equal(unsubscribed, 0);
-    assert.equal(app.storage.get('session'), 'new-token');
-    assert.equal(JSON.parse(app.storage.get('push')).token, 'new-push');
-    assert.equal(app.element('auth-box').style.display, 'new-session');
-    assert.deepEqual(app.calls, []);
-  }
 });
 
 test('normal logout still clears the session and reports completion', async () => {

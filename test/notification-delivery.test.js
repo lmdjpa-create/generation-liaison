@@ -3,8 +3,50 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
+const { PGlite } = require('@electric-sql/pglite');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'notification-delivery.js'), 'utf8');
+
+test('late push provider failures cannot remove a replacement registration', async () => {
+  const db = new PGlite();
+  await db.query('CREATE TABLE app_push_subscriptions (id UUID PRIMARY KEY, platform TEXT, token TEXT)');
+  try {
+    for (const platform of ['android', 'web']) {
+      for (const replaced of [false, true]) {
+        await db.query('DELETE FROM app_push_subscriptions');
+        const oldId = '00000000-0000-4000-8000-000000000001';
+        const newId = '00000000-0000-4000-8000-000000000002';
+        const token = platform === 'web' ? JSON.stringify({ endpoint: 'https://push.example.test/device' }) : 'native-token';
+        await db.query('INSERT INTO app_push_subscriptions VALUES ($1, $2, $3)', [oldId, platform, token]);
+        let finish;
+        const pending = new Promise(resolve => { finish = resolve; });
+        const mocks = {
+          'firebase-admin/app': { applicationDefault: () => ({}), getApps: () => [{}] },
+          'firebase-admin/messaging': { getMessaging: () => ({ sendEachForMulticast: () => pending }) },
+          'web-push': { setVapidDetails() {}, sendNotification: async () => { await pending; throw { statusCode: 410 }; } },
+          twilio: {}, resend: {}
+        };
+        const context = {
+          require: name => mocks[name],
+          process: { env: { WEB_PUSH_PUBLIC_KEY: 'test', WEB_PUSH_PRIVATE_KEY: 'test', WEB_PUSH_SUBJECT: 'mailto:test@example.test' } },
+          module: { exports: {} }, URL, console
+        };
+        vm.runInNewContext(`${source}\nglobalThis.testSendPush = sendPush;`, context);
+        const sending = context.testSendPush({
+          notification_id: 'notification', subscriptions: [{ id: oldId, platform, token }], pool: db
+        });
+        const checked = platform === 'android' ? assert.rejects(sending, /FCM/) : sending;
+        if (replaced) await db.query('UPDATE app_push_subscriptions SET id = $1 WHERE id = $2', [newId, oldId]);
+        finish({ responses: [{ success: false, error: { code: 'messaging/registration-token-not-registered' } }], failureCount: 1 });
+        await checked;
+        const { rows } = await db.query('SELECT id FROM app_push_subscriptions');
+        assert.deepEqual(rows.map(row => row.id), replaced ? [newId] : []);
+      }
+    }
+  } finally {
+    await db.close();
+  }
+});
 
 test('tablet emails contain the confirmed tracking, use idempotency, and reject unacknowledged delivery', async () => {
   const sent = [];

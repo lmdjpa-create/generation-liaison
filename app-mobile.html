@@ -3009,6 +3009,7 @@
         <p class="helper-text push-status" aria-live="polite">Vérification des notifications…</p>
         <p class="helper-text">Les nouvelles notifications n’affichent ni nom ni contenu personnel sur l’écran verrouillé. Une alerte d’urgence ou de sécurité peut toutefois être identifiée ; vous pouvez masquer les aperçus dans les réglages de l’appareil.</p>
         <p class="helper-text">Les notifications et nouveaux messages peuvent être envoyés en notification push, même lorsque l’application est fermée. Activez-les sur chaque appareil et autorisez-les dans ses réglages. La réception dépend de l’appareil, du navigateur et du service ; elle n’est pas garantie. La déconnexion les désactive sur cet appareil.</p>
+        <p class="helper-text">La désactivation arrête les futurs envois par l’application, mais ne retire pas l’autorisation dans les réglages de l’appareil ou du navigateur. Une notification déjà en cours peut encore arriver.</p>
         <p class="helper-text">Les SMS et e-mails sont facultatifs. Les messages ne contiennent pas le détail du rendez-vous. Le numéro doit être au format international (+33…).</p>
         <form class="notification-preferences-form form-grid" data-role="senior">
             <label class="notification-choice"><input type="checkbox" data-email-enabled> Recevoir les notifications à mon adresse e-mail de connexion</label>
@@ -3026,6 +3027,7 @@
         <p class="helper-text push-status" aria-live="polite">Vérification des notifications…</p>
         <p class="helper-text">Les nouvelles notifications n’affichent ni nom ni contenu personnel sur l’écran verrouillé. Une alerte d’urgence ou de sécurité peut toutefois être identifiée ; vous pouvez masquer les aperçus dans les réglages de l’appareil.</p>
         <p class="helper-text">Les notifications et nouveaux messages peuvent être envoyés en notification push, même lorsque l’application est fermée. Activez-les sur chaque appareil et autorisez-les dans ses réglages. La réception dépend de l’appareil, du navigateur et du service ; elle n’est pas garantie. La déconnexion les désactive sur cet appareil.</p>
+        <p class="helper-text">La désactivation arrête les futurs envois par l’application, mais ne retire pas l’autorisation dans les réglages de l’appareil ou du navigateur. Une notification déjà en cours peut encore arriver.</p>
         <p class="helper-text">Les SMS et e-mails sont facultatifs. Les messages ne contiennent pas le détail du rendez-vous. Le numéro doit être au format international (+33…).</p>
         <form class="notification-preferences-form form-grid" data-role="aidant">
             <label class="notification-choice"><input type="checkbox" data-email-enabled> Recevoir les notifications à mon adresse e-mail de connexion</label>
@@ -3052,6 +3054,7 @@
         <p class="helper-text push-status" aria-live="polite">Vérification des notifications…</p>
         <p class="helper-text">Les nouvelles notifications n’affichent ni nom ni contenu personnel sur l’écran verrouillé. Une alerte d’urgence ou de sécurité peut toutefois être identifiée ; vous pouvez masquer les aperçus dans les réglages de l’appareil.</p>
         <p class="helper-text">Les notifications et nouveaux messages peuvent être envoyés en notification push, même lorsque l’application est fermée. Activez-les sur chaque appareil et autorisez-les dans ses réglages. La réception dépend de l’appareil, du navigateur et du service ; elle n’est pas garantie. La déconnexion les désactive sur cet appareil.</p>
+        <p class="helper-text">La désactivation arrête les futurs envois par l’application, mais ne retire pas l’autorisation dans les réglages de l’appareil ou du navigateur. Une notification déjà en cours peut encore arriver.</p>
         <p class="helper-text">Les SMS et e-mails sont facultatifs. Les messages ne contiennent pas le détail du rendez-vous. Le numéro doit être au format international (+33…).</p>
         <form class="notification-preferences-form form-grid" data-role="pro">
             <label class="notification-choice"><input type="checkbox" data-email-enabled> Recevoir les notifications à mon adresse e-mail de connexion</label>
@@ -3529,7 +3532,9 @@
     let notificationPreferencesSession = null;
     let notificationPreferencesSaving = null;
     const notificationPushOperations = new Set();
+    const notificationPushLanguageSyncs = new Map();
     let notificationPushRevision = 0;
+    let notificationPushUnavailableAuthorization = null;
     const invitationResponsesPending = new Map();
     const associationResponsesPending = new Map();
     let inboxLoadId = 0;
@@ -9260,29 +9265,56 @@
             notificationPreferencesSession?.userId === userId && notificationPreferencesSession.role === role &&
             notificationPreferencesSession.authorization === authorization);
         if (!isCurrentSession() || notificationPushOperations.has(authorization)) return;
-        let registered;
+        const previous = notificationPushLanguageSyncs.get(authorization);
+        const pushRevision = notificationPushRevision;
+        const pending = (async () => {
+            if (previous) await previous;
+            if (!isCurrentSession() || notificationPushOperations.has(authorization)) return;
+            let registered;
+            try {
+                registered = JSON.parse(localStorage.getItem(PUSH_TOKEN_KEY) || 'null');
+            } catch (error) {
+                console.error('Impossible de lire l’abonnement push de cet appareil :', error);
+                return;
+            }
+            if (!registered || !['android', 'web'].includes(registered.platform) ||
+                typeof registered.token !== 'string' || !isCurrentSession()) return;
+            try {
+                await planningRequest('/api/notifications/push-subscriptions', {
+                    method: 'PATCH',
+                    includeSenior: false,
+                    body: {
+                        platform: registered.platform,
+                        token: registered.token,
+                        language: document.documentElement.lang === 'en' ? 'en' : 'fr'
+                    }
+                });
+            } catch (error) {
+                if (isCurrentSession()) {
+                    if (error.status === 404 && notificationPushRevision === pushRevision &&
+                        !notificationPushOperations.has(authorization)) {
+                        notificationPushUnavailableAuthorization = authorization;
+                        const button = document.querySelector(`.enable-push-button[data-role="${role}"]`);
+                        const status = document.querySelector(`#notification-settings-${role} .push-status`);
+                        if (button) {
+                            button.disabled = false;
+                            afficherTexteNotification(button, 'Activer les notifications sur cet appareil');
+                        }
+                        if (status) afficherTexteNotification(status,
+                            'Cet appareil n’est pas inscrit pour cette session. Activez les notifications dans les réglages.');
+                        return;
+                    }
+                    console.error('Impossible de mettre à jour la langue des notifications push :', error);
+                } else console.error('Mise à jour de la langue push devenue obsolète :', error);
+            }
+        })();
+        notificationPushLanguageSyncs.set(authorization, pending);
         try {
-            registered = JSON.parse(localStorage.getItem(PUSH_TOKEN_KEY) || 'null');
-        } catch (error) {
-            console.error('Impossible de lire l’abonnement push de cet appareil :', error);
-            return;
-        }
-        if (!registered || !['android', 'web'].includes(registered.platform) ||
-            typeof registered.token !== 'string' || !isCurrentSession()) return;
-        try {
-            await planningRequest('/api/notifications/push-subscriptions', {
-                method: 'POST',
-                includeSenior: false,
-                body: {
-                    platform: registered.platform,
-                    token: registered.token,
-                    language: document.documentElement.lang === 'en' ? 'en' : 'fr'
-                }
-            });
-        } catch (error) {
-            if (isCurrentSession()) {
-                console.error('Impossible de mettre à jour la langue des notifications push :', error);
-            } else console.error('Mise à jour de la langue push devenue obsolète :', error);
+            await pending;
+        } finally {
+            if (notificationPushLanguageSyncs.get(authorization) === pending) {
+                notificationPushLanguageSyncs.delete(authorization);
+            }
         }
     }
 
@@ -9294,6 +9326,7 @@
         notificationPreferencesRevision++;
         notificationPreferencesSession = user ? { userId: user.id, role: user.role, authorization } : null;
         notificationPreferencesSaving = null;
+        notificationPushUnavailableAuthorization = null;
         document.querySelectorAll('.notification-preferences-form').forEach(form => {
             form.reset();
             form.querySelector('button[type="submit"]').disabled = false;
@@ -9345,7 +9378,8 @@
             const pushConfigured = platform === 'ios' ? false : platform === 'android'
                 ? configuration.channels.nativePush
                 : configuration.channels.webPush;
-            const pushRegistered = Boolean(localStorage.getItem(PUSH_TOKEN_KEY));
+            const pushRegistered = Boolean(localStorage.getItem(PUSH_TOKEN_KEY)) &&
+                notificationPushUnavailableAuthorization !== authorization;
             pushButton.disabled = notificationPushOperations.has(authorization) || (!pushConfigured && !pushRegistered);
             afficherTexteNotification(pushButton, pushRegistered
                 ? 'Désactiver les notifications sur cet appareil'
@@ -9384,6 +9418,9 @@
         const status = document.querySelector(`#notification-settings-${role} .push-status`);
         const platform = window.Capacitor?.getPlatform?.();
         try {
+            const languageSync = notificationPushLanguageSyncs.get(authorization);
+            if (languageSync) await languageSync;
+            if (!isCurrentSession()) return;
             if (platform === 'ios') {
                 throw new Error(window.generationLiaisonTranslate('Les notifications sur l’application iPhone ne sont pas encore disponibles.'));
             }
@@ -9431,6 +9468,7 @@
                     token: JSON.stringify(subscription.toJSON())
                 }));
             }
+            if (notificationPushUnavailableAuthorization === authorization) notificationPushUnavailableAuthorization = null;
             localStorage.removeItem('pushWasDisabled');
             afficherTexteNotification(status, 'Notifications push activées sur cet appareil.');
             await chargerPreferencesNotification();
@@ -9515,7 +9553,8 @@
             });
         });
         document.querySelectorAll('.enable-push-button').forEach(button => {
-            button.addEventListener('click', () => localStorage.getItem(PUSH_TOKEN_KEY)
+            button.addEventListener('click', () => localStorage.getItem(PUSH_TOKEN_KEY) &&
+                notificationPushUnavailableAuthorization !== authHeaders(false).Authorization
                 ? desactiverNotificationsPush(button)
                 : activerNotificationsPush(button));
         });
@@ -9597,6 +9636,9 @@
         button.disabled = true;
         const status = document.querySelector(`#notification-settings-${role} .push-status`);
         try {
+            const languageSync = notificationPushLanguageSyncs.get(authorization);
+            if (languageSync) await languageSync;
+            if (!isCurrentSession()) return;
             const registered = JSON.parse(localStorage.getItem(PUSH_TOKEN_KEY) || 'null');
             if (registered) {
                 await planningRequest('/api/notifications/push-subscriptions', {
@@ -9604,16 +9646,6 @@
                     includeSenior: false,
                     body: registered
                 });
-                if (!isCurrentSession()) return;
-                if (registered.platform === 'web') {
-                    const registration = await navigator.serviceWorker.getRegistration('/push-service-worker.js');
-                    if (!isCurrentSession()) return;
-                    const subscription = await registration?.pushManager.getSubscription();
-                    if (!isCurrentSession()) return;
-                    await subscription?.unsubscribe();
-                } else if (window.Capacitor?.isNativePlatform?.()) {
-                    await window.unregisterNativePush?.();
-                }
                 if (!isCurrentSession()) return;
                 localStorage.removeItem(PUSH_TOKEN_KEY);
             }
@@ -15884,24 +15916,6 @@
         }
         if (sessionAlreadyRevoked) {
             localStorage.removeItem(PUSH_TOKEN_KEY);
-            if (registeredPush?.platform === 'web') {
-                try {
-                    const registration = await navigator.serviceWorker.getRegistration('/push-service-worker.js');
-                    if (!isCurrentLogout()) return;
-                    const subscription = await registration?.pushManager.getSubscription();
-                    if (isCurrentLogout()) await subscription?.unsubscribe();
-                } catch (error) {
-                    console.error('Désactivation locale des notifications push impossible :', error);
-                    revocationFailed = true;
-                }
-            } else if (registeredPush && window.Capacitor?.isNativePlatform?.()) {
-                try {
-                    await window.unregisterNativePush?.();
-                } catch (error) {
-                    console.error('Désactivation locale des notifications natives impossible :', error);
-                    revocationFailed = true;
-                }
-            }
         }
         if (!isCurrentLogout()) {
             await revoquerSessionServeur();

@@ -106,7 +106,7 @@ function sendApiError(res, error, fallbackMessage) {
 function canAccessAccountSettings(req) {
   return (req.method === 'GET' && req.path === '/api/notifications/config') ||
     (['GET', 'PUT'].includes(req.method) && req.path === '/api/notifications/preferences') ||
-    (['POST', 'DELETE'].includes(req.method) && req.path === '/api/notifications/push-subscriptions') ||
+    (['POST', 'PATCH', 'DELETE'].includes(req.method) && req.path === '/api/notifications/push-subscriptions') ||
     (req.method === 'PUT' && req.path === '/api/account/profile') ||
     (['GET', 'PUT'].includes(req.method) && req.path === '/api/account/tablet-interest') ||
     (['GET', 'PUT', 'DELETE'].includes(req.method) && req.path === '/api/account/profile-photo') ||
@@ -7129,7 +7129,7 @@ app.post('/api/notifications/push-subscriptions', requireAuth, async (req, res) 
        FROM app_sessions session
        WHERE session.token_hash = $6 AND session.user_id = $2 AND session.expires_at > CURRENT_TIMESTAMP
        ON CONFLICT (platform, token)
-       DO UPDATE SET user_id = EXCLUDED.user_id, language = EXCLUDED.language,
+       DO UPDATE SET id = EXCLUDED.id, user_id = EXCLUDED.user_id, language = EXCLUDED.language,
          session_token_hash = EXCLUDED.session_token_hash, created_at = CURRENT_TIMESTAMP
        RETURNING id`,
       [randomUUID(), req.authUser.id, platform, normalizedToken, language, sessionHash]
@@ -7141,6 +7141,35 @@ app.post('/api/notifications/push-subscriptions', requireAuth, async (req, res) 
       return res.status(401).json({ error: 'Votre session a expiré. Reconnectez-vous.' });
     }
     sendApiError(res, error, 'Impossible d’enregistrer cet appareil pour les notifications.');
+  }
+});
+
+app.patch('/api/notifications/push-subscriptions', requireAuth, async (req, res) => {
+  const { platform, token, language } = req.body || {};
+  if (!['android', 'ios', 'web'].includes(platform) ||
+      typeof token !== 'string' || !token.trim() || token.length > 8192 ||
+      !['fr', 'en'].includes(language)) {
+    return res.status(400).json({ error: 'Inscription push invalide.' });
+  }
+  try {
+    const result = await pool.query(
+      `UPDATE app_push_subscriptions
+       SET language = $5
+       WHERE user_id = $1 AND platform = $2 AND token = $3
+         AND (session_token_hash = $4 OR session_token_hash IS NULL)
+         AND EXISTS (
+           SELECT 1 FROM app_sessions session
+           WHERE session.token_hash = $4 AND session.user_id = $1 AND session.expires_at > CURRENT_TIMESTAMP
+         )
+       RETURNING id`,
+      [req.authUser.id, platform, token.trim(), createHash('sha256').update(req.authToken).digest('hex'), language]
+    );
+    if (!result.rows.length) {
+      return res.status(404).json({ error: 'Cet appareil n’est pas inscrit pour cette session.' });
+    }
+    res.json({ updated: true });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de mettre à jour la langue des notifications push.');
   }
 });
 

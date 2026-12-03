@@ -3794,7 +3794,7 @@ test('notification activation is offered only when the server is configured', as
     connectedUser: { id: 'user', role: 'senior' },
     authHeaders: () => ({ Authorization: 'Bearer session' }), notificationPreferencesRevision: 0, notificationPreferencesSaving: null,
     notificationPreferencesSession: { userId: 'user', role: 'senior', authorization: 'Bearer session' },
-    notificationPushOperations: new Set(), notificationPushRevision: 0,
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
     afficherTexteNotification: (element, text) => { element.textContent = text; },
     document: { querySelector: selector => {
       if (selector.startsWith('.notification-preferences-form')) return form;
@@ -3844,7 +3844,7 @@ test('notification preferences ignore stale sessions and do not reload during a 
   const pushButton = {}, status = {}, channels = {}, toasts = [];
   const context = {
     connectedUser: { id: 'user', role: 'aidant' }, notificationPreferencesRevision: 0,
-    notificationPreferencesSession: null, notificationPreferencesSaving: null, notificationPushOperations: new Set(), notificationPushRevision: 0,
+    notificationPreferencesSession: null, notificationPreferencesSaving: null, notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
     authHeaders: () => ({ Authorization: authorization }),
     document: {
       querySelector: selector => selector.startsWith('.notification-preferences-form') ? form
@@ -3949,7 +3949,7 @@ test('iOS native push is unavailable without affecting Android or existing remov
     connectedUser: { id: 'user-1', role: 'senior' },
     authHeaders: () => ({ Authorization: 'Bearer session' }), notificationPreferencesRevision: 0, notificationPreferencesSaving: null,
     notificationPreferencesSession: { userId: 'user-1', role: 'senior', authorization: 'Bearer session' },
-    notificationPushOperations: new Set(), notificationPushRevision: 0,
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
     afficherTexteNotification: (element, text) => { element.textContent = text; },
     document: { querySelector: selector => {
       if (selector.startsWith('.notification-preferences-form')) return form;
@@ -3995,7 +3995,7 @@ test('notification permission is requested once only when supported and configur
     connectedUser: { id: 'user-1', role: 'senior' },
     authHeaders: () => ({ Authorization: 'Bearer session' }),
     notificationPreferencesSession: { userId: 'user-1', role: 'senior', authorization: 'Bearer session' },
-    notificationPushOperations: new Set(), notificationPushRevision: 0,
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
     afficherTexteNotification: (element, text) => { element.textContent = text; },
     navigator: { serviceWorker: {} },
     window: { PushManager: {}, Notification: notification },
@@ -4055,7 +4055,7 @@ test('automatic notification permission ignores an earlier session of the same a
       connectedUser: { id: 'user', role: 'senior' },
       authHeaders: () => ({ Authorization: authorization }),
       notificationPreferencesSession: { userId: 'user', role: 'senior', authorization },
-      notificationPushOperations: new Set(), notificationPushRevision: 0,
+      notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
       navigator: { serviceWorker: {} }, window: { PushManager: {}, Notification: notification },
       Notification: notification, PUSH_TOKEN_KEY: 'push',
       localStorage: { getItem: key => stored.get(key) || null, setItem: (key, value) => stored.set(key, value) },
@@ -4094,7 +4094,7 @@ test('automatic notification permission cannot use an outdated view or overlap a
     connectedUser: { id: 'user', role: 'senior' },
     authHeaders: () => ({ Authorization: authorization }),
     notificationPreferencesSession: { userId: 'user', role: 'senior', authorization: 'Bearer old' },
-    notificationPushOperations: new Set(), notificationPushRevision: 0,
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
     navigator: { serviceWorker: {} }, window: { PushManager: {}, Notification: {} },
     Notification: { permission: 'default' }, PUSH_TOKEN_KEY: 'push',
     localStorage: { getItem: () => null, setItem() {} },
@@ -4131,7 +4131,7 @@ test('a late permission response cannot overwrite a completed push deactivation'
     connectedUser: { id: 'user', role: 'senior' },
     authHeaders: () => ({ Authorization: 'Bearer session' }),
     notificationPreferencesSession: { userId: 'user', role: 'senior', authorization: 'Bearer session' },
-    notificationPushOperations: new Set(), notificationPushRevision: 0,
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
     window: {
       Capacitor: { getPlatform: () => 'android', isNativePlatform: () => true },
       requestNativePushPermission: () => permission, generationLiaisonTranslate: text => text
@@ -4211,7 +4211,7 @@ test('web push activation stops local updates when its session changes', async (
       connectedUser: { id: 'user', role: 'aidant' },
       authHeaders: () => ({ Authorization: authorization }),
       notificationPreferencesSession: { userId: 'user', role: 'aidant', authorization },
-      notificationPushOperations: new Set(), notificationPushRevision: 0,
+      notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
       window: { PushManager: {}, Notification: {}, generationLiaisonTranslate: text => text },
       Notification: { permission: phase === 'permission' ? 'default' : 'granted',
         requestPermission: () => pending },
@@ -4281,7 +4281,7 @@ test('web push activation uses account scope rather than the selected senior', a
     connectedUser: { id: 'user', role: 'aidant' },
     authHeaders: () => ({ Authorization: 'Bearer session' }),
     notificationPreferencesSession: { userId: 'user', role: 'aidant', authorization: 'Bearer session' },
-    notificationPushOperations: new Set(), notificationPushRevision: 0,
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
     window: { PushManager: {}, Notification: {}, generationLiaisonTranslate: text => text },
     Notification: { permission: 'granted' },
     navigator: { serviceWorker: { register: async () => ({
@@ -4316,7 +4316,7 @@ test('push activation and deactivation cannot overlap in the same session', asyn
     connectedUser: { id: 'user', role: 'aidant' },
     authHeaders: () => ({ Authorization: 'Bearer original-token' }),
     notificationPreferencesSession: { userId: 'user', role: 'aidant', authorization: 'Bearer original-token' },
-    notificationPushOperations: new Set(), notificationPushRevision: 0,
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
     window: {
       Capacitor: { getPlatform: () => 'android', isNativePlatform: () => true },
       registerNativePush: (url, token) => { calls.push(['register', token]); return pending; },
@@ -4344,7 +4344,7 @@ test('push activation and deactivation cannot overlap in the same session', asyn
   finish({ platform: 'android', token: 'device' });
   await enabling;
   await context.disablePush(button);
-  assert.deepEqual(calls, [['register', 'original-token'], ['DELETE'], ['unregister']]);
+  assert.deepEqual(calls, [['register', 'original-token'], ['DELETE']]);
   assert.equal(stored.has('push'), false);
   assert.equal(context.notificationPushOperations.size, 0);
   context.window.registerNativePush = async () => { throw new Error('registration failed'); };
@@ -4356,43 +4356,190 @@ test('push activation and deactivation cannot overlap in the same session', asyn
   assert.equal(JSON.parse(stored.get('push')).token, 'new-device');
 });
 
-test('a late push deactivation does not change the new session on this device', async () => {
-  for (const phase of ['server', 'registration', 'subscription']) {
-    let authorization = 'Bearer old', finish;
-    const pending = new Promise(resolve => { finish = resolve; });
-    const stored = new Map([['push', JSON.stringify({ platform: 'web', token: 'old-token' })]]);
-    const subscription = { unsubscribe: async () => { throw new Error('must not unsubscribe'); } };
-    const registration = { pushManager: { getSubscription: async () => phase === 'subscription' ? pending : subscription } };
-    const status = {}, button = { dataset: { role: 'aidant' } };
-    const context = {
-      connectedUser: { id: 'user', role: 'aidant' },
-      authHeaders: () => ({ Authorization: authorization }),
-      notificationPreferencesSession: { userId: 'user', role: 'aidant', authorization },
-      notificationPushOperations: new Set(), notificationPushRevision: 0,
-      window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
-      navigator: { serviceWorker: { getRegistration: async () => phase === 'registration' ? pending : registration } },
-      document: { querySelector: () => status },
-      localStorage: { getItem: key => stored.get(key) || null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
-      PUSH_TOKEN_KEY: 'push',
-      planningRequest: async () => phase === 'server' ? pending : {},
-      afficherTexteNotification: (element, text) => { element.textContent = text; },
-      chargerPreferencesNotification: async () => {}, showToast: () => { throw new Error('stale toast'); }, console: { error() {} }
-    };
-    vm.runInNewContext(
-      `${extract('    async function desactiverNotificationsPush(button)', '    function actualiserCompteurNotifications(count)')}\n` +
-      'globalThis.disablePush = desactiverNotificationsPush;', context
-    );
-    const disabling = context.disablePush(button);
-    await new Promise(setImmediate);
-    authorization = 'Bearer new';
-    const newPush = JSON.stringify({ platform: 'web', token: 'new-token' });
-    stored.set('push', newPush);
-    finish(phase === 'server' ? {} : phase === 'registration' ? registration : subscription);
+function createPushLanguageRace() {
+  let authorization = 'Bearer old', finish, reject;
+  const pending = new Promise((resolve, fail) => { finish = resolve; reject = fail; });
+  const stored = new Map([['push', JSON.stringify({ platform: 'android', token: 'device' })]]);
+  const status = {}, calls = [];
+  const context = {
+    connectedUser: { id: 'user', role: 'senior' },
+    authHeaders: () => ({ Authorization: authorization }),
+    notificationPreferencesSession: { userId: 'user', role: 'senior', authorization },
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
+    window: {
+      Capacitor: { getPlatform: () => 'android', isNativePlatform: () => true },
+      unregisterNativePush: async () => calls.push({ method: 'unregister' }),
+      registerNativePush: async () => { calls.push({ method: 'register' }); return { platform: 'android', token: 'device' }; },
+      generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message
+    },
+    document: { documentElement: { lang: 'fr' }, querySelector: () => status },
+    PUSH_TOKEN_KEY: 'push', SERVER_URL: '',
+    localStorage: { getItem: key => stored.get(key) || null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
+    planningRequest: (url, options) => {
+      calls.push({ method: options.method, body: options.body });
+      if (options.method === 'PATCH' && calls.filter(call => call.method === 'PATCH').length === 1) return pending;
+      return Promise.resolve({});
+    },
+    afficherTexteNotification: (element, text) => { element.textContent = text; },
+    chargerPreferencesNotification: async () => {}, showToast() {}, console: { error() {} }
+  };
+  vm.runInNewContext(
+    extract('    async function synchroniserLangueAbonnementPush()', '    function actualiserSessionPreferencesNotification(user)') +
+    extract('    async function activerNotificationsPush(button)', '    function configurerPreferencesNotification()') +
+    extract('    async function desactiverNotificationsPush(button)', '    function actualiserCompteurNotifications(count)') +
+    'globalThis.sync = synchroniserLangueAbonnementPush; globalThis.enablePush = activerNotificationsPush; globalThis.disablePush = desactiverNotificationsPush;', context
+  );
+  return {
+    context, calls, stored, finish, reject,
+    setAuthorization: value => { authorization = value; }
+  };
+}
+
+test('push deactivation waits for an earlier language update', async () => {
+  for (const outcome of ['success', 'failure', 'session-change']) {
+    const app = createPushLanguageRace();
+    const syncing = app.context.sync();
+    const queued = app.context.sync();
+    const disabling = app.context.disablePush({ dataset: { role: 'senior' } });
+    await app.context.sync();
+    assert.deepEqual(app.calls.map(call => call.method), ['PATCH']);
+    if (outcome === 'session-change') app.setAuthorization('Bearer new');
+    if (outcome === 'failure') app.reject(new Error('network error'));
+    else app.finish({});
+    await syncing;
+    await queued;
     await disabling;
-    assert.equal(stored.get('push'), newPush);
-    assert.equal(stored.has('pushWasDisabled'), false);
-    assert.equal(status.textContent, undefined);
+    assert.deepEqual(app.calls.map(call => call.method),
+      outcome === 'session-change' ? ['PATCH'] : ['PATCH', 'DELETE']);
+    assert.equal(app.stored.has('push'), outcome === 'session-change');
+    assert.equal(app.context.notificationPushLanguageSyncs.size, 0);
+    assert.equal(app.context.notificationPushOperations.size, 0);
   }
+});
+
+test('push activation waits for an earlier language update', async () => {
+  const app = createPushLanguageRace();
+  const syncing = app.context.sync();
+  const enabling = app.context.enablePush({ dataset: { role: 'senior' } });
+  assert.deepEqual(app.calls.map(call => call.method), ['PATCH']);
+  app.finish({});
+  await syncing;
+  await enabling;
+  assert.deepEqual(app.calls.map(call => call.method), ['PATCH', 'register']);
+  assert.equal(app.context.notificationPushOperations.size, 0);
+});
+
+test('push language updates are ordered and use the latest language', async () => {
+  const app = createPushLanguageRace();
+  const first = app.context.sync();
+  app.context.document.documentElement.lang = 'en';
+  const second = app.context.sync();
+  assert.equal(app.calls.length, 1);
+  assert.equal(app.calls[0].body.language, 'fr');
+  app.finish({});
+  await Promise.all([first, second]);
+  assert.deepEqual(app.calls.map(call => call.body.language), ['fr', 'en']);
+  assert.equal(app.context.notificationPushLanguageSyncs.size, 0);
+});
+
+test('a session without push ownership can explicitly activate the device', async () => {
+  const stored = new Map([['push', JSON.stringify({ platform: 'android', token: 'device' })]]);
+  const fields = {}, status = {}, calls = [];
+  const button = {
+    dataset: { role: 'senior' },
+    addEventListener(name, callback) { this[name] = callback; }
+  };
+  const form = {
+    dataset: { role: 'senior' },
+    querySelector: key => fields[key] || (fields[key] = {}),
+    addEventListener() {}
+  };
+  const context = {
+    connectedUser: { id: 'user', role: 'senior' },
+    authHeaders: () => ({ Authorization: 'Bearer session' }),
+    notificationPreferencesSession: { userId: 'user', role: 'senior', authorization: 'Bearer session' },
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(),
+    notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
+    window: {
+      Capacitor: { getPlatform: () => 'android' },
+      registerNativePush: async () => { calls.push('activate'); return { platform: 'android', token: 'device' }; },
+      generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message
+    },
+    document: {
+      documentElement: { lang: 'fr' },
+      querySelector: selector => selector.startsWith('.enable-push-button') ? button : status,
+      querySelectorAll: selector => selector === '.notification-preferences-form' ? [form]
+        : selector === '.enable-push-button' ? [button] : []
+    },
+    SERVER_URL: '', PUSH_TOKEN_KEY: 'push',
+    localStorage: { getItem: key => stored.get(key) || null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
+    planningRequest: async () => { const error = new Error('not registered'); error.status = 404; throw error; },
+    afficherTexteNotification: (element, text) => { element.textContent = text; },
+    chargerPreferencesNotification: async () => {}, showToast() {}, console: { error() {} },
+    desactiverNotificationsPush: async () => { calls.push('disable'); }
+  };
+  vm.runInNewContext(
+    extract('    async function synchroniserLangueAbonnementPush()', '    function actualiserSessionPreferencesNotification(user)') +
+    extract('    async function activerNotificationsPush(button)', '    async function demanderClotureCompte(button)') +
+    'globalThis.sync = synchroniserLangueAbonnementPush; globalThis.configure = configurerPreferencesNotification;', context
+  );
+  context.configure();
+  await context.sync();
+  assert.match(status.textContent, /pas inscrit pour cette session/);
+  assert.equal(button.textContent, 'Activer les notifications sur cet appareil');
+  assert.equal(context.notificationPushUnavailableAuthorization, 'Bearer session');
+  await button.click();
+  assert.deepEqual(calls, ['activate']);
+  assert.equal(context.notificationPushUnavailableAuthorization, null);
+  await button.click();
+  assert.deepEqual(calls, ['activate', 'disable']);
+});
+
+test('a stale language-update failure cannot change the active push control', async () => {
+  const app = createPushLanguageRace();
+  const syncing = app.context.sync();
+  app.context.notificationPushRevision++;
+  const error = new Error('not registered');
+  error.status = 404;
+  app.reject(error);
+  await syncing;
+  assert.equal(app.context.notificationPushUnavailableAuthorization, null);
+  assert.deepEqual(app.calls.map(call => call.method), ['PATCH']);
+});
+
+test('a late push deactivation does not change the new session on this device', async () => {
+  let authorization = 'Bearer old', finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const stored = new Map([['push', JSON.stringify({ platform: 'web', token: 'old-token' })]]);
+  const status = {}, button = { dataset: { role: 'aidant' } };
+  const context = {
+    connectedUser: { id: 'user', role: 'aidant' },
+    authHeaders: () => ({ Authorization: authorization }),
+    notificationPreferencesSession: { userId: 'user', role: 'aidant', authorization },
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    navigator: { serviceWorker: { getRegistration: async () => { throw new Error('must not touch the device'); } } },
+    document: { querySelector: () => status },
+    localStorage: { getItem: key => stored.get(key) || null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
+    PUSH_TOKEN_KEY: 'push',
+    planningRequest: async () => pending,
+    afficherTexteNotification: (element, text) => { element.textContent = text; },
+    chargerPreferencesNotification: async () => {}, showToast: () => { throw new Error('stale toast'); }, console: { error() {} }
+  };
+  vm.runInNewContext(
+    `${extract('    async function desactiverNotificationsPush(button)', '    function actualiserCompteurNotifications(count)')}\n` +
+    'globalThis.disablePush = desactiverNotificationsPush;', context
+  );
+  const disabling = context.disablePush(button);
+  await new Promise(setImmediate);
+  authorization = 'Bearer new';
+  const newPush = JSON.stringify({ platform: 'web', token: 'new-token' });
+  stored.set('push', newPush);
+  finish({});
+  await disabling;
+  assert.equal(stored.get('push'), newPush);
+  assert.equal(stored.has('pushWasDisabled'), false);
+  assert.equal(status.textContent, undefined);
 });
 
 test('a push ownership conflict does not unsubscribe the device', async () => {
@@ -4403,7 +4550,7 @@ test('a push ownership conflict does not unsubscribe the device', async () => {
     connectedUser: { id: 'user', role: 'aidant' },
     authHeaders: () => ({ Authorization: 'Bearer old' }),
     notificationPreferencesSession: { userId: 'user', role: 'aidant', authorization: 'Bearer old' },
-    notificationPushOperations: new Set(), notificationPushRevision: 0,
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
     navigator: { serviceWorker: { getRegistration: async () => {
       unsubscribed = true;
@@ -4437,7 +4584,7 @@ test('removing a legacy iOS push registration leaves activation disabled', async
     connectedUser: { id: 'user', role: 'senior' },
     authHeaders: () => ({ Authorization: 'Bearer session' }),
     notificationPreferencesSession: { userId: 'user', role: 'senior', authorization: 'Bearer session' },
-    notificationPushOperations: new Set(), notificationPushRevision: 0,
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
     window: {
       Capacitor: { getPlatform: () => 'ios', isNativePlatform: () => true },
       unregisterNativePush: async () => calls.push('unregister'),
@@ -4463,9 +4610,52 @@ test('removing a legacy iOS push registration leaves activation disabled', async
   assert.equal(calls[0].method, 'DELETE');
   assert.equal(calls[0].includeSenior, false);
   assert.equal(calls[0].body.platform, 'ios');
-  assert.equal(calls[1], 'unregister');
+  assert.equal(calls.length, 1);
   assert.equal(stored.has('push'), false);
   assert.equal(button.disabled, true);
+});
+
+test('disabling web push preserves the device subscription for a later activation', async () => {
+  const stored = new Map([['push', JSON.stringify({ platform: 'web', token: 'device' })]]);
+  const calls = [], status = {}, button = { dataset: { role: 'aidant' } };
+  let unsubscribed = false;
+  const subscription = {
+    toJSON: () => ({ endpoint: 'https://push.example.test/device' }),
+    unsubscribe: async () => { unsubscribed = true; }
+  };
+  const context = {
+    connectedUser: { id: 'user', role: 'aidant' },
+    authHeaders: () => ({ Authorization: 'Bearer session' }),
+    notificationPreferencesSession: { userId: 'user', role: 'aidant', authorization: 'Bearer session' },
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
+    window: { PushManager: {}, Notification: {}, generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    Notification: { permission: 'granted' },
+    navigator: { serviceWorker: {
+      getRegistration: async () => ({ pushManager: { getSubscription: async () => subscription } }),
+      register: async () => ({ pushManager: { getSubscription: async () => subscription } })
+    } },
+    document: { documentElement: { lang: 'fr' }, querySelector: () => status },
+    localStorage: { getItem: key => stored.get(key) || null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
+    PUSH_TOKEN_KEY: 'push',
+    planningRequest: async (url, options) => {
+      calls.push({ url, options });
+      return url.endsWith('/config') ? { webPushPublicKey: 'key' } : {};
+    },
+    afficherTexteNotification: (element, text) => { element.textContent = text; },
+    chargerPreferencesNotification: async () => {}, showToast() {}
+  };
+  vm.runInNewContext(
+    extract('    async function activerNotificationsPush(button)', '    function configurerPreferencesNotification()') +
+    extract('    async function desactiverNotificationsPush(button)', '    function actualiserCompteurNotifications(count)') +
+    'globalThis.enablePush = activerNotificationsPush; globalThis.disablePush = desactiverNotificationsPush;', context
+  );
+  await context.disablePush(button);
+  assert.equal(stored.has('push'), false);
+  assert.equal(unsubscribed, false);
+  await context.enablePush(button);
+  assert.equal(unsubscribed, false);
+  assert.equal(JSON.parse(JSON.parse(stored.get('push')).token).endpoint, 'https://push.example.test/device');
+  assert.deepEqual(calls.map(call => call.options.method || 'GET'), ['DELETE', 'GET', 'POST']);
 });
 
 test('emergency details are optional while numbers, confirmation and status stay accessible', () => {

@@ -786,6 +786,12 @@ test('notification draft warning translates to English', () => {
     'Preferences saved. Recent changes have not been saved yet.');
 });
 
+test('push session registration warning translates to English', () => {
+  const app = setup('en');
+  assert.equal(app.window.generationLiaisonTranslate('Cet appareil n’est pas inscrit pour cette session. Activez les notifications dans les réglages.'),
+    'This device is not registered for this session. Enable notifications in settings.');
+});
+
 test('senior access and removal queues translate their user-facing labels and errors', () => {
   const app = setup('en');
   for (const [french, english] of [
@@ -967,7 +973,7 @@ test('notification settings switch language without reloading or replacing edite
     connectedUser: { id: 'user', role: 'senior' },
     authHeaders: () => ({ Authorization: 'Bearer session' }), notificationPreferencesRevision: 0, notificationPreferencesSaving: null,
     notificationPreferencesSession: { userId: 'user', role: 'senior', authorization: 'Bearer session' },
-    notificationPushOperations: new Set(), notificationPushRevision: 0,
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
     localStorage: { getItem: () => null },
     PUSH_TOKEN_KEY: 'push',
     planningRequest: async url => {
@@ -1009,7 +1015,7 @@ test('push subscriptions follow the selected language on that device', async () 
     connectedUser: { id: 'user-1', role: 'senior' },
     authHeaders: () => ({ Authorization: authorization }),
     notificationPreferencesSession: { userId: 'user-1', role: 'senior', authorization },
-    notificationPushOperations: new Set(), notificationPushRevision: 0,
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
     document: { documentElement: { lang: 'en' } },
     localStorage: { getItem: () => JSON.stringify({ platform: 'web', token: '{"endpoint":"https://example.test"}' }) },
     PUSH_TOKEN_KEY: 'push-subscription',
@@ -1018,6 +1024,7 @@ test('push subscriptions follow the selected language on that device', async () 
   };
   vm.runInNewContext(page.slice(start, end), context);
   await context.synchroniserLangueAbonnementPush();
+  assert.equal(calls[0].options.method, 'PATCH');
   assert.equal(calls[0].options.body.language, 'en');
   context.document.documentElement.lang = 'fr';
   await context.synchroniserLangueAbonnementPush();
@@ -1054,7 +1061,7 @@ test('notification availability and permission failures are clear in English', a
     connectedUser: { id: 'user', role: 'senior' },
     authHeaders: () => ({ Authorization: 'Bearer session' }), notificationPreferencesRevision: 0, notificationPreferencesSaving: null,
     notificationPreferencesSession: { userId: 'user', role: 'senior', authorization: 'Bearer session' },
-    notificationPushOperations: new Set(), notificationPushRevision: 0,
+    notificationPushOperations: new Set(), notificationPushLanguageSyncs: new Map(), notificationPushRevision: 0, notificationPushUnavailableAuthorization: null,
     localStorage: { getItem: key => key === 'push' ? token : null },
     PUSH_TOKEN_KEY: 'push',
     planningRequest: async url => url.endsWith('/preferences')
