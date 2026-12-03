@@ -71,6 +71,10 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
   const inputs = [element('louis-auto-open')];
   const context = {
     connectedUser: user,
+    messageDictation: null,
+    taskDictation: null,
+    wellbeingDictation: null,
+    emergencyVoiceRecognition: null,
     localStorage: {
       getItem: key => values.get(key) ?? null,
       setItem: (key, value) => values.set(key, value),
@@ -407,6 +411,39 @@ test('stopped and superseded voice samples cannot report a later success', async
   second.onend();
   view.tick(15000);
   assert.match(view.element('louis-permission-status').textContent, /interrompu/);
+});
+
+test('voice sample waits for Louis microphone stop confirmation and needs an explicit retry', async () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.context.launchLouis(view.context.connectedUser);
+  view.tick(5000);
+  view.utterances[0].onend();
+  const recognition = view.recognitions[0];
+  recognition.abort = () => { recognition.aborted = true; };
+  await view.context.testPermission('son');
+  assert.equal(recognition.aborted, true);
+  assert.equal(view.utterances.length, 1);
+  assert.match(view.element('louis-permission-status').textContent, /Attendez l’arrêt du microphone/);
+  assert.equal(view.context.startWelcome(), false);
+  view.tick(10000);
+  await view.context.testPermission('son');
+  assert.equal(view.utterances.length, 1, 'a stop timeout must not be mistaken for microphone confirmation');
+  recognition.onend();
+  assert.equal(view.utterances.length, 1);
+  await view.context.testPermission('son');
+  assert.equal(view.utterances.length, 2);
+  assert.equal(view.utterances[1].text, 'Bonjour. Je suis Louis.');
+});
+
+test('voice sample does not start during other dictation or emergency voice confirmation', async () => {
+  for (const active of ['messageDictation', 'taskDictation', 'wellbeingDictation', 'emergencyVoiceRecognition']) {
+    const view = createContext();
+    view.context[active] = {};
+    await view.context.testPermission('son');
+    assert.equal(view.utterances.length, 0, active);
+    assert.match(view.element('louis-permission-status').textContent,
+      active === 'emergencyVoiceRecognition' ? /confirmation vocale d’urgence/ : /Arrêtez la dictée/);
+  }
 });
 
 test('changing speech speed applies to the next phrase without interrupting listening or granting reading consent', async () => {

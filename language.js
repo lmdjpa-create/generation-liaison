@@ -541,6 +541,7 @@
     'L’essai de la voix est terminé.': 'The voice sample has finished.',
     'L’essai de la voix a été interrompu.': 'The voice sample was interrupted.',
     'La voix d’essai n’a pas terminé. Vérifiez le son de cet appareil.': 'The voice sample did not finish. Check this device’s sound settings.',
+    'Attendez l’arrêt du microphone avant de tester la voix. Si l’arrêt n’est pas confirmé, désactivez le micro dans le navigateur et rechargez la page.': 'Wait for the microphone to stop before testing the voice. If it does not confirm it has stopped, disable the microphone in the browser and reload the page.',
     'Très lent': 'Very slow',
     'Un peu plus lent': 'A little slower',
     'Normal': 'Normal',

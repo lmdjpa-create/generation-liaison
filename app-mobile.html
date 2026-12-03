@@ -7325,6 +7325,7 @@
     let louisPermissionRevision = 0;
     let louisRenderedAccount = null;
     let louisSoundTest = null;
+    const louisUnconfirmedMicrophones = new Set();
     const louisTargets = {
         senior: { detailsId: 'senior-auto-louis-details', prefix: 'senior-louis' },
         aidant: { detailsId: 'personal-auto-louis-details', prefix: 'personal-louis' },
@@ -7548,6 +7549,7 @@
         cycle.controller.abort();
         let stoppedNotice = null;
         if (cycle.recognition) {
+            louisUnconfirmedMicrophones.add(cycle.recognition);
             if ((cycle.recognitionStopping || protegerReconnaissance) && !cycle.recognitionStopTimedOut) {
                 const recognition = cycle.recognition;
                 louisStoppedRecognition = recognition;
@@ -7806,7 +7808,19 @@
             } else if (kind === 'localisation') {
                 await demanderLocalisationAppareil();
             } else if (kind === 'son') {
-                arreterAccueilLouis();
+                if (messageDictation || taskDictation || wellbeingDictation) {
+                    statutAutorisationAppareil('Arrêtez la dictée avant de lancer la lecture.');
+                    return;
+                }
+                if (emergencyVoiceRecognition) {
+                    statutAutorisationAppareil('Attendez la fin de la confirmation vocale d’urgence avant de lancer la lecture.');
+                    return;
+                }
+                arreterAccueilLouis(undefined, true);
+                if (louisUnconfirmedMicrophones.size) {
+                    statutAutorisationAppareil('Attendez l’arrêt du microphone avant de tester la voix. Si l’arrêt n’est pas confirmé, désactivez le micro dans le navigateur et rechargez la page.');
+                    return;
+                }
                 if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') throw new Error('Le son de Louis n’est pas disponible sur cet appareil.');
                 const utterance = new SpeechSynthesisUtterance(window.generationLiaisonTranslate('Bonjour. Je suis Louis.'));
                 utterance.rate = debitVoixLouis();
@@ -8045,6 +8059,7 @@
             };
             recognition.onend = () => {
                 window.generationLiaisonListenings?.delete(recognition);
+                louisUnconfirmedMicrophones.delete(recognition);
                 if (louisStoppedRecognition === recognition) {
                     louisStoppedRecognition = null;
                     window.clearTimeout(louisStopGuardTimer);
