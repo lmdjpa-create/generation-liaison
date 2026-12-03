@@ -8,6 +8,51 @@ const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'u
 const warningHelpers = source.slice(source.indexOf('    function afficherAvertissementDicteeTache('),
   source.indexOf('    function dicterTache(role'));
 
+test('only the proposed caregiver can respond and stale controls cannot submit', async () => {
+  const elements = new Map(), requests = [];
+  function makeElement() {
+    return {
+      textContent: '', children: [], events: {}, disabled: false,
+      replaceChildren(...children) { this.children = children; },
+      append(...children) { this.children.push(...children); },
+      setAttribute() {}, addEventListener(type, handler) { this.events[type] = handler; }
+    };
+  }
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, makeElement());
+    return elements.get(id);
+  };
+  const tasks = [
+    { id: 'one', title: 'Courses', assigned: true, assignmentStatus: 'pending', assignmentProposalId: 'proposal' },
+    { id: 'two', title: 'Repas', assigned: true, assignmentStatus: 'pending', assignmentProposalId: null }
+  ];
+  const context = {
+    sharedTasksLoadId: 0,
+    document: { getElementById: element, createElement: makeElement },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    dateCheckinBienEtre: () => '2028-02-29',
+    planningRequest: async (url, options) => { requests.push({ url, options }); return { tasks }; }
+  };
+  const start = source.indexOf('    async function chargerTachesPartagees(role)');
+  const end = source.indexOf('    async function chargerTachesIntervenant()', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  await context.chargerTachesPartagees('aidant');
+  const rows = element('aidant-tasks-list').children;
+  assert.equal(rows[0].children[7].textContent, 'Proposition en attente de réponse');
+  assert.equal(rows[0].children[9].textContent, 'Accepter la tâche');
+  assert.equal(rows[0].children[10].textContent, 'Refuser la tâche');
+  assert.equal(rows[1].children.length, 9);
+  const stale = rows[0].children[10];
+  await rows[0].children[9].events.click();
+  assert.equal(requests[1].url, '/api/shared-tasks/one/respond');
+  assert.equal(requests[1].options.body.proposalId, 'proposal');
+  assert.equal(requests[1].options.body.decision, 'accept');
+  await stale.events.click();
+  assert.equal(requests.length, 3);
+  await element('aidant-tasks-list').children[0].children[10].events.click();
+  assert.equal(requests[3].options.body.decision, 'decline');
+});
+
 test('shared task loads clear old data and ignore responses from an earlier profile', async () => {
   const elements = new Map();
   function element(id) {
@@ -741,18 +786,18 @@ test('task assignment shows who volunteered and offers only allowed actions', as
   vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.loadTasks = chargerTachesPartagees;`, context);
   await context.loadTasks('aidant');
   let rows = getElementById('aidant-tasks-list').children;
-  assert.equal(rows[0].children[7].textContent, 'Je m’en charge');
+  assert.equal(rows[0].children[8].textContent, 'Je m’en charge');
   assert.equal(rows[1].children[6].textContent, 'Attribuée à : Camille');
-  assert.equal(rows[1].children[7].textContent, 'Je me retire');
-  assert.equal(rows[2].children[7].hidden, true);
+  assert.equal(rows[1].children[8].textContent, 'Je me retire');
+  assert.equal(rows[2].children[8].hidden, true);
   assert.equal(rows[3].children[6].textContent, 'Attribuée à : Personne indisponible');
-  await rows[0].children[7].events.click();
+  await rows[0].children[8].events.click();
   assert.equal(requests[1].url, '/api/shared-tasks/open/claim');
   assert.equal(requests[1].options.method, 'POST');
   await context.loadTasks('senior');
   rows = getElementById('senior-tasks-list').children;
-  assert.equal(rows[3].children[7].textContent, 'Libérer la tâche');
-  await rows[3].children[7].events.click();
+  assert.equal(rows[3].children[8].textContent, 'Libérer la tâche');
+  await rows[3].children[8].events.click();
   assert.equal(requests.at(-2).url, '/api/shared-tasks/inactive/claim');
   assert.equal(requests.at(-2).options.method, 'DELETE');
 });
@@ -786,7 +831,7 @@ test('an unassigned task can be attributed only after choosing an associated per
   const end = source.indexOf('    async function seniorLinksRequest', start);
   vm.runInNewContext(source.slice(start, end), context);
   await context.chargerTachesPartagees('aidant');
-  const details = getElementById('aidant-tasks-list').children[0].children[8];
+  const details = getElementById('aidant-tasks-list').children[0].children[9];
   details.open = true;
   await details.events.toggle();
   const select = details.children[1].children[0], assign = details.children[2];

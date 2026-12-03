@@ -241,6 +241,12 @@
     .admin-info > p { margin: 0; padding: 0 14px 12px; color: var(--muted); }
     .global-info { margin-top: 16px; }
     .global-info .notice { margin: 0 12px 12px; }
+    .recent-accounts { margin-bottom: 16px; padding: 16px; border: 2px solid #287a88; border-radius: 12px; background: #edf8fa; }
+    .recent-accounts h3 { margin: 0 0 8px; }
+    .recent-accounts p { margin: 8px 0; }
+    .recent-accounts ul { margin: 8px 0; padding-left: 22px; }
+    .recent-accounts li span { color: var(--muted); }
+    .recent-account-badge { display: block; width: fit-content; margin-top: 6px; padding: 4px 8px; border-radius: 6px; background: #d7f0f3; color: #155761; font-weight: 700; }
     .account-status-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
     .account-status-card.tablet { border-color: #7354a1; background: #f4effb; }
     .account-status-card.sale { grid-column: span 2; border-color: #287a88; background: #edf8fa; }
@@ -573,6 +579,7 @@
           <div class="panel-head">
             <div><h2>Comptes</h2><p id="account-limit">Les nouveaux intervenants restent en attente jusqu’à la vérification de leur pièce d’identité et de leur Kbis. Les justificatifs sont privés et réservés à l’administration.</p></div>
           </div>
+          <div id="admin-recent-accounts" class="recent-accounts"></div>
           <div id="account-status-summary" class="account-status-summary" aria-label="Comptes, tablettes et désinscriptions"></div>
           <div id="admin-priority" class="admin-priority"></div>
           <details class="admin-monthly">
@@ -601,6 +608,7 @@
             </select></label>
             <label>Afficher <select id="admin-account-state">
               <option value="">Tous les états</option><option value="active">Comptes autorisés</option>
+              <option value="recent">Nouvelles inscriptions (7 derniers jours)</option>
               <option value="inactive">Comptes suspendus</option>
               <option value="subscription">Abonnements personnels actifs</option><option value="pending">Vérifications en attente</option>
               <option value="delivered">Tablettes reçues</option><option value="ordered">Commandes non expédiées</option>
@@ -1879,8 +1887,15 @@
       return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     }
 
+    function isRecentAdminAccount(account, now = Date.now()) {
+      const created = typeof account.createdAt === 'string' ? Date.parse(account.createdAt) : NaN;
+      return account.registered !== false && Number.isFinite(created) &&
+        created <= now && created >= now - 7 * 24 * 60 * 60 * 1000;
+    }
+
     function adminMatchesState(account, state) {
       switch (state) {
+        case 'recent': return isRecentAdminAccount(account);
         case 'active': return account.active;
         case 'inactive': return account.active === false;
         case 'subscription': return !['establishment', 'staff'].includes(account.role) && account.premiumActive;
@@ -1898,6 +1913,47 @@
       renderAccounts(adminAccountsCache, adminLimitsCache);
       filter.focus({ preventScroll: true });
       document.getElementById('accounts-body').closest('.table-wrap').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+
+    function renderRecentAdminAccounts(accounts) {
+      const container = document.getElementById('admin-recent-accounts');
+      container.replaceChildren();
+      const recent = filterAdminAccounts(accounts.filter(account => isRecentAdminAccount(account)), '', 'created-desc', '');
+      const title = document.createElement('h3');
+      title.textContent = `${window.generationLiaisonTranslate('Nouvelles inscriptions (7 derniers jours)')} : ${recent.length}`;
+      const note = document.createElement('p');
+      note.textContent = window.generationLiaisonTranslate('Selon la recherche, le pays et le rôle. Les cinq plus récentes sont affichées ci-dessous.');
+      container.append(title, note);
+      if (!recent.length) {
+        const empty = document.createElement('p');
+        empty.textContent = window.generationLiaisonTranslate('Aucune inscription récente dans cette sélection.');
+        container.append(empty);
+        return;
+      }
+      const list = document.createElement('ul');
+      for (const account of recent.slice(0, 5)) {
+        const item = document.createElement('li');
+        const name = document.createElement('button');
+        name.type = 'button';
+        name.className = 'account-name';
+        name.textContent = account.name;
+        name.setAttribute('aria-haspopup', 'dialog');
+        name.setAttribute('aria-controls', 'admin-account-details');
+        name.addEventListener('click', () => ouvrirFicheCompteAdmin(account.id));
+        const date = document.createElement('span');
+        date.textContent = ` · ${formatDate(account.createdAt)}`;
+        item.append(name, date);
+        list.append(item);
+      }
+      const shortcut = document.createElement('button');
+      shortcut.type = 'button';
+      shortcut.className = 'button secondary';
+      shortcut.textContent = window.generationLiaisonTranslate('Afficher toutes les inscriptions récentes');
+      shortcut.addEventListener('click', () => {
+        document.getElementById('admin-account-sort').value = 'created-desc';
+        selectAdminState('recent');
+      });
+      container.append(list, shortcut);
     }
 
     function renderAdminPriority(accounts) {
@@ -2360,6 +2416,7 @@
       results.textContent = regularAccounts.length
         ? `${window.generationLiaisonTranslate('Comptes affichés')} : ${regularAccounts.length}`
         : window.generationLiaisonTranslate('Aucun compte ne correspond aux filtres sélectionnés.');
+      renderRecentAdminAccounts(scopedAccounts);
       renderAdminPriority(scopedAccounts);
       const statusSummary = document.getElementById('account-status-summary');
       statusSummary.replaceChildren();
@@ -2503,7 +2560,14 @@
           field.append(caption, content);
           information.append(field);
         }
-        identity.append(role, information);
+        identity.append(role);
+        if (isRecentAdminAccount(account)) {
+          const recent = document.createElement('span');
+          recent.className = 'recent-account-badge';
+          recent.textContent = window.generationLiaisonTranslate('Nouvelle inscription');
+          identity.append(recent);
+        }
+        identity.append(information);
         const stateCell = document.createElement('td');
         stateCell.className = 'account-state';
         const addState = (label, text, style = '') => {

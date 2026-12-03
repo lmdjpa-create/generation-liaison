@@ -5,6 +5,46 @@ const vm = require('node:vm');
 const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+
+test('daily recap is requested explicitly, limited to authorised data and ignores stale profiles', async () => {
+  const elements = {
+    'personal-louis-daily-recap': { textContent: '' },
+    'personal-auto-louis-details': { open: true }
+  };
+  const requests = [];
+  const context = {
+    connectedUser: { id: 'alice', role: 'aidant', isPremium: true },
+    activeSeniorProfileId: 'senior-1', SESSION_KEY: 'session',
+    louisTargets: { aidant: { detailsId: 'personal-auto-louis-details' } },
+    localStorage: { getItem: () => 'token' },
+    document: { hidden: false, getElementById: id => elements[id] || null },
+    window: { generationLiaisonTranslate: text => text },
+    dateCheckinBienEtre: () => '2028-02-29',
+    calendarEventDate: value => value.slice(0, 10),
+    calendarEventLabel: event => event.title,
+    planningRequest: url => new Promise((resolve, reject) => requests.push({ url, resolve, reject }))
+  };
+  const start = source.indexOf('    let resumeLouisRevision = 0;');
+  const end = source.indexOf('    function configurerAccueilLouis()', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  const first = context.preparerResumeLouis('personal-louis');
+  assert.equal(requests.length, 2);
+  assert.match(requests[0].url, /\/api\/planning\/calendar/);
+  assert.equal(requests[1].url, '/api/shared-tasks');
+  context.activeSeniorProfileId = 'senior-2';
+  context.effacerResumeLouis();
+  requests[0].resolve({ events: [{ title: 'Privé', scheduledAt: '2028-02-29T10:00:00Z' }] });
+  requests[1].resolve({ tasks: [{ title: 'Privé', completed: false }] });
+  await first;
+  assert.equal(elements['personal-louis-daily-recap'].textContent, '');
+  const second = context.preparerResumeLouis('personal-louis');
+  requests[2].resolve({ events: [{ title: 'Visite', scheduledAt: '2028-02-29T10:00:00Z' }] });
+  requests[3].resolve({ tasks: [{ title: 'Courses', completed: false }, { title: 'Terminée', completed: true }] });
+  await second;
+  assert.match(elements['personal-louis-daily-recap'].textContent, /Visite/);
+  assert.match(elements['personal-louis-daily-recap'].textContent, /Courses/);
+  assert.doesNotMatch(elements['personal-louis-daily-recap'].textContent, /Terminée|Privé/);
+});
 const start = source.indexOf('    const LOUIS_AUTO_OPEN_STORAGE_PREFIX');
 const end = source.indexOf('    function ouvrirProfilLouisDepuisTableau', start);
 const helpers = source.slice(start, end);

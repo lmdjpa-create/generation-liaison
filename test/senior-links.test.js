@@ -2734,7 +2734,8 @@ test('shared tasks are isolated by senior and require an active association', as
   const id = created.data.id;
   assert.deepEqual((await request('/api/shared-tasks', options)).data.tasks,
     [{ id, title: 'Acheter du pain', completed: false, dueDate: null,
-      assigned: false, assignedToMe: false, assignedToProfessional: null, assigneeName: null }]);
+      assigned: false, assignedToMe: false, assignedToProfessional: null, assigneeName: null,
+      assignmentStatus: 'unassigned', assignmentProposalId: null }]);
   const aidantCreated = await request('/api/shared-tasks', { ...options, body: { title: 'Appeler le voisin' } });
   assert.equal(aidantCreated.status, 201);
   assert.equal((await request('/api/shared-tasks', { user: senior })).data.tasks.length, 2);
@@ -2850,6 +2851,87 @@ test('shared task assignment only targets active associated accounts and does no
   assert.equal((await assign(aidant, aidant.user.id)).status, 409);
   task = (await request('/api/shared-tasks', opts)).data.tasks[0];
   assert.equal(task.assigned, false);
+});
+
+test('caregiver task proposals require an explicit current response and respect notification access', async () => {
+  const senior = await register('proposal-senior@example.test', 'senior');
+  const aidant = await register('proposal-aidant@example.test', 'aidant');
+  const other = await register('proposal-other@example.test', 'aidant');
+  for (const user of [aidant, other]) {
+    await db.query(`INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
+      VALUES ($1, $2, $1)`, [user.user.id, senior.user.seniorId]);
+  }
+  const opts = { user: aidant, seniorId: senior.user.seniorId };
+  const otherOpts = { user: other, seniorId: senior.user.seniorId };
+  const id = (await request('/api/shared-tasks', { user: senior, body: { title: 'Tâche privée', dueDate: '2028-04-04' } })).data.id;
+  const assign = () => request(`/api/shared-tasks/${id}/assign`, { user: senior, body: { assigneeId: aidant.user.id } });
+  const respond = (options, proposalId, decision) => request(`/api/shared-tasks/${id}/respond`,
+    { ...options, body: { proposalId, decision } });
+  const list = async options => (await request('/api/shared-tasks', options)).data.tasks.find(task => task.id === id);
+  const notices = async () => (await db.query(`SELECT id, title, message FROM app_notifications
+    WHERE notification_type = 'task_assignment' AND entity_id = $1`, [id])).rows;
+  assert.equal((await assign()).data.assignmentStatus, 'pending');
+  assert.equal((await assign()).status, 409);
+  assert.equal((await notices()).length, 1);
+  const proposal = (await list(opts)).assignmentProposalId;
+  assert.ok(proposal);
+  assert.equal((await list(opts)).assignmentStatus, 'pending');
+  assert.equal((await list(otherOpts)).assignmentProposalId, null);
+  assert.doesNotMatch(JSON.stringify(await notices()), /Tâche privée/);
+  assert.equal((await respond(otherOpts, proposal, 'accept')).status, 409);
+  assert.equal((await respond(opts, proposal, 'yes')).status, 400);
+  assert.equal((await respond({ user: senior }, proposal, 'accept')).status, 403);
+  await request(`/api/shared-tasks/${id}`, { user: senior, method: 'PATCH', body: { completed: true } });
+  assert.equal((await respond(opts, proposal, 'accept')).status, 409);
+  await request(`/api/shared-tasks/${id}`, { user: senior, method: 'PATCH', body: { completed: false } });
+
+  const context = {
+    require: name => name === 'twilio' ? () => ({ messages: { create: async () => {} } }) : require(name),
+    process: { env: { TWILIO_ACCOUNT_SID: 'test', TWILIO_AUTH_TOKEN: 'test',
+      TWILIO_FROM_NUMBER: '+33123456789', PUBLIC_APP_URL: 'https://example.test' } },
+    module: { exports: {} }, URL, console
+  };
+  vm.runInNewContext(`${fs.readFileSync(path.join(__dirname, '..', 'notification-delivery.js'), 'utf8')}
+    this.checkDelivery = deliver;`, context);
+  await db.query('UPDATE app_users SET sms_notifications_enabled = TRUE, notification_phone = $2 WHERE id = $1',
+    [aidant.user.id, '+33612345678']);
+  const check = notice => context.checkDelivery({ notification_type: 'task_assignment', notification_id: notice,
+    entity_id: id, user_id: aidant.user.id, channel: 'sms', pool: { query: (sql, params) => db.query(sql, params) } });
+  assert.equal(await check(proposal), true);
+  await request('/api/account/task-reminders', { user: aidant, method: 'PUT', body: { enabled: true } });
+  const sent = [];
+  const notify = async (client, userId, type, title, message, entityType, entityId) => sent.push(entityId);
+  assert.equal(await createDueTaskReminder(new pg.Pool(), notify, new Date('2028-04-04T08:00:00Z')), false);
+  assert.equal((await respond(opts, proposal, 'decline')).data.assignmentStatus, 'declined');
+  assert.equal((await list(opts)).assignmentStatus, 'declined');
+  assert.equal((await list(opts)).assigned, false);
+  assert.equal((await respond(opts, proposal, 'accept')).status, 409);
+  assert.equal(await check(proposal), false);
+  assert.equal((await assign()).status, 200);
+  const secondProposal = (await list(opts)).assignmentProposalId;
+  assert.notEqual(secondProposal, proposal);
+  assert.equal(await check(proposal), false);
+  assert.equal((await respond(opts, proposal, 'accept')).status, 409);
+  await db.query(`UPDATE app_aidant_senior_links SET suspended_at = CURRENT_TIMESTAMP
+    WHERE aidant_user_id = $1 AND senior_profile_id = $2`, [aidant.user.id, senior.user.seniorId]);
+  assert.equal(await check(secondProposal), false);
+  assert.equal((await respond(opts, secondProposal, 'accept')).status, 403);
+  await db.query(`UPDATE app_aidant_senior_links SET suspended_at = NULL
+    WHERE aidant_user_id = $1 AND senior_profile_id = $2`, [aidant.user.id, senior.user.seniorId]);
+  assert.equal((await respond(opts, secondProposal, 'accept')).data.assignmentStatus, 'accepted');
+  assert.equal(await check(secondProposal), false);
+  assert.equal((await list(opts)).assignmentStatus, 'accepted');
+  assert.equal(await createDueTaskReminder(new pg.Pool(), notify, new Date('2028-04-04T08:00:00Z')), true);
+  assert.equal(await createDueTaskReminder(new pg.Pool(), notify, new Date('2028-04-04T08:01:00Z')), false);
+  assert.deepEqual(sent, [id]);
+  await request(`/api/shared-tasks/${id}/claim`, { user: senior, method: 'DELETE' });
+  await db.query('UPDATE app_shared_tasks SET assignee_user_id = $1, assignment_status = NULL WHERE id = $2', [aidant.user.id, id]);
+  await db.exec(authSchemaSql);
+  assert.equal((await list(opts)).assignmentStatus, 'unknown');
+  assert.equal((await respond(opts, secondProposal, 'accept')).status, 409);
+  await request(`/api/shared-tasks/${id}/claim`, { user: senior, method: 'DELETE' });
+  assert.equal((await request(`/api/shared-tasks/${id}/claim`, { ...opts, method: 'POST' })).status, 200);
+  assert.equal((await list(opts)).assignmentStatus, 'accepted');
 });
 
 test('a senior shopping list is private by default and supports explicitly shared, versioned access', async () => {
@@ -2971,7 +3053,7 @@ test('only tasks explicitly assigned to an available saved professional are shar
     user: senior, body: { assigneeId: aidant.user.id }
   })).status, 200);
   assert.equal((await db.query(`SELECT count(*)::int AS count FROM app_notifications
-    WHERE notification_type = 'task_assignment' AND entity_id = $1`, [privateTask.data.id])).rows[0].count, 0);
+    WHERE notification_type = 'task_assignment' AND entity_id = $1`, [privateTask.data.id])).rows[0].count, 1);
   let visible = await request('/api/intervention-tasks', { user: pro });
   assert.equal(visible.status, 200);
   assert.deepEqual(visible.data.tasks.map(item => item.id), [task.data.id]);

@@ -14,6 +14,7 @@ async function createDueTaskReminder(pool, insertNotification, now = new Date())
          AND senior.role = 'senior' AND senior.is_active = TRUE
        WHERE NOT task.completed
          AND (task.assignee_user_id IS NULL OR task.assignee_user_id = aidant.id)
+         AND (task.assignee_user_id IS NULL OR task.assignment_status IS DISTINCT FROM 'pending')
          AND task.due_date = ($1::timestamptz AT TIME ZONE 'Europe/Paris')::date
          AND ($1::timestamptz AT TIME ZONE 'Europe/Paris')::time >= TIME '09:00'
          AND NOT EXISTS (

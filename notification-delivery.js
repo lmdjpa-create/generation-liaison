@@ -300,7 +300,8 @@ async function deliver(delivery) {
          AND senior.role = 'senior' AND senior.is_active = TRUE
        WHERE task.id = $2 AND NOT task.completed
          AND task.due_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Paris')::date
-         AND (task.assignee_user_id IS NULL OR task.assignee_user_id = aidant.id)`,
+         AND (task.assignee_user_id IS NULL OR task.assignee_user_id = aidant.id)
+         AND (task.assignee_user_id IS NULL OR task.assignment_status IS DISTINCT FROM 'pending')`,
       [delivery.user_id, delivery.entity_id]
     );
     if (!rows.length) return false;
@@ -308,16 +309,22 @@ async function deliver(delivery) {
   if (delivery.notification_type === 'task_assignment') {
     const { rows } = await delivery.pool.query(
       `SELECT 1 FROM app_shared_tasks task
-       JOIN app_shared_directory entry ON entry.senior_id = task.senior_id
-         AND entry.professional_user_id = task.assignee_user_id
        JOIN app_users senior ON senior.senior_id = task.senior_id
          AND senior.role = 'senior' AND senior.is_active = TRUE
-       JOIN app_users professional ON professional.id = task.assignee_user_id
-         AND professional.role = 'pro' AND professional.is_active = TRUE
-         AND professional.verification_status = 'approved' AND professional.directory_listed = TRUE
-         AND professional.home_latitude IS NOT NULL AND professional.home_longitude IS NOT NULL
-       WHERE task.id = $2 AND task.assignee_user_id = $1 AND NOT task.completed`,
-      [delivery.user_id, delivery.entity_id]
+       JOIN app_users assignee ON assignee.id = task.assignee_user_id AND assignee.is_active = TRUE
+       WHERE task.id = $2 AND task.assignee_user_id = $1 AND NOT task.completed
+         AND ((assignee.role = 'pro' AND assignee.verification_status = 'approved'
+           AND assignee.directory_listed = TRUE
+           AND assignee.home_latitude IS NOT NULL AND assignee.home_longitude IS NOT NULL
+           AND EXISTS (SELECT 1 FROM app_shared_directory entry
+             WHERE entry.senior_id = task.senior_id AND entry.professional_user_id = assignee.id))
+           OR (assignee.role = 'aidant' AND task.assignment_status = 'pending'
+             AND task.assignment_notice_id = $3
+             AND (NOT assignee.is_legal_guardian OR assignee.guardian_verification_status = 'approved')
+             AND EXISTS (SELECT 1 FROM app_aidant_senior_links link
+               WHERE link.senior_profile_id = task.senior_id AND link.aidant_user_id = assignee.id
+                 AND link.suspended_at IS NULL)))`,
+      [delivery.user_id, delivery.entity_id, delivery.notification_id]
     );
     if (!rows.length) return false;
   }

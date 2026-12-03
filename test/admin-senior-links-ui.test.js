@@ -265,6 +265,7 @@ function makeAccountsContext() {
   const state = node('select');
   const resetFilters = node('button');
   const priority = node('div');
+  const recent = node('div');
   const monthlyNodes = Object.fromEntries(['admin-report-month', 'admin-export-from', 'admin-export-to',
     'admin-export-monthly', 'admin-monthly-body', 'admin-monthly-comparison', 'admin-export-status'].map(id => [id, node('div')]));
   sort.value = 'name';
@@ -278,7 +279,7 @@ function makeAccountsContext() {
         id === 'admin-account-country' ? country : id === 'admin-account-sort' ? sort :
         id === 'admin-account-role' ? role : id === 'admin-account-search' ? search : id === 'admin-account-state' ? state :
         id === 'admin-account-filter-reset' ? resetFilters :
-        id === 'admin-priority' ? priority : monthlyNodes[id] || limit
+        id === 'admin-priority' ? priority : id === 'admin-recent-accounts' ? recent : monthlyNodes[id] || limit
     },
     window: { generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
     roleLabels: {},
@@ -295,17 +296,18 @@ function makeAccountsContext() {
     reviewProfessional: (account, status) => calls.push(['professional', account.id, status]),
     ouvrirFicheCompteAdmin: id => calls.push(['details', id]),
     renderEmpty: () => tbody.replaceChildren(),
+    formatDate: value => `date:${value}`,
     Date
   };
   const emailStart = source.indexOf('    function emailNode(');
   const emailEnd = source.indexOf('    function addContactCell(', emailStart);
   const helpers = source.slice(source.indexOf('    let adminAccountsCache'), source.indexOf('    let accountDetailsController'));
-  vm.runInNewContext(`${helpers}\n${source.slice(emailStart, emailEnd)}\n${source.slice(start, end)}\nglobalThis.render = renderAccounts;`, context);
+  vm.runInNewContext(`${helpers}\n${source.slice(emailStart, emailEnd)}\n${source.slice(start, end)}\nglobalThis.render = renderAccounts; globalThis.isRecent = isRecentAdminAccount;`, context);
   const filtersStart = source.indexOf("    document.getElementById('admin-account-country').addEventListener");
   const filtersEnd = source.indexOf("    document.getElementById('admin-account-details-close')", filtersStart);
   assert.ok(filtersStart >= 0 && filtersEnd > filtersStart);
   vm.runInNewContext(source.slice(filtersStart, filtersEnd), context);
-  return { context, tbody, summary, results, country, role, sort, search, state, resetFilters, priority, monthlyNodes, calls };
+  return { context, tbody, summary, results, country, role, sort, search, state, resetFilters, priority, recent, monthlyNodes, calls };
 }
 
 function makeExternalContext(professionals) {
@@ -1551,6 +1553,56 @@ test('monthly shortcuts are limited to the latest twelve records without hiding 
   const empty = summary.children.find(card => card.className.includes('closures')).children[2]
     .children.find(child => child.className === 'closure-month-list');
   assert.equal(empty.children[0].textContent, 'Aucun mois enregistré.');
+});
+
+test('recent registrations respect the seven-day window and reject invalid or future dates', () => {
+  const { context } = makeAccountsContext();
+  const now = Date.parse('2026-12-03T12:00:00Z');
+  const account = createdAt => ({ createdAt: new Date(createdAt).toISOString() });
+  assert.equal(context.isRecent(account(now), now), true);
+  assert.equal(context.isRecent(account(now - 7 * 86400000), now), true);
+  assert.equal(context.isRecent(account(now - 7 * 86400000 - 1), now), false);
+  assert.equal(context.isRecent(account(now + 1), now), false);
+  assert.equal(context.isRecent({ createdAt: 'invalid' }, now), false);
+  assert.equal(context.isRecent({ createdAt: null }, now), false);
+  assert.equal(context.isRecent({ ...account(now), registered: false }, now), false);
+});
+
+test('recent registrations are highlighted and the shortcut preserves account filters', () => {
+  const { context, recent, tbody, state, sort, search, country, role, calls } = makeAccountsContext();
+  const now = Date.now();
+  const accounts = Array.from({ length: 6 }, (_, index) => ({
+    id: `recent-${index}`, name: `Compte ${index}`, country: 'France', role: 'senior',
+    active: index !== 0, createdAt: new Date(now - (index + 1) * 3600000).toISOString()
+  }));
+  accounts.push({ id: 'old', name: 'Compte ancien', country: 'France', role: 'senior',
+    active: true, createdAt: new Date(now - 8 * 86400000).toISOString() });
+  accounts.push({ id: 'other', name: 'Autre', country: 'Belgique', role: 'aidant',
+    active: true, createdAt: new Date(now - 3600000).toISOString() });
+  country.value = 'country:france';
+  role.value = 'senior';
+  search.value = 'compte';
+  state.value = 'inactive';
+  context.render(accounts, {});
+  assert.equal(recent.children[0].textContent, 'Nouvelles inscriptions (7 derniers jours) : 6');
+  assert.equal(recent.children[2].children.length, 5);
+  assert.equal(recent.children[2].children[0].children[0].textContent, 'Compte 0');
+  assert.equal(recent.children[2].children[4].children[0].textContent, 'Compte 4');
+  recent.children[2].children[0].children[0].handlers.click();
+  assert.deepEqual(calls, [['details', 'recent-0']]);
+  recent.children[3].handlers.click();
+  assert.equal(state.value, 'recent');
+  assert.equal(sort.value, 'created-desc');
+  assert.equal(search.value, 'compte');
+  assert.equal(country.value, 'country:france');
+  assert.equal(role.value, 'senior');
+  assert.equal(tbody.children.length, 6);
+  assert.equal(tbody.children[0].children[0].children[0].textContent, 'Compte 0');
+  assert.equal(tbody.children[0].children[0].children[2].textContent, 'Nouvelle inscription');
+  search.value = 'introuvable';
+  context.render(accounts, {});
+  assert.equal(recent.children[0].textContent, 'Nouvelles inscriptions (7 derniers jours) : 0');
+  assert.equal(recent.children[2].textContent, 'Aucune inscription récente dans cette sélection.');
 });
 
 test('search, clickable counters and priority records share the same account filters', () => {

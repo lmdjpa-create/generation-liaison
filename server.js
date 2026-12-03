@@ -8775,7 +8775,7 @@ app.delete('/api/shared-directory/:id', requireAuth, (req, res) => {
     );
     if (rows.length) {
       await client.query(
-        'UPDATE app_shared_tasks SET assignee_user_id = NULL WHERE senior_id = $1 AND assignee_user_id = $2',
+        'UPDATE app_shared_tasks SET assignee_user_id = NULL, assignment_status = NULL, assignment_notice_id = NULL WHERE senior_id = $1 AND assignee_user_id = $2',
         [seniorId, req.params.id]
       );
     }
@@ -8833,6 +8833,10 @@ app.get('/api/shared-tasks', requireAuth, (req, res) => withSharedTasks(req, res
             (task.assignee_user_id IS NOT NULL) AS assigned,
             (task.assignee_user_id IS NOT NULL AND task.assignee_user_id = $2) AS "assignedToMe",
             (SELECT account.role = 'pro' FROM app_users account WHERE account.id = task.assignee_user_id) AS "assignedToProfessional",
+            CASE WHEN task.assignee_user_id IS NOT NULL THEN COALESCE(task.assignment_status, 'unknown')
+                 WHEN task.assignment_status = 'declined' THEN 'declined' ELSE 'unassigned' END AS "assignmentStatus",
+            CASE WHEN task.assignee_user_id = $2 AND task.assignment_status = 'pending'
+                 THEN task.assignment_notice_id ELSE NULL END AS "assignmentProposalId",
             assignee.name AS "assigneeName"
      FROM app_shared_tasks task
      LEFT JOIN app_users assignee ON assignee.id = task.assignee_user_id AND assignee.is_active = TRUE
@@ -8940,17 +8944,46 @@ app.post('/api/shared-tasks/:id/assign', requireAuth, (req, res) => {
       }
     }
     const { rows } = await client.query(
-      `UPDATE app_shared_tasks SET assignee_user_id = $1
+      `UPDATE app_shared_tasks SET assignee_user_id = $1,
+         assignment_status = CASE WHEN $4::boolean THEN 'pending' ELSE NULL END,
+         assignment_notice_id = NULL
        WHERE id = $2 AND senior_id = $3 AND assignee_user_id IS NULL AND completed = FALSE
-       RETURNING id`, [req.body.assigneeId, req.params.id, seniorId]
+       RETURNING id`, [req.body.assigneeId, req.params.id, seniorId, target.role === 'aidant']
     );
-    if (rows.length && target.role === 'pro') {
-      await insertAppNotification(client, req.body.assigneeId, 'task_assignment',
-        'Nouvelle tâche confiée', 'Une tâche vous a été confiée. Consultez votre espace intervenant.',
+    if (rows.length && (target.role === 'pro' || target.role === 'aidant')) {
+      const noticeId = await insertAppNotification(client, req.body.assigneeId, 'task_assignment',
+        target.role === 'aidant' ? 'Proposition de tâche' : 'Nouvelle tâche confiée',
+        target.role === 'aidant' ? 'Une tâche vous est proposée. Vous pouvez l’accepter ou la refuser.'
+          : 'Une tâche vous a été confiée. Consultez votre espace intervenant.',
         'shared_task', rows[0].id);
+      if (target.role === 'aidant') {
+        await client.query('UPDATE app_shared_tasks SET assignment_notice_id = $1 WHERE id = $2', [noticeId, rows[0].id]);
+      }
     }
-    return rows.length ? { status: 200, body: { assigned: true } }
+    return rows.length ? { status: 200, body: { assigned: true, assignmentStatus: target.role === 'aidant' ? 'pending' : 'unknown' } }
       : { status: 409, body: { error: 'Cette tâche est introuvable, terminée ou déjà attribuée. Actualisez la liste.' } };
+  });
+});
+
+app.post('/api/shared-tasks/:id/respond', requireAuth, (req, res) => {
+  const { proposalId, decision } = req.body || {};
+  if (!isValidUuid(req.params.id) || !isValidUuid(proposalId) || !['accept', 'decline'].includes(decision)) {
+    return res.status(400).json({ error: 'Proposition ou réponse invalide.' });
+  }
+  if (req.authUser.role !== 'aidant') return res.status(403).json({ error: 'Réponse réservée à l’aidant concerné.' });
+  return withSharedTasks(req, res, async (client, seniorId) => {
+    const { rows } = await client.query(
+      `UPDATE app_shared_tasks SET
+         assignment_status = $1::varchar,
+         assignee_user_id = CASE WHEN $1::varchar = 'declined' THEN NULL ELSE assignee_user_id END,
+         assignment_notice_id = NULL
+       WHERE id = $2 AND senior_id = $3 AND assignee_user_id = $4
+         AND assignment_status = 'pending' AND assignment_notice_id = $5 AND NOT completed
+       RETURNING id`,
+      [decision === 'accept' ? 'accepted' : 'declined', req.params.id, seniorId, req.authUser.id, proposalId]
+    );
+    return rows.length ? { status: 200, body: { assignmentStatus: decision === 'accept' ? 'accepted' : 'declined' } }
+      : { status: 409, body: { error: 'Cette proposition n’est plus disponible. Actualisez la liste.' } };
   });
 });
 
@@ -8958,7 +8991,7 @@ app.post('/api/shared-tasks/:id/claim', requireAuth, (req, res) => {
   if (!isValidUuid(req.params.id)) return res.status(400).json({ error: 'Tâche invalide.' });
   return withSharedTasks(req, res, async (client, seniorId) => {
     const { rows } = await client.query(
-      `UPDATE app_shared_tasks SET assignee_user_id = $1
+      `UPDATE app_shared_tasks SET assignee_user_id = $1, assignment_status = 'accepted', assignment_notice_id = NULL
        WHERE id = $2 AND senior_id = $3 AND assignee_user_id IS NULL AND completed = FALSE
        RETURNING id`, [req.authUser.id, req.params.id, seniorId]
     );
@@ -8971,7 +9004,7 @@ app.delete('/api/shared-tasks/:id/claim', requireAuth, (req, res) => {
   if (!isValidUuid(req.params.id)) return res.status(400).json({ error: 'Tâche invalide.' });
   return withSharedTasks(req, res, async (client, seniorId) => {
     const { rows } = await client.query(
-      `UPDATE app_shared_tasks SET assignee_user_id = NULL
+      `UPDATE app_shared_tasks SET assignee_user_id = NULL, assignment_status = NULL, assignment_notice_id = NULL
        WHERE id = $1 AND senior_id = $2 AND assignee_user_id IS NOT NULL
          AND (assignee_user_id = $3 OR $4::boolean OR EXISTS (
            SELECT 1 FROM app_users assignee WHERE assignee.id = assignee_user_id AND assignee.role = 'pro'
