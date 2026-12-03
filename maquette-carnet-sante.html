@@ -33,7 +33,12 @@
     .demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; margin-top: 14px; }
     .demo-entry { border: 1px solid #dcebe1; border-radius: 12px; padding: 14px; }
     .demo-entry h3 { margin: 0 0 8px; }
+    .demo-entry button { width: 100%; margin-top: 8px; }
+    .demo-entry details { margin-top: 12px; }
     .permission-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; }
+    .demo-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
+    .demo-history { margin-top: 18px; border-top: 1px solid #dcebe1; padding-top: 14px; }
+    .demo-history ol { padding-left: 24px; }
     .demo [hidden] { display: none; }
     @media (max-width: 560px) { main { padding: 16px 12px 32px; } header, .notice, .card, .help { padding: 18px; } }
   </style>
@@ -47,11 +52,21 @@
   </header>
   <div class="notice" role="note">
     <strong>Maquette uniquement : ne saisissez aucune information réelle.</strong>
-    Rien n’est enregistré, partagé ou envoyé. Les choix sont des simulations temporaires, pas des autorisations réelles. Les fonctions présentées ne sont pas disponibles.
+    Aucune donnée réelle n’est enregistrée ni envoyée. Des exemples fictifs peuvent être synchronisés entre onglets du même navigateur. Les choix sont des simulations temporaires, pas des autorisations réelles. Les fonctions présentées ne sont pas disponibles.
   </div>
+  <section class="demo" aria-labelledby="demo-qr-title">
+    <h2 id="demo-qr-title">QR de démonstration pour un soignant fictif</h2>
+    <p>Ce QR ouvre uniquement un exemple public et fictif, sans connexion ni données réelles. Les choix fictifs peuvent être transmis en lecture seule entre onglets du même navigateur. Une fermeture imprévue peut ne pas être détectée : cette simulation ne constitue pas un contrôle d’accès. Le QR ne donne aucun droit et ne protège aucune information. Ne l’utilisez pas pour un vrai senior.</p>
+    <button id="demo-qr-create" type="button">Afficher le QR fictif</button>
+    <p id="demo-qr-status" role="status" aria-live="polite"></p>
+    <img id="demo-qr-image" alt="QR de démonstration vers le carnet fictif" hidden>
+  </section>
   <section class="demo" aria-labelledby="demo-title">
     <h2 id="demo-title">Essayer le carnet avec des exemples fictifs</h2>
-    <p>Choisissez une personne fictive pour voir son aperçu. Les changements disparaissent au rechargement et ne protègent aucune donnée réelle.</p>
+    <p>Choisissez une personne fictive pour voir son aperçu. Les exemples peuvent se synchroniser entre onglets de ce navigateur, pas entre appareils. Les changements disparaissent lorsque les onglets sont fermés et ne protègent aucune donnée réelle.</p>
+    <p>Vous pouvez aussi simuler une information non renseignée. Elle ne signifie jamais qu’une allergie ou une autre information est absente dans la réalité.</p>
+    <p>La source et la vérification affichées sont fictives : elles ne constituent ni une identité vérifiée ni une validation médicale.</p>
+    <p id="demo-sync-status" role="status"></p>
     <label for="demo-role">Afficher comme</label>
     <select id="demo-role">
       <option value="owner">Personne accompagnée fictive</option>
@@ -62,9 +77,21 @@
       <summary>Simuler les autorisations par rubrique</summary>
       <p>Dans cet exemple, seul le profil de la personne accompagnée peut modifier ces choix. Les proches et soignants commencent sans accès ; ce sont des règles de démonstration, à valider pour le vrai carnet.</p>
       <div id="permission-list" class="permission-list"></div>
+      <p id="demo-sharing-summary" aria-live="polite"></p>
+      <div class="demo-actions">
+        <button id="demo-revoke-caregiver" type="button">Retirer les accès fictifs du proche</button>
+        <button id="demo-revoke-professional" type="button">Retirer les accès fictifs du soignant</button>
+        <button id="demo-revoke-all" type="button">Retirer tous les accès fictifs</button>
+      </div>
     </details>
     <div id="demo-entries" class="demo-grid" aria-live="polite"></div>
     <p id="demo-status" role="status" aria-live="polite"></p>
+    <section id="demo-history" class="demo-history" aria-labelledby="demo-history-title">
+      <h3 id="demo-history-title">Historique de cette démonstration</h3>
+      <p>Les 20 dernières actions fictives réalisées dans cet onglet. Cet historique temporaire n’est pas un journal d’accès et ne garantit aucune traçabilité.</p>
+      <ol id="demo-history-list"></ol>
+      <button id="demo-reset" type="button">Recommencer la démonstration</button>
+    </section>
   </section>
   <section class="grid" aria-label="Rubriques envisagées">
     <article class="card">
@@ -96,6 +123,13 @@
       <details><summary>Qui pourrait les voir ?</summary><p>Le partage et les éventuels rappels restent à définir. Aucun rendez-vous n’est créé ni synchronisé ici.</p></details>
     </article>
     <article class="card">
+      <span class="icon" aria-hidden="true">🩹</span>
+      <h2>Vaccinations</h2>
+      <p>Une rubrique envisagée pour retrouver des informations de vaccination.</p>
+      <p class="example">Exemple fictif : vaccination à renseigner.</p>
+      <details><summary>Le carnet vérifie-t-il les vaccins ?</summary><p>Non. Cette maquette ne vérifie pas le statut vaccinal, ne recommande pas de vaccin et ne remplace pas un professionnel de santé.</p></details>
+    </article>
+    <article class="card">
       <span class="icon" aria-hidden="true">📄</span>
       <h2>Documents de santé</h2>
       <p>Une rubrique envisagée pour classer les documents que la personne souhaite conserver.</p>
@@ -123,8 +157,9 @@
     <details><summary>Est-ce un service d’urgence ?</summary><p>Non. La maquette ne surveille personne, ne déclenche pas d’alerte et ne remplace ni un professionnel de santé ni les secours locaux.</p></details>
     <details><summary>Quand pourra-t-on l’utiliser ?</summary><p>Après définition des fonctionnalités et vérification des protections, de l’hébergement et des obligations applicables aux données de santé. Aucune date n’est annoncée.</p></details>
   </section>
-  <p class="footer">Tous les exemples sont fictifs. Aucun champ de saisie libre, paiement ou transmission n’est actif.</p>
+  <p class="footer">Tous les exemples sont fictifs. Aucun champ de saisie libre, paiement ou transmission de données réelles n’est actif.</p>
 </main>
+<script src="/qr-client.js"></script>
 <script>
   (() => {
     const categories = [
@@ -132,16 +167,145 @@
       { id: 'treatments', label: 'Traitements', example: 'Exemple fictif de traitement', updated: 'Exemple fictif de traitement modifié' },
       { id: 'appointments', label: 'Rendez-vous', example: 'Exemple fictif de rendez-vous', updated: 'Exemple fictif de rendez-vous modifié' },
       { id: 'documents', label: 'Documents', example: 'Exemple fictif de document', updated: 'Exemple fictif de document modifié' },
-      { id: 'contacts', label: 'Contacts', example: 'Exemple fictif de contact', updated: 'Exemple fictif de contact modifié' }
+      { id: 'contacts', label: 'Contacts', example: 'Exemple fictif de contact', updated: 'Exemple fictif de contact modifié' },
+      { id: 'important', label: 'Informations importantes', example: 'Exemple fictif d’information importante', updated: 'Exemple fictif d’information importante modifié' },
+      { id: 'vaccinations', label: 'Vaccinations', example: 'Exemple fictif de vaccination', updated: 'Exemple fictif de vaccination modifié' }
     ];
     const roles = [{ id: 'caregiver', label: 'Proche fictif' }, { id: 'professional', label: 'Soignant fictif' }];
     const permissions = Object.fromEntries(roles.map(role => [role.id, Object.fromEntries(categories.map(category => [category.id, 'none']))]));
     const updated = Object.fromEntries(categories.map(category => [category.id, false]));
+    const present = Object.fromEntries(categories.map(category => [category.id, true]));
+    const sources = ['example', 'owner', 'caregiver', 'professional'];
+    const sourceLabels = {
+      example: 'exemple prédéfini', owner: 'personne accompagnée fictive',
+      caregiver: 'proche fictif', professional: 'soignant fictif'
+    };
+    const source = Object.fromEntries(categories.map(category => [category.id, 'example']));
+    const reviewed = Object.fromEntries(categories.map(category => [category.id, false]));
     const roleSelector = document.getElementById('demo-role');
     const permissionList = document.getElementById('permission-list');
     const permissionPanel = document.getElementById('demo-permissions');
     const entries = document.getElementById('demo-entries');
     const status = document.getElementById('demo-status');
+    const historyPanel = document.getElementById('demo-history');
+    const historyList = document.getElementById('demo-history-list');
+    const permissionControls = {};
+    const history = [];
+    const expandedActions = new Set();
+    const qrStatus = document.getElementById('demo-qr-status');
+    const qrImage = document.getElementById('demo-qr-image');
+    let channel = null;
+    if (typeof window.BroadcastChannel === 'function') {
+      try {
+        channel = new window.BroadcastChannel('generation-liaison-carnet-sante-fictif');
+      } catch {
+        // The demonstration remains usable in this tab without cross-tab synchronization.
+      }
+    }
+    document.getElementById('demo-sync-status').textContent = channel
+      ? 'Synchronisation fictive disponible entre onglets de ce navigateur. Utilisez un seul onglet comme personne accompagnée.'
+      : 'Synchronisation entre onglets indisponible dans ce navigateur : utilisez les profils dans cet onglet.';
+    const publishOwnerState = () => {
+      if (!channel || roleSelector.value !== 'owner') return;
+      categories.forEach(category => {
+        channel.postMessage({ type: 'update', category: category.id, updated: updated[category.id] });
+        channel.postMessage({ type: 'presence', category: category.id, present: present[category.id] });
+        channel.postMessage({ type: 'meta', category: category.id, source: source[category.id], reviewed: reviewed[category.id] });
+        channel.postMessage({ type: 'permission', category: category.id, granted: permissions.professional[category.id] !== 'none' });
+      });
+    };
+    const recordAction = message => {
+      history.unshift(message);
+      if (history.length > 20) history.pop();
+      historyList.replaceChildren();
+      history.forEach(action => {
+        const item = document.createElement('li');
+        item.textContent = action;
+        historyList.append(item);
+      });
+    };
+
+    document.getElementById('demo-qr-create').addEventListener('click', async () => {
+      try {
+        const url = new URL(window.location.href);
+        if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Cette démonstration doit être ouverte sur un site web.');
+        if (!window.generationLiaisonQRCode?.toDataURL) throw new Error('Le générateur QR est indisponible.');
+        url.username = '';
+        url.password = '';
+        url.search = '';
+        url.searchParams.set('demo', 'soignant');
+        url.hash = '';
+        qrImage.src = await window.generationLiaisonQRCode.toDataURL(url.href, { width: 240, margin: 2 });
+        qrImage.hidden = false;
+        qrStatus.textContent = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+          ? 'QR fictif prêt. Cet aperçu local ne peut pas être ouvert depuis un autre appareil.'
+          : 'QR fictif prêt : le scan ouvre un exemple public, sans données réelles.';
+      } catch (error) {
+        qrImage.hidden = true;
+        qrStatus.textContent = error.message || 'Impossible de créer le QR fictif.';
+      }
+    });
+
+    if (new URL(window.location.href).searchParams.get('demo') === 'soignant') {
+      roleSelector.value = 'professional';
+      status.textContent = 'Aperçu fictif ouvert depuis le QR : aucun accès réel n’est accordé.';
+    }
+
+    if (channel) {
+      channel.onmessage = ({ data }) => {
+        if (data?.type === 'request' && roleSelector.value === 'owner') {
+          publishOwnerState();
+        } else if (data?.type === 'update' && categories.some(category => category.id === data.category) &&
+            typeof data.updated === 'boolean') {
+          updated[data.category] = data.updated;
+          reviewed[data.category] = false;
+          status.textContent = 'Exemple fictif synchronisé entre onglets de ce navigateur.';
+          render();
+        } else if (data?.type === 'presence' && categories.some(category => category.id === data.category) &&
+            typeof data.present === 'boolean') {
+          present[data.category] = data.present;
+          reviewed[data.category] = false;
+          status.textContent = 'Exemple fictif synchronisé entre onglets de ce navigateur.';
+          render();
+        } else if (data?.type === 'meta' && categories.some(category => category.id === data.category) &&
+            sources.includes(data.source) && typeof data.reviewed === 'boolean') {
+          source[data.category] = data.source;
+          reviewed[data.category] = data.reviewed;
+          status.textContent = 'Exemple fictif synchronisé entre onglets de ce navigateur.';
+          render();
+        } else if (data?.type === 'permission' && roleSelector.value === 'professional' &&
+            categories.some(category => category.id === data.category) && typeof data.granted === 'boolean') {
+          permissions.professional[data.category] = data.granted ? 'read' : 'none';
+          document.getElementById(`demo-professional-${data.category}`).value = permissions.professional[data.category];
+          status.textContent = 'Choix fictif synchronisé : aucun accès réel n’est accordé.';
+          render();
+        } else if (data?.type === 'owner-gone' && roleSelector.value === 'professional') {
+          categories.forEach(category => {
+            permissions.professional[category.id] = 'none';
+            document.getElementById(`demo-professional-${category.id}`).value = 'none';
+          });
+          status.textContent = 'Le partage fictif est interrompu dans cette démonstration.';
+          render();
+        }
+      };
+      channel.postMessage({ type: 'request' });
+      window.addEventListener('pagehide', () => {
+        if (roleSelector.value === 'owner') channel.postMessage({ type: 'owner-gone' });
+      });
+      window.addEventListener('pageshow', event => {
+        if (!event.persisted) return;
+        if (roleSelector.value === 'professional') {
+          categories.forEach(category => {
+            permissions.professional[category.id] = 'none';
+            document.getElementById(`demo-professional-${category.id}`).value = 'none';
+          });
+          render();
+          channel.postMessage({ type: 'request' });
+        } else {
+          publishOwnerState();
+        }
+      });
+    }
 
     roles.forEach(role => categories.forEach(category => {
       const wrapper = document.createElement('div');
@@ -156,48 +320,191 @@
         option.textContent = name;
         select.append(option);
       });
+      select.value = permissions[role.id][category.id];
+      permissionControls[`${role.id}-${category.id}`] = select;
       select.addEventListener('change', () => {
         permissions[role.id][category.id] = select.value;
+        const accessLabel = { none: 'aucun accès', read: 'lecture', edit: 'lecture et modification' }[select.value];
+        recordAction(`${role.label} · ${category.label} : ${accessLabel}.`);
         status.textContent = 'Choix fictif modifié pour cette démonstration.';
+        if (role.id === 'professional') channel?.postMessage({
+          type: 'permission', category: category.id, granted: select.value !== 'none'
+        });
         render();
       });
       wrapper.append(label, select);
       permissionList.append(wrapper);
     }));
 
-    function render() {
+    function render(preserveActions = true) {
       const role = roleSelector.value;
       permissionPanel.hidden = role !== 'owner';
+      historyPanel.hidden = role !== 'owner';
+      document.getElementById('demo-sharing-summary').textContent = roles.map(person => {
+        const shared = categories.filter(category => permissions[person.id][category.id] !== 'none').length;
+        const editable = categories.filter(category => permissions[person.id][category.id] === 'edit').length;
+        return `${person.label} : ${shared} rubrique${shared === 1 ? '' : 's'} partagée${shared === 1 ? '' : 's'} dans cet onglet, dont ${editable} modifiable${editable === 1 ? '' : 's'}`;
+      }).join(' ; ') + '.';
+      const active = document.activeElement;
+      const focusedCard = active && entries.contains(active) ? active.closest('.demo-entry') : null;
+      const focusedId = focusedCard ? active.id : null;
+      const focusedTitleId = focusedCard ? `${focusedCard.id}-title` : null;
+      if (preserveActions) {
+        entries.querySelectorAll('details[data-category]').forEach(actions => {
+          if (actions.open) expandedActions.add(actions.dataset.category);
+          else expandedActions.delete(actions.dataset.category);
+        });
+      }
       entries.replaceChildren();
       categories.forEach(category => {
         const access = role === 'owner' ? 'edit' : permissions[role][category.id];
         const card = document.createElement('article');
         card.className = 'demo-entry';
+        card.id = `demo-entry-${category.id}`;
         const title = document.createElement('h3');
+        title.id = `${card.id}-title`;
+        title.tabIndex = -1;
         title.textContent = category.label;
         const description = document.createElement('p');
         description.textContent = access === 'none' ? 'Aucun accès dans cette simulation.' :
+          !present[category.id] ? 'Information non renseignée dans cet exemple. Cela ne signifie pas qu’elle est absente dans la réalité.' :
           updated[category.id] ? category.updated : category.example;
         card.append(title, description);
+        if (access !== 'none' && present[category.id]) {
+          const provenance = document.createElement('p');
+          provenance.textContent = `Source fictive : ${sourceLabels[source[category.id]]}. ${reviewed[category.id]
+            ? 'Vérification simulée uniquement, sans validation médicale.'
+            : 'Vérification fictive non simulée ; ne présumez pas que cette information est à jour.'}`;
+          card.append(provenance);
+        }
         if (access === 'edit') {
-          const button = document.createElement('button');
-          button.type = 'button';
-          button.id = `demo-change-${category.id}`;
-          button.textContent = 'Simuler une modification';
-          button.setAttribute('aria-label', `Simuler une modification : ${category.label}`);
-          button.addEventListener('click', () => {
-            updated[category.id] = !updated[category.id];
-            status.textContent = 'Exemple fictif modifié uniquement dans cette démonstration.';
-            render();
-            document.getElementById(`demo-change-${category.id}`).focus();
+          const actions = document.createElement('details');
+          actions.dataset.category = category.id;
+          actions.open = expandedActions.has(category.id);
+          actions.addEventListener('toggle', () => {
+            if (!actions.isConnected) return;
+            if (actions.open) expandedActions.add(category.id);
+            else expandedActions.delete(category.id);
           });
-          card.append(button);
+          const summary = document.createElement('summary');
+          summary.id = `demo-actions-${category.id}`;
+          summary.textContent = 'Actions fictives';
+          summary.setAttribute('aria-label', `Actions fictives : ${category.label}`);
+          actions.append(summary);
+          if (present[category.id]) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.id = `demo-change-${category.id}`;
+            button.textContent = 'Simuler une modification';
+            button.setAttribute('aria-label', `Simuler une modification : ${category.label}`);
+            button.addEventListener('click', () => {
+              expandedActions.add(category.id);
+              updated[category.id] = !updated[category.id];
+              source[category.id] = role;
+              reviewed[category.id] = false;
+              channel?.postMessage({ type: 'update', category: category.id, updated: updated[category.id] });
+              channel?.postMessage({ type: 'meta', category: category.id, source: source[category.id], reviewed: false });
+              recordAction(`${category.label} : exemple fictif modifié.`);
+              status.textContent = 'Exemple fictif modifié uniquement dans cette démonstration.';
+              render();
+              document.getElementById(`demo-change-${category.id}`).focus();
+            });
+            actions.append(button);
+          }
+          const presenceButton = document.createElement('button');
+          presenceButton.type = 'button';
+          presenceButton.id = `demo-presence-${category.id}`;
+          presenceButton.textContent = present[category.id] ? 'Simuler une information non renseignée' : 'Rétablir l’exemple fictif';
+          presenceButton.setAttribute('aria-label', `${presenceButton.textContent} : ${category.label}`);
+          presenceButton.addEventListener('click', () => {
+            expandedActions.add(category.id);
+            present[category.id] = !present[category.id];
+            source[category.id] = role;
+            reviewed[category.id] = false;
+            channel?.postMessage({ type: 'presence', category: category.id, present: present[category.id] });
+            channel?.postMessage({ type: 'meta', category: category.id, source: source[category.id], reviewed: false });
+            recordAction(`${category.label} : ${present[category.id] ? 'exemple fictif rétabli' : 'information fictive non renseignée'}.`);
+            status.textContent = 'État fictif modifié uniquement dans cette démonstration.';
+            render();
+            document.getElementById(`demo-presence-${category.id}`).focus();
+          });
+          actions.append(presenceButton);
+          if (present[category.id]) {
+            const reviewButton = document.createElement('button');
+            reviewButton.type = 'button';
+            reviewButton.id = `demo-review-${category.id}`;
+            reviewButton.textContent = reviewed[category.id] ? 'Annuler la vérification fictive' : 'Simuler une vérification';
+            reviewButton.setAttribute('aria-label', `${reviewButton.textContent} : ${category.label}`);
+            reviewButton.addEventListener('click', () => {
+              expandedActions.add(category.id);
+              reviewed[category.id] = !reviewed[category.id];
+              channel?.postMessage({ type: 'meta', category: category.id, source: source[category.id], reviewed: reviewed[category.id] });
+              recordAction(`${category.label} : vérification fictive ${reviewed[category.id] ? 'simulée' : 'annulée'}.`);
+              status.textContent = 'La vérification est fictive, sans validation médicale.';
+              render();
+              document.getElementById(`demo-review-${category.id}`).focus();
+            });
+            actions.append(reviewButton);
+          }
+          card.append(actions);
         }
         entries.append(card);
       });
+      if (focusedCard) {
+        const target = focusedId && document.getElementById(focusedId);
+        (target || document.getElementById(focusedTitleId))?.focus({ preventScroll: true });
+      }
     }
 
+    function revokeAccess(targetRoles) {
+      if (roleSelector.value !== 'owner') return;
+      let changed = false;
+      targetRoles.forEach(role => categories.forEach(category => {
+        if (permissions[role.id][category.id] !== 'none') changed = true;
+        permissions[role.id][category.id] = 'none';
+        permissionControls[`${role.id}-${category.id}`].value = 'none';
+        if (role.id === 'professional') {
+          channel?.postMessage({ type: 'permission', category: category.id, granted: false });
+        }
+      }));
+      if (changed) {
+        const who = targetRoles.length === roles.length ? 'tous les profils' : targetRoles[0].label;
+        recordAction(`Accès fictifs retirés : ${who}.`);
+        status.textContent = 'Accès fictifs retirés dans cette démonstration.';
+      } else {
+        status.textContent = 'Aucun accès fictif à retirer pour ces profils.';
+      }
+      render();
+    }
+    document.getElementById('demo-revoke-caregiver').addEventListener('click', () => revokeAccess([roles[0]]));
+    document.getElementById('demo-revoke-professional').addEventListener('click', () => revokeAccess([roles[1]]));
+    document.getElementById('demo-revoke-all').addEventListener('click', () => revokeAccess(roles));
+
+    document.getElementById('demo-reset').addEventListener('click', () => {
+      if (roleSelector.value !== 'owner') return;
+      categories.forEach(category => {
+        updated[category.id] = false;
+        present[category.id] = true;
+        source[category.id] = 'example';
+        reviewed[category.id] = false;
+        roles.forEach(role => {
+          permissions[role.id][category.id] = 'none';
+          permissionControls[`${role.id}-${category.id}`].value = 'none';
+        });
+      });
+      history.length = 0;
+      historyList.replaceChildren();
+      expandedActions.clear();
+      publishOwnerState();
+      status.textContent = 'Démonstration réinitialisée : aucun partage fictif.';
+      render(false);
+    });
+
+    let previousRole = roleSelector.value;
     roleSelector.addEventListener('change', () => {
+      if (previousRole === 'owner' && roleSelector.value !== 'owner') channel?.postMessage({ type: 'owner-gone' });
+      previousRole = roleSelector.value;
+      publishOwnerState();
       status.textContent = 'Aperçu du profil fictif sélectionné.';
       render();
     });

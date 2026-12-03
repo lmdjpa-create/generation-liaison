@@ -189,6 +189,8 @@ SMS and e-mail preferences belong to the account, not the selected senior profil
 
 Automatic notification permission checks are tied to the requesting session; a late result does not update a new session. A device permission prompt already opened by the browser or operating system cannot be cancelled by the app.
 
+The establishment daily journal QR contains the resident account identifier, not journal contents or health data. It is not a credential and cannot be rotated separately from the account. Staff must sign in and retain the existing establishment and consent permissions; the journal request rechecks access and records the read. The camera decodes locally without uploading images. Protect copies of the QR, which disclose the account identifier.
+
 If removing a native push listener fails, the attempt reports the error instead of remaining pending; a failed cleanup before registration prevents the server request. Late native callbacks from a completed attempt are ignored.
 Native listener cleanup times out after five seconds if the platform does not respond. Removal may still finish later; the app ignores callbacks from the completed attempt.
 

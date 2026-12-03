@@ -1859,6 +1859,14 @@
             <p>Ce carnet de liaison sert aux nouvelles du quotidien, pas aux informations de santé. Votre accord permet aux soignants de votre établissement de lire et d’écrire les nouvelles. Vos proches associés et les soignants peuvent aussi échanger des messages entre eux, sans que vous puissiez les consulter. Vos notes familiales privées ne leur sont pas ouvertes. Vous pouvez retirer cet accord à tout moment.</p>
             <button type="button" onclick="chargerCarnetEtablissement('senior')">Afficher mon accord et les transmissions</button>
             <div id="care-senior-consent"></div><p id="care-senior-status" role="status"></p><div id="care-senior-entries"></div>
+            <details class="senior-disclosure">
+                <summary>QR du carnet de liaison</summary>
+                <p>Ce QR identifie votre compte, sans contenir de nouvelles ni de données de santé. Un soignant de votre établissement doit être connecté et votre accord au partage reste nécessaire. Une photo du QR peut révéler votre identifiant : partagez-le uniquement avec votre soignant. Il ne peut pas être remplacé indépendamment du compte.</p>
+                <button type="button" onclick="creerQrCarnetEtablissement()">Afficher mon QR</button>
+                <p id="care-senior-qr-status" role="status"></p>
+                <img id="care-senior-qr-image" alt="QR du carnet de liaison" hidden>
+                <code id="care-senior-qr-code"></code>
+            </details>
           </details>
         </section>
     </div>
@@ -2181,6 +2189,17 @@
         <button type="button" onclick="chargerResidentsSoignant()">Actualiser les résidents autorisés</button>
         <label for="care-staff-resident">Résident</label><select id="care-staff-resident"><option value="">Choisir un résident</option></select>
         <button type="button" onclick="chargerCarnetEtablissement('staff')">Afficher le carnet</button>
+        <details id="care-staff-qr-details">
+            <summary>Scanner le QR du carnet de liaison</summary>
+            <p>Ce QR ouvre uniquement le carnet du quotidien, pas un carnet de santé. Seuls les résidents ayant autorisé le partage sont accessibles.</p>
+            <button type="button" onclick="demarrerScanQrCarnet()">Ouvrir la caméra</button>
+            <button type="button" id="care-staff-qr-stop" onclick="arreterScanQrCarnet()" hidden>Fermer la caméra</button>
+            <video id="care-staff-qr-video" playsinline muted hidden aria-label="Caméra de lecture du QR"></video>
+            <label for="care-staff-qr-code">Ou saisir le code affiché sous le QR</label>
+            <input id="care-staff-qr-code" type="text" autocomplete="off">
+            <button type="button" onclick="ouvrirCarnetParQr(document.getElementById('care-staff-qr-code').value)">Ouvrir le carnet</button>
+            <p id="care-staff-qr-status" role="status" aria-live="polite"></p>
+        </details>
         <label for="care-message-filter-staff">Afficher les messages</label>
         <select id="care-message-filter-staff"><option value="all">Tous les messages</option><option value="received">Messages reçus</option><option value="sent">Messages envoyés</option></select>
         <p class="helper-text">Les transmissions restent visibles quel que soit le filtre.</p>
@@ -4125,6 +4144,10 @@
             return;
         }
 
+        if (connectedUser.role === 'staff' && screenName !== 'staff') {
+            careQrRevision++;
+            arreterScanQrCarnet();
+        }
         if (videoCallState.active) terminerAppelVideo(false, false);
         fermerAccueilLouis();
         stopReadAloud();
@@ -15246,9 +15269,162 @@
         }
     });
 
+    let careQrRevision = 0;
+    let careQrScanGeneration = 0;
+    let careQrStream = null;
+    let careQrTimer = null;
+    const careQrPattern = /^GLC1:([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
+
+    function sessionQrCarnet(role) {
+        const userId = connectedUser?.id;
+        const authorization = authHeaders(false).Authorization;
+        return () => Boolean(userId && authorization && connectedUser?.id === userId && connectedUser?.role === role &&
+            authHeaders(false).Authorization === authorization && notificationPreferencesSession?.userId === userId &&
+            notificationPreferencesSession.role === role && notificationPreferencesSession.authorization === authorization);
+    }
+
+    async function creerQrCarnetEtablissement() {
+        if (connectedUser?.role !== 'senior') return;
+        const currentSession = sessionQrCarnet('senior');
+        if (!currentSession()) return;
+        const revision = ++careQrRevision;
+        const image = document.getElementById('care-senior-qr-image');
+        const code = document.getElementById('care-senior-qr-code');
+        const status = document.getElementById('care-senior-qr-status');
+        image.hidden = true;
+        image.removeAttribute('src');
+        code.textContent = '';
+        try {
+            const payload = `GLC1:${connectedUser.id}`;
+            if (!careQrPattern.test(payload)) throw new Error('Identifiant du résident invalide.');
+            if (!window.generationLiaisonQRCode?.toDataURL) throw new Error('Le générateur QR est indisponible.');
+            const dataUrl = await window.generationLiaisonQRCode.toDataURL(payload, { margin: 2, width: 360 });
+            if (revision !== careQrRevision || !currentSession()) return;
+            image.src = dataUrl;
+            image.hidden = false;
+            code.textContent = payload;
+            status.textContent = window.generationLiaisonTranslate('QR du carnet prêt.');
+        } catch (error) {
+            if (revision === careQrRevision && currentSession()) {
+                status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de créer le QR du carnet.');
+            } else console.error('Création du QR du carnet devenue obsolète :', error);
+        }
+    }
+
+    function arreterScanQrCarnet() {
+        careQrScanGeneration++;
+        if (careQrTimer !== null) clearTimeout(careQrTimer);
+        careQrTimer = null;
+        careQrStream?.getTracks().forEach(track => track.stop());
+        careQrStream = null;
+        const video = document.getElementById('care-staff-qr-video');
+        video.pause();
+        video.srcObject = null;
+        video.hidden = true;
+        document.getElementById('care-staff-qr-stop').hidden = true;
+    }
+
+    async function ouvrirCarnetParQr(rawCode) {
+        if (connectedUser?.role !== 'staff') return;
+        const currentSession = sessionQrCarnet('staff');
+        if (!currentSession()) return;
+        arreterScanQrCarnet();
+        const status = document.getElementById('care-staff-qr-status');
+        const match = careQrPattern.exec(String(rawCode || '').trim());
+        if (!match) {
+            status.textContent = window.generationLiaisonTranslate('QR du carnet non reconnu.');
+            return;
+        }
+        const revision = ++careQrRevision;
+        const loaded = await chargerResidentsSoignant();
+        if (!currentSession() || revision !== careQrRevision || !loaded) return;
+        const select = document.getElementById('care-staff-resident');
+        const option = Array.from(select.options).find(item => item.value.toLowerCase() === match[1].toLowerCase());
+        if (!option) {
+            status.textContent = window.generationLiaisonTranslate('Résident non disponible ou partage non autorisé.');
+            return;
+        }
+        select.value = option.value;
+        select.dispatchEvent(new Event('change'));
+        document.getElementById('care-staff-qr-code').value = '';
+        status.textContent = '';
+        await chargerCarnetEtablissement('staff');
+    }
+
+    async function demarrerScanQrCarnet() {
+        if (connectedUser?.role !== 'staff') return;
+        const currentSession = sessionQrCarnet('staff');
+        if (!currentSession()) return;
+        const status = document.getElementById('care-staff-qr-status');
+        if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) {
+            status.textContent = window.generationLiaisonTranslate('Le scan caméra n’est pas disponible ici. Saisissez le code affiché sous le QR.');
+            return;
+        }
+        arreterScanQrCarnet();
+        const generation = careQrScanGeneration;
+        const current = () => generation === careQrScanGeneration && currentSession() && !document.hidden &&
+            document.getElementById('care-staff-qr-details').open &&
+            document.getElementById('screen-staff').classList.contains('active');
+        const video = document.getElementById('care-staff-qr-video');
+        try {
+            const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+            const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+            if (!current()) { stream.getTracks().forEach(track => track.stop()); return; }
+            careQrStream = stream;
+            video.srcObject = stream;
+            video.hidden = false;
+            document.getElementById('care-staff-qr-stop').hidden = false;
+            await video.play();
+            const detect = async () => {
+                if (!current()) { if (generation === careQrScanGeneration) arreterScanQrCarnet(); return; }
+                try {
+                    const codes = await detector.detect(video);
+                    if (!current()) { if (generation === careQrScanGeneration) arreterScanQrCarnet(); return; }
+                    const code = codes.find(item => careQrPattern.test(item.rawValue));
+                    if (code) {
+                        arreterScanQrCarnet();
+                        await ouvrirCarnetParQr(code.rawValue);
+                        return;
+                    }
+                    careQrTimer = setTimeout(detect, 300);
+                } catch (error) {
+                    if (current()) {
+                        arreterScanQrCarnet();
+                        status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de lire ce QR avec la caméra.');
+                    } else if (generation === careQrScanGeneration) {
+                        arreterScanQrCarnet();
+                    }
+                }
+            };
+            void detect();
+        } catch (error) {
+            if (current()) {
+                arreterScanQrCarnet();
+                status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’ouvrir la caméra. Saisissez le code affiché sous le QR.');
+            } else if (generation === careQrScanGeneration) {
+                arreterScanQrCarnet();
+            }
+        }
+    }
+
+    document.getElementById('care-staff-qr-details').addEventListener('toggle', event => {
+        if (!event.currentTarget.open) arreterScanQrCarnet();
+    });
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) arreterScanQrCarnet();
+    });
+
     let careLoadId = 0;
     let careResidentsLoadId = 0;
     function reinitialiserCarnetEtablissement() {
+        careQrRevision++;
+        arreterScanQrCarnet();
+        document.getElementById('care-senior-qr-image').removeAttribute('src');
+        document.getElementById('care-senior-qr-image').hidden = true;
+        document.getElementById('care-senior-qr-code').textContent = '';
+        document.getElementById('care-senior-qr-status').textContent = '';
+        document.getElementById('care-staff-qr-code').value = '';
+        document.getElementById('care-staff-qr-status').textContent = '';
         careLoadId++;
         careResidentsLoadId++;
         for (const role of ['senior', 'aidant', 'staff']) {
@@ -15285,6 +15461,7 @@
             if (!current()) return;
             for (const resident of result.residents) select.add(new Option(resident.name, resident.id));
             status.textContent = window.generationLiaisonTranslate(result.residents.length ? 'Choisissez un résident.' : 'Aucun résident autorisé ou abonnement inactif.');
+            return true;
         } catch (error) {
             if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Chargement impossible.');
             else console.error('Chargement des résidents devenu obsolète :', error);
@@ -15292,6 +15469,7 @@
     }
 
     document.getElementById('care-staff-resident').addEventListener('change', () => {
+        careQrRevision++;
         arreterLouisAvecConfirmation();
         careLoadId++;
         document.getElementById('care-staff-entries').replaceChildren();

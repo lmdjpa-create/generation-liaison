@@ -1378,6 +1378,8 @@ function createView(response) {
     actualiserReglageOuvertureLouis() {},
     arreterAccueilLouis() {},
     arreterLouisAvecConfirmation() {},
+    arreterScanQrCarnet() {},
+    careQrRevision: 0,
     fermerAccueilLouis() {},
     stopReadAloud() {},
     interrompreConfirmationVocaleUrgence() {},

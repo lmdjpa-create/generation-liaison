@@ -23,6 +23,7 @@ const pages = [
   'aidant.html',
   'pro.html',
   'app-mobile.html',
+  'maquette-carnet-sante.html',
   'simulation-louis-autonome.html',
   'aide-installation-android.html',
   'reset-password.html',

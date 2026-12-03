@@ -419,7 +419,7 @@ function createAccountForm(kind, phase) {
     establishmentContactsEditable: true,
     establishmentStaffCreations: new Set(), establishmentResidentCreations: new Set(),
     authHeaders: () => ({ Authorization: authorization }),
-    document: { getElementById: element },
+    document: { getElementById: element, addEventListener() {} },
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
     SERVER_URL: '',
     fetch: (url, options) => {
