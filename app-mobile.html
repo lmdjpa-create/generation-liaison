@@ -321,6 +321,8 @@
             border: 1px solid #dbe8df;
             border-radius: 14px;
             background: #f8fbf9;
+            max-height: min(60vh, 500px);
+            overflow-y: auto;
         }
         #message-loading-senior { margin: 14px 0; color: #526b60; }
         #message-loading-senior[hidden] { display: none; }
@@ -1380,7 +1382,7 @@
                 <p id="senior-today-tasks" role="status" hidden></p>
                 <h3>Messages reçus</h3>
                 <button type="button" class="today-inbox-filter" id="senior-today-unread-filter"
-                    aria-controls="senior-today-inbox" aria-pressed="false" onclick="basculerFiltreMessagesNonLusSenior()">Filtrer les non lus</button>
+                    aria-controls="senior-today-inbox" aria-pressed="true" onclick="basculerFiltreMessagesNonLusSenior()">Afficher toutes les conversations</button>
                 <p id="senior-today-unread-status" class="helper-text" role="status" aria-live="polite"></p>
                 <div class="today-inbox-list" id="senior-today-inbox" role="region" aria-label="Messages reçus" tabindex="0" aria-live="polite">Chargement des messages…</div>
                 <div id="notification-opened-senior" aria-live="polite"></div>
@@ -2741,7 +2743,8 @@
             <select id="message-contact-senior" aria-label="Choisir un correspondant"></select>
             <button id="message-open-senior" type="button" onclick="ouvrirConversationSenior()">Ouvrir les messages</button>
             <label for="message-filter-senior">Afficher les messages</label>
-            <select id="message-filter-senior"><option value="all">Tous les messages</option><option value="received">Messages reçus</option><option value="sent">Messages envoyés</option></select>
+            <select id="message-filter-senior"><option value="unread">Messages non lus</option><option value="all">Tous les messages</option><option value="received">Messages reçus</option><option value="sent">Messages envoyés</option></select>
+            <p class="helper-text">Jusqu’à 100 messages sont chargés : les plus récents non lus, ou les plus récents de la conversation selon le filtre. Après lecture, choisissez « Marquer comme lu ». Pour chercher d’autres non-lus, ouvrez à nouveau les messages.</p>
             <div id="message-loading-senior" role="status" aria-live="polite" hidden>
                 <span>Chargement des messages…</span>
                 <div class="message-placeholder" aria-hidden="true"></div>
@@ -2749,6 +2752,10 @@
             </div>
             <div id="message-list-senior" aria-live="polite"></div>
             <p id="message-filter-status-senior" role="status" hidden></p>
+            <div id="message-more-unread-senior" hidden>
+                <p class="helper-text">D’autres messages non lus sont disponibles. Après avoir lu ceux affichés, actualisez la liste.</p>
+                <button type="button" onclick="ouvrirConversationSenior()">Actualiser les messages non lus</button>
+            </div>
             <p>Répondre rapidement au correspondant choisi :</p>
             <div class="quick-reply-row">
                 <button type="button" class="quick-reply" id="message-quick-received" onclick="envoyerReponseRapide('Bien reçu')"><span aria-hidden="true">✅</span> Bien reçu</button>
@@ -3609,6 +3616,7 @@
     let associationFormRevision = 0;
     let notificationReadEntries = [];
     let openMessageConversations = {};
+    let seniorMessageLoadRevision = 0;
     let planningLoadId = 0;
     let servicePlanningLoadId = 0;
     let calendarView = 'day';
@@ -10140,17 +10148,17 @@
         const select = document.getElementById(`message-contact-${role}`);
         select.value = message.senderUserId;
         appliquerChangementCorrespondantMessage(role);
-        document.getElementById(`message-filter-${role}`).value = 'all';
+        document.getElementById(`message-filter-${role}`).value = role === 'senior' ? 'unread' : 'all';
         if (!select.value) {
             showToast('Ce correspondant n’est plus associé à votre compte.', false);
             return;
         }
-        if (await ouvrirConversation(role, message.id)) {
+        if (await ouvrirConversation(role, role === 'senior' && message.unreadCount > 0 ? '' : message.id)) {
             document.getElementById(`messages-${role}`).scrollIntoView({ behavior: 'smooth' });
         }
     }
 
-    let filtrerMessagesNonLusSenior = false;
+    let filtrerMessagesNonLusSenior = true;
     let messagesRecusSeniorCharges = false;
     let messagesRecusSeniorHasMore = false;
 
@@ -10179,8 +10187,8 @@
             status.textContent = window.generationLiaisonTranslate(message).replace('{count}', String(nonLus));
         } else {
             status.textContent = window.generationLiaisonTranslate(messagesRecusSeniorHasMore
-                ? 'Aucun message non lu parmi les 20 conversations affichées. Des échanges plus anciens sont peut-être disponibles dans Messages.'
-                : 'Aucun message non lu dans les conversations récentes.');
+                ? 'Aucun message non lu parmi les conversations affichées.'
+                : 'Aucun message non lu.');
         }
     }
 
@@ -10214,7 +10222,9 @@
         if (!container.children.length) container.textContent = window.generationLiaisonTranslate('Chargement des messages…');
         try {
             const [inbox, safety] = await Promise.allSettled([
-                planningRequest('/api/messages/inbox?view=conversations'),
+                planningRequest(role === 'senior'
+                    ? '/api/messages/inbox?view=conversations&unreadFirst=1'
+                    : '/api/messages/inbox?view=conversations'),
                 ...(role === 'aidant' ? [planningRequest('/api/messages/safety-alerts')] : [])
             ]);
             if (connectedUser?.id !== userId || connectedUser?.role !== role || loadId !== inboxLoadId) return;
@@ -10276,7 +10286,9 @@
                 container.append(button);
             });
             if (inbox.status === 'fulfilled' && inbox.value.hasMore) {
-                container.append(makeTextElement('p', window.generationLiaisonTranslate('Les 20 conversations les plus récentes sont affichées. Retrouvez les autres dans Messages en choisissant un correspondant.'), 'helper-text'));
+                container.append(makeTextElement('p', window.generationLiaisonTranslate(role === 'senior'
+                    ? 'Jusqu’à 20 conversations sont affichées, en priorité celles avec des messages non lus. Retrouvez les autres dans Messages en choisissant un correspondant.'
+                    : 'Les 20 conversations les plus récentes sont affichées. Retrouvez les autres dans Messages en choisissant un correspondant.'), 'helper-text'));
             }
             if (inbox.status === 'rejected') {
                 container.append(makeTextElement('p', window.generationLiaisonTranslate('Les conversations n’ont pas pu être chargées.'), 'helper-text'));
@@ -10340,17 +10352,20 @@
         const messages = Array.from(container.querySelectorAll('[data-message-direction]'));
         let visible = 0;
         messages.forEach(message => {
-            const show = filter.value === 'all' || filter.value === message.getAttribute('data-message-direction');
+            const show = filter.value === 'all' || (filter.value === 'unread'
+                ? message.getAttribute('data-message-unread') === 'true'
+                : filter.value === message.getAttribute('data-message-direction'));
             message.hidden = !show;
             if (show) visible++;
         });
         status.hidden = !messages.length || visible > 0;
-        status.textContent = status.hidden ? '' : window.generationLiaisonTranslate('Aucun message dans cette catégorie.');
+        status.textContent = status.hidden ? '' : window.generationLiaisonTranslate(
+            filter.value === 'unread' ? 'Aucun message non lu parmi les messages chargés.' : 'Aucun message dans cette catégorie.');
     }
 
     function reinitialiserFiltresMessages() {
         for (const role of ['senior', 'aidant', 'pro']) {
-            document.getElementById(`message-filter-${role}`).value = 'all';
+            document.getElementById(`message-filter-${role}`).value = role === 'senior' ? 'unread' : 'all';
             const status = document.getElementById(`message-filter-status-${role}`);
             status.hidden = true;
             status.textContent = '';
@@ -10374,17 +10389,41 @@
         }
         stopReadAloud();
         const userId = connectedUser?.id;
+        const loadRevision = role === 'senior' ? ++seniorMessageLoadRevision : 0;
+        const sessionRevision = role === 'senior' ? authenticatedViewRevision : 0;
+        const filter = document.getElementById(`message-filter-${role}`);
+        const requestedFilter = filter.value;
         try {
-            const focus = focusId ? `?focus=${encodeURIComponent(focusId)}` : '';
-            const result = await seniorLinksRequest(`/api/messages/${encodeURIComponent(contactId)}${focus}`);
-            if (connectedUser?.id !== userId || connectedUser?.role !== role || select.value !== contactId || !isCurrent()) return false;
+            let query = focusId ? `?focus=${encodeURIComponent(focusId)}` : '';
+            if (role === 'senior' && requestedFilter === 'unread') query += `${query ? '&' : '?'}view=unread`;
+            const result = await seniorLinksRequest(`/api/messages/${encodeURIComponent(contactId)}${query}`);
+            if (role === 'senior' && connectedUser?.id === userId && connectedUser?.role === role &&
+                select.value === contactId && isCurrent() && loadRevision === seniorMessageLoadRevision &&
+                sessionRevision === authenticatedViewRevision && requestedFilter !== filter.value) {
+                return ouvrirConversation(role, '', isCurrent);
+            }
+            if (connectedUser?.id !== userId || connectedUser?.role !== role || select.value !== contactId || !isCurrent() ||
+                (role === 'senior' && (loadRevision !== seniorMessageLoadRevision ||
+                    sessionRevision !== authenticatedViewRevision || requestedFilter !== filter.value))) return false;
             if (focusId && !result.messages.some(message => message.id === focusId && !message.mine)) {
                 status.textContent = window.generationLiaisonTranslate('Ce message n’est plus disponible.');
                 return false;
             }
+            if (role === 'senior' && focusId && filter.value === 'unread' &&
+                result.messages.some(message => message.id === focusId && message.readAt)) {
+                filter.value = 'all';
+                return ouvrirConversation(role, focusId, isCurrent);
+            }
+            if (role === 'senior') {
+                document.getElementById('message-more-unread-senior').hidden =
+                    filter.value !== 'unread' || !result.hasMore;
+            }
             reinitialiserPhotoMessages();
             container.replaceChildren();
-            if (!result.messages.length) container.append(makeTextElement('p', window.generationLiaisonTranslate('Aucun message pour le moment.'), 'helper-text'));
+            if (role === 'senior') container.setAttribute('data-loaded-filter', filter.value);
+            if (!result.messages.length) container.append(makeTextElement('p', window.generationLiaisonTranslate(
+                role === 'senior' && filter.value === 'unread'
+                    ? 'Aucun message non lu dans cette conversation.' : 'Aucun message pour le moment.'), 'helper-text'));
             const contactIds = Array.from(select.options, option => option.value).filter(Boolean).sort();
             const contactHue = (contactIds.indexOf(contactId) * 137.5) % 360;
             const contactAvatars = [];
@@ -10392,6 +10431,9 @@
                 const item = document.createElement('article');
                 item.className = `message-bubble${message.mine ? ' mine' : ''}`;
                 item.setAttribute('data-message-direction', message.mine ? 'sent' : 'received');
+                item.setAttribute('data-message-unread', String(!message.mine && !message.readAt));
+                item.setAttribute('data-message-id', message.id);
+                item.tabIndex = -1;
                 if (!message.mine) item.style.setProperty('--message-background', `hsl(${contactHue}, 65%, 90%)`);
                 const author = document.createElement('div');
                 author.className = 'message-author';
@@ -10411,12 +10453,63 @@
                 item.append(makeTextElement('p', message.body));
                 item.append(makeTextElement('small', `${formatDateTime(message.createdAt)}${message.mine ? ` · ${window.generationLiaisonTranslate(message.readAt ? 'Lu' : 'Non lu')}` : ''}`, 'helper-text'));
                 item.append(createReadAloudButton(message.body, 'Écouter le message'));
+                if (role === 'senior' && !message.mine && !message.readAt) {
+                    const markRead = document.createElement('button');
+                    markRead.type = 'button';
+                    markRead.textContent = window.generationLiaisonTranslate('Marquer comme lu');
+                    markRead.setAttribute('aria-label', `${window.generationLiaisonTranslate('Marquer comme lu')} : ${select.selectedOptions[0].text}`);
+                    markRead.addEventListener('click', async () => {
+                        if (markRead.disabled || connectedUser?.id !== userId || connectedUser?.role !== role ||
+                            select.value !== contactId || sessionRevision !== authenticatedViewRevision) return;
+                        markRead.disabled = true;
+                        try {
+                            await seniorLinksRequest(`/api/messages/${encodeURIComponent(contactId)}/read`, {
+                                method: 'PATCH', body: { ids: [message.id] }
+                            });
+                            if (connectedUser?.id !== userId || connectedUser?.role !== role ||
+                                select.value !== contactId || sessionRevision !== authenticatedViewRevision) return;
+                            seniorMessageLoadRevision++;
+                            const currentItem = Array.from(container.querySelectorAll('[data-message-direction]'))
+                                .find(entry => entry.getAttribute('data-message-id') === message.id);
+                            const restoreFocus = document.activeElement === markRead;
+                            if (currentItem) {
+                                currentItem.setAttribute('data-message-unread', 'false');
+                                currentItem.querySelector('[data-mark-message-read]')?.remove();
+                            }
+                            appliquerFiltreMessages(container, filter, document.getElementById(`message-filter-status-${role}`));
+                            if (restoreFocus) {
+                                const entries = Array.from(container.querySelectorAll('[data-message-direction]'));
+                                const index = entries.indexOf(currentItem);
+                                const next = currentItem && !currentItem.hidden ? currentItem
+                                    : entries.slice(index + 1).find(entry => !entry.hidden) ||
+                                      entries.slice(0, Math.max(0, index)).reverse().find(entry => !entry.hidden);
+                                (next || filter).focus({ preventScroll: true });
+                                if (next) next.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+                            }
+                            status.textContent = window.generationLiaisonTranslate('Message marqué comme lu.');
+                            void chargerNotifications();
+                            void chargerBoiteReception(role);
+                            if (container.getAttribute('data-loaded-filter') !== filter.value) {
+                                void ouvrirConversation(role);
+                            }
+                        } catch (error) {
+                            if (connectedUser?.id === userId && connectedUser?.role === role && select.value === contactId &&
+                                sessionRevision === authenticatedViewRevision) {
+                                status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de marquer le message comme lu.');
+                                markRead.disabled = false;
+                            } else {
+                                console.error('Confirmation de lecture devenue obsolète :', error);
+                            }
+                        }
+                    });
+                    markRead.setAttribute('data-mark-message-read', '');
+                    item.append(markRead);
+                }
                 container.append(item);
             });
-            const filter = document.getElementById(`message-filter-${role}`);
             appliquerFiltreMessages(container, filter, document.getElementById(`message-filter-status-${role}`));
             if (contactAvatars.length) void chargerPhotoMessages(contactId, userId, role, select, contactAvatars);
-            const unread = filter.value === 'sent' ? [] :
+            const unread = role === 'senior' || filter.value === 'sent' ? [] :
                 result.messages.filter(message => !message.mine && !message.readAt).map(message => message.id);
             if (unread.length) {
                 await seniorLinksRequest(`/api/messages/${encodeURIComponent(contactId)}/read`, {
@@ -10429,7 +10522,8 @@
             status.textContent = '';
             return true;
         } catch (error) {
-            if (connectedUser?.id === userId && connectedUser?.role === role && select.value === contactId && isCurrent()) {
+            if (connectedUser?.id === userId && connectedUser?.role === role && select.value === contactId && isCurrent() &&
+                (role !== 'senior' || (loadRevision === seniorMessageLoadRevision && sessionRevision === authenticatedViewRevision))) {
                 status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les messages.');
             } else {
                 console.error('Chargement de conversation devenu obsolète :', error);
@@ -10444,6 +10538,7 @@
         seniorConversationLoadingRevision++;
         document.getElementById('message-loading-senior').hidden = true;
         document.getElementById('message-open-senior').disabled = false;
+        document.getElementById('message-more-unread-senior').hidden = true;
     }
 
     async function ouvrirConversationSenior() {
@@ -11987,11 +12082,18 @@
     function rafraichirConversationVisible() {
         const role = connectedUser?.role;
         if (!role || !openMessageConversations[role]) return;
+        const userId = connectedUser.id;
         const select = document.getElementById(`message-contact-${role}`);
         const container = document.getElementById(`message-list-${role}`);
+        const lectureNonInterrompue = () => role !== 'senior' ||
+            (connectedUser?.id === userId && connectedUser?.role === role &&
+             select.value === openMessageConversations[role] &&
+             notificationVisible({ userId, role, card: container, screen: 'screen-messages' }) &&
+             !container.contains(document.activeElement) && !activeReadAloud && container.scrollTop === 0);
+        if (!lectureNonInterrompue()) return;
         if (select.value !== openMessageConversations[role] ||
             !notificationVisible({ userId: connectedUser.id, role, card: container, screen: 'screen-messages' })) return;
-        ouvrirConversation(role);
+        ouvrirConversation(role, '', lectureNonInterrompue);
     }
 
     async function envoyerMessage(role) {
@@ -16135,7 +16237,7 @@
         });
         reinitialiserChoixTablette();
         effacerBrouillonsMessages();
-        filtrerMessagesNonLusSenior = false;
+        filtrerMessagesNonLusSenior = true;
         messagesRecusSeniorCharges = false;
         messagesRecusSeniorHasMore = false;
         actualiserFiltreMessagesNonLusSenior();
@@ -17563,7 +17665,7 @@
                     const select = document.getElementById(`message-contact-${role}`);
                     select.value = notification.senderUserId;
                     appliquerChangementCorrespondantMessage(role);
-                    document.getElementById(`message-filter-${role}`).value = 'all';
+                    document.getElementById(`message-filter-${role}`).value = role === 'senior' ? 'unread' : 'all';
                     if (!select.value) {
                         showToast('Ce correspondant n’est plus associé à votre compte.', false);
                         return;
@@ -17630,10 +17732,11 @@
             });
             document.getElementById(`message-filter-${role}`).addEventListener('change', () => {
                 const filter = document.getElementById(`message-filter-${role}`);
+                if (role === 'senior') document.getElementById('message-more-unread-senior').hidden = true;
                 appliquerFiltreMessages(document.getElementById(`message-list-${role}`), filter,
                     document.getElementById(`message-filter-status-${role}`));
                 const contact = document.getElementById(`message-contact-${role}`).value;
-                if (filter.value !== 'sent' && contact && openMessageConversations[role] === contact &&
+                if ((role === 'senior' || filter.value !== 'sent') && contact && openMessageConversations[role] === contact &&
                     connectedUser?.role === role) void ouvrirConversation(role);
             });
             document.getElementById(`message-form-${role}`).addEventListener('submit', event => {

@@ -6579,8 +6579,8 @@ app.get('/api/messages/inbox', requireAuth, async (req, res) => {
                   count(*) FILTER (WHERE message.read_at IS NULL) OVER (PARTITION BY sender.id)::integer AS unread_count
            ${accessibleIncomingMessages}
          ) conversations WHERE position = 1
-         ORDER BY created_at DESC, id DESC LIMIT 21`,
-        [req.authUser.id]
+         ORDER BY CASE WHEN $2::boolean THEN unread_count > 0 ELSE FALSE END DESC, created_at DESC, id DESC LIMIT 21`,
+        [req.authUser.id, req.query.unreadFirst === '1']
       );
       res.set('Cache-Control', 'private, no-store');
       return res.json({
@@ -6761,17 +6761,23 @@ app.get('/api/messages/:contactId', requireAuth, async (req, res) => {
       return res.status(403).json({ error: 'Ce correspondant n’est pas associé à votre compte.' });
     }
     const { rows } = await client.query(
-      `SELECT * FROM (
+      `WITH recent AS (
          SELECT id, sender_id, recipient_id, body, read_at, created_at
          FROM app_private_messages
-         WHERE (sender_id = $1 AND recipient_id = $2) OR (sender_id = $2 AND recipient_id = $1)
+         WHERE ((sender_id = $1 AND recipient_id = $2) OR (sender_id = $2 AND recipient_id = $1))
+           AND (NOT $4::boolean OR (sender_id = $2 AND recipient_id = $1 AND read_at IS NULL) OR id = $3::uuid)
+         ORDER BY CASE WHEN id = $3::uuid THEN 0 ELSE 1 END, created_at DESC, id DESC LIMIT 101
+       ), page AS (
+         SELECT * FROM recent
          ORDER BY CASE WHEN id = $3::uuid THEN 0 ELSE 1 END, created_at DESC, id DESC LIMIT 100
-       ) recent ORDER BY created_at, id`,
-      [req.authUser.id, req.params.contactId, req.query.focus || null]
+       )
+       SELECT page.*, (SELECT count(*) > 100 FROM recent) AS has_more
+       FROM page ORDER BY created_at, id`,
+      [req.authUser.id, req.params.contactId, req.query.focus || null, req.query.view === 'unread']
     );
     await client.query('COMMIT');
     res.set('Cache-Control', 'private, no-store');
-    res.json({ messages: rows.map(row => ({
+    res.json({ hasMore: rows.length > 0 && rows[0].has_more, messages: rows.map(row => ({
       id: row.id, mine: row.sender_id === req.authUser.id, body: row.body,
       readAt: row.read_at, createdAt: row.created_at
     })) });

@@ -61,7 +61,8 @@ test('homepage and mobile app expose a visible skip-to-content link', () => {
 test('homepage introduces the service and offers clear entry points in both languages', () => {
   const header = source.slice(source.indexOf('<header class="audience-header">'), source.indexOf('</header>'));
   assert.match(header, /<a class="landing-login" href="\/app-mobile\.html#inscription">Créer un espace gratuitement<\/a>/);
-  assert.match(header, /<a class="audience-existing" href="#audience-guide-title">J’ai déjà un compte<\/a>/);
+  assert.match(header, /<a class="audience-existing" href="\/app-mobile\.html#login-heading">J’ai déjà un compte<\/a>/);
+  assert.match(mobileSource, /<form id="login-section"[\s\S]*?<h2 id="login-heading"[\s\S]*?id="auth-email"[\s\S]*?id="auth-password"/);
   assert.match(source, /<h2 id="audience-guide-title">/);
   assert.match(source, /\.audience-header-actions a:focus-visible/);
   assert.match(source, /\.audience-header-actions \{ flex-direction: column; \}/);

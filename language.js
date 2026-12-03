@@ -3091,6 +3091,20 @@
     'Envoi du message…': 'Sending message…',
     'Afficher les messages': 'Show messages',
     'Tous les messages': 'All messages',
+    'Messages non lus': 'Unread messages',
+    'Marquer comme lu': 'Mark as read',
+    'Message marqué comme lu.': 'Message marked as read.',
+    'Aucun message non lu parmi les messages chargés.': 'No unread messages among those loaded.',
+    'Jusqu’à 100 messages sont chargés : les plus récents non lus, ou les plus récents de la conversation selon le filtre. Après lecture, choisissez « Marquer comme lu ». Pour chercher d’autres non-lus, ouvrez à nouveau les messages.':
+      'Up to 100 messages are loaded: the most recent unread messages, or the most recent in the conversation depending on the filter. After reading, choose “Mark as read”. Reopen the messages to find more unread messages.',
+    'Aucun message non lu parmi les conversations affichées.': 'No unread messages among the conversations shown.',
+    'Aucun message non lu.': 'No unread messages.',
+    'Aucun message non lu dans cette conversation.': 'No unread messages in this conversation.',
+    'D’autres messages non lus sont disponibles. Après avoir lu ceux affichés, actualisez la liste.':
+      'More unread messages are available. After reading the messages shown, refresh the list.',
+    'Actualiser les messages non lus': 'Refresh unread messages',
+    'Jusqu’à 20 conversations sont affichées, en priorité celles avec des messages non lus. Retrouvez les autres dans Messages en choisissant un correspondant.':
+      'Up to 20 conversations are shown, prioritizing those with unread messages. Find the others in Messages by choosing a contact.',
     'Messages envoyés': 'Sent messages',
     'Aucun message dans cette catégorie.': 'No messages in this category.',
     'Les transmissions restent visibles quel que soit le filtre.': 'Updates remain visible regardless of the filter.',

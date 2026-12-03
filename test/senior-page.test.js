@@ -1089,7 +1089,8 @@ test('senior conversation loading is cleared safely when a newer request replace
   const nodes = {
     'message-contact-senior': { value: 'alice' },
     'message-open-senior': { disabled: false },
-    'message-loading-senior': { hidden: true }
+    'message-loading-senior': { hidden: true },
+    'message-more-unread-senior': { hidden: false }
   };
   const pending = [];
   const context = {
@@ -1102,6 +1103,7 @@ test('senior conversation loading is cleared safely when a newer request replace
   assert.equal(nodes['message-loading-senior'].hidden, false);
   assert.equal(nodes['message-open-senior'].disabled, true);
   context.reinitialiserChargementConversationSenior();
+  assert.equal(nodes['message-more-unread-senior'].hidden, true);
   nodes['message-contact-senior'].value = 'bob';
   const second = context.ouvrirConversationSenior();
   pending[0](false);
@@ -3558,13 +3560,13 @@ test('invitation responses stop when account, role or session changes', async ()
 test('read receipts refresh only for the open and visible conversation', () => {
   const calls = [];
   const select = { value: 'contact' };
-  const container = {};
+  const container = { contains: element => element === 'in-list', scrollTop: 0 };
   const context = {
-    connectedUser: { id: 'senior', role: 'senior' },
+    connectedUser: { id: 'senior', role: 'senior' }, activeReadAloud: null,
     openMessageConversations: { senior: 'contact' },
     document: { getElementById: id => id === 'message-contact-senior' ? select : container },
     notificationVisible: () => context.visible,
-    ouvrirConversation: role => calls.push(role),
+    ouvrirConversation: (role, focusId, isCurrent) => calls.push({ role, isCurrent }),
     visible: true
   };
   vm.runInNewContext(
@@ -3572,12 +3574,171 @@ test('read receipts refresh only for the open and visible conversation', () => {
     'globalThis.refresh = rafraichirConversationVisible;', context
   );
   context.refresh();
+  assert.equal(calls[0].isCurrent(), true);
+  context.document.activeElement = 'in-list';
+  assert.equal(calls[0].isCurrent(), false);
+  context.refresh();
+  context.document.activeElement = null;
+  context.activeReadAloud = { button: {} };
+  context.refresh();
+  context.activeReadAloud = null;
+  container.scrollTop = 40;
+  context.refresh();
+  container.scrollTop = 0;
   context.visible = false;
   context.refresh();
   context.visible = true;
   select.value = 'different';
   context.refresh();
-  assert.deepEqual(calls, ['senior']);
+  assert.deepEqual(calls.map(call => call.role), ['senior']);
+});
+
+test('senior unread messages advance only after confirmed individual reading', async () => {
+  const elements = new Map(), calls = [];
+  const node = () => ({
+    children: [], attributes: {}, listeners: {}, style: { setProperty() {} },
+    hidden: false,
+    setAttribute(name, value) { this.attributes[name] = value; },
+    getAttribute(name) { return this.attributes[name]; },
+    append(...items) { items.forEach(item => { item.parent = this; this.children.push(item); }); },
+    replaceChildren(...items) { this.children = []; this.append(...items); },
+    addEventListener(name, callback) { this.listeners[name] = callback; },
+    querySelector(selector) { return this.children.find(child => selector === '[data-mark-message-read]' && 'data-mark-message-read' in child.attributes); },
+    querySelectorAll() { return this.children.filter(child => 'data-message-direction' in child.attributes); },
+    remove() { this.parent.children = this.parent.children.filter(child => child !== this); },
+    focus() { context.document.activeElement = this; },
+    scrollIntoView() {}
+  });
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, node());
+    return elements.get(id);
+  };
+  const select = element('message-contact-senior');
+  select.value = 'contact';
+  select.options = [{ value: 'contact' }];
+  select.selectedOptions = [{ text: 'Camille' }];
+  const filter = element('message-filter-senior');
+  filter.value = 'unread';
+  let shouldFail = false;
+  const context = {
+    connectedUser: { id: 'senior', role: 'senior' }, seniorMessageLoadRevision: 0, authenticatedViewRevision: 0,
+    openMessageConversations: {}, accountPhotoObjectUrl: null,
+    document: { getElementById: element, createElement: node },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: () => 'Erreur' },
+    stopReadAloud() {}, reinitialiserPhotoMessages() {}, chargerPhotoMessages() {},
+    makeTextElement: (tag, text) => Object.assign(node(), { textContent: text }),
+    createReadAloudButton: () => node(), formatDateTime: () => 'date',
+    chargerNotifications() {}, chargerBoiteReception() {},
+    seniorLinksRequest: async (url, options) => {
+      calls.push({ url, options });
+      if (options) {
+        if (shouldFail) throw new Error('offline');
+        return {};
+      }
+      return { hasMore: true, messages: [
+        { id: 'old', mine: false, body: 'Lu', readAt: 'today' },
+        { id: 'first', mine: false, body: 'Bonjour', readAt: null },
+        { id: 'second', mine: false, body: 'À bientôt', readAt: null }
+      ] };
+    }
+  };
+  vm.runInNewContext(
+    `${extract('    function appliquerFiltreMessages(', '    function reinitialiserFiltresMessages()')}\n` +
+    `${extract('    async function ouvrirConversation(role, focusId', '    let seniorConversationLoadingRevision')}`, context);
+  assert.equal(await context.ouvrirConversation('senior'), true);
+  const list = element('message-list-senior');
+  assert.deepEqual(list.children.map(item => item.hidden), [true, false, false]);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].url, /\?view=unread$/);
+  assert.equal(element('message-more-unread-senior').hidden, false);
+  const firstButton = list.children[1].querySelector('[data-mark-message-read]');
+  shouldFail = true;
+  await firstButton.listeners.click();
+  assert.equal(firstButton.disabled, false);
+  assert.equal(list.children[1].hidden, false);
+  assert.equal(element('message-status-senior').textContent, 'Erreur');
+  shouldFail = false;
+  context.document.activeElement = firstButton;
+  await firstButton.listeners.click();
+  assert.deepEqual(Array.from(calls.at(-1).options.body.ids), ['first']);
+  assert.deepEqual(list.children.map(item => item.hidden), [true, true, false]);
+  assert.equal(context.document.activeElement, list.children[2]);
+  filter.value = 'all';
+  context.appliquerFiltreMessages(list, filter, element('message-filter-status-senior'));
+  assert.deepEqual(list.children.map(item => item.hidden), [false, false, false]);
+
+  filter.value = 'unread';
+  context.appliquerFiltreMessages(list, filter, element('message-filter-status-senior'));
+  let finishLoad;
+  const load = new Promise(resolve => { finishLoad = resolve; });
+  context.seniorLinksRequest = async (url, options) => options ? {} : load;
+  const pendingLoad = context.ouvrirConversation('senior');
+  const secondButton = list.children[2].querySelector('[data-mark-message-read]');
+  await secondButton.listeners.click();
+  finishLoad({ messages: [{ id: 'second', mine: false, body: 'À bientôt', readAt: null }] });
+  assert.equal(await pendingLoad, false);
+  assert.deepEqual(list.children.map(item => item.hidden), [true, true, true]);
+  assert.match(element('message-filter-status-senior').textContent, /Aucun message non lu/);
+
+  let finishRead;
+  context.seniorLinksRequest = async (url, options) => options
+    ? new Promise(resolve => { finishRead = resolve; })
+    : { messages: [{ id: 'new', mine: false, body: 'Bonjour', readAt: null }] };
+  await context.ouvrirConversation('senior');
+  const pendingRead = list.children[0].querySelector('[data-mark-message-read]').listeners.click();
+  context.authenticatedViewRevision++;
+  element('message-status-senior').textContent = 'Nouvelle session';
+  finishRead({});
+  await pendingRead;
+  assert.equal(element('message-status-senior').textContent, 'Nouvelle session');
+  assert.equal(list.children[0].hidden, false);
+
+  const paths = [];
+  context.seniorLinksRequest = async url => {
+    paths.push(url);
+    return { messages: [{ id: 'old', mine: false, body: 'Déjà lu', readAt: 'today' }] };
+  };
+  assert.equal(await context.ouvrirConversation('senior', 'old'), true);
+  assert.deepEqual(paths, ['/api/messages/contact?focus=old&view=unread', '/api/messages/contact?focus=old']);
+  assert.equal(filter.value, 'all');
+  assert.equal(element('message-more-unread-senior').hidden, true);
+
+  let finishFilteredLoad;
+  const filteredLoad = new Promise(resolve => { finishFilteredLoad = resolve; });
+  paths.length = 0;
+  filter.value = 'unread';
+  context.seniorLinksRequest = async url => {
+    paths.push(url);
+    return paths.length === 1 ? filteredLoad : { messages: [] };
+  };
+  const pendingFilter = context.ouvrirConversation('senior');
+  filter.value = 'all';
+  finishFilteredLoad({ messages: [] });
+  assert.equal(await pendingFilter, true);
+  assert.deepEqual(paths, ['/api/messages/contact?view=unread', '/api/messages/contact']);
+
+  filter.value = 'unread';
+  context.seniorLinksRequest = async () => ({ messages: [{ id: 'm1', mine: false, body: 'À lire', readAt: null }] });
+  await context.ouvrirConversation('senior');
+  let finishMark, finishStale, loads = 0;
+  context.seniorLinksRequest = (url, options) => {
+    if (options) return new Promise(resolve => { finishMark = resolve; });
+    if (++loads === 1) return new Promise(resolve => { finishStale = resolve; });
+    return Promise.resolve({ messages: [
+      { id: 'older', mine: true, body: 'Réponse précédente', readAt: null },
+      { id: 'm1', mine: false, body: 'À lire', readAt: 'today' }
+    ] });
+  };
+  const marking = list.children[0].querySelector('[data-mark-message-read]').listeners.click();
+  filter.value = 'all';
+  const staleAll = context.ouvrirConversation('senior');
+  finishMark({});
+  await marking;
+  await new Promise(resolve => setImmediate(resolve));
+  finishStale({ messages: [{ id: 'm1', mine: false, body: 'À lire', readAt: null }] });
+  assert.equal(await staleAll, false);
+  assert.equal(list.getAttribute('data-loaded-filter'), 'all');
+  assert.deepEqual(list.children.map(item => item.getAttribute('data-message-id')), ['older', 'm1']);
 });
 
 test('message direction filter keeps transmissions visible and reports an empty selection', () => {
@@ -3607,7 +3768,7 @@ test('message direction filter keeps transmissions visible and reports an empty 
   assert.match(status.textContent, /Aucun message/);
 });
 
-test('opening a conversation marks received messages read and displays the sender receipt after refresh', async () => {
+test('opening a caregiver conversation marks received messages read and displays sender receipts', async () => {
   const container = { children: [], replaceChildren() { this.children = []; }, append(item) { this.children.push(item); } };
   const select = { value: 'contact', options: [{ value: '' }, { value: 'contact' }], selectedOptions: [{ text: 'Contact' }] };
   const status = {};
@@ -3615,7 +3776,7 @@ test('opening a conversation marks received messages read and displays the sende
   const calls = [];
   let senderRead = false;
   const context = {
-    connectedUser: { id: 'senior', role: 'senior' },
+    connectedUser: { id: 'aidant', role: 'aidant' },
     openMessageConversations: {},
     stopReadAloud() {},
     createReadAloudButton: (text, ariaLabel) => ({ text, ariaLabel }),
@@ -3623,7 +3784,7 @@ test('opening a conversation marks received messages read and displays the sende
     accountPhotoObjectUrl: null, messagePhotoObjectUrl: null, messagePhotoLoadId: 0,
     SERVER_URL: '', authHeaders: () => ({}), fetch: async () => ({ status: 404 }),
     document: {
-      getElementById: id => id === 'message-contact-senior' ? select : id === 'message-list-senior' ? container : id === 'message-filter-senior' ? filter : status,
+      getElementById: id => id === 'message-contact-aidant' ? select : id === 'message-list-aidant' ? container : id === 'message-filter-aidant' ? filter : status,
       createElement: () => ({
         children: [], style: { setProperty() {} }, setAttribute() {},
         append(...items) { this.children.push(...items); }, replaceChildren(...items) { this.children = items; }
@@ -3646,15 +3807,15 @@ test('opening a conversation marks received messages read and displays the sende
     `${extract('    async function ouvrirConversation(role, focusId', '    function rafraichirConversationVisible()')}\n` +
     'globalThis.open = ouvrirConversation;', context
   );
-  assert.equal(await context.open('senior'), true);
+  assert.equal(await context.open('aidant'), true);
   assert.match(container.children[0].children[2].text, /Non lu/);
   assert.deepEqual(Array.from(calls[1].options.body.ids), ['received']);
   senderRead = true;
-  assert.equal(await context.open('senior'), true);
+  assert.equal(await context.open('aidant'), true);
   assert.match(container.children[0].children[2].text, /· Lu/);
   filter.value = 'sent';
   const before = calls.length;
-  assert.equal(await context.open('senior'), true);
+  assert.equal(await context.open('aidant'), true);
   assert.equal(calls.length, before + 1);
   assert.equal(calls.at(-1).options, undefined);
 });
@@ -3693,14 +3854,14 @@ test('message bubbles use the full conversation width and stay left-aligned', ()
 
 test('message bubbles distinguish participants and keep contact colours when options are reordered', async () => {
   for (const role of ['senior', 'aidant', 'pro']) {
-    const container = { children: [], replaceChildren() { this.children = []; }, append(item) { this.children.push(item); } };
+    const container = { children: [], setAttribute() {}, replaceChildren() { this.children = []; }, append(item) { this.children.push(item); } };
     const select = {
       value: 'alice', options: [{ value: '' }, { value: 'alice' }, { value: 'bob' }],
       selectedOptions: [{ text: 'Alice' }]
     };
     const status = {};
     const context = {
-      connectedUser: { id: 'user', role },
+      connectedUser: { id: 'user', role }, seniorMessageLoadRevision: 0, authenticatedViewRevision: 0,
       openMessageConversations: {},
       stopReadAloud() {},
       createReadAloudButton: (text, ariaLabel) => ({ text, ariaLabel }),
@@ -5990,21 +6151,19 @@ test('senior inbox filters unread conversations without hiding older-message lim
   let cards = element('senior-today-inbox').children.filter(card =>
     typeof card.className === 'string' && card.className.includes('today-inbox-item'));
   assert.equal(cards.length, 2);
-  assert.equal(cards.every(card => !card.hidden), true);
-  context.basculerFiltreMessagesNonLusSenior();
+  assert.deepEqual(cards.map(card => card.hidden), [false, true]);
   assert.equal(attributes.get('senior-today-unread-filter:aria-pressed'), 'true');
   assert.equal(element('senior-today-unread-filter').textContent, 'Afficher toutes les conversations');
-  assert.deepEqual(cards.map(card => card.hidden), [false, true]);
   assert.equal(element('senior-today-unread-status').textContent, 'Une conversation contient des messages non lus.');
   unreadCounts = [2, 1];
   await context.chargerBoiteReception('senior');
   assert.equal(element('senior-today-unread-status').textContent, '2 conversations contiennent des messages non lus.');
   unreadCounts = [0, 0];
   await context.chargerBoiteReception('senior');
-  assert.match(element('senior-today-unread-status').textContent, /échanges plus anciens sont peut-être disponibles/);
+  assert.equal(element('senior-today-unread-status').textContent, 'Aucun message non lu parmi les conversations affichées.');
   hasMore = false;
   await context.chargerBoiteReception('senior');
-  assert.equal(element('senior-today-unread-status').textContent, 'Aucun message non lu dans les conversations récentes.');
+  assert.equal(element('senior-today-unread-status').textContent, 'Aucun message non lu.');
   context.basculerFiltreMessagesNonLusSenior();
   assert.equal(element('senior-today-unread-status').textContent, '');
   assert.equal(element('senior-today-unread-filter').textContent, 'Afficher uniquement les messages non lus');

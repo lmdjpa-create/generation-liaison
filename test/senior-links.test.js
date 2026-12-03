@@ -2644,6 +2644,34 @@ test('unread message counts exclude inaccessible contacts and other accounts', a
   assert.deepEqual((await request('/api/messages/inbox', { user: aidant })).data.messages, []);
 });
 
+test('inbox can prioritize older unread conversations without exposing inaccessible messages', async () => {
+  const senior = await register('priority-inbox-senior@example.test', 'senior');
+  const contacts = [];
+  for (let index = 0; index < 21; index++) {
+    const contact = await register(`priority-inbox-${index}@example.test`, 'aidant');
+    contacts.push(contact);
+    await db.query(`INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
+      VALUES ($1, $2, $1)`, [contact.user.id, senior.user.seniorId]);
+    await db.query(`INSERT INTO app_private_messages (id, sender_id, recipient_id, body, created_at, read_at)
+      VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP + $5::integer * INTERVAL '1 second',
+        CASE WHEN $5::integer = 0 THEN NULL ELSE CURRENT_TIMESTAMP END)`,
+    [randomUUID(), contact.user.id, senior.user.id, `Message ${index}`, index]);
+  }
+  const defaultInbox = await request('/api/messages/inbox?view=conversations', { user: senior });
+  assert.equal(defaultInbox.data.hasMore, true);
+  assert.equal(defaultInbox.data.messages.some(message => message.senderUserId === contacts[0].user.id), false);
+  const priorityInbox = await request('/api/messages/inbox?view=conversations&unreadFirst=1', { user: senior });
+  assert.equal(priorityInbox.status, 200);
+  assert.equal(priorityInbox.data.hasMore, true);
+  assert.equal(priorityInbox.data.messages.length, 20);
+  assert.equal(priorityInbox.data.messages[0].senderUserId, contacts[0].user.id);
+  assert.equal(priorityInbox.data.messages[0].unreadCount, 1);
+  await db.query(`UPDATE app_aidant_senior_links SET suspended_at = CURRENT_TIMESTAMP
+    WHERE aidant_user_id = $1 AND senior_profile_id = $2`, [contacts[0].user.id, senior.user.seniorId]);
+  const suspended = await request('/api/messages/inbox?view=conversations&unreadFirst=1', { user: senior });
+  assert.equal(suspended.data.messages.some(message => message.senderUserId === contacts[0].user.id), false);
+});
+
 test('key contacts are private to the senior and active caregivers, validated and removed on senior closure', async () => {
   const senior = await register('key-senior@example.test', 'senior');
   const other = await register('key-other@example.test', 'senior');
@@ -3104,7 +3132,31 @@ test('private messages require an active senior link and confirm reading only to
   [aidant.user.id, senior.user.id]);
   const focused = await request(`/api/messages/${aidant.user.id}?focus=${sent.data.id}`, { user: senior });
   assert.equal(focused.data.messages.length, 100);
+  assert.equal(focused.data.hasMore, true);
   assert.ok(focused.data.messages.some(message => message.id === sent.data.id));
+  const unreadPage = await request(`/api/messages/${aidant.user.id}?view=unread`, { user: senior });
+  assert.equal(unreadPage.data.messages.length, 100);
+  assert.equal(unreadPage.data.hasMore, true);
+  assert.equal(unreadPage.data.messages.some(message => message.id === sent.data.id), false);
+  assert.equal((await request(`/api/messages/${aidant.user.id}/read`, {
+    user: senior, method: 'PATCH', body: { ids: [unreadPage.data.messages[0].id] }
+  })).status, 200);
+  const exactlyOnePage = await request(`/api/messages/${aidant.user.id}?view=unread`, { user: senior });
+  assert.equal(exactlyOnePage.data.messages.length, 100);
+  assert.equal(exactlyOnePage.data.hasMore, false);
+  assert.ok(exactlyOnePage.data.messages.some(message => message.id === sent.data.id));
+  assert.equal((await request(`/api/messages/${aidant.user.id}/read`, {
+    user: senior, method: 'PATCH', body: { ids: unreadPage.data.messages.slice(1).map(message => message.id) }
+  })).status, 200);
+  await db.query(`INSERT INTO app_private_messages (id, sender_id, recipient_id, body)
+    SELECT gen_random_uuid(), $1, $2, 'réponse' FROM generate_series(1, 101)`,
+  [senior.user.id, aidant.user.id]);
+  const recentForSenior = await request(`/api/messages/${aidant.user.id}`, { user: senior });
+  assert.equal(recentForSenior.data.messages.some(message => message.id === sent.data.id), false);
+  const unreadForSenior = await request(`/api/messages/${aidant.user.id}?view=unread`, { user: senior });
+  assert.deepEqual(unreadForSenior.data.messages.map(message => message.id), [sent.data.id]);
+  assert.equal(unreadForSenior.data.hasMore, false);
+  assert.equal((await request(`/api/messages/${aidant.user.id}?view=unread`, { user: stranger })).status, 403);
   assert.equal((await request(`/api/messages/${senior.user.id}/read`, {
     user: aidant, method: 'PATCH', body: { ids: [sent.data.id] }
   })).status, 200);
@@ -3112,6 +3164,9 @@ test('private messages require an active senior link and confirm reading only to
   assert.equal((await request(`/api/messages/${aidant.user.id}/read`, {
     user: senior, method: 'PATCH', body: { ids: [sent.data.id] }
   })).status, 200);
+  const readFocus = await request(`/api/messages/${aidant.user.id}?focus=${sent.data.id}&view=unread`, { user: senior });
+  assert.equal(readFocus.data.messages[0].id, sent.data.id);
+  assert.ok(readFocus.data.messages[0].readAt);
   assert.ok((await request(`${messages}?focus=${sent.data.id}`, { user: aidant })).data.messages.find(message => message.id === sent.data.id).readAt);
   assert.equal((await request('/api/notifications', { user: senior })).data.notifications.find(item => item.id === notification.id).read, true);
   await db.query(`UPDATE app_users SET premium_status = 'active', premium_until = CURRENT_TIMESTAMP - INTERVAL '1 day' WHERE id = $1`, [senior.user.id]);
