@@ -2912,8 +2912,10 @@
         <button type="button" onclick="commencerAccueilLouis()">Ouvrir Louis maintenant</button>
         <label for="louis-speech-rate">Débit de la voix de Louis</label>
         <select id="louis-speech-rate" data-louis-paid-action disabled onchange="reglerDebitVoixLouis(this.value)">
-          <option value="1">Normal</option>
-          <option value="1.15" selected>Un peu plus rapide</option>
+          <option value="0.8">Très lent</option>
+          <option value="0.9">Un peu plus lent</option>
+          <option value="1" selected>Normal</option>
+          <option value="1.15">Un peu plus rapide</option>
           <option value="1.3">Rapide</option>
         </select>
         <p class="helper-text">Ce choix est mémorisé pour votre compte sur cet appareil et s’applique à la prochaine phrase de Louis.</p>
@@ -7299,7 +7301,7 @@
     const LOUIS_MICRO_STORAGE_PREFIX = 'generation-liaison-louis-micro-';
     const LOUIS_SPEECH_RATE = 1.15;
     const LOUIS_SPEECH_RATE_STORAGE_PREFIX = 'generation-liaison-louis-speech-rate-';
-    const LOUIS_SPEECH_RATES = [1, LOUIS_SPEECH_RATE, 1.3];
+    const LOUIS_SPEECH_RATES = [0.8, 0.9, 1, LOUIS_SPEECH_RATE, 1.3];
     let preparationInscription = null;
     let terminerAttentePreparationInscription = null;
     let preparationInscriptionRevision = 0;
@@ -7421,7 +7423,39 @@
         }
     }
 
-    function texteVocalLouis(text) {
+    function nommerEmojisLouis(text, language = window.generationLiaisonLocale()) {
+        const labels = {
+            '😊': ['émoji sourire', 'smiling face emoji'],
+            '😂': ['émoji rire', 'laughing face emoji'],
+            '❤': ['émoji cœur', 'heart emoji'],
+            '👍': ['émoji pouce levé', 'thumbs up emoji'],
+            '👏': ['émoji applaudissements', 'clapping hands emoji'],
+            '🙏': ['émoji merci', 'thank you emoji'],
+            '🌷': ['émoji tulipe', 'tulip emoji'],
+            '☀': ['émoji soleil', 'sun emoji'],
+            '😀': ['émoji grand sourire', 'grinning face emoji'],
+            '😍': ['émoji visage amoureux', 'heart eyes emoji'],
+            '🥰': ['émoji visage entouré de cœurs', 'smiling face with hearts emoji'],
+            '😘': ['émoji bisou', 'kiss emoji'],
+            '🤗': ['émoji câlin', 'hug emoji'],
+            '😢': ['émoji visage triste', 'crying face emoji'],
+            '😭': ['émoji visage en pleurs', 'loudly crying face emoji'],
+            '💐': ['émoji bouquet de fleurs', 'bouquet emoji'],
+            '🌹': ['émoji rose', 'rose emoji'],
+            '🌻': ['émoji tournesol', 'sunflower emoji'],
+            '🎂': ['émoji gâteau d’anniversaire', 'birthday cake emoji'],
+            '🎉': ['émoji fête', 'party emoji'],
+            '🎈': ['émoji ballon', 'balloon emoji']
+        };
+        const english = language.toLowerCase().startsWith('en');
+        return text.replace(/(?:😊|😂|❤|👍|👏|🙏|🌷|☀|😀|😍|🥰|😘|🤗|😢|😭|💐|🌹|🌻|🎂|🎉|🎈)[\uFE0E\uFE0F]?[\u{1F3FB}-\u{1F3FF}]?/gu,
+            (emoji, offset, source) => {
+                if (source[offset - 1] === '\u200D' || source[offset + emoji.length] === '\u200D') return emoji;
+                return ` ${labels[Array.from(emoji)[0]][english ? 1 : 0]} `;
+            }).replace(/\s+/g, ' ').trim();
+    }
+
+    function texteVocalLouis(text, language) {
         const pairs = { '"': '"', '«': '»', '“': '”' };
         const closing = [];
         let result = '';
@@ -7430,7 +7464,7 @@
             else if (pairs[character]) closing.push(pairs[character]);
             else if (!closing.length && !['»', '”'].includes(character)) result += character;
         }
-        return result.replace(/\s+/g, ' ').trim();
+        return nommerEmojisLouis(result, language);
     }
 
     function accordLectureLouis(text) {
@@ -7531,12 +7565,13 @@
     }
 
     function debitVoixLouis(user = connectedUser) {
+        const defaultRate = user?.role === 'senior' ? 1 : LOUIS_SPEECH_RATE;
         const stored = user ? localStorage.getItem(`${LOUIS_SPEECH_RATE_STORAGE_PREFIX}${user.id}`) : null;
-        if (stored === null) return LOUIS_SPEECH_RATE;
+        if (stored === null) return defaultRate;
         const rate = Number(stored);
         if (LOUIS_SPEECH_RATES.includes(rate)) return rate;
         console.error('Débit de Louis enregistré invalide.');
-        return LOUIS_SPEECH_RATE;
+        return defaultRate;
     }
 
     function reglerDebitVoixLouis(value) {
@@ -7750,6 +7785,41 @@
         return true;
     }
 
+    function decouperLectureLouis(text) {
+        const characters = typeof Intl.Segmenter === 'function'
+            ? Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text), item => item.segment)
+            : Array.from(text);
+        const parts = [];
+        let start = 0;
+        while (start < characters.length) {
+            let end = start;
+            let length = 0;
+            while (end < characters.length) {
+                const nextLength = Array.from(characters[end]).length;
+                if (end > start && length + nextLength > 240) break;
+                length += nextLength;
+                end++;
+            }
+            if (end < characters.length) {
+                let space = -1;
+                let sentence = -1;
+                for (let index = start + 1; index < end; index++) {
+                    if (/\s/u.test(characters[index])) {
+                        space = index;
+                        if (/[.!?;:]/u.test(characters[index - 1])) sentence = index;
+                    }
+                }
+                const boundary = sentence >= start + 60 ? sentence : space;
+                if (boundary > start) end = boundary;
+            }
+            const part = characters.slice(start, end).join('').trim();
+            if (part) parts.push(part);
+            start = end;
+            while (start < characters.length && /\s/u.test(characters[start])) start++;
+        }
+        return parts;
+    }
+
     function parlerAccueilLouis(cycle, text, next = () => {}) {
         if (!accueilLouisActif(cycle)) return false;
         const spokenText = texteVocalLouis(window.generationLiaisonTranslate(text));
@@ -7759,41 +7829,49 @@
             statutAccueilLouis(cycle.prefix, 'La voix n’est pas disponible. Vous pouvez écrire votre réponse et utiliser les boutons.');
             return false;
         }
-        try {
-            const utterance = new SpeechSynthesisUtterance(spokenText);
-            utterance.rate = debitVoixLouis(cycle.user);
-            cycle.utterance = utterance;
-            cycle.lastSpokenText = spokenText;
-            utterance.lang = window.generationLiaisonLocale();
-            utterance.onend = () => {
-                window.clearTimeout(cycle.timer);
-                if (!accueilLouisActif(cycle)) return;
-                cycle.utterance = null;
-                next();
-            };
-            utterance.onerror = event => {
-                if (!accueilLouisActif(cycle)) return;
-                arreterAccueilLouis();
-                if (!['canceled', 'interrupted'].includes(event.error)) {
+        const parts = decouperLectureLouis(spokenText);
+        cycle.lastSpokenText = spokenText;
+        let index = 0;
+        const lirePartie = () => {
+            if (!accueilLouisActif(cycle)) return false;
+            try {
+                const part = parts[index++];
+                const utterance = new SpeechSynthesisUtterance(part);
+                utterance.rate = debitVoixLouis(cycle.user);
+                utterance.lang = window.generationLiaisonLocale();
+                cycle.utterance = utterance;
+                utterance.onend = () => {
+                    if (!accueilLouisActif(cycle) || cycle.utterance !== utterance) return;
+                    window.clearTimeout(cycle.timer);
+                    cycle.utterance = null;
+                    if (index < parts.length) lirePartie();
+                    else next();
+                };
+                utterance.onerror = event => {
+                    if (!accueilLouisActif(cycle) || cycle.utterance !== utterance) return;
+                    arreterAccueilLouis();
+                    if (!['canceled', 'interrupted'].includes(event.error)) {
+                        ouvrirEcritureLouis(cycle.prefix);
+                        statutAccueilLouis(cycle.prefix, 'Le son est bloqué ou indisponible. Vérifiez les réglages de cet appareil.');
+                    }
+                };
+                cycle.timer = window.setTimeout(() => {
+                    if (!accueilLouisActif(cycle) || cycle.utterance !== utterance) return;
+                    arreterAccueilLouis();
                     ouvrirEcritureLouis(cycle.prefix);
-                    statutAccueilLouis(cycle.prefix, 'Le son est bloqué ou indisponible. Vérifiez les réglages de cet appareil.');
-                }
-            };
-            cycle.timer = window.setTimeout(() => {
-                if (!accueilLouisActif(cycle)) return;
+                    statutAccueilLouis(cycle.prefix, 'La voix n’a pas terminé. Appuyez sur Parler avec Louis pour réessayer.');
+                }, Math.max(15000, part.length * 150));
+                window.speechSynthesis.speak(utterance);
+                return true;
+            } catch (error) {
+                console.error('Accueil vocal de Louis impossible :', error);
                 arreterAccueilLouis();
                 ouvrirEcritureLouis(cycle.prefix);
-                statutAccueilLouis(cycle.prefix, 'La voix n’a pas terminé. Appuyez sur Parler avec Louis pour réessayer.');
-            }, Math.max(15000, spokenText.length * 150));
-            window.speechSynthesis.speak(utterance);
-            return true;
-        } catch (error) {
-            console.error('Accueil vocal de Louis impossible :', error);
-            arreterAccueilLouis();
-            ouvrirEcritureLouis(cycle.prefix);
-            statutAccueilLouis(cycle.prefix, 'Le son est bloqué ou indisponible. Vérifiez les réglages de cet appareil.');
-            return false;
-        }
+                statutAccueilLouis(cycle.prefix, 'Le son est bloqué ou indisponible. Vérifiez les réglages de cet appareil.');
+                return false;
+            }
+        };
+        return lirePartie();
     }
 
     function ecouterAccueilLouis(cycle, stage) {
@@ -8525,7 +8603,7 @@
             }
             if (window.speechSynthesis && typeof SpeechSynthesisUtterance !== 'undefined') {
                 window.speechSynthesis.cancel();
-                const utterance = new SpeechSynthesisUtterance(texteVocalLouis(result.text));
+                const utterance = new SpeechSynthesisUtterance(texteVocalLouis(result.text, language));
                 utterance.rate = debitVoixLouis();
                 utterance.lang = language === 'en' ? 'en-US' : 'fr-FR';
                 window.speechSynthesis.speak(utterance);

@@ -8,6 +8,9 @@ const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'u
 const start = source.indexOf('    const LOUIS_AUTO_OPEN_STORAGE_PREFIX');
 const end = source.indexOf('    function ouvrirProfilLouisDepuisTableau', start);
 const helpers = source.slice(start, end);
+const todayStart = source.indexOf('    async function lireLouisAujourdhui(');
+const todayEnd = source.indexOf('    async function envoyerLouis(', todayStart);
+const todayHelper = source.slice(todayStart, todayEnd);
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true }, preferences = {}) {
@@ -35,6 +38,10 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
     get id() { return this.elementId; }
     append(...children) {
       children.forEach(child => { child.parentElement = this; this.children.push(child); });
+    }
+    prepend(...children) {
+      children.forEach(child => { child.parentElement = this; });
+      this.children.unshift(...children);
     }
     replaceChildren() { this.children = []; this.textContent = ''; }
     setAttribute(name) {
@@ -70,6 +77,7 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
       hidden: false,
       getElementById: element,
       createElement: () => new Element(),
+      createTextNode: text => ({ textContent: text }),
       querySelectorAll: selector => selector === '[data-louis-auto-open]' ? inputs
         : selector === '[data-louis-welcome]' ? containers
         : selector === '[data-louis-paid-action]' ? [...paidButtons] : [],
@@ -123,6 +131,7 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
     }
   };
   vm.runInNewContext(`${helpers}
+    ${todayHelper}
     configurerAccueilLouis();
     globalThis.launchLouis = ouvrirLouisAuDemarrage;
     globalThis.startWelcome = commencerAccueilLouis;
@@ -134,9 +143,11 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
     globalThis.authorizeAndTalk = autoriserEtParlerLouis;
     globalThis.resumeListening = reprendreEcouteLouis;
     globalThis.quoteFreeText = texteVocalLouis;
+    globalThis.splitReading = decouperLectureLouis;
     globalThis.readingAgreement = accordLectureLouis;
     globalThis.saveResponse = enregistrerReponseLouis;
     globalThis.readMessages = lireMessagesLouis;
+    globalThis.readToday = lireLouisAujourdhui;
     globalThis.proposePermissions = proposerAutorisationsAppareil;
     globalThis.finishPermissions = terminerAutorisationsAppareil;
     globalThis.testPermission = testerAutorisationAppareil;
@@ -226,6 +237,17 @@ test('speech speed is remembered per account and used by the welcome and setting
   assert.equal(view.values.get('generation-liaison-louis-speech-rate-second-account'), '1');
 });
 
+test('slow speeds are available and existing preferences remain effective', () => {
+  for (const rate of ['0.8', '0.9', '1.15']) {
+    const view = createContext(undefined, { 'generation-liaison-louis-speech-rate-senior-1': rate });
+    view.context.launchLouis(view.context.connectedUser);
+    view.tick(5000);
+    assert.equal(view.utterances[0].rate, Number(rate));
+    view.context.refreshPreference(view.context.connectedUser);
+    assert.equal(view.element('louis-speech-rate').value, rate);
+  }
+});
+
 test('changing speech speed applies to the next phrase without interrupting listening or granting reading consent', async () => {
   const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
   view.context.launchLouis(view.context.connectedUser);
@@ -234,7 +256,7 @@ test('changing speech speed applies to the next phrase without interrupting list
   const recognition = view.recognitions[0];
   view.context.setSpeechRate('1.3');
   assert.equal(recognition.aborted, undefined);
-  assert.equal(view.utterances[0].rate, 1.15);
+  assert.equal(view.utterances[0].rate, 1);
   recognition.respond('Bien, merci.');
   await flush();
   assert.equal(view.utterances[1].rate, 1.3);
@@ -249,11 +271,15 @@ test('spoken speed requests adjust the saved speed and repeat the wellbeing ques
   const question = view.utterances[0].text;
   view.utterances[0].onend();
   view.recognitions[0].respond('Louis, peux-tu parler plus vite ?');
-  assert.equal(view.values.get('generation-liaison-louis-speech-rate-senior-1'), '1.3');
-  assert.equal(view.utterances.at(-1).rate, 1.3);
+  assert.equal(view.values.get('generation-liaison-louis-speech-rate-senior-1'), '1.15');
+  assert.equal(view.utterances.at(-1).rate, 1.15);
   assert.match(view.utterances.at(-1).text, /parler plus vite/);
   view.utterances.at(-1).onend();
   assert.equal(view.utterances.at(-1).text, question);
+  view.utterances.at(-1).onend();
+  view.recognitions.at(-1).respond('plus vite');
+  assert.equal(view.utterances.at(-1).rate, 1.3);
+  view.utterances.at(-1).onend();
   view.utterances.at(-1).onend();
   view.recognitions.at(-1).respond('plus vite');
   assert.match(view.utterances.at(-1).text, /vitesse maximale/);
@@ -263,10 +289,10 @@ test('spoken speed requests adjust the saved speed and repeat the wellbeing ques
 
 test('natural feedback about speech speed adjusts Louis rather than saving a wellbeing response', () => {
   for (const [phrase, rate] of [
-    ['Tu parles trop vite.', '1'], ['Vous parlez trop rapidement.', '1'],
-    ['Louis, c’est trop rapide.', '1'], ['You speak too fast.', '1'],
-    ['Tu parles trop lentement.', '1.3'], ['Tu es trop lent, Louis.', '1.3'],
-    ['C’est trop lent.', '1.3'], ['You are too slow.', '1.3']
+    ['Tu parles trop vite.', '0.9'], ['Vous parlez trop rapidement.', '0.9'],
+    ['Louis, c’est trop rapide.', '0.9'], ['You speak too fast.', '0.9'],
+    ['Tu parles trop lentement.', '1.15'], ['Tu es trop lent, Louis.', '1.15'],
+    ['C’est trop lent.', '1.15'], ['You are too slow.', '1.15']
   ]) {
     const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
     view.context.launchLouis(view.context.connectedUser);
@@ -294,8 +320,8 @@ test('speed requests during reading consent keep the question pending and never 
       view.utterances.at(-1).onend();
       view.recognitions.at(-1).respond(phrase);
     }
-    assert.equal(view.values.get('generation-liaison-louis-speech-rate-senior-1'), '1');
-    assert.equal(view.utterances.at(-1).rate, 1);
+    assert.equal(view.values.get('generation-liaison-louis-speech-rate-senior-1'), '0.9');
+    assert.equal(view.utterances.at(-1).rate, 0.9);
     assert.equal(view.requests.some(request => request.path.includes('/messages')), false);
     view.utterances.at(-1).onend();
     assert.equal(view.utterances.at(-1).text, question);
@@ -345,7 +371,7 @@ test('invalid speech speeds are reported and never sent to synthesis, and free a
   corrupted.context.console.error = message => errors.push(message);
   corrupted.context.launchLouis(corrupted.context.connectedUser);
   corrupted.tick(5000);
-  assert.equal(corrupted.utterances[0].rate, 1.15);
+  assert.equal(corrupted.utterances[0].rate, 1);
   assert.match(errors[0], /Débit de Louis enregistré invalide/);
   const free = createContext({ id: 'free', role: 'senior', isPremium: false });
   free.context.setSpeechRate('1.3');
@@ -481,8 +507,119 @@ test('voice answers are saved once before asking for reading consent; oui, d’a
     view.utterances[2].onend();
     assert.equal(view.utterances[3].text, 'Rendez-vous. À midi .');
     assert.equal(view.requests.some(request => request.options.method === 'PATCH'), false);
-    assert.equal(view.utterances.every(utterance => utterance.rate === 1.15), true);
+    assert.equal(view.utterances.every(utterance => utterance.rate === 1), true);
   }
+});
+
+test('Louis names messaging emojis only outside quoted passages and leaves unknown or joined emojis intact', () => {
+  const view = createContext();
+  assert.equal(view.context.quoteFreeText('🌷 «🌷 secret» 😊 😂 ❤️ 👍🏽 👏 🙏 ☀️ 🦋'),
+    'émoji tulipe émoji sourire émoji rire émoji cœur émoji pouce levé émoji applaudissements émoji merci émoji soleil 🦋');
+  assert.equal(view.context.quoteFreeText('🌷 ❤️ 👍🏽 ☀️', 'en'),
+    'tulip emoji heart emoji thumbs up emoji sun emoji');
+  assert.equal(view.context.quoteFreeText('❤️‍🔥 👏‍👩 🌷', 'fr'), '❤️‍🔥 👏‍👩 émoji tulipe');
+  assert.equal(view.context.quoteFreeText('Avant «🌷 “😊”» 🌷 "🌷'), 'Avant émoji tulipe');
+  assert.equal(view.context.quoteFreeText('💐 🌹 🎂 😘 😢'), 'émoji bouquet de fleurs émoji rose émoji gâteau d’anniversaire émoji bisou émoji visage triste');
+  assert.equal(view.context.quoteFreeText('💐 🌹 🎂 😘 😢', 'en'), 'bouquet emoji rose emoji birthday cake emoji kiss emoji crying face emoji');
+  assert.equal(view.context.quoteFreeText('«💐 secret» 🎉 🦋'), 'émoji fête 🦋');
+});
+
+test('message reading names the tulip only after explicit consent', async () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.context.planningRequest = async path => path === '/api/messages/inbox'
+    ? { messages: [{ senderName: 'Famille', body: 'Bonjour 🌷 «🌷 secret»' }] }
+    : path === '/api/notifications' ? { notifications: [] } : { entries: [] };
+  view.element('senior-louis-welcome-response').value = 'Bien.';
+  await view.context.saveResponse('senior-louis');
+  assert.doesNotMatch(view.utterances.at(-1).text, /tulipe/);
+  view.utterances.at(-1).onend();
+  view.recognitions.at(-1).respond('oui');
+  await flush();
+  assert.equal(view.utterances.at(-1).text, 'Famille : Bonjour émoji tulipe');
+});
+
+test('daily information reads emoji names in the chosen language', async () => {
+  const view = createContext();
+  view.element('senior-louis-language').value = 'en';
+  view.context.planningRequest = async () => ({ text: 'Hello 🌷 «secret 🌷»' });
+  await view.context.readToday('senior-louis');
+  assert.equal(view.utterances.at(-1).text, 'Hello tulip emoji');
+  assert.equal(view.utterances.at(-1).lang, 'en-US');
+});
+
+test('long readings preserve text, wait for every segment and ignore stale speech events', async () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  const body = 'é🦋'.repeat(300);
+  view.context.planningRequest = async path => path === '/api/messages/inbox'
+    ? { messages: [{ senderName: 'Famille', body }] } : { notifications: [] };
+  await view.context.readMessages('senior-louis');
+  const segments = [];
+  while (segments.join('').replace(/\s/g, '').length < `Famille:${body}`.length) {
+    const current = view.utterances.at(-1);
+    segments.push(current.text);
+    assert.ok(Array.from(current.text).length <= 240);
+    assert.equal(view.recognitions.length, 0);
+    current.onend();
+    const count = view.utterances.length;
+    current.onend();
+    current.onerror({ error: 'network' });
+    assert.equal(view.utterances.length, count);
+  }
+  assert.equal(segments.join('').replace(/\s/g, ''), `Famille:${body}`);
+  assert.match(view.utterances.at(-1).text, /Que souhaitez-vous faire/);
+  assert.equal(view.recognitions.length, 0);
+  view.utterances.at(-1).onend();
+  assert.equal(view.recognitions.length, 1);
+});
+
+test('long readings do not split combined emojis or accented characters', () => {
+  const view = createContext();
+  for (const cluster of ['👩‍👩‍👧‍👦', 'e\u0301', '🦋\uFE0F']) {
+    const text = `${'a'.repeat(239)}${cluster}${'b'.repeat(260)}`;
+    const parts = Array.from(view.context.splitReading(text));
+    assert.equal(parts.join(''), text);
+    assert.equal(parts.some(part => part.includes(cluster)), true);
+    assert.ok(parts.every(part => Array.from(part).length <= 240));
+  }
+});
+
+test('long readings remain available when grapheme segmentation is unsupported', () => {
+  const view = createContext();
+  view.context.Intl = { Segmenter: undefined };
+  const text = 'a'.repeat(500);
+  const parts = Array.from(view.context.splitReading(text));
+  assert.equal(parts.join(''), text);
+  assert.ok(parts.every(part => Array.from(part).length <= 240));
+});
+
+test('stopping a long reading prevents subsequent segments even after late callbacks', async () => {
+  const view = createContext();
+  view.context.planningRequest = async path => path === '/api/messages/inbox'
+    ? { messages: [{ senderName: 'Famille', body: 'bonjour '.repeat(100) }] } : { notifications: [] };
+  await view.context.readMessages('senior-louis');
+  const first = view.utterances.at(-1);
+  view.context.stopLouis();
+  const count = view.utterances.length;
+  first.onend();
+  first.onerror({ error: 'network' });
+  view.tick(60000);
+  assert.equal(view.utterances.length, count);
+  assert.equal(view.recognitions.length, 0);
+});
+
+test('a later speech segment failing stops the reading and offers written controls', async () => {
+  const view = createContext();
+  view.context.planningRequest = async path => path === '/api/messages/inbox'
+    ? { messages: [{ senderName: 'Famille', body: 'bonjour '.repeat(100) }] } : { notifications: [] };
+  await view.context.readMessages('senior-louis');
+  view.utterances[0].onend();
+  const second = view.utterances[1];
+  second.onerror({ error: 'network' });
+  second.onend();
+  view.tick(60000);
+  assert.equal(view.utterances.length, 2);
+  assert.equal(view.element('senior-louis-written-controls').open, true);
+  assert.match(view.element('senior-louis-welcome-status').textContent, /son est bloqué ou indisponible/);
 });
 
 test('each supported profile completes a spoken exchange and repeats reading consent without opening writing', async () => {
