@@ -7432,10 +7432,23 @@
             '👏': ['émoji applaudissements', 'clapping hands emoji'],
             '🙏': ['émoji merci', 'thank you emoji'],
             '🌷': ['émoji tulipe', 'tulip emoji'],
-            '☀': ['émoji soleil', 'sun emoji']
+            '☀': ['émoji soleil', 'sun emoji'],
+            '😀': ['émoji grand sourire', 'grinning face emoji'],
+            '😍': ['émoji visage amoureux', 'heart eyes emoji'],
+            '🥰': ['émoji visage entouré de cœurs', 'smiling face with hearts emoji'],
+            '😘': ['émoji bisou', 'kiss emoji'],
+            '🤗': ['émoji câlin', 'hug emoji'],
+            '😢': ['émoji visage triste', 'crying face emoji'],
+            '😭': ['émoji visage en pleurs', 'loudly crying face emoji'],
+            '💐': ['émoji bouquet de fleurs', 'bouquet emoji'],
+            '🌹': ['émoji rose', 'rose emoji'],
+            '🌻': ['émoji tournesol', 'sunflower emoji'],
+            '🎂': ['émoji gâteau d’anniversaire', 'birthday cake emoji'],
+            '🎉': ['émoji fête', 'party emoji'],
+            '🎈': ['émoji ballon', 'balloon emoji']
         };
         const english = language.toLowerCase().startsWith('en');
-        return text.replace(/(?:😊|😂|❤|👍|👏|🙏|🌷|☀)[\uFE0E\uFE0F]?[\u{1F3FB}-\u{1F3FF}]?/gu,
+        return text.replace(/(?:😊|😂|❤|👍|👏|🙏|🌷|☀|😀|😍|🥰|😘|🤗|😢|😭|💐|🌹|🌻|🎂|🎉|🎈)[\uFE0E\uFE0F]?[\u{1F3FB}-\u{1F3FF}]?/gu,
             (emoji, offset, source) => {
                 if (source[offset - 1] === '\u200D' || source[offset + emoji.length] === '\u200D') return emoji;
                 return ` ${labels[Array.from(emoji)[0]][english ? 1 : 0]} `;

@@ -519,6 +519,9 @@ test('Louis names messaging emojis only outside quoted passages and leaves unkno
     'tulip emoji heart emoji thumbs up emoji sun emoji');
   assert.equal(view.context.quoteFreeText('❤️‍🔥 👏‍👩 🌷', 'fr'), '❤️‍🔥 👏‍👩 émoji tulipe');
   assert.equal(view.context.quoteFreeText('Avant «🌷 “😊”» 🌷 "🌷'), 'Avant émoji tulipe');
+  assert.equal(view.context.quoteFreeText('💐 🌹 🎂 😘 😢'), 'émoji bouquet de fleurs émoji rose émoji gâteau d’anniversaire émoji bisou émoji visage triste');
+  assert.equal(view.context.quoteFreeText('💐 🌹 🎂 😘 😢', 'en'), 'bouquet emoji rose emoji birthday cake emoji kiss emoji crying face emoji');
+  assert.equal(view.context.quoteFreeText('«💐 secret» 🎉 🦋'), 'émoji fête 🦋');
 });
 
 test('message reading names the tulip only after explicit consent', async () => {
@@ -546,7 +549,7 @@ test('daily information reads emoji names in the chosen language', async () => {
 
 test('long readings preserve text, wait for every segment and ignore stale speech events', async () => {
   const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
-  const body = 'é😀'.repeat(300);
+  const body = 'é🦋'.repeat(300);
   view.context.planningRequest = async path => path === '/api/messages/inbox'
     ? { messages: [{ senderName: 'Famille', body }] } : { notifications: [] };
   await view.context.readMessages('senior-louis');
