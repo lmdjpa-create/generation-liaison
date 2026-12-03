@@ -571,7 +571,7 @@ test('coordinator visits interpret local input in Paris and preserve explicit of
   assert.equal(explicit.status, 201);
 });
 
-test('Louis daily journal is private for every account role and expires without sharing', async () => {
+test('Lia daily journal is private for every account role and expires without sharing', async () => {
   const senior = await register('louis-journal-senior@example.test', 'senior');
   const aidant = await register('louis-journal-aidant@example.test', 'aidant');
   const pro = await register('louis-journal-pro@example.test', 'pro');
@@ -704,7 +704,7 @@ test('announcements are authorized, role-targeted and confined to the directorâ€
   assert.equal(staffOnly.data.recipients, 1);
 });
 
-test('Louis shares daily context with AI only when requested and uses the selected linked senior', async () => {
+test('Lia shares daily context with AI only when requested and uses the selected linked senior', async () => {
   const senior = await register('louis-context-senior@example.test', 'senior');
   const other = await register('louis-context-other@example.test', 'senior');
   const aidant = await register('louis-context-aidant@example.test', 'aidant');
@@ -760,7 +760,7 @@ test('Louis shares daily context with AI only when requested and uses the select
   }
 });
 
-test('personal Louis requires paid access and explicit consent before human handoff', async () => {
+test('personal Lia requires paid access and explicit consent before human handoff', async () => {
   const senior = await register('disabled-chat-senior@example.test', 'senior');
   const aidant = await register('disabled-chat-aidant@example.test', 'aidant');
   const admin = await register('chat-admin@example.test', 'aidant');

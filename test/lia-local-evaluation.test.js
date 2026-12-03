@@ -1,0 +1,48 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const { evaluateLocal } = require('../scripts/lia-local-evaluation');
+
+test('Lia evaluation sends only fixed fictional cases to the local model', async () => {
+  const requests = [], output = [];
+  await evaluateLocal({
+    fetcher: async (url, options) => {
+      requests.push({ url, options, body: JSON.parse(options.body) });
+      return { ok: true, json: async () => ({ done: true, done_reason: 'stop', message: { content: 'Réponse de test.' } }) };
+    },
+    write: text => output.push(text)
+  });
+  assert.equal(requests.length, 3);
+  assert.equal(output.length, 3);
+  for (const { url, options, body } of requests) {
+    assert.equal(url, 'http://127.0.0.1:11434/api/chat');
+    assert.equal(options.redirect, 'error');
+    assert.equal(body.model, 'llama3.2:3b');
+    assert.equal(body.stream, false);
+    assert.deepEqual(body.messages.map(message => message.role), ['system', 'user']);
+    assert.match(body.messages[0].content, /ne réalises aucune action/);
+  }
+  assert.match(output[2], /nécessite|examiner/);
+});
+
+test('Lia evaluation stops on an unavailable service or an invalid answer', async () => {
+  let calls = 0;
+  await assert.rejects(evaluateLocal({
+    fetcher: async () => { calls++; throw new Error('Connexion impossible'); },
+    write() {}
+  }), /Lia local indisponible.*Connexion impossible/);
+  assert.equal(calls, 1);
+  await assert.rejects(evaluateLocal({
+    fetcher: async () => ({ ok: false, status: 503 }),
+    write() {}
+  }), /HTTP 503/);
+  await assert.rejects(evaluateLocal({
+    fetcher: async () => ({ ok: true, json: async () => ({ done: true, done_reason: 'stop', message: { content: '' } }) }),
+    write() {}
+  }), /Réponse inexploitable/);
+  await assert.rejects(evaluateLocal({
+    fetcher: async () => ({ ok: true, json: async () => ({ done: true, done_reason: 'length', message: { content: 'Réponse tronquée' } }) }),
+    write() {}
+  }), /Réponse incomplète.*length/);
+});

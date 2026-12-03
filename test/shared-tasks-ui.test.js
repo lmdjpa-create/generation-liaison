@@ -139,7 +139,127 @@ test('weekly coordination includes only upcoming dates and flags unassigned and 
   assert.doesNotMatch(container.children[3].textContent, /Aujourd’hui|Terminée/);
 });
 
-test('Louis preparation keeps existing text and never sends the question', () => {
+test('Lia opens the existing task form without changing or creating a task', () => {
+  const elements = new Map(), screens = [];
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {
+      value: '', textContent: '', open: false, focused: false,
+      classList: { contains: () => screens.at(-1) === id.replace('screen-', '') },
+      focus() { this.focused = true; }
+    });
+    return elements.get(id);
+  };
+  const context = {
+    connectedUser: { role: 'aidant' }, activeSeniorProfileId: '',
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text },
+    switchScreen: screen => screens.push(screen), actualiserPersonneTacheAidant() {}
+  };
+  const start = source.indexOf('    function ouvrirPreparationTacheLouis()');
+  const end = source.indexOf('    function preparerQuestionLouis(prefix)', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  element('aidant-task-title').value = 'Texte conservé';
+  context.ouvrirPreparationTacheLouis();
+  assert.equal(screens.length, 0);
+  assert.match(element('personal-louis-status').textContent, /Sélectionnez/);
+  context.activeSeniorProfileId = 'senior-1';
+  context.connectedUser = { role: 'aidant', isLegalGuardian: true, guardianVerificationStatus: 'pending' };
+  context.ouvrirPreparationTacheLouis();
+  assert.equal(screens.length, 0);
+  context.connectedUser.guardianVerificationStatus = 'approved';
+  context.ouvrirPreparationTacheLouis();
+  assert.equal(screens.at(-1), 'aidant');
+  assert.equal(element('aidant-tasks-details').open, true);
+  assert.equal(element('aidant-task-title').value, 'Texte conservé');
+  assert.equal(element('aidant-task-title').focused, true);
+  context.connectedUser = { role: 'senior' };
+  context.ouvrirPreparationTacheLouis();
+  assert.equal(screens.at(-1), 'senior-pro');
+  assert.equal(element('senior-tasks-details').open, true);
+  context.connectedUser = { role: 'pro' };
+  context.ouvrirPreparationTacheLouis();
+  assert.equal(screens.length, 2);
+});
+
+test('Lia copies a request only to an empty task note without sending or overwriting', () => {
+  for (const role of ['senior', 'aidant']) {
+    const elements = new Map(), screens = [];
+    const element = id => {
+      if (!elements.has(id)) elements.set(id, {
+        value: '', textContent: '', open: false, focused: false,
+        classList: { contains: () => screens.at(-1) === id.replace('screen-', '') },
+        focus() { this.focused = true; }, dispatchEvent(event) { this.lastEvent = event.type; }
+      });
+      return elements.get(id);
+    };
+    const context = {
+      connectedUser: { id: 'alice', role }, activeSeniorProfileId: 'senior-1', taskDictation: null, Event,
+      document: { getElementById: element },
+      window: { generationLiaisonTranslate: text => text },
+      switchScreen: screen => screens.push(screen), actualiserPersonneTacheAidant() {}
+    };
+    const start = source.indexOf('    function ouvrirPreparationTacheLouis()');
+    const end = source.indexOf('    function preparerQuestionLouis(prefix)', start);
+    vm.runInNewContext(source.slice(start, end), context);
+    const prefix = role === 'senior' ? 'senior-louis' : 'personal-louis';
+    const input = element(`${prefix}-message`), note = element(`${role}-task-note`);
+    const status = element(`${prefix}-status`);
+    context.copierDemandeVersTacheLouis();
+    assert.match(status.textContent, /Écrivez/);
+    input.value = 'Préparer une promenade';
+    note.value = 'Ancienne note';
+    context.copierDemandeVersTacheLouis();
+    assert.equal(note.value, 'Ancienne note');
+    assert.match(status.textContent, /conservée/);
+    assert.equal(screens.length, 0);
+    note.value = '';
+    context.taskDictation = { taskRole: role };
+    context.copierDemandeVersTacheLouis();
+    assert.match(status.textContent, /Arrêtez la dictée/);
+    assert.equal(screens.length, 0);
+    context.taskDictation = null;
+    if (role === 'aidant') {
+      context.activeSeniorProfileId = '';
+      context.copierDemandeVersTacheLouis();
+      assert.equal(note.value, '');
+      assert.equal(screens.length, 0);
+      context.activeSeniorProfileId = 'senior-1';
+    }
+    context.copierDemandeVersTacheLouis();
+    assert.equal(note.value, input.value);
+    assert.equal(note.lastEvent, 'input');
+    assert.equal(note.focused, true);
+    assert.equal(element(`${role}-task-note-details`).open, true);
+    assert.match(element(`${role}-task-suggest-status`).textContent, /sans créer de tâche ni envoyer/);
+    assert.equal(screens.length, 1);
+  }
+});
+
+test('caregiver task context shows only the current selected person', () => {
+  const person = { textContent: '' };
+  const select = { selectedOptions: [{ value: 'one', text: 'Anne <Dupont>' }] };
+  const context = {
+    connectedUser: { role: 'aidant' }, activeSeniorProfileId: 'one',
+    window: { generationLiaisonTranslate: text => text },
+    document: { getElementById: id => id === 'aidant-senior-select' ? select : person }
+  };
+  const start = source.indexOf('    function actualiserPersonneTacheAidant()');
+  const end = source.indexOf('    async function ajouterTachePartagee(role, event)', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  context.actualiserPersonneTacheAidant();
+  assert.equal(person.textContent, 'Tâches pour : Anne <Dupont>');
+  context.activeSeniorProfileId = 'two';
+  context.actualiserPersonneTacheAidant();
+  assert.match(person.textContent, /Aucune personne/);
+  select.selectedOptions = [{ value: 'two', text: 'Benoît' }];
+  context.actualiserPersonneTacheAidant();
+  assert.equal(person.textContent, 'Tâches pour : Benoît');
+  context.connectedUser = null;
+  context.actualiserPersonneTacheAidant();
+  assert.match(person.textContent, /Aucune personne/);
+});
+
+test('Lia preparation keeps existing text and never sends the question', () => {
   const elements = new Map();
   const element = id => {
     if (!elements.has(id)) elements.set(id, { value: '', textContent: '', focus() {} });
@@ -169,10 +289,22 @@ test('Louis preparation keeps existing text and never sends the question', () =>
   element('personal-louis-guide').value = 'message';
   context.preparerQuestionLouis('personal-louis');
   assert.match(input.value, /message simple à relire/);
+  for (const prefix of ['senior-louis', 'personal-louis', 'staff-louis']) {
+    assert.match(source, new RegExp(`<select id="${prefix}-guide">`));
+    element(`${prefix}-message`).value = '';
+    element(`${prefix}-guide`).value = 'verification';
+    context.preparerQuestionLouis(prefix);
+    assert.match(element(`${prefix}-message`).value, /liste de points à vérifier, sans effectuer d’action/);
+    assert.match(element(`${prefix}-status`).textContent, /non envoyée/);
+    element(`${prefix}-message`).value = 'Texte à conserver';
+    context.preparerQuestionLouis(prefix);
+    assert.equal(element(`${prefix}-message`).value, 'Texte à conserver');
+  }
 });
 
-test('Louis keeps edits made during a request and ignores a response from an earlier session', async () => {
-  const elements = new Map(), pending = [], reloads = [];
+test('Lia keeps edits made during a request and ignores a response from an earlier session', async () => {
+  const elements = new Map(), pending = [], reloads = [], confirmations = [];
+  let accept = false;
   const element = id => {
     if (!elements.has(id)) elements.set(id, { value: '', textContent: '', disabled: false, checked: false });
     return elements.get(id);
@@ -180,7 +312,8 @@ test('Louis keeps edits made during a request and ignores a response from an ear
   const context = {
     connectedUser: { id: 'alice', role: 'aidant', isPremium: true }, authenticatedViewRevision: 1, louisProfileRevisions: {}, activeSeniorProfileId: 'senior-1',
     document: { getElementById: element },
-    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message,
+      confirm: text => { confirmations.push(text); return accept; } },
     planningRequest: (url, options) => new Promise(resolve => pending.push({ resolve, options })),
     effacerApercuLouis() {},
     chargerConversationLouis: async prefix => reloads.push(prefix)
@@ -190,6 +323,12 @@ test('Louis keeps edits made during a request and ignores a response from an ear
   vm.runInNewContext(source.slice(start, end), context);
   const input = element('personal-louis-message'), send = element('personal-louis-send');
   input.value = 'Première question';
+  await context.envoyerLouis('personal-louis');
+  assert.equal(pending.length, 0);
+  assert.equal(input.value, 'Première question');
+  assert.match(element('personal-louis-status').textContent, /Envoi annulé/);
+  assert.match(confirmations[0], /OpenAI sans le résumé/);
+  accept = true;
   const first = context.envoyerLouis('personal-louis');
   assert.equal(pending[0].options.body.includeTodayContext, false);
   input.value = 'Autre question en préparation';
@@ -199,6 +338,7 @@ test('Louis keeps edits made during a request and ignores a response from an ear
   assert.deepEqual(reloads, ['personal-louis']);
   element('personal-louis-share-today').checked = true;
   const second = context.envoyerLouis('personal-louis');
+  assert.match(confirmations.at(-1), /demande et le résumé autorisé.*OpenAI/);
   assert.equal(pending[1].options.body.includeTodayContext, true);
   context.activeSeniorProfileId = 'senior-2';
   pending[1].resolve({});
@@ -219,7 +359,33 @@ test('Louis keeps edits made during a request and ignores a response from an ear
   assert.equal(reloads.length, 1);
 });
 
-test('a late Louis conversation cannot reveal messages after a session change', async () => {
+test('Lia does not send if the selected person or question changes during confirmation', async () => {
+  const elements = new Map(), requests = [];
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, { value: '', textContent: '', disabled: false, checked: false });
+    return elements.get(id);
+  };
+  const context = {
+    connectedUser: { id: 'alice', role: 'aidant', isPremium: true }, authenticatedViewRevision: 1,
+    louisProfileRevisions: {}, activeSeniorProfileId: 'one',
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text, confirm: () => { context.activeSeniorProfileId = 'two'; return true; } },
+    planningRequest: (...args) => requests.push(args)
+  };
+  const start = source.indexOf('    async function envoyerLouis(prefix)');
+  const end = source.indexOf('    async function chargerProfilLouisPersonnel()', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  element('personal-louis-message').value = 'Préparer une visite';
+  await context.envoyerLouis('personal-louis');
+  assert.equal(requests.length, 0);
+  assert.match(element('personal-louis-status').textContent, /personne sélectionnée a changé/);
+  context.window.confirm = () => { element('personal-louis-message').value = 'Nouvelle demande'; return true; };
+  await context.envoyerLouis('personal-louis');
+  assert.equal(requests.length, 0);
+  assert.equal(element('personal-louis-message').value, 'Nouvelle demande');
+});
+
+test('a late Lia conversation cannot reveal messages after a session change', async () => {
   const elements = new Map(), pending = [];
   const element = id => {
     if (!elements.has(id)) elements.set(id, {
@@ -296,7 +462,8 @@ test('adding a task preserves edits, prevents duplicates and retains errors', as
   pending[1].reject(new Error('Connexion impossible'));
   await failed;
   assert.equal(title.value, 'Acheter du lait');
-  assert.equal(status.textContent, 'Connexion impossible');
+  assert.match(status.textContent, /Connexion impossible/);
+  assert.match(status.textContent, /actualisez la liste.*avant de réessayer/);
   assert.equal(button.disabled, false);
   const saved = context.ajouterTachePartagee('aidant', event);
   pending[2].resolve({});
@@ -312,6 +479,14 @@ test('adding a task preserves edits, prevents duplicates and retains errors', as
   await dateEdit;
   assert.equal(title.value, 'Rendez-vous');
   assert.equal(date.value, '2028-07-16');
+  const invalid = context.ajouterTachePartagee('aidant', event);
+  pending[4].reject(Object.assign(new Error('Date invalide'), { status: 400 }));
+  await invalid;
+  assert.equal(status.textContent, 'Date invalide');
+  const serverError = context.ajouterTachePartagee('aidant', event);
+  pending[5].reject(Object.assign(new Error('Erreur serveur'), { status: 500 }));
+  await serverError;
+  assert.match(status.textContent, /Erreur serveur.*actualisez la liste/);
 });
 
 test('a late task save cannot alter another senior profile or re-enable its pending save', async () => {

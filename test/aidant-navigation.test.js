@@ -1381,6 +1381,7 @@ function createView(response) {
     arreterScanQrCarnet() {},
     careQrRevision: 0,
     fermerAccueilLouis() {},
+    effacerApercuLouis() { calls.push('effacerApercuLouis'); },
     stopReadAloud() {},
     interrompreConfirmationVocaleUrgence() {},
     reinitialiserConfirmationUrgence() {},
@@ -1423,6 +1424,16 @@ function createView(response) {
   );
   return { context, element, calls, bodyClasses, tabDisclosures, featureDisclosures, weatherDisclosures, respite, explanation };
 }
+
+test('leaving settings clears the Lia preview without clearing it when opening settings', () => {
+  const view = createView({});
+  view.context.connectedUser = { id: 'alice', role: 'aidant', isPremium: true };
+  view.context.chargerProfilLouisPersonnel = () => {};
+  view.context.switchScreen('settings');
+  assert.equal(view.calls.includes('effacerApercuLouis'), false);
+  view.context.switchScreen('aidant');
+  assert.equal(view.calls.includes('effacerApercuLouis'), true);
+});
 
 test('older accompanied-profile loads cannot alter a newer authenticated view', async () => {
   for (const change of ['refresh', 'reconnect', 'account']) {
@@ -1549,7 +1560,7 @@ test('establishment accounts open only their dedicated workspace', async () => {
   assert.ok(!calls.includes('chargerNotifications'));
 });
 
-test('activating Premium schedules Louis once without repeating it on ordinary account refreshes', async () => {
+test('activating Premium schedules Lia once without repeating it on ordinary account refreshes', async () => {
   for (const role of ['senior', 'aidant', 'pro', 'staff', 'establishment']) {
     const { context } = createView({ seniors: [] });
     const user = { id: `premium-${role}`, role, verificationStatus: 'approved', isPremium: false };
@@ -1559,7 +1570,7 @@ test('activating Premium schedules Louis once without repeating it on ordinary a
     await context.openView({ ...user, isPremium: true });
     assert.equal(openings, 1, role);
     await context.openView({ ...user, isPremium: true });
-    assert.equal(openings, 1, 'Ordinary refresh must not reopen Louis');
+    assert.equal(openings, 1, 'Ordinary refresh must not reopen Lia');
   }
 });
 
@@ -1582,7 +1593,7 @@ test('establishment staff open their restricted workspace', async () => {
   assert.ok(!calls.includes('chargerNotifications'));
 });
 
-test('staff sign-in completes and opens Louis while its optional profile is still loading', async () => {
+test('staff sign-in completes and opens Lia while its optional profile is still loading', async () => {
   const user = { id: 'staff', role: 'staff', isPremium: true };
   const { context, element, calls } = createView({ token: 'session-token', user });
   context.sessionRequestPending = false;
@@ -1608,7 +1619,7 @@ test('staff sign-in completes and opens Louis while its optional profile is stil
   signIn.then(() => { completed = true; }, () => {});
   try {
     await new Promise(resolve => setImmediate(resolve));
-    assert.equal(completed, true, 'an optional Louis request must not hold up sign-in');
+    assert.equal(completed, true, 'an optional Lia request must not hold up sign-in');
     assert.equal(storage.get('session'), 'session-token');
     assert.equal(storage.has('old-user'), false);
     assert.ok(element('screen-staff').classList.contains('active'));

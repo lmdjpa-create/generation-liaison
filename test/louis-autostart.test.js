@@ -53,7 +53,7 @@ const todayEnd = source.indexOf('    async function envoyerLouis(', todayStart);
 const todayHelper = source.slice(todayStart, todayEnd);
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
-test('Louis profile requests cannot overwrite a newer account or profile save', async () => {
+test('Lia profile requests cannot overwrite a newer account or profile save', async () => {
   const elements = new Map(), pending = [], conversations = [];
   const element = id => {
     if (!elements.has(id)) elements.set(id, { value: '', textContent: '', checked: false, disabled: false });
@@ -281,7 +281,20 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
     stoppedTracks: () => stoppedTracks };
 }
 
-test('stopping Louis or changing session prevents a pending daily reading', async () => {
+test('Lia and the former name both work in commands without weakening reading consent', () => {
+  const { context } = createContext();
+  for (const name of ['Lia', 'Louis']) {
+    assert.equal(context.comprendreCommandeLouis(`${name}, peux-tu lire mon carnet ?`), 'read-journal');
+    assert.equal(context.comprendreCommandeLouis(`${name}, parle plus vite`), 'speed-up');
+    assert.equal(context.comprendreCommandeLouis(`Merci ${name}`), 'thanks');
+    assert.equal(context.comprendreCommandeLouis(`Fermer ${name}`), 'stop');
+    assert.equal(context.comprendreCommandeLouis(`${name}, ne lis pas mes messages`), 'refuse');
+    assert.equal(context.readingAgreement(`oui ${name}`), true);
+    assert.equal(context.readingAgreement(`non ${name}`), false);
+  }
+});
+
+test('stopping Lia or changing session prevents a pending daily reading', async () => {
   const view = createContext();
   const pending = [];
   view.context.planningRequest = () => new Promise(resolve => pending.push(resolve));
@@ -353,7 +366,53 @@ test('daily preview is local, is cleared on hiding and ignores stale senior resp
   assert.equal(view.element('personal-louis-today-preview').textContent, '');
 });
 
-test('Louis waits exactly five seconds after opening each supported Premium account', () => {
+test('hiding a daily preview cancels a pending result without changing sharing consent', async () => {
+  for (const prefix of ['senior-louis', 'personal-louis', 'staff-louis']) {
+    assert.match(source, new RegExp(`id="${prefix}-hide-preview" hidden`));
+    const view = createContext();
+    let resolve;
+    view.context.planningRequest = () => new Promise(done => { resolve = done; });
+    const start = source.indexOf('    function effacerApercuLouis()');
+    const end = source.indexOf('    async function lireLouisAujourdhui(prefix)', start);
+    const binding = "if (hidePreview) hidePreview.addEventListener('click', effacerApercuLouis);";
+    assert.ok(source.includes(binding));
+    view.context.hidePreview = view.element(`${prefix}-hide-preview`);
+    vm.runInNewContext(`${source.slice(start, end)}\n${binding}`, view.context);
+    const consent = view.element(`${prefix}-share-today`);
+    consent.checked = true;
+    const request = view.context.apercuLouisAujourdhui(prefix);
+    assert.equal(view.context.hidePreview.hidden, false);
+    view.context.hidePreview.listeners.click();
+    assert.equal(view.context.hidePreview.hidden, true);
+    assert.equal(view.element(`${prefix}-today-preview`).textContent, '');
+    resolve({ text: 'Résumé privé' });
+    await request;
+    assert.equal(view.element(`${prefix}-today-preview`).textContent, '');
+    assert.equal(consent.checked, true);
+  }
+});
+
+test('closing Lia options clears the preview and discards a pending response', async () => {
+  for (const id of ['senior-assistant-details', 'senior-louis-options', 'personal-louis-details', 'staff-louis-details']) {
+    const view = createContext();
+    let resolve;
+    view.context.planningRequest = () => new Promise(done => { resolve = done; });
+    const details = view.element(id);
+    const request = view.context.apercuLouisAujourdhui('senior-louis');
+    details.open = true;
+    details.listeners.toggle();
+    assert.equal(view.element('senior-louis-today-preview').textContent, 'Chargement…');
+    details.open = false;
+    details.listeners.toggle();
+    assert.equal(view.element('senior-louis-today-preview').textContent, '');
+    assert.equal(view.element('senior-louis-hide-preview').hidden, true);
+    resolve({ text: 'Données privées' });
+    await request;
+    assert.equal(view.element('senior-louis-today-preview').textContent, '');
+  }
+});
+
+test('Lia waits exactly five seconds after opening each supported Premium account', () => {
   for (const [role, id] of [
     ['senior', 'senior-auto-louis-details'], ['aidant', 'personal-auto-louis-details'],
     ['pro', 'personal-auto-louis-details'], ['staff', 'staff-auto-louis-details'],
@@ -366,10 +425,10 @@ test('Louis waits exactly five seconds after opening each supported Premium acco
     assert.equal(view.utterances.length, 0);
     view.tick(1);
     assert.equal(view.element(id).open, true);
-    assert.equal(view.utterances[0].text, 'Bonjour. Je suis Louis. Pour parler avec moi, utilisez le bouton Autoriser le micro et parler.');
+    assert.equal(view.utterances[0].text, 'Bonjour. Je suis Lia. Pour parler avec moi, utilisez le bouton Autoriser le micro et parler.');
     assert.equal(view.utterances[0].lang, 'fr-FR');
     assert.equal(view.recognitions.length, 0);
-    assert.deepEqual(view.screens, [], 'Automatic Louis must not navigate away from the current page');
+    assert.deepEqual(view.screens, [], 'Automatic Lia must not navigate away from the current page');
     assert.equal(view.element('louis-automatic-panel').hidden, false);
     const prefix = role === 'senior' ? 'senior-louis' : role === 'staff' ? 'staff-louis' : 'personal-louis';
     const written = view.element(`${prefix}-written-controls`);
@@ -429,7 +488,7 @@ test('slow speeds are available and existing preferences remain effective', () =
   }
 });
 
-test('voice choice lists device voices, persists per account and is used by Louis and the sound test', async () => {
+test('voice choice lists device voices, persists per account and is used by Lia and the sound test', async () => {
   const view = createContext();
   const voice = { voiceURI: 'device-1', name: 'Jean', lang: 'fr-FR' };
   const another = { voiceURI: 'device-2', name: 'Alex', lang: 'en-US' };
@@ -581,7 +640,7 @@ test('stopped and superseded voice samples cannot report a later success', async
   assert.match(view.element('louis-permission-status').textContent, /interrompu/);
 });
 
-test('voice sample waits for Louis microphone stop confirmation and needs an explicit retry', async () => {
+test('voice sample waits for Lia microphone stop confirmation and needs an explicit retry', async () => {
   const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
   view.context.launchLouis(view.context.connectedUser);
   view.tick(5000);
@@ -601,7 +660,7 @@ test('voice sample waits for Louis microphone stop confirmation and needs an exp
   assert.match(view.element('louis-permission-status').textContent, /microphone est arrêté.*tester la voix/);
   await view.context.testPermission('son');
   assert.equal(view.utterances.length, 2);
-  assert.equal(view.utterances[1].text, 'Bonjour. Je suis Louis.');
+  assert.equal(view.utterances[1].text, 'Bonjour. Je suis Lia.');
 });
 
 test('a late microphone stop does not overwrite a newer status or a different account', async () => {
@@ -675,7 +734,7 @@ test('spoken speed requests adjust the saved speed and repeat the wellbeing ques
   view.tick(5000);
   const question = view.utterances[0].text;
   view.utterances[0].onend();
-  view.recognitions[0].respond('Louis, peux-tu parler plus vite ?');
+  view.recognitions[0].respond('Lia, peux-tu parler plus vite ?');
   assert.equal(view.values.get('generation-liaison-louis-speech-rate-senior-1'), '1.15');
   assert.equal(view.utterances.at(-1).rate, 1.15);
   assert.match(view.utterances.at(-1).text, /parler plus vite/);
@@ -692,11 +751,11 @@ test('spoken speed requests adjust the saved speed and repeat the wellbeing ques
   assert.equal(view.element('senior-louis-welcome-response').value, '');
 });
 
-test('natural feedback about speech speed adjusts Louis rather than saving a wellbeing response', () => {
+test('natural feedback about speech speed adjusts Lia rather than saving a wellbeing response', () => {
   for (const [phrase, rate] of [
     ['Tu parles trop vite.', '0.9'], ['Vous parlez trop rapidement.', '0.9'],
-    ['Louis, c’est trop rapide.', '0.9'], ['You speak too fast.', '0.9'],
-    ['Tu parles trop lentement.', '1.15'], ['Tu es trop lent, Louis.', '1.15'],
+    ['Lia, c’est trop rapide.', '0.9'], ['You speak too fast.', '0.9'],
+    ['Tu parles trop lentement.', '1.15'], ['Tu es trop lent, Lia.', '1.15'],
     ['C’est trop lent.', '1.15'], ['You are too slow.', '1.15']
   ]) {
     const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
@@ -777,7 +836,7 @@ test('invalid speech speeds are reported and never sent to synthesis, and free a
   corrupted.context.launchLouis(corrupted.context.connectedUser);
   corrupted.tick(5000);
   assert.equal(corrupted.utterances[0].rate, 1);
-  assert.match(errors[0], /Débit de Louis enregistré invalide/);
+  assert.match(errors[0], /Débit de Lia enregistré invalide/);
   const free = createContext({ id: 'free', role: 'senior', isPremium: false });
   free.context.setSpeechRate('1.3');
   assert.equal(free.values.has('generation-liaison-louis-speech-rate-free'), false);
@@ -798,7 +857,7 @@ test('registration prepares all requested device accesses and applies confirmed 
   };
   const preparation = view.context.prepareRegistrationDevice(true);
   assert.deepEqual(accesses, ['microphone', 'camera', 'localisation']);
-  assert.equal(view.utterances[0].text, 'Bonjour. Je suis Louis.');
+  assert.equal(view.utterances[0].text, 'Bonjour. Je suis Lia.');
   view.utterances[0].onend();
   await preparation;
   assert.equal(accesses.filter(access => access === 'stopped').length, 2);
@@ -916,7 +975,7 @@ test('voice answers are saved once before asking for reading consent; oui, d’a
   }
 });
 
-test('Louis names messaging emojis only outside quoted passages and leaves unknown or joined emojis intact', () => {
+test('Lia names messaging emojis only outside quoted passages and leaves unknown or joined emojis intact', () => {
   const view = createContext();
   assert.equal(view.context.quoteFreeText('🌷 «🌷 secret» 😊 😂 ❤️ 👍🏽 👏 🙏 ☀️ 🦋'),
     'émoji tulipe émoji sourire émoji rire émoji cœur émoji pouce levé émoji applaudissements émoji merci émoji soleil 🦋');
@@ -1047,11 +1106,11 @@ test('each supported profile completes a spoken exchange and repeats reading con
     view.utterances[3].onend();
     view.utterances[4].onend();
     view.utterances[5].onend();
-    view.recognitions[3].respond('Arrêter Louis.');
+    view.recognitions[3].respond('Arrêter Lia.');
     assert.equal(view.element(`${prefix}-written-controls`).open, false);
     assert.equal(view.element(`${prefix}-command`).value, '');
     assert.equal(view.requests.filter(request => request.options.method === 'POST').length, 1);
-    assert.match(view.element(`${prefix}-welcome-status`).textContent, /Louis est arrêté/);
+    assert.match(view.element(`${prefix}-welcome-status`).textContent, /Lia est arrêté/);
   }
 });
 
@@ -1365,7 +1424,7 @@ test('a missing browser stop confirmation blocks retry and reports how to disabl
   }
 });
 
-test('all Louis controls wait for microphone shutdown without discarding written drafts', async () => {
+test('all Lia controls wait for microphone shutdown without discarding written drafts', async () => {
   const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
   view.context.launchLouis(view.context.connectedUser);
   view.tick(5000);
@@ -1418,7 +1477,7 @@ test('microphone shutdown protection also preserves drafts and explicit readings
   }
 });
 
-test('stopping Louis or hiding the page does not bypass a pending browser microphone shutdown', async () => {
+test('stopping Lia or hiding the page does not bypass a pending browser microphone shutdown', async () => {
   for (const hide of [false, true]) {
     const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
     view.context.launchLouis(view.context.connectedUser);
@@ -1518,14 +1577,14 @@ test('the microphone stop confirmation remains visible after changing language w
   assert.match(view.element('senior-louis-welcome-status').textContent, /Patientez/);
   view.context.window.generationLiaisonTranslate = text => ({
     'Arrêt du micro en cours. Patientez avant de reprendre l’écoute.': 'Stopping the microphone.',
-    'Le micro est arrêté. Vous pouvez parler avec Louis.': 'The microphone has stopped.'
+    'Le micro est arrêté. Vous pouvez parler avec Lia.': 'The microphone has stopped.'
   })[text] || text;
   recognition.onend();
   assert.equal(view.element('senior-louis-welcome-status').textContent, 'The microphone has stopped.');
   assert.equal(view.recognitions.length, 1);
 });
 
-test('stopping Louis warns if browser shutdown never confirms and never restarts automatically', () => {
+test('stopping Lia warns if browser shutdown never confirms and never restarts automatically', () => {
   const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
   view.context.launchLouis(view.context.connectedUser);
   view.tick(5000);
@@ -1856,14 +1915,14 @@ test('each profile displays recognized text verbatim after saving, without extra
     assert.equal(view.element(`${prefix}-command`).focused, true);
     assert.equal(view.requests.length, requestsBeforeCopy);
     assert.equal(view.element(`${prefix}-welcome-response`).value, '');
-    view.element(`${prefix}-command`).value = 'Merci Louis.';
+    view.element(`${prefix}-command`).value = 'Merci Lia.';
     view.context.askLouis(prefix);
     assert.equal(view.requests.length, requestsBeforeCopy);
     assert.match(view.utterances.at(-1).text, /Avec plaisir/);
   }
 });
 
-test('copying a reading request requires an explicit Ask Louis action before fetching private messages', async () => {
+test('copying a reading request requires an explicit Ask Lia action before fetching private messages', async () => {
   const view = createContext();
   view.element('senior-louis-last-heard').value = 'Lis mes messages.';
   view.context.reusePhrase('senior-louis');
@@ -1933,9 +1992,9 @@ test('failed and stopped recognition cannot display tentative text, and closing 
 });
 
 test('short wellbeing replies remain understandable in subsequent spoken and typed turns, without reading consent', () => {
-  for (const answer of ['Bien, merci.', 'Je vais très bien merci Louis.', 'Ça va merci.', 'Pas très bien.', 'Fine, thanks.']) {
+  for (const answer of ['Bien, merci.', 'Je vais très bien merci Lia.', 'Ça va merci.', 'Pas très bien.', 'Fine, thanks.']) {
     const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
-    view.element('senior-louis-command').value = 'Merci Louis.';
+    view.element('senior-louis-command').value = 'Merci Lia.';
     view.context.askLouis('senior-louis');
     view.utterances[0].onend();
     view.recognitions[0].respond(answer);
@@ -1950,7 +2009,7 @@ test('short wellbeing replies remain understandable in subsequent spoken and typ
 });
 
 test('natural requests to repeat preserve the question without saving an answer or granting reading consent', async () => {
-  for (const phrase of ["Je n'ai pas compris.", "J'ai pas bien entendu, Louis.", "Je ne comprends pas.", "J'ai mal entendu."]) {
+  for (const phrase of ["Je n'ai pas compris.", "J'ai pas bien entendu, Lia.", "Je ne comprends pas.", "J'ai mal entendu."]) {
     const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
     view.context.launchLouis(view.context.connectedUser);
     view.tick(5000);
@@ -2026,7 +2085,7 @@ test('the senior can continue the conversation with journal, agenda and contact 
   view.context.launchLouis(view.context.connectedUser);
   view.tick(5000);
   view.utterances[0].onend();
-  view.recognitions[0].respond('arrêter Louis');
+  view.recognitions[0].respond('arrêter Lia');
   assert.equal(view.requests.length, 0);
   assert.match(view.element('senior-louis-welcome-status').textContent, /arrêté/);
 });
@@ -2056,7 +2115,7 @@ test('natural reading requests during the greeting are commands, never saved as 
   view.context.launchLouis(view.context.connectedUser);
   view.tick(5000);
   view.utterances[0].onend();
-  view.recognitions[0].respond('Louis, peux-tu lire mes messages s’il te plaît ?');
+  view.recognitions[0].respond('Lia, peux-tu lire mes messages s’il te plaît ?');
   await flush();
   assert.equal(view.requests.some(request => request.options.method === 'POST'), false);
   assert.equal(view.requests.some(request => request.path === '/api/messages/inbox'), true);
@@ -2066,7 +2125,7 @@ test('natural reading requests during the greeting are commands, never saved as 
 test('typed natural requests read the private journal and today’s appointments with limits and without quoted text', async () => {
   for (const [command, path, expected, limit] of [
     ['Peux-tu lire mon carnet ?', '/api/assistant/daily-journal', 'note 0', 5],
-    ['Louis, lis mes rendez-vous d’aujourd’hui.', '/api/planning/calendar?start=2026-11-29&end=2026-11-30', 'Visite 0', 10]
+    ['Lia, lis mes rendez-vous d’aujourd’hui.', '/api/planning/calendar?start=2026-11-29&end=2026-11-30', 'Visite 0', 10]
   ]) {
     const view = createContext();
     view.context.planningRequest = async (url, options) => {
@@ -2276,10 +2335,10 @@ test('small talk offers a next turn and requires agreement before opening contac
     assert.equal(view.requests.length, 0);
     assert.equal(view.screens.length, 1);
   }
-  view.element('senior-louis-command').value = 'Merci Louis.';
+  view.element('senior-louis-command').value = 'Merci Lia.';
   view.context.askLouis('senior-louis');
   assert.match(view.utterances.at(-1).text, /Avec plaisir/);
-  view.element('senior-louis-command').value = 'Au revoir Louis.';
+  view.element('senior-louis-command').value = 'Au revoir Lia.';
   view.context.askLouis('senior-louis');
   assert.match(view.element('senior-louis-welcome-status').textContent, /arrêté/);
   const typed = createContext();
@@ -2348,7 +2407,7 @@ test('paid controls update across all personal panels and loss of Premium stops 
   assert.ok(paidControls.every(button => button.disabled));
 });
 
-test('stopping, hiding, closing Louis or changing account prevents delayed speech and stale listening results', () => {
+test('stopping, hiding, closing Lia or changing account prevents delayed speech and stale listening results', () => {
   for (const stop of [
     view => view.context.stopLouis(),
     view => { view.context.document.hidden = true; view.documentListeners.visibilitychange(); },
@@ -2402,7 +2461,7 @@ test('device permissions are offered at first opening, require an action, can be
   assert.equal(view.stoppedTracks(), 2);
   await view.context.testPermission('localisation');
   await view.context.testPermission('son');
-  assert.equal(view.utterances[0].text, 'Bonjour. Je suis Louis.');
+  assert.equal(view.utterances[0].text, 'Bonjour. Je suis Lia.');
   assert.equal(view.requests.length, 0);
   const photo = { files: [{}], value: 'private-photo' };
   view.context.checkPhoto(photo);

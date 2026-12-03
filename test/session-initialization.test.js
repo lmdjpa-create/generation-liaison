@@ -56,6 +56,7 @@ function createApp(response) {
     configurerPasseportUrgence() {},
     configurerQrVisiteDomicile() {},
     configurerAccueilLouis() {},
+    effacerApercuLouis() {},
     configurerDicteeMessagerie() {},
     configurerLectureSenior() {},
     configurerProfil() {},

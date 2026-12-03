@@ -18,7 +18,7 @@ test('requires an OpenAI API key configured on the server', async () => {
   );
 });
 
-test('personal Louis uses role-specific, non-medical instructions', async () => {
+test('personal Lia uses role-specific, non-medical instructions', async () => {
   const originalFetch = global.fetch;
   let payload;
   global.fetch = async (url, options) => {
@@ -41,6 +41,11 @@ test('personal Louis uses role-specific, non-medical instructions', async () => 
     assert.match(payload.instructions, /ne peux modifier aucun compte, document ou dossier/i);
     assert.match(payload.instructions, /pose une question simple plutôt que d’inventer/i);
     assert.match(payload.instructions, /aucun brouillon ni aucune action ne sont envoyés/i);
+    assert.match(payload.instructions, /Utilise tes connaissances générales/);
+    assert.match(payload.instructions, /distingue-les des informations personnelles/);
+    assert.match(payload.instructions, /pas accès à Internet ni aux sources en temps réel/);
+    assert.match(payload.instructions, /N’invente jamais de source, de lien ou de citation/);
+    assert.match(payload.instructions, /uniquement si elles sont compatibles avec les règles ci-dessus/);
     assert.match(payload.instructions, /Bonjour Nora/);
     assert.match(payload.instructions, /Réponds avec trois points/);
     assert.equal(payload.store, false);
@@ -210,7 +215,7 @@ test('adds administrator instructions without replacing the assistant safety rul
   }
 });
 
-test('Louis admin greets an administrator by name in the selected language', async () => {
+test('Lia admin greets an administrator by name in the selected language', async () => {
   const originalFetch = global.fetch;
   let payload;
   global.fetch = async (url, options) => {
@@ -231,7 +236,7 @@ test('Louis admin greets an administrator by name in the selected language', asy
   }
 });
 
-test('Louis admin greets by name and follows the selected language', async () => {
+test('Lia admin greets by name and follows the selected language', async () => {
   const originalFetch = global.fetch;
   let payload;
   global.fetch = async (url, options) => {
@@ -265,11 +270,11 @@ test('admin chat uses only submitted messages and has no site or action access',
     assert.equal(reply, 'Je peux vous expliquer les rubriques.');
     assert.equal(payload.store, false);
     assert.deepEqual(payload.input, messages);
-    assert.match(payload.instructions, /Tu es Louis, l’assistant personnel de l’administrateur/);
+    assert.match(payload.instructions, /Tu es Lia, l’assistant personnel de l’administrateur/);
     assert.match(payload.instructions, /n’as pas accès aux données réelles du site/);
     assert.match(payload.instructions, /Tu ne peux exécuter aucune action administrative/);
     assert.match(payload.instructions, /proposition en étapes/);
-    assert.match(payload.instructions, /Louis/);
+    assert.match(payload.instructions, /Lia/);
     assert.match(payload.instructions, /proposition en étapes/);
   } finally {
     global.fetch = originalFetch;

@@ -1143,10 +1143,10 @@ test('admin assistant toggle keeps its button label in the selected language', a
   const button = { dataset: { enabled: 'false' }, disabled: false, textContent: '' };
   const messages = [];
   const translations = {
-    'Désactiver Louis': 'Disable Louis',
-    'Activer Louis': 'Enable Louis',
-    'Louis activé.': 'Louis enabled.',
-    'Louis désactivé.': 'Louis disabled.'
+    'Désactiver Lia': 'Disable Lia',
+    'Activer Lia': 'Enable Lia',
+    'Lia activée.': 'Lia enabled.',
+    'Lia désactivée.': 'Lia disabled.'
   };
   const context = {
     window: { generationLiaisonTranslate: text => translations[text] || text },
@@ -1158,13 +1158,13 @@ test('admin assistant toggle keeps its button label in the selected language', a
   };
   vm.runInNewContext(source.slice(start, end), context);
   await handler({ currentTarget: button });
-  assert.equal(button.textContent, 'Disable Louis');
+  assert.equal(button.textContent, 'Disable Lia');
   assert.equal(button.dataset.enabled, 'true');
-  assert.equal(messages.pop(), 'Louis enabled.');
+  assert.equal(messages.pop(), 'Lia enabled.');
   await handler({ currentTarget: button });
-  assert.equal(button.textContent, 'Enable Louis');
+  assert.equal(button.textContent, 'Enable Lia');
   assert.equal(button.dataset.enabled, 'false');
-  assert.equal(messages.pop(), 'Louis disabled.');
+  assert.equal(messages.pop(), 'Lia disabled.');
   assert.equal(button.disabled, false);
 });
 

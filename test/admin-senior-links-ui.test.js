@@ -1274,7 +1274,7 @@ test('account closure requests can be searched and filtered by deadline urgency'
   vm.runInNewContext(`${source.slice(start, end)}\nthis.render = renderAccountClosureRequests;`, context);
   context.render(requests);
   assert.equal(tbody.children[0].children[6].children[0].attributes['aria-label'],
-    'Pré-jugement Louis — Élodie Martin');
+    'Pré-jugement Lia — Élodie Martin');
   assert.equal(tbody.children[0].children[6].children[1].attributes['aria-label'],
     'Prendre en charge — Élodie Martin');
   assert.match(summary.textContent, /4\/4/);
@@ -1346,7 +1346,7 @@ test('account closure rows update their translations when the language changes',
     'Demandée par le titulaire': 'Requested by the account holder',
     'Dossier apparemment simple à examiner': 'Apparently straightforward to review',
     'Messages entre contacts': 'Messages between contacts',
-    'Actualiser le pré-jugement Louis': 'Refresh the Louis preliminary assessment',
+    'Actualiser le pré-jugement Lia': 'Refresh the Lia preliminary assessment',
     'Prendre en charge': 'Start processing',
     'Demandes affichées': 'Requests shown',
     'Échéances dans les 7 prochains jours': 'Due within the next 7 days',
@@ -1407,7 +1407,7 @@ test('account closure rows update their translations when the language changes',
   assert.equal(row().children[5].children[0].children[0].textContent,
     'Dossier apparemment simple à examiner');
   assert.equal(row().children[6].children[0].attributes['aria-label'],
-    'Actualiser le pré-jugement Louis — Élodie Martin');
+    'Actualiser le pré-jugement Lia — Élodie Martin');
 
   search.value = 'elodie';
   language = 'en';
@@ -1426,7 +1426,7 @@ test('account closure rows update their translations when the language changes',
   assert.equal(row().children[5].children[0].children[4].children[0].textContent,
     'Messages between contacts : 3');
   assert.equal(row().children[6].children[0].attributes['aria-label'],
-    'Refresh the Louis preliminary assessment — Élodie Martin');
+    'Refresh the Lia preliminary assessment — Élodie Martin');
   assert.equal(row().hidden, false);
 });
 
