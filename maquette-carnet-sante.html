@@ -76,6 +76,8 @@
     <details id="demo-permissions">
       <summary>Simuler les autorisations par rubrique</summary>
       <p>Dans cet exemple, seul le profil de la personne accompagnée peut modifier ces choix. Les proches et soignants commencent sans accès ; ce sont des règles de démonstration, à valider pour le vrai carnet.</p>
+      <p>Un soignant fictif peut demander la lecture d’une rubrique depuis un autre onglet du même navigateur et annuler sa demande avant la décision. Tous les onglets soignant représentent le même profil fictif. La demande n’accorde aucun accès automatiquement et ne constitue pas un consentement réel.</p>
+      <div id="demo-requests" aria-live="polite"></div>
       <div id="permission-list" class="permission-list"></div>
       <p id="demo-sharing-summary" aria-live="polite"></p>
       <div class="demo-actions">
@@ -191,6 +193,8 @@
     const historyList = document.getElementById('demo-history-list');
     const permissionControls = {};
     const history = [];
+    const pendingRequests = new Map();
+    const outgoingRequests = new Map();
     const expandedActions = new Set();
     const qrStatus = document.getElementById('demo-qr-status');
     const qrImage = document.getElementById('demo-qr-image');
@@ -224,6 +228,54 @@
         historyList.append(item);
       });
     };
+    const validRequestId = id => typeof id === 'string' && /^[a-f0-9]{32}$/.test(id);
+    function settleRequests(category, accepted) {
+      const requests = pendingRequests.get(category);
+      if (!requests) return;
+      requests.forEach(requestId => channel?.postMessage({ type: 'request-result', category, requestId, accepted }));
+      pendingRequests.delete(category);
+    }
+    function clearPendingRequests() {
+      Array.from(pendingRequests.keys()).forEach(category => settleRequests(category, false));
+      renderRequests();
+    }
+    function cancelOutgoingRequests() {
+      outgoingRequests.forEach((requestId, category) => channel?.postMessage({ type: 'request-cancel', category, requestId }));
+      outgoingRequests.clear();
+    }
+    function renderRequests() {
+      const container = document.getElementById('demo-requests');
+      container.replaceChildren();
+      categories.filter(category => pendingRequests.has(category.id)).forEach(category => {
+        const row = document.createElement('div');
+        const label = document.createElement('p');
+        label.textContent = `Demande fictive du soignant : lecture de ${category.label}.`;
+        row.append(label);
+        [['accept', 'Accepter la lecture fictive'], ['decline', 'Refuser la demande fictive']].forEach(([decision, text]) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.id = `demo-request-${decision}-${category.id}`;
+          button.textContent = text;
+          button.setAttribute('aria-label', `${text} : ${category.label}`);
+          button.addEventListener('click', () => {
+            if (roleSelector.value !== 'owner' || !pendingRequests.has(category.id)) return;
+            if (decision === 'accept') {
+              permissions.professional[category.id] = 'read';
+              permissionControls[`professional-${category.id}`].value = 'read';
+              channel?.postMessage({ type: 'permission', category: category.id, granted: true });
+            }
+            settleRequests(category.id, decision === 'accept');
+            recordAction(`${category.label} : demande fictive ${decision === 'accept' ? 'acceptée en lecture' : 'refusée'}.`);
+            status.textContent = 'Décision fictive enregistrée uniquement dans cette démonstration.';
+            renderRequests();
+            render();
+            permissionControls[`professional-${category.id}`].focus();
+          });
+          row.append(button);
+        });
+        container.append(row);
+      });
+    }
 
     document.getElementById('demo-qr-create').addEventListener('click', async () => {
       try {
@@ -255,6 +307,29 @@
       channel.onmessage = ({ data }) => {
         if (data?.type === 'request' && roleSelector.value === 'owner') {
           publishOwnerState();
+        } else if (data?.type === 'access-request' && roleSelector.value === 'owner' &&
+            categories.some(category => category.id === data.category) && validRequestId(data.requestId)) {
+          if (!pendingRequests.has(data.category)) pendingRequests.set(data.category, new Set());
+          pendingRequests.get(data.category).add(data.requestId);
+          renderRequests();
+          status.textContent = 'Demande fictive reçue : ouvrez « Simuler les autorisations par rubrique » pour répondre. Aucun accès n’est accordé automatiquement.';
+        } else if (data?.type === 'request-cancel' && roleSelector.value === 'owner' &&
+            categories.some(category => category.id === data.category) && validRequestId(data.requestId)) {
+          const requests = pendingRequests.get(data.category);
+          if (requests?.delete(data.requestId)) {
+            if (!requests.size) pendingRequests.delete(data.category);
+            renderRequests();
+            status.textContent = 'Une demande fictive a été annulée avant décision.';
+          }
+        } else if (data?.type === 'request-result' && roleSelector.value === 'professional' &&
+            categories.some(category => category.id === data.category) && typeof data.accepted === 'boolean' &&
+            outgoingRequests.get(data.category) === data.requestId && validRequestId(data.requestId)) {
+          outgoingRequests.delete(data.category);
+          const category = categories.find(item => item.id === data.category);
+          status.textContent = data.accepted
+            ? `Demande fictive acceptée en lecture : ${category.label}. Aucun accès réel n’est accordé.`
+            : `Demande fictive refusée : ${category.label}. Aucun accès réel n’est accordé.`;
+          render();
         } else if (data?.type === 'update' && categories.some(category => category.id === data.category) &&
             typeof data.updated === 'boolean') {
           updated[data.category] = data.updated;
@@ -280,6 +355,7 @@
           status.textContent = 'Choix fictif synchronisé : aucun accès réel n’est accordé.';
           render();
         } else if (data?.type === 'owner-gone' && roleSelector.value === 'professional') {
+          outgoingRequests.clear();
           categories.forEach(category => {
             permissions.professional[category.id] = 'none';
             document.getElementById(`demo-professional-${category.id}`).value = 'none';
@@ -290,7 +366,12 @@
       };
       channel.postMessage({ type: 'request' });
       window.addEventListener('pagehide', () => {
-        if (roleSelector.value === 'owner') channel.postMessage({ type: 'owner-gone' });
+        if (roleSelector.value === 'owner') {
+          clearPendingRequests();
+          channel.postMessage({ type: 'owner-gone' });
+        } else if (roleSelector.value === 'professional') {
+          cancelOutgoingRequests();
+        }
       });
       window.addEventListener('pageshow', event => {
         if (!event.persisted) return;
@@ -330,6 +411,10 @@
         if (role.id === 'professional') channel?.postMessage({
           type: 'permission', category: category.id, granted: select.value !== 'none'
         });
+        if (role.id === 'professional' && pendingRequests.has(category.id)) {
+          settleRequests(category.id, select.value !== 'none');
+          renderRequests();
+        }
         render();
       });
       wrapper.append(label, select);
@@ -370,6 +455,42 @@
           !present[category.id] ? 'Information non renseignée dans cet exemple. Cela ne signifie pas qu’elle est absente dans la réalité.' :
           updated[category.id] ? category.updated : category.example;
         card.append(title, description);
+        if (role === 'professional' && access === 'none' && channel) {
+          const requestButton = document.createElement('button');
+          requestButton.type = 'button';
+          requestButton.id = `demo-request-${category.id}`;
+          const pending = outgoingRequests.has(category.id);
+          requestButton.textContent = pending ? 'Annuler la demande fictive' : 'Demander la lecture fictive';
+          requestButton.setAttribute('aria-label', `${requestButton.textContent} : ${category.label}`);
+          requestButton.addEventListener('click', () => {
+            if (outgoingRequests.has(category.id)) {
+              const requestId = outgoingRequests.get(category.id);
+              outgoingRequests.delete(category.id);
+              channel.postMessage({ type: 'request-cancel', category: category.id, requestId });
+              status.textContent = `Demande fictive annulée : ${category.label}. Une décision déjà prise peut encore arriver.`;
+            } else {
+              if (!window.crypto?.getRandomValues) {
+                status.textContent = 'Demande fictive indisponible : ce navigateur ne peut pas créer son identifiant.';
+                return;
+              }
+              let bytes;
+              try {
+                bytes = window.crypto.getRandomValues(new Uint8Array(16));
+              } catch (error) {
+                console.warn('Impossible de créer un identifiant de demande fictive.', error);
+                status.textContent = 'Demande fictive indisponible : impossible de créer son identifiant.';
+                return;
+              }
+              const requestId = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+              outgoingRequests.set(category.id, requestId);
+              channel.postMessage({ type: 'access-request', category: category.id, requestId });
+              status.textContent = `Demande fictive envoyée : ${category.label}. Aucun accès n’est accordé sans décision dans l’autre onglet.`;
+            }
+            render();
+            document.getElementById(`demo-request-${category.id}`)?.focus();
+          });
+          card.append(requestButton);
+        }
         if (access !== 'none' && present[category.id]) {
           const provenance = document.createElement('p');
           provenance.textContent = `Source fictive : ${sourceLabels[source[category.id]]}. ${reviewed[category.id]
@@ -459,6 +580,9 @@
     function revokeAccess(targetRoles) {
       if (roleSelector.value !== 'owner') return;
       let changed = false;
+      if (targetRoles.some(role => role.id === 'professional')) {
+        clearPendingRequests();
+      }
       targetRoles.forEach(role => categories.forEach(category => {
         if (permissions[role.id][category.id] !== 'none') changed = true;
         permissions[role.id][category.id] = 'none';
@@ -494,6 +618,7 @@
       });
       history.length = 0;
       historyList.replaceChildren();
+      clearPendingRequests();
       expandedActions.clear();
       publishOwnerState();
       status.textContent = 'Démonstration réinitialisée : aucun partage fictif.';
@@ -502,7 +627,12 @@
 
     let previousRole = roleSelector.value;
     roleSelector.addEventListener('change', () => {
-      if (previousRole === 'owner' && roleSelector.value !== 'owner') channel?.postMessage({ type: 'owner-gone' });
+      if (previousRole === 'owner' && roleSelector.value !== 'owner') {
+        clearPendingRequests();
+        channel?.postMessage({ type: 'owner-gone' });
+      } else if (previousRole === 'professional' && roleSelector.value !== 'professional') {
+        cancelOutgoingRequests();
+      }
       previousRole = roleSelector.value;
       publishOwnerState();
       status.textContent = 'Aperçu du profil fictif sélectionné.';

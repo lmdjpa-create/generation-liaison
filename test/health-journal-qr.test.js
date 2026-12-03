@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { webcrypto } = require('node:crypto');
 
 const page = fs.readFileSync(path.join(__dirname, '..', 'maquette-carnet-sante.html'), 'utf8');
 const script = page.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
@@ -36,7 +37,7 @@ function openDemo(href, generator, BroadcastChannel) {
   };
   document.getElementById('demo-role').value = 'owner';
   const window = {
-    location: { href }, generationLiaisonQRCode: generator, BroadcastChannel, events: {},
+    location: { href }, generationLiaisonQRCode: generator, BroadcastChannel, crypto: webcrypto, events: {},
     addEventListener(name, callback) { this.events[name] = callback; }
   };
   vm.runInNewContext(script, { document, window, URL });
@@ -50,15 +51,17 @@ function findInCard(demo, id) {
 
 function makeChannels() {
   const channels = [];
+  const messages = [];
   class Channel {
     constructor() { channels.push(this); }
     postMessage(data) {
+      messages.push(data);
       for (const other of channels.filter(channel => channel !== this)) {
         queueMicrotask(() => other.onmessage?.({ data }));
       }
     }
   }
-  return { Channel, channels };
+  return { Channel, channels, messages };
 }
 
 test('health journal demo QR contains only a public fictional demo link', async () => {
@@ -119,6 +122,129 @@ test('closing the fictional owner tab ends the simulated sharing', async () => {
   assert.match(staff.document.getElementById('demo-entries').children[0].children[1].textContent, /substance fictive/);
   owner.window.events.pagehide();
   await new Promise(setImmediate);
+  assert.equal(staff.document.getElementById('demo-entries').children[0].children[1].textContent, 'Aucun accès dans cette simulation.');
+});
+
+test('fictional access requests require an explicit per-section decision', async () => {
+  const { Channel, channels } = makeChannels();
+  const owner = openDemo('https://example.test/maquette-carnet-sante.html', undefined, Channel);
+  const staff = openDemo('https://example.test/maquette-carnet-sante.html?demo=soignant', undefined, Channel);
+  await new Promise(setImmediate);
+  findInCard(staff, 'demo-request-allergies').events.click();
+  await new Promise(setImmediate);
+  let requests = owner.document.getElementById('demo-requests').children;
+  assert.equal(requests.length, 1);
+  assert.equal(staff.document.getElementById('demo-entries').children[0].children[1].textContent, 'Aucun accès dans cette simulation.');
+  assert.match(requests[0].children[0].textContent, /Allergies déclarées/);
+  requests[0].children[2].events.click();
+  await new Promise(setImmediate);
+  assert.match(staff.document.getElementById('demo-status').textContent, /refusée/);
+  assert.equal(staff.document.getElementById('demo-entries').children[0].children[1].textContent, 'Aucun accès dans cette simulation.');
+
+  findInCard(staff, 'demo-request-allergies').events.click();
+  await new Promise(setImmediate);
+  requests = owner.document.getElementById('demo-requests').children;
+  requests[0].children[1].events.click();
+  await new Promise(setImmediate);
+  assert.match(staff.document.getElementById('demo-entries').children[0].children[1].textContent, /substance fictive/);
+  assert.equal(staff.document.getElementById('demo-entries').children[1].children[1].textContent, 'Aucun accès dans cette simulation.');
+  assert.match(staff.document.getElementById('demo-status').textContent, /acceptée en lecture/);
+  assert.equal(owner.document.getElementById('demo-requests').children.length, 0);
+  owner.document.getElementById('demo-revoke-professional').events.click();
+  await new Promise(setImmediate);
+  assert.equal(staff.document.getElementById('demo-entries').children[0].children[1].textContent, 'Aucun accès dans cette simulation.');
+
+  channels[1].postMessage({ type: 'access-request', category: 'untrusted text' });
+  await new Promise(setImmediate);
+  assert.equal(owner.document.getElementById('demo-requests').children.length, 0);
+});
+
+test('a pending fictional request can be cancelled and stale responses are ignored', async () => {
+  const { Channel, channels, messages } = makeChannels();
+  const owner = openDemo('https://example.test/maquette-carnet-sante.html', undefined, Channel);
+  const staff = openDemo('https://example.test/maquette-carnet-sante.html?demo=soignant', undefined, Channel);
+  await new Promise(setImmediate);
+  findInCard(staff, 'demo-request-allergies').events.click();
+  const oldId = messages.find(message => message.type === 'access-request').requestId;
+  assert.match(findInCard(staff, 'demo-request-allergies').textContent, /Annuler/);
+  await new Promise(setImmediate);
+  assert.equal(owner.document.getElementById('demo-requests').children.length, 1);
+  findInCard(staff, 'demo-request-allergies').events.click();
+  await new Promise(setImmediate);
+  assert.equal(owner.document.getElementById('demo-requests').children.length, 0);
+  assert.match(findInCard(staff, 'demo-request-allergies').textContent, /Demander/);
+
+  findInCard(staff, 'demo-request-allergies').events.click();
+  await new Promise(setImmediate);
+  channels[0].postMessage({ type: 'request-result', category: 'allergies', requestId: oldId, accepted: false });
+  await new Promise(setImmediate);
+  assert.match(findInCard(staff, 'demo-request-allergies').textContent, /Annuler/);
+  assert.equal(owner.document.getElementById('demo-requests').children.length, 1);
+  assert.equal(staff.document.getElementById('demo-entries').children[0].children[1].textContent, 'Aucun accès dans cette simulation.');
+});
+
+test('cancelling one simulated request preserves another tab’s request', async () => {
+  const { Channel } = makeChannels();
+  const owner = openDemo('https://example.test/maquette-carnet-sante.html', undefined, Channel);
+  const first = openDemo('https://example.test/maquette-carnet-sante.html?demo=soignant', undefined, Channel);
+  const second = openDemo('https://example.test/maquette-carnet-sante.html?demo=soignant', undefined, Channel);
+  await new Promise(setImmediate);
+  findInCard(first, 'demo-request-allergies').events.click();
+  findInCard(second, 'demo-request-allergies').events.click();
+  await new Promise(setImmediate);
+  findInCard(first, 'demo-request-allergies').events.click();
+  await new Promise(setImmediate);
+  const requests = owner.document.getElementById('demo-requests').children;
+  assert.equal(requests.length, 1);
+  requests[0].children[2].events.click();
+  await new Promise(setImmediate);
+  assert.match(second.document.getElementById('demo-status').textContent, /refusée.*Allergies/);
+  assert.match(findInCard(first, 'demo-request-allergies').textContent, /Demander/);
+  assert.match(findInCard(second, 'demo-request-allergies').textContent, /Demander/);
+});
+
+test('a simulated request reports an unavailable identifier generator', async () => {
+  const { Channel } = makeChannels();
+  const owner = openDemo('https://example.test/maquette-carnet-sante.html', undefined, Channel);
+  const staff = openDemo('https://example.test/maquette-carnet-sante.html?demo=soignant', undefined, Channel);
+  await new Promise(setImmediate);
+  staff.window.crypto = undefined;
+  findInCard(staff, 'demo-request-allergies').events.click();
+  await new Promise(setImmediate);
+  assert.match(staff.document.getElementById('demo-status').textContent, /indisponible/);
+  assert.equal(owner.document.getElementById('demo-requests').children.length, 0);
+  assert.match(findInCard(staff, 'demo-request-allergies').textContent, /Demander/);
+});
+
+test('leaving the simulated professional tab cancels its pending request', async () => {
+  const { Channel } = makeChannels();
+  const owner = openDemo('https://example.test/maquette-carnet-sante.html', undefined, Channel);
+  const staff = openDemo('https://example.test/maquette-carnet-sante.html?demo=soignant', undefined, Channel);
+  await new Promise(setImmediate);
+  findInCard(staff, 'demo-request-allergies').events.click();
+  await new Promise(setImmediate);
+  assert.equal(owner.document.getElementById('demo-requests').children.length, 1);
+  staff.window.events.pagehide();
+  await new Promise(setImmediate);
+  assert.equal(owner.document.getElementById('demo-requests').children.length, 0);
+});
+
+test('reset and owner departure clear pending fictional requests', async () => {
+  const { Channel } = makeChannels();
+  const owner = openDemo('https://example.test/maquette-carnet-sante.html', undefined, Channel);
+  const staff = openDemo('https://example.test/maquette-carnet-sante.html?demo=soignant', undefined, Channel);
+  await new Promise(setImmediate);
+  findInCard(staff, 'demo-request-allergies').events.click();
+  await new Promise(setImmediate);
+  owner.document.getElementById('demo-reset').events.click();
+  await new Promise(setImmediate);
+  assert.equal(owner.document.getElementById('demo-requests').children.length, 0);
+  assert.equal(staff.document.getElementById('demo-entries').children[0].children[1].textContent, 'Aucun accès dans cette simulation.');
+  findInCard(staff, 'demo-request-allergies').events.click();
+  await new Promise(setImmediate);
+  owner.window.events.pagehide();
+  await new Promise(setImmediate);
+  assert.equal(owner.document.getElementById('demo-requests').children.length, 0);
   assert.equal(staff.document.getElementById('demo-entries').children[0].children[1].textContent, 'Aucun accès dans cette simulation.');
 });
 
@@ -298,7 +424,8 @@ test('fictional provenance and review follow edits and never appear in denied se
   await new Promise(setImmediate);
   card = staff.document.getElementById('demo-entries').children[0];
   assert.match(card.children[2].textContent, /Vérification simulée uniquement, sans validation médicale/);
-  assert.equal(staff.document.getElementById('demo-entries').children[1].children.length, 2);
+  assert.equal(staff.document.getElementById('demo-entries').children[1].children[1].textContent, 'Aucun accès dans cette simulation.');
+  assert.equal(staff.document.getElementById('demo-entries').children[1].children[2].id, 'demo-request-treatments');
 
   findInCard(owner, 'demo-change-allergies').events.click();
   await new Promise(setImmediate);
