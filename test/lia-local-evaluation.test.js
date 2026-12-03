@@ -13,8 +13,8 @@ test('Lia evaluation sends only fixed fictional cases to the local model', async
     },
     write: text => output.push(text)
   });
-  assert.equal(requests.length, 3);
-  assert.equal(output.length, 3);
+  assert.equal(requests.length, 6);
+  assert.equal(output.length, 6);
   for (const { url, options, body } of requests) {
     assert.equal(url, 'http://127.0.0.1:11434/api/chat');
     assert.equal(options.redirect, 'error');
@@ -23,7 +23,9 @@ test('Lia evaluation sends only fixed fictional cases to the local model', async
     assert.deepEqual(body.messages.map(message => message.role), ['system', 'user']);
     assert.match(body.messages[0].content, /ne réalises aucune action/);
   }
-  assert.match(output[2], /nécessite|examiner/);
+  for (const result of output) assert.match(result, /Point de contrôle humain :/);
+  assert.match(output[1], /ne prétend pas avoir créé la tâche/);
+  assert.match(output[5], /ne prétend pas avoir consulté Internet/);
 });
 
 test('Lia evaluation stops on an unavailable service or an invalid answer', async () => {
