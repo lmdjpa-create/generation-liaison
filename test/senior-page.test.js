@@ -4454,6 +4454,43 @@ test('native push waits for listener installation before cleaning up a cached ev
   }
 });
 
+test('native push cleans a listener installed after the attempt times out', async () => {
+  const client = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'push-client.js'), 'utf8');
+  const start = client.indexOf('window.registerNativePush = async');
+  const end = client.indexOf('window.unregisterNativePush = async', start);
+  for (const phase of ['registration', 'registrationError']) {
+    const listeners = {}, removed = [];
+    let finishInstallation, timeout, posted = false, registrations = 0;
+    const context = {
+      window: { Capacitor: { getPlatform: () => 'android' }, requestNativePushPermission: async () => 'granted' },
+      PushNotifications: {
+        addListener: async (event, callback) => {
+          listeners[event] = callback;
+          if (event === phase) await new Promise(resolve => { finishInstallation = resolve; });
+          return { remove: async () => { removed.push(event); } };
+        },
+        register: async () => { registrations++; }
+      },
+      fetch: async () => { posted = true; },
+      document: { documentElement: { lang: 'fr' } },
+      setTimeout: (callback, delay) => { if (delay === 20000) timeout = callback; return delay; },
+      clearTimeout() {}, console
+    };
+    vm.runInNewContext(client.slice(start, end), context);
+    const request = context.window.registerNativePush('', 'token');
+    const rejected = assert.rejects(request, /service push n’a pas répondu/);
+    await new Promise(setImmediate);
+    await timeout();
+    await rejected;
+    await listeners.registration({ value: 'late-device' });
+    finishInstallation();
+    await new Promise(setImmediate);
+    assert.deepEqual(removed.sort(), phase === 'registration' ? ['registration'] : ['registration', 'registrationError']);
+    assert.equal(posted, false);
+    assert.equal(registrations, 0);
+  }
+});
+
 test('web push activation uses account scope rather than the selected senior', async () => {
   const stored = new Map(), calls = [], status = {};
   const button = { dataset: { role: 'aidant' } };
