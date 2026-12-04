@@ -349,6 +349,7 @@ test('returns a structured, indicative safety signal with the wellbeing response
     assert.equal(body.text.format.name, 'wellbeing_checkin_assessment');
     assert.match(body.instructions, /La tristesse, la solitude, la fatigue/);
     assert.match(body.instructions, /Ne recommande aucun médicament, dosage, traitement ou changement de traitement/);
+    assert.match(body.instructions, /une intention de se faire du mal ou de se suicider/);
     assert.deepEqual(body.input, [{
       role: 'user',
       content: 'Je suis en danger et j’ai besoin d’aide.'
@@ -377,6 +378,7 @@ test('wellbeing assessment uses the requested language without assuming a locati
     assert.match(payload.instructions, /Do not assume the person's location/);
     assert.match(payload.instructions, /mention 112 or 18 for firefighters only if they say they are in France/);
     assert.match(payload.instructions, /Do not recommend medication, dosage, treatment, or changes to treatment/);
+    assert.match(payload.instructions, /intent to self-harm or die by suicide/);
     assert.deepEqual(assessment, {
       reply: 'If you or someone else is in immediate danger, contact local emergency services or ask someone nearby to do so. The app will not place a call automatically.',
       safetyConcern: true
