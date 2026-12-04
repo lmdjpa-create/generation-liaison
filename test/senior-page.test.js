@@ -2257,6 +2257,10 @@ test('companionship and daily services have one control each on the senior home'
 });
 
 test('senior feature sections retain their content and can open programmatically', () => {
+  assert.match(source, /id="senior-louis-chat-unavailable"[^>]*hidden/);
+  assert.match(source, /id="senior-louis-generative-controls" hidden/);
+  assert.match(source, /id="senior-louis-send" disabled hidden/);
+  assert.match(source, /result\.generativeChatAvailable === true/);
   for (const [id, content] of [
     ['senior-following-details', 'senior-live-following'],
     ['senior-note-details', 'senior-person-note-form'],
@@ -2287,6 +2291,40 @@ test('senior feature sections retain their content and can open programmatically
     assert.equal(element(details).open, true);
     assert.equal(element(target).scrolled, true);
   }
+});
+
+test('senior chat availability hides OpenAI controls but keeps local assistance available', () => {
+  const seniorForm = extract('<form id="senior-louis-form"', '</form>');
+  const generativeControlsEnd = seniorForm.indexOf('</div>', seniorForm.indexOf('id="senior-louis-generative-controls"'));
+  const taskPreparation = seniorForm.indexOf('onclick="ouvrirPreparationTacheLouis()"');
+  const teamHandoff = seniorForm.indexOf('id="assistant-handoff-button"');
+  assert.ok(generativeControlsEnd >= 0 && taskPreparation > generativeControlsEnd);
+  assert.ok(teamHandoff > generativeControlsEnd);
+  const elements = new Map([
+    ['senior-louis-chat-unavailable', { hidden: true }],
+    ['senior-louis-generative-controls', { hidden: true }],
+    ['senior-louis-send', { hidden: false, disabled: false }],
+    ['senior-louis-share-today', { checked: true }]
+  ]);
+  const context = {
+    document: { getElementById: id => elements.get(id) || null },
+    window: { generationLiaisonTranslate: value => value }
+  };
+  vm.runInNewContext(
+    `${extract('    function actualiserDisponibiliteChatSenior(available)', '    async function chargerProfilLouis(prefix)')}\n` +
+    'globalThis.updateAvailability = actualiserDisponibiliteChatSenior;',
+    context
+  );
+  context.updateAvailability(false);
+  assert.equal(elements.get('senior-louis-chat-unavailable').hidden, false);
+  assert.equal(elements.get('senior-louis-generative-controls').hidden, true);
+  assert.equal(elements.get('senior-louis-send').hidden, true);
+  assert.equal(elements.get('senior-louis-send').disabled, true);
+  assert.equal(elements.get('senior-louis-share-today').checked, false);
+  context.updateAvailability(true);
+  assert.equal(elements.get('senior-louis-chat-unavailable').hidden, true);
+  assert.equal(elements.get('senior-louis-generative-controls').hidden, false);
+  assert.equal(elements.get('senior-louis-send').hidden, false);
 });
 
 test('wellbeing, video call, companionship, meal delivery and emergency lead the senior home', () => {

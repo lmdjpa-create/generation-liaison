@@ -1466,6 +1466,7 @@
             <button type="button" id="senior-louis-save">Enregistrer mon profil Lia</button>
             <button type="button" id="senior-louis-today">Lire les rendez-vous d’aujourd’hui</button>
             <div id="senior-louis-status" class="helper-text" role="status" aria-live="polite"></div>
+            <p id="senior-louis-chat-unavailable" class="helper-text" role="status" aria-live="polite" hidden>Le chat génératif de Lia est temporairement désactivé pour les comptes senior. Vous pouvez toujours lire vos rendez-vous, préparer une tâche ou contacter l’équipe.</p>
             <button type="button" id="senior-louis-retry" hidden>Réessayer de charger le profil Lia</button>
             <div id="senior-louis-messages" class="assistant-messages" aria-live="polite"></div>
             <form id="senior-louis-form" class="assistant-chat-form">
@@ -1477,18 +1478,22 @@
                 <option value="message">Préparer un message</option>
                 <option value="verification">Préparer une liste de vérification</option>
               </select>
-              <button type="button" onclick="preparerQuestionLouis('senior-louis')">Préparer sans envoyer</button>
-              <p class="helper-text">Complétez et vérifiez la question avant de l’envoyer. Ne renseignez pas de données de santé ou sensibles. Lia peut se tromper : vérifiez auprès de l’organisme concerné.</p>
-              <label for="senior-louis-message">Votre demande à Lia</label>
-              <textarea id="senior-louis-message" maxlength="1200" required></textarea>
-              <p class="helper-text">Votre demande est envoyée à OpenAI après confirmation. Ne renseignez pas de données de santé ou sensibles.</p>
-              <label class="notification-choice"><input type="checkbox" id="senior-louis-share-today"> Joindre le résumé autorisé du jour à cette demande</label>
-              <p class="helper-text">Facultatif : des noms, rendez-vous, interventions, tâches et nombres de messages ou notifications non lus peuvent être envoyés à OpenAI avec votre demande. Ne transmettez pas d’informations médicales ou sensibles.</p>
-              <button type="button" id="senior-louis-preview-today">Voir le résumé sans l’envoyer à l’IA</button>
-              <button type="button" id="senior-louis-hide-preview" hidden>Masquer le résumé</button>
-              <p class="helper-text">Le résumé est actualisé au moment de l’envoi et peut avoir changé.</p>
-              <p id="senior-louis-today-preview" role="status" aria-live="polite"></p>
-              <button type="submit" id="senior-louis-send">Envoyer à Lia</button>
+              <div id="senior-louis-generative-controls" hidden>
+                <button type="button" onclick="preparerQuestionLouis('senior-louis')">Préparer sans envoyer</button>
+                <p class="helper-text">Complétez et vérifiez la question avant de l’envoyer. Ne renseignez pas de données de santé ou sensibles. Lia peut se tromper : vérifiez auprès de l’organisme concerné.</p>
+                <label for="senior-louis-message">Votre demande à Lia</label>
+                <textarea id="senior-louis-message" maxlength="1200" required></textarea>
+                <p class="helper-text">Votre demande est envoyée à OpenAI après confirmation. Ne renseignez pas de données de santé ou sensibles.</p>
+                <div id="senior-louis-sharing-controls">
+                  <label class="notification-choice"><input type="checkbox" id="senior-louis-share-today"> Joindre le résumé autorisé du jour à cette demande</label>
+                  <p class="helper-text">Facultatif : des noms, rendez-vous, interventions, tâches et nombres de messages ou notifications non lus peuvent être envoyés à OpenAI avec votre demande. Ne transmettez pas d’informations médicales ou sensibles.</p>
+                  <button type="button" id="senior-louis-preview-today">Voir le résumé sans l’envoyer à l’IA</button>
+                  <button type="button" id="senior-louis-hide-preview" hidden>Masquer le résumé</button>
+                  <p class="helper-text">Le résumé est actualisé au moment de l’envoi et peut avoir changé.</p>
+                  <p id="senior-louis-today-preview" role="status" aria-live="polite"></p>
+                </div>
+                <button type="submit" id="senior-louis-send" disabled hidden>Envoyer à Lia</button>
+              </div>
               <button type="button" onclick="ouvrirPreparationTacheLouis()">Préparer une tâche à vérifier</button>
               <button type="button" onclick="copierDemandeVersTacheLouis()">Copier ma demande dans une note de tâche</button>
               <p class="helper-text">La tâche sera créée uniquement lorsque vous choisirez « Ajouter » dans le formulaire.</p>
@@ -8905,6 +8910,20 @@
         details.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
+    function actualiserDisponibiliteChatSenior(available) {
+        const warning = document.getElementById('senior-louis-chat-unavailable');
+        const generativeControls = document.getElementById('senior-louis-generative-controls');
+        const send = document.getElementById('senior-louis-send');
+        const shareToday = document.getElementById('senior-louis-share-today');
+        if (warning) warning.hidden = available;
+        if (generativeControls) generativeControls.hidden = !available;
+        if (shareToday && !available) shareToday.checked = false;
+        if (send) {
+            send.hidden = !available;
+            if (!available) send.disabled = true;
+        }
+    }
+
     async function chargerProfilLouis(prefix) {
         if (!connectedUser || !['senior', 'aidant', 'pro', 'staff'].includes(connectedUser.role)) return;
         if (louisProfileSaving[prefix]?.userId === connectedUser.id &&
@@ -8938,6 +8957,8 @@
         try {
             const result = await planningRequest('/api/assistant/profile');
             if (!current()) return;
+            const generativeChatAvailable = prefix !== 'senior-louis' || result.generativeChatAvailable === true;
+            if (prefix === 'senior-louis') actualiserDisponibiliteChatSenior(generativeChatAvailable);
             if (consent) consent.checked = result.consented;
             if (language) language.value = result.language || 'fr';
             if (instructions) instructions.value = result.customInstructions || '';
@@ -8947,7 +8968,7 @@
             for (const input of [consent, language, instructions, save]) {
                 if (input) input.disabled = false;
             }
-            if (send) send.disabled = !result.enabled;
+            if (send) send.disabled = !result.enabled || !generativeChatAvailable;
             await chargerConversationLouis(prefix);
         } catch (error) {
             if (current()) {
@@ -8986,10 +9007,12 @@
                 method: 'PATCH', body
             });
             if (!current()) return;
+            const generativeChatAvailable = prefix !== 'senior-louis' || result.generativeChatAvailable === true;
+            if (prefix === 'senior-louis') actualiserDisponibiliteChatSenior(generativeChatAvailable);
             status.textContent = result.enabled
                 ? window.generationLiaisonTranslate('Votre profil personnel Lia est actif.')
                 : window.generationLiaisonTranslate('Lia est désactivée. Vos préférences ont été retirées.');
-            if (send) send.disabled = !result.enabled;
+            if (send) send.disabled = !result.enabled || !generativeChatAvailable;
             await chargerConversationLouis(prefix);
         } catch (error) {
             if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer votre profil Lia.');
@@ -9258,6 +9281,8 @@
         try {
             const result = await planningRequest('/api/assistant/conversation');
             if (!current()) return;
+            const generativeChatAvailable = result.generativeChatAvailable === true;
+            actualiserDisponibiliteChatSenior(generativeChatAvailable);
             messages.replaceChildren();
             result.messages.forEach(message => {
                 const item = document.createElement('div');

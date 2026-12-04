@@ -38,6 +38,7 @@ const {
 require('dotenv').config();
 
 const app = express();
+const SENIOR_GENERATIVE_CHAT_ENABLED = false;
 const pool = process.env.DATABASE_URL
   ? new Pool({
       connectionString: process.env.DATABASE_URL,
@@ -958,6 +959,7 @@ app.get('/api/assistant/profile', requireAuth, async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     res.json({
       enabled: profile?.enabled === true && Boolean(profile.consented_at),
+      generativeChatAvailable: req.authUser.role !== 'senior' || SENIOR_GENERATIVE_CHAT_ENABLED,
       consented: Boolean(profile?.consented_at),
       language: profile?.language || 'fr',
       customInstructions: profile?.custom_instructions || ''
@@ -1005,6 +1007,7 @@ app.patch('/api/assistant/profile', requireAuth, async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     res.json({
       enabled: profile.enabled && Boolean(profile.consented_at),
+      generativeChatAvailable: req.authUser.role !== 'senior' || SENIOR_GENERATIVE_CHAT_ENABLED,
       consented: Boolean(profile.consented_at),
       language: profile.language,
       customInstructions: profile.custom_instructions
@@ -1046,7 +1049,9 @@ app.get('/api/assistant/conversation', requireAuth, async (req, res) => {
     );
     const profile = profileRows[0];
     res.json({
-      assistantEnabled: profile?.enabled === true && Boolean(profile.consented_at),
+      assistantEnabled: (req.authUser.role !== 'senior' || SENIOR_GENERATIVE_CHAT_ENABLED) &&
+        profile?.enabled === true && Boolean(profile.consented_at),
+      generativeChatAvailable: req.authUser.role !== 'senior' || SENIOR_GENERATIVE_CHAT_ENABLED,
       personalConsent: Boolean(profile?.consented_at),
       language: profile?.language || 'fr',
       customInstructions: profile?.custom_instructions || '',
@@ -1227,6 +1232,9 @@ app.post('/api/assistant/message', requireAuth, async (req, res) => {
     const profile = profiles[0];
     if (!profile?.enabled || !profile.consented_at) {
       return res.status(403).json({ error: 'Activez d’abord votre profil personnel Lia et confirmez votre consentement.' });
+    }
+    if (req.authUser.role === 'senior' && !SENIOR_GENERATIVE_CHAT_ENABLED) {
+      return res.status(503).json({ error: 'Le chat génératif de Lia est temporairement désactivé pour les comptes senior.' });
     }
     if (!process.env.OPENAI_API_KEY) {
       return res.status(503).json({ error: 'Lia n’est pas encore configuré par l’équipe.' });

@@ -787,6 +787,7 @@ test('personal Lia requires paid access and explicit consent before human handof
   assert.equal(profile.status, 200);
   assert.equal(profile.data.enabled, true);
   assert.equal(profile.data.consented, true);
+  assert.equal(profile.data.generativeChatAvailable, false);
   const context = await request('/api/assistant/context/today', { user: senior });
   assert.equal(context.status, 200);
   assert.match(context.data.text, /Aujourd’hui/);
@@ -802,9 +803,30 @@ test('personal Lia requires paid access and explicit consent before human handof
     user: admin, admin: true, body: { message: 'Nous sommes là.' }
   })).status, 200);
   const after = await request('/api/assistant/conversation', { user: senior });
-  assert.equal(after.data.assistantEnabled, true);
+  assert.equal(after.data.assistantEnabled, false);
+  assert.equal(after.data.generativeChatAvailable, false);
+  assert.equal(after.data.personalConsent, true);
   assert.ok(after.data.messages.some(message => message.role === 'team' && message.content === 'Nous sommes là.'));
-  assert.equal((await request('/api/assistant/message', { user: senior, body: { message: 'Encore' } })).status, 503);
+  const originalFetch = global.fetch, oldKey = process.env.OPENAI_API_KEY;
+  let modelRequests = 0;
+  global.fetch = async (url, options) => {
+    if (url === 'https://api.openai.com/v1/responses') {
+      modelRequests++;
+      return new Response(JSON.stringify({ output_text: 'Réponse de test.' }), { status: 200 });
+    }
+    return originalFetch(url, options);
+  };
+  process.env.OPENAI_API_KEY = 'test-key';
+  try {
+    const blocked = await request('/api/assistant/message', { user: senior, body: { message: 'Encore' } });
+    assert.equal(blocked.status, 503);
+    assert.match(blocked.data.error, /chat génératif.*désactivé/);
+    assert.equal(modelRequests, 0);
+  } finally {
+    global.fetch = originalFetch;
+    if (oldKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = oldKey;
+  }
   const retained = await request('/api/assistant/conversation', { user: senior });
   assert.deepEqual(retained.data.messages, after.data.messages);
   const withdrawn = await request('/api/assistant/profile', {

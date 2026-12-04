@@ -43,6 +43,10 @@ test('personal Lia uses role-specific, non-medical instructions', async () => {
     assert.match(payload.instructions, /aucun brouillon ni aucune action ne sont envoyés/i);
     assert.match(payload.instructions, /Utilise tes connaissances générales/);
     assert.match(payload.instructions, /distingue-les des informations personnelles/);
+    assert.match(payload.instructions, /Formule les propositions comme des options facultatives/);
+    assert.match(payload.instructions, /ne recommande aucun médicament, dosage ou geste de soin/);
+    assert.match(payload.instructions, /ne propose aucune liste de causes possibles/);
+    assert.match(payload.instructions, /Tu peux suggérer de demander l’avis d’un professionnel/);
     assert.match(payload.instructions, /pas accès à Internet ni aux sources en temps réel/);
     assert.match(payload.instructions, /N’invente jamais de source, de lien ou de citation/);
     assert.match(payload.instructions, /uniquement si elles sont compatibles avec les règles ci-dessus/);
@@ -210,6 +214,8 @@ test('adds administrator instructions without replacing the assistant safety rul
     assert.match(payload.instructions, /Utilise des phrases très courtes/);
     assert.match(payload.instructions, /Tu ne poses pas de diagnostic/);
     assert.match(payload.instructions, /ne demandes pas d’informations médicales/i);
+    assert.match(payload.instructions, /ne déduis ni cause, diagnostic, traitement, efficacité, risque ou pronostic/);
+    assert.match(payload.instructions, /présente la consultation d’un professionnel de santé comme une possibilité/);
   } finally {
     global.fetch = originalFetch;
   }
@@ -301,6 +307,8 @@ test('sends only the submitted wellbeing text to OpenAI without storing the resp
 
     assert.equal(body.store, false);
     assert.match(body.instructions, /sans diagnostic/);
+    assert.match(body.instructions, /présente-la comme une possibilité facultative/);
+    assert.match(body.instructions, /ne promets pas qu’elle guérira, apaisera ou aidera/);
     assert.match(body.instructions, /112/);
     assert.match(body.instructions, /18 pour les pompiers/);
     assert.match(body.instructions, /Ne suppose pas la localisation/);
