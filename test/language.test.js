@@ -15,6 +15,9 @@ test('coordination and Lia question templates translate to English', () => {
   assert.match(translate('Le chat génératif de Lia est temporairement désactivé pour les comptes senior. Vous pouvez toujours lire vos rendez-vous, préparer une tâche ou contacter l’équipe.'),
     /temporarily unavailable for senior accounts/);
   assert.equal(translate('Réglages personnels de Lia (Premium)'), 'Personal Lia settings (Premium)');
+  assert.equal(translate('Réponse indicative de votre assistant IA'), 'Indicative response from your AI assistant');
+  assert.match(translate('Lia peut se tromper. Ce texte ne constitue pas un diagnostic ni un avis médical. Si vous avez une question de santé, vous pourriez demander l’avis d’un professionnel.'),
+    /not a diagnosis or medical advice/);
   assert.equal(
     translate('Explique-moi simplement les étapes de cette démarche et indique-moi où vérifier les informations : '),
     'Simply explain the steps of this procedure and tell me where to check the information: '
@@ -1578,7 +1581,11 @@ test('English wellbeing displays translate labels but preserve saved and shared 
   context.afficherCheckinBienEtre({ response: 'Votre réponse', assistantReply: 'Votre réponse' });
   const rendered = elements['wellbeing-checkin-result'].children.map(child => child.textContent);
   assert.match(rendered[0], /automatically deleted after 30 days/);
-  assert.deepEqual(rendered.slice(1), ['Your answer', 'Votre réponse', 'Your AI assistant’s answer', 'Votre réponse']);
+  assert.deepEqual(rendered.slice(1), [
+    'Your answer', 'Votre réponse', 'Indicative response from your AI assistant',
+    'Votre réponse',
+    'Lia can be wrong. This text is not a diagnosis or medical advice. If you have a health question, you could ask a healthcare professional.'
+  ]);
   await context.chargerCheckinsPartages();
   assert.equal(elements['aidant-wellbeing-shared'].children[0].textContent, 'No wellbeing check-ins have been shared with you yet.');
   response = { checkins: [{ seniorName: 'Votre réponse', response: 'Votre réponse', createdAt: '2026-01-01T12:00:00Z' }] };

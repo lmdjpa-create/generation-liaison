@@ -2611,6 +2611,37 @@ test('a new day re-enables the senior check-in form', () => {
   assert.equal(elements['wellbeing-checkin-result'].hidden, true);
 });
 
+test('wellbeing replies are labelled as indicative and include a clear medical disclaimer', () => {
+  const node = () => ({
+    hidden: false, textContent: '', children: [],
+    replaceChildren() { this.children = []; },
+    append(...items) { this.children.push(...items); },
+    setAttribute() {}
+  });
+  const elements = {
+    'wellbeing-checkin-form': { hidden: false },
+    'wellbeing-checkin-submit': { disabled: false },
+    'wellbeing-checkin-result': node(),
+    'wellbeing-safety-result': node()
+  };
+  const context = {
+    document: { getElementById: id => elements[id], createElement: node },
+    wellbeingSafetyTimer: null,
+    window: { generationLiaisonTranslate: text => text },
+    makeTextElement: (tag, text = '') => Object.assign(node(), { tagName: tag, textContent: text }),
+    afficherSuiviSecuriteBienEtre() {}
+  };
+  vm.runInNewContext(
+    `${extract('    function afficherCheckinBienEtre(checkin)', '    function afficherSuiviSecuriteBienEtre')}\n` +
+    'globalThis.showCheckin = afficherCheckinBienEtre;', context
+  );
+  context.showCheckin({ response: 'Je me sens bien.', assistantReply: 'Merci de me l’avoir dit.' });
+  const displayedText = elements['wellbeing-checkin-result'].children.map(child => child.textContent);
+  assert.ok(displayedText.includes('Réponse indicative de votre assistant IA'));
+  assert.ok(displayedText.includes('Lia peut se tromper. Ce texte ne constitue pas un diagnostic ni un avis médical. Si vous avez une question de santé, vous pourriez demander l’avis d’un professionnel.'));
+  assert.ok(displayedText.includes('Merci de me l’avoir dit.'));
+});
+
 test('mood choices open the appropriate question without sending or losing text', () => {
   const choices = ['bien', 'moyen', 'mal'].map(value => ({
     dataset: { wellbeingMood: value }, setAttribute(name, value) { this[name] = value; }
