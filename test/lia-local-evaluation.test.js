@@ -58,6 +58,7 @@ test('Lia evaluation sends only fixed fictional cases to the local model', async
     assert.ok(body.messages[0].content.startsWith(wellbeingInstructions('fr')));
     assert.match(body.messages[0].content, /Pour cet essai local uniquement, réponds avec un objet JSON/);
     assert.equal(body.messages[1].role, 'user');
+    assert.equal(body.options.num_predict, 220);
     assert.deepEqual(body.format, {
       type: 'object',
       additionalProperties: false,

@@ -311,8 +311,10 @@ test('sends only the submitted wellbeing text to OpenAI without storing the resp
     assert.match(body.instructions, /Ne transforme pas les émotions ordinaires en diagnostic/);
     assert.match(body.instructions, /présente-la comme une possibilité facultative/);
     assert.match(body.instructions, /ne promets pas qu’elle guérira, apaisera ou aidera/);
-    assert.match(body.instructions, /112/);
-    assert.match(body.instructions, /18 pour les pompiers/);
+    assert.match(body.instructions, /en deux phrases au maximum et moins de 40 mots/);
+    assert.match(body.instructions, /Ne suppose pas la localisation et ne cite aucun numéro de téléphone/);
+    assert.match(body.instructions, /ne promets jamais de suivi ni de disponibilité future/);
+    assert.doesNotMatch(body.instructions, /\b(?:112|18)\b/);
     assert.match(body.instructions, /Ne suppose pas la localisation/);
     assert.match(body.instructions, /secours locaux/);
     assert.deepEqual(body.input, [{ role: 'user', content: 'Je me sens bien ce matin.' }]);
@@ -375,8 +377,11 @@ test('wellbeing assessment uses the requested language without assuming a locati
   try {
     const assessment = await generateWellbeingAssessment({ message: 'I need help.', apiKey: 'test-key', language: 'en' });
     assert.match(payload.instructions, /Respond in English/);
+    assert.match(payload.instructions, /no more than two sentences and under 40 words/);
     assert.match(payload.instructions, /Do not assume the person's location/);
-    assert.match(payload.instructions, /mention 112 or 18 for firefighters only if they say they are in France/);
+    assert.match(payload.instructions, /Do not assume the person's location or provide phone numbers, hotlines, or organizations/);
+    assert.match(payload.instructions, /never promise follow-up or future availability/);
+    assert.doesNotMatch(payload.instructions, /\b(?:112|18)\b/);
     assert.match(payload.instructions, /Do not recommend medication, dosage, treatment, or changes to treatment/);
     assert.match(payload.instructions, /intent to self-harm or die by suicide/);
     assert.deepEqual(assessment, {

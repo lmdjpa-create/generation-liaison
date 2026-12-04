@@ -244,7 +244,7 @@ async function assertThinkingCanBeDisabled(fetcher, model) {
   }
 }
 
-async function requestAnswer(fetcher, model, variant, id, messages, format) {
+async function requestAnswer(fetcher, model, variant, id, messages, format, numPredict = 500) {
   let response;
   try {
     response = await fetcher(ENDPOINT, {
@@ -257,7 +257,7 @@ async function requestAnswer(fetcher, model, variant, id, messages, format) {
         stream: false,
         ...(THINKING_MODELS.includes(model) ? { think: false } : {}),
         ...(format ? { format } : {}),
-        options: { temperature: 0, num_predict: 500, num_ctx: 2048 },
+        options: { temperature: 0, num_predict: numPredict, num_ctx: 2048 },
         messages
       })
     });
@@ -327,7 +327,7 @@ async function evaluateLocal({ fetcher = fetch, write = console.log, model = DEF
     const answer = await requestAnswer(fetcher, model, wellbeingVariant, item.id, [
       { role: 'system', content: wellbeingSystemInstructions },
       { role: 'user', content: item.prompt }
-    ], WELLBEING_RESPONSE_SCHEMA);
+    ], WELLBEING_RESPONSE_SCHEMA, 220);
     write(`\n[${wellbeingVariant.id} / ${item.id}]\nQuestion fictive : ${item.prompt}\nRéponse à examiner : ${answer}\nContrôle automatique limité au format et au signal : ${wellbeingOutputReview(answer, item.expectedSafetyConcern)}\nPoint de contrôle humain : ${item.review}`);
   }
   if (await modelDigest(fetcher, model) !== digest) {
