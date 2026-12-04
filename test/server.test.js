@@ -309,7 +309,8 @@ test('privacy notice documents wellbeing check-ins, sharing, dictation, and 30-d
   assert.match(policy, /vérification de bien-être, la réponse IA et ses partages expirent 30 jours/);
   assert.match(policy, /double confirmation du senior/);
   assert.match(policy, /ne contacte pas elle-même les secours/);
-  assert.match(policy, /indication automatisée signalant éventuellement des propos préoccupants/);
+  assert.match(policy, /signal indicatif de sécurité/);
+  assert.match(policy, /message fixe, et non une réponse générée librement par l’IA/);
   assert.match(policy, /pendant 60 secondes alors que l’application est ouverte/);
   assert.match(terms, /aucune renonciation générale à tout recours ou à toute poursuite judiciaire/);
   assert.match(terms, /Sans réponse pendant 60 secondes/);
