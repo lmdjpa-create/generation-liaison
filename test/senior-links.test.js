@@ -2300,6 +2300,66 @@ test('caregivers can read only explicitly shared check-in text, never the AI rep
   assert.doesNotMatch(JSON.stringify(result.data), /Texte non partagé|Réponse IA privée|Autre réponse IA privée/);
 });
 
+test('a wellbeing response is shared with caregivers only after explicit confirmation', async () => {
+  const senior = await register('confirm-wellbeing-senior@example.test', 'senior');
+  const aidant = await register('confirm-wellbeing-aidant@example.test', 'aidant');
+  await db.query(
+    'INSERT INTO app_user_contacts (id, user_id, contact_user_id) VALUES ($1, $2, $3)',
+    [randomUUID(), senior.user.id, aidant.user.id]
+  );
+  const originalFetch = global.fetch;
+  const oldKey = process.env.OPENAI_API_KEY;
+  const originalEnabled = (await db.query('SELECT enabled FROM app_ai_settings WHERE id = 1')).rows[0].enabled;
+  let modelRequests = 0;
+  global.fetch = async (url, options) => {
+    if (url === 'https://api.openai.com/v1/responses') {
+      modelRequests++;
+      return new Response(JSON.stringify({
+        output_text: JSON.stringify({ reply: 'Vous pourriez en parler à une personne de confiance.', safetyConcern: false })
+      }), { status: 200 });
+    }
+    return originalFetch(url, options);
+  };
+  process.env.OPENAI_API_KEY = 'test-key';
+  await db.query('UPDATE app_ai_settings SET enabled = TRUE WHERE id = 1');
+  try {
+    const body = {
+      message: 'Je me sens triste.',
+      recipientUserIds: [aidant.user.id],
+      shareConfirmed: false
+    };
+    const unconfirmed = await request('/api/wellbeing/check-in', { user: senior, body });
+    assert.equal(unconfirmed.status, 400);
+    assert.equal(modelRequests, 0);
+    assert.equal((await db.query('SELECT count(*)::int AS count FROM app_wellbeing_checkins WHERE user_id = $1',
+      [senior.user.id])).rows[0].count, 0);
+
+    const confirmed = await request('/api/wellbeing/check-in', {
+      user: senior, body: { ...body, shareConfirmed: true }
+    });
+    assert.equal(confirmed.status, 201);
+    assert.equal(confirmed.data.sharedWithCount, 1);
+    assert.equal(modelRequests, 1);
+    const share = await db.query(
+      'SELECT checkin_id FROM app_wellbeing_checkin_shares WHERE recipient_user_id = $1',
+      [aidant.user.id]
+    );
+    assert.equal(share.rows.length, 1);
+    const notification = await db.query(
+      'SELECT message FROM app_notifications WHERE user_id = $1 AND entity_id = $2',
+      [aidant.user.id, confirmed.data.checkin.id]
+    );
+    assert.equal(notification.rows.length, 1);
+    assert.equal(notification.rows[0].message, 'Un nouveau message est disponible dans l’application.');
+    assert.doesNotMatch(notification.rows[0].message, /triste|confiance/i);
+  } finally {
+    global.fetch = originalFetch;
+    if (oldKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = oldKey;
+    await db.query('UPDATE app_ai_settings SET enabled = $1 WHERE id = 1', [originalEnabled]);
+  }
+});
+
 test('task suggestion requires consent and an authorized profile without creating a task', async () => {
   const senior = await register('task-suggest-senior@example.test', 'senior');
   const aidant = await register('task-suggest-aidant@example.test', 'aidant');
