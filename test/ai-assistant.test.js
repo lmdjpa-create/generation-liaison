@@ -348,6 +348,7 @@ test('returns a structured, indicative safety signal with the wellbeing response
     assert.equal(body.store, false);
     assert.equal(body.text.format.name, 'wellbeing_checkin_assessment');
     assert.match(body.instructions, /La tristesse, la solitude, la fatigue/);
+    assert.match(body.instructions, /Ne recommande aucun médicament, dosage, traitement ou changement de traitement/);
     assert.deepEqual(body.input, [{
       role: 'user',
       content: 'Je suis en danger et j’ai besoin d’aide.'
