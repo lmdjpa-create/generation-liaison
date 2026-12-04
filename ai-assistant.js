@@ -325,6 +325,7 @@ module.exports = {
   generateReply,
   generateWellbeingAssessment,
   generateWellbeingReply,
+  wellbeingInstructions,
   suggestMessageRewrite,
   suggestTask,
   reviewSiteMetrics

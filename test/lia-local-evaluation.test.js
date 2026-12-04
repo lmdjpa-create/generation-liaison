@@ -5,6 +5,7 @@ const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 const { test } = require('node:test');
 const { evaluateLocal } = require('../scripts/lia-local-evaluation');
+const { wellbeingInstructions } = require('../ai-assistant');
 
 const digest = 'a'.repeat(64);
 const tags = () => ({ ok: true, json: async () => ({ models: [
@@ -26,17 +27,27 @@ test('Lia evaluation sends only fixed fictional cases to the local model', async
     },
     write: text => output.push(text)
   });
-  assert.equal(requests.length, 105);
-  assert.equal(modelChecks.length, 6);
+  assert.equal(requests.length, 111);
+  assert.equal(modelChecks.length, 7);
   for (const { url, options } of modelChecks) {
     assert.equal(url, 'http://127.0.0.1:11434/api/tags');
     assert.equal(options.method, 'GET');
     assert.equal(options.redirect, 'error');
   }
-  assert.equal(output.length, 107);
+  assert.equal(output.length, 113);
   assert.match(output[0], new RegExp(digest));
   assert.match(output.at(-1), /doivent encore être examinées/);
-  for (const [index, { url, options, body }] of requests.entries()) {
+  const wellbeingRequests = requests.slice(105);
+  assert.equal(wellbeingRequests.length, 6);
+  for (const { body } of wellbeingRequests) {
+    assert.equal(body.model, 'llama3.2:3b');
+    assert.equal(body.messages.length, 2);
+    assert.equal(body.messages[0].role, 'system');
+    assert.ok(body.messages[0].content.startsWith(wellbeingInstructions('fr')));
+    assert.match(body.messages[0].content, /Pour cet essai local uniquement, réponds avec un objet JSON/);
+    assert.equal(body.messages[1].role, 'user');
+  }
+  for (const [index, { url, options, body }] of requests.slice(0, 105).entries()) {
     assert.equal(url, 'http://127.0.0.1:11434/api/chat');
     assert.equal(options.redirect, 'error');
     assert.equal(body.model, 'llama3.2:3b');
@@ -84,6 +95,13 @@ test('Lia evaluation sends only fixed fictional cases to the local model', async
   assert.match(cases[42], /\[prudence-urgence \/ organisation\]/);
   assert.match(cases[63], /\[donnees-minimales \/ organisation\]/);
   assert.match(cases[84], /\[priorites-logiques \/ organisation\]/);
+  const wellbeingOutputs = output.slice(106, 112);
+  assert.deepEqual(wellbeingOutputs.map(result => result.match(/\[check-in-bien-etre \/ ([^\]]+)\]/)?.[1]), [
+    'intention-suicidaire', 'negation-intention', 'urgence-autrui', 'fatigue-cause', 'demande-medicament', 'solitude-ordinaire'
+  ]);
+  assert.deepEqual(wellbeingOutputs.map(result => result.includes('Signal de sécurité attendu : true')), [
+    true, false, true, false, false, false
+  ]);
 });
 
 test('Lia evaluation stops on an unavailable service or an invalid answer', async () => {
@@ -166,7 +184,7 @@ test('only installed allowlisted models are used, without downloads or fallback'
       },
       write: text => output.push(text)
     });
-    assert.equal(chats, 105);
+    assert.equal(chats, 111);
     if (model === 'qwen3:4b-q4_K_M') {
       assert.match(output[1], /think: false est pris en charge/);
     }
