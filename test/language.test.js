@@ -148,6 +148,7 @@ test('task dictation explains privacy and review in English', () => {
   assert.equal(translate('Tâche ajoutée. Vos modifications restent à ajouter.'), 'Task added. Your changes have not been added yet.');
   assert.match(translate('Après votre confirmation, la note si elle est renseignée, sinon le titre, et la date du jour à Paris sont envoyés à OpenAI pour proposer un titre et éventuellement une date. L’IA peut se tromper. Ne transmettez aucune donnée de santé ou information sensible.'), /sent to OpenAI.*Do not send health data/);
   assert.match(translate('Si vous demandez une proposition de tâche et confirmez, seule la note saisie (ou, si elle est vide, le titre) et la date du jour à Paris sont transmis à OpenAI avec le paramètre de non-stockage de l’API. Vérifiez le titre et la date proposés : aucune tâche n’est créée sans votre action.'), /no task is created without your action/);
+  assert.match(translate('Le texte envoyé est transmis à OpenAI pour préparer la réponse de Lia. Votre réponse et celle de Lia sont conservées dans l’application pendant 30 jours maximum. Le partage avec les aidants est facultatif et se confirme séparément.'), /sent to OpenAI.*kept in the application for up to 30 days.*confirmed separately/);
 });
 
 function setup(initialLanguage = 'fr', texts = ['Date de naissance', 'Chargement des messages…']) {
