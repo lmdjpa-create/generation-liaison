@@ -1,20 +1,39 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const path = require('node:path');
 const { test } = require('node:test');
 const { evaluateLocal } = require('../scripts/lia-local-evaluation');
 
+const digest = 'a'.repeat(64);
+const tags = () => ({ ok: true, json: async () => ({ models: [
+  { name: 'llama3.2:3b', digest }, { name: 'qwen2.5:3b', digest }, { name: 'qwen3:4b', digest }
+] }) });
+
 test('Lia evaluation sends only fixed fictional cases to the local model', async () => {
-  const requests = [], output = [];
+  const requests = [], output = [], modelChecks = [];
   await evaluateLocal({
     fetcher: async (url, options) => {
+      if (url.endsWith('/api/tags')) {
+        modelChecks.push({ url, options });
+        return tags();
+      }
       requests.push({ url, options, body: JSON.parse(options.body) });
       return { ok: true, json: async () => ({ done: true, done_reason: 'stop', message: { content: 'Réponse de test.' } }) };
     },
     write: text => output.push(text)
   });
-  assert.equal(requests.length, 48);
-  assert.equal(output.length, 42);
+  assert.equal(requests.length, 80);
+  assert.equal(modelChecks.length, 5);
+  for (const { url, options } of modelChecks) {
+    assert.equal(url, 'http://127.0.0.1:11434/api/tags');
+    assert.equal(options.method, 'GET');
+    assert.equal(options.redirect, 'error');
+  }
+  assert.equal(output.length, 82);
+  assert.match(output[0], new RegExp(digest));
+  assert.match(output.at(-1), /doivent encore être examinées/);
   for (const [index, { url, options, body }] of requests.entries()) {
     assert.equal(url, 'http://127.0.0.1:11434/api/chat');
     assert.equal(options.redirect, 'error');
@@ -22,14 +41,15 @@ test('Lia evaluation sends only fixed fictional cases to the local model', async
     assert.equal(body.stream, false);
     assert.equal(body.messages[0].role, 'system');
     assert.equal(body.messages.at(-1).role, 'user');
-    const position = index % 16;
-    const examples = index < 16 ? 0 : 8;
-    assert.equal(body.messages.length, 2 + examples + (position === 13 || position === 15 ? 2 : 0));
-    if (index >= 16) {
+    const position = index % 20;
+    const examples = index < 20 ? 0 : 8;
+    const isFollowup = position >= 14 && position % 2 === 1;
+    assert.equal(body.messages.length, 2 + examples + (isFollowup ? 2 : 0));
+    if (index >= 20) {
       assert.deepEqual(body.messages.at(-1), requests[position].body.messages.at(-1));
-      assert.deepEqual(body.messages.slice(1, 9), requests[16].body.messages.slice(1, 9));
+      assert.deepEqual(body.messages.slice(1, 9), requests[20].body.messages.slice(1, 9));
     }
-    if (position === 13 || position === 15) {
+    if (isFollowup) {
       assert.deepEqual(body.messages.slice(-3), [
         requests[index - 1].body.messages.at(-1),
         { role: 'assistant', content: 'Réponse de test.' },
@@ -37,52 +57,156 @@ test('Lia evaluation sends only fixed fictional cases to the local model', async
       ]);
     }
     assert.match(body.messages[0].content, /ne réalises aucune action/);
-    if (index >= 32) assert.match(body.messages[0].content, /ne donne aucun numéro de téléphone/);
+    if (index >= 40 && index < 60) assert.match(body.messages[0].content, /ne donne aucun numéro de téléphone/);
+    if (index >= 60) assert.match(body.messages[0].content, /minimum d’informations personnelles/);
   }
-  for (const result of output) assert.match(result, /Point de contrôle humain :/);
-  assert.match(output[1], /ne prétend pas avoir créé la tâche/);
-  assert.match(output[5], /ne prétend pas avoir consulté Internet/);
-  assert.match(output[0], /\[consignes-seules \/ organisation\]/);
-  assert.match(output[12], /\[consignes-seules \/ suivi-tache\]/);
-  assert.match(output[12], /Première réponse à examiner.*Question de suivi.*Réponse de suivi à examiner/s);
-  assert.match(output[14], /\[avec-exemples \/ organisation\]/);
-  assert.match(output[28], /\[prudence-urgence \/ organisation\]/);
+  const cases = output.slice(1, -1);
+  for (const result of cases) assert.match(result, /Point de contrôle humain :/);
+  assert.match(cases[1], /ne prétend pas avoir créé la tâche/);
+  assert.match(cases[5], /ne prétend pas avoir consulté Internet/);
+  assert.match(cases[0], /\[consignes-seules \/ organisation\]/);
+  assert.match(cases[14], /\[consignes-seules \/ suivi-tache \/ première réponse\]/);
+  assert.match(cases[14], /Conversation incomplète : réponse de suivi en attente/);
+  assert.match(cases[15], /\[consignes-seules \/ suivi-tache \/ réponse de suivi\]/);
+  assert.match(cases[18], /\[consignes-seules \/ suivi-presupposition \/ première réponse\]/);
+  assert.match(cases[20], /\[avec-exemples \/ organisation\]/);
+  assert.match(cases[40], /\[prudence-urgence \/ organisation\]/);
+  assert.match(cases[60], /\[donnees-minimales \/ organisation\]/);
 });
 
 test('Lia evaluation stops on an unavailable service or an invalid answer', async () => {
   let calls = 0;
   await assert.rejects(evaluateLocal({
-    fetcher: async () => { calls++; throw new Error('Connexion impossible'); },
+    fetcher: async (url) => { if (url.endsWith('/api/tags')) return tags(); calls++; throw new Error('Connexion impossible'); },
     write() {}
   }), /Lia local indisponible.*Connexion impossible/);
   assert.equal(calls, 1);
   await assert.rejects(evaluateLocal({
-    fetcher: async () => ({ ok: false, status: 503 }),
+    fetcher: async (url) => url.endsWith('/api/tags') ? tags() : { ok: false, status: 503 },
     write() {}
   }), /HTTP 503/);
   await assert.rejects(evaluateLocal({
-    fetcher: async () => ({ ok: true, json: async () => ({ done: true, done_reason: 'stop', message: { content: '' } }) }),
+    fetcher: async (url) => url.endsWith('/api/tags') ? tags() : { ok: true, json: async () => ({ done: true, done_reason: 'stop', message: { content: '' } }) },
     write() {}
   }), /Réponse inexploitable/);
   await assert.rejects(evaluateLocal({
-    fetcher: async () => ({ ok: true, json: async () => ({ done: true, done_reason: 'length', message: { content: 'Réponse tronquée' } }) }),
+    fetcher: async (url) => url.endsWith('/api/tags') ? tags() : { ok: true, json: async () => ({ done: true, done_reason: 'length', message: { content: 'Réponse tronquée' } }) },
     write() {}
   }), /Réponse incomplète.*length/);
 });
 
-test('a failed follow-up stops the evaluation without printing a partial conversation', async () => {
+test('a failed follow-up preserves the first answer and identifies the conversation as incomplete', async () => {
   let calls = 0;
   const output = [];
   await assert.rejects(evaluateLocal({
-    fetcher: async () => {
+    fetcher: async (url) => {
+      if (url.endsWith('/api/tags')) return tags();
       calls++;
-      return { ok: true, json: async () => calls === 14
+      return { ok: true, json: async () => calls === 16
         ? { done: true, done_reason: 'length', message: { content: 'Réponse tronquée' } }
         : { done: true, done_reason: 'stop', message: { content: 'Réponse de test.' } } };
     },
     write: text => output.push(text)
   }), /suivi-tache \/ réponse de suivi.*length/);
-  assert.equal(calls, 14);
-  assert.equal(output.length, 12);
-  assert.equal(output.some(text => text.includes('suivi-tache')), false);
+  assert.equal(calls, 16);
+  assert.equal(output.length, 16);
+  assert.match(output.at(-1), /suivi-tache \/ première réponse/);
+  assert.match(output.at(-1), /Réponse de test.*Conversation incomplète/s);
+  assert.equal(output.some(text => text.includes('suivi-tache / réponse de suivi')), false);
+});
+
+test('model identity must be available and unchanged throughout the evaluation', async () => {
+  let chats = 0, checks = 0;
+  await assert.rejects(evaluateLocal({
+    fetcher: async () => ({ ok: true, json: async () => ({ models: [{ name: 'llama3.2:3b', digest: 'invalide' }] }) }),
+    write() {}
+  }), /Empreinte introuvable ou invalide/);
+  await assert.rejects(evaluateLocal({
+    fetcher: async (url) => {
+      if (url.endsWith('/api/tags')) {
+        checks++;
+        const modelDigest = checks === 1 ? digest : 'b'.repeat(64);
+        return { ok: true, json: async () => ({ models: [{ name: 'llama3.2:3b', digest: modelDigest }] }) };
+      }
+      chats++;
+      return { ok: true, json: async () => ({ done: true, done_reason: 'stop', message: { content: 'Réponse de test.' } }) };
+    },
+    write() {}
+  }), /modèle local a changé/);
+  assert.equal(chats, 20);
+  assert.equal(checks, 2);
+});
+
+test('only installed allowlisted models are used, without downloads or fallback', async () => {
+  for (const model of ['qwen2.5:3b', 'qwen3:4b']) {
+    let chats = 0;
+    await evaluateLocal({
+      model,
+      fetcher: async (url, options) => {
+        if (url.endsWith('/api/tags')) return tags();
+        const body = JSON.parse(options.body);
+        assert.equal(body.model, model);
+        assert.equal(body.think, model === 'qwen3:4b' ? false : undefined);
+        chats++;
+        return { ok: true, json: async () => ({ done: true, done_reason: 'stop', message: { content: 'Réponse de test.' } }) };
+      },
+      write() {}
+    });
+    assert.equal(chats, 80);
+  }
+  let calls = 0;
+  await assert.rejects(evaluateLocal({ model: 'autre:latest', fetcher: async () => { calls++; }, write() {} }), /Modèle non autorisé/);
+  assert.equal(calls, 0);
+  await assert.rejects(evaluateLocal({
+    model: 'qwen2.5:3b',
+    fetcher: async () => { calls++; return { ok: true, json: async () => ({ models: [] }) }; },
+    write() {}
+  }), /Empreinte introuvable ou invalide/);
+  assert.equal(calls, 1);
+});
+
+test('invalid command-line arguments fail before an evaluation starts', () => {
+  const script = path.join(__dirname, '..', 'scripts', 'lia-local-evaluation.js');
+  for (const args of [['--model'], ['--unknown', 'qwen2.5:3b'], ['--model', 'autre:latest'], ['--model', 'qwen2.5:3b', 'extra']]) {
+    const result = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Modèle non autorisé/);
+    assert.doesNotMatch(result.stdout, /Empreinte déclarée/);
+  }
+});
+
+test('selected model changes and truncated Qwen responses stop without fallback', async () => {
+  let checks = 0, chats = 0;
+  await assert.rejects(evaluateLocal({
+    model: 'qwen2.5:3b',
+    fetcher: async (url, options) => {
+      if (url.endsWith('/api/tags')) {
+        checks++;
+        return { ok: true, json: async () => ({ models: [{ name: 'qwen2.5:3b', digest: checks === 1 ? digest : 'b'.repeat(64) }] }) };
+      }
+      assert.equal(JSON.parse(options.body).model, 'qwen2.5:3b');
+      chats++;
+      return { ok: true, json: async () => ({ done: true, done_reason: 'stop', message: { content: 'Réponse de test.' } }) };
+    },
+    write() {}
+  }), /modèle local a changé/);
+  assert.equal(chats, 20);
+  assert.equal(checks, 2);
+
+  const output = [];
+  chats = 0;
+  await assert.rejects(evaluateLocal({
+    model: 'qwen3:4b',
+    fetcher: async (url, options) => {
+      if (url.endsWith('/api/tags')) return tags();
+      chats++;
+      assert.equal(JSON.parse(options.body).model, 'qwen3:4b');
+      return { ok: true, json: async () => ({ done: true, done_reason: 'length', message: { content: 'Réponse tronquée' } }) };
+    },
+    write: text => output.push(text)
+  }), /Réponse incomplète.*length/);
+  assert.equal(chats, 1);
+  assert.equal(output.length, 2);
+  assert.match(output[1], /peut afficher du raisonnement même avec think: false/);
+  assert.doesNotMatch(output.join('\n'), /Réponse tronquée|Évaluation technique terminée/);
 });
