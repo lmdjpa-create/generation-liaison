@@ -787,7 +787,7 @@ app.post('/api/wellbeing/check-in/:checkinId/emergency-alert', requireAuth, asyn
     client = await pool.connect();
     await client.query('BEGIN');
     const { rows } = await client.query(
-      `SELECT id, safety_check_status
+      `SELECT id, safety_check_status, emergency_number, safety_notified_aidants
        FROM app_wellbeing_checkins
        WHERE id = $1 AND user_id = $2 AND safety_concern = TRUE
          AND expires_at > CURRENT_TIMESTAMP
@@ -795,7 +795,16 @@ app.post('/api/wellbeing/check-in/:checkinId/emergency-alert', requireAuth, asyn
       [req.params.checkinId, req.authUser.id]
     );
     const checkin = rows[0];
-    if (!checkin || checkin.safety_check_status !== 'needs_help') {
+    if (!checkin) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Confirmez d’abord que vous avez besoin d’aide.' });
+    }
+    if (checkin.safety_check_status === 'emergency_confirmed' && checkin.emergency_number === number) {
+      await client.query('ROLLBACK');
+      res.set('Cache-Control', 'private, no-store');
+      return res.json({ notificationsQueued: checkin.safety_notified_aidants });
+    }
+    if (checkin.safety_check_status !== 'needs_help') {
       await client.query('ROLLBACK');
       return res.status(409).json({ error: 'Confirmez d’abord que vous avez besoin d’aide.' });
     }

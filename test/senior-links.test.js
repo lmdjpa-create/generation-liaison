@@ -896,7 +896,16 @@ test('security alerts create private automatic messages only for active caregive
   assert.equal((await request(`/api/wellbeing/check-in/${id}/emergency-alert`, {
     user: senior, body: { number: '18', confirmationMethod: 'click', confirmed: true }
   })).status, 201);
+  const emergencyRetry = await request(`/api/wellbeing/check-in/${id}/emergency-alert`, {
+    user: senior, body: { number: '18', confirmationMethod: 'click', confirmed: true }
+  });
+  assert.equal(emergencyRetry.status, 200);
+  assert.deepEqual(emergencyRetry.data, { notificationsQueued: 1 });
+  assert.equal((await request(`/api/wellbeing/check-in/${id}/emergency-alert`, {
+    user: senior, body: { number: '112', confirmationMethod: 'click', confirmed: true }
+  })).status, 409);
   const checkinEmergency = (await request('/api/messages/safety-alerts', { user: recipient })).data.messages;
+  assert.equal(checkinEmergency.length, 3);
   assert.match(checkinEmergency.find(item => item.body.includes('appel au 18')).body, /\(heure de Paris\)/);
   await db.query(`UPDATE app_safety_messages SET created_at = CURRENT_TIMESTAMP - INTERVAL '31 days'
                   WHERE recipient_id = $1`, [recipient.user.id]);
