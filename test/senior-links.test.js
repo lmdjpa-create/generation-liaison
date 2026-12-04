@@ -787,6 +787,7 @@ test('personal Lia requires paid access and explicit consent before human handof
   assert.equal(profile.status, 200);
   assert.equal(profile.data.enabled, true);
   assert.equal(profile.data.consented, true);
+  assert.equal(profile.data.generativeChatAvailable, false);
   const context = await request('/api/assistant/context/today', { user: senior });
   assert.equal(context.status, 200);
   assert.match(context.data.text, /Aujourd’hui/);
@@ -802,9 +803,30 @@ test('personal Lia requires paid access and explicit consent before human handof
     user: admin, admin: true, body: { message: 'Nous sommes là.' }
   })).status, 200);
   const after = await request('/api/assistant/conversation', { user: senior });
-  assert.equal(after.data.assistantEnabled, true);
+  assert.equal(after.data.assistantEnabled, false);
+  assert.equal(after.data.generativeChatAvailable, false);
+  assert.equal(after.data.personalConsent, true);
   assert.ok(after.data.messages.some(message => message.role === 'team' && message.content === 'Nous sommes là.'));
-  assert.equal((await request('/api/assistant/message', { user: senior, body: { message: 'Encore' } })).status, 503);
+  const originalFetch = global.fetch, oldKey = process.env.OPENAI_API_KEY;
+  let modelRequests = 0;
+  global.fetch = async (url, options) => {
+    if (url === 'https://api.openai.com/v1/responses') {
+      modelRequests++;
+      return new Response(JSON.stringify({ output_text: 'Réponse de test.' }), { status: 200 });
+    }
+    return originalFetch(url, options);
+  };
+  process.env.OPENAI_API_KEY = 'test-key';
+  try {
+    const blocked = await request('/api/assistant/message', { user: senior, body: { message: 'Encore' } });
+    assert.equal(blocked.status, 503);
+    assert.match(blocked.data.error, /chat génératif.*désactivé/);
+    assert.equal(modelRequests, 0);
+  } finally {
+    global.fetch = originalFetch;
+    if (oldKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = oldKey;
+  }
   const retained = await request('/api/assistant/conversation', { user: senior });
   assert.deepEqual(retained.data.messages, after.data.messages);
   const withdrawn = await request('/api/assistant/profile', {
@@ -834,13 +856,50 @@ test('security alerts create private automatic messages only for active caregive
      VALUES ($1, $2, CURRENT_DATE, 'Texte privé', 'Réponse privée', TRUE, 'awaiting_response')`,
     [id, senior.user.id]
   );
+  assert.equal((await request(`/api/wellbeing/check-in/${id}/safety-response`, {
+    user: senior, body: { response: 'no_response' }
+  })).status, 409);
+  assert.equal((await db.query('SELECT safety_check_status FROM app_wellbeing_checkins WHERE id = $1', [id]))
+    .rows[0].safety_check_status, 'awaiting_response');
+  assert.deepEqual((await request('/api/messages/safety-alerts', { user: recipient })).data.messages, []);
+  await db.query(
+    `UPDATE app_wellbeing_checkins
+     SET created_at = CURRENT_TIMESTAMP - INTERVAL '61 seconds'
+     WHERE id = $1`,
+    [id]
+  );
+  await db.exec(
+    `ALTER TABLE app_safety_messages
+     ADD CONSTRAINT test_safety_alert_failure
+     CHECK (body <> 'Le senior n’a pas répondu à la question de sécurité après sa vérification de bien-être. Veuillez essayer de le joindre. L’application n’a pas appelé les secours et ne peut pas vérifier son état.')`
+  );
+  try {
+    const failed = await request(`/api/wellbeing/check-in/${id}/safety-response`, {
+      user: senior, body: { response: 'no_response' }
+    });
+    assert.equal(failed.status, 500);
+    assert.equal((await db.query('SELECT safety_check_status FROM app_wellbeing_checkins WHERE id = $1', [id]))
+      .rows[0].safety_check_status, 'awaiting_response');
+    assert.equal((await db.query(
+      `SELECT count(*)::int AS count FROM app_notifications
+       WHERE user_id = $1 AND notification_type = 'wellbeing_safety_check'`,
+      [recipient.user.id]
+    )).rows[0].count, 0);
+  } finally {
+    await db.exec('ALTER TABLE app_safety_messages DROP CONSTRAINT test_safety_alert_failure');
+  }
   const response = await request(`/api/wellbeing/check-in/${id}/safety-response`, {
     user: senior, body: { response: 'no_response' }
   });
   assert.equal(response.status, 200);
   assert.equal(response.data.notifiedAidants, 1);
-  assert.equal((await request(`/api/wellbeing/check-in/${id}/safety-response`, {
+  const retried = await request(`/api/wellbeing/check-in/${id}/safety-response`, {
     user: senior, body: { response: 'no_response' }
+  });
+  assert.equal(retried.status, 200);
+  assert.deepEqual(retried.data, { safetyCheckStatus: 'no_response', notifiedAidants: 1 });
+  assert.equal((await request(`/api/wellbeing/check-in/${id}/safety-response`, {
+    user: senior, body: { response: 'safe' }
   })).status, 409);
   const messages = await request('/api/messages/safety-alerts', { user: recipient });
   assert.equal(messages.status, 200);
@@ -869,7 +928,16 @@ test('security alerts create private automatic messages only for active caregive
   assert.equal((await request(`/api/wellbeing/check-in/${id}/emergency-alert`, {
     user: senior, body: { number: '18', confirmationMethod: 'click', confirmed: true }
   })).status, 201);
+  const emergencyRetry = await request(`/api/wellbeing/check-in/${id}/emergency-alert`, {
+    user: senior, body: { number: '18', confirmationMethod: 'click', confirmed: true }
+  });
+  assert.equal(emergencyRetry.status, 200);
+  assert.deepEqual(emergencyRetry.data, { notificationsQueued: 1 });
+  assert.equal((await request(`/api/wellbeing/check-in/${id}/emergency-alert`, {
+    user: senior, body: { number: '112', confirmationMethod: 'click', confirmed: true }
+  })).status, 409);
   const checkinEmergency = (await request('/api/messages/safety-alerts', { user: recipient })).data.messages;
+  assert.equal(checkinEmergency.length, 3);
   assert.match(checkinEmergency.find(item => item.body.includes('appel au 18')).body, /\(heure de Paris\)/);
   await db.query(`UPDATE app_safety_messages SET created_at = CURRENT_TIMESTAMP - INTERVAL '31 days'
                   WHERE recipient_id = $1`, [recipient.user.id]);
@@ -2214,7 +2282,7 @@ test('wellbeing check-in validates language and sends the selected language to t
   global.fetch = async (url, options) => {
     if (url === 'https://api.openai.com/v1/responses') {
       payload = JSON.parse(options.body);
-      return new Response(JSON.stringify({ output_text: JSON.stringify({ reply: 'I hear you.', safetyConcern: false }) }), { status: 200 });
+      return new Response(JSON.stringify({ output_text: JSON.stringify({ safetyConcern: false }) }), { status: 200 });
     }
     return originalFetch(url, options);
   };
@@ -2226,12 +2294,156 @@ test('wellbeing check-in validates language and sends the selected language to t
     await db.query('UPDATE app_ai_settings SET enabled = TRUE WHERE id = 1');
     const result = await request('/api/wellbeing/check-in', { user: senior, body: { ...body, language: 'en' } });
     assert.equal(result.status, 201);
-    assert.equal(result.data.checkin.assistantReply, 'I hear you.');
-    assert.match(payload.instructions, /Réponds en anglais/);
+    assert.equal(result.data.checkin.assistantReply,
+      'Thank you for sharing how you feel. This automatic message is not medical advice. If you wish, you can talk it over with someone you trust.');
+    assert.match(payload.instructions, /Analyze the check-in text only/);
     assert.deepEqual(payload.input, [{ role: 'user', content: 'I feel okay.' }]);
     const legacy = await request('/api/wellbeing/check-in', { user: legacySenior, body });
     assert.equal(legacy.status, 201);
-    assert.match(payload.instructions, /Réponds en français/);
+    assert.match(payload.instructions, /Tu analyses uniquement le texte d’un check-in/);
+  } finally {
+    global.fetch = originalFetch;
+    if (oldKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = oldKey;
+    await db.query('UPDATE app_ai_settings SET enabled = $1 WHERE id = 1', [originalEnabled]);
+  }
+});
+
+test('flagged wellbeing responses store fixed emergency guidance instead of model text', async () => {
+  const senior = await register('flagged-wellbeing-senior@example.test', 'senior');
+  const originalFetch = global.fetch;
+  const oldKey = process.env.OPENAI_API_KEY;
+  const originalEnabled = (await db.query('SELECT enabled FROM app_ai_settings WHERE id = 1')).rows[0].enabled;
+  global.fetch = async (url, options) => {
+    if (url === 'https://api.openai.com/v1/responses') {
+      return new Response(JSON.stringify({
+        output_text: JSON.stringify({
+          safetyConcern: true
+        })
+      }), { status: 200 });
+    }
+    return originalFetch(url, options);
+  };
+  process.env.OPENAI_API_KEY = 'test-key';
+  await db.query('UPDATE app_ai_settings SET enabled = TRUE WHERE id = 1');
+  try {
+    const result = await request('/api/wellbeing/check-in', {
+      user: senior,
+      body: { message: 'Je suis en danger.', recipientUserIds: [], shareConfirmed: false }
+    });
+    assert.equal(result.status, 201);
+    assert.equal(result.data.checkin.safetyConcern, true);
+    assert.equal(result.data.checkin.safetyCheckStatus, 'awaiting_response');
+    assert.equal(result.data.checkin.assistantReply,
+      'Si vous-même ou une autre personne est en danger immédiat, contactez les secours locaux ou demandez à une personne proche de le faire. L’application ne passe pas d’appel automatiquement.');
+    assert.doesNotMatch(result.data.checkin.assistantReply, /112|médicament|appelé/i);
+
+    await db.query(
+      'UPDATE app_wellbeing_checkins SET assistant_reply = $1 WHERE id = $2',
+      ['Unsafe legacy generated advice with an unverified phone number: 000-000-0000.', result.data.checkin.id]
+    );
+    const saved = await request('/api/wellbeing/check-in?language=en', { user: senior });
+    assert.equal(saved.status, 200);
+    assert.equal(saved.data.checkin.assistantReply,
+      'If you or someone else is in immediate danger, contact local emergency services or ask someone nearby to do so. The app will not place a call automatically.');
+  } finally {
+    global.fetch = originalFetch;
+    if (oldKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = oldKey;
+    await db.query('UPDATE app_ai_settings SET enabled = $1 WHERE id = 1', [originalEnabled]);
+  }
+});
+
+test('caregivers can read only explicitly shared check-in text, never the AI reply', async () => {
+  const senior = await register('shared-wellbeing-senior@example.test', 'senior');
+  const aidant = await register('shared-wellbeing-aidant@example.test', 'aidant');
+  await db.query(
+    'INSERT INTO app_user_contacts (id, user_id, contact_user_id) VALUES ($1, $2, $3)',
+    [randomUUID(), senior.user.id, aidant.user.id]
+  );
+  await db.query(
+    `INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
+     VALUES ($1, $2, $1)`,
+    [aidant.user.id, senior.user.seniorId]
+  );
+  const privateCheckinId = randomUUID();
+  const sharedCheckinId = randomUUID();
+  await db.query(
+    `INSERT INTO app_wellbeing_checkins
+       (id, user_id, checkin_date, response, assistant_reply)
+     VALUES
+       ($1, $2, CURRENT_DATE - INTERVAL '1 day', 'Texte non partagé', 'Réponse IA privée'),
+       ($3, $2, CURRENT_DATE, 'Texte partagé', 'Autre réponse IA privée')`,
+    [privateCheckinId, senior.user.id, sharedCheckinId]
+  );
+  await db.query(
+    'INSERT INTO app_wellbeing_checkin_shares (checkin_id, recipient_user_id) VALUES ($1, $2)',
+    [sharedCheckinId, aidant.user.id]
+  );
+
+  const result = await request('/api/wellbeing/shared-check-ins', {
+    user: aidant, seniorId: senior.user.seniorId
+  });
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.data.checkins.map(({ id, response }) => ({ id, response })), [
+    { id: sharedCheckinId, response: 'Texte partagé' }
+  ]);
+  assert.deepEqual(Object.keys(result.data.checkins[0]).sort(), ['createdAt', 'id', 'response', 'seniorName']);
+  assert.doesNotMatch(JSON.stringify(result.data), /Texte non partagé|Réponse IA privée|Autre réponse IA privée/);
+});
+
+test('a wellbeing response is shared with caregivers only after explicit confirmation', async () => {
+  const senior = await register('confirm-wellbeing-senior@example.test', 'senior');
+  const aidant = await register('confirm-wellbeing-aidant@example.test', 'aidant');
+  await db.query(
+    'INSERT INTO app_user_contacts (id, user_id, contact_user_id) VALUES ($1, $2, $3)',
+    [randomUUID(), senior.user.id, aidant.user.id]
+  );
+  const originalFetch = global.fetch;
+  const oldKey = process.env.OPENAI_API_KEY;
+  const originalEnabled = (await db.query('SELECT enabled FROM app_ai_settings WHERE id = 1')).rows[0].enabled;
+  let modelRequests = 0;
+  global.fetch = async (url, options) => {
+    if (url === 'https://api.openai.com/v1/responses') {
+      modelRequests++;
+      return new Response(JSON.stringify({
+        output_text: JSON.stringify({ safetyConcern: false })
+      }), { status: 200 });
+    }
+    return originalFetch(url, options);
+  };
+  process.env.OPENAI_API_KEY = 'test-key';
+  await db.query('UPDATE app_ai_settings SET enabled = TRUE WHERE id = 1');
+  try {
+    const body = {
+      message: 'Je me sens triste.',
+      recipientUserIds: [aidant.user.id],
+      shareConfirmed: false
+    };
+    const unconfirmed = await request('/api/wellbeing/check-in', { user: senior, body });
+    assert.equal(unconfirmed.status, 400);
+    assert.equal(modelRequests, 0);
+    assert.equal((await db.query('SELECT count(*)::int AS count FROM app_wellbeing_checkins WHERE user_id = $1',
+      [senior.user.id])).rows[0].count, 0);
+
+    const confirmed = await request('/api/wellbeing/check-in', {
+      user: senior, body: { ...body, shareConfirmed: true }
+    });
+    assert.equal(confirmed.status, 201);
+    assert.equal(confirmed.data.sharedWithCount, 1);
+    assert.equal(modelRequests, 1);
+    const share = await db.query(
+      'SELECT checkin_id FROM app_wellbeing_checkin_shares WHERE recipient_user_id = $1',
+      [aidant.user.id]
+    );
+    assert.equal(share.rows.length, 1);
+    const notification = await db.query(
+      'SELECT message FROM app_notifications WHERE user_id = $1 AND entity_id = $2',
+      [aidant.user.id, confirmed.data.checkin.id]
+    );
+    assert.equal(notification.rows.length, 1);
+    assert.equal(notification.rows[0].message, 'Un nouveau message est disponible dans l’application.');
+    assert.doesNotMatch(notification.rows[0].message, /triste|confiance/i);
   } finally {
     global.fetch = originalFetch;
     if (oldKey === undefined) delete process.env.OPENAI_API_KEY;

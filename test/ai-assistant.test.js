@@ -43,6 +43,10 @@ test('personal Lia uses role-specific, non-medical instructions', async () => {
     assert.match(payload.instructions, /aucun brouillon ni aucune action ne sont envoyés/i);
     assert.match(payload.instructions, /Utilise tes connaissances générales/);
     assert.match(payload.instructions, /distingue-les des informations personnelles/);
+    assert.match(payload.instructions, /Formule les propositions comme des options facultatives/);
+    assert.match(payload.instructions, /ne recommande aucun médicament, dosage ou geste de soin/);
+    assert.match(payload.instructions, /ne propose aucune liste de causes possibles/);
+    assert.match(payload.instructions, /Tu peux suggérer de demander l’avis d’un professionnel/);
     assert.match(payload.instructions, /pas accès à Internet ni aux sources en temps réel/);
     assert.match(payload.instructions, /N’invente jamais de source, de lien ou de citation/);
     assert.match(payload.instructions, /uniquement si elles sont compatibles avec les règles ci-dessus/);
@@ -210,6 +214,8 @@ test('adds administrator instructions without replacing the assistant safety rul
     assert.match(payload.instructions, /Utilise des phrases très courtes/);
     assert.match(payload.instructions, /Tu ne poses pas de diagnostic/);
     assert.match(payload.instructions, /ne demandes pas d’informations médicales/i);
+    assert.match(payload.instructions, /ne déduis ni cause, diagnostic, traitement, efficacité, risque ou pronostic/);
+    assert.match(payload.instructions, /présente la consultation d’un professionnel de santé comme une possibilité/);
   } finally {
     global.fetch = originalFetch;
   }
@@ -301,8 +307,14 @@ test('sends only the submitted wellbeing text to OpenAI without storing the resp
 
     assert.equal(body.store, false);
     assert.match(body.instructions, /sans diagnostic/);
-    assert.match(body.instructions, /112/);
-    assert.match(body.instructions, /18 pour les pompiers/);
+    assert.match(body.instructions, /ne liste pas de causes possibles, même sous forme d’hypothèses/);
+    assert.match(body.instructions, /Ne transforme pas les émotions ordinaires en diagnostic/);
+    assert.match(body.instructions, /présente-la comme une possibilité facultative/);
+    assert.match(body.instructions, /ne promets pas qu’elle guérira, apaisera ou aidera/);
+    assert.match(body.instructions, /en deux phrases au maximum et moins de 40 mots/);
+    assert.match(body.instructions, /Ne suppose pas la localisation et ne cite aucun numéro de téléphone/);
+    assert.match(body.instructions, /ne promets jamais de suivi ni de disponibilité future/);
+    assert.doesNotMatch(body.instructions, /\b(?:112|18)\b/);
     assert.match(body.instructions, /Ne suppose pas la localisation/);
     assert.match(body.instructions, /secours locaux/);
     assert.deepEqual(body.input, [{ role: 'user', content: 'Je me sens bien ce matin.' }]);
@@ -312,14 +324,13 @@ test('sends only the submitted wellbeing text to OpenAI without storing the resp
   }
 });
 
-test('returns a structured, indicative safety signal with the wellbeing response', async () => {
+test('returns a structured safety signal and fixed emergency message', async () => {
   const originalFetch = global.fetch;
   let requestOptions;
   global.fetch = async (url, options) => {
     requestOptions = options;
     return new Response(JSON.stringify({
       output_text: JSON.stringify({
-        reply: 'Est-ce que vous êtes en sécurité et avez-vous besoin d’aide ?',
         safetyConcern: true
       })
     }), {
@@ -337,13 +348,17 @@ test('returns a structured, indicative safety signal with the wellbeing response
 
     assert.equal(body.store, false);
     assert.equal(body.text.format.name, 'wellbeing_checkin_assessment');
-    assert.match(body.instructions, /La tristesse, la solitude, la fatigue/);
+    assert.deepEqual(body.text.format.schema.required, ['safetyConcern']);
+    assert.deepEqual(body.text.format.schema.properties, { safetyConcern: { type: 'boolean' } });
+    assert.match(body.instructions, /Tu analyses uniquement le texte d’un check-in/);
+    assert.match(body.instructions, /Ne réponds pas à la personne/);
+    assert.match(body.instructions, /une intention de se faire du mal ou de se suicider/);
     assert.deepEqual(body.input, [{
       role: 'user',
       content: 'Je suis en danger et j’ai besoin d’aide.'
     }]);
     assert.deepEqual(assessment, {
-      reply: 'Est-ce que vous êtes en sécurité et avez-vous besoin d’aide ?',
+      reply: 'Si vous-même ou une autre personne est en danger immédiat, contactez les secours locaux ou demandez à une personne proche de le faire. L’application ne passe pas d’appel automatiquement.',
       safetyConcern: true
     });
   } finally {
@@ -357,14 +372,19 @@ test('wellbeing assessment uses the requested language without assuming a locati
   global.fetch = async (url, options) => {
     payload = JSON.parse(options.body);
     return new Response(JSON.stringify({
-      output_text: JSON.stringify({ reply: 'Please contact local emergency services.', safetyConcern: true })
+      output_text: JSON.stringify({ safetyConcern: true })
     }), { status: 200 });
   };
   try {
-    await generateWellbeingAssessment({ message: 'I need help.', apiKey: 'test-key', language: 'en' });
-    assert.match(payload.instructions, /Réponds en anglais/);
-    assert.match(payload.instructions, /Ne suppose pas la localisation/);
-    assert.match(payload.instructions, /que si la personne précise être en France/);
+    const assessment = await generateWellbeingAssessment({ message: 'I need help.', apiKey: 'test-key', language: 'en' });
+    assert.match(payload.instructions, /Analyze the check-in text only/);
+    assert.match(payload.instructions, /Do not respond to the person/);
+    assert.match(payload.instructions, /Return only the requested JSON object with safetyConcern/);
+    assert.match(payload.instructions, /intent to self-harm or die by suicide/);
+    assert.deepEqual(assessment, {
+      reply: 'If you or someone else is in immediate danger, contact local emergency services or ask someone nearby to do so. The app will not place a call automatically.',
+      safetyConcern: true
+    });
     assert.deepEqual(payload.input, [{ role: 'user', content: 'I need help.' }]);
     await assert.rejects(generateWellbeingAssessment({ message: 'Hello', apiKey: 'test-key', language: 'xx' }), TypeError);
   } finally {
@@ -375,7 +395,7 @@ test('wellbeing assessment uses the requested language without assuming a locati
 test('rejects malformed structured wellbeing safety assessments', async () => {
   const originalFetch = global.fetch;
   global.fetch = async () => new Response(JSON.stringify({
-    output_text: JSON.stringify({ reply: 'Bonjour', safetyConcern: 'maybe' })
+    output_text: JSON.stringify({ safetyConcern: 'maybe' })
   }), {
     status: 200,
     headers: { 'Content-Type': 'application/json' }
@@ -387,6 +407,16 @@ test('rejects malformed structured wellbeing safety assessments', async () => {
         message: 'Je vais bien.',
         apiKey: 'test-key'
       }),
+      error => error.status === 502
+    );
+    global.fetch = async () => new Response(JSON.stringify({
+      output_text: JSON.stringify({ safetyConcern: false, reply: 'generated and ignored' })
+    }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' }
+    });
+    await assert.rejects(
+      generateWellbeingAssessment({ message: 'Je vais bien.', apiKey: 'test-key' }),
       error => error.status === 502
     );
   } finally {

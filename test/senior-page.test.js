@@ -64,6 +64,43 @@ test('senior shortcuts pair decorative pictograms with their existing readable a
   }
 });
 
+test('senior explanations stay closed until hover or focus lasts two seconds', () => {
+  assert.match(source, /function configurerExplicationsTemporisees\(\)/);
+  assert.match(source, /}, 2000\);/);
+  const details = {
+    open: false,
+    dataset: {},
+    listeners: {},
+    addEventListener(type, handler) { this.listeners[type] = handler; }
+  };
+  let timer;
+  const context = {
+    document: { querySelectorAll: () => [details] },
+    setTimeout(callback, delay) {
+      assert.equal(delay, 2000);
+      timer = callback;
+      return 1;
+    },
+    clearTimeout() {}
+  };
+  vm.runInNewContext(extract('    function configurerExplicationsTemporisees()', '    async function initApp'), context);
+  context.configurerExplicationsTemporisees();
+  details.listeners.pointerenter();
+  timer();
+  assert.equal(details.open, true);
+  assert.equal(details.dataset.helpHoverOpen, 'true');
+  details.listeners.pointerleave();
+  assert.equal(details.open, false);
+});
+
+test('notification cards provide a visible close button', () => {
+  assert.match(source, /\.notification-card-close\s*\{/);
+  assert.match(source, /const ajouterFermerNotification = card =>/);
+  assert.match(source, /close\.textContent = 'Fermer'/);
+  assert.match(source, /typeof close\.addEventListener === 'function'/);
+  assert.match(source, /if \(typeof card\.remove === 'function'\) card\.remove\(\)/);
+});
+
 test('switching between sign-in and registration moves focus into the visible form', () => {
   const focused = [];
   const heading = label => ({ focus() { focused.push(label); } });
@@ -2257,6 +2294,10 @@ test('companionship and daily services have one control each on the senior home'
 });
 
 test('senior feature sections retain their content and can open programmatically', () => {
+  assert.match(source, /id="senior-louis-chat-unavailable"[^>]*hidden/);
+  assert.match(source, /id="senior-louis-generative-controls" hidden/);
+  assert.match(source, /id="senior-louis-send" disabled hidden/);
+  assert.match(source, /result\.generativeChatAvailable === true/);
   for (const [id, content] of [
     ['senior-following-details', 'senior-live-following'],
     ['senior-note-details', 'senior-person-note-form'],
@@ -2287,6 +2328,42 @@ test('senior feature sections retain their content and can open programmatically
     assert.equal(element(details).open, true);
     assert.equal(element(target).scrolled, true);
   }
+});
+
+test('senior chat availability hides OpenAI controls but keeps local assistance available', () => {
+  assert.match(source, /<summary>Réglages personnels de Lia \(Premium\)<\/summary>/);
+  assert.match(source, /Lia peut lire vos rendez-vous du jour et vous aider à préparer une tâche/);
+  const seniorForm = extract('<form id="senior-louis-form"', '</form>');
+  const generativeControlsEnd = seniorForm.indexOf('</div>', seniorForm.indexOf('id="senior-louis-generative-controls"'));
+  const taskPreparation = seniorForm.indexOf('onclick="ouvrirPreparationTacheLouis()"');
+  const teamHandoff = seniorForm.indexOf('id="assistant-handoff-button"');
+  assert.ok(generativeControlsEnd >= 0 && taskPreparation > generativeControlsEnd);
+  assert.ok(teamHandoff > generativeControlsEnd);
+  const elements = new Map([
+    ['senior-louis-chat-unavailable', { hidden: true }],
+    ['senior-louis-generative-controls', { hidden: true }],
+    ['senior-louis-send', { hidden: false, disabled: false }],
+    ['senior-louis-share-today', { checked: true }]
+  ]);
+  const context = {
+    document: { getElementById: id => elements.get(id) || null },
+    window: { generationLiaisonTranslate: value => value }
+  };
+  vm.runInNewContext(
+    `${extract('    function actualiserDisponibiliteChatSenior(available)', '    async function chargerProfilLouis(prefix)')}\n` +
+    'globalThis.updateAvailability = actualiserDisponibiliteChatSenior;',
+    context
+  );
+  context.updateAvailability(false);
+  assert.equal(elements.get('senior-louis-chat-unavailable').hidden, false);
+  assert.equal(elements.get('senior-louis-generative-controls').hidden, true);
+  assert.equal(elements.get('senior-louis-send').hidden, true);
+  assert.equal(elements.get('senior-louis-send').disabled, true);
+  assert.equal(elements.get('senior-louis-share-today').checked, false);
+  context.updateAvailability(true);
+  assert.equal(elements.get('senior-louis-chat-unavailable').hidden, true);
+  assert.equal(elements.get('senior-louis-generative-controls').hidden, false);
+  assert.equal(elements.get('senior-louis-send').hidden, false);
 });
 
 test('wellbeing, video call, companionship, meal delivery and emergency lead the senior home', () => {
@@ -2571,6 +2648,39 @@ test('a new day re-enables the senior check-in form', () => {
   assert.equal(elements['wellbeing-checkin-result'].hidden, true);
 });
 
+test('wellbeing replies are labelled as indicative and include a clear medical disclaimer', () => {
+  const node = () => ({
+    hidden: false, textContent: '', children: [],
+    replaceChildren() { this.children = []; },
+    append(...items) { this.children.push(...items); },
+    setAttribute() {}
+  });
+  const elements = {
+    'wellbeing-checkin-form': { hidden: false },
+    'wellbeing-checkin-submit': { disabled: false },
+    'wellbeing-checkin-result': node(),
+    'wellbeing-safety-result': node()
+  };
+  const context = {
+    document: { getElementById: id => elements[id], createElement: node },
+    wellbeingSafetyTimer: null,
+    window: { generationLiaisonTranslate: text => text },
+    makeTextElement: (tag, text = '') => Object.assign(node(), { tagName: tag, textContent: text }),
+    afficherSuiviSecuriteBienEtre() {}
+  };
+  vm.runInNewContext(
+    `${extract('    function afficherCheckinBienEtre(checkin)', '    function afficherSuiviSecuriteBienEtre')}\n` +
+    'globalThis.showCheckin = afficherCheckinBienEtre;', context
+  );
+  context.showCheckin({ response: 'Je me sens bien.', assistantReply: 'Merci de me l’avoir dit.' });
+  const displayedText = elements['wellbeing-checkin-result'].children.map(child => child.textContent);
+  assert.ok(displayedText.includes('Réponse indicative de votre assistant IA'));
+  const disclaimerIndex = displayedText.indexOf('Lia peut se tromper. Ce texte ne constitue pas un diagnostic ni un avis médical. Si vous avez une question de santé, vous pourriez demander l’avis d’un professionnel.');
+  const replyIndex = displayedText.indexOf('Merci de me l’avoir dit.');
+  assert.ok(disclaimerIndex >= 0);
+  assert.ok(replyIndex > disclaimerIndex);
+});
+
 test('mood choices open the appropriate question without sending or losing text', () => {
   const choices = ['bien', 'moyen', 'mal'].map(value => ({
     dataset: { wellbeingMood: value }, setAttribute(name, value) { this[name] = value; }
@@ -2642,6 +2752,46 @@ test('mood is submitted only on confirmation, with the optional text', async () 
   assert.equal(requests.length, 1);
 });
 
+test('uncertain check-in submissions advise checking before retry without losing the draft', async () => {
+  let submit;
+  const elements = {
+    'wellbeing-checkin-form': { addEventListener: (name, fn) => { submit = fn; } },
+    'wellbeing-checkin-response': { value: 'Mon texte' },
+    'wellbeing-checkin-submit': { disabled: false },
+    'wellbeing-checkin-status': {},
+    'wellbeing-share-confirmation': { checked: false }
+  };
+  let failure;
+  let requests = 0;
+  const context = {
+    document: { getElementById: id => elements[id], querySelectorAll: () => [] },
+    connectedUser: { id: 'alice', role: 'senior' },
+    wellbeingLoadedDate: 'today', wellbeingLoadId: 1, currentWellbeingCheckin: null,
+    humeurBienEtre: null, humeursBienEtre: {},
+    dateCheckinBienEtre: () => 'today',
+    planningRequest: async () => { requests++; throw failure; },
+    window: {
+      generationLiaisonTranslate: text => text,
+      generationLiaisonTranslateError: message => message,
+      generationLiaisonLocale: () => 'fr-FR'
+    }
+  };
+  vm.runInNewContext(extract("    document.getElementById('wellbeing-checkin-form').addEventListener('submit'",
+    '    async function chargerAssistantConversation()'), context);
+  for (const status of [undefined, 409, 502]) {
+    failure = Object.assign(new Error('Échec'), { status });
+    await submit({ preventDefault() {} });
+    assert.match(elements['wellbeing-checkin-status'].textContent, /peut-être été enregistrée.*avant de réessayer.*secours locaux/);
+    assert.equal(elements['wellbeing-checkin-response'].value, 'Mon texte');
+    assert.equal(elements['wellbeing-checkin-submit'].disabled, false);
+  }
+  assert.equal(requests, 3);
+  failure = Object.assign(new Error('Saisie incorrecte'), { status: 400 });
+  await submit({ preventDefault() {} });
+  assert.equal(elements['wellbeing-checkin-status'].textContent, 'Saisie incorrecte');
+  assert.equal(requests, 4);
+});
+
 test('check-in loading retries failures and ignores another account’s late response', async () => {
   const choices = [{ disabled: false }, { disabled: false }, { disabled: false }];
   const elements = {
@@ -2657,7 +2807,11 @@ test('check-in loading retries failures and ignores another account’s late res
     connectedUser: { id: 'alice', role: 'senior' },
     wellbeingLoadedDate: null, wellbeingLoadId: 0,
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: (message, fallback) => message || fallback },
-    document: { getElementById: id => elements[id], querySelectorAll: () => choices },
+    document: {
+      documentElement: { lang: 'fr' },
+      getElementById: id => elements[id],
+      querySelectorAll: () => choices
+    },
     dateCheckinBienEtre: () => 'today',
     reinitialiserHumeurBienEtre: () => choices.forEach(choice => { choice.disabled = true; }),
     afficherCheckinBienEtre: checkin => { context.shown = checkin; },
@@ -2670,7 +2824,7 @@ test('check-in loading retries failures and ignores another account’s late res
   assert.equal(elements['wellbeing-checkin-details'].open, true);
   assert.ok(choices.every(choice => choice.disabled));
   assert.equal(elements['wellbeing-checkin-result'].hidden, true);
-  context.planningRequest = url => url === '/api/wellbeing/check-in'
+  context.planningRequest = url => url === '/api/wellbeing/check-in?language=fr'
     ? new Promise(done => { resolve = done; }) : Promise.resolve({ contacts: [] });
   const pending = context.chargerCheckinBienEtre();
   context.connectedUser = { id: 'bob', role: 'senior' };
@@ -2678,7 +2832,7 @@ test('check-in loading retries failures and ignores another account’s late res
   await pending;
   assert.equal(context.shown, undefined);
   assert.equal(context.wellbeingLoadedDate, null);
-  context.planningRequest = async url => url === '/api/wellbeing/check-in'
+  context.planningRequest = async url => url === '/api/wellbeing/check-in?language=fr'
     ? { checkin: null } : { contacts: [] };
   await context.chargerCheckinBienEtre();
   assert.equal(context.wellbeingLoadedDate, 'today');
@@ -2690,6 +2844,11 @@ test('check-in is collapsed while safety follow-up remains outside the collapsed
   const checkin = extract('        <section class="form-card" id="wellbeing-checkin-panel"',
     '        <section class="form-card emergency-call-card"');
   assert.match(checkin, /<details class="senior-disclosure" id="wellbeing-checkin-details">/);
+  assert.match(checkin, /Le texte envoyé est transmis à OpenAI pour produire un signal indicatif de sécurité/);
+  assert.match(checkin, /L’application affiche un message fixe, et non une réponse générée librement par l’IA/);
+  assert.match(checkin, /<textarea id="wellbeing-checkin-response" aria-describedby="wellbeing-openai-disclosure"/);
+  assert.match(checkin, /Le partage avec les aidants est facultatif et se confirme séparément/);
+  assert.match(checkin, /L’IA peut se tromper ou ne pas repérer une situation urgente/);
   assert.match(checkin, /Vérification de bien-être/);
   assert.match(checkin, /data-wellbeing-mood="bien"[^>]*>[\s\S]*?Tout va bien aujourd’hui<\/button>/);
   assert.match(checkin, /Choisir une humeur ne prévient personne/);
@@ -2751,6 +2910,8 @@ test('safety actions remain visible outside the closed check-in and retain the r
   const checkin = { id: 'check-1', response: 'Bonjour', assistantReply: 'Bonjour', safetyConcern: true };
   context.showCheckin({ ...checkin, safetyCheckStatus: 'awaiting_response' });
   assert.equal(elements['wellbeing-safety-result'].children[0].children[2].children.length, 2);
+  assert.match(elements['wellbeing-safety-result'].children[0].children[1].textContent,
+    /essaiera de prévenir.*notification peut échouer/);
   assert.equal(timeout.delay, 60000);
   timeout.callback();
   assert.equal(context.response.id, 'check-1');
@@ -2762,6 +2923,32 @@ test('safety actions remain visible outside the closed check-in and retain the r
   assert.match(elements['wellbeing-safety-result'].children[0].children[1].textContent, /2 aidant\(s\).*secours locaux/);
   context.showCheckin({ ...checkin, safetyConcern: false });
   assert.equal(elements['wellbeing-safety-result'].children.length, 0);
+});
+
+test('a failed safety response does not claim an alert was delivered or retry automatically', async () => {
+  const status = {};
+  const requests = [];
+  const context = {
+    currentWellbeingCheckin: { id: 'check-1', safetyCheckStatus: 'awaiting_response' },
+    wellbeingSafetyTimer: 1,
+    window: { clearTimeout() {} },
+    planningRequest: async (url, options) => {
+      requests.push({ url, options });
+      throw new Error('network');
+    },
+    texteTraduitBienEtre: (element, text) => { element.textContent = text; }
+  };
+  vm.runInNewContext(extract('    async function enregistrerReponseSecurite', '    async function chargerCheckinBienEtre'), context);
+  await context.enregistrerReponseSecurite('check-1', 'no_response', status);
+  assert.equal(requests.length, 1);
+  assert.equal(context.wellbeingSafetyTimer, null);
+  assert.equal(context.currentWellbeingCheckin.safetyCheckStatus, 'awaiting_response');
+  assert.match(status.textContent, /alerte n’a pas pu être confirmée.*Aucun appel.*secours locaux/);
+
+  context.currentWellbeingCheckin = { id: 'other', safetyCheckStatus: 'awaiting_response' };
+  status.textContent = 'unchanged';
+  await context.enregistrerReponseSecurite('check-1', 'needs_help', status);
+  assert.equal(status.textContent, 'unchanged');
 });
 
 test('senior shortcuts open the messages page', () => {
@@ -2919,7 +3106,7 @@ test('association notices can be read in the app and open the correct settings',
     assert.equal(context.notificationReadEntries[0].id, 'notice');
     const card = container.children[0];
     if (type === 'senior_link_request') assert.match(card.children[1].textContent, /a été reçue/);
-    const button = card.children.at(-1);
+    const button = card.children.find(child => child.textContent === 'Gérer mes associations');
     assert.equal(button.textContent, 'Gérer mes associations');
     authorization = 'Bearer new';
     button.click();
@@ -4165,6 +4352,14 @@ test('notification preferences ignore stale sessions and do not reload during a 
   await loadingWhilePushChanges;
   assert.equal(pushButton.disabled, true);
   context.notificationPushOperations.delete(authorization);
+});
+
+test('iOS AppDelegate forwards APNs registration and failure callbacks to Capacitor', () => {
+  const delegate = fs.readFileSync(path.join(__dirname, '..', 'ios', 'App', 'App', 'AppDelegate.swift'), 'utf8');
+  assert.match(delegate, /didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data/);
+  assert.match(delegate, /\.capacitorDidRegisterForRemoteNotifications/);
+  assert.match(delegate, /didFailToRegisterForRemoteNotificationsWithError error: Error/);
+  assert.match(delegate, /\.capacitorDidFailToRegisterForRemoteNotifications/);
 });
 
 test('iOS native push is unavailable without affecting Android or existing removal', async () => {
@@ -6578,22 +6773,22 @@ test('active video invitations offer join and decline actions only to the curren
   };
   vm.runInNewContext(`${extract('    async function chargerNotifications()', '    function traduireMessageSecurite(body)')}\nglobalThis.load = chargerNotifications;`, context);
   await context.load();
-  const buttons = container.children[0].children.at(-1).children;
+  const buttons = container.children[0].children.find(child => child.className === 'notification-actions').children;
   assert.equal(buttons[0].textContent, 'Rejoindre l’appel vidéo');
   authorization = 'Bearer second';
   buttons[0].click();
   await buttons[1].click();
   assert.equal(actions.length, 0);
   await context.load();
-  const fresh = container.children[0].children.at(-1).children;
+  const fresh = container.children[0].children.find(child => child.className === 'notification-actions').children;
   fresh[0].click();
   await new Promise(setImmediate);
   assert.deepEqual(actions, [['join', 'call']]);
   await context.load();
-  await container.children[0].children.at(-1).children[1].click();
+  await container.children[0].children.find(child => child.className === 'notification-actions').children[1].click();
   assert.deepEqual(actions.at(-1), ['/api/video/calls/call/end', 'POST', false]);
   failClose = true;
-  await container.children[0].children.at(-1).children[1].click();
+  await container.children[0].children.find(child => child.className === 'notification-actions').children[1].click();
   assert.deepEqual(actions.at(-1), ['error', 'Fermeture non confirmée']);
   assert.equal(container.children.length, 0);
 });

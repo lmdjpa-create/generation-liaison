@@ -12,6 +12,12 @@ test('coordination and Lia question templates translate to English', () => {
   assert.equal(translate('À organiser (toutes dates)'), 'Needs arranging (all dates)');
   assert.equal(translate('Préparer sans envoyer'), 'Prepare without sending');
   assert.equal(translate('Organiser une activité'), 'Organize an activity');
+  assert.match(translate('Le chat génératif de Lia est temporairement désactivé pour les comptes senior. Vous pouvez toujours lire vos rendez-vous, préparer une tâche ou contacter l’équipe.'),
+    /temporarily unavailable for senior accounts/);
+  assert.equal(translate('Réglages personnels de Lia (Premium)'), 'Personal Lia settings (Premium)');
+  assert.equal(translate('Réponse indicative de votre assistant IA'), 'Indicative response from your AI assistant');
+  assert.match(translate('Lia peut se tromper. Ce texte ne constitue pas un diagnostic ni un avis médical. Si vous avez une question de santé, vous pourriez demander l’avis d’un professionnel.'),
+    /not a diagnosis or medical advice/);
   assert.equal(
     translate('Explique-moi simplement les étapes de cette démarche et indique-moi où vérifier les informations : '),
     'Simply explain the steps of this procedure and tell me where to check the information: '
@@ -142,6 +148,11 @@ test('task dictation explains privacy and review in English', () => {
   assert.equal(translate('Tâche ajoutée. Vos modifications restent à ajouter.'), 'Task added. Your changes have not been added yet.');
   assert.match(translate('Après votre confirmation, la note si elle est renseignée, sinon le titre, et la date du jour à Paris sont envoyés à OpenAI pour proposer un titre et éventuellement une date. L’IA peut se tromper. Ne transmettez aucune donnée de santé ou information sensible.'), /sent to OpenAI.*Do not send health data/);
   assert.match(translate('Si vous demandez une proposition de tâche et confirmez, seule la note saisie (ou, si elle est vide, le titre) et la date du jour à Paris sont transmis à OpenAI avec le paramètre de non-stockage de l’API. Vérifiez le titre et la date proposés : aucune tâche n’est créée sans votre action.'), /no task is created without your action/);
+  assert.match(translate('Le texte envoyé est transmis à OpenAI pour produire un signal indicatif de sécurité. L’application affiche un message fixe, et non une réponse générée librement par l’IA. Votre réponse et le message affiché sont conservés dans l’application pendant 30 jours maximum. Le partage avec les aidants est facultatif et se confirme séparément.'), /sent to OpenAI.*indicative safety signal.*fixed message.*kept in the application for up to 30 days.*confirmed separately/);
+  assert.match(translate('Votre réponse a peut-être été enregistrée. Rechargez la page pour vérifier avant de réessayer ; le texte encore saisi pourrait être effacé. En cas de danger immédiat, contactez les secours locaux.'), /may have been saved.*Reload the page.*text.*may be lost.*local emergency services/);
+  assert.match(translate('Est-ce que tout va bien ? Avez-vous besoin d’aide ? Aucun appel ne sera passé automatiquement. Si vous ne répondez pas sous 60 secondes pendant que l’application est ouverte, l’application essaiera de prévenir vos aidants actifs. La notification peut échouer.'), /try to notify.*notification may fail/);
+  assert.match(translate('Votre réponse ou l’alerte n’a pas pu être confirmée. Aucun appel n’est passé automatiquement. En cas de danger immédiat, contactez les secours locaux ou demandez à une personne proche de le faire. Vérifiez la situation avant de réessayer.'), /alert could not be confirmed.*No call.*local emergency services/);
+  assert.match(translate('Cette fonction n’est pas un service d’urgence. L’IA peut se tromper ou ne pas repérer une situation urgente et ne surveille pas votre sécurité. En cas de danger immédiat en France, appelez le 112 ou le 15. Dans un autre pays, contactez les secours locaux.'), /AI may be wrong or fail to notice an urgent situation.*does not monitor your safety/);
 });
 
 function setup(initialLanguage = 'fr', texts = ['Date de naissance', 'Chargement des messages…']) {
@@ -1575,7 +1586,11 @@ test('English wellbeing displays translate labels but preserve saved and shared 
   context.afficherCheckinBienEtre({ response: 'Votre réponse', assistantReply: 'Votre réponse' });
   const rendered = elements['wellbeing-checkin-result'].children.map(child => child.textContent);
   assert.match(rendered[0], /automatically deleted after 30 days/);
-  assert.deepEqual(rendered.slice(1), ['Your answer', 'Votre réponse', 'Your AI assistant’s answer', 'Votre réponse']);
+  assert.deepEqual(rendered.slice(1), [
+    'Your answer', 'Votre réponse', 'Indicative response from your AI assistant',
+    'Lia can be wrong. This text is not a diagnosis or medical advice. If you have a health question, you could ask a healthcare professional.',
+    'Votre réponse'
+  ]);
   await context.chargerCheckinsPartages();
   assert.equal(elements['aidant-wellbeing-shared'].children[0].textContent, 'No wellbeing check-ins have been shared with you yet.');
   response = { checkins: [{ seniorName: 'Votre réponse', response: 'Votre réponse', createdAt: '2026-01-01T12:00:00Z' }] };
@@ -1635,7 +1650,8 @@ test('switching wellbeing language preserves the safety timer, actions and perso
   app.window.generationLiaisonSetLanguage('en');
   assert.equal(result[1].textContent, 'Your answer');
   assert.equal(result[2].textContent, 'Votre réponse');
-  assert.equal(result[4].textContent, 'Votre réponse');
+  assert.equal(result[4].textContent, 'Lia can be wrong. This text is not a diagnosis or medical advice. If you have a health question, you could ask a healthcare professional.');
+  assert.equal(result[5].textContent, 'Votre réponse');
   assert.equal(buttons[0].textContent, 'Yes, I am safe');
   assert.equal(buttons[0].listeners.click, click);
   assert.equal(timers, 1);
@@ -3680,11 +3696,15 @@ test('English wellbeing loading and empty caregiver states use the selected lang
   const context = {
     window: app.window, connectedUser: { id: 'alice', role: 'senior' },
     wellbeingLoadedDate: null, wellbeingLoadId: 0,
-    document: { getElementById: id => elements[id], querySelectorAll: () => [] },
+    document: {
+      documentElement: { lang: 'en' },
+      getElementById: id => elements[id],
+      querySelectorAll: () => []
+    },
     dateCheckinBienEtre: () => 'today', reinitialiserHumeurBienEtre() {},
     afficherCheckinBienEtre() {},
     makeTextElement: (tag, text) => ({ tag, textContent: text }),
-    planningRequest: url => url === '/api/wellbeing/check-in'
+    planningRequest: url => url === '/api/wellbeing/check-in?language=en'
       ? new Promise(resolve => { resolveLoad = resolve; }) : Promise.resolve({ contacts: [] })
   };
   const start = page.indexOf('    async function chargerCheckinBienEtre()');

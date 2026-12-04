@@ -251,13 +251,13 @@
           Les demandes et décisions sont conservées ; leur durée de conservation reste à préciser.
         </p>
         <p>
-          Pour la vérification de bien-être, le texte de votre réponse est transmis à OpenAI afin de générer une
-          réponse empathique et une indication automatisée signalant éventuellement des propos préoccupants
-          (avec le paramètre de non-stockage de l’API). Cette indication peut être erronée ou ne pas détecter une
-          situation. Votre réponse, la réponse IA, l’indication, le statut de la vérification et vos
-          choix de partage sont conservés dans l’application pendant 30 jours au maximum. Vous pouvez choisir,
+          Pour la vérification de bien-être, le texte de votre réponse est transmis à OpenAI uniquement pour produire
+          un signal indicatif de sécurité (avec le paramètre de non-stockage de l’API). Cette indication peut être
+          erronée ou ne pas détecter une situation. L’application affiche un message fixe, et non une réponse générée
+          librement par l’IA. Votre réponse, le message fixe, l’indication, le statut de la vérification et vos choix de
+          partage sont conservés dans l’application pendant 30 jours au maximum. Vous pouvez choisir,
           pour chaque vérification de bien-être, un ou plusieurs de vos contacts actifs ayant le rôle d’aidant. Seul le texte de
-          votre réponse leur est alors accessible après connexion ; la réponse IA ne leur est pas transmise.
+          votre réponse leur est alors accessible après connexion ; le message fixe ne leur est pas transmis.
           Un tuteur légal vérifié peut également consulter les vérifications de bien-être du profil senior qui lui est associé.
           Les destinataires des partages reçoivent une notification neutre qui ne contient pas votre réponse. Cette vérification de bien-être n’est ni un service
           d’urgence ni un dispositif de surveillance ou d’alerte automatique.
@@ -277,7 +277,8 @@
           en dehors de Génération Liaison. L’application ne conserve pas l’audio et ne l’envoie pas à OpenAI.
           Si vous demandez une reformulation dans la messagerie et confirmez, votre seul brouillon est envoyé à
           OpenAI avec le paramètre de non-stockage de l’API ; la proposition n’est pas enregistrée ni envoyée à votre
-          contact sans votre action. Pour la vérification de bien-être, le texte soumis est transmis pour préparer la réponse IA.
+          contact sans votre action. Pour la vérification de bien-être, le texte soumis est transmis à OpenAI pour produire
+          un signal indicatif de sécurité ; l’application affiche un message fixe.
         </p>
         <p>Si vous demandez une proposition de tâche et confirmez, seule la note saisie (ou, si elle est vide, le titre) et la date du jour à Paris sont transmis à OpenAI avec le paramètre de non-stockage de l’API. Vérifiez le titre et la date proposés : aucune tâche n’est créée sans votre action.</p>
         <p>

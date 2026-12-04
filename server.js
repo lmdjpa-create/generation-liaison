@@ -17,6 +17,7 @@ const { searchGooglePlaces, mergeExternalProfessionals } = require('./google-dir
 const {
   generateAdminReply,
   generateWellbeingAssessment,
+  wellbeingFixedReply,
   generatePersonalReply,
   suggestMessageRewrite,
   suggestTask,
@@ -38,6 +39,7 @@ const {
 require('dotenv').config();
 
 const app = express();
+const SENIOR_GENERATIVE_CHAT_ENABLED = false;
 const pool = process.env.DATABASE_URL
   ? new Pool({
       connectionString: process.env.DATABASE_URL,
@@ -511,7 +513,10 @@ app.get('/api/wellbeing/check-in', requireAuth, async (req, res) => {
       checkin: rows[0] ? {
         id: rows[0].id,
         response: rows[0].response,
-        assistantReply: rows[0].assistant_reply,
+        assistantReply: wellbeingFixedReply(
+          rows[0].safety_concern,
+          req.query.language === 'en' ? 'en' : 'fr'
+        ),
         safetyConcern: rows[0].safety_concern,
         safetyCheckStatus: rows[0].safety_check_status,
         safetyNotifiedAidants: rows[0].safety_notified_aidants,
@@ -707,7 +712,8 @@ app.post('/api/wellbeing/check-in/:checkinId/safety-response', requireAuth, asyn
     client = await pool.connect();
     await client.query('BEGIN');
     const { rows } = await client.query(
-      `SELECT id, safety_check_status
+      `SELECT id, safety_check_status, safety_notified_aidants,
+              created_at <= CURRENT_TIMESTAMP - INTERVAL '60 seconds' AS no_response_due
        FROM app_wellbeing_checkins
        WHERE id = $1 AND user_id = $2 AND safety_concern = TRUE
          AND expires_at > CURRENT_TIMESTAMP
@@ -721,7 +727,18 @@ app.post('/api/wellbeing/check-in/:checkinId/safety-response', requireAuth, asyn
     }
     if (checkin.safety_check_status !== 'awaiting_response') {
       await client.query('ROLLBACK');
+      if (checkin.safety_check_status === response) {
+        res.set('Cache-Control', 'private, no-store');
+        return res.json({
+          safetyCheckStatus: checkin.safety_check_status,
+          notifiedAidants: checkin.safety_notified_aidants
+        });
+      }
       return res.status(409).json({ error: 'Cette vérification de sécurité a déjà été traitée.' });
+    }
+    if (response === 'no_response' && !checkin.no_response_due) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Le délai de 60 secondes n’est pas encore écoulé.' });
     }
 
     let notifiedAidants = 0;
@@ -775,7 +792,7 @@ app.post('/api/wellbeing/check-in/:checkinId/emergency-alert', requireAuth, asyn
     client = await pool.connect();
     await client.query('BEGIN');
     const { rows } = await client.query(
-      `SELECT id, safety_check_status
+      `SELECT id, safety_check_status, emergency_number, safety_notified_aidants
        FROM app_wellbeing_checkins
        WHERE id = $1 AND user_id = $2 AND safety_concern = TRUE
          AND expires_at > CURRENT_TIMESTAMP
@@ -783,7 +800,16 @@ app.post('/api/wellbeing/check-in/:checkinId/emergency-alert', requireAuth, asyn
       [req.params.checkinId, req.authUser.id]
     );
     const checkin = rows[0];
-    if (!checkin || checkin.safety_check_status !== 'needs_help') {
+    if (!checkin) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Confirmez d’abord que vous avez besoin d’aide.' });
+    }
+    if (checkin.safety_check_status === 'emergency_confirmed' && checkin.emergency_number === number) {
+      await client.query('ROLLBACK');
+      res.set('Cache-Control', 'private, no-store');
+      return res.json({ notificationsQueued: checkin.safety_notified_aidants });
+    }
+    if (checkin.safety_check_status !== 'needs_help') {
       await client.query('ROLLBACK');
       return res.status(409).json({ error: 'Confirmez d’abord que vous avez besoin d’aide.' });
     }
@@ -958,6 +984,7 @@ app.get('/api/assistant/profile', requireAuth, async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     res.json({
       enabled: profile?.enabled === true && Boolean(profile.consented_at),
+      generativeChatAvailable: req.authUser.role !== 'senior' || SENIOR_GENERATIVE_CHAT_ENABLED,
       consented: Boolean(profile?.consented_at),
       language: profile?.language || 'fr',
       customInstructions: profile?.custom_instructions || ''
@@ -1005,6 +1032,7 @@ app.patch('/api/assistant/profile', requireAuth, async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     res.json({
       enabled: profile.enabled && Boolean(profile.consented_at),
+      generativeChatAvailable: req.authUser.role !== 'senior' || SENIOR_GENERATIVE_CHAT_ENABLED,
       consented: Boolean(profile.consented_at),
       language: profile.language,
       customInstructions: profile.custom_instructions
@@ -1046,7 +1074,9 @@ app.get('/api/assistant/conversation', requireAuth, async (req, res) => {
     );
     const profile = profileRows[0];
     res.json({
-      assistantEnabled: profile?.enabled === true && Boolean(profile.consented_at),
+      assistantEnabled: (req.authUser.role !== 'senior' || SENIOR_GENERATIVE_CHAT_ENABLED) &&
+        profile?.enabled === true && Boolean(profile.consented_at),
+      generativeChatAvailable: req.authUser.role !== 'senior' || SENIOR_GENERATIVE_CHAT_ENABLED,
       personalConsent: Boolean(profile?.consented_at),
       language: profile?.language || 'fr',
       customInstructions: profile?.custom_instructions || '',
@@ -1227,6 +1257,9 @@ app.post('/api/assistant/message', requireAuth, async (req, res) => {
     const profile = profiles[0];
     if (!profile?.enabled || !profile.consented_at) {
       return res.status(403).json({ error: 'Activez d’abord votre profil personnel Lia et confirmez votre consentement.' });
+    }
+    if (req.authUser.role === 'senior' && !SENIOR_GENERATIVE_CHAT_ENABLED) {
+      return res.status(503).json({ error: 'Le chat génératif de Lia est temporairement désactivé pour les comptes senior.' });
     }
     if (!process.env.OPENAI_API_KEY) {
       return res.status(503).json({ error: 'Lia n’est pas encore configuré par l’équipe.' });

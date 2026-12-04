@@ -488,6 +488,17 @@
         .card, .form-card { background: rgba(255, 255, 255, 0.9); }
         .notification-card { border: 1px solid #e3eee9; }
         .notification-card.unread { border-left-color: var(--brand); }
+        .notification-card-close {
+            display: block;
+            min-height: 44px;
+            margin: 10px 0 0 auto;
+            padding: 8px 14px;
+            border: 1px solid #17684f;
+            border-radius: 10px;
+            background: white;
+            color: #155e48;
+            font-weight: 700;
+        }
         .notification-bubble {
             background: #fff6dc;
             color: #20313c;
@@ -1425,20 +1436,21 @@
             <details class="senior-disclosure senior-explanation" data-help-for="#wellbeing-dictation-button">
                 <summary>Explications</summary>
                 <div class="gl-help-bubble">
-                <p class="helper-text">Vous pouvez écrire votre réponse ou la dicter. L’assistant IA vous répondra par écrit.</p>
+                <p class="helper-text">Vous pouvez écrire votre réponse ou la dicter. L’IA fournit un signal indicatif de sécurité ; l’application affichera un message fixe.</p>
                 </div>
             </details>
-            <div class="schedule-notice" role="note">Cette fonction n’est pas un service d’urgence et ne surveille pas votre sécurité. En cas de danger immédiat en France, appelez le 112 ou le 15. Dans un autre pays, contactez les secours locaux.</div>
+            <div class="schedule-notice" role="note">Cette fonction n’est pas un service d’urgence. L’IA peut se tromper ou ne pas repérer une situation urgente et ne surveille pas votre sécurité. En cas de danger immédiat en France, appelez le 112 ou le 15. Dans un autre pays, contactez les secours locaux.</div>
             <form id="wellbeing-checkin-form" class="form-grid">
                 <p id="wellbeing-mood-prompt" aria-live="polite">Bonjour. Comment allez-vous aujourd’hui ?</p>
                 <p id="wellbeing-mood-status" class="helper-text" aria-live="polite"></p>
+                <p id="wellbeing-openai-disclosure" class="helper-text" role="note">Le texte envoyé est transmis à OpenAI pour produire un signal indicatif de sécurité. L’application affiche un message fixe, et non une réponse générée librement par l’IA. Votre réponse et le message affiché sont conservés dans l’application pendant 30 jours maximum. Le partage avec les aidants est facultatif et se confirme séparément.</p>
                 <label for="wellbeing-checkin-response">Votre réponse</label>
-                <textarea id="wellbeing-checkin-response" maxlength="1200" placeholder="Écrivez ici comment vous vous sentez..." required></textarea>
+                <textarea id="wellbeing-checkin-response" aria-describedby="wellbeing-openai-disclosure" maxlength="1200" placeholder="Écrivez ici comment vous vous sentez..." required></textarea>
                 <button type="button" id="wellbeing-dictation-button">🎙️ Dicter ma réponse</button>
                 <p id="wellbeing-dictation-status" class="helper-text" aria-live="polite">La dictée dépend du navigateur et peut être traitée par son fournisseur. L’audio n’est ni conservé par Génération Liaison ni envoyé à OpenAI ; seul le texte que vous soumettez est transmis à OpenAI.</p>
                 <fieldset class="form-grid">
                     <legend>Partager votre réponse (facultatif)</legend>
-                    <p class="helper-text">Choisissez les aidants autorisés à la lire dans l’application. La réponse de l’IA ne leur est pas transmise.</p>
+                    <p class="helper-text">Choisissez les aidants autorisés à la lire dans l’application. Le message fixe affiché ne leur est pas transmis.</p>
                     <div id="wellbeing-aidant-contacts" aria-live="polite">Chargement des aidants…</div>
                     <label class="notification-choice"><input type="checkbox" id="wellbeing-share-confirmation"> Je confirme l’envoi de ma réponse aux aidants sélectionnés.</label>
                 </fieldset>
@@ -1456,8 +1468,8 @@
             <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon assistant personnel Lia (version payante)</summary>
             <div class="assistant-chat">
             <details class="senior-disclosure" id="senior-louis-options">
-            <summary>Options IA personnelles (Premium)</summary>
-            <p class="helper-text" style="margin:0;">Lia peut vous aider au quotidien. La fonction personnelle est réservée à un abonnement payant actif. Lia ne surveille personne et ne contacte aucun proche ou secours automatiquement.</p>
+            <summary>Réglages personnels de Lia (Premium)</summary>
+            <p class="helper-text" style="margin:0;">Lia peut lire vos rendez-vous du jour et vous aider à préparer une tâche. Elle ne surveille personne et ne contacte aucun proche ou secours automatiquement.</p>
             <label class="notification-choice"><input id="senior-louis-consent" type="checkbox"> J’autorise Lia à utiliser mes préférences personnelles.</label>
             <label for="senior-louis-language">Langue</label>
             <select id="senior-louis-language"><option value="fr">Français</option><option value="en">English</option></select>
@@ -1466,6 +1478,7 @@
             <button type="button" id="senior-louis-save">Enregistrer mon profil Lia</button>
             <button type="button" id="senior-louis-today">Lire les rendez-vous d’aujourd’hui</button>
             <div id="senior-louis-status" class="helper-text" role="status" aria-live="polite"></div>
+            <p id="senior-louis-chat-unavailable" class="helper-text" role="status" aria-live="polite" hidden>Le chat génératif de Lia est temporairement désactivé pour les comptes senior. Vous pouvez toujours lire vos rendez-vous, préparer une tâche ou contacter l’équipe.</p>
             <button type="button" id="senior-louis-retry" hidden>Réessayer de charger le profil Lia</button>
             <div id="senior-louis-messages" class="assistant-messages" aria-live="polite"></div>
             <form id="senior-louis-form" class="assistant-chat-form">
@@ -1477,18 +1490,22 @@
                 <option value="message">Préparer un message</option>
                 <option value="verification">Préparer une liste de vérification</option>
               </select>
-              <button type="button" onclick="preparerQuestionLouis('senior-louis')">Préparer sans envoyer</button>
-              <p class="helper-text">Complétez et vérifiez la question avant de l’envoyer. Ne renseignez pas de données de santé ou sensibles. Lia peut se tromper : vérifiez auprès de l’organisme concerné.</p>
-              <label for="senior-louis-message">Votre demande à Lia</label>
-              <textarea id="senior-louis-message" maxlength="1200" required></textarea>
-              <p class="helper-text">Votre demande est envoyée à OpenAI après confirmation. Ne renseignez pas de données de santé ou sensibles.</p>
-              <label class="notification-choice"><input type="checkbox" id="senior-louis-share-today"> Joindre le résumé autorisé du jour à cette demande</label>
-              <p class="helper-text">Facultatif : des noms, rendez-vous, interventions, tâches et nombres de messages ou notifications non lus peuvent être envoyés à OpenAI avec votre demande. Ne transmettez pas d’informations médicales ou sensibles.</p>
-              <button type="button" id="senior-louis-preview-today">Voir le résumé sans l’envoyer à l’IA</button>
-              <button type="button" id="senior-louis-hide-preview" hidden>Masquer le résumé</button>
-              <p class="helper-text">Le résumé est actualisé au moment de l’envoi et peut avoir changé.</p>
-              <p id="senior-louis-today-preview" role="status" aria-live="polite"></p>
-              <button type="submit" id="senior-louis-send">Envoyer à Lia</button>
+              <div id="senior-louis-generative-controls" hidden>
+                <button type="button" onclick="preparerQuestionLouis('senior-louis')">Préparer sans envoyer</button>
+                <p class="helper-text">Complétez et vérifiez la question avant de l’envoyer. Ne renseignez pas de données de santé ou sensibles. Lia peut se tromper : vérifiez auprès de l’organisme concerné.</p>
+                <label for="senior-louis-message">Votre demande à Lia</label>
+                <textarea id="senior-louis-message" maxlength="1200" required></textarea>
+                <p class="helper-text">Votre demande est envoyée à OpenAI après confirmation. Ne renseignez pas de données de santé ou sensibles.</p>
+                <div id="senior-louis-sharing-controls">
+                  <label class="notification-choice"><input type="checkbox" id="senior-louis-share-today"> Joindre le résumé autorisé du jour à cette demande</label>
+                  <p class="helper-text">Facultatif : des noms, rendez-vous, interventions, tâches et nombres de messages ou notifications non lus peuvent être envoyés à OpenAI avec votre demande. Ne transmettez pas d’informations médicales ou sensibles.</p>
+                  <button type="button" id="senior-louis-preview-today">Voir le résumé sans l’envoyer à l’IA</button>
+                  <button type="button" id="senior-louis-hide-preview" hidden>Masquer le résumé</button>
+                  <p class="helper-text">Le résumé est actualisé au moment de l’envoi et peut avoir changé.</p>
+                  <p id="senior-louis-today-preview" role="status" aria-live="polite"></p>
+                </div>
+                <button type="submit" id="senior-louis-send" disabled hidden>Envoyer à Lia</button>
+              </div>
               <button type="button" onclick="ouvrirPreparationTacheLouis()">Préparer une tâche à vérifier</button>
               <button type="button" onclick="copierDemandeVersTacheLouis()">Copier ma demande dans une note de tâche</button>
               <p class="helper-text">La tâche sera créée uniquement lorsque vous choisirez « Ajouter » dans le formulaire.</p>
@@ -7126,7 +7143,9 @@
             'Votre réponse du jour est enregistrée. Elle sera supprimée automatiquement après 30 jours.'));
         result.append(texteTraduitBienEtre(makeTextElement('h4', ''), 'Votre réponse'));
         result.append(makeTextElement('p', checkin.response));
-        result.append(texteTraduitBienEtre(makeTextElement('h4', ''), 'La réponse de votre assistant IA'));
+        result.append(texteTraduitBienEtre(makeTextElement('h4', ''), 'Réponse indicative de votre assistant IA'));
+        result.append(texteTraduitBienEtre(makeTextElement('p', '', 'helper-text'),
+            'Lia peut se tromper. Ce texte ne constitue pas un diagnostic ni un avis médical. Si vous avez une question de santé, vous pourriez demander l’avis d’un professionnel.'));
         result.append(makeTextElement('p', checkin.assistantReply));
         afficherSuiviSecuriteBienEtre(safetyResult, checkin);
     }
@@ -7169,7 +7188,7 @@
         status.setAttribute('aria-live', 'polite');
 
         if (checkin.safetyCheckStatus === 'awaiting_response') {
-            texteTraduitBienEtre(status, 'Est-ce que tout va bien ? Avez-vous besoin d’aide ? Aucun appel ne sera passé automatiquement. Si vous ne répondez pas sous 60 secondes pendant que l’application est ouverte, vos aidants actifs seront informés.');
+            texteTraduitBienEtre(status, 'Est-ce que tout va bien ? Avez-vous besoin d’aide ? Aucun appel ne sera passé automatiquement. Si vous ne répondez pas sous 60 secondes pendant que l’application est ouverte, l’application essaiera de prévenir vos aidants actifs. La notification peut échouer.');
             const actions = document.createElement('div');
             actions.className = 'emergency-call-actions';
             const safeButton = document.createElement('button');
@@ -7261,7 +7280,9 @@
                 afficherCheckinBienEtre(currentWellbeingCheckin);
             }
         } catch (error) {
-            statusElement.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer votre réponse.');
+            if (currentWellbeingCheckin?.id === checkinId) {
+                texteTraduitBienEtre(statusElement, 'Votre réponse ou l’alerte n’a pas pu être confirmée. Aucun appel n’est passé automatiquement. En cas de danger immédiat, contactez les secours locaux ou demandez à une personne proche de le faire. Vérifiez la situation avant de réessayer.');
+            }
         }
     }
 
@@ -7278,7 +7299,8 @@
         const contacts = document.getElementById('wellbeing-aidant-contacts');
         status.textContent = window.generationLiaisonTranslate('Chargement de votre vérification de bien-être…');
         try {
-            const result = await planningRequest('/api/wellbeing/check-in');
+            const language = document.documentElement.lang === 'en' ? 'en' : 'fr';
+            const result = await planningRequest(`/api/wellbeing/check-in?language=${language}`);
             if (loadId !== wellbeingLoadId || connectedUser?.id !== userId ||
                 connectedUser.role !== 'senior' || today !== dateCheckinBienEtre()) return;
             wellbeingLoadedDate = today;
@@ -7456,7 +7478,9 @@
                 : window.generationLiaisonTranslate('Votre réponse a été enregistrée. Elle n’a pas été partagée.');
         } catch (error) {
             if (loadId !== wellbeingLoadId || connectedUser?.id !== userId || today !== dateCheckinBienEtre()) return;
-            status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer votre vérification de bien-être.');
+            status.textContent = error?.status === 409 || !Number.isInteger(error?.status) || error.status >= 500
+                ? window.generationLiaisonTranslate('Votre réponse a peut-être été enregistrée. Rechargez la page pour vérifier avant de réessayer ; le texte encore saisi pourrait être effacé. En cas de danger immédiat, contactez les secours locaux.')
+                : window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer votre vérification de bien-être.');
             button.disabled = false;
         }
     });
@@ -8905,6 +8929,20 @@
         details.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
+    function actualiserDisponibiliteChatSenior(available) {
+        const warning = document.getElementById('senior-louis-chat-unavailable');
+        const generativeControls = document.getElementById('senior-louis-generative-controls');
+        const send = document.getElementById('senior-louis-send');
+        const shareToday = document.getElementById('senior-louis-share-today');
+        if (warning) warning.hidden = available;
+        if (generativeControls) generativeControls.hidden = !available;
+        if (shareToday && !available) shareToday.checked = false;
+        if (send) {
+            send.hidden = !available;
+            if (!available) send.disabled = true;
+        }
+    }
+
     async function chargerProfilLouis(prefix) {
         if (!connectedUser || !['senior', 'aidant', 'pro', 'staff'].includes(connectedUser.role)) return;
         if (louisProfileSaving[prefix]?.userId === connectedUser.id &&
@@ -8938,6 +8976,8 @@
         try {
             const result = await planningRequest('/api/assistant/profile');
             if (!current()) return;
+            const generativeChatAvailable = prefix !== 'senior-louis' || result.generativeChatAvailable === true;
+            if (prefix === 'senior-louis') actualiserDisponibiliteChatSenior(generativeChatAvailable);
             if (consent) consent.checked = result.consented;
             if (language) language.value = result.language || 'fr';
             if (instructions) instructions.value = result.customInstructions || '';
@@ -8947,7 +8987,7 @@
             for (const input of [consent, language, instructions, save]) {
                 if (input) input.disabled = false;
             }
-            if (send) send.disabled = !result.enabled;
+            if (send) send.disabled = !result.enabled || !generativeChatAvailable;
             await chargerConversationLouis(prefix);
         } catch (error) {
             if (current()) {
@@ -8986,10 +9026,12 @@
                 method: 'PATCH', body
             });
             if (!current()) return;
+            const generativeChatAvailable = prefix !== 'senior-louis' || result.generativeChatAvailable === true;
+            if (prefix === 'senior-louis') actualiserDisponibiliteChatSenior(generativeChatAvailable);
             status.textContent = result.enabled
                 ? window.generationLiaisonTranslate('Votre profil personnel Lia est actif.')
                 : window.generationLiaisonTranslate('Lia est désactivée. Vos préférences ont été retirées.');
-            if (send) send.disabled = !result.enabled;
+            if (send) send.disabled = !result.enabled || !generativeChatAvailable;
             await chargerConversationLouis(prefix);
         } catch (error) {
             if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer votre profil Lia.');
@@ -9258,6 +9300,8 @@
         try {
             const result = await planningRequest('/api/assistant/conversation');
             if (!current()) return;
+            const generativeChatAvailable = result.generativeChatAvailable === true;
+            actualiserDisponibiliteChatSenior(generativeChatAvailable);
             messages.replaceChildren();
             result.messages.forEach(message => {
                 const item = document.createElement('div');
@@ -10650,6 +10694,17 @@
         const role = connectedUser.role;
         const userId = connectedUser.id;
         const authorization = authHeaders(false).Authorization;
+        const ajouterFermerNotification = card => {
+            const close = document.createElement('button');
+            close.type = 'button';
+            close.className = 'notification-card-close';
+            close.textContent = 'Fermer';
+            if (typeof close.setAttribute === 'function') close.setAttribute('aria-label', 'Fermer cette notification');
+            if (typeof close.addEventListener === 'function') close.addEventListener('click', () => {
+                if (typeof card.remove === 'function') card.remove();
+            });
+            card.append(close);
+        };
         const isCurrentSession = () => connectedUser?.id === userId && connectedUser?.role === role &&
             authHeaders(false).Authorization === authorization;
         const loadId = ++notificationLoadId;
@@ -10699,6 +10754,7 @@
                     notificationReadEntries.push({ id: notification.id, userId, role, authorization, card, status: readStatus });
                 }
                 if (careVisitChanged) {
+                    ajouterFermerNotification(card);
                     container.append(card);
                     return;
                 }
@@ -10712,6 +10768,7 @@
                         document.getElementById(`${role}-links-details`).open = true;
                     });
                     card.append(button);
+                    ajouterFermerNotification(card);
                     container.append(card);
                     return;
                 }
@@ -10758,6 +10815,7 @@
                 }
                 actions.append(accept, decline);
                 card.append(actions);
+                ajouterFermerNotification(card);
                 container.append(card);
             });
             surveillerNotificationsVisibles();
@@ -18280,8 +18338,42 @@
         });
     }
 
+    function configurerExplicationsTemporisees() {
+        document.querySelectorAll('.senior-explanation').forEach(details => {
+            let timer = null;
+            const clearTimer = () => {
+                if (timer !== null) {
+                    clearTimeout(timer);
+                    timer = null;
+                }
+            };
+            const ouvrirApresDelai = () => {
+                clearTimer();
+                timer = setTimeout(() => {
+                    if (details.open) return;
+                    details.dataset.helpHoverOpen = 'true';
+                    details.open = true;
+                }, 2000);
+            };
+            const fermerApresSortie = () => {
+                clearTimer();
+                if (details.dataset.helpHoverOpen === 'true') {
+                    details.open = false;
+                    delete details.dataset.helpHoverOpen;
+                }
+            };
+            details.addEventListener('pointerenter', ouvrirApresDelai);
+            details.addEventListener('pointerleave', fermerApresSortie);
+            details.addEventListener('focusin', ouvrirApresDelai);
+            details.addEventListener('focusout', fermerApresSortie);
+        });
+    }
+
     async function initApp() {
         configurerTuilesAidant();
+        if (typeof configurerExplicationsTemporisees === 'function') {
+            configurerExplicationsTemporisees();
+        }
         configurerAlbumJournal();
         configurerPasseportUrgence();
         configurerQrVisiteDomicile();
@@ -18405,6 +18497,15 @@
                 card.append(makeTextElement('strong', content.title));
                 card.append(makeTextElement('p', content.message));
                 card.append(makeTextElement('small', formatDateTime(notification.createdAt), 'helper-text'));
+                const close = document.createElement('button');
+                close.type = 'button';
+                close.className = 'notification-card-close';
+                close.textContent = 'Fermer';
+                if (typeof close.setAttribute === 'function') close.setAttribute('aria-label', 'Fermer cette notification');
+                if (typeof close.addEventListener === 'function') close.addEventListener('click', () => {
+                    if (typeof card.remove === 'function') card.remove();
+                });
+                card.append(close);
                 opened.replaceChildren();
                 if (notification.type === 'private_message' && notification.senderUserId &&
                     ['senior', 'aidant', 'pro'].includes(connectedUser.role)) {
