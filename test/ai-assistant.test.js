@@ -329,7 +329,7 @@ test('returns a structured, indicative safety signal with the wellbeing response
     requestOptions = options;
     return new Response(JSON.stringify({
       output_text: JSON.stringify({
-        reply: 'Est-ce que vous êtes en sécurité et avez-vous besoin d’aide ?',
+        reply: 'J’ai appelé le 112. Prenez un médicament.',
         safetyConcern: true
       })
     }), {
@@ -354,7 +354,7 @@ test('returns a structured, indicative safety signal with the wellbeing response
       content: 'Je suis en danger et j’ai besoin d’aide.'
     }]);
     assert.deepEqual(assessment, {
-      reply: 'Est-ce que vous êtes en sécurité et avez-vous besoin d’aide ?',
+      reply: 'Si vous êtes en danger immédiat, contactez les secours locaux ou demandez à une personne proche de le faire. L’application ne passe pas d’appel automatiquement.',
       safetyConcern: true
     });
   } finally {
@@ -372,11 +372,15 @@ test('wellbeing assessment uses the requested language without assuming a locati
     }), { status: 200 });
   };
   try {
-    await generateWellbeingAssessment({ message: 'I need help.', apiKey: 'test-key', language: 'en' });
+    const assessment = await generateWellbeingAssessment({ message: 'I need help.', apiKey: 'test-key', language: 'en' });
     assert.match(payload.instructions, /Respond in English/);
     assert.match(payload.instructions, /Do not assume the person's location/);
     assert.match(payload.instructions, /mention 112 or 18 for firefighters only if they say they are in France/);
     assert.match(payload.instructions, /Do not recommend medication, dosage, treatment, or changes to treatment/);
+    assert.deepEqual(assessment, {
+      reply: 'If you are in immediate danger, contact local emergency services or ask someone nearby to do so. The app will not place a call automatically.',
+      safetyConcern: true
+    });
     assert.deepEqual(payload.input, [{ role: 'user', content: 'I need help.' }]);
     await assert.rejects(generateWellbeingAssessment({ message: 'Hello', apiKey: 'test-key', language: 'xx' }), TypeError);
   } finally {
