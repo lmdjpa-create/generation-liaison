@@ -14,6 +14,7 @@ test('coordination and Lia question templates translate to English', () => {
   assert.equal(translate('Organiser une activité'), 'Organize an activity');
   assert.match(translate('Le chat génératif de Lia est temporairement désactivé pour les comptes senior. Vous pouvez toujours lire vos rendez-vous, préparer une tâche ou contacter l’équipe.'),
     /temporarily unavailable for senior accounts/);
+  assert.equal(translate('Réglages personnels de Lia (Premium)'), 'Personal Lia settings (Premium)');
   assert.equal(
     translate('Explique-moi simplement les étapes de cette démarche et indique-moi où vérifier les informations : '),
     'Simply explain the steps of this procedure and tell me where to check the information: '

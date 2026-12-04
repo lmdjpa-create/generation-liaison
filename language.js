@@ -423,6 +423,8 @@
     'Lia personnelle est disponible uniquement avec la version payante active.': 'Personal Lia is available only with an active paid version.',
     'Votre profil personnel Lia est actif.': 'Your personal Lia profile is active.',
     'Le chat génératif de Lia est temporairement désactivé pour les comptes senior. Vous pouvez toujours lire vos rendez-vous, préparer une tâche ou contacter l’équipe.': 'Lia’s generative chat is temporarily unavailable for senior accounts. You can still read your appointments, prepare a task, or contact the team.',
+    'Réglages personnels de Lia (Premium)': 'Personal Lia settings (Premium)',
+    'Lia peut lire vos rendez-vous du jour et vous aider à préparer une tâche. Elle ne surveille personne et ne contacte aucun proche ou secours automatiquement.': 'Lia can read your appointments for today and help you prepare a task. It does not monitor anyone or automatically contact family or emergency services.',
     'Confirmez votre consentement pour activer Lia.': 'Confirm your consent to activate Lia.',
     'Le profil personnel de Lia n’est pas disponible pour ce type de compte.': 'The personal Lia profile is not available for this account type.',
     'Ouvrir Lia et faire entendre son accueil au démarrage sur cet appareil': 'Open Lia and play its welcome automatically when this device starts the app',

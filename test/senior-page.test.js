@@ -2294,6 +2294,8 @@ test('senior feature sections retain their content and can open programmatically
 });
 
 test('senior chat availability hides OpenAI controls but keeps local assistance available', () => {
+  assert.match(source, /<summary>Réglages personnels de Lia \(Premium\)<\/summary>/);
+  assert.match(source, /Lia peut lire vos rendez-vous du jour et vous aider à préparer une tâche/);
   const seniorForm = extract('<form id="senior-louis-form"', '</form>');
   const generativeControlsEnd = seniorForm.indexOf('</div>', seniorForm.indexOf('id="senior-louis-generative-controls"'));
   const taskPreparation = seniorForm.indexOf('onclick="ouvrirPreparationTacheLouis()"');
