@@ -488,6 +488,17 @@
         .card, .form-card { background: rgba(255, 255, 255, 0.9); }
         .notification-card { border: 1px solid #e3eee9; }
         .notification-card.unread { border-left-color: var(--brand); }
+        .notification-card-close {
+            display: block;
+            min-height: 44px;
+            margin: 10px 0 0 auto;
+            padding: 8px 14px;
+            border: 1px solid #17684f;
+            border-radius: 10px;
+            background: white;
+            color: #155e48;
+            font-weight: 700;
+        }
         .notification-bubble {
             background: #fff6dc;
             color: #20313c;
@@ -18313,8 +18324,40 @@
         });
     }
 
+    function configurerExplicationsTemporisees() {
+        document.querySelectorAll('.senior-explanation').forEach(details => {
+            let timer = null;
+            const clearTimer = () => {
+                if (timer !== null) {
+                    clearTimeout(timer);
+                    timer = null;
+                }
+            };
+            const ouvrirApresDelai = () => {
+                clearTimer();
+                timer = setTimeout(() => {
+                    if (details.open) return;
+                    details.dataset.helpHoverOpen = 'true';
+                    details.open = true;
+                }, 2000);
+            };
+            const fermerApresSortie = () => {
+                clearTimer();
+                if (details.dataset.helpHoverOpen === 'true') {
+                    details.open = false;
+                    delete details.dataset.helpHoverOpen;
+                }
+            };
+            details.addEventListener('pointerenter', ouvrirApresDelai);
+            details.addEventListener('pointerleave', fermerApresSortie);
+            details.addEventListener('focusin', ouvrirApresDelai);
+            details.addEventListener('focusout', fermerApresSortie);
+        });
+    }
+
     async function initApp() {
         configurerTuilesAidant();
+        configurerExplicationsTemporisees();
         configurerAlbumJournal();
         configurerPasseportUrgence();
         configurerQrVisiteDomicile();
@@ -18438,6 +18481,15 @@
                 card.append(makeTextElement('strong', content.title));
                 card.append(makeTextElement('p', content.message));
                 card.append(makeTextElement('small', formatDateTime(notification.createdAt), 'helper-text'));
+                const close = document.createElement('button');
+                close.type = 'button';
+                close.className = 'notification-card-close';
+                close.textContent = 'Fermer';
+                if (typeof close.setAttribute === 'function') close.setAttribute('aria-label', 'Fermer cette notification');
+                if (typeof close.addEventListener === 'function') close.addEventListener('click', () => {
+                    if (typeof card.remove === 'function') card.remove();
+                });
+                card.append(close);
                 opened.replaceChildren();
                 if (notification.type === 'private_message' && notification.senderUserId &&
                     ['senior', 'aidant', 'pro'].includes(connectedUser.role)) {

@@ -64,6 +64,41 @@ test('senior shortcuts pair decorative pictograms with their existing readable a
   }
 });
 
+test('senior explanations stay closed until hover or focus lasts two seconds', () => {
+  assert.match(source, /function configurerExplicationsTemporisees\(\)/);
+  assert.match(source, /}, 2000\);/);
+  const details = {
+    open: false,
+    dataset: {},
+    listeners: {},
+    addEventListener(type, handler) { this.listeners[type] = handler; }
+  };
+  let timer;
+  const context = {
+    document: { querySelectorAll: () => [details] },
+    setTimeout(callback, delay) {
+      assert.equal(delay, 2000);
+      timer = callback;
+      return 1;
+    },
+    clearTimeout() {}
+  };
+  vm.runInNewContext(extract('    function configurerExplicationsTemporisees()', '    async function initApp'), context);
+  context.configurerExplicationsTemporisees();
+  details.listeners.pointerenter();
+  timer();
+  assert.equal(details.open, true);
+  assert.equal(details.dataset.helpHoverOpen, 'true');
+  details.listeners.pointerleave();
+  assert.equal(details.open, false);
+});
+
+test('notification cards provide a visible close button', () => {
+  assert.match(source, /\.notification-card-close\s*\{/);
+  assert.match(source, /close\.textContent = 'Fermer'/);
+  assert.match(source, /close\.addEventListener\('click', \(\) => card\.remove\(\)\)/);
+});
+
 test('switching between sign-in and registration moves focus into the visible form', () => {
   const focused = [];
   const heading = label => ({ focus() { focused.push(label); } });
