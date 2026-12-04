@@ -307,6 +307,8 @@ test('sends only the submitted wellbeing text to OpenAI without storing the resp
 
     assert.equal(body.store, false);
     assert.match(body.instructions, /sans diagnostic/);
+    assert.match(body.instructions, /ne liste pas de causes possibles, même sous forme d’hypothèses/);
+    assert.match(body.instructions, /Ne transforme pas les émotions ordinaires en diagnostic/);
     assert.match(body.instructions, /présente-la comme une possibilité facultative/);
     assert.match(body.instructions, /ne promets pas qu’elle guérira, apaisera ou aidera/);
     assert.match(body.instructions, /112/);
