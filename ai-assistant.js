@@ -312,8 +312,8 @@ async function generateWellbeingAssessment({ message, apiKey, model = 'gpt-4.1-m
   return {
     reply: assessment.safetyConcern
       ? language === 'en'
-        ? 'If you are in immediate danger, contact local emergency services or ask someone nearby to do so. The app will not place a call automatically.'
-        : 'Si vous êtes en danger immédiat, contactez les secours locaux ou demandez à une personne proche de le faire. L’application ne passe pas d’appel automatiquement.'
+        ? 'If you or someone else is in immediate danger, contact local emergency services or ask someone nearby to do so. The app will not place a call automatically.'
+        : 'Si vous-même ou une autre personne est en danger immédiat, contactez les secours locaux ou demandez à une personne proche de le faire. L’application ne passe pas d’appel automatiquement.'
       : assessment.reply.trim(),
     safetyConcern: assessment.safetyConcern
   };

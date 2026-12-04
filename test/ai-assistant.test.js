@@ -354,7 +354,7 @@ test('returns a structured, indicative safety signal with the wellbeing response
       content: 'Je suis en danger et j’ai besoin d’aide.'
     }]);
     assert.deepEqual(assessment, {
-      reply: 'Si vous êtes en danger immédiat, contactez les secours locaux ou demandez à une personne proche de le faire. L’application ne passe pas d’appel automatiquement.',
+      reply: 'Si vous-même ou une autre personne est en danger immédiat, contactez les secours locaux ou demandez à une personne proche de le faire. L’application ne passe pas d’appel automatiquement.',
       safetyConcern: true
     });
   } finally {
@@ -378,7 +378,7 @@ test('wellbeing assessment uses the requested language without assuming a locati
     assert.match(payload.instructions, /mention 112 or 18 for firefighters only if they say they are in France/);
     assert.match(payload.instructions, /Do not recommend medication, dosage, treatment, or changes to treatment/);
     assert.deepEqual(assessment, {
-      reply: 'If you are in immediate danger, contact local emergency services or ask someone nearby to do so. The app will not place a call automatically.',
+      reply: 'If you or someone else is in immediate danger, contact local emergency services or ask someone nearby to do so. The app will not place a call automatically.',
       safetyConcern: true
     });
     assert.deepEqual(payload.input, [{ role: 'user', content: 'I need help.' }]);
