@@ -4354,6 +4354,14 @@ test('notification preferences ignore stale sessions and do not reload during a 
   context.notificationPushOperations.delete(authorization);
 });
 
+test('iOS AppDelegate forwards APNs registration and failure callbacks to Capacitor', () => {
+  const delegate = fs.readFileSync(path.join(__dirname, '..', 'ios', 'App', 'App', 'AppDelegate.swift'), 'utf8');
+  assert.match(delegate, /didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data/);
+  assert.match(delegate, /\.capacitorDidRegisterForRemoteNotifications/);
+  assert.match(delegate, /didFailToRegisterForRemoteNotificationsWithError error: Error/);
+  assert.match(delegate, /\.capacitorDidFailToRegisterForRemoteNotifications/);
+});
+
 test('iOS native push is unavailable without affecting Android or existing removal', async () => {
   const form = { querySelector: () => ({}) };
   const button = {};

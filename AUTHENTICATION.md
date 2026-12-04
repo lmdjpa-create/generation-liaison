@@ -422,7 +422,7 @@ The iOS application declares purpose descriptions for optional location, camera,
 
 After adding `google-services.json`, run `npm run android:sync` and rebuild/reinstall the app. For iOS, run `npm run ios:sync`, configure the app's Push Notifications capability and APNs credentials in the Apple developer account, then rebuild and sign from Xcode. Native iOS notification delivery must be verified on a device before it is offered.
 
-iOS native push is not ready: the iOS app delegate does not yet forward registration callbacks to Capacitor, and the current server sends native tokens through Firebase while the Capacitor iOS plugin produces an APNs token. The app and server therefore reject new iOS native push registrations, and existing iOS tokens are not sent to Firebase. In-app notifications and supported browser push remain available. Configuration alone does not bridge these differences; an appropriate token integration and end-to-end device verification are still required.
+iOS native push callback forwarding is configured in the app delegate for Capacitor. The current server still sends native tokens through Firebase while the Capacitor iOS plugin produces an APNs token. The app and server therefore reject new iOS native push registrations, and existing iOS tokens are not sent to Firebase. In-app notifications and supported browser push remain available. Configuration alone does not bridge these differences; APNs credentials, an appropriate token delivery integration and end-to-end device verification are still required.
 
 ## Current limitations
 
