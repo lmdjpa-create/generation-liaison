@@ -861,8 +861,13 @@ test('security alerts create private automatic messages only for active caregive
   });
   assert.equal(response.status, 200);
   assert.equal(response.data.notifiedAidants, 1);
-  assert.equal((await request(`/api/wellbeing/check-in/${id}/safety-response`, {
+  const retried = await request(`/api/wellbeing/check-in/${id}/safety-response`, {
     user: senior, body: { response: 'no_response' }
+  });
+  assert.equal(retried.status, 200);
+  assert.deepEqual(retried.data, { safetyCheckStatus: 'no_response', notifiedAidants: 1 });
+  assert.equal((await request(`/api/wellbeing/check-in/${id}/safety-response`, {
+    user: senior, body: { response: 'safe' }
   })).status, 409);
   const messages = await request('/api/messages/safety-alerts', { user: recipient });
   assert.equal(messages.status, 200);

@@ -712,7 +712,7 @@ app.post('/api/wellbeing/check-in/:checkinId/safety-response', requireAuth, asyn
     client = await pool.connect();
     await client.query('BEGIN');
     const { rows } = await client.query(
-      `SELECT id, safety_check_status
+      `SELECT id, safety_check_status, safety_notified_aidants
        FROM app_wellbeing_checkins
        WHERE id = $1 AND user_id = $2 AND safety_concern = TRUE
          AND expires_at > CURRENT_TIMESTAMP
@@ -726,6 +726,13 @@ app.post('/api/wellbeing/check-in/:checkinId/safety-response', requireAuth, asyn
     }
     if (checkin.safety_check_status !== 'awaiting_response') {
       await client.query('ROLLBACK');
+      if (checkin.safety_check_status === response) {
+        res.set('Cache-Control', 'private, no-store');
+        return res.json({
+          safetyCheckStatus: checkin.safety_check_status,
+          notifiedAidants: checkin.safety_notified_aidants
+        });
+      }
       return res.status(409).json({ error: 'Cette vérification de sécurité a déjà été traitée.' });
     }
 
