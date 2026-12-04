@@ -1583,8 +1583,8 @@ test('English wellbeing displays translate labels but preserve saved and shared 
   assert.match(rendered[0], /automatically deleted after 30 days/);
   assert.deepEqual(rendered.slice(1), [
     'Your answer', 'Votre réponse', 'Indicative response from your AI assistant',
-    'Votre réponse',
-    'Lia can be wrong. This text is not a diagnosis or medical advice. If you have a health question, you could ask a healthcare professional.'
+    'Lia can be wrong. This text is not a diagnosis or medical advice. If you have a health question, you could ask a healthcare professional.',
+    'Votre réponse'
   ]);
   await context.chargerCheckinsPartages();
   assert.equal(elements['aidant-wellbeing-shared'].children[0].textContent, 'No wellbeing check-ins have been shared with you yet.');
@@ -1645,7 +1645,8 @@ test('switching wellbeing language preserves the safety timer, actions and perso
   app.window.generationLiaisonSetLanguage('en');
   assert.equal(result[1].textContent, 'Your answer');
   assert.equal(result[2].textContent, 'Votre réponse');
-  assert.equal(result[4].textContent, 'Votre réponse');
+  assert.equal(result[4].textContent, 'Lia can be wrong. This text is not a diagnosis or medical advice. If you have a health question, you could ask a healthcare professional.');
+  assert.equal(result[5].textContent, 'Votre réponse');
   assert.equal(buttons[0].textContent, 'Yes, I am safe');
   assert.equal(buttons[0].listeners.click, click);
   assert.equal(timers, 1);

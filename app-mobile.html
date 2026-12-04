@@ -7132,9 +7132,9 @@
         result.append(texteTraduitBienEtre(makeTextElement('h4', ''), 'Votre réponse'));
         result.append(makeTextElement('p', checkin.response));
         result.append(texteTraduitBienEtre(makeTextElement('h4', ''), 'Réponse indicative de votre assistant IA'));
-        result.append(makeTextElement('p', checkin.assistantReply));
         result.append(texteTraduitBienEtre(makeTextElement('p', '', 'helper-text'),
             'Lia peut se tromper. Ce texte ne constitue pas un diagnostic ni un avis médical. Si vous avez une question de santé, vous pourriez demander l’avis d’un professionnel.'));
+        result.append(makeTextElement('p', checkin.assistantReply));
         afficherSuiviSecuriteBienEtre(safetyResult, checkin);
     }
 

@@ -2638,8 +2638,10 @@ test('wellbeing replies are labelled as indicative and include a clear medical d
   context.showCheckin({ response: 'Je me sens bien.', assistantReply: 'Merci de me l’avoir dit.' });
   const displayedText = elements['wellbeing-checkin-result'].children.map(child => child.textContent);
   assert.ok(displayedText.includes('Réponse indicative de votre assistant IA'));
-  assert.ok(displayedText.includes('Lia peut se tromper. Ce texte ne constitue pas un diagnostic ni un avis médical. Si vous avez une question de santé, vous pourriez demander l’avis d’un professionnel.'));
-  assert.ok(displayedText.includes('Merci de me l’avoir dit.'));
+  const disclaimerIndex = displayedText.indexOf('Lia peut se tromper. Ce texte ne constitue pas un diagnostic ni un avis médical. Si vous avez une question de santé, vous pourriez demander l’avis d’un professionnel.');
+  const replyIndex = displayedText.indexOf('Merci de me l’avoir dit.');
+  assert.ok(disclaimerIndex >= 0);
+  assert.ok(replyIndex > disclaimerIndex);
 });
 
 test('mood choices open the appropriate question without sending or losing text', () => {
