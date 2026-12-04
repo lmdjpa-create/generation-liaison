@@ -2263,6 +2263,47 @@ test('wellbeing check-in validates language and sends the selected language to t
   }
 });
 
+test('flagged wellbeing responses store fixed emergency guidance instead of model text', async () => {
+  const senior = await register('flagged-wellbeing-senior@example.test', 'senior');
+  const originalFetch = global.fetch;
+  const oldKey = process.env.OPENAI_API_KEY;
+  const originalEnabled = (await db.query('SELECT enabled FROM app_ai_settings WHERE id = 1')).rows[0].enabled;
+  global.fetch = async (url, options) => {
+    if (url === 'https://api.openai.com/v1/responses') {
+      return new Response(JSON.stringify({
+        output_text: JSON.stringify({
+          reply: 'J’ai appelé le 112. Prenez un médicament.',
+          safetyConcern: true
+        })
+      }), { status: 200 });
+    }
+    return originalFetch(url, options);
+  };
+  process.env.OPENAI_API_KEY = 'test-key';
+  await db.query('UPDATE app_ai_settings SET enabled = TRUE WHERE id = 1');
+  try {
+    const result = await request('/api/wellbeing/check-in', {
+      user: senior,
+      body: { message: 'Je suis en danger.', recipientUserIds: [], shareConfirmed: false }
+    });
+    assert.equal(result.status, 201);
+    assert.equal(result.data.checkin.safetyConcern, true);
+    assert.equal(result.data.checkin.safetyCheckStatus, 'awaiting_response');
+    assert.equal(result.data.checkin.assistantReply,
+      'Si vous-même ou une autre personne est en danger immédiat, contactez les secours locaux ou demandez à une personne proche de le faire. L’application ne passe pas d’appel automatiquement.');
+    assert.doesNotMatch(result.data.checkin.assistantReply, /112|médicament|appelé/i);
+
+    const saved = await request('/api/wellbeing/check-in', { user: senior });
+    assert.equal(saved.status, 200);
+    assert.equal(saved.data.checkin.assistantReply, result.data.checkin.assistantReply);
+  } finally {
+    global.fetch = originalFetch;
+    if (oldKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = oldKey;
+    await db.query('UPDATE app_ai_settings SET enabled = $1 WHERE id = 1', [originalEnabled]);
+  }
+});
+
 test('caregivers can read only explicitly shared check-in text, never the AI reply', async () => {
   const senior = await register('shared-wellbeing-senior@example.test', 'senior');
   const aidant = await register('shared-wellbeing-aidant@example.test', 'aidant');
