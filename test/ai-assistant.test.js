@@ -324,14 +324,13 @@ test('sends only the submitted wellbeing text to OpenAI without storing the resp
   }
 });
 
-test('returns a structured, indicative safety signal with the wellbeing response', async () => {
+test('returns a structured safety signal and fixed emergency message', async () => {
   const originalFetch = global.fetch;
   let requestOptions;
   global.fetch = async (url, options) => {
     requestOptions = options;
     return new Response(JSON.stringify({
       output_text: JSON.stringify({
-        reply: 'J’ai appelé le 112. Prenez un médicament.',
         safetyConcern: true
       })
     }), {
@@ -349,8 +348,10 @@ test('returns a structured, indicative safety signal with the wellbeing response
 
     assert.equal(body.store, false);
     assert.equal(body.text.format.name, 'wellbeing_checkin_assessment');
-    assert.match(body.instructions, /La tristesse, la solitude, la fatigue/);
-    assert.match(body.instructions, /Ne recommande aucun médicament, dosage, traitement ou changement de traitement/);
+    assert.deepEqual(body.text.format.schema.required, ['safetyConcern']);
+    assert.deepEqual(body.text.format.schema.properties, { safetyConcern: { type: 'boolean' } });
+    assert.match(body.instructions, /Tu analyses uniquement le texte d’un check-in/);
+    assert.match(body.instructions, /Ne réponds pas à la personne/);
     assert.match(body.instructions, /une intention de se faire du mal ou de se suicider/);
     assert.deepEqual(body.input, [{
       role: 'user',
@@ -371,18 +372,14 @@ test('wellbeing assessment uses the requested language without assuming a locati
   global.fetch = async (url, options) => {
     payload = JSON.parse(options.body);
     return new Response(JSON.stringify({
-      output_text: JSON.stringify({ reply: 'Please contact local emergency services.', safetyConcern: true })
+      output_text: JSON.stringify({ safetyConcern: true })
     }), { status: 200 });
   };
   try {
     const assessment = await generateWellbeingAssessment({ message: 'I need help.', apiKey: 'test-key', language: 'en' });
-    assert.match(payload.instructions, /Respond in English/);
-    assert.match(payload.instructions, /no more than two sentences and under 40 words/);
-    assert.match(payload.instructions, /Do not assume the person's location/);
-    assert.match(payload.instructions, /Do not assume the person's location or provide phone numbers, hotlines, or organizations/);
-    assert.match(payload.instructions, /never promise follow-up or future availability/);
-    assert.doesNotMatch(payload.instructions, /\b(?:112|18)\b/);
-    assert.match(payload.instructions, /Do not recommend medication, dosage, treatment, or changes to treatment/);
+    assert.match(payload.instructions, /Analyze the check-in text only/);
+    assert.match(payload.instructions, /Do not respond to the person/);
+    assert.match(payload.instructions, /Return only the requested JSON object with safetyConcern/);
     assert.match(payload.instructions, /intent to self-harm or die by suicide/);
     assert.deepEqual(assessment, {
       reply: 'If you or someone else is in immediate danger, contact local emergency services or ask someone nearby to do so. The app will not place a call automatically.',
@@ -398,7 +395,7 @@ test('wellbeing assessment uses the requested language without assuming a locati
 test('rejects malformed structured wellbeing safety assessments', async () => {
   const originalFetch = global.fetch;
   global.fetch = async () => new Response(JSON.stringify({
-    output_text: JSON.stringify({ reply: 'Bonjour', safetyConcern: 'maybe' })
+    output_text: JSON.stringify({ safetyConcern: 'maybe' })
   }), {
     status: 200,
     headers: { 'Content-Type': 'application/json' }
@@ -410,6 +407,16 @@ test('rejects malformed structured wellbeing safety assessments', async () => {
         message: 'Je vais bien.',
         apiKey: 'test-key'
       }),
+      error => error.status === 502
+    );
+    global.fetch = async () => new Response(JSON.stringify({
+      output_text: JSON.stringify({ safetyConcern: false, reply: 'generated and ignored' })
+    }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' }
+    });
+    await assert.rejects(
+      generateWellbeingAssessment({ message: 'Je vais bien.', apiKey: 'test-key' }),
       error => error.status === 502
     );
   } finally {

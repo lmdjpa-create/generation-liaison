@@ -2236,7 +2236,7 @@ test('wellbeing check-in validates language and sends the selected language to t
   global.fetch = async (url, options) => {
     if (url === 'https://api.openai.com/v1/responses') {
       payload = JSON.parse(options.body);
-      return new Response(JSON.stringify({ output_text: JSON.stringify({ reply: 'I hear you.', safetyConcern: false }) }), { status: 200 });
+      return new Response(JSON.stringify({ output_text: JSON.stringify({ safetyConcern: false }) }), { status: 200 });
     }
     return originalFetch(url, options);
   };
@@ -2248,13 +2248,13 @@ test('wellbeing check-in validates language and sends the selected language to t
     await db.query('UPDATE app_ai_settings SET enabled = TRUE WHERE id = 1');
     const result = await request('/api/wellbeing/check-in', { user: senior, body: { ...body, language: 'en' } });
     assert.equal(result.status, 201);
-    assert.equal(result.data.checkin.assistantReply, 'I hear you.');
-    assert.match(payload.instructions, /Respond in English/);
-    assert.match(payload.instructions, /Do not recommend medication, dosage, treatment, or changes to treatment/);
+    assert.equal(result.data.checkin.assistantReply,
+      'Thank you for sharing how you feel. This automatic message is not medical advice. If you wish, you can talk it over with someone you trust.');
+    assert.match(payload.instructions, /Analyze the check-in text only/);
     assert.deepEqual(payload.input, [{ role: 'user', content: 'I feel okay.' }]);
     const legacy = await request('/api/wellbeing/check-in', { user: legacySenior, body });
     assert.equal(legacy.status, 201);
-    assert.match(payload.instructions, /Réponds en français/);
+    assert.match(payload.instructions, /Tu analyses uniquement le texte d’un check-in/);
   } finally {
     global.fetch = originalFetch;
     if (oldKey === undefined) delete process.env.OPENAI_API_KEY;
@@ -2272,7 +2272,6 @@ test('flagged wellbeing responses store fixed emergency guidance instead of mode
     if (url === 'https://api.openai.com/v1/responses') {
       return new Response(JSON.stringify({
         output_text: JSON.stringify({
-          reply: 'J’ai appelé le 112. Prenez un médicament.',
           safetyConcern: true
         })
       }), { status: 200 });
@@ -2293,9 +2292,14 @@ test('flagged wellbeing responses store fixed emergency guidance instead of mode
       'Si vous-même ou une autre personne est en danger immédiat, contactez les secours locaux ou demandez à une personne proche de le faire. L’application ne passe pas d’appel automatiquement.');
     assert.doesNotMatch(result.data.checkin.assistantReply, /112|médicament|appelé/i);
 
-    const saved = await request('/api/wellbeing/check-in', { user: senior });
+    await db.query(
+      'UPDATE app_wellbeing_checkins SET assistant_reply = $1 WHERE id = $2',
+      ['Unsafe legacy generated advice with an unverified phone number: 000-000-0000.', result.data.checkin.id]
+    );
+    const saved = await request('/api/wellbeing/check-in?language=en', { user: senior });
     assert.equal(saved.status, 200);
-    assert.equal(saved.data.checkin.assistantReply, result.data.checkin.assistantReply);
+    assert.equal(saved.data.checkin.assistantReply,
+      'If you or someone else is in immediate danger, contact local emergency services or ask someone nearby to do so. The app will not place a call automatically.');
   } finally {
     global.fetch = originalFetch;
     if (oldKey === undefined) delete process.env.OPENAI_API_KEY;
@@ -2357,7 +2361,7 @@ test('a wellbeing response is shared with caregivers only after explicit confirm
     if (url === 'https://api.openai.com/v1/responses') {
       modelRequests++;
       return new Response(JSON.stringify({
-        output_text: JSON.stringify({ reply: 'Vous pourriez en parler à une personne de confiance.', safetyConcern: false })
+        output_text: JSON.stringify({ safetyConcern: false })
       }), { status: 200 });
     }
     return originalFetch(url, options);

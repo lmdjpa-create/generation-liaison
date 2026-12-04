@@ -148,7 +148,7 @@ test('task dictation explains privacy and review in English', () => {
   assert.equal(translate('Tâche ajoutée. Vos modifications restent à ajouter.'), 'Task added. Your changes have not been added yet.');
   assert.match(translate('Après votre confirmation, la note si elle est renseignée, sinon le titre, et la date du jour à Paris sont envoyés à OpenAI pour proposer un titre et éventuellement une date. L’IA peut se tromper. Ne transmettez aucune donnée de santé ou information sensible.'), /sent to OpenAI.*Do not send health data/);
   assert.match(translate('Si vous demandez une proposition de tâche et confirmez, seule la note saisie (ou, si elle est vide, le titre) et la date du jour à Paris sont transmis à OpenAI avec le paramètre de non-stockage de l’API. Vérifiez le titre et la date proposés : aucune tâche n’est créée sans votre action.'), /no task is created without your action/);
-  assert.match(translate('Le texte envoyé est transmis à OpenAI pour préparer la réponse de Lia. Votre réponse et celle de Lia sont conservées dans l’application pendant 30 jours maximum. Le partage avec les aidants est facultatif et se confirme séparément.'), /sent to OpenAI.*kept in the application for up to 30 days.*confirmed separately/);
+  assert.match(translate('Le texte envoyé est transmis à OpenAI pour produire un signal indicatif de sécurité. L’application affiche un message fixe, et non une réponse générée librement par l’IA. Votre réponse et le message affiché sont conservés dans l’application pendant 30 jours maximum. Le partage avec les aidants est facultatif et se confirme séparément.'), /sent to OpenAI.*indicative safety signal.*fixed message.*kept in the application for up to 30 days.*confirmed separately/);
   assert.match(translate('Cette fonction n’est pas un service d’urgence. L’IA peut se tromper ou ne pas repérer une situation urgente et ne surveille pas votre sécurité. En cas de danger immédiat en France, appelez le 112 ou le 15. Dans un autre pays, contactez les secours locaux.'), /AI may be wrong or fail to notice an urgent situation.*does not monitor your safety/);
 });
 
@@ -3693,11 +3693,15 @@ test('English wellbeing loading and empty caregiver states use the selected lang
   const context = {
     window: app.window, connectedUser: { id: 'alice', role: 'senior' },
     wellbeingLoadedDate: null, wellbeingLoadId: 0,
-    document: { getElementById: id => elements[id], querySelectorAll: () => [] },
+    document: {
+      documentElement: { lang: 'en' },
+      getElementById: id => elements[id],
+      querySelectorAll: () => []
+    },
     dateCheckinBienEtre: () => 'today', reinitialiserHumeurBienEtre() {},
     afficherCheckinBienEtre() {},
     makeTextElement: (tag, text) => ({ tag, textContent: text }),
-    planningRequest: url => url === '/api/wellbeing/check-in'
+    planningRequest: url => url === '/api/wellbeing/check-in?language=en'
       ? new Promise(resolve => { resolveLoad = resolve; }) : Promise.resolve({ contacts: [] })
   };
   const start = page.indexOf('    async function chargerCheckinBienEtre()');

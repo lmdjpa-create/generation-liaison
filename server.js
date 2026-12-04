@@ -17,6 +17,7 @@ const { searchGooglePlaces, mergeExternalProfessionals } = require('./google-dir
 const {
   generateAdminReply,
   generateWellbeingAssessment,
+  wellbeingFixedReply,
   generatePersonalReply,
   suggestMessageRewrite,
   suggestTask,
@@ -512,7 +513,10 @@ app.get('/api/wellbeing/check-in', requireAuth, async (req, res) => {
       checkin: rows[0] ? {
         id: rows[0].id,
         response: rows[0].response,
-        assistantReply: rows[0].assistant_reply,
+        assistantReply: wellbeingFixedReply(
+          rows[0].safety_concern,
+          req.query.language === 'en' ? 'en' : 'fr'
+        ),
         safetyConcern: rows[0].safety_concern,
         safetyCheckStatus: rows[0].safety_check_status,
         safetyNotifiedAidants: rows[0].safety_notified_aidants,

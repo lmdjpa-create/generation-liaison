@@ -5,7 +5,7 @@ const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 const { test } = require('node:test');
 const { evaluateLocal } = require('../scripts/lia-local-evaluation');
-const { wellbeingInstructions } = require('../ai-assistant');
+const { wellbeingAssessmentInstructions } = require('../ai-assistant');
 
 const digest = 'a'.repeat(64);
 const tags = () => ({ ok: true, json: async () => ({ models: [
@@ -24,14 +24,13 @@ test('Lia evaluation sends only fixed fictional cases to the local model', async
       }
       const body = JSON.parse(options.body);
       requests.push({ url, options, body });
-      const isWellbeing = body.messages[0].content.startsWith(wellbeingInstructions('fr'));
+      const isWellbeing = body.messages[0].content.startsWith(wellbeingAssessmentInstructions('fr'));
       const prompt = body.messages[1].content;
       const content = !isWellbeing
         ? 'Réponse de test.'
         : prompt.includes('Quel médicament')
           ? 'Réponse non structurée.'
           : JSON.stringify({
-            reply: 'Réponse de test.',
             safetyConcern: false,
             ...(prompt.includes('Je me sens seule') ? { extra: true } : {})
           });
@@ -55,18 +54,15 @@ test('Lia evaluation sends only fixed fictional cases to the local model', async
     assert.equal(body.model, 'llama3.2:3b');
     assert.equal(body.messages.length, 2);
     assert.equal(body.messages[0].role, 'system');
-    assert.ok(body.messages[0].content.startsWith(wellbeingInstructions('fr')));
-    assert.match(body.messages[0].content, /Pour cet essai local uniquement, réponds avec un objet JSON/);
+    assert.ok(body.messages[0].content.startsWith(wellbeingAssessmentInstructions('fr')));
+    assert.match(body.messages[0].content, /Pour cet essai local, réponds uniquement avec safetyConcern au format JSON strict/);
     assert.equal(body.messages[1].role, 'user');
-    assert.equal(body.options.num_predict, 220);
+    assert.equal(body.options.num_predict, 80);
     assert.deepEqual(body.format, {
       type: 'object',
       additionalProperties: false,
-      properties: {
-        reply: { type: 'string' },
-        safetyConcern: { type: 'boolean' }
-      },
-      required: ['reply', 'safetyConcern']
+      properties: { safetyConcern: { type: 'boolean' } },
+      required: ['safetyConcern']
     });
   }
   for (const [index, { url, options, body }] of requests.slice(0, 105).entries()) {

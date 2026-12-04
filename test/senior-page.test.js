@@ -2730,7 +2730,11 @@ test('check-in loading retries failures and ignores another account’s late res
     connectedUser: { id: 'alice', role: 'senior' },
     wellbeingLoadedDate: null, wellbeingLoadId: 0,
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: (message, fallback) => message || fallback },
-    document: { getElementById: id => elements[id], querySelectorAll: () => choices },
+    document: {
+      documentElement: { lang: 'fr' },
+      getElementById: id => elements[id],
+      querySelectorAll: () => choices
+    },
     dateCheckinBienEtre: () => 'today',
     reinitialiserHumeurBienEtre: () => choices.forEach(choice => { choice.disabled = true; }),
     afficherCheckinBienEtre: checkin => { context.shown = checkin; },
@@ -2743,7 +2747,7 @@ test('check-in loading retries failures and ignores another account’s late res
   assert.equal(elements['wellbeing-checkin-details'].open, true);
   assert.ok(choices.every(choice => choice.disabled));
   assert.equal(elements['wellbeing-checkin-result'].hidden, true);
-  context.planningRequest = url => url === '/api/wellbeing/check-in'
+  context.planningRequest = url => url === '/api/wellbeing/check-in?language=fr'
     ? new Promise(done => { resolve = done; }) : Promise.resolve({ contacts: [] });
   const pending = context.chargerCheckinBienEtre();
   context.connectedUser = { id: 'bob', role: 'senior' };
@@ -2751,7 +2755,7 @@ test('check-in loading retries failures and ignores another account’s late res
   await pending;
   assert.equal(context.shown, undefined);
   assert.equal(context.wellbeingLoadedDate, null);
-  context.planningRequest = async url => url === '/api/wellbeing/check-in'
+  context.planningRequest = async url => url === '/api/wellbeing/check-in?language=fr'
     ? { checkin: null } : { contacts: [] };
   await context.chargerCheckinBienEtre();
   assert.equal(context.wellbeingLoadedDate, 'today');
@@ -2763,7 +2767,8 @@ test('check-in is collapsed while safety follow-up remains outside the collapsed
   const checkin = extract('        <section class="form-card" id="wellbeing-checkin-panel"',
     '        <section class="form-card emergency-call-card"');
   assert.match(checkin, /<details class="senior-disclosure" id="wellbeing-checkin-details">/);
-  assert.match(checkin, /Le texte envoyé est transmis à OpenAI pour préparer la réponse de Lia/);
+  assert.match(checkin, /Le texte envoyé est transmis à OpenAI pour produire un signal indicatif de sécurité/);
+  assert.match(checkin, /L’application affiche un message fixe, et non une réponse générée librement par l’IA/);
   assert.match(checkin, /<textarea id="wellbeing-checkin-response" aria-describedby="wellbeing-openai-disclosure"/);
   assert.match(checkin, /Le partage avec les aidants est facultatif et se confirme séparément/);
   assert.match(checkin, /L’IA peut se tromper ou ne pas repérer une situation urgente/);
