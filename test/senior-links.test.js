@@ -868,6 +868,26 @@ test('security alerts create private automatic messages only for active caregive
      WHERE id = $1`,
     [id]
   );
+  await db.exec(
+    `ALTER TABLE app_safety_messages
+     ADD CONSTRAINT test_safety_alert_failure
+     CHECK (body <> 'Le senior n’a pas répondu à la question de sécurité après sa vérification de bien-être. Veuillez essayer de le joindre. L’application n’a pas appelé les secours et ne peut pas vérifier son état.')`
+  );
+  try {
+    const failed = await request(`/api/wellbeing/check-in/${id}/safety-response`, {
+      user: senior, body: { response: 'no_response' }
+    });
+    assert.equal(failed.status, 500);
+    assert.equal((await db.query('SELECT safety_check_status FROM app_wellbeing_checkins WHERE id = $1', [id]))
+      .rows[0].safety_check_status, 'awaiting_response');
+    assert.equal((await db.query(
+      `SELECT count(*)::int AS count FROM app_notifications
+       WHERE user_id = $1 AND notification_type = 'wellbeing_safety_check'`,
+      [recipient.user.id]
+    )).rows[0].count, 0);
+  } finally {
+    await db.exec('ALTER TABLE app_safety_messages DROP CONSTRAINT test_safety_alert_failure');
+  }
   const response = await request(`/api/wellbeing/check-in/${id}/safety-response`, {
     user: senior, body: { response: 'no_response' }
   });
