@@ -7177,7 +7177,7 @@
         status.setAttribute('aria-live', 'polite');
 
         if (checkin.safetyCheckStatus === 'awaiting_response') {
-            texteTraduitBienEtre(status, 'Est-ce que tout va bien ? Avez-vous besoin d’aide ? Aucun appel ne sera passé automatiquement. Si vous ne répondez pas sous 60 secondes pendant que l’application est ouverte, vos aidants actifs seront informés.');
+            texteTraduitBienEtre(status, 'Est-ce que tout va bien ? Avez-vous besoin d’aide ? Aucun appel ne sera passé automatiquement. Si vous ne répondez pas sous 60 secondes pendant que l’application est ouverte, l’application essaiera de prévenir vos aidants actifs. La notification peut échouer.');
             const actions = document.createElement('div');
             actions.className = 'emergency-call-actions';
             const safeButton = document.createElement('button');
@@ -7269,7 +7269,9 @@
                 afficherCheckinBienEtre(currentWellbeingCheckin);
             }
         } catch (error) {
-            statusElement.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer votre réponse.');
+            if (currentWellbeingCheckin?.id === checkinId) {
+                texteTraduitBienEtre(statusElement, 'Votre réponse ou l’alerte n’a pas pu être confirmée. Aucun appel n’est passé automatiquement. En cas de danger immédiat, contactez les secours locaux ou demandez à une personne proche de le faire. Vérifiez la situation avant de réessayer.');
+            }
         }
     }
 

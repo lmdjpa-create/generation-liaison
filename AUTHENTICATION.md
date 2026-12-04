@@ -238,6 +238,8 @@ Other generative suggestions ask Lia to separate supplied facts from uncertainty
 
 If a check-in submission returns a conflict, network failure or server error, the page warns that it may already have been saved and advises reloading to check before trying again. The text remains in the form until reload, which may erase unsaved text. No automatic retry or notification is implied by this warning; in immediate danger the person should contact local emergency services.
 
+When a safety response or the no-response notification request fails, the page says that the result could not be confirmed and gives local emergency guidance. It does not automatically retry the request or guarantee that caregivers received an alert; the person must check the situation before trying again.
+
 The user can explicitly view the daily context on screen without sending it to the AI and hide it at any time, including while it is loading. It is refreshed separately at send time, so it may have changed. The preview is cleared on account or selected-senior change, leaving settings, closing Lia's options, hiding the page, or successful sending; late responses are ignored.
 
 Seniors and caregivers can open the existing shared-task form from Lia without transferring or replacing text. They may also explicitly copy their written request into an empty task-preparation note; the original is retained, no task is created and nothing is sent by that copy. The note is not saved with the task. A caregiver must select an authorized senior and sees the selected person's name in the task section; the existing server authorization still applies. Any optional AI suggestion requires separate confirmation, and a task is created only when the person submits the form.

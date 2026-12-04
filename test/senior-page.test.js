@@ -2873,6 +2873,8 @@ test('safety actions remain visible outside the closed check-in and retain the r
   const checkin = { id: 'check-1', response: 'Bonjour', assistantReply: 'Bonjour', safetyConcern: true };
   context.showCheckin({ ...checkin, safetyCheckStatus: 'awaiting_response' });
   assert.equal(elements['wellbeing-safety-result'].children[0].children[2].children.length, 2);
+  assert.match(elements['wellbeing-safety-result'].children[0].children[1].textContent,
+    /essaiera de prévenir.*notification peut échouer/);
   assert.equal(timeout.delay, 60000);
   timeout.callback();
   assert.equal(context.response.id, 'check-1');
@@ -2884,6 +2886,32 @@ test('safety actions remain visible outside the closed check-in and retain the r
   assert.match(elements['wellbeing-safety-result'].children[0].children[1].textContent, /2 aidant\(s\).*secours locaux/);
   context.showCheckin({ ...checkin, safetyConcern: false });
   assert.equal(elements['wellbeing-safety-result'].children.length, 0);
+});
+
+test('a failed safety response does not claim an alert was delivered or retry automatically', async () => {
+  const status = {};
+  const requests = [];
+  const context = {
+    currentWellbeingCheckin: { id: 'check-1', safetyCheckStatus: 'awaiting_response' },
+    wellbeingSafetyTimer: 1,
+    window: { clearTimeout() {} },
+    planningRequest: async (url, options) => {
+      requests.push({ url, options });
+      throw new Error('network');
+    },
+    texteTraduitBienEtre: (element, text) => { element.textContent = text; }
+  };
+  vm.runInNewContext(extract('    async function enregistrerReponseSecurite', '    async function chargerCheckinBienEtre'), context);
+  await context.enregistrerReponseSecurite('check-1', 'no_response', status);
+  assert.equal(requests.length, 1);
+  assert.equal(context.wellbeingSafetyTimer, null);
+  assert.equal(context.currentWellbeingCheckin.safetyCheckStatus, 'awaiting_response');
+  assert.match(status.textContent, /alerte n’a pas pu être confirmée.*Aucun appel.*secours locaux/);
+
+  context.currentWellbeingCheckin = { id: 'other', safetyCheckStatus: 'awaiting_response' };
+  status.textContent = 'unchanged';
+  await context.enregistrerReponseSecurite('check-1', 'needs_help', status);
+  assert.equal(status.textContent, 'unchanged');
 });
 
 test('senior shortcuts open the messages page', () => {
