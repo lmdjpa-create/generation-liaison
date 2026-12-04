@@ -2765,6 +2765,7 @@ test('check-in is collapsed while safety follow-up remains outside the collapsed
   assert.match(checkin, /<details class="senior-disclosure" id="wellbeing-checkin-details">/);
   assert.match(checkin, /Le texte envoyé est transmis à OpenAI pour préparer la réponse de Lia/);
   assert.match(checkin, /Le partage avec les aidants est facultatif et se confirme séparément/);
+  assert.match(checkin, /L’IA peut se tromper ou ne pas repérer une situation urgente/);
   assert.match(checkin, /Vérification de bien-être/);
   assert.match(checkin, /data-wellbeing-mood="bien"[^>]*>[\s\S]*?Tout va bien aujourd’hui<\/button>/);
   assert.match(checkin, /Choisir une humeur ne prévient personne/);
