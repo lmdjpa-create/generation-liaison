@@ -1445,6 +1445,7 @@
     'Votre assistant prépare une réponse…': 'Your assistant is preparing a response…',
     'Votre réponse a été enregistrée et partagée avec {count} aidant(s).': 'Your answer was saved and shared with {count} caregiver(s).',
     'Votre réponse a été enregistrée. Elle n’a pas été partagée.': 'Your answer was saved. It was not shared.',
+    'Votre réponse a peut-être été enregistrée. Rechargez la page pour vérifier avant de réessayer ; le texte encore saisi pourrait être effacé. En cas de danger immédiat, contactez les secours locaux.': 'Your answer may have been saved. Reload the page to check before trying again; the text still in the form may be lost. In immediate danger, contact local emergency services.',
     'Impossible d’enregistrer votre vérification de bien-être.': 'Unable to save your wellbeing check-in.',
     'Votre demande a été transmise. L’équipe vous répondra ici.': 'Your request was sent. The team will reply here.',
     'Chargement des nouvelles de bien-être…': 'Loading wellbeing updates…',

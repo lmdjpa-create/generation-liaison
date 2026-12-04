@@ -2715,6 +2715,46 @@ test('mood is submitted only on confirmation, with the optional text', async () 
   assert.equal(requests.length, 1);
 });
 
+test('uncertain check-in submissions advise checking before retry without losing the draft', async () => {
+  let submit;
+  const elements = {
+    'wellbeing-checkin-form': { addEventListener: (name, fn) => { submit = fn; } },
+    'wellbeing-checkin-response': { value: 'Mon texte' },
+    'wellbeing-checkin-submit': { disabled: false },
+    'wellbeing-checkin-status': {},
+    'wellbeing-share-confirmation': { checked: false }
+  };
+  let failure;
+  let requests = 0;
+  const context = {
+    document: { getElementById: id => elements[id], querySelectorAll: () => [] },
+    connectedUser: { id: 'alice', role: 'senior' },
+    wellbeingLoadedDate: 'today', wellbeingLoadId: 1, currentWellbeingCheckin: null,
+    humeurBienEtre: null, humeursBienEtre: {},
+    dateCheckinBienEtre: () => 'today',
+    planningRequest: async () => { requests++; throw failure; },
+    window: {
+      generationLiaisonTranslate: text => text,
+      generationLiaisonTranslateError: message => message,
+      generationLiaisonLocale: () => 'fr-FR'
+    }
+  };
+  vm.runInNewContext(extract("    document.getElementById('wellbeing-checkin-form').addEventListener('submit'",
+    '    async function chargerAssistantConversation()'), context);
+  for (const status of [undefined, 409, 502]) {
+    failure = Object.assign(new Error('Échec'), { status });
+    await submit({ preventDefault() {} });
+    assert.match(elements['wellbeing-checkin-status'].textContent, /peut-être été enregistrée.*avant de réessayer.*secours locaux/);
+    assert.equal(elements['wellbeing-checkin-response'].value, 'Mon texte');
+    assert.equal(elements['wellbeing-checkin-submit'].disabled, false);
+  }
+  assert.equal(requests, 3);
+  failure = Object.assign(new Error('Saisie incorrecte'), { status: 400 });
+  await submit({ preventDefault() {} });
+  assert.equal(elements['wellbeing-checkin-status'].textContent, 'Saisie incorrecte');
+  assert.equal(requests, 4);
+});
+
 test('check-in loading retries failures and ignores another account’s late response', async () => {
   const choices = [{ disabled: false }, { disabled: false }, { disabled: false }];
   const elements = {
