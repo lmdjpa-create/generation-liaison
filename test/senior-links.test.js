@@ -856,6 +856,18 @@ test('security alerts create private automatic messages only for active caregive
      VALUES ($1, $2, CURRENT_DATE, 'Texte privé', 'Réponse privée', TRUE, 'awaiting_response')`,
     [id, senior.user.id]
   );
+  assert.equal((await request(`/api/wellbeing/check-in/${id}/safety-response`, {
+    user: senior, body: { response: 'no_response' }
+  })).status, 409);
+  assert.equal((await db.query('SELECT safety_check_status FROM app_wellbeing_checkins WHERE id = $1', [id]))
+    .rows[0].safety_check_status, 'awaiting_response');
+  assert.deepEqual((await request('/api/messages/safety-alerts', { user: recipient })).data.messages, []);
+  await db.query(
+    `UPDATE app_wellbeing_checkins
+     SET created_at = CURRENT_TIMESTAMP - INTERVAL '61 seconds'
+     WHERE id = $1`,
+    [id]
+  );
   const response = await request(`/api/wellbeing/check-in/${id}/safety-response`, {
     user: senior, body: { response: 'no_response' }
   });

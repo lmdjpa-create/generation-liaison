@@ -732,6 +732,7 @@
     'La réponse de sécurité est invalide.': 'The safety response is invalid.',
     'Vérification de sécurité introuvable.': 'Safety check not found.',
     'Cette vérification de sécurité a déjà été traitée.': 'This safety check has already been processed.',
+    'Le délai de 60 secondes n’est pas encore écoulé.': 'The 60-second waiting period has not elapsed yet.',
     'Confirmez d’abord que vous avez besoin d’aide.': 'First confirm that you need help.',
     'Votre vérification de bien-être du jour est déjà enregistrée.': 'Your wellbeing check-in for today is already saved.',
     'Choisissez une image JPEG ou PNG valide (2 Mo maximum).': 'Choose a valid JPEG or PNG image (up to 2 MB).',

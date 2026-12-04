@@ -712,7 +712,8 @@ app.post('/api/wellbeing/check-in/:checkinId/safety-response', requireAuth, asyn
     client = await pool.connect();
     await client.query('BEGIN');
     const { rows } = await client.query(
-      `SELECT id, safety_check_status, safety_notified_aidants
+      `SELECT id, safety_check_status, safety_notified_aidants,
+              created_at <= CURRENT_TIMESTAMP - INTERVAL '60 seconds' AS no_response_due
        FROM app_wellbeing_checkins
        WHERE id = $1 AND user_id = $2 AND safety_concern = TRUE
          AND expires_at > CURRENT_TIMESTAMP
@@ -734,6 +735,10 @@ app.post('/api/wellbeing/check-in/:checkinId/safety-response', requireAuth, asyn
         });
       }
       return res.status(409).json({ error: 'Cette vérification de sécurité a déjà été traitée.' });
+    }
+    if (response === 'no_response' && !checkin.no_response_due) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Le délai de 60 secondes n’est pas encore écoulé.' });
     }
 
     let notifiedAidants = 0;
