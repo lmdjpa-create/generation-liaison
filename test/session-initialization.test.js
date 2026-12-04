@@ -56,6 +56,7 @@ function createApp(response) {
     configurerPasseportUrgence() {},
     configurerQrVisiteDomicile() {},
     configurerAccueilLouis() {},
+    effacerApercuLouis() {},
     configurerDicteeMessagerie() {},
     configurerLectureSenior() {},
     configurerProfil() {},
@@ -858,7 +859,7 @@ function createLogout(push) {
   const calls = [];
   const noops = [
     'actualiserSessionDemandeAssociation', 'actualiserSessionPreferencesNotification', 'reinitialiserConfirmationUrgence', 'arreterScanQrVisite',
-    'fermerAccueilLouis', 'annulerPreparationInscription', 'reinitialiserChoixTablette',
+    'fermerAccueilLouis', 'annulerPreparationInscription', 'reinitialiserChoixTablette', 'effacerApercuLouis',
     'effacerBrouillonsMessages', 'actualiserFiltreMessagesNonLusSenior', 'stopReadAloud',
     'reinitialiserCalendrier', 'reinitialiserPartagesAgenda', 'reinitialiserSuiviPartage',
     'reinitialiserCheckinBienEtre', 'reinitialiserCentresInteret', 'reinitialiserCarnetEtablissement',
@@ -889,7 +890,7 @@ function createLogout(push) {
     connectedUser: { id: 'old-user', role: 'senior' },
     notificationPreferencesSession: { userId: 'old-user', role: 'senior', authorization: 'Bearer old-token' },
     authHeaders: () => ({ Authorization: 'Bearer old-token' }),
-    authenticatedViewRevision: 0, homeVisitQrRevision: 0, louisPermissionRevision: 0,
+    authenticatedViewRevision: 0, homeVisitQrRevision: 0, louisPermissionRevision: 0, louisProfileRevisions: {},
     planningRefreshTimer: null, announcementRefreshTimer: null, announcementLoadId: 0,
     associationLoadId: 0, establishmentOverviewLoadId: 0, wellbeingLoadId: 0, aidantSummaryLoadId: 0,
     historyLoadId: 0, nextVisitLoadId: 0, directoryLoadId: 0, notificationLoadId: 0,

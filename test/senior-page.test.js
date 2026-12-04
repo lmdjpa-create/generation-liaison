@@ -2246,10 +2246,10 @@ test('companionship and daily services have one control each on the senior home'
   const tiles = extract('<div id="screen-more"', '<!-- 👨‍👩‍👧 2. INTERFACE AIDANT -->');
   const dashboard = extract('<div id="main-app-senior"', '<!-- 👨‍👩‍👧 2. INTERFACE AIDANT -->');
   assert.doesNotMatch(tiles, /ouvrirSectionSenior/);
-  for (const label of ['Mon Louis personnel (version payante)', 'Contacter l’équipe', 'Services du quotidien']) {
+  for (const label of ['Mon assistant personnel Lia (version payante)', 'Contacter l’équipe', 'Services du quotidien']) {
     assert.equal(dashboard.split(label).length - 1, 1, label);
   }
-  assert.match(dashboard, /<summary><span class="tile-icon"[^>]*>🤝<\/span>Mon Louis personnel \(version payante\)<\/summary>/);
+  assert.match(dashboard, /<summary><span class="tile-icon"[^>]*>🤝<\/span>Mon assistant personnel Lia \(version payante\)<\/summary>/);
   assert.match(dashboard, /<summary><span class="tile-icon"[^>]*>🏠<\/span><span>Services du quotidien<\/span><\/summary>/);
   assert.match(tiles, /switchScreen\('directory'\)/);
   assert.doesNotMatch(tiles, /Mon agenda/);
@@ -5539,6 +5539,7 @@ test('opening an inbox message loads correspondents only once while regular navi
       appliquerChangementCorrespondantMessage() {},
       arreterAccueilLouis() {},
       fermerAccueilLouis() {},
+      effacerApercuLouis() {},
       stopReadAloud() {},
       interrompreConfirmationVocaleUrgence() {},
       chargerNotifications() {},

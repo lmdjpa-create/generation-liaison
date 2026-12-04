@@ -133,6 +133,8 @@
         .establishment-actions-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
         .establishment-actions-buttons button { flex: 1 1 170px; text-align: left; }
         #aidant-daily-summary p, #senior-daily-summary p, #pro-daily-summary p { white-space: pre-line; overflow-wrap: anywhere; }
+        #aidant-tasks-week p { white-space: pre-line; overflow-wrap: anywhere; }
+        [id$="-today-preview"] { white-space: pre-line; overflow-wrap: anywhere; }
         [id$="-daily-recap"] { white-space: pre-line; overflow-wrap: anywhere; }
         #pro-daily-summary > p[role="status"] { margin: 10px 0; padding: 12px; border-left: 4px solid #78a7c7; border-radius: 8px; background: #f0f7fc; color: #173c55; }
         #pro-daily-summary > #pro-summary-tasks { border-color: #b58b37; background: #fff7e6; color: #503a12; }
@@ -1126,9 +1128,9 @@
 <section id="device-permission-intro" class="form-card" hidden>
     <h2>Préparer cet appareil</h2>
     <p>Choisissez les accès utiles. Chaque autorisation reste révocable dans les réglages de votre navigateur ou téléphone.</p>
-    <p>Autoriser le microphone pour Louis active le dialogue vocal et l’enregistrement de votre réponse dans un carnet privé conservé 30 jours, sans partage automatique. Le fournisseur du navigateur peut traiter votre voix ; l’application ne conserve pas l’audio. Les personnes à proximité peuvent entendre le son.</p>
+    <p>Autoriser le microphone pour Lia active le dialogue vocal et l’enregistrement de votre réponse dans un carnet privé conservé 30 jours, sans partage automatique. Le fournisseur du navigateur peut traiter votre voix ; l’application ne conserve pas l’audio. Les personnes à proximité peuvent entendre le son.</p>
     <button type="button" onclick="testerAutorisationAppareil('camera')">Caméra</button>
-    <button type="button" onclick="reglerMicroLouis(true)">Microphone pour Louis</button>
+    <button type="button" onclick="reglerMicroLouis(true)">Microphone pour Lia</button>
     <button type="button" onclick="testerAutorisationAppareil('son')">Activer et tester le son</button>
     <button type="button" onclick="testerAutorisationAppareil('localisation')">Localisation</button>
     <button type="button" onclick="document.getElementById('device-permission-photo').click()">Choisir une photo</button>
@@ -1142,11 +1144,11 @@
 
 <div id="toast">✅ Action enregistrée !</div>
 
-<section id="louis-automatic-panel" class="form-card" hidden aria-label="Louis personnel">
-    <button type="button" onclick="fermerAccueilLouis()">Fermer Louis</button>
-    <details id="senior-auto-louis-details" class="senior-tab-disclosure" hidden><summary>Louis personnel</summary><div data-louis-welcome="senior-louis"></div></details>
-    <details id="personal-auto-louis-details" class="senior-tab-disclosure" hidden><summary>Louis personnel</summary><div data-louis-welcome="personal-louis"></div></details>
-    <details id="staff-auto-louis-details" class="senior-tab-disclosure" hidden><summary>Louis personnel</summary><div data-louis-welcome="staff-louis"></div></details>
+<section id="louis-automatic-panel" class="form-card" hidden aria-label="Lia personnelle">
+    <button type="button" onclick="fermerAccueilLouis()">Fermer Lia</button>
+    <details id="senior-auto-louis-details" class="senior-tab-disclosure" hidden><summary>Lia personnelle</summary><div data-louis-welcome="senior-louis"></div></details>
+    <details id="personal-auto-louis-details" class="senior-tab-disclosure" hidden><summary>Lia personnelle</summary><div data-louis-welcome="personal-louis"></div></details>
+    <details id="staff-auto-louis-details" class="senior-tab-disclosure" hidden><summary>Lia personnelle</summary><div data-louis-welcome="staff-louis"></div></details>
 </section>
 
 <section id="admin-announcements" class="form-card" hidden aria-label="Messages de l’équipe et de l’établissement">
@@ -1328,9 +1330,9 @@
             <p id="reg-postal-summary"></p>
             <section class="form-card">
                 <h3>Préparer cet appareil</h3>
-                <label class="notification-choice"><input id="reg-device-settings-accepted" type="checkbox" onchange="preparerAppareilInscription(this.checked)"> J’autorise la préparation du microphone, de la caméra, de la localisation et du son, ainsi que le démarrage automatique de Louis lorsque mon compte est Premium.</label>
+                <label class="notification-choice"><input id="reg-device-settings-accepted" type="checkbox" onchange="preparerAppareilInscription(this.checked)"> J’autorise la préparation du microphone, de la caméra, de la localisation et du son, ainsi que le démarrage automatique de Lia lorsque mon compte est Premium.</label>
                 <p class="helper-text">Le téléphone ou le navigateur demande les autorisations nécessaires. Vous pouvez refuser chaque accès et modifier vos choix plus tard. Ces tests ne conservent aucune image, aucun son ni aucune position. Le volume reste à régler sur l’appareil.</p>
-                <p class="helper-text">Le microphone autorisé permet ensuite le dialogue vocal avec Louis : votre réponse peut être enregistrée dans votre carnet privé pendant 30 jours. Le fournisseur du navigateur peut traiter votre voix ; l’application ne conserve pas l’audio. Les personnes à proximité peuvent entendre le son.</p>
+                <p class="helper-text">Le microphone autorisé permet ensuite le dialogue vocal avec Lia : votre réponse peut être enregistrée dans votre carnet privé pendant 30 jours. Le fournisseur du navigateur peut traiter votre voix ; l’application ne conserve pas l’audio. Les personnes à proximité peuvent entendre le son.</p>
                 <p id="reg-device-settings-status" role="status" aria-live="polite">Aucun accès demandé.</p>
             </section>
             <label class="terms-consent" for="reg-terms-accepted">
@@ -1451,24 +1453,46 @@
         <button type="button" class="action-tile senior-action-tile senior-full-only" onclick="declencherVisio()"><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">📞</span>Appeler en vidéo</button>
         <section class="form-card" id="assistant-chat-panel">
           <details class="senior-disclosure" id="senior-assistant-details">
-            <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon Louis personnel (version payante)</summary>
+            <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon assistant personnel Lia (version payante)</summary>
             <div class="assistant-chat">
-            <details class="senior-disclosure">
+            <details class="senior-disclosure" id="senior-louis-options">
             <summary>Options IA personnelles (Premium)</summary>
-            <p class="helper-text" style="margin:0;">Louis peut vous aider au quotidien. La fonction personnelle est réservée à un abonnement payant actif. Louis ne surveille personne et ne contacte aucun proche ou secours automatiquement.</p>
-            <label class="notification-choice"><input id="senior-louis-consent" type="checkbox"> J’autorise Louis à utiliser mes préférences personnelles.</label>
+            <p class="helper-text" style="margin:0;">Lia peut vous aider au quotidien. La fonction personnelle est réservée à un abonnement payant actif. Lia ne surveille personne et ne contacte aucun proche ou secours automatiquement.</p>
+            <label class="notification-choice"><input id="senior-louis-consent" type="checkbox"> J’autorise Lia à utiliser mes préférences personnelles.</label>
             <label for="senior-louis-language">Langue</label>
             <select id="senior-louis-language"><option value="fr">Français</option><option value="en">English</option></select>
             <label for="senior-louis-instructions">Préférences personnelles</label>
             <textarea id="senior-louis-instructions" maxlength="2000" placeholder="Exemple : réponses courtes et simples"></textarea>
-            <button type="button" id="senior-louis-save">Enregistrer mon profil Louis</button>
+            <button type="button" id="senior-louis-save">Enregistrer mon profil Lia</button>
             <button type="button" id="senior-louis-today">Lire les rendez-vous d’aujourd’hui</button>
             <div id="senior-louis-status" class="helper-text" role="status" aria-live="polite"></div>
+            <button type="button" id="senior-louis-retry" hidden>Réessayer de charger le profil Lia</button>
             <div id="senior-louis-messages" class="assistant-messages" aria-live="polite"></div>
             <form id="senior-louis-form" class="assistant-chat-form">
-              <label for="senior-louis-message">Votre demande à Louis</label>
+              <label for="senior-louis-guide">Préparer une question</label>
+              <select id="senior-louis-guide">
+                <option value="demarche">Comprendre une démarche</option>
+                <option value="questions">Préparer des questions à poser</option>
+                <option value="organisation">Organiser une activité</option>
+                <option value="message">Préparer un message</option>
+                <option value="verification">Préparer une liste de vérification</option>
+              </select>
+              <button type="button" onclick="preparerQuestionLouis('senior-louis')">Préparer sans envoyer</button>
+              <p class="helper-text">Complétez et vérifiez la question avant de l’envoyer. Ne renseignez pas de données de santé ou sensibles. Lia peut se tromper : vérifiez auprès de l’organisme concerné.</p>
+              <label for="senior-louis-message">Votre demande à Lia</label>
               <textarea id="senior-louis-message" maxlength="1200" required></textarea>
-              <button type="submit" id="senior-louis-send">Envoyer à Louis</button>
+              <p class="helper-text">Votre demande est envoyée à OpenAI après confirmation. Ne renseignez pas de données de santé ou sensibles.</p>
+              <label class="notification-choice"><input type="checkbox" id="senior-louis-share-today"> Joindre le résumé autorisé du jour à cette demande</label>
+              <p class="helper-text">Facultatif : des noms, rendez-vous, interventions, tâches et nombres de messages ou notifications non lus peuvent être envoyés à OpenAI avec votre demande. Ne transmettez pas d’informations médicales ou sensibles.</p>
+              <button type="button" id="senior-louis-preview-today">Voir le résumé sans l’envoyer à l’IA</button>
+              <button type="button" id="senior-louis-hide-preview" hidden>Masquer le résumé</button>
+              <p class="helper-text">Le résumé est actualisé au moment de l’envoi et peut avoir changé.</p>
+              <p id="senior-louis-today-preview" role="status" aria-live="polite"></p>
+              <button type="submit" id="senior-louis-send">Envoyer à Lia</button>
+              <button type="button" onclick="ouvrirPreparationTacheLouis()">Préparer une tâche à vérifier</button>
+              <button type="button" onclick="copierDemandeVersTacheLouis()">Copier ma demande dans une note de tâche</button>
+              <p class="helper-text">La tâche sera créée uniquement lorsque vous choisirez « Ajouter » dans le formulaire.</p>
+              <p class="helper-text">La copie reste dans le formulaire et n’est pas enregistrée avec la tâche. Vérifiez-la et évitez les données sensibles.</p>
               <button type="button" id="assistant-handoff-button">Contacter l’équipe</button>
             </form>
             </details>
@@ -2261,22 +2285,38 @@
         </form>
         <section class="form-card" id="staff-louis-panel">
             <details class="senior-tab-disclosure" id="staff-louis-details">
-                <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon Louis personnel (version payante)</summary>
-                <p class="helper-text">Louis reste informatif et ne remplace aucun jugement clinique. Il ne modifie aucun dossier.</p>
-                <label class="notification-choice"><input id="staff-louis-consent" type="checkbox"> J’autorise Louis à utiliser mes préférences personnelles.</label>
+                <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon assistant personnel Lia (version payante)</summary>
+                <p class="helper-text">Lia reste informative et ne remplace aucun jugement clinique. Elle ne modifie aucun dossier.</p>
+                <label class="notification-choice"><input id="staff-louis-consent" type="checkbox"> J’autorise Lia à utiliser mes préférences personnelles.</label>
                 <label for="staff-louis-language">Langue</label>
                 <select id="staff-louis-language"><option value="fr">Français</option><option value="en">English</option></select>
                 <label for="staff-louis-instructions">Préférences personnelles</label>
                 <textarea id="staff-louis-instructions" maxlength="2000"></textarea>
-                <button type="button" id="staff-louis-save">Enregistrer mon profil Louis</button>
+                <button type="button" id="staff-louis-save">Enregistrer mon profil Lia</button>
                 <button type="button" id="staff-louis-today">Lire les rendez-vous et tâches d’aujourd’hui</button>
                 <p id="staff-louis-status" class="helper-text" role="status" aria-live="polite"></p>
+                <button type="button" id="staff-louis-retry" hidden>Réessayer de charger le profil Lia</button>
                 <div class="assistant-chat">
                     <div id="staff-louis-messages" class="assistant-messages" aria-live="polite"></div>
                     <form id="staff-louis-form" class="assistant-chat-form">
-                        <label for="staff-louis-message">Votre demande à Louis</label>
+                        <label for="staff-louis-guide">Préparer une question</label>
+                        <select id="staff-louis-guide">
+                            <option value="verification">Préparer une liste de vérification</option>
+                            <option value="questions">Préparer des questions à poser</option>
+                            <option value="message">Préparer un message</option>
+                        </select>
+                        <button type="button" onclick="preparerQuestionLouis('staff-louis')">Préparer sans envoyer</button>
+                        <p class="helper-text">Complétez et vérifiez la question avant de l’envoyer. Ne renseignez pas de données de santé ou sensibles. Lia peut se tromper : vérifiez auprès de l’organisme concerné.</p>
+                        <label for="staff-louis-message">Votre demande à Lia</label>
                         <textarea id="staff-louis-message" maxlength="1200" required></textarea>
-                        <button type="submit" id="staff-louis-send">Envoyer à Louis</button>
+                        <p class="helper-text">Votre demande est envoyée à OpenAI après confirmation. Ne renseignez pas de données de santé ou sensibles.</p>
+                        <label class="notification-choice"><input type="checkbox" id="staff-louis-share-today"> Joindre le résumé autorisé du jour à cette demande</label>
+                        <p class="helper-text">Facultatif : des noms, rendez-vous, interventions, tâches et nombres de messages ou notifications non lus peuvent être envoyés à OpenAI avec votre demande. Ne transmettez pas d’informations médicales ou sensibles.</p>
+                        <button type="button" id="staff-louis-preview-today">Voir le résumé sans l’envoyer à l’IA</button>
+                        <button type="button" id="staff-louis-hide-preview" hidden>Masquer le résumé</button>
+                        <p class="helper-text">Le résumé est actualisé au moment de l’envoi et peut avoir changé.</p>
+                        <p id="staff-louis-today-preview" role="status" aria-live="polite"></p>
+                        <button type="submit" id="staff-louis-send">Envoyer à Lia</button>
                     </form>
                 </div>
             </details>
@@ -2417,6 +2457,7 @@
     <section class="form-card">
       <details class="senior-disclosure" id="aidant-tasks-details">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">✅</span>Tâches du quotidien</summary>
+        <p id="aidant-tasks-person" class="helper-text" role="status" aria-live="polite"></p>
         <p class="helper-text">Ces tâches sont visibles et modifiables par la personne accompagnée et tous ses aidants associés. Un intervenant ne voit que les tâches que vous lui attribuez depuis l’annuaire partagé. Évitez les informations médicales.</p>
         <details class="senior-disclosure senior-explanation" data-help-for="#aidant-tasks-refresh">
           <summary>Explications</summary>
@@ -2458,6 +2499,11 @@
         </form>
         <button type="button" id="aidant-tasks-refresh">Actualiser les tâches</button>
         <p id="aidant-tasks-status" role="status" aria-live="polite"></p>
+        <section aria-labelledby="aidant-tasks-week-heading">
+          <h3 id="aidant-tasks-week-heading">Coordination des 7 prochains jours</h3>
+          <p class="helper-text">La liste « À organiser » comprend aussi les tâches sans date ou en retard. Une proposition en attente n’est pas encore acceptée.</p>
+          <div id="aidant-tasks-week" aria-live="polite"></div>
+        </section>
         <div id="aidant-tasks-list"></div>
       </details>
     </section>
@@ -2920,10 +2966,10 @@
     </div>
     <section class="form-card" id="louis-startup-settings">
       <details class="senior-tab-disclosure">
-        <summary>Louis et autorisations de cet appareil</summary>
-        <label class="notification-choice"><input id="louis-auto-open" data-louis-auto-open type="checkbox" onchange="reglerOuvertureLouis(this.checked)"> Ouvrir Louis automatiquement après 5 secondes</label>
-        <button type="button" onclick="commencerAccueilLouis()">Ouvrir Louis maintenant</button>
-        <label for="louis-speech-rate">Débit de la voix de Louis</label>
+        <summary>Lia et autorisations de cet appareil</summary>
+        <label class="notification-choice"><input id="louis-auto-open" data-louis-auto-open type="checkbox" onchange="reglerOuvertureLouis(this.checked)"> Ouvrir Lia automatiquement après 5 secondes</label>
+        <button type="button" onclick="commencerAccueilLouis()">Ouvrir Lia maintenant</button>
+        <label for="louis-speech-rate">Débit de la voix de Lia</label>
         <select id="louis-speech-rate" data-louis-paid-action disabled onchange="reglerDebitVoixLouis(this.value)">
           <option value="0.8">Très lent</option>
           <option value="0.9">Un peu plus lent</option>
@@ -2931,8 +2977,8 @@
           <option value="1.15">Un peu plus rapide</option>
           <option value="1.3">Rapide</option>
         </select>
-        <p class="helper-text">Ce choix est mémorisé pour votre compte sur cet appareil et s’applique à la prochaine phrase de Louis.</p>
-        <label for="louis-speech-voice">Voix de Louis</label>
+        <p class="helper-text">Ce choix est mémorisé pour votre compte sur cet appareil et s’applique à la prochaine phrase de Lia.</p>
+        <label for="louis-speech-voice">Voix de Lia</label>
         <select id="louis-speech-voice" data-louis-paid-action disabled aria-describedby="louis-speech-voice-help louis-speech-voice-status" onchange="reglerVoixLouis(this.value)">
           <option value="">Voix par défaut de l’appareil</option>
         </select>
@@ -2942,11 +2988,11 @@
         <p id="louis-speech-voice-status" class="helper-text" role="status" aria-live="polite"></p>
         <button type="button" data-louis-paid-action disabled onclick="testerAutorisationAppareil('son')">Écouter la voix choisie</button>
         <p class="helper-text">L’essai arrête la conversation vocale en cours.</p>
-        <label class="notification-choice"><input id="louis-microphone-enabled" type="checkbox" onchange="reglerMicroLouis(this.checked)"> Autoriser le dialogue vocal avec Louis et l’enregistrement de ma réponse dans mon carnet personnel</label>
-        <p class="helper-text">La reconnaissance vocale dépend du navigateur ou du téléphone ; son fournisseur peut traiter votre voix. L’application ne conserve pas l’audio et ne l’envoie pas à OpenAI. Le carnet est privé, conservé 30 jours et ne fait pas partie du carnet partagé avec l’établissement. Louis demande votre accord avant de lire les messages et notifications ; les passages entre guillemets ne sont pas prononcés. Les personnes à proximité peuvent entendre la lecture.</p>
-        <button type="button" onclick="arreterLouisAvecConfirmation()">Arrêter Louis</button>
+        <label class="notification-choice"><input id="louis-microphone-enabled" type="checkbox" onchange="reglerMicroLouis(this.checked)"> Autoriser le dialogue vocal avec Lia et l’enregistrement de ma réponse dans mon carnet personnel</label>
+        <p class="helper-text">La reconnaissance vocale dépend du navigateur ou du téléphone ; son fournisseur peut traiter votre voix. L’application ne conserve pas l’audio et ne l’envoie pas à OpenAI. Le carnet est privé, conservé 30 jours et ne fait pas partie du carnet partagé avec l’établissement. Lia demande votre accord avant de lire les messages et notifications ; les passages entre guillemets ne sont pas prononcés. Les personnes à proximité peuvent entendre la lecture.</p>
+        <button type="button" onclick="arreterLouisAvecConfirmation()">Arrêter Lia</button>
         <button type="button" onclick="testerAutorisationAppareil('camera')">Autoriser la caméra</button>
-        <button type="button" onclick="reglerMicroLouis(true)">Autoriser le microphone pour Louis</button>
+        <button type="button" onclick="reglerMicroLouis(true)">Autoriser le microphone pour Lia</button>
         <button type="button" onclick="testerAutorisationAppareil('son')">Tester le son</button>
         <button type="button" onclick="testerAutorisationAppareil('localisation')">Autoriser la localisation</button>
         <label for="device-permission-photo">Autoriser l’accès à une photo</label>
@@ -2957,22 +3003,44 @@
     </section>
     <section class="form-card" id="personal-louis-panel" hidden>
       <details class="senior-tab-disclosure" id="personal-louis-details">
-        <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon Louis personnel (version payante)</summary>
-        <p class="helper-text">Louis reste une intelligence artificielle. Il ne surveille personne, ne prend aucune décision administrative et ne remplace aucun professionnel. Vos préférences restent liées à ce compte.</p>
-        <label class="notification-choice"><input id="personal-louis-consent" type="checkbox"> J’autorise Louis à utiliser mes préférences personnelles pour répondre à mes demandes.</label>
-        <label for="personal-louis-language">Langue de Louis</label>
+        <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon assistant personnel Lia (version payante)</summary>
+        <p class="helper-text">Lia reste une intelligence artificielle. Elle ne surveille personne, ne prend aucune décision administrative et ne remplace aucun professionnel. Vos préférences restent liées à ce compte.</p>
+        <label class="notification-choice"><input id="personal-louis-consent" type="checkbox"> J’autorise Lia à utiliser mes préférences personnelles pour répondre à mes demandes.</label>
+        <label for="personal-louis-language">Langue de Lia</label>
         <select id="personal-louis-language"><option value="fr">Français</option><option value="en">English</option></select>
         <label for="personal-louis-instructions">Préférences personnelles (2000 caractères maximum)</label>
         <textarea id="personal-louis-instructions" maxlength="2000" placeholder="Exemple : réponses courtes, me tutoyer, rappeler mes tâches autorisées."></textarea>
-        <button type="button" id="personal-louis-save">Enregistrer mon profil Louis</button>
+        <button type="button" id="personal-louis-save">Enregistrer mon profil Lia</button>
         <button type="button" id="personal-louis-today">Lire les rendez-vous d’aujourd’hui</button>
         <p id="personal-louis-status" class="helper-text" role="status" aria-live="polite"></p>
+        <button type="button" id="personal-louis-retry" hidden>Réessayer de charger le profil Lia</button>
         <div class="assistant-chat">
           <div id="personal-louis-messages" class="assistant-messages" aria-live="polite"></div>
           <form id="personal-louis-form" class="assistant-chat-form">
-            <label for="personal-louis-message">Votre demande à Louis</label>
+            <label for="personal-louis-guide">Préparer une question</label>
+            <select id="personal-louis-guide">
+              <option value="demarche">Comprendre une démarche</option>
+              <option value="questions">Préparer des questions à poser</option>
+              <option value="organisation">Organiser une activité</option>
+              <option value="message">Préparer un message</option>
+              <option value="verification">Préparer une liste de vérification</option>
+            </select>
+            <button type="button" onclick="preparerQuestionLouis('personal-louis')">Préparer sans envoyer</button>
+            <p class="helper-text">Complétez et vérifiez la question avant de l’envoyer. Ne renseignez pas de données de santé ou sensibles. Lia peut se tromper : vérifiez auprès de l’organisme concerné.</p>
+            <label for="personal-louis-message">Votre demande à Lia</label>
             <textarea id="personal-louis-message" maxlength="1200" required></textarea>
-            <button type="submit" id="personal-louis-send">Envoyer à Louis</button>
+            <p class="helper-text">Votre demande est envoyée à OpenAI après confirmation. Ne renseignez pas de données de santé ou sensibles.</p>
+            <label class="notification-choice"><input type="checkbox" id="personal-louis-share-today"> Joindre le résumé autorisé du jour à cette demande</label>
+            <p class="helper-text">Facultatif : des noms, rendez-vous, interventions, tâches et nombres de messages ou notifications non lus peuvent être envoyés à OpenAI avec votre demande. Ne transmettez pas d’informations médicales ou sensibles.</p>
+            <button type="button" id="personal-louis-preview-today">Voir le résumé sans l’envoyer à l’IA</button>
+            <button type="button" id="personal-louis-hide-preview" hidden>Masquer le résumé</button>
+            <p class="helper-text">Le résumé est actualisé au moment de l’envoi et peut avoir changé.</p>
+            <p id="personal-louis-today-preview" role="status" aria-live="polite"></p>
+            <button type="submit" id="personal-louis-send">Envoyer à Lia</button>
+            <button type="button" id="personal-louis-task-link" onclick="ouvrirPreparationTacheLouis()" hidden>Préparer une tâche à vérifier</button>
+            <button type="button" id="personal-louis-task-copy" onclick="copierDemandeVersTacheLouis()" hidden>Copier ma demande dans une note de tâche</button>
+            <p id="personal-louis-task-help" class="helper-text" hidden>La tâche sera créée uniquement lorsque vous choisirez « Ajouter » dans le formulaire.</p>
+            <p id="personal-louis-task-copy-help" class="helper-text" hidden>La copie reste dans le formulaire et n’est pas enregistrée avec la tâche. Vérifiez-la et évitez les données sensibles.</p>
           </form>
         </div>
       </details>
@@ -3165,7 +3233,7 @@
           <details class="senior-tab-disclosure" id="senior-sharing-guide">
             <summary><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">🔐</span>Qui peut voir quoi ?</summary>
             <p>Les aidants associés peuvent accéder aux fonctions partagées prévues pour votre profil, comme les tâches et la liste de courses. Vous pouvez examiner leurs demandes et suspendre un accès ci-dessous.</p>
-            <p>Votre carnet personnel Louis reste privé. Les photos que vous partagez sont visibles par vos aidants associés ; une photo proposée par un aidant attend votre accord.</p>
+            <p>Votre carnet personnel Lia reste privé. Les photos que vous partagez sont visibles par vos aidants associés ; une photo proposée par un aidant attend votre accord.</p>
             <p>Le carnet de votre établissement est distinct : votre accord est nécessaire pour les transmissions. Les messages entre aidants et soignants ne sont pas visibles par le résident.</p>
             <p>La messagerie entre contacts mutuellement ajoutés peut rester accessible même après la suspension d’un aidant. Les alertes d’urgence ne sont pas arrêtées par cette suspension.</p>
             <button type="button" onclick="document.getElementById('senior-links-details').open = true; document.getElementById('senior-links-details').scrollIntoView({block:'start'});">Voir les accès des aidants</button>
@@ -3254,7 +3322,7 @@
         <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">ℹ️</span>Gratuité et partie médicale</summary>
         <p>La visio est gratuite, sous réserve de disponibilité du service.</p>
         <p>L’application est gratuite. Le futur carnet de soins Premium est envisagé à 9,90 € TTC par mois ; il n’est pas encore disponible. Aucun paiement n’est actuellement activé dans l’application.</p>
-        <p>Une option payante Louis pour les professionnels de santé est à l’étude, par exemple pour signaler une allergie médicamenteuse possible. Cette fonction n’existe pas encore ; sa faisabilité, sa sécurité et son statut réglementaire doivent être évalués avec des professionnels avant toute mise en service. Son prix n’est pas défini. Ne saisissez aucune donnée de patient.</p>
+        <p>Une option payante Lia pour les professionnels de santé est à l’étude, par exemple pour signaler une allergie médicamenteuse possible. Cette fonction n’existe pas encore ; sa faisabilité, sa sécurité et son statut réglementaire doivent être évalués avec des professionnels avant toute mise en service. Son prix n’est pas défini. Ne saisissez aucune donnée de patient.</p>
       </details>
     </section>
 <section class="form-card" id="settings-account-closure" style="display:none;">
@@ -3788,7 +3856,7 @@
                 showToast('Attendez la fin de la confirmation vocale d’urgence avant de lancer la lecture.', false);
                 return;
             }
-            if (louisAccueil) arreterAccueilLouis('Louis est arrêté pour la lecture à voix haute.');
+            if (louisAccueil) arreterAccueilLouis('Lia est arrêtée pour la lecture à voix haute.');
             let reading;
             try {
                 const utterance = new SpeechSynthesisUtterance(spokenText);
@@ -4236,6 +4304,7 @@
             careQrRevision++;
             arreterScanQrCarnet();
         }
+        if (screenName !== 'settings') effacerApercuLouis();
         if (videoCallState.active) terminerAppelVideo(false, false);
         fermerAccueilLouis();
         stopReadAloud();
@@ -4297,7 +4366,7 @@
             if (!personalLouisPanel.hidden) {
                 if (!connectedUser.isPremium) {
                     document.getElementById('personal-louis-status').textContent =
-                        window.generationLiaisonTranslate('Louis personnel est disponible uniquement avec la version payante active.');
+                        window.generationLiaisonTranslate('Lia personnelle est disponible uniquement avec la version payante active.');
                     document.getElementById('personal-louis-consent').disabled = true;
                     document.getElementById('personal-louis-language').disabled = true;
                     document.getElementById('personal-louis-instructions').disabled = true;
@@ -4332,7 +4401,7 @@
             if (connectedUser.isPremium) void chargerProfilLouis('senior-louis');
             else {
                 document.getElementById('senior-louis-status').textContent =
-                    window.generationLiaisonTranslate('Louis personnel est disponible uniquement avec la version payante active.');
+                    window.generationLiaisonTranslate('Lia personnelle est disponible uniquement avec la version payante active.');
                 ['senior-louis-consent', 'senior-louis-language', 'senior-louis-instructions',
                  'senior-louis-save', 'senior-louis-send'].forEach(id => {
                     document.getElementById(id).disabled = true;
@@ -6001,6 +6070,7 @@
         document.getElementById('pro-intervention-tasks-list').replaceChildren();
         document.getElementById('pro-intervention-tasks-status').textContent = '';
         document.getElementById('pro-intervention-tasks-details').open = false;
+        document.getElementById('aidant-tasks-week').replaceChildren();
         for (const role of ['senior', 'aidant']) {
             document.getElementById(`${role}-tasks-list`).replaceChildren();
             document.getElementById(`${role}-tasks-status`).textContent = '';
@@ -6061,16 +6131,44 @@
         }
     }
 
+    function afficherSemaineTaches(tasks, today) {
+        const container = document.getElementById('aidant-tasks-week');
+        const t = value => window.generationLiaisonTranslate(value);
+        const end = new Date(`${today}T00:00:00Z`);
+        end.setUTCDate(end.getUTCDate() + 6);
+        const lastDay = end.toISOString().slice(0, 10);
+        const open = tasks.filter(task => !task.completed);
+        const week = open.filter(task => task.dueDate && task.dueDate >= today && task.dueDate <= lastDay)
+            .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+        const needsAction = open.filter(task => !task.assigned || task.assignmentStatus === 'pending');
+        const label = task => {
+            const date = task.dueDate ? new Date(`${task.dueDate}T00:00:00Z`).toLocaleDateString(
+                window.generationLiaisonLocale(), { timeZone: 'UTC' }) : t('Sans date prévue');
+            const state = task.assignmentStatus === 'pending' ? t('Proposition en attente de réponse') :
+                !task.assigned ? t('Tâche non attribuée') :
+                    task.assignmentStatus === 'accepted' ? t('Prise en charge acceptée') : t('Attribution sans accord confirmé');
+            return `• ${task.title} · ${date} · ${state}`;
+        };
+        container.replaceChildren(
+            makeTextElement('h4', t('7 prochains jours')),
+            makeTextElement('p', week.length ? week.map(label).join('\n') : t('Aucune tâche prévue pour les 7 prochains jours.')),
+            makeTextElement('h4', t('À organiser (toutes dates)')),
+            makeTextElement('p', needsAction.length ? needsAction.map(label).join('\n') : t('Aucune tâche à organiser.'))
+        );
+    }
+
     async function chargerTachesPartagees(role) {
         const loadId = ++sharedTasksLoadId;
         const list = document.getElementById(`${role}-tasks-list`);
         const status = document.getElementById(`${role}-tasks-status`);
         list.replaceChildren();
+        if (role === 'aidant') document.getElementById('aidant-tasks-week').replaceChildren();
         status.textContent = window.generationLiaisonTranslate('Chargement des tâches…');
         try {
             const result = await planningRequest('/api/shared-tasks');
             if (loadId !== sharedTasksLoadId) return;
             const today = dateCheckinBienEtre();
+            if (role === 'aidant') afficherSemaineTaches(result.tasks, today);
             const pending = result.tasks.filter(task => !task.completed);
             const overdue = pending.filter(task => task.dueDate && task.dueDate < today);
             status.textContent = result.tasks.length
@@ -6252,6 +6350,7 @@
         } catch (error) {
             if (loadId === sharedTasksLoadId) {
                 document.getElementById(`${role}-tasks-list`).replaceChildren();
+                if (role === 'aidant') document.getElementById('aidant-tasks-week').replaceChildren();
                 document.getElementById(`${role}-tasks-status`).textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de modifier la tâche.');
             }
         }
@@ -7380,6 +7479,10 @@
     let louisStopGuardNotice = null;
     let louisPermissionRevision = 0;
     let louisRenderedAccount = null;
+    const louisProfileRevisions = Object.create(null);
+    const louisProfileSaving = Object.create(null);
+    let louisTodayReadRevision = 0;
+    let louisTodayPreviewRevision = 0;
     let louisSoundTest = null;
     let louisSoundRetryNotice = null;
     const louisUnconfirmedMicrophones = new Set();
@@ -7450,7 +7553,7 @@
         };
         const sound = new Promise(resolve => {
             if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
-                update('son', false, 'Le son de Louis n’est pas disponible sur cet appareil.');
+                update('son', false, 'Le son de Lia n’est pas disponible sur cet appareil.');
                 resolve();
                 return;
             }
@@ -7465,7 +7568,7 @@
             };
             timer = window.setTimeout(() => finish(false, 'Le test du son n’a pas été confirmé. Réessayez depuis les réglages.'), 10000);
             try {
-                const utterance = new SpeechSynthesisUtterance(window.generationLiaisonTranslate('Bonjour. Je suis Louis.'));
+                const utterance = new SpeechSynthesisUtterance(window.generationLiaisonTranslate('Bonjour. Je suis Lia.'));
                 utterance.rate = LOUIS_SPEECH_RATE;
                 utterance.lang = window.generationLiaisonLocale();
                 utterance.onend = () => finish(true, 'Test du son terminé. Vérifiez le volume sur l’appareil.');
@@ -7543,7 +7646,8 @@
 
     function normaliserCommandeLouis(text) {
         return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-            .toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+            .toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim()
+            .replace(/\blia\b/g, 'louis');
     }
 
     function classerReponseBienEtreLouis(text) {
@@ -7561,7 +7665,7 @@
     function verifierAccesLouis(prefix) {
         if (connectedUser?.isPremium) return true;
         arreterAccueilLouis();
-        statutAccueilLouis(prefix, 'Louis personnel est disponible uniquement avec la version payante active.');
+        statutAccueilLouis(prefix, 'Lia personnelle est disponible uniquement avec la version payante active.');
         return false;
     }
 
@@ -7588,7 +7692,7 @@
         return true;
     }
 
-    function arreterAccueilLouis(message = 'Louis est arrêté. Vous pouvez continuer avec les boutons.', protegerReconnaissance = false) {
+    function arreterAccueilLouis(message = 'Lia est arrêtée. Vous pouvez continuer avec les boutons.', protegerReconnaissance = false) {
         if (louisOpeningTimer !== null) window.clearTimeout(louisOpeningTimer);
         louisOpeningTimer = null;
         if (louisSoundTest) {
@@ -7625,7 +7729,7 @@
             }
             window.generationLiaisonListenings?.delete(cycle.recognition);
             try { cycle.recognition.abort(); }
-            catch (error) { console.error('Arrêt de la dictée Louis impossible :', error); }
+            catch (error) { console.error('Arrêt de la dictée Lia impossible :', error); }
         }
         statutAccueilLouis(cycle.prefix, message);
         const status = document.getElementById(`${cycle.prefix}-welcome-status`);
@@ -7635,7 +7739,14 @@
     }
 
     function arreterLouisAvecConfirmation() {
+        louisTodayReadRevision++;
         arreterAccueilLouis(undefined, true);
+        for (const prefix of ['senior-louis', 'personal-louis', 'staff-louis']) {
+            const status = document.getElementById(`${prefix}-status`);
+            if (status && status.textContent === window.generationLiaisonTranslate('Préparation des informations du jour…')) {
+                status.textContent = window.generationLiaisonTranslate('Lecture annulée.');
+            }
+        }
     }
 
     function louisAutoOpenEnabled(user) {
@@ -7648,7 +7759,7 @@
         if (stored === null) return defaultRate;
         const rate = Number(stored);
         if (LOUIS_SPEECH_RATES.includes(rate)) return rate;
-        console.error('Débit de Louis enregistré invalide.');
+        console.error('Débit de Lia enregistré invalide.');
         return defaultRate;
     }
 
@@ -7710,7 +7821,7 @@
     function reglerVoixLouis(value) {
         if (!connectedUser) return;
         if (!connectedUser.isPremium) {
-            statutAutorisationAppareil('Louis personnel est disponible uniquement avec la version payante active.');
+            statutAutorisationAppareil('Lia personnelle est disponible uniquement avec la version payante active.');
             return;
         }
         if (value && !voixDisponiblesLouis().some(voice => identifiantVoixLouis(voice) === value)) {
@@ -7722,13 +7833,13 @@
         if (value) localStorage.setItem(key, value);
         else localStorage.removeItem(key);
         actualiserVoixLouis();
-        statutAutorisationAppareil('La voix choisie s’appliquera à la prochaine phrase de Louis.');
+        statutAutorisationAppareil('La voix choisie s’appliquera à la prochaine phrase de Lia.');
     }
 
     function reglerDebitVoixLouis(value) {
         if (!connectedUser) return;
         if (!connectedUser.isPremium) {
-            statutAutorisationAppareil('Louis personnel est disponible uniquement avec la version payante active.');
+            statutAutorisationAppareil('Lia personnelle est disponible uniquement avec la version payante active.');
             return;
         }
         const rate = Number(value);
@@ -7739,7 +7850,7 @@
         }
         localStorage.setItem(`${LOUIS_SPEECH_RATE_STORAGE_PREFIX}${connectedUser.id}`, String(rate));
         document.getElementById('louis-speech-rate').value = String(rate);
-        statutAutorisationAppareil('Le débit choisi s’appliquera à la prochaine phrase de Louis.');
+        statutAutorisationAppareil('Le débit choisi s’appliquera à la prochaine phrase de Lia.');
     }
 
     function fermerAccueilLouis() {
@@ -7760,6 +7871,10 @@
 
     function actualiserReglageOuvertureLouis(user) {
         if (!user.isPremium) fermerAccueilLouis();
+        document.getElementById('personal-louis-task-link').hidden = user.role !== 'aidant';
+        document.getElementById('personal-louis-task-help').hidden = user.role !== 'aidant';
+        document.getElementById('personal-louis-task-copy').hidden = user.role !== 'aidant';
+        document.getElementById('personal-louis-task-copy-help').hidden = user.role !== 'aidant';
         const enabled = louisAutoOpenEnabled(user);
         document.querySelectorAll('[data-louis-auto-open]').forEach(input => {
             input.checked = enabled;
@@ -7782,10 +7897,25 @@
         if (speechRate) speechRate.value = String(debitVoixLouis(user));
         actualiserVoixLouis(user);
         if (louisRenderedAccount === `${user.id}:${user.role}`) return;
+        effacerApercuLouis();
         document.getElementById('louis-automatic-panel').hidden = true;
         document.getElementById('assistant-chat-panel').hidden = user.role !== 'senior';
         document.getElementById('staff-louis-panel').hidden = user.role !== 'staff';
         louisRenderedAccount = `${user.id}:${user.role}`;
+        for (const prefix of ['senior-louis', 'personal-louis', 'staff-louis']) {
+            louisProfileRevisions[prefix] = (louisProfileRevisions[prefix] || 0) + 1;
+            document.getElementById(`${prefix}-message`).value = '';
+            document.getElementById(`${prefix}-share-today`).checked = false;
+            document.getElementById(`${prefix}-share-today`).disabled = false;
+            document.getElementById(`${prefix}-messages`).replaceChildren();
+            document.getElementById(`${prefix}-status`).textContent = '';
+            document.getElementById(`${prefix}-consent`).checked = false;
+            document.getElementById(`${prefix}-language`).value = 'fr';
+            document.getElementById(`${prefix}-instructions`).value = '';
+            document.getElementById(`${prefix}-save`).disabled = true;
+            document.getElementById(`${prefix}-send`).disabled = true;
+            document.getElementById(`${prefix}-retry`).hidden = true;
+        }
         document.querySelectorAll('[data-louis-welcome]').forEach(container => {
             const input = document.getElementById(`${container.dataset.louisWelcome}-welcome-response`);
             if (input) input.value = '';
@@ -7841,7 +7971,7 @@
         localStorage.setItem(key, 'false');
         actualiserReglageOuvertureLouis(connectedUser);
         if (!enabled) {
-            statutAutorisationAppareil('Le microphone de Louis est désactivé.');
+            statutAutorisationAppareil('Le microphone de Lia est désactivé.');
             return;
         }
         let stream;
@@ -7850,7 +7980,7 @@
             if (revision !== louisPermissionRevision || connectedUser?.id !== userId) return;
             localStorage.setItem(key, 'true');
             actualiserReglageOuvertureLouis(connectedUser);
-            statutAutorisationAppareil('Microphone autorisé pour Louis. Votre réponse dictée sera enregistrée dans votre carnet personnel.');
+            statutAutorisationAppareil('Microphone autorisé pour Lia. Votre réponse dictée sera enregistrée dans votre carnet personnel.');
             if (pendingOpening && louisAutoOpenEnabled(connectedUser)) ouvrirLouisAuDemarrage(connectedUser);
         } catch (error) {
             if (revision !== louisPermissionRevision || connectedUser?.id !== userId) return;
@@ -7887,8 +8017,8 @@
                     };
                     return;
                 }
-                if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') throw new Error('Le son de Louis n’est pas disponible sur cet appareil.');
-                const utterance = new SpeechSynthesisUtterance(window.generationLiaisonTranslate('Bonjour. Je suis Louis.'));
+                if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') throw new Error('Le son de Lia n’est pas disponible sur cet appareil.');
+                const utterance = new SpeechSynthesisUtterance(window.generationLiaisonTranslate('Bonjour. Je suis Lia.'));
                 utterance.rate = debitVoixLouis();
                 utterance.lang = window.generationLiaisonLocale();
                 appliquerVoixLouis(utterance);
@@ -7961,7 +8091,7 @@
         if (!previous) return commencerAccueilLouis();
         if (microLouisEnArret(prefix)) return false;
         if (previous.saving) {
-            statutAccueilLouis(prefix, 'Votre réponse est en cours d’enregistrement. Attendez un instant ou arrêtez Louis.');
+            statutAccueilLouis(prefix, 'Votre réponse est en cours d’enregistrement. Attendez un instant ou arrêtez Lia.');
             return false;
         }
         arreterAccueilLouis();
@@ -8051,12 +8181,12 @@
                     if (!accueilLouisActif(cycle) || cycle.utterance !== utterance) return;
                     arreterAccueilLouis();
                     ouvrirEcritureLouis(cycle.prefix);
-                    statutAccueilLouis(cycle.prefix, 'La voix n’a pas terminé. Appuyez sur Parler avec Louis pour réessayer.');
+                    statutAccueilLouis(cycle.prefix, 'La voix n’a pas terminé. Appuyez sur Parler avec Lia pour réessayer.');
                 }, Math.max(15000, part.length * 150));
                 window.speechSynthesis.speak(utterance);
                 return true;
             } catch (error) {
-                console.error('Accueil vocal de Louis impossible :', error);
+                console.error('Accueil vocal de Lia impossible :', error);
                 arreterAccueilLouis();
                 ouvrirEcritureLouis(cycle.prefix);
                 statutAccueilLouis(cycle.prefix, 'Le son est bloqué ou indisponible. Vérifiez les réglages de cet appareil.');
@@ -8146,7 +8276,7 @@
                     louisStopGuardNotice = null;
                     if (statutLouisCorrespondNotice(notice)) {
                         const message = localStorage.getItem(`${LOUIS_MICRO_STORAGE_PREFIX}${notice.userId}`) === 'true'
-                            ? 'Le micro est arrêté. Vous pouvez parler avec Louis.'
+                            ? 'Le micro est arrêté. Vous pouvez parler avec Lia.'
                             : 'Utilisez Autoriser le micro et parler, ou les réglages, pour activer le dialogue vocal. L’écriture reste disponible en secours.';
                         statutAccueilLouis(notice.prefix, message);
                     }
@@ -8187,7 +8317,7 @@
                 try {
                     recognition.abort();
                 } catch (error) {
-                    console.error('Arrêt de la dictée Louis impossible :', error);
+                    console.error('Arrêt de la dictée Lia impossible :', error);
                     arreterAccueilLouis();
                     ouvrirEcritureLouis(cycle.prefix);
                     statutAccueilLouis(cycle.prefix, 'Impossible d’arrêter le micro. Désactivez-le dans votre navigateur.');
@@ -8197,9 +8327,9 @@
                 if (cycle.recognitionStopping) attendreFinReconnaissance();
             }, 45000);
             recognition.start();
-            statutAccueilLouis(cycle.prefix, 'Louis vous écoute.');
+            statutAccueilLouis(cycle.prefix, 'Lia vous écoute.');
         } catch (error) {
-            console.error('Dictée Louis impossible :', error);
+            console.error('Dictée Lia impossible :', error);
             arreterAccueilLouis();
             ouvrirEcritureLouis(cycle.prefix);
             statutAccueilLouis(cycle.prefix, 'La dictée a échoué ou a été refusée. Vous pouvez continuer avec les boutons.');
@@ -8230,8 +8360,8 @@
         const cycle = { user, prefix: target.prefix, controller: new AbortController(), stage: 'wellbeing' };
         louisAccueil = cycle;
         const greeting = localStorage.getItem(`${LOUIS_MICRO_STORAGE_PREFIX}${user.id}`) === 'true'
-            ? 'Bonjour. Je suis Louis. Comment allez-vous aujourd’hui ?'
-            : 'Bonjour. Je suis Louis. Pour parler avec moi, utilisez le bouton Autoriser le micro et parler.';
+            ? 'Bonjour. Je suis Lia. Comment allez-vous aujourd’hui ?'
+            : 'Bonjour. Je suis Lia. Pour parler avec moi, utilisez le bouton Autoriser le micro et parler.';
         statutAccueilLouis(cycle.prefix, greeting);
         parlerAccueilLouis(cycle, greeting, () => ecouterAccueilLouis(cycle, 'wellbeing'));
         return true;
@@ -8275,7 +8405,7 @@
         const message = input.value.trim();
         if (!message || message.length > 1200) {
             if (vocal && louisAccueil?.prefix === prefix && accueilLouisActif(louisAccueil)) {
-                repondreConversationLouis(louisAccueil, 'Votre réponse est trop longue. Répondez en quelques phrases, ou dites arrêter Louis.', 'wellbeing');
+                repondreConversationLouis(louisAccueil, 'Votre réponse est trop longue. Répondez en quelques phrases, ou dites arrêter Lia.', 'wellbeing');
             } else {
                 statutAccueilLouis(prefix, 'Écrivez une réponse de 1 à 1 200 caractères.');
             }
@@ -8305,7 +8435,7 @@
             if (accueilLouisActif(cycle)) {
                 statutAccueilLouis(prefix, window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer votre réponse. Votre texte est conservé ; réessayez.'));
                 if (vocal) parlerAccueilLouis(cycle,
-                    'Je n’ai pas pu enregistrer votre réponse. Dites-la à nouveau pour réessayer, ou dites arrêter Louis.',
+                    'Je n’ai pas pu enregistrer votre réponse. Dites-la à nouveau pour réessayer, ou dites arrêter Lia.',
                     () => ecouterAccueilLouis(cycle, 'wellbeing'));
             }
         } finally {
@@ -8360,8 +8490,8 @@
     function proposerSuiteLouis(cycle) {
         if (!accueilLouisActif(cycle)) return;
         const text = ['senior', 'aidant', 'pro'].includes(cycle.user.role)
-            ? 'Que souhaitez-vous faire ? Dites carnet, messages, rendez-vous, contacts, répéter ou arrêter Louis.'
-            : 'Que souhaitez-vous faire ? Dites carnet, messages, répéter ou arrêter Louis.';
+            ? 'Que souhaitez-vous faire ? Dites carnet, messages, rendez-vous, contacts, répéter ou arrêter Lia.'
+            : 'Que souhaitez-vous faire ? Dites carnet, messages, répéter ou arrêter Lia.';
         repondreConversationLouis(cycle, text);
     }
 
@@ -8389,10 +8519,10 @@
         if (!accueilLouisActif(cycle)) return;
         cycle.lastReadText = '';
         const text = kind === 'messages'
-            ? 'Je n’ai pas pu lire vos messages et notifications. Dites lire mes messages pour réessayer, ou arrêter Louis.'
+            ? 'Je n’ai pas pu lire vos messages et notifications. Dites lire mes messages pour réessayer, ou arrêter Lia.'
             : kind === 'journal'
-                ? 'Je n’ai pas pu lire votre carnet. Dites lire mon carnet pour réessayer, ou arrêter Louis.'
-                : 'Je n’ai pas pu lire vos rendez-vous. Dites lire mes rendez-vous pour réessayer, ou arrêter Louis.';
+                ? 'Je n’ai pas pu lire votre carnet. Dites lire mon carnet pour réessayer, ou arrêter Lia.'
+                : 'Je n’ai pas pu lire vos rendez-vous. Dites lire mes rendez-vous pour réessayer, ou arrêter Lia.';
         const detail = window.generationLiaisonTranslateError(error.message, kind === 'messages'
             ? 'Impossible de lire vos messages et notifications.'
             : 'Impossible de préparer votre lecture. Réessayez.');
@@ -8556,18 +8686,18 @@
             cycle.pendingAction = 'contacts';
             repondreConversationLouis(cycle, 'Si vous le souhaitez, vous pouvez joindre un proche. Voulez-vous que j’ouvre vos contacts ?');
         } else if (action === 'identity') {
-            repondreConversationLouis(cycle, 'Je suis Louis, un assistant numérique. Je peux vous aider à retrouver vos nouvelles et vos rendez-vous. Et vous, comment allez-vous ?', 'wellbeing');
+            repondreConversationLouis(cycle, 'Je suis Lia, un assistant numérique. Je peux vous aider à retrouver vos nouvelles et vos rendez-vous. Et vous, comment allez-vous ?', 'wellbeing');
         } else if (action === 'chat') {
             repondreConversationLouis(cycle, 'Je peux vous guider dans l’application. Voulez-vous consulter votre carnet, vos messages ou vos rendez-vous ?');
         } else if (action === 'help') {
             repondreConversationLouis(cycle, ['senior', 'aidant', 'pro'].includes(cycle.user.role)
-                ? 'Vous pouvez me demander de lire votre carnet, lire les rendez-vous d’aujourd’hui, lire vos messages, ouvrir vos contacts, parler plus vite ou moins vite, répéter ou arrêter Louis.'
-                : 'Vous pouvez me demander de lire votre carnet, lire vos messages, parler plus vite ou moins vite, répéter ou arrêter Louis.');
+                ? 'Vous pouvez me demander de lire votre carnet, lire les rendez-vous d’aujourd’hui, lire vos messages, ouvrir vos contacts, parler plus vite ou moins vite, répéter ou arrêter Lia.'
+                : 'Vous pouvez me demander de lire votre carnet, lire vos messages, parler plus vite ou moins vite, répéter ou arrêter Lia.');
         } else if (action === 'refuse' || /^(non|non merci|no|no thanks)$/.test(normaliserCommandeLouis(transcript))) {
             cycle.proposerAgenda = false;
-            repondreConversationLouis(cycle, 'D’accord. Rien n’a été ouvert ni envoyé. Vous pouvez me demander autre chose, ou dire arrêter Louis.');
+            repondreConversationLouis(cycle, 'D’accord. Rien n’a été ouvert ni envoyé. Vous pouvez me demander autre chose, ou dire arrêter Lia.');
         } else {
-            repondreConversationLouis(cycle, 'Je n’ai pas compris cette demande. Vous pouvez dire lire mon carnet, lire mes messages, répéter ou arrêter Louis.');
+            repondreConversationLouis(cycle, 'Je n’ai pas compris cette demande. Vous pouvez dire lire mon carnet, lire mes messages, répéter ou arrêter Lia.');
         }
     }
 
@@ -8609,7 +8739,7 @@
         }
         command.value = text;
         command.focus();
-        statutAccueilLouis(prefix, 'Phrase reprise dans votre demande écrite. Modifiez-la, puis appuyez sur Demander à Louis. Cette copie n’envoie rien et ne modifie pas votre carnet.');
+        statutAccueilLouis(prefix, 'Phrase reprise dans votre demande écrite. Modifiez-la, puis appuyez sur Demander à Lia. Cette copie n’envoie rien et ne modifie pas votre carnet.');
     }
 
     let resumeLouisRevision = 0;
@@ -8667,6 +8797,12 @@
         window.addEventListener('generationliaisonlanguagechange', afficherPreparationInscription);
         window.addEventListener('generationliaisonlanguagechange', () => actualiserVoixLouis());
         window.speechSynthesis?.addEventListener?.('voiceschanged', () => actualiserVoixLouis());
+        for (const id of ['senior-assistant-details', 'senior-louis-options', 'personal-louis-details', 'staff-louis-details']) {
+            const details = document.getElementById(id);
+            details.addEventListener('toggle', () => {
+                if (!details.open) effacerApercuLouis();
+            });
+        }
         const settings = document.getElementById('screen-settings');
         for (const id of ['assistant-chat-panel', 'staff-louis-panel']) {
             settings.append(document.getElementById(id));
@@ -8676,7 +8812,7 @@
             const button = (text, action) => {
                 const element = makeTextElement('button', window.generationLiaisonTranslate(text));
                 element.type = 'button';
-                if (text !== 'Arrêter Louis') {
+                if (text !== 'Arrêter Lia') {
                     element.setAttribute('data-louis-paid-action', '');
                     element.disabled = !connectedUser?.isPremium;
                 }
@@ -8686,7 +8822,7 @@
             const response = document.createElement('textarea');
             response.id = `${prefix}-welcome-response`;
             response.maxLength = 1200;
-            const label = makeTextElement('label', window.generationLiaisonTranslate('Votre réponse à Louis'));
+            const label = makeTextElement('label', window.generationLiaisonTranslate('Votre réponse à Lia'));
             label.htmlFor = response.id;
             const status = document.createElement('p');
             status.id = `${prefix}-welcome-status`;
@@ -8699,10 +8835,10 @@
             heard.id = `${prefix}-last-heard`;
             heard.readOnly = true;
             heard.rows = 2;
-            const heardLabel = makeTextElement('label', window.generationLiaisonTranslate('Dernière phrase reconnue par Louis'));
+            const heardLabel = makeTextElement('label', window.generationLiaisonTranslate('Dernière phrase reconnue par Lia'));
             heardLabel.htmlFor = heard.id;
             heardPanel.append(heardLabel, heard,
-                makeTextElement('p', window.generationLiaisonTranslate('Ce texte est affiché pour vérification. Vous pouvez utiliser les champs ci-dessous pour écrire à Louis.'), 'helper-text'),
+                makeTextElement('p', window.generationLiaisonTranslate('Ce texte est affiché pour vérification. Vous pouvez utiliser les champs ci-dessous pour écrire à Lia.'), 'helper-text'),
                 button('Reprendre dans une demande écrite', () => reprendrePhraseLouis(prefix)));
             const journal = document.createElement('details');
             journal.id = `${prefix}-daily-journal`;
@@ -8714,7 +8850,7 @@
             const command = document.createElement('input');
             command.id = `${prefix}-command`;
             command.maxLength = 1200;
-            const commandLabel = makeTextElement('label', window.generationLiaisonTranslate('Une demande à Louis'));
+            const commandLabel = makeTextElement('label', window.generationLiaisonTranslate('Une demande à Lia'));
             commandLabel.htmlFor = command.id;
             const written = document.createElement('details');
             written.id = `${prefix}-written-controls`;
@@ -8722,7 +8858,7 @@
             written.append(makeTextElement('summary', window.generationLiaisonTranslate('Écrire ou vérifier le texte (optionnel)')),
                 heardPanel, label, response,
                 button('Enregistrer ma réponse dans mon carnet', () => { void enregistrerReponseLouis(prefix); }),
-                commandLabel, command, button('Demander à Louis', () => demanderConversationLouis(prefix)));
+                commandLabel, command, button('Demander à Lia', () => demanderConversationLouis(prefix)));
             const microphoneButton = button('Autoriser le micro et parler', () => { void autoriserEtParlerLouis(prefix); });
             microphoneButton.id = `${prefix}-enable-microphone`;
             microphoneButton.hidden = Boolean(connectedUser && localStorage.getItem(`${LOUIS_MICRO_STORAGE_PREFIX}${connectedUser.id}`) === 'true');
@@ -8738,11 +8874,11 @@
                 recapResult.setAttribute('aria-live', 'polite');
                 recap.append(recapButton, makeTextElement('p', window.generationLiaisonTranslate('Ce résumé reste à l’écran et n’est pas partagé automatiquement. Vérifiez-le avant de le communiquer.'), 'helper-text'), recapResult);
             }
-            container.append(makeTextElement('p', window.generationLiaisonTranslate('Louis personnel est disponible uniquement avec la version payante active.'), 'helper-text'),
-                makeTextElement('p', window.generationLiaisonTranslate('Louis pose sa question, puis vous écoute. Dites répéter ou arrêter Louis. Votre réponse dictée est enregistrée dans votre carnet personnel.'), 'helper-text'),
-                button('Parler avec Louis', () => commencerAccueilLouis()),
+            container.append(makeTextElement('p', window.generationLiaisonTranslate('Lia personnelle est disponible uniquement avec la version payante active.'), 'helper-text'),
+                makeTextElement('p', window.generationLiaisonTranslate('Lia pose sa question, puis vous écoute. Dites répéter ou arrêter Lia. Votre réponse dictée est enregistrée dans votre carnet personnel.'), 'helper-text'),
+                button('Parler avec Lia', () => commencerAccueilLouis()),
                 microphoneButton, button('Reprendre l’écoute', () => reprendreEcouteLouis(prefix)),
-                button('Arrêter Louis', arreterLouisAvecConfirmation), status,
+                button('Arrêter Lia', arreterLouisAvecConfirmation), status,
                 button('Lire mes messages et notifications', () => { void lireMessagesLouis(prefix); }), recap, journal,
                 written);
             container.parentElement.addEventListener('toggle', () => {
@@ -8754,6 +8890,7 @@
         }
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {
+                effacerApercuLouis();
                 effacerResumeLouis();
                 arreterLouisAvecConfirmation();
             }
@@ -8770,14 +8907,23 @@
 
     async function chargerProfilLouis(prefix) {
         if (!connectedUser || !['senior', 'aidant', 'pro', 'staff'].includes(connectedUser.role)) return;
+        if (louisProfileSaving[prefix]?.userId === connectedUser.id &&
+            louisProfileSaving[prefix]?.viewRevision === authenticatedViewRevision) return;
+        const userId = connectedUser.id;
+        const viewRevision = authenticatedViewRevision;
+        const profileRevision = louisProfileRevisions[prefix] = (louisProfileRevisions[prefix] || 0) + 1;
+        const current = () => connectedUser?.id === userId && connectedUser?.isPremium &&
+            authenticatedViewRevision === viewRevision && louisProfileRevisions[prefix] === profileRevision;
         const status = document.getElementById(`${prefix}-status`);
         const consent = document.getElementById(`${prefix}-consent`);
         const language = document.getElementById(`${prefix}-language`);
         const instructions = document.getElementById(`${prefix}-instructions`);
         const send = document.getElementById(`${prefix}-send`);
         const save = document.getElementById(`${prefix}-save`);
+        const retry = document.getElementById(`${prefix}-retry`);
+        if (retry) retry.hidden = true;
         if (!connectedUser.isPremium) {
-            status.textContent = window.generationLiaisonTranslate('Louis personnel est disponible uniquement avec la version payante active.');
+            status.textContent = window.generationLiaisonTranslate('Lia personnelle est disponible uniquement avec la version payante active.');
             if (consent) consent.disabled = true;
             if (language) language.disabled = true;
             if (instructions) instructions.disabled = true;
@@ -8785,28 +8931,36 @@
             if (send) send.disabled = true;
             return;
         }
-        for (const input of [consent, language, instructions, save]) {
-            if (input) input.disabled = false;
+        for (const input of [consent, language, instructions, save, send]) {
+            if (input) input.disabled = true;
         }
+        status.textContent = window.generationLiaisonTranslate('Chargement…');
         try {
             const result = await planningRequest('/api/assistant/profile');
+            if (!current()) return;
             if (consent) consent.checked = result.consented;
             if (language) language.value = result.language || 'fr';
             if (instructions) instructions.value = result.customInstructions || '';
             status.textContent = result.enabled
-                ? window.generationLiaisonTranslate('Votre profil Louis personnel est actif.')
-                : window.generationLiaisonTranslate('Confirmez votre consentement pour activer Louis.');
+                ? window.generationLiaisonTranslate('Votre profil personnel Lia est actif.')
+                : window.generationLiaisonTranslate('Confirmez votre consentement pour activer Lia.');
+            for (const input of [consent, language, instructions, save]) {
+                if (input) input.disabled = false;
+            }
             if (send) send.disabled = !result.enabled;
             await chargerConversationLouis(prefix);
         } catch (error) {
-            status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger votre profil Louis.');
+            if (current()) {
+                status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger votre profil Lia.');
+                if (retry) retry.hidden = false;
+            }
         }
     }
 
     async function enregistrerProfilLouis(prefix) {
         if (!connectedUser || !connectedUser.isPremium) {
             document.getElementById(`${prefix}-status`).textContent =
-                window.generationLiaisonTranslate('Louis personnel est disponible uniquement avec la version payante active.');
+                window.generationLiaisonTranslate('Lia personnelle est disponible uniquement avec la version payante active.');
             return;
         }
         const consent = document.getElementById(`${prefix}-consent`);
@@ -8815,68 +8969,128 @@
         const status = document.getElementById(`${prefix}-status`);
         const send = document.getElementById(`${prefix}-send`);
         const save = document.getElementById(`${prefix}-save`);
-        if (save) save.disabled = true;
+        if (save?.disabled) return;
+        const userId = connectedUser.id;
+        const viewRevision = authenticatedViewRevision;
+        const profileRevision = louisProfileRevisions[prefix] = (louisProfileRevisions[prefix] || 0) + 1;
+        const current = () => connectedUser?.id === userId && connectedUser?.isPremium &&
+            authenticatedViewRevision === viewRevision && louisProfileRevisions[prefix] === profileRevision;
+        const saving = { userId, viewRevision };
+        louisProfileSaving[prefix] = saving;
+        const body = { enabled: consent.checked, consent: consent.checked, language: language.value, customInstructions: instructions.value };
+        for (const input of [consent, language, instructions, save, send]) {
+            if (input) input.disabled = true;
+        }
         try {
             const result = await planningRequest('/api/assistant/profile', {
-                method: 'PATCH',
-                body: {
-                    enabled: consent.checked,
-                    consent: consent.checked,
-                    language: language.value,
-                    customInstructions: instructions.value
-                }
+                method: 'PATCH', body
             });
+            if (!current()) return;
             status.textContent = result.enabled
-                ? window.generationLiaisonTranslate('Votre profil Louis personnel est actif.')
-                : window.generationLiaisonTranslate('Louis est désactivé. Vos préférences ont été retirées.');
+                ? window.generationLiaisonTranslate('Votre profil personnel Lia est actif.')
+                : window.generationLiaisonTranslate('Lia est désactivée. Vos préférences ont été retirées.');
             if (send) send.disabled = !result.enabled;
             await chargerConversationLouis(prefix);
         } catch (error) {
-            status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer votre profil Louis.');
+            if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer votre profil Lia.');
         } finally {
-            if (save) save.disabled = false;
+            if (louisProfileSaving[prefix] === saving) delete louisProfileSaving[prefix];
+            if (current()) {
+                for (const input of [consent, language, instructions, save]) {
+                    if (input) input.disabled = false;
+                }
+            }
         }
     }
 
     async function chargerConversationLouis(prefix) {
         const messages = document.getElementById(`${prefix}-messages`);
         const status = document.getElementById(`${prefix}-status`);
-        if (!messages) return;
+        if (!messages || !connectedUser) return;
+        const userId = connectedUser.id;
+        const revision = authenticatedViewRevision;
+        const profileRevision = louisProfileRevisions[prefix];
+        const current = () => revision === authenticatedViewRevision && connectedUser?.id === userId &&
+            connectedUser?.isPremium && louisProfileRevisions[prefix] === profileRevision;
         try {
             const result = await planningRequest('/api/assistant/conversation');
+            if (!current()) return;
             messages.replaceChildren();
             result.messages.forEach(message => {
                 const item = document.createElement('div');
                 item.className = `assistant-message ${message.role}`;
-                item.append(makeTextElement('strong', `${window.generationLiaisonTranslate(message.role === 'user' ? 'Vous' : 'Louis')} : `), document.createTextNode(message.content));
+                item.append(makeTextElement('strong', `${window.generationLiaisonTranslate(message.role === 'user' ? 'Vous' : 'Lia')} : `), document.createTextNode(message.content));
                 messages.append(item);
             });
             if (result.status === 'human_requested') {
                 status.textContent = window.generationLiaisonTranslate('Votre demande a été transmise à l’équipe.');
             }
         } catch (error) {
-            if (error.status !== 402) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger la conversation.');
+            if (current() && error.status !== 402) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger la conversation.');
+        }
+    }
+
+    function effacerApercuLouis() {
+        louisTodayPreviewRevision++;
+        for (const prefix of ['senior-louis', 'personal-louis', 'staff-louis']) {
+            const preview = document.getElementById(`${prefix}-today-preview`);
+            if (preview) preview.textContent = '';
+            const hide = document.getElementById(`${prefix}-hide-preview`);
+            if (hide) hide.hidden = true;
+        }
+    }
+
+    async function apercuLouisAujourdhui(prefix) {
+        if (!connectedUser?.isPremium) return;
+        const preview = document.getElementById(`${prefix}-today-preview`);
+        document.getElementById(`${prefix}-hide-preview`).hidden = false;
+        const userId = connectedUser.id;
+        const role = connectedUser.role;
+        const seniorId = activeSeniorProfileId;
+        const viewRevision = authenticatedViewRevision;
+        const previewRevision = ++louisTodayPreviewRevision;
+        const current = () => connectedUser?.id === userId && connectedUser?.role === role &&
+            connectedUser?.isPremium && authenticatedViewRevision === viewRevision &&
+            louisTodayPreviewRevision === previewRevision && !document.hidden &&
+            (role !== 'aidant' || activeSeniorProfileId === seniorId);
+        preview.textContent = window.generationLiaisonTranslate('Chargement…');
+        try {
+            const language = document.getElementById(`${prefix}-language`)?.value === 'en' ? 'en' : 'fr';
+            const result = await planningRequest(`/api/assistant/context/today?language=${encodeURIComponent(language)}`);
+            if (current()) preview.textContent = result.text;
+        } catch (error) {
+            if (current()) preview.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de préparer le résumé Lia du jour.');
         }
     }
 
     async function lireLouisAujourdhui(prefix) {
         if (!connectedUser?.isPremium) {
             document.getElementById(`${prefix}-status`).textContent =
-                window.generationLiaisonTranslate('Louis personnel est disponible uniquement avec la version payante active.');
+                window.generationLiaisonTranslate('Lia personnelle est disponible uniquement avec la version payante active.');
             return;
         }
         const status = document.getElementById(`${prefix}-status`);
         const messages = document.getElementById(`${prefix}-messages`);
+        const userId = connectedUser.id;
+        const viewRevision = authenticatedViewRevision;
+        const readRevision = ++louisTodayReadRevision;
+        const profileRevision = louisProfileRevisions[prefix];
+        const seniorId = connectedUser.role === 'aidant' ? activeSeniorProfileId : null;
+        const current = () => connectedUser?.id === userId && connectedUser?.isPremium &&
+            authenticatedViewRevision === viewRevision && readRevision === louisTodayReadRevision &&
+            louisProfileRevisions[prefix] === profileRevision &&
+            (connectedUser.role !== 'aidant' || activeSeniorProfileId === seniorId) && !document.hidden;
         status.textContent = window.generationLiaisonTranslate('Préparation des informations du jour…');
         try {
             const languageSelect = document.getElementById(`${prefix}-language`);
             const language = languageSelect?.value === 'en' ? 'en' : 'fr';
             const result = await planningRequest(`/api/assistant/context/today?language=${encodeURIComponent(language)}`);
+            if (!current()) return;
             status.textContent = result.text;
             if (messages) {
                 const item = document.createElement('div');
                 item.className = 'assistant-message assistant';
-                item.append(makeTextElement('strong', 'Louis : '), document.createTextNode(result.text));
+                item.append(makeTextElement('strong', 'Lia : '), document.createTextNode(result.text));
                 messages.prepend(item);
             }
             if (window.speechSynthesis && typeof SpeechSynthesisUtterance !== 'undefined') {
@@ -8888,8 +9102,78 @@
                 window.speechSynthesis.speak(utterance);
             }
         } catch (error) {
-            status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de lire les informations du jour.');
+            if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de lire les informations du jour.');
         }
+    }
+
+    function ouvrirPreparationTacheLouis() {
+        const role = connectedUser?.role;
+        if (!['senior', 'aidant'].includes(role)) return false;
+        if (role === 'aidant' && (!activeSeniorProfileId ||
+            (connectedUser.isLegalGuardian && connectedUser.guardianVerificationStatus !== 'approved'))) {
+            document.getElementById('personal-louis-status').textContent =
+                window.generationLiaisonTranslate('Sélectionnez une personne accompagnée autorisée avant de préparer une tâche.');
+            return false;
+        }
+        const screen = role === 'senior' ? 'senior-pro' : 'aidant';
+        switchScreen(screen);
+        if (!document.getElementById(`screen-${screen}`).classList.contains('active')) return false;
+        document.getElementById(`${role}-tasks-details`).open = true;
+        if (role === 'aidant') actualiserPersonneTacheAidant();
+        document.getElementById(`${role}-task-title`).focus();
+        return true;
+    }
+
+    function copierDemandeVersTacheLouis() {
+        const role = connectedUser?.role;
+        if (!['senior', 'aidant'].includes(role)) return;
+        const prefix = role === 'senior' ? 'senior-louis' : 'personal-louis';
+        const status = document.getElementById(`${prefix}-status`);
+        const text = document.getElementById(`${prefix}-message`).value;
+        const note = document.getElementById(`${role}-task-note`);
+        if (!text.trim()) {
+            status.textContent = window.generationLiaisonTranslate('Écrivez une demande avant de la copier.');
+            return;
+        }
+        if (note.value) {
+            status.textContent = window.generationLiaisonTranslate('La note de tâche contient déjà du texte. Elle est conservée.');
+            return;
+        }
+        if (taskDictation?.taskRole === role) {
+            status.textContent = window.generationLiaisonTranslate('Arrêtez la dictée avant de copier la demande.');
+            return;
+        }
+        const userId = connectedUser.id;
+        const seniorId = activeSeniorProfileId;
+        if (!ouvrirPreparationTacheLouis() || connectedUser?.id !== userId || connectedUser?.role !== role ||
+            (role === 'aidant' && activeSeniorProfileId !== seniorId) || note.value) return;
+        document.getElementById(`${role}-task-note-details`).open = true;
+        note.value = text;
+        note.dispatchEvent(new Event('input', { bubbles: true }));
+        document.getElementById(`${role}-task-suggest-status`).textContent =
+            window.generationLiaisonTranslate('Demande copiée dans la note, sans créer de tâche ni envoyer de données.');
+        note.focus();
+    }
+
+    function preparerQuestionLouis(prefix) {
+        const input = document.getElementById(`${prefix}-message`);
+        const status = document.getElementById(`${prefix}-status`);
+        if (input.value.trim()) {
+            status.textContent = window.generationLiaisonTranslate('Votre question est conservée. Effacez-la avant de préparer une autre question.');
+            return;
+        }
+        const choice = document.getElementById(`${prefix}-guide`).value;
+        const prompts = {
+            demarche: 'Explique-moi simplement les étapes de cette démarche et indique-moi où vérifier les informations : ',
+            questions: 'Aide-moi à préparer une liste de questions à poser à cet organisme au sujet de : ',
+            organisation: 'Aide-moi à organiser cette activité en petites étapes et indique ce que je dois vérifier : ',
+            message: 'Aide-moi à préparer un message simple à relire avant envoi au sujet de : ',
+            verification: 'Aide-moi à préparer une liste de points à vérifier, sans effectuer d’action, au sujet de : '
+        };
+        if (!Object.prototype.hasOwnProperty.call(prompts, choice)) return;
+        input.value = window.generationLiaisonTranslate(prompts[choice]);
+        status.textContent = window.generationLiaisonTranslate('Question préparée, non envoyée. Complétez-la et vérifiez-la avant l’envoi.');
+        input.focus();
     }
 
     async function envoyerLouis(prefix) {
@@ -8897,21 +9181,54 @@
         const input = document.getElementById(`${prefix}-message`);
         const send = document.getElementById(`${prefix}-send`);
         const status = document.getElementById(`${prefix}-status`);
-        const message = input.value.trim();
+        const shareToday = document.getElementById(`${prefix}-share-today`);
+        if (send.disabled) return;
+        const original = input.value;
+        const message = original.trim();
         if (!message) {
             status.textContent = window.generationLiaisonTranslate('Écrivez une question avant d’envoyer.');
             return;
         }
+        const userId = connectedUser.id;
+        const revision = authenticatedViewRevision;
+        const profileRevision = louisProfileRevisions[prefix];
+        const seniorId = activeSeniorProfileId;
+        const includeTodayContext = shareToday.checked;
+        const role = connectedUser.role;
+        const current = () => revision === authenticatedViewRevision && connectedUser?.id === userId && connectedUser?.role === role &&
+            connectedUser?.isPremium && louisProfileRevisions[prefix] === profileRevision;
+        const confirmed = window.confirm(window.generationLiaisonTranslate(includeTodayContext
+            ? 'Envoyer votre demande et le résumé autorisé du jour à OpenAI ? Le résumé peut avoir changé depuis l’aperçu.'
+            : 'Envoyer votre demande à OpenAI sans le résumé du jour ?'));
+        if (!current()) return;
+        if (!confirmed) {
+            status.textContent = window.generationLiaisonTranslate('Envoi annulé. Votre demande est conservée.');
+            return;
+        }
+        if (input.value !== original || shareToday.checked !== includeTodayContext ||
+            (role === 'aidant' && activeSeniorProfileId !== seniorId)) {
+            status.textContent = window.generationLiaisonTranslate('La demande ou la personne sélectionnée a changé. Vérifiez avant d’envoyer.');
+            return;
+        }
         send.disabled = true;
         try {
-            const result = await planningRequest('/api/assistant/message', { method: 'POST', body: { message } });
-            input.value = '';
-            status.textContent = window.generationLiaisonTranslate('Réponse de Louis reçue.');
+            await planningRequest('/api/assistant/message', { method: 'POST', body: { message, includeTodayContext } });
+            if (!current()) return;
+            if (input.value === original) input.value = '';
+            if (shareToday.checked === includeTodayContext) shareToday.checked = false;
+            effacerApercuLouis();
+            if (includeTodayContext && connectedUser.role === 'aidant' && activeSeniorProfileId !== seniorId) {
+                status.textContent = window.generationLiaisonTranslate('La réponse concerne la personne précédemment sélectionnée. Consultez la conversation pour la retrouver.');
+                return;
+            }
+            status.textContent = window.generationLiaisonTranslate('Réponse de Lia reçue.');
             await chargerConversationLouis(prefix);
         } catch (error) {
-            status.textContent = window.generationLiaisonTranslateError(error.message, 'Louis n’a pas pu préparer de réponse.');
+            if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Lia n’a pas pu préparer de réponse.');
         } finally {
-            send.disabled = false;
+            if (current()) {
+                send.disabled = false;
+            }
         }
     }
 
@@ -8922,7 +9239,7 @@
     async function chargerProfilLouisSoignant() {
         if (!connectedUser?.isPremium) {
             document.getElementById('staff-louis-status').textContent =
-                window.generationLiaisonTranslate('Louis personnel est disponible uniquement avec la version payante active.');
+                window.generationLiaisonTranslate('Lia personnelle est disponible uniquement avec la version payante active.');
             document.getElementById('staff-louis-send').disabled = true;
             return;
         }
@@ -8931,11 +9248,16 @@
 
     async function chargerAssistantConversation() {
         if (!connectedUser || connectedUser.role !== 'senior') return;
+        const userId = connectedUser.id;
+        const viewRevision = authenticatedViewRevision;
+        const current = () => connectedUser?.id === userId && connectedUser?.role === 'senior' &&
+            authenticatedViewRevision === viewRevision;
         const status = document.getElementById('senior-louis-status');
         const messages = document.getElementById('senior-louis-messages');
         const handoffButton = document.getElementById('assistant-handoff-button');
         try {
             const result = await planningRequest('/api/assistant/conversation');
+            if (!current()) return;
             messages.replaceChildren();
             result.messages.forEach(message => {
                 const item = document.createElement('div');
@@ -8953,6 +9275,7 @@
             }
             handoffButton.disabled = result.status === 'human_requested';
         } catch (error) {
+            if (!current()) return;
             status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger la conversation.');
             handoffButton.disabled = true;
         }
@@ -8960,12 +9283,18 @@
 
     document.getElementById('assistant-handoff-button').addEventListener('click', async event => {
         const button = event.currentTarget;
+        if (button.disabled || connectedUser?.role !== 'senior') return;
+        const userId = connectedUser.id;
+        const viewRevision = authenticatedViewRevision;
+        const current = () => connectedUser?.id === userId && connectedUser?.role === 'senior' &&
+            authenticatedViewRevision === viewRevision;
         const status = document.getElementById('senior-louis-status');
         button.disabled = true;
         try {
             await planningRequest('/api/assistant/handoff', { method: 'POST', body: {} });
-            await chargerAssistantConversation();
+            if (current()) await chargerAssistantConversation();
         } catch (error) {
+            if (!current()) return;
             status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de transmettre votre demande.');
             button.disabled = false;
         }
@@ -14445,6 +14774,7 @@
     }
 
     function reinitialiserSuiviPartage() {
+        effacerApercuLouis();
         effacerResumeLouis();
         sharedFollowingRevision++;
         sharedFollowingLoadId++;
@@ -14757,6 +15087,14 @@
         }
     }
 
+    function actualiserPersonneTacheAidant() {
+        const selected = document.getElementById('aidant-senior-select').selectedOptions[0];
+        const person = document.getElementById('aidant-tasks-person');
+        person.textContent = connectedUser?.role === 'aidant' && activeSeniorProfileId && selected?.value === activeSeniorProfileId
+            ? window.generationLiaisonTranslate('Tâches pour : {name}').replace('{name}', selected.text)
+            : window.generationLiaisonTranslate('Aucune personne accompagnée sélectionnée pour ces tâches.');
+    }
+
     async function ajouterTachePartagee(role, event) {
         event.preventDefault();
         if (connectedUser?.role !== role || (role === 'aidant' && !activeSeniorProfileId)) return;
@@ -14797,6 +15135,11 @@
         } catch (error) {
             if (current()) {
                 status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’ajouter la tâche.');
+                if (!Number.isInteger(error.status) || error.status >= 500) {
+                    status.textContent += ' ' + window.generationLiaisonTranslate(
+                        'L’ajout n’est pas confirmé : actualisez la liste et vérifiez si la tâche existe avant de réessayer.'
+                    );
+                }
             }
         } finally {
             if (current()) button.disabled = false;
@@ -14836,6 +15179,10 @@
             });
             const details = document.getElementById(`${role}-tasks-details`);
             details.addEventListener('toggle', () => {
+                if (role === 'aidant') {
+                    if (details.open) actualiserPersonneTacheAidant();
+                    else document.getElementById('aidant-tasks-person').textContent = '';
+                }
                 if (details.open && connectedUser?.role === role) chargerTachesPartagees(role);
                 else if (!details.open) {
                     if (taskDictation?.taskRole === role) annulerDicteeTache();
@@ -15024,6 +15371,8 @@
             switchScreen('settings');
         });
         document.getElementById('aidant-senior-select').addEventListener('change', event => {
+            arreterLouisAvecConfirmation();
+            document.getElementById('personal-louis-share-today').checked = false;
             reinitialiserSuiviPartage();
             reinitialiserCarnetEtablissement();
             historyLoadId++;
@@ -16604,6 +16953,21 @@
         document.getElementById('pro-home-visit-qr-status').textContent = '';
         fermerAccueilLouis();
         annulerPreparationInscription();
+        effacerApercuLouis();
+        for (const prefix of ['senior-louis', 'personal-louis', 'staff-louis']) {
+            louisProfileRevisions[prefix] = (louisProfileRevisions[prefix] || 0) + 1;
+            document.getElementById(`${prefix}-message`).value = '';
+            document.getElementById(`${prefix}-share-today`).checked = false;
+            document.getElementById(`${prefix}-share-today`).disabled = false;
+            document.getElementById(`${prefix}-messages`).replaceChildren();
+            document.getElementById(`${prefix}-status`).textContent = '';
+            document.getElementById(`${prefix}-consent`).checked = false;
+            document.getElementById(`${prefix}-language`).value = 'fr';
+            document.getElementById(`${prefix}-instructions`).value = '';
+            document.getElementById(`${prefix}-save`).disabled = true;
+            document.getElementById(`${prefix}-send`).disabled = true;
+            document.getElementById(`${prefix}-retry`).hidden = true;
+        }
         louisPermissionRevision++;
         document.getElementById('device-permission-intro').hidden = true;
         louisRenderedAccount = null;
@@ -17927,7 +18291,13 @@
             const save = document.getElementById(`${prefix}-save`);
             const form = document.getElementById(`${prefix}-form`);
             const today = document.getElementById(`${prefix}-today`);
+            const retry = document.getElementById(`${prefix}-retry`);
+            const previewToday = document.getElementById(`${prefix}-preview-today`);
+            const hidePreview = document.getElementById(`${prefix}-hide-preview`);
             if (save) save.addEventListener('click', () => enregistrerProfilLouis(prefix));
+            if (retry) retry.addEventListener('click', () => { void chargerProfilLouis(prefix); });
+            if (previewToday) previewToday.addEventListener('click', () => { void apercuLouisAujourdhui(prefix); });
+            if (hidePreview) hidePreview.addEventListener('click', effacerApercuLouis);
             if (form) form.addEventListener('submit', event => {
                 event.preventDefault();
                 envoyerLouis(prefix);
@@ -17955,6 +18325,9 @@
         window.addEventListener('generationliaisonlanguagechange', actualiserTextesEtapeInscription);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueBienEtre);
         window.addEventListener('generationliaisonlanguagechange', actualiserLanguePropositionTache);
+        window.addEventListener('generationliaisonlanguagechange', () => {
+            if (document.getElementById('aidant-tasks-details').open) actualiserPersonneTacheAidant();
+        });
         window.addEventListener('generationliaisonlanguagechange', actualiserCompteursNotesTache);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueAgenda);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueReglagesGoogle);

@@ -6,6 +6,19 @@ const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8');
 
+test('coordination and Lia question templates translate to English', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('Coordination des 7 prochains jours'), 'Coordination for the next 7 days');
+  assert.equal(translate('À organiser (toutes dates)'), 'Needs arranging (all dates)');
+  assert.equal(translate('Préparer sans envoyer'), 'Prepare without sending');
+  assert.equal(translate('Organiser une activité'), 'Organize an activity');
+  assert.equal(
+    translate('Explique-moi simplement les étapes de cette démarche et indique-moi où vérifier les informations : '),
+    'Simply explain the steps of this procedure and tell me where to check the information: '
+  );
+  assert.match(translate('Question préparée, non envoyée. Complétez-la et vérifiez-la avant l’envoi.'), /not sent/);
+});
+
 test('funeral wishes example retains its scope and privacy warning in English', () => {
   const translate = setup('en').window.generationLiaisonTranslate;
   assert.equal(translate('Mes volontés après mon décès'), 'My wishes after my death');
@@ -75,9 +88,9 @@ test('message and appointment read-aloud controls translate and explain the audi
   );
 });
 
-test('Louis voice selection and its privacy notice translate to English', () => {
+test('Lia voice selection and its privacy notice translate to English', () => {
   const translate = setup('en').window.generationLiaisonTranslate;
-  assert.equal(translate('Voix de Louis'), 'Louis voice');
+  assert.equal(translate('Voix de Lia'), 'Lia voice');
   assert.equal(translate('Voix par défaut de l’appareil'), 'Default device voice');
   assert.equal(translate('Écouter la voix choisie'), 'Listen to the selected voice');
   assert.equal(translate('Les voix de la langue de l’application sont affichées en premier.'),
@@ -287,15 +300,15 @@ test('homepage, administration and game labels translate without overwriting cha
   assert.equal(app.nodes[2].textContent, 'Un espace pour la direction');
 });
 
-test('Louis simulation renders its dynamic stages and decision in the selected language', () => {
+test('Lia simulation renders its dynamic stages and decision in the selected language', () => {
   const page = fs.readFileSync(path.join(__dirname, '..', 'simulation-louis-autonome.html'), 'utf8');
   assert.match(page, /<script src="\/language\.js"><\/script>/);
   const start = page.lastIndexOf('<script>');
   const end = page.indexOf('</script>', start);
   assert.ok(start >= 0 && end > start);
-  const app = setup('en', ['Louis progresse avec vous', 'Simulation fictive :', 'Le parcours proposé']);
+  const app = setup('en', ['Lia progresse avec vous', 'Simulation fictive :', 'Le parcours proposé']);
   assert.deepEqual(app.nodes.map(node => node.textContent), [
-    'Louis grows with you', 'Fictional simulation:', 'The proposed process'
+    'Lia grows with you', 'Fictional simulation:', 'The proposed process'
   ]);
   const elements = new Map();
   const element = id => {
@@ -316,10 +329,10 @@ test('Louis simulation renders its dynamic stages and decision in the selected l
   assert.equal(result.children[0].textContent, 'Ready to begin');
   assert.equal(element('next').textContent, 'Start');
   next.events.click();
-  assert.equal(result.children[0].textContent, '1. A task is assigned to Louis');
+  assert.equal(result.children[0].textContent, '1. A task is assigned to Lia');
   assert.equal(result.children[1].textContent, 'Find an idea to make the senior home screen buttons easier to identify.');
   next.events.click();
-  assert.match(result.children[1].textContent, /Louis imagines pairing each label with a clear icon/);
+  assert.match(result.children[1].textContent, /Lia imagines pairing each label with a clear icon/);
   next.events.click();
   next.events.click();
   element('approve').events.click();
@@ -333,7 +346,7 @@ test('Louis simulation renders its dynamic stages and decision in the selected l
   assert.equal(result.children[0].textContent, 'La suite possible');
   app.window.generationLiaisonSetLanguage('en');
   assert.equal(result.children[0].textContent, 'What could happen next');
-  assert.match(result.children[1].textContent, /Louis could prepare a mockup/);
+  assert.match(result.children[1].textContent, /Lia could prepare a mockup/);
 });
 
 test('account closure queue labels, filters and actions translate to English', () => {
@@ -348,7 +361,7 @@ test('account closure queue labels, filters and actions translate to English', (
     ['Rôle', 'Role'],
     ['État', 'State'],
     ['Actions', 'Actions'],
-    ['Pré-jugement Louis et inventaire', 'Louis preliminary assessment and inventory'],
+    ['Pré-jugement Lia et inventaire', 'Lia preliminary assessment and inventory'],
     ['Rechercher un nom ou un e-mail', 'Search by name or email'],
     ['Filtrer par état', 'Filter by status'],
     ['Toutes les demandes', 'All requests'],
@@ -383,7 +396,7 @@ test('account closure queue labels, filters and actions translate to English', (
     ['Événements de visite', 'Visit events'],
     ['Évaluations de visite', 'Visit evaluations'],
     ['Traces d’accès au suivi', 'Access records for updates'],
-    ['Messages Louis', 'Louis messages'],
+    ['Messages Lia', 'Lia messages'],
     ['Senior', 'Senior'],
     ['Aidant', 'Caregiver'],
     ['Intervenant', 'Professional'],
@@ -396,27 +409,27 @@ test('account closure queue labels, filters and actions translate to English', (
     ['Pré-jugement indicatif uniquement : l’administration prend la décision finale.',
       'This preliminary assessment is indicative only; the administration makes the final decision.'],
     ['Analyse du', 'Assessment on'],
-    ['Analyse Louis à effectuer', 'Louis assessment to be completed'],
-    ['Pré-jugement Louis disponible', 'Louis preliminary assessment available'],
-    ['Pré-jugement Louis', 'Louis preliminary assessment'],
-    ['Actualiser le pré-jugement Louis', 'Refresh the Louis preliminary assessment'],
+    ['Analyse Lia à effectuer', 'Lia assessment to be completed'],
+    ['Pré-jugement Lia disponible', 'Lia preliminary assessment available'],
+    ['Pré-jugement Lia', 'Lia preliminary assessment'],
+    ['Actualiser le pré-jugement Lia', 'Refresh the Lia preliminary assessment'],
     ['Marquer la demande traitée', 'Mark request as processed'],
     ['Prendre en charge', 'Start processing'],
-    ['Préparation du pré-jugement Louis à partir des seuls décomptes…',
-      'Preparing Louis’s preliminary assessment from record counts only…'],
-    ['Effectuez et examinez le pré-jugement Louis avant de confirmer la clôture.',
-      'Run and review Louis’s preliminary assessment before confirming account closure.'],
+    ['Préparation du pré-jugement Lia à partir des seuls décomptes…',
+      'Preparing Lia’s preliminary assessment from record counts only…'],
+    ['Effectuez et examinez le pré-jugement Lia avant de confirmer la clôture.',
+      'Run and review Lia’s preliminary assessment before confirming account closure.'],
     ['Pré-jugement indicatif prêt. L’administration doit vérifier les données et décider.',
       'Indicative preliminary assessment ready. An administrator must review the data and make the decision.'],
-    ['Avez-vous vérifié le pré-jugement Louis et les données réelles ? La décision finale vous appartient.',
-      'Have you reviewed Louis’s preliminary assessment and the actual data? The final decision is yours.'],
-    ['Après vérification du pré-jugement Louis et des données réelles, décrivez les données effacées et celles conservées avec leur motif (au moins 20 caractères).',
-      'After reviewing Louis’s preliminary assessment and the actual data, describe the data deleted and retained, with reasons (at least 20 characters).'],
+    ['Avez-vous vérifié le pré-jugement Lia et les données réelles ? La décision finale vous appartient.',
+      'Have you reviewed Lia’s preliminary assessment and the actual data? The final decision is yours.'],
+    ['Après vérification du pré-jugement Lia et des données réelles, décrivez les données effacées et celles conservées avec leur motif (au moins 20 caractères).',
+      'After reviewing Lia’s preliminary assessment and the actual data, describe the data deleted and retained, with reasons (at least 20 characters).'],
     ['Ajoutez une note de traitement d’au moins 20 caractères.', 'Add a processing note of at least 20 characters.'],
     ['Demande prise en charge.', 'Request is being processed.'],
     ['Demande clôturée.', 'Request closed.'],
     ['Impossible de charger les demandes de clôture.', 'Unable to load account closure requests.'],
-    ['Impossible de préparer le pré-jugement Louis.', 'Unable to prepare Louis’s preliminary assessment.'],
+    ['Impossible de préparer le pré-jugement Lia.', 'Unable to prepare Lia’s preliminary assessment.'],
     ['Impossible de mettre à jour la demande.', 'Unable to update the request.'],
     ['Aucune demande en attente.', 'No pending requests.'],
     ['Aucune demande ne correspond à ces filtres.', 'No requests match these filters.']
@@ -452,8 +465,8 @@ test('English confirmations and prompts preserve dynamic names', () => {
     ['Désactiver votre compte et demander sa clôture ?', 'Disable your account and request its closure?'],
     ['Supprimer cette photo de l’album ?', 'Delete this photo from the album?'],
     ['Supprimer cet intervenant ?', 'Delete this professional?'],
-    ['Envoyer uniquement les compteurs anonymes à Louis pour obtenir des pistes de vérification ?',
-      'Send only the anonymous counters to Louis to get suggestions for checks?']
+    ['Envoyer uniquement les compteurs anonymes à Lia pour obtenir des pistes de vérification ?',
+      'Send only the anonymous counters to Lia to get suggestions for checks?']
   ]) assert.equal(app.window.generationLiaisonTranslate(french), english, french);
 
   const template = app.window.generationLiaisonTranslate(
@@ -509,12 +522,12 @@ test('English dynamic admin, task and directory text preserves inserted values',
 test('English live admin, weather, task and account statuses are translated', () => {
   const app = setup('en');
   for (const [french, english] of [
-    ['Désactiver Louis', 'Disable Louis'],
-    ['Activer Louis', 'Enable Louis'],
-    ['Louis est disponible. Les consignes ci-dessous personnalisent ses réponses sans remplacer ses règles de sécurité.',
-      'Louis is available. The instructions below customize his responses without replacing his safety rules.'],
-    ['Clé du fournisseur IA non configurée : Louis ne répondra pas tant qu’elle n’est pas définie sur le serveur.',
-      'The AI provider key is not configured: Louis cannot respond until it is set on the server.'],
+    ['Désactiver Lia', 'Disable Lia'],
+    ['Activer Lia', 'Enable Lia'],
+    ['Lia est disponible. Les consignes ci-dessous personnalisent ses réponses sans remplacer ses règles de sécurité.',
+      'Lia is available. The instructions below customize her responses without replacing her safety rules.'],
+    ['Clé du fournisseur IA non configurée : Lia ne répondra pas tant qu’elle n’est pas définie sur le serveur.',
+      'The AI provider key is not configured: Lia cannot respond until it is set on the server.'],
     ['Intervenant : {professional} · Signalé par : {author} ({role}) · Intervention : {scheduledAt} · Signalement : {createdAt}',
       'Professional: {professional} · Reported by: {author} ({role}) · Visit: {scheduledAt} · Reported: {createdAt}'],
     ['À environ {distance} km de votre point de départ enregistré (distance à vol d’oiseau).',
@@ -559,8 +572,8 @@ test('English live admin, weather, task and account statuses are translated', ()
     ['Enregistrement de la commune…', 'Saving municipality…'],
     ['Impossible d’enregistrer la commune météo. Réessayez plus tard.',
       'Unable to save the weather municipality. Please try again later.'],
-    ['Votre profil Louis personnel est actif.', 'Your personal Louis profile is active.'],
-    ['Confirmez votre consentement pour activer Louis.', 'Confirm your consent to activate Louis.'],
+    ['Votre profil personnel Lia est actif.', 'Your personal Lia profile is active.'],
+    ['Confirmez votre consentement pour activer Lia.', 'Confirm your consent to activate Lia.'],
     ['Rendez-vous', 'Appointments'],
     ['Attribuée à', 'Assigned to'],
     ['Tâche non attribuée', 'Unassigned task'],
@@ -575,7 +588,7 @@ test('English live admin, weather, task and account statuses are translated', ()
     ['Votre demande a été transmise à l’équipe.', 'Your request was sent to the team.'],
     ['Préparation des informations du jour…', 'Preparing today’s information…'],
     ['Écrivez une question avant d’envoyer.', 'Write a question before sending.'],
-    ['Réponse de Louis reçue.', 'Louis’s response has arrived.'],
+    ['Réponse de Lia reçue.', 'Lia’s response has arrived.'],
     ['Agenda Google connecté.', 'Google Calendar connected.'],
     ['Agenda Google connecté · point de départ à renseigner avant publication.',
       'Google Calendar connected · add a starting location before publishing.'],
@@ -590,7 +603,7 @@ test('English live admin, weather, task and account statuses are translated', ()
     ['Rendez-vous accepté et ajouté à votre agenda.', 'Appointment accepted and added to your calendar.'],
     ['Réponse enregistrée, mais la notification n’a pas pu être marquée comme lue.',
       'Response saved, but the notification could not be marked as read.'],
-    ['Louis est désactivé. Vos préférences ont été retirées.', 'Louis is disabled. Your preferences have been removed.'],
+    ['Lia est désactivée. Vos préférences ont été retirées.', 'Lia is disabled. Your preferences have been removed.'],
     ['Aucun accès résident.', 'No resident access.'],
     ['Aucune coordonnée enregistrée.', 'No contact details saved.'],
     ['Nombre de personnes non renseigné.', 'Number of people not provided.'],
@@ -2357,7 +2370,7 @@ test('shared visit tracking discards stale account, profile and refresh results'
   const pending = [];
   const context = {
     connectedUser: { id: 'alice', role: 'aidant' }, activeSeniorProfileId: 'first',
-    sharedFollowingRevision: 0, sharedFollowingLoadId: 0, consentLoadId: 0, effacerResumeLouis() {},
+    sharedFollowingRevision: 0, sharedFollowingLoadId: 0, consentLoadId: 0, effacerResumeLouis() {}, effacerApercuLouis() {},
     window: { generationLiaisonTranslate: text => text },
     document: { getElementById: element },
     planningRequest: () => new Promise((resolve, reject) => pending.push({ resolve, reject })),

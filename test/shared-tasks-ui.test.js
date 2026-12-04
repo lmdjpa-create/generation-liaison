@@ -30,10 +30,11 @@ test('only the proposed caregiver can respond and stale controls cannot submit',
     sharedTasksLoadId: 0,
     document: { getElementById: element, createElement: makeElement },
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    makeTextElement: (tag, text) => ({ tag, textContent: text }),
     dateCheckinBienEtre: () => '2028-02-29',
     planningRequest: async (url, options) => { requests.push({ url, options }); return { tasks }; }
   };
-  const start = source.indexOf('    async function chargerTachesPartagees(role)');
+  const start = source.indexOf('    function afficherSemaineTaches(tasks, today)');
   const end = source.indexOf('    async function chargerTachesIntervenant()', start);
   vm.runInNewContext(source.slice(start, end), context);
   await context.chargerTachesPartagees('aidant');
@@ -75,6 +76,7 @@ test('shared task loads clear old data and ignore responses from an earlier prof
     sharedShoppingListLoading: { aidant: false, pro: false },
     clearInterval() {},
     window: { generationLiaisonTranslate: value => value, generationLiaisonTranslateError: (message, fallback) => message || fallback },
+    makeTextElement: (tag, text) => ({ tag, textContent: text }),
     document: { getElementById: element, createElement: () => element(Symbol()) },
     dateCheckinBienEtre: () => '2028-02-28',
     planningRequest: () => {
@@ -103,9 +105,309 @@ test('shared task loads clear old data and ignore responses from an earlier prof
   await first;
   assert.equal(element('aidant-tasks-list').children.length, 1);
   assert.equal(element('aidant-tasks-list').children[0].children[0].textContent, 'Nouvelle tâche');
+  assert.match(element('aidant-tasks-week').children[3].textContent, /Nouvelle tâche/);
   await context.loadTasks('aidant');
   assert.equal(element('aidant-tasks-list').children.length, 0);
+  assert.equal(element('aidant-tasks-week').children.length, 0);
   assert.equal(element('aidant-tasks-status').textContent, 'Accès retiré');
+});
+
+test('weekly coordination includes only upcoming dates and flags unassigned and pending tasks at any date', () => {
+  const container = { children: [], replaceChildren(...children) { this.children = children; } };
+  const context = {
+    document: { getElementById: () => container },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
+    makeTextElement: (tag, text) => ({ tag, textContent: text })
+  };
+  const start = source.indexOf('    function afficherSemaineTaches(tasks, today)');
+  const end = source.indexOf('    async function chargerTachesPartagees(role)', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  context.afficherSemaineTaches([
+    { title: 'Aujourd’hui', dueDate: '2028-02-28', assigned: true, assignmentStatus: 'accepted' },
+    { title: 'Fin de période', dueDate: '2028-03-05', assigned: true, assignmentStatus: 'pending' },
+    { title: 'Plus tard', dueDate: '2028-03-06', assigned: true, assignmentStatus: 'accepted' },
+    { title: 'Sans date', assigned: false },
+    { title: 'En retard', dueDate: '2028-02-27', assigned: false },
+    { title: 'Terminée', dueDate: '2028-02-28', completed: true, assigned: false }
+  ], '2028-02-28');
+  assert.match(container.children[1].textContent, /Aujourd’hui/);
+  assert.match(container.children[1].textContent, /Fin de période/);
+  assert.doesNotMatch(container.children[1].textContent, /Plus tard|Sans date|En retard|Terminée/);
+  assert.match(container.children[3].textContent, /Fin de période.*Proposition en attente/);
+  assert.match(container.children[3].textContent, /Sans date/);
+  assert.match(container.children[3].textContent, /En retard/);
+  assert.doesNotMatch(container.children[3].textContent, /Aujourd’hui|Terminée/);
+});
+
+test('Lia opens the existing task form without changing or creating a task', () => {
+  const elements = new Map(), screens = [];
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {
+      value: '', textContent: '', open: false, focused: false,
+      classList: { contains: () => screens.at(-1) === id.replace('screen-', '') },
+      focus() { this.focused = true; }
+    });
+    return elements.get(id);
+  };
+  const context = {
+    connectedUser: { role: 'aidant' }, activeSeniorProfileId: '',
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text },
+    switchScreen: screen => screens.push(screen), actualiserPersonneTacheAidant() {}
+  };
+  const start = source.indexOf('    function ouvrirPreparationTacheLouis()');
+  const end = source.indexOf('    function preparerQuestionLouis(prefix)', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  element('aidant-task-title').value = 'Texte conservé';
+  context.ouvrirPreparationTacheLouis();
+  assert.equal(screens.length, 0);
+  assert.match(element('personal-louis-status').textContent, /Sélectionnez/);
+  context.activeSeniorProfileId = 'senior-1';
+  context.connectedUser = { role: 'aidant', isLegalGuardian: true, guardianVerificationStatus: 'pending' };
+  context.ouvrirPreparationTacheLouis();
+  assert.equal(screens.length, 0);
+  context.connectedUser.guardianVerificationStatus = 'approved';
+  context.ouvrirPreparationTacheLouis();
+  assert.equal(screens.at(-1), 'aidant');
+  assert.equal(element('aidant-tasks-details').open, true);
+  assert.equal(element('aidant-task-title').value, 'Texte conservé');
+  assert.equal(element('aidant-task-title').focused, true);
+  context.connectedUser = { role: 'senior' };
+  context.ouvrirPreparationTacheLouis();
+  assert.equal(screens.at(-1), 'senior-pro');
+  assert.equal(element('senior-tasks-details').open, true);
+  context.connectedUser = { role: 'pro' };
+  context.ouvrirPreparationTacheLouis();
+  assert.equal(screens.length, 2);
+});
+
+test('Lia copies a request only to an empty task note without sending or overwriting', () => {
+  for (const role of ['senior', 'aidant']) {
+    const elements = new Map(), screens = [];
+    const element = id => {
+      if (!elements.has(id)) elements.set(id, {
+        value: '', textContent: '', open: false, focused: false,
+        classList: { contains: () => screens.at(-1) === id.replace('screen-', '') },
+        focus() { this.focused = true; }, dispatchEvent(event) { this.lastEvent = event.type; }
+      });
+      return elements.get(id);
+    };
+    const context = {
+      connectedUser: { id: 'alice', role }, activeSeniorProfileId: 'senior-1', taskDictation: null, Event,
+      document: { getElementById: element },
+      window: { generationLiaisonTranslate: text => text },
+      switchScreen: screen => screens.push(screen), actualiserPersonneTacheAidant() {}
+    };
+    const start = source.indexOf('    function ouvrirPreparationTacheLouis()');
+    const end = source.indexOf('    function preparerQuestionLouis(prefix)', start);
+    vm.runInNewContext(source.slice(start, end), context);
+    const prefix = role === 'senior' ? 'senior-louis' : 'personal-louis';
+    const input = element(`${prefix}-message`), note = element(`${role}-task-note`);
+    const status = element(`${prefix}-status`);
+    context.copierDemandeVersTacheLouis();
+    assert.match(status.textContent, /Écrivez/);
+    input.value = 'Préparer une promenade';
+    note.value = 'Ancienne note';
+    context.copierDemandeVersTacheLouis();
+    assert.equal(note.value, 'Ancienne note');
+    assert.match(status.textContent, /conservée/);
+    assert.equal(screens.length, 0);
+    note.value = '';
+    context.taskDictation = { taskRole: role };
+    context.copierDemandeVersTacheLouis();
+    assert.match(status.textContent, /Arrêtez la dictée/);
+    assert.equal(screens.length, 0);
+    context.taskDictation = null;
+    if (role === 'aidant') {
+      context.activeSeniorProfileId = '';
+      context.copierDemandeVersTacheLouis();
+      assert.equal(note.value, '');
+      assert.equal(screens.length, 0);
+      context.activeSeniorProfileId = 'senior-1';
+    }
+    context.copierDemandeVersTacheLouis();
+    assert.equal(note.value, input.value);
+    assert.equal(note.lastEvent, 'input');
+    assert.equal(note.focused, true);
+    assert.equal(element(`${role}-task-note-details`).open, true);
+    assert.match(element(`${role}-task-suggest-status`).textContent, /sans créer de tâche ni envoyer/);
+    assert.equal(screens.length, 1);
+  }
+});
+
+test('caregiver task context shows only the current selected person', () => {
+  const person = { textContent: '' };
+  const select = { selectedOptions: [{ value: 'one', text: 'Anne <Dupont>' }] };
+  const context = {
+    connectedUser: { role: 'aidant' }, activeSeniorProfileId: 'one',
+    window: { generationLiaisonTranslate: text => text },
+    document: { getElementById: id => id === 'aidant-senior-select' ? select : person }
+  };
+  const start = source.indexOf('    function actualiserPersonneTacheAidant()');
+  const end = source.indexOf('    async function ajouterTachePartagee(role, event)', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  context.actualiserPersonneTacheAidant();
+  assert.equal(person.textContent, 'Tâches pour : Anne <Dupont>');
+  context.activeSeniorProfileId = 'two';
+  context.actualiserPersonneTacheAidant();
+  assert.match(person.textContent, /Aucune personne/);
+  select.selectedOptions = [{ value: 'two', text: 'Benoît' }];
+  context.actualiserPersonneTacheAidant();
+  assert.equal(person.textContent, 'Tâches pour : Benoît');
+  context.connectedUser = null;
+  context.actualiserPersonneTacheAidant();
+  assert.match(person.textContent, /Aucune personne/);
+});
+
+test('Lia preparation keeps existing text and never sends the question', () => {
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, { value: '', textContent: '', focus() {} });
+    return elements.get(id);
+  };
+  const context = {
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text }
+  };
+  const start = source.indexOf('    function preparerQuestionLouis(prefix)');
+  const end = source.indexOf('    async function envoyerLouis(prefix)', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  element('personal-louis-guide').value = 'questions';
+  context.preparerQuestionLouis('personal-louis');
+  const input = element('personal-louis-message');
+  assert.match(input.value, /liste de questions/);
+  assert.match(element('personal-louis-status').textContent, /non envoyée/);
+  input.value = 'Mon texte personnel';
+  context.preparerQuestionLouis('personal-louis');
+  assert.equal(input.value, 'Mon texte personnel');
+  assert.match(element('personal-louis-status').textContent, /conservée/);
+  input.value = '';
+  element('personal-louis-guide').value = 'organisation';
+  context.preparerQuestionLouis('personal-louis');
+  assert.match(input.value, /organiser cette activité/);
+  input.value = '';
+  element('personal-louis-guide').value = 'message';
+  context.preparerQuestionLouis('personal-louis');
+  assert.match(input.value, /message simple à relire/);
+  for (const prefix of ['senior-louis', 'personal-louis', 'staff-louis']) {
+    assert.match(source, new RegExp(`<select id="${prefix}-guide">`));
+    element(`${prefix}-message`).value = '';
+    element(`${prefix}-guide`).value = 'verification';
+    context.preparerQuestionLouis(prefix);
+    assert.match(element(`${prefix}-message`).value, /liste de points à vérifier, sans effectuer d’action/);
+    assert.match(element(`${prefix}-status`).textContent, /non envoyée/);
+    element(`${prefix}-message`).value = 'Texte à conserver';
+    context.preparerQuestionLouis(prefix);
+    assert.equal(element(`${prefix}-message`).value, 'Texte à conserver');
+  }
+});
+
+test('Lia keeps edits made during a request and ignores a response from an earlier session', async () => {
+  const elements = new Map(), pending = [], reloads = [], confirmations = [];
+  let accept = false;
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, { value: '', textContent: '', disabled: false, checked: false });
+    return elements.get(id);
+  };
+  const context = {
+    connectedUser: { id: 'alice', role: 'aidant', isPremium: true }, authenticatedViewRevision: 1, louisProfileRevisions: {}, activeSeniorProfileId: 'senior-1',
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message,
+      confirm: text => { confirmations.push(text); return accept; } },
+    planningRequest: (url, options) => new Promise(resolve => pending.push({ resolve, options })),
+    effacerApercuLouis() {},
+    chargerConversationLouis: async prefix => reloads.push(prefix)
+  };
+  const start = source.indexOf('    async function envoyerLouis(prefix)');
+  const end = source.indexOf('    async function chargerProfilLouisPersonnel()', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  const input = element('personal-louis-message'), send = element('personal-louis-send');
+  input.value = 'Première question';
+  await context.envoyerLouis('personal-louis');
+  assert.equal(pending.length, 0);
+  assert.equal(input.value, 'Première question');
+  assert.match(element('personal-louis-status').textContent, /Envoi annulé/);
+  assert.match(confirmations[0], /OpenAI sans le résumé/);
+  accept = true;
+  const first = context.envoyerLouis('personal-louis');
+  assert.equal(pending[0].options.body.includeTodayContext, false);
+  input.value = 'Autre question en préparation';
+  pending[0].resolve({});
+  await first;
+  assert.equal(input.value, 'Autre question en préparation');
+  assert.deepEqual(reloads, ['personal-louis']);
+  element('personal-louis-share-today').checked = true;
+  const second = context.envoyerLouis('personal-louis');
+  assert.match(confirmations.at(-1), /demande et le résumé autorisé.*OpenAI/);
+  assert.equal(pending[1].options.body.includeTodayContext, true);
+  context.activeSeniorProfileId = 'senior-2';
+  pending[1].resolve({});
+  await second;
+  assert.equal(element('personal-louis-share-today').checked, false);
+  assert.match(element('personal-louis-status').textContent, /précédemment sélectionnée/);
+  assert.equal(reloads.length, 1);
+  input.value = 'Question précédente';
+  const third = context.envoyerLouis('personal-louis');
+  context.authenticatedViewRevision++;
+  context.connectedUser = { id: 'bob', isPremium: true };
+  input.value = 'Question du nouveau compte';
+  send.disabled = false;
+  pending[2].resolve({});
+  await third;
+  assert.equal(input.value, 'Question du nouveau compte');
+  assert.equal(send.disabled, false);
+  assert.equal(reloads.length, 1);
+});
+
+test('Lia does not send if the selected person or question changes during confirmation', async () => {
+  const elements = new Map(), requests = [];
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, { value: '', textContent: '', disabled: false, checked: false });
+    return elements.get(id);
+  };
+  const context = {
+    connectedUser: { id: 'alice', role: 'aidant', isPremium: true }, authenticatedViewRevision: 1,
+    louisProfileRevisions: {}, activeSeniorProfileId: 'one',
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text, confirm: () => { context.activeSeniorProfileId = 'two'; return true; } },
+    planningRequest: (...args) => requests.push(args)
+  };
+  const start = source.indexOf('    async function envoyerLouis(prefix)');
+  const end = source.indexOf('    async function chargerProfilLouisPersonnel()', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  element('personal-louis-message').value = 'Préparer une visite';
+  await context.envoyerLouis('personal-louis');
+  assert.equal(requests.length, 0);
+  assert.match(element('personal-louis-status').textContent, /personne sélectionnée a changé/);
+  context.window.confirm = () => { element('personal-louis-message').value = 'Nouvelle demande'; return true; };
+  await context.envoyerLouis('personal-louis');
+  assert.equal(requests.length, 0);
+  assert.equal(element('personal-louis-message').value, 'Nouvelle demande');
+});
+
+test('a late Lia conversation cannot reveal messages after a session change', async () => {
+  const elements = new Map(), pending = [];
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {
+      textContent: '', children: [], replaceChildren(...children) { this.children = children; }
+    });
+    return elements.get(id);
+  };
+  const context = {
+    connectedUser: { id: 'alice', isPremium: true }, authenticatedViewRevision: 1, louisProfileRevisions: {},
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    planningRequest: () => new Promise(resolve => pending.push(resolve))
+  };
+  const start = source.indexOf('    async function chargerConversationLouis(prefix)');
+  const end = source.indexOf('    async function lireLouisAujourdhui(prefix)', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  const loading = context.chargerConversationLouis('personal-louis');
+  context.authenticatedViewRevision++;
+  context.connectedUser = { id: 'bob' };
+  pending[0]({ messages: [{ role: 'user', content: 'Contenu privé' }] });
+  await loading;
+  assert.equal(element('personal-louis-messages').children.length, 0);
 });
 
 test('adding a task preserves edits, prevents duplicates and retains errors', async () => {
@@ -160,7 +462,8 @@ test('adding a task preserves edits, prevents duplicates and retains errors', as
   pending[1].reject(new Error('Connexion impossible'));
   await failed;
   assert.equal(title.value, 'Acheter du lait');
-  assert.equal(status.textContent, 'Connexion impossible');
+  assert.match(status.textContent, /Connexion impossible/);
+  assert.match(status.textContent, /actualisez la liste.*avant de réessayer/);
   assert.equal(button.disabled, false);
   const saved = context.ajouterTachePartagee('aidant', event);
   pending[2].resolve({});
@@ -176,6 +479,14 @@ test('adding a task preserves edits, prevents duplicates and retains errors', as
   await dateEdit;
   assert.equal(title.value, 'Rendez-vous');
   assert.equal(date.value, '2028-07-16');
+  const invalid = context.ajouterTachePartagee('aidant', event);
+  pending[4].reject(Object.assign(new Error('Date invalide'), { status: 400 }));
+  await invalid;
+  assert.equal(status.textContent, 'Date invalide');
+  const serverError = context.ajouterTachePartagee('aidant', event);
+  pending[5].reject(Object.assign(new Error('Erreur serveur'), { status: 500 }));
+  await serverError;
+  assert.match(status.textContent, /Erreur serveur.*actualisez la liste/);
 });
 
 test('a late task save cannot alter another senior profile or re-enable its pending save', async () => {
@@ -736,6 +1047,7 @@ test('task summary and date labels distinguish overdue and today in Paris, exclu
     sharedTasksLoadId: 0,
     window: { generationLiaisonTranslate: value => value, generationLiaisonLocale: () => 'fr-FR' },
     document: { getElementById, createElement: makeElement },
+    makeTextElement: (tag, text) => ({ tag, textContent: text }),
     dateCheckinBienEtre: () => '2028-02-29',
     planningRequest: async () => ({ tasks })
   };
@@ -778,6 +1090,7 @@ test('task assignment shows who volunteered and offers only allowed actions', as
     sharedTasksLoadId: 0,
     window: { generationLiaisonTranslate: value => value, confirm: () => true },
     document: { getElementById, createElement: makeElement },
+    makeTextElement: (tag, text) => ({ tag, textContent: text }),
     dateCheckinBienEtre: () => '2028-02-29',
     planningRequest: async (url, options) => { requests.push({ url, options }); return { tasks }; }
   };
@@ -820,6 +1133,7 @@ test('an unassigned task can be attributed only after choosing an associated per
     sharedTasksLoadId: 0,
     window: { generationLiaisonTranslate: value => value === 'Intervenant' ? 'Professional' : value },
     document: { getElementById, createElement: makeElement },
+    makeTextElement: (tag, text) => ({ tag, textContent: text }),
     dateCheckinBienEtre: () => '2028-02-29',
     planningRequest: async (url, options) => {
       requests.push({ url, options });

@@ -943,10 +943,10 @@ app.post('/api/shared-tasks/suggestion', requireAuth, requireAidantSeniorContext
 
 app.get('/api/assistant/profile', requireAuth, async (req, res) => {
   if (!['senior', 'aidant', 'pro', 'staff'].includes(req.authUser.role)) {
-    return res.status(403).json({ error: 'Le profil personnel de Louis n’est pas disponible pour ce type de compte.' });
+    return res.status(403).json({ error: 'Le profil personnel de Lia n’est pas disponible pour ce type de compte.' });
   }
   if (!hasActivePremium(req.authUser)) {
-    return res.status(402).json({ error: 'Louis personnel est disponible uniquement avec la version payante active.' });
+    return res.status(402).json({ error: 'Lia personnelle est disponible uniquement avec la version payante active.' });
   }
   try {
     const { rows } = await pool.query(
@@ -963,16 +963,16 @@ app.get('/api/assistant/profile', requireAuth, async (req, res) => {
       customInstructions: profile?.custom_instructions || ''
     });
   } catch (error) {
-    sendApiError(res, error, 'Impossible de charger le profil personnel de Louis.');
+    sendApiError(res, error, 'Impossible de charger le profil personnel de Lia.');
   }
 });
 
 app.patch('/api/assistant/profile', requireAuth, async (req, res) => {
   if (!['senior', 'aidant', 'pro', 'staff'].includes(req.authUser.role)) {
-    return res.status(403).json({ error: 'Le profil personnel de Louis n’est pas disponible pour ce type de compte.' });
+    return res.status(403).json({ error: 'Le profil personnel de Lia n’est pas disponible pour ce type de compte.' });
   }
   if (!hasActivePremium(req.authUser)) {
-    return res.status(402).json({ error: 'Louis personnel est disponible uniquement avec la version payante active.' });
+    return res.status(402).json({ error: 'Lia personnelle est disponible uniquement avec la version payante active.' });
   }
   const enabled = req.body?.enabled;
   const consent = req.body?.consent;
@@ -1010,7 +1010,7 @@ app.patch('/api/assistant/profile', requireAuth, async (req, res) => {
       customInstructions: profile.custom_instructions
     });
   } catch (error) {
-    sendApiError(res, error, 'Impossible d’enregistrer le profil personnel de Louis.');
+    sendApiError(res, error, 'Impossible d’enregistrer le profil personnel de Lia.');
   }
 });
 
@@ -1019,7 +1019,7 @@ app.get('/api/assistant/conversation', requireAuth, async (req, res) => {
     return res.status(403).json({ error: 'Cette conversation est réservée aux comptes senior, aidant, professionnel ou soignant.' });
   }
   if (!hasActivePremium(req.authUser)) {
-    return res.status(402).json({ error: 'Louis personnel est disponible uniquement avec la version payante active.' });
+    return res.status(402).json({ error: 'Lia personnelle est disponible uniquement avec la version payante active.' });
   }
   try {
     await pool.query(`DELETE FROM app_ai_conversations WHERE expires_at <= CURRENT_TIMESTAMP`);
@@ -1090,23 +1090,31 @@ async function buildAssistantTodayContext(user, language = 'fr') {
       .map(item => ({ title: item.title, scheduledAt: item.scheduledAt, person: item.person || null })));
   } else if (user.role === 'aidant' && user.seniorId) {
     const seniorResult = await pool.query(
-      `SELECT id, senior_id, name FROM app_users WHERE id = $1 AND role = 'senior' AND is_active = TRUE LIMIT 1`,
-      [user.seniorId]
+      `SELECT senior.id, senior.senior_id, senior.name
+       FROM app_users senior
+       JOIN app_aidant_senior_links link ON link.senior_profile_id = senior.senior_id
+       WHERE senior.senior_id = $1 AND senior.role = 'senior' AND senior.is_active = TRUE
+         AND link.aidant_user_id = $2 AND link.suspended_at IS NULL
+       LIMIT 1`,
+      [user.seniorId, user.id]
     );
     const senior = seniorResult.rows[0];
-    if (senior) {
-      const agenda = await loadPersonalAgenda(senior, today, tomorrow.toISOString().slice(0, 10), [], false);
-      appointments.push(...agenda.filter(item => dateInTimeZone(new Date(item.scheduledAt), 'Europe/Paris') === today)
-        .map(item => ({ title: item.title, scheduledAt: item.scheduledAt, person: senior.name })));
-      const taskResult = await pool.query(
-        `SELECT title, due_date FROM app_shared_tasks
-         WHERE senior_id = $1 AND completed = FALSE
-           AND (due_date IS NULL OR due_date <= $2::date)
-         ORDER BY due_date ASC NULLS LAST, created_at DESC LIMIT 20`,
-        [senior.senior_id, today]
-      );
-      tasks.push(...taskResult.rows.map(row => ({ title: row.title, person: senior.name, dueDate: row.due_date })));
+    if (!senior) {
+      const error = new Error('Ce profil senior n’est plus associé à votre compte.');
+      error.status = 403;
+      throw error;
     }
+    const agenda = await loadPersonalAgenda(senior, today, tomorrow.toISOString().slice(0, 10), [], false);
+    appointments.push(...agenda.filter(item => dateInTimeZone(new Date(item.scheduledAt), 'Europe/Paris') === today)
+      .map(item => ({ title: item.title, scheduledAt: item.scheduledAt, person: senior.name })));
+    const taskResult = await pool.query(
+      `SELECT title, due_date FROM app_shared_tasks
+       WHERE senior_id = $1 AND completed = FALSE
+         AND (due_date IS NULL OR due_date <= $2::date)
+       ORDER BY due_date ASC NULLS LAST, created_at DESC LIMIT 20`,
+      [senior.senior_id, today]
+    );
+    tasks.push(...taskResult.rows.map(row => ({ title: row.title, person: senior.name, dueDate: row.due_date })));
   } else if (user.role === 'pro') {
     const visitResult = await pool.query(
       `SELECT visit.id, visit.scheduled_at, visit.status, recipient.name AS recipient_name
@@ -1172,7 +1180,10 @@ async function buildAssistantTodayContext(user, language = 'fr') {
       ? `${inbox.rows[0].count} unread message(s).`
       : `${inbox.rows[0].count} message(s) non lu(s).`
   ];
-  if (appointments.length) {
+  if (user.role === 'aidant' && !user.seniorId) {
+    lines.push(english ? 'No supported person selected; their appointments and tasks were not checked.' :
+      'Aucune personne accompagnée sélectionnée : ses rendez-vous et tâches n’ont pas été consultés.');
+  } else if (appointments.length) {
     lines.push(english ? 'Appointments or interventions today:' : 'Rendez-vous ou interventions aujourd’hui :');
     appointments.forEach(item => {
       const time = item.scheduledAt
@@ -1193,17 +1204,20 @@ app.post('/api/assistant/message', requireAuth, async (req, res) => {
     return res.status(403).json({ error: 'Cette conversation n’est pas disponible pour ce type de compte.' });
   }
   if (!hasActivePremium(req.authUser)) {
-    return res.status(402).json({ error: 'Louis personnel est disponible uniquement avec la version payante active.' });
+    return res.status(402).json({ error: 'Lia personnelle est disponible uniquement avec la version payante active.' });
   }
   const content = validateAssistantMessage(req.body?.message);
   if (!content) return res.status(400).json({ error: 'Écrivez une question de 1 à 1 200 caractères.' });
+  if (req.body?.includeTodayContext !== undefined && typeof req.body.includeTodayContext !== 'boolean') {
+    return res.status(400).json({ error: 'Choix de partage du résumé invalide.' });
+  }
   if (!limitAssistantMessages(req.authUser.id)) {
     return res.status(429).json({ error: 'Vous avez fait plusieurs demandes. Réessayez dans une minute.' });
   }
   try {
     const { rows: settings } = await pool.query('SELECT enabled FROM app_ai_settings WHERE id = 1');
     if (settings[0]?.enabled !== true) {
-      return res.status(503).json({ error: 'Louis est actuellement désactivé par l’équipe.' });
+      return res.status(503).json({ error: 'Lia est actuellement désactivée par l’équipe.' });
     }
     const { rows: profiles } = await pool.query(
       `SELECT enabled, consented_at, language, custom_instructions
@@ -1212,14 +1226,13 @@ app.post('/api/assistant/message', requireAuth, async (req, res) => {
     );
     const profile = profiles[0];
     if (!profile?.enabled || !profile.consented_at) {
-      return res.status(403).json({ error: 'Activez d’abord votre profil personnel Louis et confirmez votre consentement.' });
+      return res.status(403).json({ error: 'Activez d’abord votre profil personnel Lia et confirmez votre consentement.' });
     }
     if (!process.env.OPENAI_API_KEY) {
-      return res.status(503).json({ error: 'Louis n’est pas encore configuré par l’équipe.' });
+      return res.status(503).json({ error: 'Lia n’est pas encore configuré par l’équipe.' });
     }
-    const asksDailyContext = /\b(rendez-vous|agenda|planning|aujourd'hui|aujourdhui|taches?|notifications?|messages?\s+non lus?|messages?)\b/i.test(content);
     let prompt = content;
-    if (asksDailyContext) {
+    if (req.body?.includeTodayContext === true) {
       const context = await buildAssistantTodayContext(req.authUser, profile.language);
       prompt = `${context}\n\nDemande de l’utilisateur : ${content}`;
     }
@@ -1265,7 +1278,7 @@ app.post('/api/assistant/message', requireAuth, async (req, res) => {
     res.json({ reply });
   } catch (error) {
     if (error.status) return res.status(error.status).json({ error: error.message });
-    sendApiError(res, error, 'Louis n’a pas pu préparer de réponse.');
+    sendApiError(res, error, 'Lia n’a pas pu préparer de réponse.');
   }
 });
 
@@ -1274,7 +1287,7 @@ app.post('/api/assistant/handoff', requireAuth, async (req, res) => {
     return res.status(403).json({ error: 'Cette demande est réservée aux comptes senior, aidant, professionnel ou soignant.' });
   }
   if (!hasActivePremium(req.authUser)) {
-    return res.status(402).json({ error: 'Louis personnel est disponible uniquement avec la version payante active.' });
+    return res.status(402).json({ error: 'Lia personnelle est disponible uniquement avec la version payante active.' });
   }
   let client;
   try {
@@ -6497,7 +6510,7 @@ app.get('/api/assistant/daily-journal', requireAuth, async (req, res) => {
     return res.status(403).json({ error: 'Ce carnet personnel n’est pas disponible pour ce compte.' });
   }
   if (!hasActivePremium(req.authUser)) {
-    return res.status(402).json({ error: 'Louis personnel est disponible uniquement avec la version payante active.' });
+    return res.status(402).json({ error: 'Lia personnelle est disponible uniquement avec la version payante active.' });
   }
   try {
     const { rows } = await pool.query(
@@ -6519,7 +6532,7 @@ app.post('/api/assistant/daily-journal', requireAuth, async (req, res) => {
     return res.status(403).json({ error: 'Ce carnet personnel n’est pas disponible pour ce compte.' });
   }
   if (!hasActivePremium(req.authUser)) {
-    return res.status(402).json({ error: 'Louis personnel est disponible uniquement avec la version payante active.' });
+    return res.status(402).json({ error: 'Lia personnelle est disponible uniquement avec la version payante active.' });
   }
   const message = validateAssistantMessage(req.body?.message);
   if (!message) return res.status(400).json({ error: 'Écrivez une réponse de 1 à 1 200 caractères.' });
@@ -6543,7 +6556,7 @@ app.get('/api/assistant/context/today', requireAuth, async (req, res) => {
     return res.status(403).json({ error: 'Ce contexte quotidien n’est pas disponible pour ce type de compte.' });
   }
   if (!hasActivePremium(req.authUser)) {
-    return res.status(402).json({ error: 'Louis personnel est disponible uniquement avec la version payante active.' });
+    return res.status(402).json({ error: 'Lia personnelle est disponible uniquement avec la version payante active.' });
   }
   try {
     const language = req.query.language === 'en' ? 'en' : 'fr';
@@ -6551,7 +6564,8 @@ app.get('/api/assistant/context/today', requireAuth, async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     res.json({ text });
   } catch (error) {
-    sendApiError(res, error, 'Impossible de préparer le résumé Louis du jour.');
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    sendApiError(res, error, 'Impossible de préparer le résumé Lia du jour.');
   }
 });
 

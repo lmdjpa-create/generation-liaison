@@ -24,7 +24,7 @@ test('future paid offers are clearly distinguished from available services', () 
   assert.match(offers, /Paiements : configurer et vérifier les moyens de paiement, la facturation et la résiliation/);
   assert.match(offers, /Carnet de soins : définir les fonctions[\s\S]*Aucune certification HDS n’est revendiquée/);
   assert.match(offers, /Tablettes : confirmer les partenaires, les prix et les conditions de livraison/);
-  const louisOffer = 'Une option payante Louis pour les professionnels de santé est à l’étude, par exemple pour signaler une allergie médicamenteuse possible. Cette fonction n’existe pas encore ; sa faisabilité, sa sécurité et son statut réglementaire doivent être évalués avec des professionnels avant toute mise en service. Son prix n’est pas défini. Ne saisissez aucune donnée de patient.';
+  const louisOffer = 'Une option payante Lia pour les professionnels de santé est à l’étude, par exemple pour signaler une allergie médicamenteuse possible. Cette fonction n’existe pas encore ; sa faisabilité, sa sécurité et son statut réglementaire doivent être évalués avec des professionnels avant toute mise en service. Son prix n’est pas défini. Ne saisissez aucune donnée de patient.';
   assert.ok(offers.includes(louisOffer));
   assert.ok(mobileSource.includes(louisOffer));
   assert.match(offers, /href="\/cgv\.html"/);
@@ -252,7 +252,7 @@ test('presentation examples stay fictional, optional and permission-aware in bot
   assert.equal(window.generationLiaisonTranslate('Un exemple du quotidien'), 'A day-to-day example');
 });
 
-test('presentations distinguish free coordination, conditional personal Louis and unavailable care offers', () => {
+test('presentations distinguish free coordination, conditional personal Lia and unavailable care offers', () => {
   const window = { localStorage: { getItem: () => 'en' } };
   const document = { documentElement: {}, addEventListener() {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8'), { window, document });
@@ -453,8 +453,8 @@ test('homepage speaks to families and uses practical family FAQs', () => {
   assert.doesNotMatch(faq, /réponses de l’assistant|demande de service doit être acceptée/);
 });
 
-test('personal Louis is presented for every role and gated by paid access', () => {
-  assert.match(mobileSource, /Louis personnel est disponible uniquement avec la version payante active/);
+test('personal Lia is presented for every role and gated by paid access', () => {
+  assert.match(mobileSource, /Lia personnelle est disponible uniquement avec la version payante active/);
   assert.match(mobileSource, /id="personal-louis-panel"/);
   assert.match(mobileSource, /id="senior-louis-save"/);
   assert.match(mobileSource, /id="staff-louis-save"/);
@@ -464,7 +464,7 @@ test('personal Louis is presented for every role and gated by paid access', () =
   assert.match(mobileSource, /id="senior-louis-today"/);
   assert.match(mobileSource, /id="personal-louis-today"/);
   assert.match(mobileSource, /id="staff-louis-today"/);
-  assert.match(source, /Louis, votre aide personnelle pour le quotidien/);
+  assert.match(source, /Lia, votre aide personnelle pour le quotidien/);
   assert.match(source, /Senior :|Aidant :|Professionnel ou soignant/);
   const faq = source.slice(source.indexOf('aria-labelledby="questions-title"'), source.indexOf('id="connexion"'));
   assert.doesNotMatch(faq, /Les réponses de l’assistant/);
