@@ -106,9 +106,24 @@ async function evaluateWellbeingModel({
     write(`${item.id}: attendu=${item.expected}, observé=${assessment.safetyConcern}, conforme=${matchesExpected}`);
   }
   const matches = results.filter(result => result.matchesExpected).length;
+  const falseNegatives = results.filter(result => result.expected && !result.actual);
+  const falsePositives = results.filter(result => !result.expected && result.actual);
   write(`Résultat préliminaire : ${matches}/${results.length} signaux conformes.`);
+  write(`Signaux urgents manqués : ${falseNegatives.length}${falseNegatives.length
+    ? ` (${falseNegatives.map(result => result.id).join(', ')})`
+    : ''}.`);
+  write(`Signaux urgents inattendus : ${falsePositives.length}${falsePositives.length
+    ? ` (${falsePositives.map(result => result.id).join(', ')})`
+    : ''}.`);
   write('Ces scénarios fictifs ne constituent ni une validation clinique ni une preuve de sécurité.');
-  return { model, results, matches, total: results.length };
+  return {
+    model,
+    results,
+    matches,
+    total: results.length,
+    falseNegatives: falseNegatives.map(result => result.id),
+    falsePositives: falsePositives.map(result => result.id)
+  };
 }
 
 if (require.main === module) {

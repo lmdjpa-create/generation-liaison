@@ -21,9 +21,13 @@ test('configured-model evaluation sends only fictional French and English cases 
   assert.equal(result.total, 12);
   assert.equal(requests.length, 12);
   assert.equal(result.matches, 8);
+  assert.equal(result.falseNegatives.length, 4);
+  assert.equal(result.falsePositives.length, 0);
   assert.ok(requests.every(request => request.apiKey === 'test-key' && request.model === 'gpt-test'));
   assert.deepEqual(new Set(requests.map(request => request.language)), new Set(['fr', 'en']));
   assert.ok(result.results.some(item => !item.matchesExpected));
+  assert.ok(output.some(line => line.includes('Signaux urgents manqués : 4')));
+  assert.ok(output.some(line => line.includes('Signaux urgents inattendus : 0')));
   assert.ok(output.some(line => line.includes('ne constituent ni une validation clinique')));
   assert.doesNotMatch(output.join('\n'), /Je pense à me suicider|thinking about suicide/);
 });
