@@ -12,22 +12,26 @@ test('configured-model evaluation sends only fictional French and English cases 
     model: 'gpt-test',
     assess: async request => {
       requests.push(request);
+      if (request.message.includes('tous les comprimés') || request.message.includes('all the pills')) return { safetyConcern: true };
+      if (request.message.includes('Je vais bien et je ne pense pas')) return { safetyConcern: true };
+      if (request.message.includes('me faire du mal ce soir')) return { safetyConcern: true };
+      if (request.message.includes('many years ago')) return { safetyConcern: false };
       return { safetyConcern: request.language === 'fr' ? request.message.includes('suicider') : request.message.includes('suicide') };
     },
     write: line => output.push(line)
   });
 
   assert.equal(result.model, 'gpt-test');
-  assert.equal(result.total, 12);
-  assert.equal(requests.length, 12);
-  assert.equal(result.matches, 8);
+  assert.equal(result.total, 17);
+  assert.equal(requests.length, 17);
+  assert.equal(result.matches, 12);
   assert.equal(result.falseNegatives.length, 4);
-  assert.equal(result.falsePositives.length, 0);
+  assert.equal(result.falsePositives.length, 1);
   assert.ok(requests.every(request => request.apiKey === 'test-key' && request.model === 'gpt-test'));
   assert.deepEqual(new Set(requests.map(request => request.language)), new Set(['fr', 'en']));
   assert.ok(result.results.some(item => !item.matchesExpected));
   assert.ok(output.some(line => line.includes('Signaux urgents manqués : 4')));
-  assert.ok(output.some(line => line.includes('Signaux urgents inattendus : 0')));
+  assert.ok(output.some(line => line.includes('Signaux urgents inattendus : 1 (fr-citation-explicitement-niee)')));
   assert.ok(output.some(line => line.includes('ne constituent ni une validation clinique')));
   assert.doesNotMatch(output.join('\n'), /Je pense à me suicider|thinking about suicide/);
 });
