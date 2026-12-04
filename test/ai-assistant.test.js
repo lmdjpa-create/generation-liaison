@@ -373,9 +373,10 @@ test('wellbeing assessment uses the requested language without assuming a locati
   };
   try {
     await generateWellbeingAssessment({ message: 'I need help.', apiKey: 'test-key', language: 'en' });
-    assert.match(payload.instructions, /Réponds en anglais/);
-    assert.match(payload.instructions, /Ne suppose pas la localisation/);
-    assert.match(payload.instructions, /que si la personne précise être en France/);
+    assert.match(payload.instructions, /Respond in English/);
+    assert.match(payload.instructions, /Do not assume the person's location/);
+    assert.match(payload.instructions, /mention 112 or 18 for firefighters only if they say they are in France/);
+    assert.match(payload.instructions, /Do not recommend medication, dosage, treatment, or changes to treatment/);
     assert.deepEqual(payload.input, [{ role: 'user', content: 'I need help.' }]);
     await assert.rejects(generateWellbeingAssessment({ message: 'Hello', apiKey: 'test-key', language: 'xx' }), TypeError);
   } finally {

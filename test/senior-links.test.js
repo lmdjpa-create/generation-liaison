@@ -2249,7 +2249,8 @@ test('wellbeing check-in validates language and sends the selected language to t
     const result = await request('/api/wellbeing/check-in', { user: senior, body: { ...body, language: 'en' } });
     assert.equal(result.status, 201);
     assert.equal(result.data.checkin.assistantReply, 'I hear you.');
-    assert.match(payload.instructions, /Réponds en anglais/);
+    assert.match(payload.instructions, /Respond in English/);
+    assert.match(payload.instructions, /Do not recommend medication, dosage, treatment, or changes to treatment/);
     assert.deepEqual(payload.input, [{ role: 'user', content: 'I feel okay.' }]);
     const legacy = await request('/api/wellbeing/check-in', { user: legacySenior, body });
     assert.equal(legacy.status, 201);
