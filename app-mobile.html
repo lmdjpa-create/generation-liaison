@@ -1432,9 +1432,9 @@
             <form id="wellbeing-checkin-form" class="form-grid">
                 <p id="wellbeing-mood-prompt" aria-live="polite">Bonjour. Comment allez-vous aujourd’hui ?</p>
                 <p id="wellbeing-mood-status" class="helper-text" aria-live="polite"></p>
-                <p class="helper-text" role="note">Le texte envoyé est transmis à OpenAI pour préparer la réponse de Lia. Votre réponse et celle de Lia sont conservées dans l’application pendant 30 jours maximum. Le partage avec les aidants est facultatif et se confirme séparément.</p>
+                <p id="wellbeing-openai-disclosure" class="helper-text" role="note">Le texte envoyé est transmis à OpenAI pour préparer la réponse de Lia. Votre réponse et celle de Lia sont conservées dans l’application pendant 30 jours maximum. Le partage avec les aidants est facultatif et se confirme séparément.</p>
                 <label for="wellbeing-checkin-response">Votre réponse</label>
-                <textarea id="wellbeing-checkin-response" maxlength="1200" placeholder="Écrivez ici comment vous vous sentez..." required></textarea>
+                <textarea id="wellbeing-checkin-response" aria-describedby="wellbeing-openai-disclosure" maxlength="1200" placeholder="Écrivez ici comment vous vous sentez..." required></textarea>
                 <button type="button" id="wellbeing-dictation-button">🎙️ Dicter ma réponse</button>
                 <p id="wellbeing-dictation-status" class="helper-text" aria-live="polite">La dictée dépend du navigateur et peut être traitée par son fournisseur. L’audio n’est ni conservé par Génération Liaison ni envoyé à OpenAI ; seul le texte que vous soumettez est transmis à OpenAI.</p>
                 <fieldset class="form-grid">
