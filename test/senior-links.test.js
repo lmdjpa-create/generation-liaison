@@ -2262,6 +2262,44 @@ test('wellbeing check-in validates language and sends the selected language to t
   }
 });
 
+test('caregivers can read only explicitly shared check-in text, never the AI reply', async () => {
+  const senior = await register('shared-wellbeing-senior@example.test', 'senior');
+  const aidant = await register('shared-wellbeing-aidant@example.test', 'aidant');
+  await db.query(
+    'INSERT INTO app_user_contacts (id, user_id, contact_user_id) VALUES ($1, $2, $3)',
+    [randomUUID(), senior.user.id, aidant.user.id]
+  );
+  await db.query(
+    `INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
+     VALUES ($1, $2, $1)`,
+    [aidant.user.id, senior.user.seniorId]
+  );
+  const privateCheckinId = randomUUID();
+  const sharedCheckinId = randomUUID();
+  await db.query(
+    `INSERT INTO app_wellbeing_checkins
+       (id, user_id, checkin_date, response, assistant_reply)
+     VALUES
+       ($1, $2, CURRENT_DATE - INTERVAL '1 day', 'Texte non partagé', 'Réponse IA privée'),
+       ($3, $2, CURRENT_DATE, 'Texte partagé', 'Autre réponse IA privée')`,
+    [privateCheckinId, senior.user.id, sharedCheckinId]
+  );
+  await db.query(
+    'INSERT INTO app_wellbeing_checkin_shares (checkin_id, recipient_user_id) VALUES ($1, $2)',
+    [sharedCheckinId, aidant.user.id]
+  );
+
+  const result = await request('/api/wellbeing/shared-check-ins', {
+    user: aidant, seniorId: senior.user.seniorId
+  });
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.data.checkins.map(({ id, response }) => ({ id, response })), [
+    { id: sharedCheckinId, response: 'Texte partagé' }
+  ]);
+  assert.deepEqual(Object.keys(result.data.checkins[0]).sort(), ['createdAt', 'id', 'response', 'seniorName']);
+  assert.doesNotMatch(JSON.stringify(result.data), /Texte non partagé|Réponse IA privée|Autre réponse IA privée/);
+});
+
 test('task suggestion requires consent and an authorized profile without creating a task', async () => {
   const senior = await register('task-suggest-senior@example.test', 'senior');
   const aidant = await register('task-suggest-aidant@example.test', 'aidant');
