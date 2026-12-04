@@ -95,8 +95,10 @@ test('senior explanations stay closed until hover or focus lasts two seconds', (
 
 test('notification cards provide a visible close button', () => {
   assert.match(source, /\.notification-card-close\s*\{/);
+  assert.match(source, /const ajouterFermerNotification = card =>/);
   assert.match(source, /close\.textContent = 'Fermer'/);
-  assert.match(source, /close\.addEventListener\('click', \(\) => card\.remove\(\)\)/);
+  assert.match(source, /typeof close\.addEventListener === 'function'/);
+  assert.match(source, /if \(typeof card\.remove === 'function'\) card\.remove\(\)/);
 });
 
 test('switching between sign-in and registration moves focus into the visible form', () => {
@@ -3104,7 +3106,7 @@ test('association notices can be read in the app and open the correct settings',
     assert.equal(context.notificationReadEntries[0].id, 'notice');
     const card = container.children[0];
     if (type === 'senior_link_request') assert.match(card.children[1].textContent, /a été reçue/);
-    const button = card.children.at(-1);
+    const button = card.children.find(child => child.textContent === 'Gérer mes associations');
     assert.equal(button.textContent, 'Gérer mes associations');
     authorization = 'Bearer new';
     button.click();
@@ -6763,22 +6765,22 @@ test('active video invitations offer join and decline actions only to the curren
   };
   vm.runInNewContext(`${extract('    async function chargerNotifications()', '    function traduireMessageSecurite(body)')}\nglobalThis.load = chargerNotifications;`, context);
   await context.load();
-  const buttons = container.children[0].children.at(-1).children;
+  const buttons = container.children[0].children.find(child => child.className === 'notification-actions').children;
   assert.equal(buttons[0].textContent, 'Rejoindre l’appel vidéo');
   authorization = 'Bearer second';
   buttons[0].click();
   await buttons[1].click();
   assert.equal(actions.length, 0);
   await context.load();
-  const fresh = container.children[0].children.at(-1).children;
+  const fresh = container.children[0].children.find(child => child.className === 'notification-actions').children;
   fresh[0].click();
   await new Promise(setImmediate);
   assert.deepEqual(actions, [['join', 'call']]);
   await context.load();
-  await container.children[0].children.at(-1).children[1].click();
+  await container.children[0].children.find(child => child.className === 'notification-actions').children[1].click();
   assert.deepEqual(actions.at(-1), ['/api/video/calls/call/end', 'POST', false]);
   failClose = true;
-  await container.children[0].children.at(-1).children[1].click();
+  await container.children[0].children.find(child => child.className === 'notification-actions').children[1].click();
   assert.deepEqual(actions.at(-1), ['error', 'Fermeture non confirmée']);
   assert.equal(container.children.length, 0);
 });

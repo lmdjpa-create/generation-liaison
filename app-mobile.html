@@ -10694,6 +10694,17 @@
         const role = connectedUser.role;
         const userId = connectedUser.id;
         const authorization = authHeaders(false).Authorization;
+        const ajouterFermerNotification = card => {
+            const close = document.createElement('button');
+            close.type = 'button';
+            close.className = 'notification-card-close';
+            close.textContent = 'Fermer';
+            if (typeof close.setAttribute === 'function') close.setAttribute('aria-label', 'Fermer cette notification');
+            if (typeof close.addEventListener === 'function') close.addEventListener('click', () => {
+                if (typeof card.remove === 'function') card.remove();
+            });
+            card.append(close);
+        };
         const isCurrentSession = () => connectedUser?.id === userId && connectedUser?.role === role &&
             authHeaders(false).Authorization === authorization;
         const loadId = ++notificationLoadId;
@@ -10743,6 +10754,7 @@
                     notificationReadEntries.push({ id: notification.id, userId, role, authorization, card, status: readStatus });
                 }
                 if (careVisitChanged) {
+                    ajouterFermerNotification(card);
                     container.append(card);
                     return;
                 }
@@ -10756,6 +10768,7 @@
                         document.getElementById(`${role}-links-details`).open = true;
                     });
                     card.append(button);
+                    ajouterFermerNotification(card);
                     container.append(card);
                     return;
                 }
@@ -10802,6 +10815,7 @@
                 }
                 actions.append(accept, decline);
                 card.append(actions);
+                ajouterFermerNotification(card);
                 container.append(card);
             });
             surveillerNotificationsVisibles();
@@ -18357,7 +18371,9 @@
 
     async function initApp() {
         configurerTuilesAidant();
-        configurerExplicationsTemporisees();
+        if (typeof configurerExplicationsTemporisees === 'function') {
+            configurerExplicationsTemporisees();
+        }
         configurerAlbumJournal();
         configurerPasseportUrgence();
         configurerQrVisiteDomicile();
