@@ -4,7 +4,7 @@ const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const { pipeline } = require('node:stream/promises');
 const { Transform } = require('node:stream');
-const { S3Client, PutObjectCommand, GetObjectCommand } = require('@aws-sdk/client-s3');
+const { S3Client, PutObjectCommand, GetObjectCommand, ListObjectsV2Command } = require('@aws-sdk/client-s3');
 const { saveDatabase } = require('./sauvegarde');
 
 const BUCKET = 'sauvegardes-entraide-generation-liaison';
@@ -98,6 +98,46 @@ async function verifyRemoteObject(client, manifest, signal) {
   if (length !== manifest.size || hash.digest('hex') !== manifest.sha256) {
     throw new Error('La sauvegarde distante ne correspond pas à la copie locale.');
   }
+}
+
+async function checkLatestBackup(client, maxAgeMs, { now = Date.now(), signal } = {}) {
+  if (!Number.isSafeInteger(maxAgeMs) || maxAgeMs < 1 || !Number.isFinite(now)) {
+    throw new Error('Délai de surveillance invalide.');
+  }
+  let token;
+  const seenTokens = new Set();
+  let latest;
+  do {
+    const page = await client.send(new ListObjectsV2Command({
+      Bucket: BUCKET, Prefix: PREFIX, ContinuationToken: token
+    }), { abortSignal: signalWithTimeout(signal) });
+    for (const object of page.Contents || []) {
+      try {
+        validateManifestKey(object.Key);
+      } catch {
+        continue;
+      }
+      const stamp = object.Key.slice(PREFIX.length, PREFIX.length + 24);
+      const iso = `${stamp.slice(0, 13)}:${stamp.slice(14, 16)}:${stamp.slice(17)}`;
+      const created = Date.parse(iso);
+      const modified = object.LastModified instanceof Date ? object.LastModified.getTime() : NaN;
+      if (!Number.isFinite(created) || new Date(created).toISOString() !== iso ||
+          !Number.isFinite(modified) || created > now + 5 * 60 * 1000 || modified > now + 5 * 60 * 1000) {
+        throw new Error('Date de sauvegarde distante invalide.');
+      }
+      if (!latest || created > latest.created) latest = { key: object.Key, created, modified };
+    }
+    if (!page.IsTruncated) break;
+    token = page.NextContinuationToken;
+    if (!token || seenTokens.has(token)) throw new Error('Liste des sauvegardes distante invalide.');
+    seenTokens.add(token);
+  } while (true);
+  if (!latest || now - Math.min(latest.created, latest.modified) > maxAgeMs) {
+    throw new Error('Aucune sauvegarde récente vérifiée.');
+  }
+  const manifest = await readManifest(client, latest.key, signal);
+  await verifyRemoteObject(client, manifest, signal);
+  return latest;
 }
 
 async function backupToObjectStorage(client, dataDir, { signal } = {}) {
@@ -210,4 +250,4 @@ function startBackupScheduler(run, { successDelay = 24 * 60 * 60 * 1000, retryDe
   };
 }
 
-module.exports = { createBackupClient, backupToObjectStorage, downloadBackup, startBackupScheduler };
+module.exports = { createBackupClient, backupToObjectStorage, downloadBackup, checkLatestBackup, startBackupScheduler };

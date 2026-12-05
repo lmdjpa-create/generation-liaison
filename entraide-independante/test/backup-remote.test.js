@@ -6,11 +6,11 @@ const http = require('node:http');
 const { once } = require('node:events');
 const { Readable } = require('node:stream');
 const { test } = require('node:test');
-const { S3Client, PutObjectCommand, GetObjectCommand } = require('@aws-sdk/client-s3');
+const { S3Client, PutObjectCommand, GetObjectCommand, ListObjectsV2Command } = require('@aws-sdk/client-s3');
 const { openStore } = require('../store');
 const { readConfig } = require('../config');
 const { prepareRestore } = require('../preparer-restauration');
-const { backupToObjectStorage, downloadBackup, startBackupScheduler } = require('../sauvegarde-distante');
+const { backupToObjectStorage, downloadBackup, checkLatestBackup, startBackupScheduler } = require('../sauvegarde-distante');
 
 class FakeStorage {
   constructor() {
@@ -29,8 +29,17 @@ class FakeStorage {
       const body = Buffer.concat(chunks);
       assert.equal(command.input.ContentLength, body.length);
       assert.equal(command.input.ServerSideEncryption, 'AES256');
-      this.objects.set(Key, { body, metadata: command.input.Metadata });
+      this.objects.set(Key, { body, metadata: command.input.Metadata, modified: new Date() });
       return {};
+    }
+    if (command instanceof ListObjectsV2Command) {
+      const objects = [...this.objects.entries()].filter(([key]) => key.startsWith(command.input.Prefix));
+      const start = Number(command.input.ContinuationToken || 0);
+      return {
+        Contents: objects.slice(start, start + 1).map(([key, object]) => ({ Key: key, LastModified: object.modified })),
+        IsTruncated: start + 1 < objects.length,
+        NextContinuationToken: start + 1 < objects.length ? String(start + 1) : undefined
+      };
     }
     assert.ok(command instanceof GetObjectCommand);
     const object = this.objects.get(Key);
@@ -92,6 +101,24 @@ test('a corrupted uploaded copy is never marked as a verified backup', async t =
   await assert.rejects(backupToObjectStorage(client, source(t)), /ne correspond pas/u);
   assert.equal(client.objects.size, 1);
   assert.ok([...client.objects.keys()].every(key => key.endsWith('.sqlite')));
+});
+
+test('backup monitoring checks freshness and integrity across listing pages', async t => {
+  const client = new FakeStorage();
+  await assert.rejects(checkLatestBackup(client, 3600000), /Aucune sauvegarde récente/u);
+  const key = await backupToObjectStorage(client, source(t));
+  const modified = client.objects.get(key).modified.getTime();
+  const oldKey = 'entraide/2020-01-01T00-00-00.000Z-00000000-0000-0000-0000-000000000000.json';
+  client.objects = new Map([[oldKey, { body: Buffer.from('{}'), modified: new Date(modified) }], ...client.objects]);
+  assert.equal((await checkLatestBackup(client, 3600000, { now: modified + 1000 })).key, key);
+  await assert.rejects(checkLatestBackup(client, 3600000, { now: modified + 3600001 }), /Aucune sauvegarde récente/u);
+  client.objects.get(key).modified = new Date(modified + 3600001);
+  await assert.rejects(checkLatestBackup(client, 3600000, { now: modified + 3600001 }), /Aucune sauvegarde récente/u);
+  client.objects.get(key).modified = new Date(modified);
+  await assert.rejects(checkLatestBackup(client, 3600000, { now: modified - 300001 }), /Date de sauvegarde/u);
+  client.corruptReads = true;
+  await assert.rejects(checkLatestBackup(client, 3600000, { now: modified }), /ne correspond pas/u);
+  await assert.rejects(checkLatestBackup(client, 0), /Délai de surveillance/u);
 });
 
 test('the official S3 client streams signed uploads and downloads using the S3 protocol', async t => {

@@ -13,6 +13,7 @@
     "test": "node --test test/*.test.js",
     "create-admin": "node create-admin.js",
     "backup": "node sauvegarde.js",
+    "check-backup": "node surveiller-sauvegarde.js",
     "download-backup": "node recuperer-sauvegarde.js",
     "prepare-restore": "node preparer-restauration.js"
   }
