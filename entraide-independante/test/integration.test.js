@@ -10,7 +10,8 @@ const { once } = require('node:events');
 const { test } = require('node:test');
 const { openStore } = require('../store');
 const { createApplication } = require('../server');
-const { readConfig } = require('../config');
+const { createAuth } = require('../auth');
+const { readConfig, verifyDataMount } = require('../config');
 
 const PASSWORD = 'Standalone-pilot-password-123!';
 const ROOT = '/api/local-exchange';
@@ -36,14 +37,21 @@ test('existing donor shares are preserved when contact fields are added', t => {
   assert.equal(row.email, null);
 });
 
-test('existing accounts migrate without being silently marked email verified', t => {
+test('existing accounts and listings migrate without losing data or silently verifying email', t => {
   const directory = fs.mkdtempSync(path.join(__dirname, 'account-migration-'));
   const database = new DatabaseSync(path.join(directory, 'entraide.sqlite'));
   database.exec(`CREATE TABLE accounts (
     id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_salt TEXT NOT NULL,
     password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'member', created_at TEXT NOT NULL
   );
-  INSERT INTO accounts VALUES ('existing', 'existing@example.test', 'salt', 'hash', 'member', '2026-01-01');`);
+  INSERT INTO accounts VALUES ('existing', 'existing@example.test', 'salt', 'hash', 'member', '2026-01-01');
+  CREATE TABLE participation (account_id TEXT PRIMARY KEY, joined_at TEXT NOT NULL);
+  INSERT INTO participation VALUES ('existing', '2026-01-01');
+  CREATE TABLE listings (
+    id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL,
+    description TEXT NOT NULL, city TEXT NOT NULL, city_key TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL
+  );
+  INSERT INTO listings VALUES ('listing', 'existing', 'don', 'Chaise', 'Bon état', 'Lyon', 'lyon', 'pending', '2026-01-01');`);
   database.close();
   const store = openStore({ dataDir: directory });
   t.after(() => {
@@ -54,6 +62,10 @@ test('existing accounts migrate without being silently marked email verified', t
   assert.equal(account.email, 'existing@example.test');
   assert.equal(account.email_verified, 0);
   assert.equal(account.suspended, 0);
+  const listing = store.db.prepare('SELECT title, status, revision FROM listings WHERE id = ?').get('listing');
+  assert.equal(listing.title, 'Chaise');
+  assert.equal(listing.status, 'pending');
+  assert.equal(listing.revision, 0);
 });
 
 test('unexpected storage failures are reported without exposing internal details', async t => {
@@ -73,6 +85,62 @@ test('unexpected storage failures are reported without exposing internal details
     f.store.purge = purge;
     console.error = originalError;
   }
+});
+
+test('health endpoint checks database availability without exposing storage errors', async t => {
+  const f = await fixture(t, { enabled: false });
+  const healthy = await f.request('/health');
+  assert.equal(healthy.status, 200);
+  assert.deepEqual(healthy.data, { status: 'ok' });
+  f.store.db.exec('DROP TABLE settings');
+  const originalError = console.error;
+  const logs = [];
+  console.error = (...args) => logs.push(args);
+  try {
+    const failed = await f.request('/health');
+    assert.equal(failed.status, 503);
+    assert.equal(failed.data.code, 'unavailable');
+    assert.doesNotMatch(JSON.stringify(failed.data), /settings|sqlite/iu);
+    assert.equal(logs.length, 1);
+  } finally {
+    console.error = originalError;
+  }
+});
+
+test('maintenance blocks all application routes while preserving the health check', async t => {
+  const f = await fixture(t, { maintenance: true });
+  for (const [route, method] of [['/', 'GET'], ['/api/status', 'GET'],
+    ['/api/auth/register', 'POST'], ['/api/status', 'OPTIONS'], ['/health', 'POST']]) {
+    const response = await f.request(route, null, method);
+    assert.equal(response.status, 503, `${method} ${route}`);
+    assert.equal(response.data.code, 'maintenance');
+  }
+  const health = await f.request('/health');
+  assert.equal(health.status, 200);
+  assert.deepEqual(health.data, { status: 'ok' });
+  assert.equal(readConfig({ ENTRAIDE_MAINTENANCE: 'true' }).maintenance, true);
+  assert.equal(readConfig({ ENTRAIDE_MAINTENANCE: 'false' }).maintenance, false);
+  assert.throws(() => readConfig({ ENTRAIDE_MAINTENANCE: 'yes' }), /true ou false/u);
+});
+
+test('required storage mount rejects missing or different mounts before creating a database', t => {
+  const directory = fs.mkdtempSync(path.join(__dirname, 'mount test-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const resolved = fs.realpathSync(directory);
+  const escaped = resolved.replace(/\\/gu, '\\134').replace(/ /gu, '\\040');
+  const mountInfo = `24 23 0:42 / ${escaped} rw - ext4 /dev/example rw\n`;
+  assert.doesNotThrow(() => verifyDataMount(directory, { platform: 'linux', mountInfo }));
+  assert.throws(() => verifyDataMount(directory, { platform: 'linux', mountInfo: '24 23 0:42 / /other rw - ext4 /dev/example rw\n' }), /montage actif/u);
+  assert.throws(() => verifyDataMount(directory, { platform: 'win32', mountInfo }), /exige Linux/u);
+  assert.throws(() => readConfig({ ENTRAIDE_REQUIRE_MOUNT: 'yes' }), /true ou false/u);
+  assert.throws(() => readConfig({ ENTRAIDE_REQUIRE_MOUNT: '' }), /true ou false/u);
+  const missing = path.join(directory, 'missing-data');
+  const result = spawnSync(process.execPath, ['server.js'], {
+    cwd: path.join(__dirname, '..'), encoding: 'utf8',
+    env: { ...process.env, ENTRAIDE_DATA_DIR: missing, ENTRAIDE_REQUIRE_MOUNT: 'true' }, timeout: 10000
+  });
+  assert.notEqual(result.status, 0);
+  assert.equal(fs.existsSync(missing), false);
 });
 
 async function fixture(t, options = {}, mail = null) {
@@ -124,6 +192,32 @@ async function fixture(t, options = {}, mail = null) {
     advance: milliseconds => { timestamp += milliseconds; } };
 }
 
+test('password work is bounded and capacity is released after unsuccessful attempts', async t => {
+  const f = await fixture(t);
+  const account = await f.person();
+  const attempts = Array.from({ length: 4 }, (_, index) =>
+    f.app.auth.login({ email: `unknown${index}@example.test`, password: PASSWORD }, `client-${index}`));
+  const attemptsBefore = f.store.db.prepare('SELECT count(*) AS count FROM auth_attempts').get().count;
+  const rejected = [
+    () => f.app.auth.login({ email: 'other@example.test', password: PASSWORD }, 'other'),
+    () => createAuth(f.store).login({ email: 'other@example.test', password: PASSWORD }, 'other'),
+    () => f.app.auth.register({ email: 'new@example.test', password: PASSWORD }, 'new'),
+    () => f.app.auth.resetPassword({ email: 'other@example.test', code: 'a'.repeat(43), newPassword: PASSWORD }, 'other'),
+    () => f.app.auth.changePassword({}, '', { currentPassword: PASSWORD, newPassword: PASSWORD }, 'other'),
+    () => f.app.auth.remove({}, '', { password: PASSWORD }, 'other'),
+    () => f.app.auth.createAdmin('admin@example.test', PASSWORD)
+  ];
+  for (const operation of rejected) {
+    await assert.rejects(operation(), error =>
+      error.status === 503 && error.code === 'authentication_busy' && error.retryAfter === 1);
+  }
+  assert.equal(f.store.db.prepare('SELECT count(*) AS count FROM auth_attempts').get().count, attemptsBefore);
+  const results = await Promise.allSettled(attempts);
+  assert.ok(results.every(result => result.status === 'rejected' && result.reason.code === 'invalid_credentials'));
+  const response = await f.request('/api/auth/login', null, 'POST', { email: account.user.email, password: PASSWORD });
+  assert.equal(response.status, 200);
+});
+
 test('independent configuration, free local accounts, future federation and per-service promotion', async t => {
   const cfg = readConfig({
     DATABASE_URL: 'postgresql://must-not-be-used/medical-data',
@@ -132,6 +226,16 @@ test('independent configuration, free local accounts, future federation and per-
   });
   assert.equal(cfg.enabled, false);
   assert.equal(cfg.port, 3100);
+  assert.equal(readConfig({ PORT: '10000' }).port, 10000);
+  assert.equal(readConfig({ PORT: '10000', ENTRAIDE_PORT: '3101' }).port, 3101);
+  assert.throws(() => readConfig({ PORT: '0' }), /PORT invalide/u);
+  const render = { ENTRAIDE_HOST: '0.0.0.0', ENTRAIDE_RENDER_ORIGIN: 'true', RENDER: 'true', RENDER_EXTERNAL_URL: 'https://test.onrender.com' };
+  assert.equal(readConfig(render).publicOrigin, 'https://test.onrender.com');
+  assert.equal(readConfig({ ...render, ENTRAIDE_PUBLIC_ORIGIN: 'https://custom.example.test' }).publicOrigin, 'https://custom.example.test');
+  assert.throws(() => readConfig({ ...render, RENDER: 'false' }), /sur Render/u);
+  assert.throws(() => readConfig({ ...render, RENDER_EXTERNAL_URL: 'http://localhost' }), /exige HTTPS/u);
+  assert.throws(() => readConfig({ ...render, RENDER_EXTERNAL_URL: 'https://test.onrender.com/path' }), /origine HTTP/u);
+  assert.throws(() => readConfig({ ...render, ENTRAIDE_RENDER_ORIGIN: 'yes' }), /true ou false/u);
   assert.ok(cfg.dataDir.startsWith(path.resolve(__dirname, '..') + path.sep));
   assert.throws(() => readConfig({ ENTRAIDE_DATA_DIR: '..' }));
   assert.throws(() => readConfig({ ENTRAIDE_HOST: '0.0.0.0' }));
@@ -233,11 +337,16 @@ test('account suspension revokes access and pauses contacts until reinstatement 
   const restoredRequester = { token: relogin.data.token };
   assert.equal((await f.request(contactPath + '/messages', restoredRequester)).data.messages[0].text, 'Bonjour');
   assert.equal((await f.request(ROOT + '/contact-requests', restoredRequester)).data.requests[0].available, true);
+  f.store.db.prepare('UPDATE listings SET city_key = ? WHERE id = ?').run('paris', listing.id);
+  assert.equal((await f.request(ROOT + '/contact-requests', restoredRequester)).data.requests[0].listingTitle, null);
+  assert.equal((await f.request(ROOT + '/contact-requests', owner)).data.requests[0].listingTitle, DRAFT.title);
+  f.store.db.prepare('UPDATE listings SET city_key = ? WHERE id = ?').run('lyon', listing.id);
 
   assert.equal((await f.request(accountPath(owner.id), admin, 'PATCH', { action: 'suspend' })).status, 200);
   assert.equal((await f.request(ROOT)).data.listings.length, 0);
   assert.equal((await f.request(contactPath + '/messages', restoredRequester)).status, 404);
   assert.equal((await f.request(contactPath + '/donor-info', restoredRequester)).status, 404);
+  assert.equal((await f.request(ROOT + '/contact-requests', restoredRequester)).data.requests[0].listingTitle, null);
   assert.equal((await f.request(contactPath + '/messages', restoredRequester, 'POST', { text: 'Bonjour' })).status, 409);
   const pending = (await f.request(ADMIN + '/listings', admin)).data.listings.find(row => row.id === listing.id);
   assert.equal(pending.ownerSuspended, true);
@@ -247,6 +356,7 @@ test('account suspension revokes access and pauses contacts until reinstatement 
   assert.equal((await f.request(contactPath + '/messages', restoredRequester)).status, 404);
   await f.approve(admin, listing.id);
   assert.equal((await f.request(contactPath + '/donor-info', restoredRequester)).data.sharedInfo.alias, 'Voisin');
+  assert.equal((await f.request(ROOT + '/contact-requests', restoredRequester)).data.requests[0].listingTitle, DRAFT.title);
   assert.equal((await f.request(contactPath + '/messages', restoredRequester)).data.messages[0].text, 'Bonjour');
   assert.equal((await f.request('/api/auth/me', owner)).status, 401);
   const ownerLogin = await f.request('/api/auth/login', null, 'POST', { email: owner.user.email, password: PASSWORD });
@@ -614,6 +724,45 @@ test('authors can edit pending listings only and moderation must approve the ver
     { ...update, revision: changed.data.listing.revision })).data.code, 'invalid_state');
 });
 
+test('listing revisions cannot be reused after edits are reversed or after account suspension', async t => {
+  const f = await fixture(t);
+  const owner = await f.person();
+  const admin = await f.moderator();
+  await f.enroll(owner);
+  const draft = await f.makeListing(owner);
+  const original = (await f.request(ROOT, owner)).data.listings.find(row => row.id === draft.id);
+  const firstEdit = await f.request(`${ROOT}/${draft.id}`, owner, 'PATCH', {
+    ...DRAFT, title: 'Une autre chaise', revision: original.revision
+  });
+  assert.equal(firstEdit.status, 200);
+  const secondEdit = await f.request(`${ROOT}/${draft.id}`, owner, 'PATCH', {
+    ...DRAFT, revision: firstEdit.data.listing.revision
+  });
+  assert.equal(secondEdit.status, 200);
+  assert.notEqual(secondEdit.data.listing.revision, original.revision);
+  assert.equal((await f.request(`${ROOT}/${draft.id}`, owner, 'PATCH', {
+    ...DRAFT, title: 'Ancienne modification', revision: original.revision
+  })).data.code, 'listing_changed');
+  assert.equal((await f.request(`${ADMIN}/listings/${draft.id}`, admin, 'PATCH', {
+    action: 'approve', revision: original.revision
+  })).data.code, 'listing_changed');
+
+  const reviewedBeforeSuspension = secondEdit.data.listing.revision;
+  assert.equal((await f.request(`/api/admin/accounts/${owner.id}`, admin, 'PATCH', { action: 'suspend' })).status, 200);
+  assert.equal((await f.request(`/api/admin/accounts/${owner.id}`, admin, 'PATCH', { action: 'reinstate' })).status, 200);
+  assert.equal((await f.request(`${ADMIN}/listings/${draft.id}`, admin, 'PATCH', {
+    action: 'approve', revision: reviewedBeforeSuspension
+  })).data.code, 'listing_changed');
+  const fresh = (await f.request(ADMIN + '/listings', admin)).data.listings.find(row => row.id === draft.id);
+  assert.notEqual(fresh.revision, reviewedBeforeSuspension);
+  await f.approve(admin, draft.id);
+  assert.equal((await f.request(`/api/admin/accounts/${owner.id}`, admin, 'PATCH', { action: 'suspend' })).status, 200);
+  assert.equal((await f.request(`/api/admin/accounts/${owner.id}`, admin, 'PATCH', { action: 'reinstate' })).status, 200);
+  assert.equal((await f.request(`${ADMIN}/listings/${draft.id}`, admin, 'PATCH', {
+    action: 'approve', revision: fresh.revision
+  })).data.code, 'listing_changed');
+});
+
 test('concurrent editing and approval never publish a version that was not reviewed', async t => {
   const f = await fixture(t);
   const owner = await f.person();
@@ -741,7 +890,8 @@ test('contacts require donor acceptance; donor information is explicit, per-requ
   const created = await f.request(`${ROOT}/${l.id}/contact-requests`, requester, 'POST', {});
   assert.equal(created.status, 201);
   const r = created.data.request;
-  assert.deepEqual(Object.keys(r).sort(), ['available', 'createdAt', 'direction', 'id', 'listingId', 'status', 'updatedAt']);
+  assert.deepEqual(Object.keys(r).sort(), ['available', 'createdAt', 'direction', 'id', 'listingId', 'listingTitle', 'status', 'unreadMessages', 'updatedAt']);
+  assert.equal(r.listingTitle, DRAFT.title);
   assert.equal(r.available, true);
   assert.equal(r.direction, 'outgoing');
   assert.equal(r.status, 'pending');
@@ -799,6 +949,53 @@ test('contacts require donor acceptance; donor information is explicit, per-requ
   assert.equal(f.store.db.prepare('SELECT COUNT(*) AS count FROM donor_info').get().count, 0);
   assert.equal(f.store.db.prepare('SELECT COUNT(*) AS count FROM messages').get().count, 0);
   assert.equal((await f.request(`${ROOT}/${l.id}/contact-requests`, requester, 'POST')).status, 409);
+});
+
+test('unread messages are private, confirmed only when displayed and preserved through pauses', async t => {
+  const f = await fixture(t);
+  const owner = await f.person();
+  const requester = await f.person();
+  const other = await f.person();
+  const admin = await f.moderator();
+  for (const user of [owner, requester, other]) await f.enroll(user);
+  const listing = await f.makeListing(owner);
+  await f.approve(admin, listing.id);
+  const created = await f.request(`${ROOT}/${listing.id}/contact-requests`, requester, 'POST', {});
+  const path = `${ROOT}/contact-requests/${created.data.request.id}`;
+  await f.request(path, owner, 'PATCH', { decision: 'accepted' });
+  const send = async (user, text) => (await f.request(path + '/messages', user, 'POST', { text })).data.message.id;
+  const count = async user => (await f.request(ROOT + '/contact-requests', user)).data.requests[0].unreadMessages;
+  const first = await send(requester, 'Premier message');
+  const viewed = (await f.request(path + '/messages', owner)).data.messages.map(message => message.id);
+  const second = await send(requester, 'Second message');
+  assert.equal(await count(owner), 2);
+  assert.equal(await count(requester), 0);
+  assert.equal(await count(owner), 2);
+  assert.equal((await f.request(path + '/messages/read', other, 'POST', { messageIds: [first] })).status, 404);
+  assert.equal((await f.request(path + '/messages/read', owner, 'POST', { messageIds: [first, randomUUID()] })).status, 400);
+  assert.equal(await count(owner), 2);
+  assert.equal((await f.request(path + '/messages/read', owner, 'POST', { messageIds: [first, first] })).status, 400);
+  assert.equal((await f.request(path + '/messages/read', owner, 'POST', { messageIds: viewed })).data.unreadMessages, 1);
+  assert.equal((await f.request(path + '/messages/read', owner, 'POST', { messageIds: [first] })).data.unreadMessages, 1);
+  assert.equal(await count(requester), 0);
+  const reply = await send(owner, 'Réponse');
+  assert.equal(await count(requester), 1);
+  assert.equal((await f.request(path + '/messages/read', requester, 'POST', { messageIds: [first] })).data.unreadMessages, 1);
+  assert.equal((await f.request(path + '/messages/read', requester, 'POST', { messageIds: [reply] })).data.unreadMessages, 0);
+  await send(owner, 'Autre réponse');
+  assert.equal(await count(requester), 1);
+  await f.request(`/api/admin/accounts/${owner.id}`, admin, 'PATCH', { action: 'suspend' });
+  assert.equal(await count(requester), 0);
+  assert.equal((await f.request(path + '/messages/read', requester, 'POST', { messageIds: [reply] })).status, 404);
+  await f.request(`/api/admin/accounts/${owner.id}`, admin, 'PATCH', { action: 'reinstate' });
+  await f.approve(admin, listing.id);
+  assert.equal(await count(requester), 1);
+  const login = await f.request('/api/auth/login', null, 'POST', { email: owner.user.email, password: PASSWORD });
+  const restoredOwner = { token: login.data.token };
+  assert.equal(await count(restoredOwner), 1);
+  assert.equal((await f.request(path + '/messages/read', restoredOwner, 'POST', { messageIds: [second] })).data.unreadMessages, 0);
+  await f.request(path, restoredOwner, 'PATCH', { decision: 'closed' });
+  assert.equal(f.store.db.prepare('SELECT COUNT(*) AS count FROM message_reads').get().count, 0);
 });
 
 test('refusal is final, reports support interface reasons and removal preserves anonymous evidence', async t => {
@@ -999,7 +1196,7 @@ test('portable CLI runs with only copied independent files, separate persistent 
     if (running) await running.close();
     fs.rmSync(directory, { recursive: true, force: true });
   });
-  for (const file of ['package.json', 'server.js', 'auth.js', 'store.js', 'exchange.js', 'validation.js', 'config.js', 'mail.js', 'create-admin.js', 'sauvegarde.js']) {
+  for (const file of ['package.json', 'server.js', 'auth.js', 'store.js', 'exchange.js', 'validation.js', 'config.js', 'mail.js', 'create-admin.js', 'sauvegarde.js', 'preparer-restauration.js']) {
     fs.copyFileSync(path.join(__dirname, '..', file), path.join(directory, file));
   }
   const listener = net.createServer();

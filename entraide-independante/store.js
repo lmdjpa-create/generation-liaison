@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS listings (
   city TEXT NOT NULL CHECK(length(city) BETWEEN 1 AND 80),
   city_key TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','published')),
+  revision INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS listings_status_idx ON listings(status, city_key, created_at);
@@ -69,6 +70,11 @@ CREATE TABLE IF NOT EXISTS messages (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS messages_request_idx ON messages(request_id, created_at);
+CREATE TABLE IF NOT EXISTS message_reads (
+  message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  account_id TEXT NOT NULL REFERENCES participation(account_id) ON DELETE CASCADE,
+  PRIMARY KEY(message_id, account_id)
+);
 CREATE TABLE IF NOT EXISTS donor_info (
   request_id TEXT PRIMARY KEY REFERENCES contact_requests(id) ON DELETE CASCADE,
   alias TEXT NOT NULL CHECK(length(alias) BETWEEN 1 AND 60),
@@ -139,6 +145,8 @@ function openStore({ dataDir, memory = false, now = () => Date.now() }) {
   const accountColumns = new Set(db.prepare('PRAGMA table_info(accounts)').all().map(column => column.name));
   if (!accountColumns.has('email_verified')) db.exec('ALTER TABLE accounts ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0 CHECK(email_verified IN (0,1))');
   if (!accountColumns.has('suspended')) db.exec('ALTER TABLE accounts ADD COLUMN suspended INTEGER NOT NULL DEFAULT 0 CHECK(suspended IN (0,1))');
+  const listingColumns = new Set(db.prepare('PRAGMA table_info(listings)').all().map(column => column.name));
+  if (!listingColumns.has('revision')) db.exec('ALTER TABLE listings ADD COLUMN revision INTEGER NOT NULL DEFAULT 0');
   const donorInfoColumns = new Set(db.prepare('PRAGMA table_info(donor_info)').all().map(column => column.name));
   if (!donorInfoColumns.has('phone')) db.exec('ALTER TABLE donor_info ADD COLUMN phone TEXT');
   if (!donorInfoColumns.has('email')) db.exec('ALTER TABLE donor_info ADD COLUMN email TEXT');

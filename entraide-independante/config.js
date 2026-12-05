@@ -7,13 +7,37 @@ function loadLocalEnvironment() {
   if (fs.existsSync(filename)) process.loadEnvFile(filename);
 }
 
+function verifyDataMount(dataDir, { platform = process.platform, mountInfo } = {}) {
+  if (platform !== 'linux') throw new Error('La vérification du point de montage exige Linux.');
+  if (!fs.statSync(dataDir).isDirectory()) throw new Error('Le stockage doit être un dossier existant.');
+  const resolved = fs.realpathSync(dataDir);
+  const mounts = mountInfo === undefined ? fs.readFileSync('/proc/self/mountinfo', 'utf8') : mountInfo;
+  const mounted = mounts.split('\n').some(line => {
+    const mountPath = line.split(' ')[4];
+    return mountPath && mountPath.replace(/\\(040|011|012|134)/gu,
+      (_, code) => String.fromCharCode(parseInt(code, 8))) === resolved;
+  });
+  if (!mounted) throw new Error('Le dossier de données n’est pas un point de montage actif.');
+}
+
 function readConfig(env = process.env) {
-  const port = env.ENTRAIDE_PORT === undefined ? 3100 : Number(env.ENTRAIDE_PORT);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('ENTRAIDE_PORT invalide.');
+  const portValue = env.ENTRAIDE_PORT === undefined ? env.PORT : env.ENTRAIDE_PORT;
+  const port = portValue === undefined ? 3100 : Number(portValue);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('ENTRAIDE_PORT ou PORT invalide.');
   const dataDir = path.resolve(__dirname, env.ENTRAIDE_DATA_DIR || 'data');
   const relative = path.relative(__dirname, dataDir);
   if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
     throw new Error('ENTRAIDE_DATA_DIR doit être un sous-dossier de cette application.');
+  }
+  if (env.ENTRAIDE_REQUIRE_MOUNT !== undefined && !['true', 'false'].includes(env.ENTRAIDE_REQUIRE_MOUNT)) {
+    throw new Error('ENTRAIDE_REQUIRE_MOUNT doit valoir true ou false.');
+  }
+  if (env.ENTRAIDE_REQUIRE_MOUNT === 'true') verifyDataMount(dataDir);
+  if (env.ENTRAIDE_MAINTENANCE !== undefined && !['true', 'false'].includes(env.ENTRAIDE_MAINTENANCE)) {
+    throw new Error('ENTRAIDE_MAINTENANCE doit valoir true ou false.');
+  }
+  if (env.ENTRAIDE_RENDER_ORIGIN !== undefined && !['true', 'false'].includes(env.ENTRAIDE_RENDER_ORIGIN)) {
+    throw new Error('ENTRAIDE_RENDER_ORIGIN doit valoir true ou false.');
   }
   const origin = key => {
     const value = env[key] || '';
@@ -26,7 +50,14 @@ function readConfig(env = process.env) {
     }
     return value;
   };
-  const publicOrigin = origin('ENTRAIDE_PUBLIC_ORIGIN');
+  let publicOrigin = origin('ENTRAIDE_PUBLIC_ORIGIN');
+  if (!publicOrigin && env.ENTRAIDE_RENDER_ORIGIN === 'true') {
+    if (env.RENDER !== 'true' || !env.RENDER_EXTERNAL_URL) {
+      throw new Error('L’origine Render exige RENDER_EXTERNAL_URL sur Render.');
+    }
+    publicOrigin = origin('RENDER_EXTERNAL_URL');
+    if (!publicOrigin.startsWith('https://')) throw new Error('L’origine Render exige HTTPS.');
+  }
   const allowedOrigin = origin('ENTRAIDE_ALLOWED_ORIGIN');
   let promotionUrl = env.ENTRAIDE_GENERATION_LIAISON_URL || '';
   if (promotionUrl) {
@@ -53,7 +84,8 @@ function readConfig(env = process.env) {
   if (mailKey && (mailKey.length > 512 || /[\s\r\n]/u.test(mailKey))) throw new Error('ENTRAIDE_RESEND_API_KEY invalide.');
   const normalizedMailFrom = mailFrom ? email(mailFrom) : '';
   return { host, port, dataDir, publicOrigin, allowedOrigin, pilotCity, promotionUrl, mailKey, mailFrom: normalizedMailFrom, requireVerifiedEmail,
+    maintenance: env.ENTRAIDE_MAINTENANCE === 'true',
     enabled: env.ENABLE_LOCAL_EXCHANGE === 'true' };
 }
 
-module.exports = { loadLocalEnvironment, readConfig };
+module.exports = { loadLocalEnvironment, readConfig, verifyDataMount };

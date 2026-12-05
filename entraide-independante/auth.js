@@ -5,7 +5,23 @@ const { fail, object, email, password, offset, uuid } = require('./validation');
 const derive = promisify(scrypt);
 const SESSION_MS = 7 * 86400000;
 const CODE_MS = 15 * 60000;
+const MAX_PASSWORD_OPERATIONS = 4;
+let passwordOperations = 0;
 const hashToken = value => createHash('sha256').update(value).digest('hex');
+
+function limitPasswordWork(fn) {
+  return async (...args) => {
+    if (passwordOperations >= MAX_PASSWORD_OPERATIONS) {
+      fail(503, 'authentication_busy', 'Service d’authentification occupé. Réessayez dans un instant.', 1);
+    }
+    passwordOperations++;
+    try {
+      return await fn(...args);
+    } finally {
+      passwordOperations--;
+    }
+  };
+}
 
 async function hashPassword(value) {
   const salt = randomBytes(16).toString('hex');
@@ -293,15 +309,16 @@ function createAuth(store, { mail = null, requireVerifiedEmail = false } = {}) {
       if (suspended) {
         db.prepare('DELETE FROM sessions WHERE account_id = ?').run(id);
         db.prepare('DELETE FROM email_challenges WHERE account_id = ?').run(id);
-        db.prepare("UPDATE listings SET status = 'pending' WHERE owner_id = ? AND status = 'published'").run(id);
+        db.prepare("UPDATE listings SET status = 'pending', revision = revision + 1 WHERE owner_id = ?").run(id);
       }
       db.prepare('INSERT INTO account_moderation(id, account_id, actor_id, action, created_at) VALUES (?, ?, ?, ?, ?)')
         .run(randomUUID(), id, actor.id, action, new Date(now()).toISOString());
       return { suspended };
     });
   }
-  return { register, login, authenticate, user, logout, changePassword, remove, createAdmin,
-    sendVerification, verifyEmail, requestReset, resetPassword, drainMail: () => Promise.all([...pendingMail]),
+  return { register: limitPasswordWork(register), login: limitPasswordWork(login), authenticate, user, logout,
+    changePassword: limitPasswordWork(changePassword), remove: limitPasswordWork(remove), createAdmin: limitPasswordWork(createAdmin),
+    sendVerification, verifyEmail, requestReset, resetPassword: limitPasswordWork(resetPassword), drainMail: () => Promise.all([...pendingMail]),
     accounts, searchAccounts, moderateAccount, throttlePublic: ip => throttle('browse', ip) };
 }
 

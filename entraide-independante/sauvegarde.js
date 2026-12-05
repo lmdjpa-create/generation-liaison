@@ -33,6 +33,9 @@ async function saveDatabase(dataDir, destination) {
       if (copy.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok') {
         throw new Error('La sauvegarde n’a pas passé le contrôle d’intégrité.');
       }
+      if (copy.prepare('PRAGMA foreign_key_check').get()) {
+        throw new Error('La sauvegarde contient des relations incohérentes.');
+      }
     } finally {
       copy.close();
     }

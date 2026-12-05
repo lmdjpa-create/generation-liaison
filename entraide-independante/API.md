@@ -14,7 +14,29 @@ npm start
 
 URL par défaut : **http://127.0.0.1:3100**. `npm test` lance les tests d'intégration, sans installation nécessaire.
 
+Le port est choisi par `ENTRAIDE_PORT` en priorité, puis par `PORT` lorsqu'il est fourni par l'hébergeur, et enfin par défaut à `3100`. Une écoute hors boucle locale exige toujours `ENTRAIDE_PUBLIC_ORIGIN` en HTTPS et un proxy TLS. Cette compatibilité ne configure pas à elle seule le déploiement.
+
+Sur un service web Render, `ENTRAIDE_RENDER_ORIGIN=true` permet d'utiliser son `RENDER_EXTERNAL_URL` HTTPS à défaut d'une origine explicite ; `ENTRAIDE_PUBLIC_ORIGIN` reste prioritaire pour un domaine personnalisé. Cette option ne doit être utilisée que sur Render.
+
+Les quotas par adresse utilisent l'adresse de la connexion TCP, pas les en-têtes transmis par un proxy. Derrière Render, plusieurs visiteurs peuvent donc partager un même quota et être bloqués ensemble. Ne pas mettre le service à disposition du public avant d'avoir défini et vérifié une frontière de confiance adaptée : accepter aveuglément `X-Forwarded-For` permettrait de falsifier les adresses, notamment depuis un autre service accessible sur le réseau privé.
+
+Sur Render, les [règles d'accès IP entrantes](https://render.com/docs/inbound-ip-rules) ne s'appliquent pas aux communications entre services sur le réseau privé. Elles ne suffisent donc pas à établir seules cette frontière de confiance.
+
+`GET /health` vérifie que le serveur peut lire la table des paramètres SQLite et renvoie `200 {"status":"ok"}` ou `503` en cas d'erreur, sans divulguer les détails internes. Ce contrôle convient à une sonde HTTP de l'hébergeur ; il ne vérifie ni la persistance du disque, ni la livraison des emails, ni l'activation du pilote.
+
+`ENTRAIDE_MAINTENANCE=true` bloque toutes les requêtes sauf `GET /health`, y compris celles provenant du réseau privé, avec une réponse `503`. Cette option permet de préparer un hébergement sans ouvrir les inscriptions ni les autres fonctionnalités. Elle ne configure ni les sauvegardes ni la protection des quotas ; ne la désactiver qu'après vérification de ces protections. Sa valeur doit être `true` ou `false`.
+
+Le Blueprint séparé `entraide-independante/render.yaml` décrit un service Render en maintenance avec un disque de 1 Go, sans modifier le service principal. Il ne crée rien tant qu'il n'est pas appliqué ; sa création entraîne une facturation. L'application du Blueprint nécessite que cette version du code soit disponible sur la branche GitHub choisie. Son mode maintenance doit rester actif jusqu'à résolution des blocages ci-dessus.
+
+L'interface servie par l'application utilise une politique CSP avec un nonce renouvelé à chaque réponse : seul son script autorisé peut s'exécuter, les connexions restent limitées à son origine et l'intégration dans une autre page est interdite. Les styles intégrés restent autorisés.
+
 Sans `ENABLE_LOCAL_EXCHANGE=true` exact, dons/troc désactivés. Comptes autonomes et informations de préparation restent disponibles. Stockage par défaut : `data/entraide.sqlite`, dans ce dossier ; `ENTRAIDE_DATA_DIR` doit rester un sous-dossier de l'application. Ne jamais exposer le dossier `data/`. Aucun fichier du dossier parent n'est lu. Le serveur sert uniquement son propre `index.html` à `/` et `/index.html`.
+
+Sur Linux, `ENTRAIDE_REQUIRE_MOUNT=true` empêche le démarrage si le dossier de données n'existe pas ou n'est pas lui-même un point de montage actif. Monter le disque sur ce dossier exact avant d'activer cette option. Ce contrôle ne prouve pas que le disque est persistant ni qu'il est sauvegardé : vérifier séparément son type, sa configuration et la restauration des sauvegardes. L'option échoue explicitement hors Linux.
+
+Les instantanés automatiques d'un disque Render ne remplacent pas une sauvegarde cohérente de SQLite : [Render déconseille leur restauration pour une base de données](https://render.com/docs/disks#restoring-a-custom-database). Prévoir des sauvegardes de la base hors du disque et tester leur restauration avant publication.
+
+Selon les [limites des disques Render](https://render.com/docs/disks#disk-limitations-and-considerations), un autre service, une tâche ponctuelle ou un cron Render ne peut pas accéder directement au disque de l'application. La production de la copie cohérente doit donc être effectuée là où le disque est accessible ; son transfert sécurisé vers un stockage séparé, sa supervision et sa restauration restent à concevoir et à vérifier. Aucune destination ni automatisation n'est configurée.
 
 `ENTRAIDE_PILOT_CITY` est facultatif : sans lui, **plusieurs communes sont possibles**. Avec lui, seules cette commune et les annonces correspondantes sont proposées publiquement ; création et approbation hors commune refusées. Casse/espaces normalisés, pas les accents/ponctuation. Ce contrôle de libellé **n'est ni une preuve de résidence ni une géolocalisation**. Les auteurs peuvent retirer leurs anciennes annonces hors périmètre ; contacts déjà acceptés restent révocables.
 
@@ -54,7 +76,7 @@ Le changement de mot de passe exige une session valide et le mot de passe actuel
 
 La vérification et la récupération sont **désactivées sans configuration d'envoi**. Pour les préparer, configurer dans le `.env` propre au service `ENTRAIDE_RESEND_API_KEY` et `ENTRAIDE_MAIL_FROM`, avec un domaine d'expédition vérifié chez Resend ; aucune clé ni configuration du site parent n'est réutilisée. Activer `ENTRAIDE_EMAIL_VERIFICATION_REQUIRED=true` seulement après validation réelle de l'envoi et du fonctionnement : les membres et modérateurs doivent alors vérifier leur adresse avant d'utiliser les fonctions privées du pilote ou de modération. La consultation publique et les actions de retrait restent possibles. Les anciens comptes migrés ne sont pas considérés vérifiés.
 
-Les codes aléatoires sont communiqués par email, saisis dans l'interface et jamais placés dans une URL ; seuls leurs condensats sont stockés. Ils expirent après 15 minutes, sont à usage unique et soumis à des quotas. La récupération exige une adresse déjà vérifiée ; sa demande renvoie une réponse générique même en cas d'adresse inconnue ou d'échec d'envoi, lequel est journalisé sans détails privés. La réponse ne garantit pas la livraison. Une réinitialisation révoque toutes les sessions du compte. Aucun domaine d'expédition n'est encore configuré ni validé : ces mécanismes ne constituent pas une preuve de disponibilité en production.
+Les codes aléatoires sont communiqués par email, saisis dans l'interface et jamais placés dans une URL ; seuls leurs condensats sont stockés. Ils expirent après 15 minutes, sont à usage unique et soumis à des quotas. La récupération exige une adresse déjà vérifiée ; sa demande renvoie une réponse générique même en cas d'adresse inconnue ou d'échec d'envoi, lequel est journalisé sans détails privés. La réponse ne garantit pas la livraison. Une réinitialisation révoque toutes les sessions du compte. La vérification d'un domaine chez le fournisseur ne suffit pas : la configuration du service et la livraison réelle doivent être validées avant utilisation en production.
 
 ## Annonces publiques et participation
 
@@ -105,10 +127,15 @@ Préfixe `/api/local-exchange` ; toutes ces routes sont privées.
 | `GET /contact-requests` | Aucun | `200 {"requests":[ContactRequest]}` ; `available` indique si l’annonce et les deux comptes permettent actuellement les échanges |
 | `PATCH /contact-requests/:requestId` | `{decision:"accepted"\|"refused"\|"closed"}` | `200 {"request":ContactRequest}` |
 | `GET /contact-requests/:requestId/messages` | Aucun | `200 {"messages":[Message]}` |
+| `POST /contact-requests/:requestId/messages/read` | `{messageIds:[id,...]}` | `200 {"unreadMessages":nombre}` ; marque uniquement les messages reçus et explicitement listés |
 | `POST /contact-requests/:requestId/messages` | `{text}` | `201 {"message":Message}` |
 | `GET /contact-requests/:requestId/donor-info` | Aucun | `200 {"sharedInfo":SharedInfo ou null}` |
 | `PUT /contact-requests/:requestId/donor-info` | `{alias,details,phone?,email?}` | Donneur seulement : `200 {"sharedInfo":SharedInfo}` |
 | `DELETE /contact-requests/:requestId/donor-info` | Aucun | Donneur seulement : `200 {"sharedInfo":null}` |
+
+`ContactRequest` inclut `listingTitle`, indépendant de la recherche et de la pagination des annonces. L'auteur voit le titre de sa propre annonce ; le demandeur ne le voit que si elle est publiée, dans le périmètre et issue d'un compte actif. Sinon il vaut `null`, notamment lors d'une suspension. `unreadMessages` compte les messages reçus non marqués comme lus pour le seul participant connecté ; il est à zéro pendant une pause ou après fermeture. La lecture par l'autre participant n'est pas révélée.
+
+La lecture seule des messages ne les marque pas automatiquement : l'interface confirme les identifiants effectivement affichés avec `POST .../messages/read`, 200 identifiants maximum. Cette confirmation est soumise aux quotas de mutations ; un refus n'empêche pas la consultation. Un message reçu entre la consultation et cette confirmation reste non lu. Les marques sont supprimées avec les messages, le contact ou la participation. Aucune notification email ou externe n'est envoyée.
 
 `Message` : `{id,text,own,createdAt}`. `SharedInfo` : `{alias,details,phone,email,updatedAt}` ; les coordonnées non partagées sont `null`.
 
@@ -152,7 +179,7 @@ Préfixe `/api/admin/local-exchange`. Session autonome valide **et rôle `admin`
 
 `Report` : `{id,listingId,listing,reason,status,note,createdAt,reviewedAt}`. `listing` est l'instantané signalé, sans `own` ; `listingId:null` après suppression. État `open|resolved|dismissed`. Note obligatoire ; traitement répété : `409`. Résoudre/classer ne retire **pas** l'annonce automatiquement : action `remove` séparée. Les identités du signalant/modérateur ne sont pas retournées ; traces administratives conservées dans cette base propre.
 
-**L'acte `approve` signifie que l'équipe a lu et contrôlé tous les textes**, vérifié l'absence de données privées et confirmé don/troc sans paiement. La `revision` est celle reçue lors de la lecture : si l'annonce a changé, `409` impose de l'actualiser et de la contrôler à nouveau. L'API recontrôle les heuristiques de coordonnées lors de l'approbation. Pas d'auto-publication, même pour un administrateur ; il ne peut pas approuver sa propre annonce. Aucun délai de traitement promis.
+**L'acte `approve` signifie que l'équipe a lu et contrôlé tous les textes**, vérifié l'absence de données privées et confirmé don/troc sans paiement. La `revision` est celle reçue lors de la lecture : chaque modification, publication ou suspension du compte auteur la renouvelle, même si les textes reviennent à leur état antérieur. Une ancienne version entraîne `409` et impose de l'actualiser et de la contrôler à nouveau. L'API recontrôle les heuristiques de coordonnées lors de l'approbation. Pas d'auto-publication, même pour un administrateur ; il ne peut pas approuver sa propre annonce. Aucun délai de traitement promis.
 
 ## Limites, erreurs et sécurité
 
@@ -162,6 +189,7 @@ Préfixe `/api/admin/local-exchange`. Session autonome valide **et rôle `admin`
 - Corps limité à 16 Ko ; objets JSON uniquement, champs inconnus refusés.
 - Listes publiques/privées/admin : 200 éléments/page, `?offset=200`, `400`, etc. (0–999999). Messages chronologiques, maximum 200 par conversation.
 - Lecture annonces : 120 requêtes/5 min/IP. Inscription : 5 tentatives/heure/IP. Connexion/confirmation suppression : 20/15 min/IP et 10/15 min/email. IP/email des compteurs sont hachés avec un secret propre à cette base ; aucun IP brut conservé.
+- Au plus quatre opérations simultanées de calcul de mot de passe par processus ; au-delà, réponse `503 authentication_busy` avec `Retry-After`, sans ajouter de tentative aux quotas. Cette limite ne remplace ni les quotas ni une protection contre les attaques distribuées.
 - Mutations réussies : 120/heure/compte ; créations d'annonces 20/24 h et 5 présentes ; demandes 10/24 h ; signalements 10/24 h ; activations 10/24 h ; messages 30/heure/compte/conversation, 200/conversation. Quotas SQL transactionnels, conservés après redémarrage. Retrait (auteur ou modérateur), départ du pilote, fermeture et révocation d'informations restent possibles malgré les quotas.
 - Pas de protection DDoS complète. Quotas IP basés sur le socket ; aucun `X-Forwarded-For` accepté. Derrière un proxy, appliquer aussi des limites au proxy : ses utilisateurs partageront le quota IP backend.
 - Réponses sans cache, `nosniff`, interdiction d'encadrement, absence de référent. Aucun CORS `*`. Interface même origine par défaut ; `ENTRAIDE_ALLOWED_ORIGIN` permet une seule origine exacte. `ENTRAIDE_PUBLIC_ORIGIN` décrit l'origine d'un proxy. HTTPS obligatoire hors boucle locale ; écoute locale par défaut. La configuration HTTPS ne crée pas un serveur TLS : un proxy correctement configuré est requis.
@@ -178,9 +206,17 @@ Pour créer une sauvegarde cohérente même si le service est en cours d'utilisa
 npm run backup -- C:\chemin\prive\sauvegarde-entraide.sqlite
 ```
 
-Le dossier de destination doit déjà exister et être privé. La commande lit `ENTRAIDE_DATA_DIR` dans la configuration indépendante, refuse d'écraser un fichier existant et vérifie l'intégrité de la copie. Elle ne crée aucune base source manquante. Elle ne sauvegarde ni Génération Liaison, ni la configuration, ni les secrets d'envoi. La sauvegarde contient néanmoins des données personnelles et des condensats de session : la chiffrer, limiter son accès, vérifier les droits du fichier et définir sa durée de conservation. Sous Windows, `0o600` ne remplace pas la configuration des ACL du dossier. Aucune sauvegarde automatique ou distante n'est activée.
+Le dossier de destination doit déjà exister et être privé. La commande lit `ENTRAIDE_DATA_DIR` dans la configuration indépendante, refuse d'écraser un fichier existant et vérifie l'intégrité de la copie ainsi que ses clés étrangères. Elle supprime la copie créée en cas d'échec de ces contrôles et ne crée aucune base source manquante. Elle ne sauvegarde ni Génération Liaison, ni la configuration, ni les secrets d'envoi. La sauvegarde contient néanmoins des données personnelles et des condensats de session : la chiffrer, limiter son accès, vérifier les droits du fichier et définir sa durée de conservation. Sous Windows, `0o600` ne remplace pas la configuration des ACL du dossier. Aucune sauvegarde automatique ou distante n'est activée.
 
 Une restauration d'un instantané ancien peut réintroduire des comptes suspendus, des données supprimées ou des sessions révoquées. Avant toute restauration, arrêter le service, préserver la base actuelle, choisir la procédure et rapprocher les suspensions, suppressions et autres changements ultérieurs ; révoquer toutes les sessions et codes dans la base restaurée avant toute remise en service. Les suppressions et délais de conservation s'appliquent aussi aux copies ; leur gestion et leur effacement restent à organiser. Ne pas restaurer une sauvegarde en production sans contrôle et validation.
+
+Pour préparer une **copie hors service**, dans un nouveau dossier privé situé hors de l'application :
+
+```powershell
+npm run prepare-restore -- C:\chemin\prive\sauvegarde-entraide.sqlite C:\chemin\prive\nouvelle-preparation
+```
+
+La commande contrôle l'intégrité de la sauvegarde, crée `entraide.sqlite` dans ce nouveau dossier et y révoque toutes les sessions et tous les codes email. Elle ne modifie ni la sauvegarde ni la base active et refuse un dossier existant. **Ce n'est pas une restauration en production** : le rapprochement des suppressions, suspensions, changements et délais de conservation reste indispensable avant toute remise en service. Le dossier contient des données confidentielles ; le chiffrer et limiter ses accès, notamment avec les ACL sous Windows. Aucune sauvegarde distante ni politique de conservation n'est configurée par cette commande.
 
 Suppression de compte après confirmation du mot de passe : compte, sessions, participation, annonces, demandes, messages, informations partagées et compteurs du compte supprimés ; signalements/audits conservés sans lien vers les comptes supprimés.
 

@@ -40,6 +40,28 @@ async function fixture(t, enabled = true, mail = null, requireVerifiedEmail = fa
   return { app, store, base, browser, open };
 }
 
+test('real browser: the interface CSP permits its script but blocks injected inline scripts', {
+  skip: !browserPath, timeout: 120000
+}, async t => {
+  const f = await fixture(t);
+  const first = await fetch(f.base);
+  const policy = first.headers.get('content-security-policy');
+  const firstHtml = await first.text();
+  const nonce = policy.match(/script-src 'nonce-([^']+)'/u)[1];
+  assert.ok(firstHtml.includes(`<script nonce="${nonce}">`));
+  assert.match(policy, /frame-ancestors 'none'/u);
+  const second = await fetch(f.base);
+  assert.notEqual(second.headers.get('content-security-policy'), policy);
+
+  const page = await f.open();
+  await page.evaluate(`(() => {
+    const script = document.createElement('script');
+    script.textContent = 'window.injectedScriptRan = true';
+    document.body.append(script);
+  })()`);
+  assert.equal(await page.evaluate('window.injectedScriptRan === true'), false);
+});
+
 async function register(page, email, validateConsent = false) {
   await page.click('#mode-register');
   await page.fill('#auth-email', email);
@@ -75,6 +97,48 @@ async function deposit(page, title, description = 'Objet en bon état, sans paie
 }
 const control = (scope, suffix) => `${scope} ${suffix}`;
 
+test('real browser: listing search stays usable on wide and narrow screens', {
+  skip: !browserPath, timeout: 120000
+}, async t => {
+  const f = await fixture(t);
+  const page = await f.open();
+  await page.viewport(1200, 900);
+  assert.equal(await page.evaluate(`(() => {
+    const search = document.getElementById('listing-search').getBoundingClientRect();
+    const city = document.getElementById('city-filter').getBoundingClientRect();
+    return Math.abs(search.top - city.top) < 1;
+  })()`), true);
+  await page.viewport(320, 900);
+  assert.equal(await page.evaluate(`(() => {
+    const search = document.getElementById('listing-search').getBoundingClientRect();
+    const city = document.getElementById('city-filter').getBoundingClientRect();
+    return city.top > search.bottom && document.documentElement.scrollWidth <= window.innerWidth;
+  })()`), true);
+});
+
+test('real browser: deposit shortcut follows participation and availability', {
+  skip: !browserPath, timeout: 120000
+}, async t => {
+  const f = await fixture(t);
+  const page = await f.open();
+  assert.equal(await page.evaluate("document.getElementById('deposit-link').getAttribute('href')"), '#compte');
+  await page.click('#deposit-link');
+  assert.equal(await page.evaluate('location.hash'), '#compte');
+  await register(page, 'deposit-shortcut@example.test');
+  assert.equal(await page.evaluate("document.getElementById('deposit-link').getAttribute('href')"), '#compte');
+  await participate(page);
+  assert.equal(await page.evaluate("document.getElementById('deposit-link').getAttribute('href')"), '#deposit-area');
+  await page.click('#deposit-link');
+  assert.equal(await page.evaluate('location.hash'), '#deposit-area');
+  await page.click('#logout');
+  await page.wait("!document.getElementById('signed-out').hidden");
+  assert.equal(await page.evaluate("document.getElementById('deposit-link').getAttribute('href')"), '#compte');
+
+  const disabled = await fixture(t, false);
+  const disabledPage = await disabled.open();
+  assert.equal(await disabledPage.evaluate("document.getElementById('deposit-link').hidden"), true);
+});
+
 test('real browser: verify email before participating and recover the independent account', {
   skip: !browserPath, timeout: 120000
 }, async t => {
@@ -85,6 +149,7 @@ test('real browser: verify email before participating and recover the independen
   await register(owner, email);
   assert.equal(await owner.evaluate("document.getElementById('participation-area').hidden"), true);
   assert.equal(await owner.evaluate("document.getElementById('verification-section').hidden"), false);
+  assert.equal(await owner.evaluate("document.getElementById('deposit-link').getAttribute('href')"), '#compte');
   await owner.click('#send-verification');
   await owner.wait("document.getElementById('feedback').textContent.includes('prise en charge')");
   await owner.fill('#verification-code', messages[0].code);
@@ -303,6 +368,13 @@ test('real browser: anonymous access, free accounts, human moderation, accepted 
   const requestSelector = `#contacts [data-request-id="${requestId}"]`;
   assert.equal(await requester.evaluate("document.querySelectorAll('#contacts .conversation').length"), 0);
   assert.doesNotMatch(await requester.text(requestSelector), /Accepter|Refuser/u);
+  await requester.fill('#listing-search', 'objet inexistant');
+  await requester.click('#search-listings');
+  await requester.wait("document.querySelectorAll('#listings .listing').length === 0");
+  await requester.click('#refresh-contacts');
+  await requester.wait(`document.querySelector(${JSON.stringify(requestSelector)})?.textContent.includes('Chaise pour le voisinage corrigée')`);
+  await requester.click('#clear-listing-search');
+  await requester.wait(`!!document.querySelector(${JSON.stringify(listingSelector)})`);
   await owner.click('#refresh-contacts');
   await owner.wait(`!!document.querySelector(${JSON.stringify(requestSelector)})`);
   await owner.clickText(requestSelector, 'Accepter');
@@ -338,9 +410,12 @@ test('real browser: anonymous access, free accounts, human moderation, accepted 
   await requester.click(control(messageForm, 'button[type="submit"]'));
   await requester.wait("document.getElementById('feedback').textContent.includes('Message envoyé')");
   assert.match(await requester.text('.messages'), /Est-elle disponible samedi/u);
-  await owner.clickText(requestSelector, 'Actualiser cet échange');
-  await owner.wait("document.querySelector('.messages').textContent.includes('Est-elle disponible samedi')");
+  await owner.click('#refresh-contacts');
+  await owner.wait(`document.querySelector(${JSON.stringify(requestSelector + ' [data-unread]')})?.textContent.includes('1 message non lu')`);
+  await owner.clickText(requestSelector, 'Ouvrir les échanges');
+  await owner.wait("document.querySelector('.messages')?.textContent.includes('Est-elle disponible samedi')");
   assert.match(await owner.text('.messages'), /L’autre personne/u);
+  await owner.wait(`document.querySelector(${JSON.stringify(requestSelector + ' [data-unread]')}).hidden`);
 
   const refused = await f.open();
   await register(refused, refusedEmail);

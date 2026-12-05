@@ -1,6 +1,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const { randomBytes } = require('node:crypto');
 const { openStore } = require('./store');
 const { createAuth } = require('./auth');
 const { createExchange } = require('./exchange');
@@ -69,6 +70,10 @@ function createApplication({ config = readConfig(), store = openStore({ dataDir:
   function route(method, pattern, handler, options = {}) {
     routes.push({ method, pattern, handler, ...options });
   }
+  route('GET', /^\/health$/, () => {
+    store.db.prepare('SELECT key FROM settings LIMIT 1').get();
+    return { status: 'ok' };
+  });
   route('GET', /^\/api\/status$/, () => ({ app: 'entraide-independante', services, federation,
     email: { available: Boolean(mail), verificationRequired: Boolean(config.requireVerifiedEmail) } }));
   route('GET', /^\/api\/services$/, () => ({ services, federation }));
@@ -105,6 +110,7 @@ function createApplication({ config = readConfig(), store = openStore({ dataDir:
   route('GET', /^\/api\/local-exchange\/contact-requests$/, ctx => exchange.getContacts(ctx.account, ctx.search), local);
   route('PATCH', /^\/api\/local-exchange\/contact-requests\/([^/]+)$/, ctx => exchange.decideContact(ctx.account, ctx.params[0], ctx.body), local);
   route('GET', /^\/api\/local-exchange\/contact-requests\/([^/]+)\/messages$/, ctx => exchange.getMessages(ctx.account, ctx.params[0]), local);
+  route('POST', /^\/api\/local-exchange\/contact-requests\/([^/]+)\/messages\/read$/, ctx => exchange.markMessagesRead(ctx.account, ctx.params[0], ctx.body), local);
   route('POST', /^\/api\/local-exchange\/contact-requests\/([^/]+)\/messages$/, ctx => exchange.sendMessage(ctx.account, ctx.params[0], ctx.body),
     { ...local, status: 201 });
   route('GET', /^\/api\/local-exchange\/contact-requests\/([^/]+)\/donor-info$/, ctx => exchange.getDonorInfo(ctx.account, ctx.params[0]), local);
@@ -126,6 +132,12 @@ function createApplication({ config = readConfig(), store = openStore({ dataDir:
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
     try {
+      const url = new URL(req.url, 'http://entraide.invalid');
+      const pathname = url.pathname.replace(/\/+$/u, '') || '/';
+      if (config.maintenance && !(req.method === 'GET' && pathname === '/health')) {
+        req.resume();
+        return send(res, 503, { code: 'maintenance', message: 'Service temporairement indisponible.' });
+      }
       const origin = req.headers.origin;
       const ownOrigin = config.publicOrigin || `http://${req.headers.host}`;
       if (origin) {
@@ -135,8 +147,6 @@ function createApplication({ config = readConfig(), store = openStore({ dataDir:
         res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
         res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
       }
-      const url = new URL(req.url, 'http://entraide.invalid');
-      const pathname = url.pathname.replace(/\/+$/u, '') || '/';
       if (req.method === 'OPTIONS') {
         res.writeHead(204);
         res.end();
@@ -145,8 +155,21 @@ function createApplication({ config = readConfig(), store = openStore({ dataDir:
       if (req.method === 'GET' && ['/', '/index.html'].includes(pathname)) {
         const file = path.join(__dirname, 'index.html');
         if (!fs.existsSync(file)) fail(404, 'not_found', 'Interface indisponible.');
+        const html = fs.readFileSync(file, 'utf8');
+        if (!html.includes('<script>')) throw new Error('Script de l’interface introuvable.');
+        const nonce = randomBytes(16).toString('base64');
+        res.setHeader('Content-Security-Policy', [
+          "default-src 'none'",
+          `script-src 'nonce-${nonce}'`,
+          "style-src 'unsafe-inline'",
+          "img-src 'self' data:",
+          "connect-src 'self'",
+          "base-uri 'none'",
+          "form-action 'self'",
+          "frame-ancestors 'none'"
+        ].join('; '));
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-        res.end(fs.readFileSync(file));
+        res.end(html.replace('<script>', `<script nonce="${nonce}">`));
         return;
       }
       const matching = routes.filter(r => r.pattern.test(pathname));

@@ -45,6 +45,13 @@
     .panel { margin-top: 1.5rem; }
     .badge { display: inline-block; padding: .2rem .65rem; border-radius: 1rem; background: #e5efe7; color: #23503d; font-weight: 650; font-size: .9rem; }
     .badge.pending { background: #fff0cf; color: #70500b; }
+    #annonces { background: #f7faf6; }
+    #listing-search-form { display: grid; grid-template-columns: 2fr 1.4fr 1fr auto; align-items: end; gap: .75rem; padding: 1rem; background: #e7f0e8; border-radius: .8rem; }
+    #listing-search-form .field { margin: 0; min-width: 0; }
+    #listing-search-form .row { align-items: stretch; }
+    #listings { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
+    #listings .listing { box-shadow: 0 3px 12px rgba(24, 58, 50, .07); }
+    #listings .listing h3 { font-size: 1.25rem; }
     .notice { border-left: 4px solid #6b876e; background: #edf3ee; padding: 1rem; border-radius: .5rem; margin: 1rem 0; }
     .warning { border-color: #a66007; background: #fff6e5; color: #654300; }
     #feedback { border: 1px solid #166445; padding: 1rem; border-radius: .6rem; margin: 1rem 0; background: #e6f3e9; overflow-wrap: anywhere; }
@@ -62,7 +69,8 @@
     footer { padding: 2rem 0; color: #53675c; }
     .skip { position: absolute; left: -10000px; }
     .skip:focus { left: 1rem; top: 1rem; z-index: 10; background: #fff; padding: 1rem; }
-    @media (max-width: 540px) { .row > button { flex: 1; } .panel, .listing, .request, .report, .service { padding: 1rem; } }
+    @media (max-width: 900px) { #listing-search-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 540px) { .row > button { flex: 1; } .panel, .listing, .request, .report, .service { padding: 1rem; } #listing-search-form { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
@@ -86,14 +94,14 @@
       <article class="service" id="service-social">
         <span class="badge">En préparation · indisponible</span>
         <h2>Réseau social local</h2>
-        <p>Un projet pour partager des nouvelles et des initiatives. Aucun réseau social n’est encore disponible ici.</p>
+        <p>Un projet de fil de nouvelles et d’échanges entre voisins. Aucun réseau social n’est encore disponible ici.</p>
         <aside class="ad-slot" aria-label="Publicité réseau social en préparation"><strong>Publicité · en préparation</strong><p>Emplacement réservé. Aucune publicité réelle, aucun script externe, cookie ou suivi.</p></aside>
         <p class="promotion"><span class="muted">Promotion distincte de la publicité</span><br><a href="https://generation-liaison.fr/" target="_blank" rel="noopener noreferrer">Découvrir Génération Liaison</a></p>
       </article>
       <article class="service" id="service-agenda">
         <span class="badge">En préparation · indisponible</span>
         <h2>Agenda associatif</h2>
-        <p>Un projet pour découvrir rencontres et ateliers. Aucun agenda ni inscription à un événement n’est encore disponible.</p>
+        <p>Un projet pour trouver par commune des rencontres, ateliers et brocantes. Aucun agenda ni inscription à un événement n’est encore disponible.</p>
         <aside class="ad-slot" aria-label="Publicité agenda en préparation"><strong>Publicité · en préparation</strong><p>Emplacement réservé. Aucune publicité réelle, aucun script externe, cookie ou suivi.</p></aside>
         <p class="promotion"><span class="muted">Promotion distincte de la publicité</span><br><a href="https://generation-liaison.fr/" target="_blank" rel="noopener noreferrer">Découvrir Génération Liaison</a></p>
       </article>
@@ -107,7 +115,7 @@
     <p id="disabled-notice" class="notice warning" hidden><strong>Le pilote dons/troc est désactivé côté serveur.</strong> Aucune annonce ni action d’entraide n’est disponible. Votre compte indépendant peut rester accessible. Le réseau social et l’agenda sont toujours en préparation.</p>
 
     <section class="panel" id="annonces" aria-labelledby="listings-title">
-      <div class="row"><h2 id="listings-title">Les annonces locales</h2><button id="refresh-listings" class="secondary" type="button">Actualiser les annonces</button></div>
+      <div class="row"><h2 id="listings-title">Les annonces locales</h2><a id="deposit-link" class="button" href="#compte" hidden>Déposer une annonce</a><button id="refresh-listings" class="secondary" type="button">Actualiser les annonces</button></div>
       <p class="notice warning"><strong>Ni vente ni paiement.</strong> Ne publiez aucun nom réel, email, téléphone, adresse précise ou information médicale. Les textes doivent être contrôlés par l’équipe avant publication. La commune est déclarative, pas une preuve de résidence.</p>
       <form id="listing-search-form">
         <div class="field"><label for="listing-search">Rechercher un objet ou un mot</label><input id="listing-search" type="search" maxlength="100" autocomplete="off"></div>
@@ -205,7 +213,7 @@
 
     <section class="panel" id="contacts-area" hidden aria-labelledby="contacts-title">
       <div class="row"><h2 id="contacts-title">Mes demandes et contacts</h2><button id="refresh-contacts" class="secondary" type="button">Actualiser les demandes</button></div>
-      <p>Pas de message avant acceptation. Le refus et la fermeture sont définitifs. Aucun contact n’ouvre la messagerie de Génération Liaison.</p>
+      <p>Pas de message avant acceptation. Actualisez les demandes pour voir les messages non lus. Le refus et la fermeture sont définitifs. Aucun contact n’ouvre la messagerie de Génération Liaison.</p>
       <div id="contacts" class="stack"></div>
       <button id="more-contacts" class="secondary" type="button" hidden>Charger d’autres demandes</button>
     </section>
@@ -397,6 +405,8 @@
         $('participation-form').hidden = !eligible || Boolean(user && user.participating);
         $('participation-active').hidden = !user || !user.participating;
         $('deposit-area').hidden = !eligible || !user.participating || enabled !== true;
+        $('deposit-link').hidden = enabled !== true;
+        $('deposit-link').href = $('deposit-area').hidden ? '#compte' : '#deposit-area';
         $('contacts-area').hidden = !eligible || !user.participating || enabled !== true;
         $('moderation-area').hidden = !eligible || user.role !== 'admin';
         $('exchange-moderation').hidden = enabled !== true;
@@ -549,9 +559,14 @@
         if (!requests.length) $('contacts').append(node('p', 'Aucune demande de contact pour le moment.'));
         for (const request of requests) {
           const article = node('article', undefined, { class: 'request', 'data-request-id': request.id });
-          const title = listings.find(row => row.id === request.listingId)?.title || `Annonce ${request.listingId.slice(0, 8)}`;
+          const title = request.listingTitle ||
+            (request.listingTitle === undefined ? listings.find(row => row.id === request.listingId)?.title : '') ||
+            'Annonce indisponible';
           article.append(node('h3', `${request.direction === 'incoming' ? 'Demande reçue' : 'Votre demande'} · ${title}`),
             node('p', states[request.status] || request.status, { class: 'badge' }), node('p', date(request.createdAt), { class: 'muted' }));
+          const unread = node('p', '', { class: 'badge', 'data-unread': '' });
+          article.append(unread);
+          renderUnread(unread, request.unreadMessages);
           if (!request.available && ['pending', 'accepted'].includes(request.status)) {
             article.append(node('p', 'Ce contact est temporairement indisponible. Vous pouvez toujours le fermer.', { class: 'notice warning' }));
           }
@@ -574,9 +589,11 @@
               api(`${root}/contact-requests/${encodeURIComponent(request.id)}/messages`),
               api(`${root}/contact-requests/${encodeURIComponent(request.id)}/donor-info`)
             ]);
+            if (!article.isConnected) return;
             openedRequest = request.id;
             for (const old of $('contacts').querySelectorAll('.conversation')) old.remove();
             renderConversation(article, request, messages.messages, info.sharedInfo);
+            await acknowledgeMessages(article, request, messages.messages);
           }));
           if (!request.available && request.status === 'accepted' && request.direction === 'incoming') {
             actions.append(button('Révoquer mes informations partagées', async () => {
@@ -591,6 +608,18 @@
           if (['refused', 'closed'].includes(request.status)) article.append(node('p', 'État définitif : aucun échange ni information accessible.', { class: 'muted' }));
           $('contacts').append(article);
         }
+      }
+      function renderUnread(element, count) {
+        element.hidden = !Number.isInteger(count) || count < 1;
+        element.textContent = element.hidden ? '' : `${count} message${count > 1 ? 's' : ''} non lu${count > 1 ? 's' : ''}`;
+      }
+      async function acknowledgeMessages(article, request, messages) {
+        if (!Number.isInteger(request.unreadMessages) || !messages.length || openedRequest !== request.id || !article.isConnected) return;
+        const result = await api(`${root}/contact-requests/${encodeURIComponent(request.id)}/messages/read`, 'POST',
+          { messageIds: messages.map(message => message.id) });
+        if (openedRequest !== request.id || !article.isConnected) return;
+        request.unreadMessages = result.unreadMessages;
+        renderUnread(article.querySelector('[data-unread]'), request.unreadMessages);
       }
       function renderMessages(container, rows) {
         container.replaceChildren();
@@ -626,6 +655,7 @@
             if (openedRequest !== request.id) return;
             renderMessages(messageList, data.messages);
             renderShared(shared, information.sharedInfo, request.direction === 'incoming');
+            await acknowledgeMessages(article, request, data.messages);
           }), messageList);
         const form = node('form', undefined, { 'data-form': 'message' });
         const content = field(form, 'Votre message privé (1 000 caractères maximum)', 'textarea', { required: true, maxlength: 1000 });
@@ -638,9 +668,16 @@
             requireParticipant();
             await api(path + '/messages', 'POST', { text: content.value });
             content.value = '';
-            const data = await api(path + '/messages');
-            if (openedRequest === request.id) renderMessages(messageList, data.messages);
-            feedback('Message envoyé dans ce contact accepté uniquement.');
+            const sent = 'Message envoyé dans ce contact accepté uniquement.';
+            feedback(sent);
+            try {
+              const data = await api(path + '/messages');
+              if (openedRequest === request.id) renderMessages(messageList, data.messages);
+              await acknowledgeMessages(article, request, data.messages);
+            } catch (error) {
+              if (error instanceof StaleSession) throw error;
+              feedback(`${sent} L’actualisation ou la confirmation de lecture a échoué : ${error.message}`, true);
+            }
           });
         });
         panel.append(form, shared);

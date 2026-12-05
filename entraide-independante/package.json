@@ -9,6 +9,7 @@
     "start": "node server.js",
     "test": "node --test test/*.test.js",
     "create-admin": "node create-admin.js",
-    "backup": "node sauvegarde.js"
+    "backup": "node sauvegarde.js",
+    "prepare-restore": "node preparer-restauration.js"
   }
 }

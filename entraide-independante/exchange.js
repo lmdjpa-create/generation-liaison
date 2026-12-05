@@ -6,9 +6,14 @@ function listing(row, userId) {
     city: row.city, own: row.owner_id === userId, status: row.status };
 }
 
-function contact(row, userId) {
+function contact(row, userId, pilotCity) {
+  const canSeeTitle = row.owner_id === userId ||
+    (row.listing_status === 'published' && !row.owner_suspended && (!pilotCity || row.city_key === pilotCity));
   return { id: row.id, listingId: row.listing_id, direction: row.requester_id === userId ? 'outgoing' : 'incoming',
+    listingTitle: canSeeTitle ? row.listing_title : null,
     status: row.status, available: row.listing_status === 'published' && !row.owner_suspended && !row.requester_suspended,
+    unreadMessages: row.status === 'accepted' && row.listing_status === 'published' && !row.owner_suspended && !row.requester_suspended
+      ? (row.unread_messages || 0) : 0,
     createdAt: row.created_at, updatedAt: row.updated_at };
 }
 
@@ -28,7 +33,7 @@ function snapshot(row) {
 }
 
 function listingRevision(row) {
-  return createHash('sha256').update(snapshot(row)).digest('hex');
+  return createHash('sha256').update(JSON.stringify([snapshot(row), row.revision])).digest('hex');
 }
 
 function createExchange(store, config) {
@@ -67,7 +72,7 @@ function createExchange(store, config) {
     return row.owner_id === user.id || (row.status === 'published' && (!pilotCity || row.city_key === pilotCity));
   }
   function findContact(value, user) {
-    const row = db.prepare(`SELECT r.*, l.owner_id, l.status AS listing_status,
+    const row = db.prepare(`SELECT r.*, l.owner_id, l.status AS listing_status, l.title AS listing_title, l.city_key,
       owner.suspended AS owner_suspended, requester.suspended AS requester_suspended
       FROM contact_requests r JOIN listings l ON l.id = r.listing_id
       JOIN accounts owner ON owner.id = l.owner_id JOIN accounts requester ON requester.id = r.requester_id
@@ -153,9 +158,10 @@ function createExchange(store, config) {
       if (listingRevision(row) !== data.revision) {
         fail(409, 'listing_changed', 'Cette annonce a changé. Actualisez avant de la modifier.');
       }
-      db.prepare('UPDATE listings SET kind = ?, title = ?, description = ?, city = ?, city_key = ? WHERE id = ?')
+      db.prepare('UPDATE listings SET kind = ?, title = ?, description = ?, city = ?, city_key = ?, revision = revision + 1 WHERE id = ?')
         .run(fields.kind, fields.title, fields.description, fields.city, fields.city_key, row.id);
       Object.assign(row, fields);
+      row.revision++;
       return { listing: { ...listing(row, user.id), revision: listingRevision(row) } };
     }, { daily: 20 });
   }
@@ -195,19 +201,24 @@ function createExchange(store, config) {
       }
       const row = { id: randomUUID(), listing_id: l.id, requester_id: user.id,
         status: 'pending', listing_status: l.status, owner_suspended: 0, requester_suspended: 0,
+        owner_id: l.owner_id, listing_title: l.title, city_key: l.city_key,
         created_at: iso(), updated_at: iso() };
       db.prepare(`INSERT INTO contact_requests(id, listing_id, requester_id, status, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?)`).run(row.id, l.id, user.id, row.status, row.created_at, row.updated_at);
-      return { request: contact(row, user.id) };
+      return { request: contact(row, user.id, pilotCity) };
     }, { daily: 10 });
   }
   function getContacts(user, search) {
-    const rows = db.prepare(`SELECT r.*, l.status AS listing_status, owner.suspended AS owner_suspended,
-      requester.suspended AS requester_suspended FROM contact_requests r JOIN listings l ON l.id = r.listing_id
+    const rows = db.prepare(`SELECT r.*, l.owner_id, l.title AS listing_title, l.city_key,
+      l.status AS listing_status, owner.suspended AS owner_suspended,
+      requester.suspended AS requester_suspended,
+      (SELECT COUNT(*) FROM messages m WHERE m.request_id = r.id AND m.sender_id <> ?
+        AND NOT EXISTS (SELECT 1 FROM message_reads mr WHERE mr.message_id = m.id AND mr.account_id = ?)) AS unread_messages
+      FROM contact_requests r JOIN listings l ON l.id = r.listing_id
       JOIN accounts owner ON owner.id = l.owner_id JOIN accounts requester ON requester.id = r.requester_id
       WHERE r.requester_id = ? OR l.owner_id = ? ORDER BY r.created_at DESC, r.id LIMIT 200 OFFSET ?`)
-      .all(user.id, user.id, offset(search));
-    return { requests: rows.map(row => contact(row, user.id)) };
+      .all(user.id, user.id, user.id, user.id, offset(search));
+    return { requests: rows.map(row => contact(row, user.id, pilotCity)) };
   }
   function decideContact(user, value, input) {
     const requestId = uuid(value);
@@ -230,7 +241,7 @@ function createExchange(store, config) {
         db.prepare('DELETE FROM messages WHERE request_id = ?').run(row.id);
         db.prepare('DELETE FROM donor_info WHERE request_id = ?').run(row.id);
       }
-      return { request: contact(row, user.id) };
+      return { request: contact(row, user.id, pilotCity) };
     }, { limited: decision !== 'closed' });
   }
   function getMessages(user, value) {
@@ -238,6 +249,32 @@ function createExchange(store, config) {
     if (row.status !== 'accepted' || row.listing_status !== 'published' || row.owner_suspended || row.requester_suspended) fail(404, 'not_found', 'Conversation acceptée introuvable.');
     return { messages: db.prepare('SELECT * FROM messages WHERE request_id = ? ORDER BY created_at, rowid LIMIT 200')
       .all(row.id).map(m => message(m, user.id)) };
+  }
+  function markMessagesRead(user, value, input) {
+    const requestId = uuid(value);
+    const ids = object(input, ['messageIds']).messageIds;
+    if (!Array.isArray(ids) || ids.length > 200 || new Set(ids).size !== ids.length) {
+      fail(400, 'invalid_input', 'Liste de messages invalide.');
+    }
+    const messageIds = ids.map(uuid);
+    if (new Set(messageIds).size !== messageIds.length) fail(400, 'invalid_input', 'Liste de messages invalide.');
+    return write(user, 'read-messages', () => {
+      const request = findContact(requestId, user);
+      if (request.status !== 'accepted' || request.listing_status !== 'published' || request.owner_suspended || request.requester_suspended) {
+        fail(404, 'not_found', 'Conversation acceptée introuvable.');
+      }
+      const find = db.prepare('SELECT sender_id FROM messages WHERE id = ? AND request_id = ?');
+      const mark = db.prepare('INSERT OR IGNORE INTO message_reads(message_id, account_id) VALUES (?, ?)');
+      for (const id of messageIds) {
+        const row = find.get(id, requestId);
+        if (!row) fail(400, 'invalid_input', 'Message absent de cette conversation.');
+        if (row.sender_id !== user.id) mark.run(id, user.id);
+      }
+      const unreadMessages = db.prepare(`SELECT COUNT(*) AS count FROM messages m WHERE m.request_id = ? AND m.sender_id <> ?
+        AND NOT EXISTS (SELECT 1 FROM message_reads mr WHERE mr.message_id = m.id AND mr.account_id = ?)`)
+        .get(requestId, user.id, user.id).count;
+      return { unreadMessages };
+    }, { daily: 300 });
   }
   function sendMessage(user, value, input) {
     const requestId = uuid(value);
@@ -338,7 +375,7 @@ function createExchange(store, config) {
         db.prepare('DELETE FROM listings WHERE id = ?').run(row.id);
         return { removed: true };
       }
-      db.prepare("UPDATE listings SET status = 'published' WHERE id = ?").run(row.id);
+      db.prepare("UPDATE listings SET status = 'published', revision = revision + 1 WHERE id = ?").run(row.id);
       row.status = 'published';
       return { listing: listing(row, user.id) };
     }, { participation: false, limited: action !== 'remove' });
@@ -363,7 +400,7 @@ function createExchange(store, config) {
     }, { participation: false });
   }
   return { getListings, getParticipation, setParticipation, createListing, editListing, removeListing, createReport,
-    requestContact, getContacts, decideContact, getMessages, sendMessage,
+    requestContact, getContacts, decideContact, getMessages, markMessagesRead, sendMessage,
     getDonorInfo, shareDonorInfo, revokeDonorInfo,
     adminListings, moderateListing, adminReports, reviewReport };
 }
