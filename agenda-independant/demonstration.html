@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Recherche de démonstration — agenda en préparation</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #3d342d; background: #faf7f1; }
+    * { box-sizing: border-box; }
+    body { margin: 0; line-height: 1.6; }
+    main { max-width: 76rem; margin: auto; padding: 1rem 1rem 3rem; }
+    a { color: #86451b; text-underline-offset: .2em; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #356c77; outline-offset: 3px; }
+    h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.15; margin: .6rem 0 1rem; }
+    h2 { font-size: 1.35rem; line-height: 1.3; }
+    h3 { font-size: 1.15rem; margin: .5rem 0; }
+    p { margin: .5rem 0 1rem; }
+    .intro, .panel { border-radius: 1rem; padding: clamp(1rem, 3vw, 2rem); margin-top: 1rem; }
+    .intro { background: #f5e5ce; }
+    .panel { background: #fff; border: 1px solid #e8ded2; }
+    .badge { display: inline-block; color: #694500; background: #fff7e2; border-radius: 2rem; padding: .25rem .75rem; font-weight: 700; }
+    .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    label { display: block; font-weight: 650; margin-bottom: .35rem; }
+    input, select, button { font: inherit; }
+    input, select { width: 100%; min-height: 2.8rem; border: 1px solid #a48f7c; border-radius: .5rem; padding: .6rem; color: #3d342d; background: #fff; }
+    .actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
+    button { min-height: 2.8rem; border: 1px solid #86451b; border-radius: .5rem; padding: .6rem 1rem; color: #fff; background: #86451b; cursor: pointer; font-weight: 650; }
+    button.secondary { color: #743d1a; background: #fff; }
+    .results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; }
+    .event { background: #fffcf8; border: 1px solid #eadfd1; border-radius: .8rem; padding: 1rem; min-width: 0; overflow-wrap: anywhere; }
+    .event p { margin-bottom: .4rem; }
+    .muted { color: #6a5a4d; }
+    [hidden] { display: none !important; }
+    @media (max-width: 600px) { .fields { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <a href="index.html">← Retour à l’agenda en préparation</a>
+    <header class="intro">
+      <span class="badge">Démonstration · événements fictifs</span>
+      <h1>Rechercher un rendez-vous</h1>
+      <p><strong>Les lieux et événements ci-dessous sont inventés.</strong> Aucun événement réel n’est proposé et aucune inscription n’est possible.</p>
+      <p>La recherche se fait dans cette page uniquement : aucune saisie n’est envoyée ou enregistrée.</p>
+    </header>
+    <noscript><p class="panel">Activez JavaScript pour essayer la recherche de démonstration.</p></noscript>
+    <section class="panel" id="demo" aria-labelledby="recherche-titre" hidden>
+      <h2 id="recherche-titre">Trouver un exemple</h2>
+      <form id="search-form">
+        <div class="fields">
+          <div>
+            <label for="commune">Commune fictive</label>
+            <input id="commune" type="search" maxlength="80" placeholder="Par exemple : Ville-exemple" autocomplete="off">
+          </div>
+          <div>
+            <label for="type">Type de rendez-vous</label>
+            <select id="type">
+              <option value="">Tous les types</option>
+              <option value="rencontre">Rencontres associatives</option>
+              <option value="atelier">Ateliers et activités</option>
+              <option value="brocante">Brocantes et vide-greniers</option>
+            </select>
+          </div>
+        </div>
+        <div class="actions">
+          <button type="submit">Rechercher</button>
+          <button type="reset" class="secondary">Effacer les filtres</button>
+        </div>
+      </form>
+      <p id="summary" role="status" aria-live="polite"></p>
+      <div id="results" class="results"></div>
+    </section>
+  </main>
+  <script>
+    'use strict';
+    const examples = [
+      { title: 'Rencontre de quartier', city: 'Ville-exemple', kind: 'rencontre', label: 'Rencontre associative' },
+      { title: 'Atelier de réparation', city: 'Bourg-exemple', kind: 'atelier', label: 'Atelier et activité' },
+      { title: 'Brocante de quartier', city: 'Ville-exemple', kind: 'brocante', label: 'Brocante et vide-grenier' }
+    ];
+    const form = document.getElementById('search-form');
+    const city = document.getElementById('commune');
+    const kind = document.getElementById('type');
+    const summary = document.getElementById('summary');
+    const results = document.getElementById('results');
+    const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr').trim();
+
+    function render() {
+      const query = normalize(city.value);
+      const matches = examples.filter(event => normalize(event.city).includes(query) && (!kind.value || event.kind === kind.value));
+      summary.textContent = matches.length
+        ? `${matches.length} exemple${matches.length > 1 ? 's' : ''} fictif${matches.length > 1 ? 's' : ''}`
+        : 'Aucun exemple fictif ne correspond à ces filtres.';
+      results.replaceChildren();
+      for (const event of matches) {
+        const card = document.createElement('article');
+        card.className = 'event';
+        const badge = document.createElement('span');
+        badge.className = 'badge';
+        badge.textContent = 'Exemple fictif';
+        const title = document.createElement('h3');
+        title.textContent = event.title;
+        const details = document.createElement('p');
+        details.textContent = `${event.label} · ${event.city}`;
+        const notice = document.createElement('p');
+        notice.className = 'muted';
+        notice.textContent = 'Pas de date ni de lieu réel.';
+        card.append(badge, title, details, notice);
+        results.append(card);
+      }
+    }
+
+    form.addEventListener('submit', event => { event.preventDefault(); render(); });
+    form.addEventListener('reset', () => { city.value = ''; kind.value = ''; render(); });
+    render();
+    document.getElementById('demo').hidden = false;
+  </script>
+</body>
+</html>
