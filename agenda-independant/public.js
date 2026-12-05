@@ -3,7 +3,7 @@
 const { searchDatatourisme } = require('./datatourisme');
 const { searchCollectivite } = require('./collectivites');
 const { findCommunes } = require('./communes');
-const { validDate, parsePeriods } = require('./periodes');
+const { validDate, parsePeriods, periodDay, formatPeriods, boundsDay, groupByDay, dayLabel } = require('./periodes');
 
 const byId = id => document.getElementById(id);
 const fetchPublic = (url, options) => fetch(url, { ...options, credentials: 'omit', referrerPolicy: 'no-referrer' });
@@ -23,6 +23,14 @@ function line(parent, value) {
   const element = document.createElement('p');
   element.textContent = value;
   parent.append(element);
+  return element;
+}
+
+function dateHeading(parent, day) {
+  const heading = document.createElement('h2');
+  heading.className = 'date-heading';
+  heading.textContent = dayLabel(day);
+  parent.append(heading);
 }
 
 function link(parent, url, label) {
@@ -69,18 +77,21 @@ function renderNational() {
     (nationalData.ignored ? ` ${nationalData.ignored} résultat(s) incomplet(s) non affiché(s).` : '') +
     (nationalData.nonMatching ? ` ${nationalData.nonMatching} résultat(s) sans correspondance non affiché(s).` : '') +
     (nationalData.total > 2500 ? ' Les 2 500 premières correspondances sont accessibles.' : '');
-  for (const item of visible) {
-    const card = document.createElement('article');
-    card.className = 'event';
-    const title = document.createElement('h3');
-    title.textContent = item.titre;
-    card.append(title);
-    line(card, `${item.codePostal} ${item.commune}`);
-    line(card, item.lieu ? `Lieu indiqué : ${item.lieu}` : 'Lieu précis à confirmer auprès de la source.');
-    line(card, `Périodes indiquées : ${item.periodes}`);
-    line(card, `Producteur : ${item.auteur} · Mise à jour : ${item.miseAJour} · Licence Ouverte 2.0`);
-    link(card, item.source, 'Voir la source DATAtourisme');
-    results.append(card);
+  for (const [day, items] of groupByDay(visible, item => periodDay(item.periodes))) {
+    dateHeading(results, day);
+    for (const item of items) {
+      const card = document.createElement('article');
+      card.className = 'event';
+      line(card, [item.codePostal, item.commune].filter(Boolean).join(' ')).className = 'event-place';
+      const title = document.createElement('h3');
+      title.textContent = item.titre;
+      card.append(title);
+      line(card, item.lieu ? `Lieu indiqué : ${item.lieu}` : 'Lieu précis à confirmer auprès de la source.');
+      line(card, `Périodes indiquées : ${formatPeriods(item.periodes)}`);
+      line(card, `Producteur : ${item.auteur} · Mise à jour : ${item.miseAJour} · Licence Ouverte 2.0`);
+      link(card, item.source, 'Voir la source DATAtourisme');
+      results.append(card);
+    }
   }
   setPages('national', nationalData);
 }
@@ -189,18 +200,21 @@ async function searchLocal(query) {
     byId('collectivite-status').textContent = `Page ${data.page} · ${data.results.length} résultat(s) affiché(s) sur ${data.total} correspondance(s).` +
       (data.ignored ? ` ${data.ignored} résultat(s) incomplet(s) non affiché(s).` : '') +
       (data.total > 2500 ? ' Les 2 500 premières correspondances sont accessibles.' : '');
-    for (const item of data.results) {
-      const card = document.createElement('article');
-      card.className = 'event';
-      const title = document.createElement('h3');
-      title.textContent = item.titre;
-      card.append(title);
-      line(card, item.commune);
-      line(card, item.lieu ? `Lieu indiqué : ${item.lieu}` : 'Lieu précis à confirmer auprès de la source.');
-      line(card, `Bornes indiquées : ${item.debut} — ${item.fin}`);
-      line(card, `Producteur : ${item.auteur} · Mise à jour${item.miseAJourDuJeu ? ' du jeu' : ''} : ${item.miseAJour} · ${licenses[query.source]}`);
-      link(card, item.lien, 'Voir la source');
-      byId('collectivite-results').append(card);
+    for (const [day, items] of groupByDay(data.results, item => boundsDay(item.debut, item.fin))) {
+      dateHeading(byId('collectivite-results'), day);
+      for (const item of items) {
+        const card = document.createElement('article');
+        card.className = 'event';
+        line(card, item.commune).className = 'event-place';
+        const title = document.createElement('h3');
+        title.textContent = item.titre;
+        card.append(title);
+        line(card, item.lieu ? `Lieu indiqué : ${item.lieu}` : 'Lieu précis à confirmer auprès de la source.');
+        line(card, `Bornes indiquées : ${item.debut} — ${item.fin}`);
+        line(card, `Producteur : ${item.auteur} · Mise à jour${item.miseAJourDuJeu ? ' du jeu' : ''} : ${item.miseAJour} · ${licenses[query.source]}`);
+        link(card, item.lien, 'Voir la source');
+        byId('collectivite-results').append(card);
+      }
     }
     setPages('collectivite', data);
   } catch (error) {

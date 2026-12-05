@@ -7,6 +7,7 @@ const { once } = require('node:events');
 const { test } = require('node:test');
 const { createServer, prepareData, validateEvents } = require('../serveur');
 const { readJson } = require('../read-json');
+const { periodDay, formatPeriods, boundsDay, groupByDay, dayLabel } = require('../periodes');
 const { browserPath, launchBrowser } = require('../../entraide-independante/test/browser-driver');
 
 const example = {
@@ -17,6 +18,20 @@ const example = {
   lieu: 'Lieu fictif',
   description: 'Exemple fictif'
 };
+
+test('date groups keep uncertain periods separate and order exact days', () => {
+  assert.equal(periodDay('2027-06-15<->2027-06-15'), '2027-06-15');
+  for (const value of ['2027-06-15<->2027-06-16', '2027-06-15<->2027-06-15|inconnue', 'inconnue']) {
+    assert.equal(periodDay(value), '');
+  }
+  assert.equal(boundsDay('2027-06-15T10:00:00+02:00', '2027-06-15T17:00:00+02:00'), '2027-06-15');
+  assert.equal(boundsDay('2027-06-15', '2027-06-16'), '');
+  assert.equal(boundsDay('2027-02-29', '2027-02-29'), '');
+  assert.deepEqual(groupByDay(['', '2027-06-16', '2027-06-15', '2027-06-15'], item => item),
+    [['2027-06-15', ['2027-06-15', '2027-06-15']], ['2027-06-16', ['2027-06-16']], ['', ['']]]);
+  assert.equal(dayLabel('2027-06-15'), 'mardi 15 juin 2027');
+  assert.equal(formatPeriods('2027-06-15<->2027-06-16|inconnue'), '15/06/2027 au 16/06/2027 ; inconnue');
+});
 
 test('source JSON reading enforces the byte limit and decodes UTF-8', async () => {
   const content = JSON.stringify({ nom: 'Épinay' });
@@ -645,6 +660,22 @@ test('public site searches open sources without accessing or writing local data'
   t.after(() => browser.close());
   const page = await browser.page(`http://127.0.0.1:${server.address().port}/`,
     "document.readyState === 'complete' && document.querySelectorAll('#links-group option').length > 1");
+  assert.equal(await fs.readFile(path.join(publicDir, 'consultation.css'), 'utf8'),
+    await fs.readFile(path.resolve(__dirname, '..', 'consultation.css'), 'utf8'));
+  await page.evaluate("document.getElementById('national-results').innerHTML = '<article class=\"event\">Exemple 1</article><article class=\"event\">Exemple 2</article>'");
+  for (const width of [1200, 320]) {
+    await page.viewport(width, 800);
+    const layout = await page.evaluate(`(() => {
+      const parent = document.getElementById('national-results').getBoundingClientRect();
+      const [first, second] = [...document.querySelectorAll('#national-results article')].map(item => item.getBoundingClientRect());
+      return {parent: parent.width, first: first.width, firstX: first.left, secondX: second.left, firstBottom: first.bottom, secondTop: second.top, viewport: innerWidth, scroll: document.documentElement.scrollWidth};
+    })()`);
+    assert.ok(layout.first >= layout.parent - 1);
+    assert.equal(layout.firstX, layout.secondX);
+    assert.ok(layout.secondTop >= layout.firstBottom);
+    assert.ok(layout.scroll <= layout.viewport);
+  }
+  await page.evaluate("document.getElementById('national-results').replaceChildren()");
   assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group a').length"), 140);
   assert.equal(await page.evaluate("document.querySelectorAll('input[name=titre], #save-event').length"), 0);
   assert.deepEqual(requests.filter(request => request.path !== '/favicon.ico').map(request => request.path).sort(), ['/', '/consultation.css', '/public.js']);
@@ -653,7 +684,12 @@ test('public site searches open sources without accessing or writing local data'
     const url = new URL(input);
     window.publicRequests.push({ host: url.hostname, query: url.search, method: options.method || 'GET', credentials: options.credentials, referrerPolicy: options.referrerPolicy });
     if (url.hostname === 'geo.api.gouv.fr') return new Response(JSON.stringify(${JSON.stringify([communesFixture[1]])}));
-    if (url.hostname === 'tabular-api.data.gouv.fr') return new Response(JSON.stringify({data: [${JSON.stringify(national)}], meta: {total: 26}}));
+    if (url.hostname === 'tabular-api.data.gouv.fr') return new Response(JSON.stringify({data: [
+      ${JSON.stringify(national)},
+      {...${JSON.stringify(national)}, Nom_du_POI: 'Deuxième jour', Periodes_regroupees: '2027-06-16<->2027-06-16'},
+      {...${JSON.stringify(national)}, Nom_du_POI: 'Premier jour', Periodes_regroupees: '2027-06-15<->2027-06-15'},
+      {...${JSON.stringify(national)}, Nom_du_POI: 'Même jour', Periodes_regroupees: '2027-06-15<->2027-06-15'}
+    ], meta: {total: 26}}));
     if (url.hostname === 'opendata.clermontmetropole.eu') return new Response(JSON.stringify({total_count: 1, results: [${JSON.stringify(collectiviteRecords.clermont)}]}));
     throw new Error('Requête inattendue');
   }`);
@@ -666,23 +702,32 @@ test('public site searches open sources without accessing or writing local data'
   await page.click('#commune-results button');
   assert.match(await page.text('#commune-selected'), /65360/u);
   await page.click('#national-form button');
-  await page.wait("document.querySelectorAll('#national-results article').length === 1");
+  await page.wait("document.querySelectorAll('#national-results article').length === 4");
+  assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#national-results .date-heading')].map(e => e.textContent)"),
+    ['mardi 15 juin 2027', 'mercredi 16 juin 2027', 'Dates multiples ou à vérifier']);
+  assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#national-results article h3')].map(e => e.textContent)"),
+    ['Premier jour', 'Même jour', 'Deuxième jour', '<img src=x onerror=alert(1)>']);
+  assert.equal(await page.evaluate("document.querySelector('#national-results article').firstElementChild.textContent"), '65360 Saint-Martin');
+  assert.equal(await page.evaluate("document.querySelector('#national-results article').firstElementChild.className"), 'event-place');
+  assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
   assert.match(await page.text('#national-results'), /<img src=x onerror=alert\(1\)>/u);
   assert.equal(await page.evaluate("document.querySelectorAll('#national-results img').length"), 0);
   assert.match(await page.text('#national-results'), /Producteur fictif.*Licence Ouverte 2.0/us);
+  assert.match(await page.text('#national-results'), /15\/06\/2027 au 16\/06\/2027/u);
   assert.equal(await page.evaluate("document.querySelector('#national-results a').href"), sourceRecord.URI_ID_du_POI);
   assert.match(await page.text('#national-status'), /65360/u);
   await page.evaluate("(() => { const input = document.getElementById('date-start'); input.value = '9999-12-30'; input.dispatchEvent(new Event('input', { bubbles: true })); })()");
   assert.match(await page.text('#national-status'), /0 résultat\(s\).*filtre de dates/us);
   assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 0);
   await page.evaluate("(() => { const input = document.getElementById('date-start'); input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); })()");
-  assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 1);
+  assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 4);
   await page.click('#national-next');
   await page.wait("document.getElementById('national-status').textContent.includes('Page 2')");
   await page.select('#collectivite-source', 'clermont');
   await page.fill('#collectivite-city', 'Clermont-Ferrand');
   await page.click('#collectivite-form button');
   await page.wait("document.querySelectorAll('#collectivite-results article').length === 1");
+  assert.equal(await page.evaluate("document.querySelector('#collectivite-results article').firstElementChild.className"), 'event-place');
   assert.match(await page.text('#collectivite-results'), /Clermont Auvergne Volcans.*Licence Ouverte 2.0/us);
   await page.fill('#links-query', '973');
   assert.match(await page.text('#links-status'), /Guyane\. 2 lien/u);
@@ -890,6 +935,7 @@ test('browser searches each municipal source without saving results', {
     await page.fill('#collectivite-commune', city);
     await page.click('#collectivite-submit');
     await page.wait(`document.querySelector('#collectivite-results h3')?.textContent === ${JSON.stringify(title)}`);
+    assert.equal(await page.evaluate("document.querySelector('#collectivite-results article').firstElementChild.className"), 'event-place');
     assert.ok((await page.text('#collectivite-results')).includes(license));
     assert.equal(await page.evaluate("document.querySelectorAll('#collectivite-results button').length"), 0);
     if (source !== 'nantes') assert.match(await page.text('#collectivite-results'), /dates intermédiaires sont à vérifier/u);
@@ -900,6 +946,37 @@ test('browser searches each municipal source without saving results', {
   await page.wait("document.getElementById('collectivite-status').textContent.includes('Page 2')");
   assert.equal(await page.evaluate("document.getElementById('collectivite-next').disabled"), true);
   assert.equal(await fs.readFile(f.file, 'utf8'), '[]');
+});
+
+test('local browser groups saved and source results by their exact day', {
+  skip: !browserPath, timeout: 120000
+}, async t => {
+  const f = await fixture(t, { fetchDatatourisme: async () => new Response(JSON.stringify({
+    data: [
+      { ...sourceRecord, Nom_du_POI: 'Période', Periodes_regroupees: '2027-06-15<->2027-06-16' },
+      { ...sourceRecord, Nom_du_POI: 'Jour unique', Periodes_regroupees: '2027-06-15<->2027-06-15' },
+      { ...sourceRecord, Nom_du_POI: 'Date inconnue', Periodes_regroupees: 'inconnue' }
+    ], meta: { total: 3 }
+  })) });
+  await fs.writeFile(f.file, JSON.stringify([
+    { ...example, titre: 'Deuxième jour', date: '2027-06-16' },
+    { ...example, titre: 'Premier jour', date: '2027-06-15' }
+  ]));
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.page(f.base, "document.querySelectorAll('#results article').length === 2");
+  assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#results .date-heading')].map(e => e.textContent)"),
+    ['mardi 15 juin 2027', 'mercredi 16 juin 2027']);
+  assert.equal(await page.evaluate("document.querySelector('#results article').firstElementChild.textContent"), example.commune);
+  await page.fill('#source-commune', 'Ville-exemple');
+  await page.click('#source-submit');
+  await page.wait("document.querySelectorAll('#source-results article').length === 3");
+  assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#source-results .date-heading')].map(e => e.textContent)"),
+    ['mardi 15 juin 2027', 'Dates multiples ou à vérifier']);
+  assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#source-results article h3')].map(e => e.textContent)"),
+    ['Jour unique', 'Période', 'Date inconnue']);
+  assert.equal(await page.evaluate("document.querySelector('#source-results article').firstElementChild.className"), 'event-place');
+  assert.equal(await page.evaluate("document.querySelector('#source-results article:last-of-type button').disabled"), true);
 });
 
 test('browser prepares an import without overwriting drafts and keeps attribution after editing', {
@@ -917,13 +994,13 @@ test('browser prepares an import without overwriting drafts and keeps attributio
   await page.fill('#source-commune', 'Ville-exemple');
   await page.click('#source-submit');
   await page.wait("document.querySelectorAll('#source-results article').length === 2");
-  assert.equal(await page.evaluate("document.querySelector('#source-results article:nth-child(2) button').disabled"), true);
+  assert.equal(await page.evaluate("document.querySelector('#source-results article:nth-of-type(2) button').disabled"), true);
   await page.fill('#titre', 'Saisie à conserver');
   await page.evaluate('window.confirm = () => false');
-  await page.click('#source-results article:first-child button');
+  await page.click('#source-results article:first-of-type button');
   assert.equal(await page.evaluate("document.getElementById('titre').value"), 'Saisie à conserver');
   await page.evaluate('window.confirm = () => true');
-  await page.click('#source-results article:first-child button');
+  await page.click('#source-results article:first-of-type button');
   assert.equal(await page.evaluate("document.getElementById('date').value"), '');
   assert.equal(await page.evaluate("document.getElementById('lieu').value"), '');
   assert.match(await page.text('#prepared-source'), /Producteur fictif.*Licence Ouverte 2.0.*2027-07-01/u);
@@ -949,7 +1026,7 @@ test('browser prepares an import without overwriting drafts and keeps attributio
   await page.click('#reload');
   await page.wait("document.querySelector('#results h3')?.textContent === 'Événement vérifié'");
   assert.match(await page.text('#results'), /Producteur fictif.*Licence Ouverte 2.0/u);
-  await page.click('#source-results article:first-child button');
+  await page.click('#source-results article:first-of-type button');
   await page.fill('#lieu', 'Lieu conservé');
   await page.evaluate("document.getElementById('date').value = '2027-06-15'");
   await fs.writeFile(f.file, JSON.stringify(saved, null, 2));
@@ -1133,16 +1210,16 @@ test('local browser can edit, cancel and confirm deletion of local events', {
   const browser = await launchBrowser();
   t.after(() => browser.close());
   const page = await browser.page(f.base, "document.readyState === 'complete' && document.querySelectorAll('#results article').length === 2");
-  await page.click('#results article:first-child button:first-child');
+  await page.click('#results article:first-of-type button:first-child');
   assert.equal(await page.evaluate("document.getElementById('titre').value"), 'Premier');
   await page.fill('#titre', 'Modifié');
   await page.click('#save-event');
   await page.wait("document.querySelector('#results h3')?.textContent === 'Modifié'");
-  await page.click('#results article:first-child button:first-child');
+  await page.click('#results article:first-of-type button:first-child');
   await page.fill('#titre', 'Ne pas conserver');
   await page.click('#cancel-edit');
   assert.equal(await page.text('#results h3'), 'Modifié');
-  await page.click('#results article:first-child button:nth-child(2)');
+  await page.click('#results article:first-of-type button:nth-child(2)');
   await page.wait("document.querySelectorAll('#results article').length === 1");
   const saved = JSON.parse(await fs.readFile(f.file, 'utf8'));
   assert.deepEqual(saved.map(item => item.titre), ['Second']);

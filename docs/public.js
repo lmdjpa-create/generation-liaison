@@ -32,7 +32,38 @@
           }
           return { ranges, unknown };
         }
-        const api = { validDate, parsePeriods };
+        function periodDay(value) {
+          const { ranges, unknown } = parsePeriods(value);
+          return !unknown && ranges.length === 1 && ranges[0][0] === ranges[0][1] ? ranges[0][0] : "";
+        }
+        function formatPeriods(value) {
+          return value.split("|").map((period) => {
+            const match = period.match(/^(\d{4})-(\d{2})-(\d{2})<->(\d{4})-(\d{2})-(\d{2})$/u);
+            if (!match) return period;
+            const start = `${match[3]}/${match[2]}/${match[1]}`;
+            const end = `${match[6]}/${match[5]}/${match[4]}`;
+            return start === end ? start : `${start} au ${end}`;
+          }).join(" ; ");
+        }
+        function boundsDay(start, end) {
+          if (!/^\d{4}-\d{2}-\d{2}(?:$|T)/u.test(start) || !/^\d{4}-\d{2}-\d{2}(?:$|T)/u.test(end)) return "";
+          const day = start.slice(0, 10);
+          return validDate(day) && day === end.slice(0, 10) ? day : "";
+        }
+        function groupByDay(items, getDay) {
+          const groups = /* @__PURE__ */ new Map();
+          for (const item of items) {
+            const day = getDay(item);
+            if (!groups.has(day)) groups.set(day, []);
+            groups.get(day).push(item);
+          }
+          return [...groups].sort(([a], [b]) => a === b ? 0 : !a ? 1 : !b ? -1 : a.localeCompare(b));
+        }
+        function dayLabel(day) {
+          if (!day) return "Dates multiples ou à vérifier";
+          return new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(/* @__PURE__ */ new Date(`${day}T00:00:00Z`));
+        }
+        const api = { validDate, parsePeriods, periodDay, formatPeriods, boundsDay, groupByDay, dayLabel };
         if (typeof module !== "undefined" && module.exports) module.exports = api;
         else root.agendaPeriods = api;
       })(globalThis);
@@ -406,7 +437,7 @@
       var { searchDatatourisme } = require_datatourisme();
       var { searchCollectivite } = require_collectivites();
       var { findCommunes } = require_communes();
-      var { validDate, parsePeriods } = require_periodes();
+      var { validDate, parsePeriods, periodDay, formatPeriods, boundsDay, groupByDay, dayLabel } = require_periodes();
       var byId = (id) => document.getElementById(id);
       var fetchPublic = (url, options) => fetch(url, { ...options, credentials: "omit", referrerPolicy: "no-referrer" });
       var normalize = (value) => value.normalize("NFD").replace(/[\u0300-\u036f]/gu, "").toLocaleLowerCase("fr").replace(/[-\u2010-\u2015'\u2019]/gu, " ").replace(/\s+/gu, " ").trim();
@@ -423,6 +454,13 @@
         const element = document.createElement("p");
         element.textContent = value;
         parent.append(element);
+        return element;
+      }
+      function dateHeading(parent, day) {
+        const heading = document.createElement("h2");
+        heading.className = "date-heading";
+        heading.textContent = dayLabel(day);
+        parent.append(heading);
       }
       function link(parent, url, label) {
         const element = document.createElement("a");
@@ -459,18 +497,21 @@
           return matches;
         });
         byId("national-status").textContent = `Page ${nationalData.page} · ${visible.length} résultat(s) affiché(s) sur ${nationalData.total} correspondance(s) selon DATAtourisme.` + (nationalQuery.postal ? ` Le total concerne le code postal ${nationalQuery.postal} ; seul « ${nationalQuery.commune} » est retenu sur cette page.` : "") + (filtering ? " Le filtre de dates ne concerne que cette page." : "") + (unknown ? ` ${unknown} résultat(s) aux dates non interprétables masqué(s).` : "") + (nationalData.ignored ? ` ${nationalData.ignored} résultat(s) incomplet(s) non affiché(s).` : "") + (nationalData.nonMatching ? ` ${nationalData.nonMatching} résultat(s) sans correspondance non affiché(s).` : "") + (nationalData.total > 2500 ? " Les 2 500 premières correspondances sont accessibles." : "");
-        for (const item of visible) {
-          const card = document.createElement("article");
-          card.className = "event";
-          const title = document.createElement("h3");
-          title.textContent = item.titre;
-          card.append(title);
-          line(card, `${item.codePostal} ${item.commune}`);
-          line(card, item.lieu ? `Lieu indiqué : ${item.lieu}` : "Lieu précis à confirmer auprès de la source.");
-          line(card, `Périodes indiquées : ${item.periodes}`);
-          line(card, `Producteur : ${item.auteur} · Mise à jour : ${item.miseAJour} · Licence Ouverte 2.0`);
-          link(card, item.source, "Voir la source DATAtourisme");
-          results.append(card);
+        for (const [day, items] of groupByDay(visible, (item) => periodDay(item.periodes))) {
+          dateHeading(results, day);
+          for (const item of items) {
+            const card = document.createElement("article");
+            card.className = "event";
+            line(card, [item.codePostal, item.commune].filter(Boolean).join(" ")).className = "event-place";
+            const title = document.createElement("h3");
+            title.textContent = item.titre;
+            card.append(title);
+            line(card, item.lieu ? `Lieu indiqué : ${item.lieu}` : "Lieu précis à confirmer auprès de la source.");
+            line(card, `Périodes indiquées : ${formatPeriods(item.periodes)}`);
+            line(card, `Producteur : ${item.auteur} · Mise à jour : ${item.miseAJour} · Licence Ouverte 2.0`);
+            link(card, item.source, "Voir la source DATAtourisme");
+            results.append(card);
+          }
         }
         setPages("national", nationalData);
       }
@@ -585,18 +626,21 @@
           const data = await searchCollectivite(query.source, query.commune, { ...query, fetchImpl: fetchPublic });
           collectivityQuery = query;
           byId("collectivite-status").textContent = `Page ${data.page} · ${data.results.length} résultat(s) affiché(s) sur ${data.total} correspondance(s).` + (data.ignored ? ` ${data.ignored} résultat(s) incomplet(s) non affiché(s).` : "") + (data.total > 2500 ? " Les 2 500 premières correspondances sont accessibles." : "");
-          for (const item of data.results) {
-            const card = document.createElement("article");
-            card.className = "event";
-            const title = document.createElement("h3");
-            title.textContent = item.titre;
-            card.append(title);
-            line(card, item.commune);
-            line(card, item.lieu ? `Lieu indiqué : ${item.lieu}` : "Lieu précis à confirmer auprès de la source.");
-            line(card, `Bornes indiquées : ${item.debut} — ${item.fin}`);
-            line(card, `Producteur : ${item.auteur} · Mise à jour${item.miseAJourDuJeu ? " du jeu" : ""} : ${item.miseAJour} · ${licenses[query.source]}`);
-            link(card, item.lien, "Voir la source");
-            byId("collectivite-results").append(card);
+          for (const [day, items] of groupByDay(data.results, (item) => boundsDay(item.debut, item.fin))) {
+            dateHeading(byId("collectivite-results"), day);
+            for (const item of items) {
+              const card = document.createElement("article");
+              card.className = "event";
+              line(card, item.commune).className = "event-place";
+              const title = document.createElement("h3");
+              title.textContent = item.titre;
+              card.append(title);
+              line(card, item.lieu ? `Lieu indiqué : ${item.lieu}` : "Lieu précis à confirmer auprès de la source.");
+              line(card, `Bornes indiquées : ${item.debut} — ${item.fin}`);
+              line(card, `Producteur : ${item.auteur} · Mise à jour${item.miseAJourDuJeu ? " du jeu" : ""} : ${item.miseAJour} · ${licenses[query.source]}`);
+              link(card, item.lien, "Voir la source");
+              byId("collectivite-results").append(card);
+            }
           }
           setPages("collectivite", data);
         } catch (error) {
