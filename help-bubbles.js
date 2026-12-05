@@ -7,6 +7,7 @@
       const selector = details.getAttribute('data-help-for');
       const targets = selector ? [...document.querySelectorAll(selector)] : [summary];
       if (!bubble.id) bubble.id = `gl-help-description-${index + 1}`;
+      if (!bubble.hasAttribute('tabindex')) bubble.setAttribute('tabindex', '0');
       for (const target of targets) {
         const descriptions = (target.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
         if (!descriptions.includes(bubble.id)) {
@@ -18,6 +19,7 @@
       let mouseOpened = false;
       let lastPointerType = null;
       let anchor = summary;
+      let restoringFocus = false;
 
       function cancelTimer() {
         clearTimeout(timer);
@@ -35,7 +37,8 @@
         bubble.style.maxHeight = `${Math.min(available, window.innerHeight * 0.6, 480)}px`;
         const height = bubble.offsetHeight;
         const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
-        const top = belowAnchor ? rect.bottom : Math.max(8, rect.top - height);
+        const preferredTop = belowAnchor ? rect.bottom : rect.top - height;
+        const top = Math.max(8, Math.min(preferredTop, window.innerHeight - height - 8));
         bubble.style.left = `${left}px`;
         bubble.style.top = `${top}px`;
       }
@@ -73,7 +76,9 @@
           if (event.pointerType !== 'touch') schedule(target);
         });
         target.addEventListener('pointerleave', leave);
-        target.addEventListener('focus', () => schedule(target));
+        target.addEventListener('focus', () => {
+          if (!restoringFocus) schedule(target);
+        });
         target.addEventListener('blur', leave);
         if (target !== summary) target.addEventListener('click', () => {
           cancelTimer();
@@ -103,10 +108,21 @@
         if (details.open) position();
       });
       document.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && details.open) {
+        if (event.key === 'Escape') {
           cancelTimer();
-          details.open = false;
-          automatic = false;
+          if (details.open) {
+            const focusInsideBubble = bubble.contains(document.activeElement);
+            details.open = false;
+            automatic = false;
+            if (focusInsideBubble) {
+              restoringFocus = true;
+              try {
+                anchor.focus({ preventScroll: true });
+              } finally {
+                restoringFocus = false;
+              }
+            }
+          }
         }
       });
     });

@@ -79,7 +79,7 @@ details.info-card[data-help-enhanced][open] > summary {
   align-items: center;
 }
 
-button:focus-visible, summary:focus-visible, a:focus-visible {
+button:focus-visible, summary:focus-visible, a:focus-visible, .gl-help-bubble:focus-visible {
   outline: 3px solid #163b72;
   outline-offset: 3px;
 }

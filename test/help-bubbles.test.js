@@ -18,7 +18,10 @@ function setup({ closedParent = false, homepage = false } = {}) {
   });
   const button = makeNode();
   const summary = homepage ? button : makeNode();
-  const bubble = { style: {}, offsetWidth: 200, offsetHeight: 100 };
+  const bubble = {
+    ...makeNode(), style: {}, offsetWidth: 200, offsetHeight: 100,
+    hasAttribute(name) { return Object.hasOwn(this.attrs, name); }
+  };
   const details = {
     ...makeNode(), open: false, dataset: {},
     parentElement: { closest() { return closedParent ? {} : null; } },
@@ -80,6 +83,62 @@ test('keyboard focus opens help and Escape dismisses it; touch uses the native h
   assert.equal(details.open, true);
 });
 
+test('help content can receive keyboard focus for scrolling and Escape returns focus', () => {
+  const { button, bubble, details, document, timers } = setup();
+  assert.equal(bubble.attrs.tabindex, '0');
+  button.focus = () => {
+    document.activeElement = button;
+    button.events.focus();
+  };
+  document.activeElement = button;
+  button.events.focus();
+  timers.get(1).callback();
+  timers.delete(1);
+  document.activeElement = bubble;
+  document.events.keydown({ key: 'Escape' });
+  assert.equal(details.open, false);
+  assert.equal(document.activeElement, button);
+  assert.equal(timers.size, 0);
+});
+
+test('Escape cancels help waiting to open after focus or pointer hover', () => {
+  for (const trigger of ['focus', 'pointerenter']) {
+    const { button, details, document, timers } = setup();
+    if (trigger === 'focus') {
+      document.activeElement = button;
+      button.events.focus();
+    } else {
+      button.events.pointerenter({ pointerType: 'mouse' });
+    }
+    assert.equal(timers.size, 1);
+    document.events.keydown({ key: 'Enter' });
+    assert.equal(timers.size, 1);
+    document.events.keydown({ key: 'Escape' });
+    assert.equal(timers.size, 0);
+    assert.equal(details.open, false);
+  }
+});
+
+test('Escape returns focus from help content to its trigger without reopening it', () => {
+  const { button, bubble, details, document, timers } = setup();
+  const link = {};
+  bubble.contains = node => node === link;
+  button.focus = () => {
+    document.activeElement = button;
+    button.events.focus();
+  };
+  document.activeElement = button;
+  button.events.focus();
+  timers.get(1).callback();
+  timers.delete(1);
+  assert.equal(details.open, true);
+  document.activeElement = link;
+  document.events.keydown({ key: 'Escape' });
+  assert.equal(details.open, false);
+  assert.equal(document.activeElement, button);
+  assert.equal(timers.size, 0);
+});
+
 test('a help bubble stays open while moving into it and cannot open inside a collapsed section', () => {
   const { button, bubble, details, timers } = setup();
   button.events.pointerenter({ pointerType: 'mouse' });
@@ -91,6 +150,20 @@ test('a help bubble stays open while moving into it and cannot open inside a col
   const collapsed = setup({ closedParent: true });
   collapsed.button.events.pointerenter({ pointerType: 'mouse' });
   assert.equal(collapsed.timers.size, 0);
+});
+
+test('help remains visible when its trigger is above or below the viewport', () => {
+  for (const [rect, expectedTop] of [
+    [{ left: 20, top: -300, bottom: -250 }, '8px'],
+    [{ left: 20, top: 900, bottom: 950 }, '392px']
+  ]) {
+    const { button, bubble, details, timers } = setup();
+    button.getBoundingClientRect = () => rect;
+    button.events.focus();
+    timers.get(1).callback();
+    assert.equal(details.open, true);
+    assert.equal(bubble.style.top, expectedTop);
+  }
 });
 
 test('homepage disclosures use the same timed help and keep their native click behavior', () => {
