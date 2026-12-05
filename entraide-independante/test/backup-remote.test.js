@@ -124,9 +124,18 @@ test('backup monitoring checks freshness and integrity across listing pages', as
 test('the official S3 client streams signed uploads and downloads using the S3 protocol', async t => {
   const objects = new Map();
   const server = http.createServer(async (req, res) => {
-    const key = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+    const url = new URL(req.url, 'http://localhost');
+    const key = decodeURIComponent(url.pathname);
     if (!req.headers.authorization?.startsWith('AWS4-HMAC-SHA256 ')) {
       res.writeHead(403).end();
+      return;
+    }
+    if (req.method === 'GET' && url.searchParams.get('list-type') === '2') {
+      const prefix = '/sauvegardes-entraide-generation-liaison/';
+      const entries = [...objects.keys()].filter(item => item.startsWith(prefix)).map(item =>
+        `<Contents><Key>${item.slice(prefix.length)}</Key><LastModified>${new Date().toISOString()}</LastModified></Contents>`).join('');
+      res.writeHead(200, { 'content-type': 'application/xml' }).end(
+        `<?xml version="1.0"?><ListBucketResult><IsTruncated>false</IsTruncated>${entries}</ListBucketResult>`);
       return;
     }
     if (req.method === 'PUT') {
@@ -158,6 +167,7 @@ test('the official S3 client streams signed uploads and downloads using the S3 p
   const key = await backupToObjectStorage(client, source(t));
   const destination = path.join(privateDir, 'backup.sqlite');
   await downloadBackup(client, key, destination);
+  assert.equal((await checkLatestBackup(client, 3600000)).key, key);
   assert.equal(objects.size, 2);
   assert.ok(fs.statSync(destination).size > 0);
 });
