@@ -41,6 +41,16 @@ const sources = {
     end: 'lastdate_end',
     fields: 'uid,title_fr,location_city,firstdate_begin,lastdate_end,updatedat,location_name,location_address,originagenda_title,canonicalurl'
   },
+  clermont: {
+    name: 'Clermont Auvergne Métropole',
+    base: 'https://opendata.clermontmetropole.eu',
+    dataset: 'agenda-vcf',
+    city: 'localisation_adresse_commune_nom',
+    tags: 'informationsfeteetmanifestation_categories_item_libellefr',
+    title: 'nom',
+    end: 'ouverture_datefin',
+    fields: 'id,nom,gestion_datemodification,gestion_membreproprietaire_nom,localisation_adresse_commune_nom,localisation_adresse_nomdulieu,localisation_adresse_adresse1,ouverture_datedebut,ouverture_datefin'
+  },
   occitanie: {
     name: 'Région Occitanie',
     base: 'https://data.laregion.fr',
@@ -167,6 +177,14 @@ async function searchCollectivite(source, commune, { type = 'tous', page = 1, up
       debut = text(record.date_debut); fin = text(record.date_fin); updated = datasetUpdated;
       link = safeLink(record.url, ['www.laregion.fr', 'laregion.fr'], datasetUrl);
       auteur = 'Région Occitanie';
+    } else if (source === 'clermont') {
+      titre = text(record.nom); ville = text(record.localisation_adresse_commune_nom);
+      lieu = [text(record.localisation_adresse_nomdulieu), text(record.localisation_adresse_adresse1)].filter(Boolean).join(' — ');
+      debut = text(record.ouverture_datedebut); fin = text(record.ouverture_datefin);
+      updated = text(record.gestion_datemodification); auteur = text(record.gestion_membreproprietaire_nom);
+      const datasetLink = new URL(datasetUrl);
+      if (typeof record.id === 'string' && /^\d{1,20}$/u.test(record.id)) datasetLink.searchParams.set('refine.id', record.id);
+      link = datasetLink.href;
     } else {
       titre = text(record.title_fr); ville = text(record.location_city); lieu = [text(record.location_name), text(record.location_address)].filter(Boolean).join(' — ');
       debut = text(record.firstdate_begin); fin = text(record.lastdate_end); updated = text(record.updatedat);

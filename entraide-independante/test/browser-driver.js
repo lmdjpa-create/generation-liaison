@@ -92,7 +92,7 @@ async function launchBrowser() {
         socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
       });
     }
-    async function page(url) {
+    async function page(url, readyExpression = "document.readyState === 'complete' && !!document.getElementById('service-status')") {
       const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
       const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
       const result = { requests: [], errors: [] };
@@ -161,7 +161,7 @@ async function launchBrowser() {
       await send('Runtime.enable', {}, sessionId);
       await send('Network.enable', {}, sessionId);
       await send('Page.navigate', { url }, sessionId);
-      await result.wait("document.readyState === 'complete' && !!document.getElementById('service-status')");
+      await result.wait(readyExpression);
       return result;
     }
     return { page, close };

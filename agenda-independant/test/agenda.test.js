@@ -211,6 +211,7 @@ test('commune directory is explicit, bounded and supports names and postal codes
   let result = await response.json();
   assert.equal(result.communes.length, 2);
   assert.equal(result.ignored, 1);
+  assert.equal(result.communes[1].codeDepartement, '65');
   assert.equal(queries[0].searchParams.get('nom'), 'Saint-Martin');
   response = await fetch(`${f.base}/api/communes?recherche=65360`, { headers });
   result = await response.json();
@@ -283,11 +284,13 @@ test('browser can select a village without overwriting an event draft', {
   const browser = await launchBrowser();
   t.after(() => browser.close());
   const page = await browser.page(f.base, "document.readyState === 'complete' && document.getElementById('status').textContent.includes('Aucun')");
-  assert.equal(await page.evaluate("document.querySelectorAll('section[aria-labelledby=\"titre-autres-agendas\"] a[target=\"_blank\"][rel=\"noopener noreferrer\"]').length"), 136);
+  assert.equal(await page.evaluate("document.querySelectorAll('section[aria-labelledby=\"titre-autres-agendas\"] a[target=\"_blank\"][rel=\"noopener noreferrer\"]').length"), 140);
   assert.equal(await page.evaluate("!!document.querySelector('section[aria-labelledby=\"titre-autres-agendas\"] a[href=\"https://allezonsort.fr/\"]')"), true);
   assert.equal(await page.evaluate("!!document.querySelector('section[aria-labelledby=\"titre-autres-agendas\"] a[href^=\"https://data.paysdelaloire.fr/explore/dataset/234400034_070-002\"]')"), true);
   assert.match(await page.text('section[aria-labelledby="titre-autres-agendas"]'), /Lille.*Lyon.*Marseille.*Rennes.*Strasbourg/us);
   for (const url of [
+    'https://973.agendaculturel.fr/',
+    'https://www.reunionest.fr/agenda-et-evenements',
     'https://www.ot-mariegalante.com/manifestations',
     'https://www.vivre-a-spm.fr/agendas/',
     'https://www.escape-sxm.com/calendrier-evenements-saint-martin.html',
@@ -317,6 +320,8 @@ test('browser can select a village without overwriting an event draft', {
     'https://vivospot.fr/departement/val-d-oise',
     'https://vivospot.fr/departement/yvelines',
     'https://vivospot.fr/departement/cote-d-or',
+    'https://www.cotedor.fr/liste-des-evenements',
+    'https://www.dijon.fr/toute-lactu-de-dijon/agenda/',
     'https://vivospot.fr/departement/saone-et-loire',
     'https://vivospot.fr/departement/yonne',
     'https://vivospot.fr/departement/indre-et-loire',
@@ -419,10 +424,26 @@ test('browser can select a village without overwriting an event draft', {
     assert.equal(await page.evaluate(`!!document.querySelector('section[aria-labelledby="titre-autres-agendas"] a[href="${url}"][target="_blank"][rel="noopener noreferrer"]')`), true);
   }
   assert.match(await page.text('section[aria-labelledby="titre-autres-agendas"]'), /ni recherchés ici ni enregistrés/u);
-  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group').length"), 15);
+  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group').length"), 24);
   assert.equal(await page.evaluate("[...document.querySelectorAll('.agenda-links-group')].find(group => group.querySelector('h3').textContent === 'Occitanie').contains(document.querySelector('a[href=\"https://www.lozere-tourisme.com/agenda-evenements/agenda/\"]'))"), true);
   await page.fill('#titre', 'Saisie conservée');
+  assert.equal(await page.evaluate("document.querySelectorAll('#agenda-links-group option').length"), 25);
+  await page.select('#agenda-links-group', 'Guadeloupe');
+  assert.match(await page.text('#agenda-links-status'), /^2 liens correspondants\.$/u);
+  assert.match(await page.text('.agenda-links-group:not([hidden])'), /Marie-Galante/u);
+  await page.select('#agenda-links-group', 'La Réunion');
+  assert.match(await page.text('#agenda-links-status'), /^4 liens correspondants\.$/u);
+  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group:not([hidden])').length"), 1);
+  assert.equal(await page.evaluate("document.getElementById('titre').value"), 'Saisie conservée');
+  await page.select('#agenda-links-group', 'Occitanie');
+  assert.match(await page.text('#agenda-links-status'), /^14 liens correspondants\.$/u);
+  assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), 'Occitanie');
+  assert.match(await page.text('.agenda-links-group:not([hidden])'), /Lozère/u);
+  await page.select('#agenda-links-group', '');
+  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 140);
+  assert.equal(await page.text('#agenda-links-status'), '140 liens affichés.');
   await page.fill('#agenda-links-query', 'ile-de-france');
+  assert.equal(await page.evaluate("document.querySelector('#agenda-links-group').value"), 'Île-de-France');
   assert.match(await page.text('#agenda-links-status'), /^8 liens correspondants\.$/u);
   assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 8);
   assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group:not([hidden])').length"), 1);
@@ -437,6 +458,7 @@ test('browser can select a village without overwriting an event draft', {
   assert.match(await page.text('.agenda-links-group:not([hidden])'), /Lozère/u);
   await page.fill('#agenda-links-query', 'occit');
   assert.match(await page.text('#agenda-links-status'), /^1 lien correspondant\.$/u);
+  assert.equal(await page.evaluate("document.querySelector('#agenda-links-group').value"), '');
   await page.fill('#agenda-links-query', 'martinique');
   assert.match(await page.text('#agenda-links-status'), /^3 liens correspondants\.$/u);
   await page.fill('#agenda-links-query', 'lozere');
@@ -447,12 +469,50 @@ test('browser can select a village without overwriting an event draft', {
   assert.match(await page.text('#agenda-links-status'), /^2 liens correspondants\.$/u);
   await page.fill('#agenda-links-query', 'indre');
   assert.match(await page.text('#agenda-links-status'), /^2 liens correspondants\.$/u);
+  await page.fill('#agenda-links-query', '63');
+  assert.match(await page.text('#agenda-links-status'), /^Département : Puy-de-Dôme\. 1 lien correspondant\.$/u);
+  assert.match(await page.text('.agenda-links-group li:not([hidden])'), /Puy-de-Dôme/u);
+  assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), '63');
+  await page.fill('#agenda-links-query', '01');
+  assert.match(await page.text('#agenda-links-status'), /^Département : Ain\. 1 lien correspondant\.$/u);
+  await page.fill('#agenda-links-query', '42');
+  assert.match(await page.text('#agenda-links-status'), /^Département : Loire\. 1 lien correspondant\.$/u);
+  assert.match(await page.text('.agenda-links-group li:not([hidden])'), /^Loire :/u);
+  await page.fill('#agenda-links-query', '21');
+  assert.match(await page.text('#agenda-links-status'), /^Département : Côte-d'Or\. 3 liens correspondants\.$/u);
+  assert.equal(await page.evaluate("[...document.querySelectorAll('.agenda-links-group li:not([hidden])')].some(item => item.textContent.includes('Dijon'))"), true);
+  for (const code of ['67', '68']) {
+    await page.fill('#agenda-links-query', code);
+    assert.match(await page.text('.agenda-links-group li:not([hidden])'), /Alsace, Bas-Rhin et Haut-Rhin/u);
+  }
+  for (const [code, name] of [['25', 'Doubs'], ['39', 'Jura'], ['70', 'Haute-Saône'], ['90', 'Territoire de Belfort']]) {
+    await page.fill('#agenda-links-query', code);
+    assert.match(await page.text('#agenda-links-status'), /1 lien correspondant\.$/u);
+    assert.ok((await page.text('.agenda-links-group li:not([hidden])')).includes(name));
+  }
+  await page.fill('#agenda-links-query', '59');
+  assert.match(await page.text('#agenda-links-status'), /2 liens correspondants\.$/u);
+  assert.equal(await page.evaluate("[...document.querySelectorAll('.agenda-links-group li:not([hidden])')].some(item => item.textContent.includes('Lille'))"), true);
+  await page.fill('#agenda-links-query', '2a');
+  assert.match(await page.text('#agenda-links-status'), /^Département : Corse-du-Sud\. 1 lien correspondant\.$/u);
+  assert.match(await page.text('.agenda-links-group li:not([hidden])'), /pays d’Ajaccio/u);
+  await page.fill('#agenda-links-query', '2b');
+  assert.match(await page.text('#agenda-links-status'), /^Département : Haute-Corse\. 1 lien correspondant\.$/u);
+  assert.match(await page.text('.agenda-links-group li:not([hidden])'), /Haute-Corse/u);
+  await page.fill('#agenda-links-query', '971');
+  assert.match(await page.text('#agenda-links-status'), /^Département : Guadeloupe\. 2 liens correspondants\.$/u);
+  assert.equal(await page.evaluate("document.querySelector('#agenda-links-group').value"), 'Guadeloupe');
+  await page.fill('#agenda-links-query', '973');
+  assert.match(await page.text('#agenda-links-status'), /^Département : Guyane\. 2 liens correspondants\.$/u);
+  assert.equal(await page.evaluate("document.querySelector('#agenda-links-group').value"), 'Guyane');
+  assert.equal(await page.evaluate("document.getElementById('titre').value"), 'Saisie conservée');
   await page.fill('#agenda-links-query', 'territoire inconnu');
   assert.match(await page.text('#agenda-links-status'), /Aucun lien/u);
   assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group:not([hidden])').length"), 0);
   await page.click('#agenda-links-filter button[type=reset]');
-  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 136);
-  assert.equal(await page.text('#agenda-links-status'), '');
+  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 140);
+  assert.equal(await page.evaluate("document.querySelector('#agenda-links-group').value"), '');
+  assert.equal(await page.text('#agenda-links-status'), '140 liens affichés.');
   assert.equal(await page.evaluate("document.getElementById('titre').value"), 'Saisie conservée');
   await page.click('.commune-help summary');
   await page.fill('#commune-finder-query', 'Saint-Martin');
@@ -465,6 +525,36 @@ test('browser can select a village without overwriting an event draft', {
   assert.deepEqual(communeRequests, ['65']);
   await page.click('#commune-finder-results button:first-child');
   assert.match(await page.text('#commune-selected'), /65360.*Hautes-Pyrénées/u);
+  assert.match(await page.text('#commune-selected'), /raccourci vers les liens du département/u);
+  assert.equal(await page.evaluate("document.getElementById('commune-agenda-links').hidden"), false);
+  assert.equal(await page.evaluate("document.getElementById('commune-agenda-links-help').hidden"), false);
+  await page.evaluate("window.confirm = () => { throw new Error('Confirmation inattendue'); }");
+  await page.click('#commune-agenda-links');
+  await page.click('#commune-agenda-links');
+  assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), '65');
+  await page.click('#agenda-links-restore');
+  assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), '');
+  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 140);
+  assert.equal(await page.text('#agenda-links-status'), '140 liens affichés.');
+  await page.fill('#agenda-links-query', 'Jura');
+  await page.evaluate('window.confirm = () => false');
+  await page.click('#commune-agenda-links');
+  assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), 'Jura');
+  assert.match(await page.text('#agenda-links-status'), /^1 lien correspondant\.$/u);
+  assert.equal(await page.evaluate("document.getElementById('agenda-links-restore').hidden"), true);
+  await page.evaluate('window.confirm = () => true');
+  await page.click('#commune-agenda-links');
+  assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), '65');
+  assert.match(await page.text('#agenda-links-status'), /^Département : Hautes-Pyrénées\. 1 lien correspondant\.$/u);
+  assert.equal(await page.evaluate("document.activeElement.id"), 'agenda-links-query');
+  assert.deepEqual(requests, []);
+  assert.equal(await page.evaluate("document.getElementById('titre').value"), 'Saisie conservée');
+  await page.click('#agenda-links-restore');
+  assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), 'Jura');
+  assert.match(await page.text('#agenda-links-status'), /^1 lien correspondant\.$/u);
+  await page.click('#commune-agenda-links');
+  await page.fill('#agenda-links-query', 'Loire');
+  assert.equal(await page.evaluate("document.getElementById('agenda-links-restore').hidden"), true);
   await page.click('#source-submit');
   await page.wait("document.querySelectorAll('#source-results article').length === 1");
   assert.match(await page.text('#source-results'), /65360 Saint-Martin/u);
@@ -475,7 +565,41 @@ test('browser can select a village without overwriting an event draft', {
   assert.equal(await page.evaluate("document.getElementById('titre').value"), 'Saisie conservée');
   await page.fill('#source-commune', 'autre');
   assert.equal(await page.text('#commune-selected'), '');
+  assert.equal(await page.evaluate("document.getElementById('commune-agenda-links').hidden"), true);
+  assert.equal(await page.evaluate("document.getElementById('commune-agenda-links-help').hidden"), true);
   assert.equal(await fs.readFile(f.file, 'utf8'), '[]');
+});
+
+test('commune shortcut uses the department code and supports older directory responses', {
+  skip: !browserPath, timeout: 120000
+}, async t => {
+  const f = await fixture(t, { fetchCommunes: async url => new Response(JSON.stringify([
+    url.searchParams.get('nom') === 'Inconnu'
+      ? { ...communesFixture[1], departement: { nom: 'Territoire inconnu', code: '975' } }
+      : url.searchParams.get('nom') === 'Ancien'
+      ? { ...communesFixture[1], departement: { nom: 'Hautes-Pyrénées' } }
+      : { ...communesFixture[1], departement: { nom: 'Libellé modifié', code: '65' } }
+  ])) });
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.page(f.base, "document.readyState === 'complete' && document.getElementById('status').textContent.includes('Aucun')");
+  await page.click('.commune-help summary');
+  for (const query of ['Nouveau', 'Ancien']) {
+    await page.fill('#commune-finder-query', query);
+    await page.click('#commune-finder-submit');
+    await page.wait("document.querySelectorAll('#commune-finder-results button').length === 1");
+    await page.click('#commune-finder-results button');
+    assert.equal(await page.evaluate("document.getElementById('commune-agenda-links').hidden"), false);
+    await page.click('#commune-agenda-links');
+    assert.equal(await page.evaluate("document.getElementById('agenda-links-query').value"), '65');
+  }
+  await page.fill('#commune-finder-query', 'Inconnu');
+  await page.click('#commune-finder-submit');
+  await page.wait("document.querySelectorAll('#commune-finder-results button').length === 1");
+  await page.click('#commune-finder-results button');
+  assert.equal(await page.evaluate("document.getElementById('commune-agenda-links').hidden"), true);
+  assert.match(await page.text('#commune-selected'), /Département non reconnu.*nom de territoire/u);
+  assert.equal(await page.evaluate("document.getElementById('agenda-links-query').value"), '65');
 });
 
 const collectiviteRecords = {
@@ -483,6 +607,7 @@ const collectiviteRecords = {
   paris: { title: 'Vide-grenier exemple', address_city: 'Paris', date_start: '2027-06-15T10:00:00+00:00', date_end: '2027-06-17T17:00:00+00:00', updated_at: '2026-12-02T10:00:00+00:00', address_name: 'Place', address_street: 'Paris', url: 'https://www.paris.fr/evenements/exemple' },
   bordeaux: { uid: '12345', title_fr: 'Rencontre exemple', location_city: 'Bordeaux', firstdate_begin: '2027-06-15T10:00:00+00:00', lastdate_end: '2027-06-17T17:00:00+00:00', updatedat: '2026-12-03T10:00:00+00:00', location_name: 'Place', location_address: 'Bordeaux', originagenda_title: 'Association exemple' },
   orleans: { uid: '12346', title_fr: 'Rencontre locale', location_city: 'Olivet', firstdate_begin: '2027-06-15T10:00:00+00:00', lastdate_end: '2027-06-17T17:00:00+00:00', updatedat: '2026-12-03T10:00:00+00:00', location_name: 'Place', location_address: 'Olivet', originagenda_title: 'Agenda exemple', canonicalurl: 'https://openagenda.com/orleans-metropole/events/exemple' },
+  clermont: { id: '12345', nom: 'Marché exemple', localisation_adresse_commune_nom: 'Clermont-Ferrand', localisation_adresse_nomdulieu: 'Place', localisation_adresse_adresse1: 'Rue exemple', ouverture_datedebut: '2027-06-15', ouverture_datefin: '2027-06-17', gestion_datemodification: '2026-12-03', gestion_membreproprietaire_nom: 'Clermont Auvergne Volcans' },
   occitanie: { titre: 'Atelier village', commune: 'Canet', date_debut: '2027-06-15', date_fin: '2027-06-16', adresse: 'Place du village', url: 'https://www.laregion.fr/exemple' },
   frontonnais: { uid: '45678', title_fr: 'Fête du village', location_city: 'Fronton', firstdate_begin: '2027-06-15T10:00:00+00:00', lastdate_end: '2027-06-17T17:00:00+00:00', updatedat: '2026-12-03T10:00:00+00:00', location_name: 'Place', location_address: 'Fronton', originagenda_title: 'Association du village', canonicalurl: 'https://openagenda.com/frontonnais/events/exemple' },
   auterivain: { uid: '34567', title_fr: 'Concert au village', location_city: 'Cintegabelle', firstdate_begin: '2027-06-15T10:00:00+00:00', lastdate_end: '2027-06-17T17:00:00+00:00', updatedat: '2026-12-03T10:00:00+00:00', location_name: 'Place', location_address: 'Cintegabelle', originagenda_title: 'Mairie exemple', canonicalurl: 'https://openagenda.com/ccba/events/exemple' },
@@ -491,7 +616,7 @@ const collectiviteRecords = {
 };
 
 function mockedCollectivite(url, total = 26) {
-  const source = url.hostname.includes('nantes') ? 'nantes' : url.hostname.includes('paris') ? 'paris' : url.hostname.includes('orleans') ? 'orleans' :
+  const source = url.hostname.includes('nantes') ? 'nantes' : url.hostname.includes('paris') ? 'paris' : url.hostname.includes('orleans') ? 'orleans' : url.hostname.includes('clermontmetropole') ? 'clermont' :
     url.hostname.includes('laregion') ? 'occitanie' : url.hostname.includes('haute-garonne') ? (url.pathname.includes('/evenements-publics/') ? 'hautegaronne' : url.pathname.includes('/agenda-du-bassin-auterivain/') ? 'auterivain' : 'frontonnais') :
     url.hostname.includes('paysdelaloire') ? 'paysdelaloire' : 'bordeaux';
   if (source === 'occitanie' && !url.pathname.endsWith('/records')) {
@@ -509,7 +634,7 @@ test('collectivity search limits requests and reports source errors', async t =>
   const endpoint = `${f.base}/api/collectivites`;
   const headers = { 'Sec-Fetch-Site': 'same-origin' };
   assert.equal((await fetch(`${endpoint}?source=nantes&commune=Nantes`)).status, 403);
-  for (const [source, city] of [['nantes', 'Nantes'], ['paris', 'Paris'], ['bordeaux', 'Bordeaux'], ['orleans', 'Olivet'], ['occitanie', 'Canet'], ['frontonnais', 'Fronton'], ['auterivain', 'Cintegabelle'], ['hautegaronne', 'Aurignac'], ['paysdelaloire', 'Angers']]) {
+  for (const [source, city] of [['nantes', 'Nantes'], ['paris', 'Paris'], ['bordeaux', 'Bordeaux'], ['orleans', 'Olivet'], ['clermont', 'Clermont-Ferrand'], ['occitanie', 'Canet'], ['frontonnais', 'Fronton'], ['auterivain', 'Cintegabelle'], ['hautegaronne', 'Aurignac'], ['paysdelaloire', 'Angers']]) {
     const url = `${endpoint}?source=${source}&commune=${city}&type=brocante&page=2&upcoming=1`;
     const response = await fetch(url, { headers });
     assert.equal(response.status, 200);
@@ -626,6 +751,24 @@ test('regional results are rejected when the dataset update date is missing', as
   assert.equal(await fs.readFile(f.file, 'utf8'), '[]');
 });
 
+test('Clermont results retain attribution and exclude incomplete records', async t => {
+  const f = await fixture(t, { fetchCollectivites: async () => new Response(JSON.stringify({
+    total_count: 3,
+    results: [collectiviteRecords.clermont,
+      { ...collectiviteRecords.clermont, id: 'javascript:alert(1)' },
+      { ...collectiviteRecords.clermont, gestion_membreproprietaire_nom: '' }]
+  })) });
+  const response = await fetch(`${f.base}/api/collectivites?source=clermont&commune=Clermont-Ferrand`, { headers: { 'Sec-Fetch-Site': 'same-origin' } });
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.ignored, 1);
+  assert.equal(body.results[0].auteur, 'Clermont Auvergne Volcans');
+  assert.equal(body.results[0].miseAJour, '2026-12-03');
+  assert.match(body.results[0].lien, /^https:\/\/opendata\.clermontmetropole\.eu\/explore\/dataset\/agenda-vcf\/\?refine\.id=12345$/u);
+  assert.equal(body.results[1].lien, 'https://opendata.clermontmetropole.eu/explore/dataset/agenda-vcf/');
+  assert.equal(await fs.readFile(f.file, 'utf8'), '[]');
+});
+
 test('browser searches each municipal source without saving results', {
   skip: !browserPath, timeout: 120000
 }, async t => {
@@ -638,6 +781,7 @@ test('browser searches each municipal source without saving results', {
     ['paris', 'Paris', 'Vide-grenier exemple', 'ODbL'],
     ['bordeaux', 'Bordeaux', 'Rencontre exemple', 'Licence Ouverte'],
     ['orleans', 'Olivet', 'Rencontre locale', 'Licence Ouverte 2.0'],
+    ['clermont', 'Clermont-Ferrand', 'Marché exemple', 'Licence Ouverte 2.0'],
     ['occitanie', 'Canet', 'Atelier village', 'Licence Ouverte 2.0'],
     ['auterivain', 'Cintegabelle', 'Concert au village', 'Licence Ouverte 2.0'],
     ['hautegaronne', 'Aurignac', 'Atelier culturel', 'Licence Ouverte 2.0'],

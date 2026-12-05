@@ -155,6 +155,8 @@
         <div id="commune-finder-results" class="actions"></div>
       </details>
       <p id="commune-selected" role="status" aria-live="polite"></p>
+      <button id="commune-agenda-links" type="button" class="secondary" aria-describedby="commune-agenda-links-help" hidden>Voir les liens du département de cette commune</button>
+      <small id="commune-agenda-links-help" hidden>Ce raccourci remplace le filtre des liens après confirmation si celui-ci est déjà renseigné.</small>
       <p>Sans commune sélectionnée, la source recherche les communes ou codes postaux contenant ce texte. Avec une commune sélectionnée, seuls son nom et son code postal sont retenus dans chaque page. Dans les deux cas, vérifiez les résultats et les autres pages.</p>
       <label class="check" for="source-upcoming"><input id="source-upcoming" type="checkbox"> Afficher seulement les dates en cours ou à venir sur la page affichée</label>
       <div class="fields date-filters">
@@ -200,7 +202,7 @@
       <p>Les résultats peuvent être anciens, annulés ou présents aussi dans DATAtourisme. Vérifiez la date et les conditions auprès de la source. À Paris, les données sont sous licence ODbL ; Nantes et Bordeaux utilisent une Licence Ouverte.</p>
       <form id="collectivite-search">
         <div class="fields">
-          <div><label for="collectivite-source">Source</label><select id="collectivite-source"><option value="nantes">Nantes Métropole</option><option value="paris">Ville de Paris</option><option value="bordeaux">Bordeaux Métropole</option><option value="orleans">Orléans Métropole</option><option value="occitanie">Région Occitanie</option><option value="frontonnais">Frontonnais (Haute-Garonne)</option><option value="auterivain">Bassin Auterivain (Haute-Garonne)</option><option value="hautegaronne">Culture en Haute-Garonne</option><option value="paysdelaloire">Région des Pays de la Loire</option></select></div>
+          <div><label for="collectivite-source">Source</label><select id="collectivite-source"><option value="nantes">Nantes Métropole</option><option value="paris">Ville de Paris</option><option value="bordeaux">Bordeaux Métropole</option><option value="orleans">Orléans Métropole</option><option value="clermont">Clermont-Ferrand</option><option value="occitanie">Région Occitanie</option><option value="frontonnais">Frontonnais (Haute-Garonne)</option><option value="auterivain">Bassin Auterivain (Haute-Garonne)</option><option value="hautegaronne">Culture en Haute-Garonne</option><option value="paysdelaloire">Région des Pays de la Loire</option></select></div>
           <div><label for="collectivite-commune">Commune</label><input id="collectivite-commune" type="search" minlength="2" maxlength="80" required></div>
           <div><label for="collectivite-type">Type d’événement</label><select id="collectivite-type"><option value="tous">Tous les événements</option><option value="brocante">Brocantes et vide-greniers</option></select></div>
         </div>
@@ -219,10 +221,19 @@
       <h2 id="titre-autres-agendas">Consulter d’autres agendas</h2>
       <p>Ces liens ouvrent des sites indépendants : leurs événements ne sont ni recherchés ici ni enregistrés sur cet ordinateur. Chaque agenda ne couvre qu’une partie des événements ou du territoire ; vérifiez les dates et les conditions sur le site concerné.</p>
       <form id="agenda-links-filter" role="search">
-        <label for="agenda-links-query">Filtrer les liens par nom de territoire ou d’agenda</label>
-        <p id="agenda-links-help">Cherchez dans les noms des liens ou saisissez le nom complet d’une région pour afficher son groupe. Les accents sont facultatifs ; vous pouvez remplacer les tirets et apostrophes par des espaces. Le filtre ne cherche pas dans les événements ni dans toutes les communes couvertes.</p>
-        <input id="agenda-links-query" type="search" maxlength="100" placeholder="Ex. Bretagne, Jura, La Réunion" aria-describedby="agenda-links-help">
-        <div class="actions"><button type="reset" class="secondary">Afficher tous les liens</button></div>
+        <div id="agenda-links-group-choice" hidden>
+          <label for="agenda-links-group">Choisir une région ou un groupe</label>
+          <select id="agenda-links-group">
+            <option value="">Tous les liens</option>
+          </select>
+        </div>
+        <label for="agenda-links-query">Filtrer les liens par territoire ou agenda</label>
+        <p id="agenda-links-help">Choisir un groupe remplace le filtre écrit. Vous pouvez aussi chercher dans les noms des liens, saisir le nom complet d’une région ou un numéro de département (par exemple 63 ou 2A). Les accents sont facultatifs ; vous pouvez remplacer les tirets et apostrophes par des espaces. Le filtre ne cherche pas dans les événements ni dans toutes les communes couvertes.</p>
+        <input id="agenda-links-query" type="search" maxlength="100" placeholder="Ex. Bretagne, Jura, 63" aria-describedby="agenda-links-help">
+        <div class="actions">
+          <button type="reset" class="secondary">Afficher tous les liens</button>
+          <button id="agenda-links-restore" type="button" class="secondary" hidden>Rétablir le filtre précédent</button>
+        </div>
         <p id="agenda-links-status" role="status"></p>
       </form>
       <div class="agenda-links-group">
@@ -257,14 +268,16 @@
       <h3>Bourgogne-Franche-Comté</h3>
       <ul>
         <li><a href="https://www.bourgogne-tourisme.com/sejourner/agenda/" target="_blank" rel="noopener noreferrer">Bourgogne : agenda touristique</a></li>
+        <li><a href="https://www.cotedor.fr/liste-des-evenements" target="_blank" rel="noopener noreferrer">Côte-d’Or : agenda du Département</a></li>
         <li><a href="https://vivospot.fr/departement/cote-d-or" target="_blank" rel="noopener noreferrer">Côte-d’Or : agenda indépendant Vivospot</a></li>
+        <li data-departments="21"><a href="https://www.dijon.fr/toute-lactu-de-dijon/agenda/" target="_blank" rel="noopener noreferrer">Dijon : agenda de la Ville</a></li>
         <li><a href="https://vivospot.fr/departement/nievre" target="_blank" rel="noopener noreferrer">Nièvre : agenda indépendant Vivospot</a></li>
         <li><a href="https://vivospot.fr/departement/saone-et-loire" target="_blank" rel="noopener noreferrer">Saône-et-Loire : agenda indépendant Vivospot</a></li>
         <li><a href="https://vivospot.fr/departement/yonne" target="_blank" rel="noopener noreferrer">Yonne : agenda indépendant Vivospot</a></li>
-        <li><a href="https://www.doubs.travel/sejourner/agenda/" target="_blank" rel="noopener noreferrer">Franche-Comté : agenda du Doubs</a></li>
-        <li><a href="https://hautesaonetourisme.com/sejourner/visiter/agenda/" target="_blank" rel="noopener noreferrer">Franche-Comté : agenda de Haute-Saône</a></li>
-        <li><a href="https://www.jura-tourism.com/en-ce-moment/tout-lagenda-du-jura/" target="_blank" rel="noopener noreferrer">Franche-Comté : agenda du Jura</a></li>
-        <li><a href="https://www.belfort-tourisme.com/agenda-fr/" target="_blank" rel="noopener noreferrer">Franche-Comté : agenda du Territoire de Belfort</a></li>
+        <li data-departments="25"><a href="https://www.doubs.travel/sejourner/agenda/" target="_blank" rel="noopener noreferrer">Franche-Comté : agenda du Doubs</a></li>
+        <li data-departments="70"><a href="https://hautesaonetourisme.com/sejourner/visiter/agenda/" target="_blank" rel="noopener noreferrer">Franche-Comté : agenda de Haute-Saône</a></li>
+        <li data-departments="39"><a href="https://www.jura-tourism.com/en-ce-moment/tout-lagenda-du-jura/" target="_blank" rel="noopener noreferrer">Franche-Comté : agenda du Jura</a></li>
+        <li data-departments="90"><a href="https://www.belfort-tourisme.com/agenda-fr/" target="_blank" rel="noopener noreferrer">Franche-Comté : agenda du Territoire de Belfort</a></li>
       </ul>
       </div>
       <div class="agenda-links-group">
@@ -294,7 +307,7 @@
       <h3>Grand Est</h3>
       <ul>
         <li><a href="https://www.grandest.fr/agenda/" target="_blank" rel="noopener noreferrer">Grand Est : agenda de la Région</a></li>
-        <li><a href="https://www.visit.alsace/agenda-sorties-evenements/" target="_blank" rel="noopener noreferrer">Alsace, Bas-Rhin et Haut-Rhin : agenda touristique</a></li>
+        <li data-departments="67 68"><a href="https://www.visit.alsace/agenda-sorties-evenements/" target="_blank" rel="noopener noreferrer">Alsace, Bas-Rhin et Haut-Rhin : agenda touristique</a></li>
         <li><a href="https://www.ardennes.com/preparer-son-sejour/agenda/" target="_blank" rel="noopener noreferrer">Ardennes : agenda touristique</a></li>
         <li><a href="https://www.aube-champagne.com/fr/votre-agenda/" target="_blank" rel="noopener noreferrer">Aube : agenda touristique</a></li>
         <li><a href="https://www.bienvenue-hautemarne.fr/agenda-et-grands-evenements/tout-lagenda/" target="_blank" rel="noopener noreferrer">Haute-Marne : agenda touristique</a></li>
@@ -404,35 +417,82 @@
       <div class="agenda-links-group">
       <h3>Villes et alentours</h3>
       <ul>
-        <li><a href="https://openagenda.com/fr/ville-de-lille" target="_blank" rel="noopener noreferrer">Lille : agenda de la Ville</a></li>
-        <li><a href="https://www.visiterlyon.com/sortir/l-agenda/tous-les-evenements" target="_blank" rel="noopener noreferrer">Lyon : agenda de l’office de tourisme</a></li>
-        <li><a href="https://www.marseille-tourisme.com/vivez-marseille-blog/agenda/" target="_blank" rel="noopener noreferrer">Marseille : agenda de l’office de tourisme</a></li>
+        <li data-departments="59"><a href="https://openagenda.com/fr/ville-de-lille" target="_blank" rel="noopener noreferrer">Lille : agenda de la Ville</a></li>
+        <li data-departments="69"><a href="https://www.visiterlyon.com/sortir/l-agenda/tous-les-evenements" target="_blank" rel="noopener noreferrer">Lyon : agenda de l’office de tourisme</a></li>
+        <li data-departments="13"><a href="https://www.marseille-tourisme.com/vivez-marseille-blog/agenda/" target="_blank" rel="noopener noreferrer">Marseille : agenda de l’office de tourisme</a></li>
         <li><a href="https://www.paris.fr/quefaire" target="_blank" rel="noopener noreferrer">Paris : sorties de la Ville</a></li>
-        <li><a href="https://www.tourisme-rennes.com/sortir/" target="_blank" rel="noopener noreferrer">Rennes : sorties de l’office de tourisme</a></li>
-        <li><a href="https://www.visitstrasbourg.fr/a-voir-a-faire-strasbourg/sortir/agenda/" target="_blank" rel="noopener noreferrer">Strasbourg : agenda de l’office de tourisme</a></li>
+        <li data-departments="35"><a href="https://www.tourisme-rennes.com/sortir/" target="_blank" rel="noopener noreferrer">Rennes : sorties de l’office de tourisme</a></li>
+        <li data-departments="67"><a href="https://www.visitstrasbourg.fr/a-voir-a-faire-strasbourg/sortir/agenda/" target="_blank" rel="noopener noreferrer">Strasbourg : agenda de l’office de tourisme</a></li>
       </ul>
       </div>
       <div class="agenda-links-group">
-      <h3>Corse et outre-mer</h3>
+      <h3>Corse</h3>
       <ul>
         <li><a href="https://agenda.corsica/" target="_blank" rel="noopener noreferrer">Corse : agenda indépendant Agenda Corsica</a></li>
-        <li><a href="https://www.ajaccio-tourisme.com/sortir/agenda/" target="_blank" rel="noopener noreferrer">Corse : agenda du pays d’Ajaccio</a></li>
+        <li data-departments="2A"><a href="https://www.ajaccio-tourisme.com/sortir/agenda/" target="_blank" rel="noopener noreferrer">Corse : agenda du pays d’Ajaccio</a></li>
         <li><a href="https://vivospot.fr/departement/haute-corse" target="_blank" rel="noopener noreferrer">Haute-Corse : agenda indépendant Vivospot</a></li>
+      </ul>
+      </div>
+      <div class="agenda-links-group">
+      <h3>Guadeloupe</h3>
+      <ul>
         <li><a href="https://www.lesilesdeguadeloupe.com/agenda/" target="_blank" rel="noopener noreferrer">Guadeloupe : agenda des Îles de Guadeloupe</a></li>
         <li><a href="https://www.ot-mariegalante.com/manifestations" target="_blank" rel="noopener noreferrer">Guadeloupe : manifestations à Marie-Galante</a></li>
+      </ul>
+      </div>
+      <div class="agenda-links-group">
+      <h3>Guyane</h3>
+      <ul>
         <li><a href="https://agenda.franceguyane.fr/guyane" target="_blank" rel="noopener noreferrer">Guyane : agenda de France-Guyane</a></li>
+        <li><a href="https://973.agendaculturel.fr/" target="_blank" rel="noopener noreferrer">Guyane : sorties du site Agenda Culturel</a></li>
+      </ul>
+      </div>
+      <div class="agenda-links-group">
+      <h3>Martinique</h3>
+      <ul>
         <li><a href="https://openagenda.com/fr/plakatak" target="_blank" rel="noopener noreferrer">Martinique : agenda du nord de l’île</a></li>
         <li><a href="https://sud-martinique-tourisme.com/agenda/" target="_blank" rel="noopener noreferrer">Martinique : agenda du sud de l’île</a></li>
         <li><a href="https://www.martinique-tour.com/pratique/agenda-2/" target="_blank" rel="noopener noreferrer">Martinique : agenda touristique</a></li>
+      </ul>
+      </div>
+      <div class="agenda-links-group">
+      <h3>Mayotte</h3>
+      <ul>
         <li><a href="https://www.mayotte.fr/vie-locale/evenements/agenda" target="_blank" rel="noopener noreferrer">Mayotte : agenda du Département-Région</a></li>
         <li><a href="https://www.sortiramayotte.fr/events" target="_blank" rel="noopener noreferrer">Mayotte : agenda indépendant Sortir à Mayotte</a></li>
+      </ul>
+      </div>
+      <div class="agenda-links-group">
+      <h3>La Réunion</h3>
+      <ul>
         <li><a href="https://openagenda.com/fr/office-de-tourisme-intercommunal-du-nord-de-la-reunion" target="_blank" rel="noopener noreferrer">La Réunion : agenda du nord de l’île</a></li>
+        <li><a href="https://www.reunionest.fr/agenda-et-evenements" target="_blank" rel="noopener noreferrer">La Réunion : agenda de l’est de l’île</a></li>
         <li><a href="https://www.ouest-lareunion.com/agenda" target="_blank" rel="noopener noreferrer">La Réunion : agenda de l’ouest de l’île</a></li>
         <li><a href="https://klf.re/agenda/" target="_blank" rel="noopener noreferrer">La Réunion : agenda indépendant KLF</a></li>
+      </ul>
+      </div>
+      <div class="agenda-links-group">
+      <h3>Saint-Pierre-et-Miquelon</h3>
+      <ul>
         <li><a href="https://www.spm-tourisme.fr/profiter/les-grands-evenements/" target="_blank" rel="noopener noreferrer">Saint-Pierre-et-Miquelon : grands événements touristiques</a></li>
         <li><a href="https://www.vivre-a-spm.fr/agendas/" target="_blank" rel="noopener noreferrer">Saint-Pierre-et-Miquelon : agenda Vivre à SPM</a></li>
+      </ul>
+      </div>
+      <div class="agenda-links-group">
+      <h3>Saint-Martin</h3>
+      <ul>
         <li><a href="https://www.escape-sxm.com/calendrier-evenements-saint-martin.html" target="_blank" rel="noopener noreferrer">Saint-Martin : sélection indépendante Escape des événements 2026</a></li>
+      </ul>
+      </div>
+      <div class="agenda-links-group">
+      <h3>Polynésie française</h3>
+      <ul>
         <li><a href="https://tahititourisme.pf/agenda/" target="_blank" rel="noopener noreferrer">Polynésie française : agenda touristique</a></li>
+      </ul>
+      </div>
+      <div class="agenda-links-group">
+      <h3>Nouvelle-Calédonie</h3>
+      <ul>
         <li><a href="https://www.nouvellecaledonie.travel/pro/annuaire/evenements/" target="_blank" rel="noopener noreferrer">Nouvelle-Calédonie : agenda touristique</a></li>
       </ul>
       </div>

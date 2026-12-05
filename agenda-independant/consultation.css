@@ -27,6 +27,7 @@ input, select, textarea { width: 100%; min-height: 2.8rem; border: 1px solid #a4
 .check { display: flex; align-items: flex-start; gap: .6rem; margin-top: 1rem; }
 .check input { flex: 0 0 auto; width: 1.2rem; min-height: 1.2rem; margin: .25rem 0 0; }
 .date-filters { margin-top: 1rem; }
+#agenda-links-group-choice { margin-bottom: 1rem; }
 textarea { min-height: 7rem; resize: vertical; }
 .description { margin: 1rem 0; }
 .actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }

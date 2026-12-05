@@ -33,9 +33,14 @@ const communeFinderButton = document.getElementById('commune-finder-submit');
 const communeFinderStatus = document.getElementById('commune-finder-status');
 const communeFinderResults = document.getElementById('commune-finder-results');
 const communeSelected = document.getElementById('commune-selected');
+const communeAgendaLinks = document.getElementById('commune-agenda-links');
+const communeAgendaLinksHelp = document.getElementById('commune-agenda-links-help');
 const agendaLinksFilter = document.getElementById('agenda-links-filter');
 const agendaLinksQuery = document.getElementById('agenda-links-query');
+const agendaLinksGroup = document.getElementById('agenda-links-group');
+const agendaLinksGroupChoice = document.getElementById('agenda-links-group-choice');
 const agendaLinksStatus = document.getElementById('agenda-links-status');
+const agendaLinksRestore = document.getElementById('agenda-links-restore');
 const agendaLinksGroups = [...document.querySelectorAll('.agenda-links-group')];
 const labels = { rencontre: 'Rencontre associative', atelier: 'Atelier ou activité', brocante: 'Brocante ou vide-grenier' };
 const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr').trim();
@@ -58,6 +63,7 @@ let sourceQuery = null;
 let sourceLoading = false;
 let sourceData = null;
 let selectedCommune = null;
+let previousAgendaLinksQuery = null;
 
 function updateSaveButton() {
   saveButton.disabled = !loaded || loading || saving || !version;
@@ -150,20 +156,27 @@ function render() {
 
 function filterAgendaLinks() {
   const query = normalizeAgendaLink(agendaLinksQuery.value);
+  const department = [...communeFinderDepartment.options].find(option => option.value && normalizeAgendaLink(option.value) === query);
+  const search = department ? normalizeAgendaLink(department.textContent.replace(/^[^—]+—\s*/u, '')) : query;
+  const selectedGroup = agendaLinksGroups.find(group => normalizeAgendaLink(group.querySelector('h3').textContent) === search);
+  agendaLinksGroup.value = selectedGroup ? selectedGroup.querySelector('h3').textContent : '';
   let count = 0;
   for (const group of agendaLinksGroups) {
     let groupCount = 0;
-    const matchesGroup = query && normalizeAgendaLink(group.querySelector('h3').textContent) === query;
+    const matchesGroup = search && normalizeAgendaLink(group.querySelector('h3').textContent) === search;
     for (const item of group.querySelectorAll('li')) {
-      item.hidden = !matchesGroup && !normalizeAgendaLink(item.textContent).includes(query);
+      const linkTerritory = normalizeAgendaLink(item.querySelector('a').textContent.split(':')[0]);
+      const matchesDepartment = department && (linkTerritory === search || (item.dataset.departments || '').split(' ').includes(department.value));
+      item.hidden = department ? !matchesGroup && !matchesDepartment : !matchesGroup && !normalizeAgendaLink(item.textContent).includes(search);
       if (!item.hidden) groupCount++;
     }
     group.hidden = groupCount === 0;
     count += groupCount;
   }
-  agendaLinksStatus.textContent = !query ? '' : count
+  const prefix = department ? `Département : ${department.textContent.replace(/^[^—]+—\s*/u, '')}. ` : '';
+  agendaLinksStatus.textContent = !query ? `${count} liens affichés.` : prefix + (count
     ? `${count} lien${count > 1 ? 's' : ''} correspondant${count > 1 ? 's' : ''}.`
-    : 'Aucun lien ne correspond à ce nom. Essayez un territoire plus large.';
+    : 'Aucun lien ne correspond à cette recherche. Essayez un territoire plus large.');
 }
 
 async function load() {
@@ -193,13 +206,38 @@ async function load() {
 }
 
 form.addEventListener('submit', event => { event.preventDefault(); render(); });
+for (const group of agendaLinksGroups) {
+  const title = group.querySelector('h3').textContent;
+  agendaLinksGroup.add(new Option(title, title));
+}
+agendaLinksGroupChoice.hidden = false;
 agendaLinksFilter.addEventListener('submit', event => event.preventDefault());
 agendaLinksFilter.addEventListener('reset', event => {
   event.preventDefault();
   agendaLinksQuery.value = '';
+  previousAgendaLinksQuery = null;
+  agendaLinksRestore.hidden = true;
   filterAgendaLinks();
 });
-agendaLinksQuery.addEventListener('input', filterAgendaLinks);
+agendaLinksQuery.addEventListener('input', () => {
+  previousAgendaLinksQuery = null;
+  agendaLinksRestore.hidden = true;
+  filterAgendaLinks();
+});
+agendaLinksGroup.addEventListener('change', () => {
+  agendaLinksQuery.value = agendaLinksGroup.value;
+  previousAgendaLinksQuery = null;
+  agendaLinksRestore.hidden = true;
+  filterAgendaLinks();
+});
+agendaLinksRestore.addEventListener('click', () => {
+  if (previousAgendaLinksQuery === null) return;
+  agendaLinksQuery.value = previousAgendaLinksQuery;
+  previousAgendaLinksQuery = null;
+  agendaLinksRestore.hidden = true;
+  filterAgendaLinks();
+  agendaLinksQuery.focus();
+});
 form.addEventListener('reset', event => {
   event.preventDefault();
   city.value = category.value = localDateStart.value = localDateEnd.value = '';
@@ -210,6 +248,21 @@ reloadButton.addEventListener('click', load);
 sourceCity.addEventListener('input', () => {
   selectedCommune = null;
   communeSelected.textContent = '';
+  communeAgendaLinks.hidden = true;
+  communeAgendaLinksHelp.hidden = true;
+});
+communeAgendaLinks.addEventListener('click', () => {
+  if (!selectedCommune || !selectedCommune.departement) return;
+  const currentQuery = normalizeAgendaLink(agendaLinksQuery.value);
+  if (currentQuery && currentQuery !== normalizeAgendaLink(selectedCommune.departement) &&
+      !window.confirm('Remplacer le filtre des liens en cours par le département de cette commune ?')) return;
+  if (currentQuery !== normalizeAgendaLink(selectedCommune.departement)) {
+    previousAgendaLinksQuery = agendaLinksQuery.value;
+    agendaLinksRestore.hidden = false;
+  }
+  agendaLinksQuery.value = selectedCommune.departement;
+  filterAgendaLinks();
+  agendaLinksQuery.focus();
 });
 for (const input of [communeFinderQuery, communeFinderDepartment]) {
   input.addEventListener('input', () => {
@@ -260,9 +313,17 @@ communeFinder.addEventListener('submit', async event => {
         button.className = 'secondary';
         button.textContent = `${commune.nom} (${postal}, ${commune.departement})`;
         button.addEventListener('click', () => {
-          selectedCommune = { nom: commune.nom, postal };
+          const department = [...communeFinderDepartment.options].find(option => option.value &&
+            (commune.codeDepartement
+              ? option.value === commune.codeDepartement
+              : normalizeAgendaLink(option.textContent.replace(/^[^—]+—\s*/u, '')) === normalizeAgendaLink(commune.departement)));
+          selectedCommune = { nom: commune.nom, postal, departement: department ? department.value : '' };
           sourceCity.value = commune.nom;
-          communeSelected.textContent = `${commune.nom} (${postal}, ${commune.departement}) sélectionné. Lancez la recherche DATAtourisme.`;
+          communeSelected.textContent = `${commune.nom} (${postal}, ${commune.departement}) sélectionné. Lancez la recherche DATAtourisme.` +
+            (department ? ' Le raccourci vers les liens du département est disponible ci-dessous.'
+              : ' Département non reconnu dans la liste locale : recherchez les liens par nom de territoire.');
+          communeAgendaLinks.hidden = !department;
+          communeAgendaLinksHelp.hidden = !department;
           sourceButton.focus();
         });
         communeFinderResults.append(button);
@@ -448,6 +509,7 @@ const localSourceLabels = {
   paris: ['Ville de Paris', 'ODbL'],
   bordeaux: ['Bordeaux Métropole', 'Licence Ouverte'],
   orleans: ['Orléans Métropole', 'Licence Ouverte 2.0'],
+  clermont: ['Clermont Auvergne Métropole', 'Licence Ouverte 2.0'],
   occitanie: ['Région Occitanie', 'Licence Ouverte 2.0'],
   frontonnais: ['Communauté de communes du Frontonnais', 'Licence Ouverte 2.0'],
   auterivain: ['Communauté de communes du Bassin Auterivain', 'Licence Ouverte 2.0'],
@@ -466,7 +528,7 @@ async function searchLocalSource(query) {
   localSourceStatus.textContent = 'Recherche auprès de la collectivité…';
   try {
     const response = await fetch(`/api/collectivites?${new URLSearchParams(query)}`, { cache: 'no-store' });
-    if (response.status === 400 && ['paysdelaloire', 'hautegaronne', 'auterivain', 'orleans'].includes(query.source)) {
+    if (response.status === 400 && ['paysdelaloire', 'hautegaronne', 'auterivain', 'orleans', 'clermont'].includes(query.source)) {
       localSourceStatus.textContent = 'La recherche est invalide ou le serveur local doit être redémarré pour utiliser cette source. Conservez d’abord vos saisies en cours.';
       return;
     }
