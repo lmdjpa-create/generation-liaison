@@ -77,6 +77,16 @@ function dateHeading(parent, day) {
   parent.append(heading);
 }
 
+function sourceTitle(title, label, url) {
+  const link = document.createElement('a');
+  link.href = url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = label;
+  link.setAttribute('aria-label', `${label} — consulter la source (nouvelle fenêtre)`);
+  title.append(link);
+}
+
 function render() {
   results.replaceChildren();
   if (!loaded || loading) return;
@@ -106,7 +116,8 @@ function render() {
       cityLine.className = 'event-place';
       cityLine.textContent = event.commune;
       const title = document.createElement('h3');
-      title.textContent = event.titre;
+      if (event.source) sourceTitle(title, event.titre, event.source.url);
+      else title.textContent = event.titre;
       const details = document.createElement('p');
       const [year, month, day] = event.date.split('-');
       details.textContent = `${labels[event.categorie]} · ${day}/${month}/${year}`;
@@ -116,13 +127,7 @@ function render() {
       description.textContent = event.description;
       const sourceInfo = document.createElement('p');
       if (event.source) {
-        sourceInfo.textContent = `Informations adaptées de ${event.source.auteur} via DATAtourisme · Mise à jour de la source : ${event.source.miseAJour} · Licence Ouverte 2.0. `;
-        const link = document.createElement('a');
-        link.href = event.source.url;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        link.textContent = 'Voir la source';
-        sourceInfo.append(link);
+        sourceInfo.textContent = `Informations adaptées de ${event.source.auteur} via DATAtourisme · Mise à jour de la source : ${event.source.miseAJour} · Licence Ouverte 2.0.`;
       }
       const actions = document.createElement('div');
       actions.className = 'actions';
@@ -439,7 +444,7 @@ function renderSource() {
       const card = document.createElement('article');
       card.className = 'event';
       const title = document.createElement('h3');
-      title.textContent = item.titre;
+      sourceTitle(title, item.titre, item.source);
       const cityLine = document.createElement('p');
       cityLine.className = 'event-place';
       cityLine.textContent = [item.codePostal, item.commune].filter(Boolean).join(' ');
@@ -449,11 +454,6 @@ function renderSource() {
       periods.textContent = `Périodes indiquées : ${agendaPeriods.formatPeriods(item.periodes)}`;
       const credit = document.createElement('p');
       credit.textContent = `Données : ${item.auteur} via DATAtourisme · Mise à jour : ${item.miseAJour} · Licence Ouverte 2.0`;
-      const sourceLink = document.createElement('a');
-      sourceLink.href = item.source;
-      sourceLink.target = '_blank';
-      sourceLink.rel = 'noopener noreferrer';
-      sourceLink.textContent = 'Voir la source DATAtourisme';
       const prepare = document.createElement('button');
       prepare.type = 'button';
       prepare.className = 'secondary';
@@ -465,7 +465,7 @@ function renderSource() {
       const actions = document.createElement('div');
       actions.className = 'actions';
       actions.append(prepare);
-      card.append(cityLine, title, location, periods, credit, sourceLink, actions);
+      card.append(cityLine, title, location, periods, credit, actions);
       if (!ranges.length) {
         const unavailable = document.createElement('p');
         unavailable.textContent = 'Ajout indisponible : aucune période exploitable. Vérifiez la source.';
@@ -554,7 +554,7 @@ async function searchLocalSource(query) {
         const card = document.createElement('article');
         card.className = 'event';
         const title = document.createElement('h3');
-        title.textContent = item.titre;
+        sourceTitle(title, item.titre, item.lien);
         const cityLine = document.createElement('p');
         cityLine.className = 'event-place';
         cityLine.textContent = item.commune;
@@ -564,12 +564,7 @@ async function searchLocalSource(query) {
         dates.textContent = item.debut === item.fin ? `Date indiquée : ${item.debut}` : `Première date indiquée : ${item.debut} · Dernière date indiquée : ${item.fin}. Les dates intermédiaires sont à vérifier.`;
         const credit = document.createElement('p');
         credit.textContent = `Données : ${item.auteur}${item.auteur === publisher ? '' : ` via ${publisher}`} · Mise à jour ${item.miseAJourDuJeu ? 'du jeu' : 'de l’événement'} : ${item.miseAJour} · ${license}`;
-        const link = document.createElement('a');
-        link.href = item.lien;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        link.textContent = 'Voir la source';
-        card.append(cityLine, title, location, dates, credit, link);
+        card.append(cityLine, title, location, dates, credit);
         localSourceResults.append(card);
       }
     }

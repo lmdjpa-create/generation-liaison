@@ -714,7 +714,10 @@ test('public site searches open sources without accessing or writing local data'
   assert.equal(await page.evaluate("document.querySelectorAll('#national-results img').length"), 0);
   assert.match(await page.text('#national-results'), /Producteur fictif.*Licence Ouverte 2.0/us);
   assert.match(await page.text('#national-results'), /15\/06\/2027 au 16\/06\/2027/u);
-  assert.equal(await page.evaluate("document.querySelector('#national-results a').href"), sourceRecord.URI_ID_du_POI);
+  assert.equal(await page.evaluate("document.querySelector('#national-results h3 a').href"), sourceRecord.URI_ID_du_POI);
+  assert.equal(await page.evaluate("document.querySelector('#national-results h3 a').target"), '_blank');
+  assert.equal(await page.evaluate("document.querySelector('#national-results h3 a').rel"), 'noopener noreferrer');
+  assert.doesNotMatch(await page.text('#national-results'), /Voir la source/u);
   assert.match(await page.text('#national-status'), /65360/u);
   await page.evaluate("(() => { const input = document.getElementById('date-start'); input.value = '9999-12-30'; input.dispatchEvent(new Event('input', { bubbles: true })); })()");
   assert.match(await page.text('#national-status'), /0 résultat\(s\).*filtre de dates/us);
@@ -728,6 +731,8 @@ test('public site searches open sources without accessing or writing local data'
   await page.click('#collectivite-form button');
   await page.wait("document.querySelectorAll('#collectivite-results article').length === 1");
   assert.equal(await page.evaluate("document.querySelector('#collectivite-results article').firstElementChild.className"), 'event-place');
+  assert.equal(await page.evaluate("document.querySelector('#collectivite-results h3 a').textContent"), 'Marché exemple');
+  assert.doesNotMatch(await page.text('#collectivite-results'), /Voir la source/u);
   assert.match(await page.text('#collectivite-results'), /Clermont Auvergne Volcans.*Licence Ouverte 2.0/us);
   await page.fill('#links-query', '973');
   assert.match(await page.text('#links-status'), /Guyane\. 2 lien/u);
@@ -936,6 +941,8 @@ test('browser searches each municipal source without saving results', {
     await page.click('#collectivite-submit');
     await page.wait(`document.querySelector('#collectivite-results h3')?.textContent === ${JSON.stringify(title)}`);
     assert.equal(await page.evaluate("document.querySelector('#collectivite-results article').firstElementChild.className"), 'event-place');
+    assert.equal(await page.evaluate("document.querySelector('#collectivite-results h3 a').target"), '_blank');
+    assert.doesNotMatch(await page.text('#collectivite-results'), /Voir la source/u);
     assert.ok((await page.text('#collectivite-results')).includes(license));
     assert.equal(await page.evaluate("document.querySelectorAll('#collectivite-results button').length"), 0);
     if (source !== 'nantes') assert.match(await page.text('#collectivite-results'), /dates intermédiaires sont à vérifier/u);
@@ -976,6 +983,8 @@ test('local browser groups saved and source results by their exact day', {
   assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#source-results article h3')].map(e => e.textContent)"),
     ['Jour unique', 'Période', 'Date inconnue']);
   assert.equal(await page.evaluate("document.querySelector('#source-results article').firstElementChild.className"), 'event-place');
+  assert.equal(await page.evaluate("document.querySelector('#source-results h3 a').href"), sourceRecord.URI_ID_du_POI);
+  assert.doesNotMatch(await page.text('#source-results'), /Voir la source/u);
   assert.equal(await page.evaluate("document.querySelector('#source-results article:last-of-type button').disabled"), true);
 });
 
@@ -1016,7 +1025,8 @@ test('browser prepares an import without overwriting drafts and keeps attributio
   let saved = JSON.parse(await fs.readFile(f.file, 'utf8'));
   assert.deepEqual(saved[0].source, provenance);
   assert.match(await page.text('#results'), /Producteur fictif.*2026-12-01.*Licence Ouverte 2.0/u);
-  assert.equal(await page.evaluate("document.querySelector('#results a').href"), provenance.url);
+  assert.equal(await page.evaluate("document.querySelector('#results h3 a').href"), provenance.url);
+  assert.doesNotMatch(await page.text('#results'), /Voir la source/u);
   await page.click('#results article button:first-child');
   await page.fill('#titre', 'Événement vérifié');
   await page.click('#save-event');

@@ -468,6 +468,7 @@
         element.target = "_blank";
         element.rel = "noopener noreferrer";
         element.textContent = label;
+        element.setAttribute("aria-label", `${label} — consulter la source (nouvelle fenêtre)`);
         parent.append(element);
       }
       function setPages(prefix, data) {
@@ -504,12 +505,11 @@
             card.className = "event";
             line(card, [item.codePostal, item.commune].filter(Boolean).join(" ")).className = "event-place";
             const title = document.createElement("h3");
-            title.textContent = item.titre;
+            link(title, item.source, item.titre);
             card.append(title);
             line(card, item.lieu ? `Lieu indiqué : ${item.lieu}` : "Lieu précis à confirmer auprès de la source.");
             line(card, `Périodes indiquées : ${formatPeriods(item.periodes)}`);
             line(card, `Producteur : ${item.auteur} · Mise à jour : ${item.miseAJour} · Licence Ouverte 2.0`);
-            link(card, item.source, "Voir la source DATAtourisme");
             results.append(card);
           }
         }
@@ -633,12 +633,11 @@
               card.className = "event";
               line(card, item.commune).className = "event-place";
               const title = document.createElement("h3");
-              title.textContent = item.titre;
+              link(title, item.lien, item.titre);
               card.append(title);
               line(card, item.lieu ? `Lieu indiqué : ${item.lieu}` : "Lieu précis à confirmer auprès de la source.");
               line(card, `Bornes indiquées : ${item.debut} — ${item.fin}`);
               line(card, `Producteur : ${item.auteur} · Mise à jour${item.miseAJourDuJeu ? " du jeu" : ""} : ${item.miseAJour} · ${licenses[query.source]}`);
-              link(card, item.lien, "Voir la source");
               byId("collectivite-results").append(card);
             }
           }
