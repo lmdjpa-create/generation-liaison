@@ -58,6 +58,21 @@ test('homepage and mobile app expose a visible skip-to-content link', () => {
   assert.match(mobileSource, /function allerAuContenu\(event\)/);
 });
 
+test('presentation pages let keyboard users skip the navigation in both languages', () => {
+  const styles = fs.readFileSync(path.join(__dirname, '..', 'presentation.css'), 'utf8');
+  assert.match(styles, /\.presentation-skip:focus\s*\{\s*transform: translateY\(0\)/);
+  for (const audience of ['senior', 'proches', 'intervenants', 'residences']) {
+    const page = fs.readFileSync(path.join(__dirname, '..', `presentation-${audience}.html`), 'utf8');
+    assert.match(page, /<a class="presentation-skip" href="#presentation-main">Aller au contenu principal<\/a>/);
+    assert.match(page, /<section class="presentation-hero" id="presentation-main" tabindex="-1">/);
+    assert.ok(page.indexOf('class="presentation-skip"') < page.indexOf('<nav class="presentation-nav"'));
+  }
+  const window = { localStorage: { getItem: () => 'en' } };
+  const document = { documentElement: {}, addEventListener() {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8'), { window, document });
+  assert.equal(window.generationLiaisonTranslate('Aller au contenu principal'), 'Skip to main content');
+});
+
 test('homepage introduces the service and offers clear entry points in both languages', () => {
   const header = source.slice(source.indexOf('<header class="audience-header">'), source.indexOf('</header>'));
   assert.match(header, /<a class="landing-login" href="\/app-mobile\.html#inscription">Créer un espace gratuitement<\/a>/);
@@ -125,10 +140,11 @@ test('homepage offers every audience a photo, sign-in link and detailed informat
     ['Soignants en établissement', 'staff']
   ].entries()) {
     const card = articles[index][1];
-    assert.ok(card.includes(`<h2>${title}</h2>`));
+    assert.ok(card.includes(`<h2 id="audience-${role}-title">${title}</h2>`));
     assert.match(card, /<img src="\/homepage-images\/[^"]+"[^>]*alt="[^"]+"/);
-    assert.ok(card.includes(`<a class="landing-login" href="/app-mobile.html?profil=${role}">Se connecter</a>`));
-    assert.match(card, /<details>\s*<summary>Informations<\/summary>[\s\S]*?<p>/);
+    assert.ok(card.includes(`<a id="login-${role}" class="landing-login" href="/app-mobile.html?profil=${role}" aria-labelledby="login-${role} audience-${role}-title">Se connecter</a>`));
+    assert.ok(card.includes(`<summary id="info-${role}" aria-labelledby="info-${role} audience-${role}-title">Informations</summary>`));
+    assert.match(card, new RegExp(`<a id="presentation-${role}" href="/presentation-[^"]+\\.html" aria-labelledby="presentation-${role} audience-${role}-title">Découvrir la présentation</a>`));
   }
   assert.match(source, /\.audience-card:nth-child\(odd\) img \{ order: 2; \}/);
   assert.match(source, /\.audience-card img \{[^}]*width: 100%;[^}]*height: auto;[^}]*aspect-ratio: 4 \/ 3;[^}]*object-fit: cover;/);
