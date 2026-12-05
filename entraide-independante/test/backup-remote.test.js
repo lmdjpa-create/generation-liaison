@@ -176,3 +176,25 @@ test('scheduler retries failures and stops without overlapping backup operations
     console.log = originalLog;
   }
 });
+
+test('scheduler logs a safe error category without the error message', async () => {
+  const originalError = console.error;
+  const lines = [];
+  let notify;
+  const logged = new Promise(resolve => { notify = resolve; });
+  console.error = (...args) => { lines.push(args); notify(); };
+  let stop;
+  try {
+    stop = startBackupScheduler(async () => {
+      throw Object.assign(new Error('private credential must not be logged'), {
+        name: 'AccessDenied', $metadata: { httpStatusCode: 403 }
+      });
+    });
+    await logged;
+    assert.deepEqual(lines[0].slice(1), ['AccessDenied', 403]);
+    assert.doesNotMatch(JSON.stringify(lines), /private credential/u);
+  } finally {
+    if (stop) await stop();
+    console.error = originalError;
+  }
+});

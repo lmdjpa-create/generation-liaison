@@ -185,8 +185,15 @@ function startBackupScheduler(run, { successDelay = 24 * 60 * 60 * 1000, retryDe
         const key = await run(controller.signal);
         console.log('Sauvegarde distante vérifiée :', key);
         delay = successDelay;
-      } catch {
-        if (!stopped) console.error('Échec de la sauvegarde distante ; une nouvelle tentative est prévue.');
+      } catch (error) {
+        if (!stopped) {
+          const knownErrors = ['AccessDenied', 'InvalidAccessKeyId', 'SignatureDoesNotMatch', 'NoSuchBucket',
+            'InvalidRequest', 'NotImplemented', 'SlowDown', 'TimeoutError', 'AbortError', 'TypeError'];
+          const name = knownErrors.includes(error?.name) ? error.name : 'Error';
+          const status = error?.$metadata?.httpStatusCode;
+          console.error('Échec de la sauvegarde distante ; une nouvelle tentative est prévue.',
+            name, Number.isInteger(status) && status >= 100 && status <= 599 ? status : '');
+        }
       }
       if (!stopped) {
         timer = setTimeout(execute, delay);
