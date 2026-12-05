@@ -1,0 +1,178 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const { once } = require('node:events');
+const { Readable } = require('node:stream');
+const { test } = require('node:test');
+const { S3Client, PutObjectCommand, GetObjectCommand } = require('@aws-sdk/client-s3');
+const { openStore } = require('../store');
+const { readConfig } = require('../config');
+const { prepareRestore } = require('../preparer-restauration');
+const { backupToObjectStorage, downloadBackup, startBackupScheduler } = require('../sauvegarde-distante');
+
+class FakeStorage {
+  constructor() {
+    this.objects = new Map();
+    this.corruptReads = false;
+  }
+
+  async send(command) {
+    const { Key, Bucket } = command.input;
+    assert.equal(Bucket, 'sauvegardes-entraide-generation-liaison');
+    if (command instanceof PutObjectCommand) {
+      const chunks = [];
+      for await (const chunk of command.input.Body) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from([chunk]));
+      }
+      const body = Buffer.concat(chunks);
+      assert.equal(command.input.ContentLength, body.length);
+      assert.equal(command.input.ServerSideEncryption, 'AES256');
+      this.objects.set(Key, { body, metadata: command.input.Metadata });
+      return {};
+    }
+    assert.ok(command instanceof GetObjectCommand);
+    const object = this.objects.get(Key);
+    if (!object) throw new Error('Missing object');
+    const body = Buffer.from(object.body);
+    if (this.corruptReads && Key.endsWith('.sqlite')) body[0] ^= 1;
+    return { Body: Readable.from([body]), ContentLength: body.length, Metadata: object.metadata,
+      ServerSideEncryption: 'AES256' };
+  }
+}
+
+function source(t) {
+  const directory = fs.mkdtempSync(path.join(__dirname, 'remote-backup-'));
+  const dataDir = path.join(directory, 'data');
+  const store = openStore({ dataDir });
+  t.after(() => {
+    store.close();
+    fs.rmSync(directory, { recursive: true, force: true });
+  });
+  store.db.prepare(`INSERT INTO accounts(id, email, password_salt, password_hash, role, created_at)
+    VALUES ('member', 'remote@example.test', 'salt', 'hash', 'member', '2026-01-01')`).run();
+  store.db.prepare("INSERT INTO sessions VALUES ('token', 'member', '2026-01-01', '2027-01-01')").run();
+  return dataDir;
+}
+
+test('remote backup is verified before publishing its manifest and supports isolated recovery', async t => {
+  const dataDir = source(t);
+  const client = new FakeStorage();
+  const privateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'entraide-remote-test-'));
+  t.after(() => fs.rmSync(privateDir, { recursive: true, force: true }));
+  const key = await backupToObjectStorage(client, dataDir);
+  assert.match(key, /^entraide\/.+\.json$/u);
+  assert.equal(client.objects.size, 2);
+  const download = path.join(privateDir, 'download.sqlite');
+  await downloadBackup(client, key, download);
+  const prepared = path.join(privateDir, 'prepared');
+  await prepareRestore(download, prepared);
+  const { DatabaseSync } = require('node:sqlite');
+  const copy = new DatabaseSync(path.join(prepared, 'entraide.sqlite'), { readOnly: true });
+  try {
+    assert.equal(copy.prepare('SELECT email FROM accounts').get().email, 'remote@example.test');
+    assert.equal(copy.prepare('SELECT count(*) AS count FROM sessions').get().count, 0);
+  } finally {
+    copy.close();
+  }
+  const original = fs.readFileSync(download);
+  await assert.rejects(downloadBackup(client, key, download), /EEXIST/u);
+  assert.deepEqual(fs.readFileSync(download), original);
+  client.corruptReads = true;
+  const corrupt = path.join(privateDir, 'corrupt.sqlite');
+  await assert.rejects(downloadBackup(client, key, corrupt), /incohérente/u);
+  assert.equal(fs.existsSync(corrupt), false);
+  await assert.rejects(downloadBackup(client, '../outside.json', corrupt), /invalide/u);
+});
+
+test('a corrupted uploaded copy is never marked as a verified backup', async t => {
+  const client = new FakeStorage();
+  client.corruptReads = true;
+  await assert.rejects(backupToObjectStorage(client, source(t)), /ne correspond pas/u);
+  assert.equal(client.objects.size, 1);
+  assert.ok([...client.objects.keys()].every(key => key.endsWith('.sqlite')));
+});
+
+test('the official S3 client streams signed uploads and downloads using the S3 protocol', async t => {
+  const objects = new Map();
+  const server = http.createServer(async (req, res) => {
+    const key = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+    if (!req.headers.authorization?.startsWith('AWS4-HMAC-SHA256 ')) {
+      res.writeHead(403).end();
+      return;
+    }
+    if (req.method === 'PUT') {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      objects.set(key, { body: Buffer.concat(chunks), sha256: req.headers['x-amz-meta-sha256'],
+        encryption: req.headers['x-amz-server-side-encryption'] });
+      res.writeHead(200, { ETag: '"test"' }).end();
+      return;
+    }
+    const object = objects.get(key);
+    if (!object) {
+      res.writeHead(404).end();
+      return;
+    }
+    const headers = { 'content-length': object.body.length, 'x-amz-server-side-encryption': object.encryption };
+    if (object.sha256) headers['x-amz-meta-sha256'] = object.sha256;
+    res.writeHead(200, headers).end(object.body);
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const client = new S3Client({ endpoint: `http://127.0.0.1:${server.address().port}`, region: 'eu-west-par',
+    forcePathStyle: true, credentials: { accessKeyId: 'test', secretAccessKey: 'test' }, maxAttempts: 1,
+    requestChecksumCalculation: 'WHEN_REQUIRED', responseChecksumValidation: 'WHEN_REQUIRED' });
+  t.after(() => client.destroy());
+  const privateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'entraide-s3-test-'));
+  t.after(() => fs.rmSync(privateDir, { recursive: true, force: true }));
+  const key = await backupToObjectStorage(client, source(t));
+  const destination = path.join(privateDir, 'backup.sqlite');
+  await downloadBackup(client, key, destination);
+  assert.equal(objects.size, 2);
+  assert.ok(fs.statSync(destination).size > 0);
+});
+
+test('remote backup configuration is opt-in and rejects missing or malformed credentials', () => {
+  assert.equal(readConfig({}).backupCredentials, null);
+  assert.throws(() => readConfig({ ENTRAIDE_BACKUP_ENABLED: 'yes' }), /true ou false/u);
+  assert.throws(() => readConfig({ ENTRAIDE_BACKUP_ENABLED: 'true' }), /identifiants S3/u);
+  assert.throws(() => readConfig({ ENTRAIDE_BACKUP_ENABLED: 'true',
+    ENTRAIDE_BACKUP_S3_ACCESS_KEY: 'access', ENTRAIDE_BACKUP_S3_SECRET_KEY: 'bad secret' }), /identifiants S3/u);
+  assert.deepEqual(readConfig({ ENTRAIDE_BACKUP_ENABLED: 'true',
+    ENTRAIDE_BACKUP_S3_ACCESS_KEY: 'access', ENTRAIDE_BACKUP_S3_SECRET_KEY: 'secret' }).backupCredentials,
+  { accessKeyId: 'access', secretAccessKey: 'secret' });
+});
+
+test('scheduler retries failures and stops without overlapping backup operations', async () => {
+  const originalError = console.error;
+  const originalLog = console.log;
+  let calls = 0;
+  let active = 0;
+  let finish;
+  const completed = new Promise(resolve => { finish = resolve; });
+  console.error = () => {};
+  console.log = () => {};
+  let stop;
+  try {
+    stop = startBackupScheduler(async () => {
+      assert.equal(++active, 1);
+      calls++;
+      await new Promise(resolve => setTimeout(resolve, 2));
+      active--;
+      if (calls === 1) throw new Error('failure');
+      finish();
+      return 'verified.json';
+    }, { successDelay: 10000, retryDelay: 5 });
+    const timeout = setTimeout(() => finish(), 1000);
+    await completed;
+    clearTimeout(timeout);
+    assert.equal(calls, 2);
+  } finally {
+    if (stop) await stop();
+    console.error = originalError;
+    console.log = originalLog;
+  }
+});

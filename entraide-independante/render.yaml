@@ -5,7 +5,7 @@ services:
     rootDir: entraide-independante
     plan: 0.5c-512mb
     region: frankfurt
-    buildCommand: node --version
+    buildCommand: npm ci --ignore-scripts
     startCommand: npm start
     autoDeployTrigger: 'off'
     healthCheckPath: /health

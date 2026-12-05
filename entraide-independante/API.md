@@ -1,6 +1,6 @@
 # Entraide indépendante — contrat backend
 
-Application autonome : Node **24+**, HTTP natif, SQLite natif, **aucune dépendance npm**. Aucun import, compte, jeton, mot de passe, fichier `.env` ou stockage du site Génération Liaison n'est utilisé. Aucun déploiement.
+Application autonome : Node **24+**, HTTP natif et SQLite natif. Le client S3 officiel est utilisé pour les sauvegardes distantes facultatives. Aucun import, compte, jeton, mot de passe, fichier `.env` ou stockage du site Génération Liaison n'est utilisé.
 
 ## Lancement (PowerShell)
 
@@ -12,7 +12,7 @@ $env:ENTRAIDE_PILOT_CITY = 'Lyon'
 npm start
 ```
 
-URL par défaut : **http://127.0.0.1:3100**. `npm test` lance les tests d'intégration, sans installation nécessaire.
+URL par défaut : **http://127.0.0.1:3100**. Exécuter `npm ci --ignore-scripts` avant `npm test` ou l'activation des sauvegardes distantes.
 
 Le port est choisi par `ENTRAIDE_PORT` en priorité, puis par `PORT` lorsqu'il est fourni par l'hébergeur, et enfin par défaut à `3100`. Une écoute hors boucle locale exige toujours `ENTRAIDE_PUBLIC_ORIGIN` en HTTPS et un proxy TLS. Cette compatibilité ne configure pas à elle seule le déploiement.
 
@@ -36,7 +36,13 @@ Sur Linux, `ENTRAIDE_REQUIRE_MOUNT=true` empêche le démarrage si le dossier de
 
 Les instantanés automatiques d'un disque Render ne remplacent pas une sauvegarde cohérente de SQLite : [Render déconseille leur restauration pour une base de données](https://render.com/docs/disks#restoring-a-custom-database). Prévoir des sauvegardes de la base hors du disque et tester leur restauration avant publication.
 
-Selon les [limites des disques Render](https://render.com/docs/disks#disk-limitations-and-considerations), un autre service, une tâche ponctuelle ou un cron Render ne peut pas accéder directement au disque de l'application. La production de la copie cohérente doit donc être effectuée là où le disque est accessible ; son transfert sécurisé vers un stockage séparé, sa supervision et sa restauration restent à concevoir et à vérifier. Aucune destination ni automatisation n'est configurée.
+Selon les [limites des disques Render](https://render.com/docs/disks#disk-limitations-and-considerations), un autre service, une tâche ponctuelle ou un cron Render ne peut pas accéder directement au disque de l'application. La production de la copie cohérente doit donc être effectuée là où le disque est accessible.
+
+La sauvegarde OVH reste **désactivée par défaut**. Si `ENTRAIDE_BACKUP_ENABLED=true`, le processus crée une copie SQLite cohérente au démarrage puis après chaque intervalle de 24 heures suivant la dernière réussite. Il la transmet au conteneur OVH de Paris, relit tout l'objet pour vérifier sa taille, son SHA-256 et son chiffrement AES-256, puis publie et relit un manifeste. En cas d'échec, il journalise une erreur sans détail sensible et réessaie après une heure. Les identifiants `ENTRAIDE_BACKUP_S3_ACCESS_KEY` et `ENTRAIDE_BACKUP_S3_SECRET_KEY` doivent être saisis comme secrets par leur propriétaire, jamais dans le dépôt ou en ligne de commande. Ils ne doivent donner accès qu'au conteneur de sauvegarde.
+
+Pour préparer une restauration, récupérer le nom du manifeste `.json` confirmé dans les journaux ou dans le préfixe `entraide/` du conteneur, puis exécuter `npm run download-backup -- MANIFESTE NOUVEAU_FICHIER` dans un environnement privé disposant des mêmes identifiants S3. Le fichier ne doit pas déjà exister. Ensuite, utiliser `npm run prepare-restore -- NOUVEAU_FICHIER NOUVEAU_DOSSIER_PRIVE` et vérifier la copie isolée avant toute mise en service. Ne jamais restaurer directement sur la base active.
+
+Les sauvegardes ne sont **pas automatiquement supprimées** : surveiller l'espace et les coûts. Un transfert interrompu peut laisser un objet sans manifeste ; ce n'est pas une sauvegarde confirmée. Le conteneur existant n'a ni Object Lock ni versioning, et ses identifiants d'écriture peuvent permettre des suppressions : une sauvegarde peut donc être perdue en cas de compromission. La supervision effective, la politique de conservation et un exercice réel de restauration restent indispensables avant ouverture. Le contrôle `/health` ne vérifie pas les sauvegardes.
 
 `ENTRAIDE_PILOT_CITY` est facultatif : sans lui, **plusieurs communes sont possibles**. Avec lui, seules cette commune et les annonces correspondantes sont proposées publiquement ; création et approbation hors commune refusées. Casse/espaces normalisés, pas les accents/ponctuation. Ce contrôle de libellé **n'est ni une preuve de résidence ni une géolocalisation**. Les auteurs peuvent retirer leurs anciennes annonces hors périmètre ; contacts déjà acceptés restent révocables.
 

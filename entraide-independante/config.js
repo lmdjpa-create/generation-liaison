@@ -20,6 +20,16 @@ function verifyDataMount(dataDir, { platform = process.platform, mountInfo } = {
   if (!mounted) throw new Error('Le dossier de données n’est pas un point de montage actif.');
 }
 
+function readBackupCredentials(env = process.env) {
+  const accessKeyId = env.ENTRAIDE_BACKUP_S3_ACCESS_KEY || '';
+  const secretAccessKey = env.ENTRAIDE_BACKUP_S3_SECRET_KEY || '';
+  if (!accessKeyId || !secretAccessKey || accessKeyId.length > 512 || secretAccessKey.length > 512 ||
+      /[\s\r\n]/u.test(accessKeyId) || /[\s\r\n]/u.test(secretAccessKey)) {
+    throw new Error('Les identifiants S3 de sauvegarde sont absents ou invalides.');
+  }
+  return { accessKeyId, secretAccessKey };
+}
+
 function readConfig(env = process.env) {
   const portValue = env.ENTRAIDE_PORT === undefined ? env.PORT : env.ENTRAIDE_PORT;
   const port = portValue === undefined ? 3100 : Number(portValue);
@@ -39,6 +49,10 @@ function readConfig(env = process.env) {
   if (env.ENTRAIDE_RENDER_ORIGIN !== undefined && !['true', 'false'].includes(env.ENTRAIDE_RENDER_ORIGIN)) {
     throw new Error('ENTRAIDE_RENDER_ORIGIN doit valoir true ou false.');
   }
+  if (env.ENTRAIDE_BACKUP_ENABLED !== undefined && !['true', 'false'].includes(env.ENTRAIDE_BACKUP_ENABLED)) {
+    throw new Error('ENTRAIDE_BACKUP_ENABLED doit valoir true ou false.');
+  }
+  const backupCredentials = env.ENTRAIDE_BACKUP_ENABLED === 'true' ? readBackupCredentials(env) : null;
   const origin = key => {
     const value = env[key] || '';
     if (!value) return '';
@@ -83,9 +97,9 @@ function readConfig(env = process.env) {
   }
   if (mailKey && (mailKey.length > 512 || /[\s\r\n]/u.test(mailKey))) throw new Error('ENTRAIDE_RESEND_API_KEY invalide.');
   const normalizedMailFrom = mailFrom ? email(mailFrom) : '';
-  return { host, port, dataDir, publicOrigin, allowedOrigin, pilotCity, promotionUrl, mailKey, mailFrom: normalizedMailFrom, requireVerifiedEmail,
+  return { host, port, dataDir, publicOrigin, allowedOrigin, pilotCity, promotionUrl, mailKey, mailFrom: normalizedMailFrom, requireVerifiedEmail, backupCredentials,
     maintenance: env.ENTRAIDE_MAINTENANCE === 'true',
     enabled: env.ENABLE_LOCAL_EXCHANGE === 'true' };
 }
 
-module.exports = { loadLocalEnvironment, readConfig, verifyDataMount };
+module.exports = { loadLocalEnvironment, readConfig, readBackupCredentials, verifyDataMount };

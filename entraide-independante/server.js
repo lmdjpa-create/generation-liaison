@@ -228,9 +228,20 @@ function createApplication({ config = readConfig(), store = openStore({ dataDir:
     }
   }, 3600000);
   purgeTimer.unref();
+  let stopBackup;
+  let backupClient;
+  if (config.backupCredentials) {
+    const { createBackupClient, backupToObjectStorage, startBackupScheduler } = require('./sauvegarde-distante');
+    backupClient = createBackupClient(config.backupCredentials);
+    server.once('listening', () => {
+      stopBackup = startBackupScheduler(signal => backupToObjectStorage(backupClient, config.dataDir, { signal }));
+    });
+  }
   async function close() {
     clearInterval(purgeTimer);
     if (server.listening) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    if (stopBackup) await stopBackup();
+    if (backupClient) backupClient.destroy();
     await auth.drainMail();
     store.close();
   }
