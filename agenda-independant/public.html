@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Agenda près de chez vous — consultation publique</title>
+  <link rel="stylesheet" href="consultation.css">
+  <script src="public.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <span class="badge">Consultation publique · lecture seule</span>
+      <h1>Agenda près de chez vous</h1>
+      <p>Recherchez des événements et consultez des agendas en France et outre-mer. Aucun compte, ajout, modification ou inscription n’est disponible ici.</p>
+      <p>La couverture est incomplète et les dates peuvent changer. Vérifiez les informations auprès de la source avant de vous déplacer.</p>
+      <nav class="quick-links" aria-label="Accès rapides">
+        <a href="#national">Recherche nationale</a><a href="#collectivites">Collectivités</a><a href="#autres">Autres agendas</a>
+      </nav>
+    </header>
+    <section class="primary-search" aria-labelledby="national">
+      <h2 id="national">Trouver des événements par commune</h2>
+      <p>Sur demande, votre navigateur contacte directement data.gouv.fr pour consulter DATAtourisme : votre recherche et votre adresse IP sont transmises à ce service. Les résultats ne sont pas enregistrés.</p>
+      <form id="national-form">
+        <div class="fields">
+          <div><label for="national-city">Commune ou code postal</label><input id="national-city" type="search" minlength="2" maxlength="80" required></div>
+          <div><label for="national-type">Type d’événement</label><select id="national-type"><option value="tous">Tous les événements</option><option value="brocante">Brocantes et vide-greniers</option></select></div>
+        </div>
+        <div class="actions"><button type="submit">Rechercher sur DATAtourisme</button></div>
+      </form>
+      <details class="commune-help">
+        <summary>Préciser un village ou une commune homonyme</summary>
+        <p>Votre recherche et votre adresse IP seront transmises au répertoire officiel geo.api.gouv.fr. Choisir une commune prépare la recherche nationale sans la lancer.</p>
+        <form id="commune-form">
+          <div class="fields">
+            <div><label for="commune-query">Nom de commune ou code postal</label><input id="commune-query" type="search" minlength="2" maxlength="80" required></div>
+            <div><label for="commune-department">Département (facultatif)</label><select id="commune-department"><!-- DEPARTMENTS --></select></div>
+          </div>
+          <div class="actions"><button type="submit">Rechercher une commune</button></div>
+        </form>
+        <p id="commune-status" role="status"></p><div id="commune-results" class="actions"></div>
+      </details>
+      <p id="commune-selected" role="status"></p>
+      <div class="fields date-filters">
+        <div><label for="date-start">À partir du (facultatif)</label><input id="date-start" type="date"></div>
+        <div><label for="date-end">Jusqu’au (facultatif)</label><input id="date-end" type="date"></div>
+      </div>
+      <label class="check" for="upcoming"><input id="upcoming" type="checkbox"> Afficher les dates en cours ou à venir</label>
+      <p>Les filtres de dates concernent seulement la page affichée. Une période ne garantit pas une manifestation chaque jour ; vérifiez la source.</p>
+      <p id="national-status" role="status"></p><div id="national-results" class="results"></div>
+      <nav id="national-pages" class="actions" aria-label="Pages des résultats nationaux" hidden><button type="button" class="secondary" id="national-previous">Page précédente</button><button type="button" class="secondary" id="national-next">Page suivante</button></nav>
+    </section>
+    <section aria-labelledby="collectivites">
+      <h2 id="collectivites">Agendas des collectivités</h2>
+      <p>Sur demande, votre navigateur transmet votre recherche et votre adresse IP à la source choisie. Ces résultats ne sont pas enregistrés ; ils peuvent se recouper avec DATAtourisme.</p>
+      <form id="collectivite-form">
+        <div class="fields">
+          <div><label for="collectivite-source">Source</label><select id="collectivite-source"><!-- SOURCES --></select></div>
+          <div><label for="collectivite-city">Commune</label><input id="collectivite-city" type="search" minlength="2" maxlength="80" required></div>
+          <div><label for="collectivite-type">Type d’événement</label><select id="collectivite-type"><option value="tous">Tous les événements</option><option value="brocante">Brocantes et vide-greniers</option></select></div>
+        </div>
+        <label class="check" for="collectivite-upcoming"><input id="collectivite-upcoming" type="checkbox" checked> Rechercher les événements en cours ou à venir</label>
+        <div class="actions"><button type="submit">Rechercher dans cet agenda</button></div>
+      </form>
+      <p>Le classement des brocantes peut être incomplet ; les dates sont des bornes, pas nécessairement des jours consécutifs.</p>
+      <p id="collectivite-status" role="status"></p><div id="collectivite-results" class="results"></div>
+      <nav id="collectivite-pages" class="actions" aria-label="Pages des résultats de la collectivité" hidden><button type="button" class="secondary" id="collectivite-previous">Page précédente</button><button type="button" class="secondary" id="collectivite-next">Page suivante</button></nav>
+    </section>
+    <section aria-labelledby="autres">
+      <h2 id="autres">Consulter d’autres agendas</h2>
+      <p>Ces liens ouvrent des sites tiers uniquement lorsque vous les choisissez. Leurs événements ne sont ni recherchés ni enregistrés ici ; chaque site a ses propres conditions.</p>
+      <label for="links-group">Choisir une région ou un groupe</label><select id="links-group"><option value="">Tous les liens</option></select>
+      <label for="links-query">Filtrer les liens par territoire ou agenda</label>
+      <p id="links-help">Cherchez un nom ou un numéro de département. Le choix d’un groupe remplace le filtre. Les accents, tirets et apostrophes sont facultatifs. Les liens ne couvrent pas nécessairement toutes les communes.</p>
+      <input id="links-query" type="search" maxlength="100" placeholder="Ex. Bretagne, Jura, 63" aria-describedby="links-help">
+      <div class="actions"><button id="links-clear" type="button" class="secondary">Afficher tous les liens</button></div>
+      <p id="links-status" role="status"></p>
+      <!-- AGENDA GROUPS -->
+    </section>
+    <footer><p>Un projet indépendant de <a href="https://generation-liaison.fr/" target="_blank" rel="noopener noreferrer">Génération Liaison</a>. Aucune donnée locale n’est publiée par ce site.</p></footer>
+    <noscript><p>Activez JavaScript pour effectuer les recherches. Les liens d’agendas restent accessibles.</p></noscript>
+  </main>
+</body>
+</html>

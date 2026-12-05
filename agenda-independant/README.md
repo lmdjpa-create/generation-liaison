@@ -2,6 +2,8 @@
 
 Cette version est limitée à une consultation sur l'ordinateur qui l'exécute. Aucun événement n'est fourni. Le serveur ne se connecte ni au site Génération Liaison ni au service d'entraide, et écoute uniquement sur `127.0.0.1:3210`. Ne pas l'exposer via un proxy ou sur Internet : comptes, dépôt en ligne, modération, sauvegarde et protection d'un service public ne sont pas implémentés. Les pages de démonstration restent distinctes et ne publient aucun événement.
 
+Une version publique distincte, en lecture seule, peut être construite avec `node agenda-independant\construire-public.js` depuis la racine. Elle produit uniquement `docs\index.html`, `docs\consultation.css` et `docs\public.js` pour un hébergement statique, sans fichier de données locales ni serveur d'écriture. Les recherches sont envoyées directement par le navigateur aux sources sélectionnées : celles-ci reçoivent la recherche et l'adresse IP du visiteur. Aucun ajout, compte ou inscription n'est proposé. La disponibilité des API et leur autorisation d'accès depuis le navigateur peuvent évoluer. Reconstruire ces fichiers avant toute publication après modification des liens ou des sources.
+
 Avec Node.js 24 ou supérieur :
 
 ```powershell

@@ -1,5 +1,7 @@
 'use strict';
 
+const { readJson } = require('./read-json');
+
 const sources = {
   nantes: {
     name: 'Nantes Métropole',
@@ -116,14 +118,7 @@ function safeLink(value, hosts, fallback) {
 async function fetchJson(url, fetchImpl, limit) {
   const response = await fetchImpl(url, { signal: AbortSignal.timeout(12000), redirect: 'error' });
   if (!response.ok) throw new Error(`Source indisponible : HTTP ${response.status}`);
-  const chunks = [];
-  let bytes = 0;
-  for await (const chunk of response.body) {
-    bytes += chunk.length;
-    if (bytes > limit) throw new Error('Réponse de la source trop volumineuse.');
-    chunks.push(chunk);
-  }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  return readJson(response, limit);
 }
 
 async function searchCollectivite(source, commune, { type = 'tous', page = 1, upcoming = false, fetchImpl = fetch } = {}) {

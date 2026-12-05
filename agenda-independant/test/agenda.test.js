@@ -6,6 +6,7 @@ const path = require('node:path');
 const { once } = require('node:events');
 const { test } = require('node:test');
 const { createServer, prepareData, validateEvents } = require('../serveur');
+const { readJson } = require('../read-json');
 const { browserPath, launchBrowser } = require('../../entraide-independante/test/browser-driver');
 
 const example = {
@@ -16,6 +17,13 @@ const example = {
   lieu: 'Lieu fictif',
   description: 'Exemple fictif'
 };
+
+test('source JSON reading enforces the byte limit and decodes UTF-8', async () => {
+  const content = JSON.stringify({ nom: 'Épinay' });
+  assert.deepEqual(await readJson(new Response(content), Buffer.byteLength(content)), { nom: 'Épinay' });
+  await assert.rejects(readJson(new Response(content), Buffer.byteLength(content) - 1), /trop volumineuse/u);
+  await assert.rejects(readJson(new Response('{'), 100), SyntaxError);
+});
 
 async function fixture(t, options) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'agenda-test-'));
@@ -600,6 +608,84 @@ test('commune shortcut uses the department code and supports older directory res
   assert.equal(await page.evaluate("document.getElementById('commune-agenda-links').hidden"), true);
   assert.match(await page.text('#commune-selected'), /Département non reconnu.*nom de territoire/u);
   assert.equal(await page.evaluate("document.getElementById('agenda-links-query').value"), '65');
+});
+
+test('public site searches open sources without accessing or writing local data', {
+  skip: !browserPath, timeout: 120000
+}, async t => {
+  const publicDir = path.resolve(__dirname, '..', '..', 'docs');
+  const allowed = new Map([
+    ['/', ['index.html', 'text/html; charset=utf-8']],
+    ['/public.js', ['public.js', 'text/javascript; charset=utf-8']],
+    ['/consultation.css', ['consultation.css', 'text/css; charset=utf-8']]
+  ]);
+  const requests = [];
+  const server = http.createServer(async (req, res) => {
+    requests.push({ path: req.url, method: req.method });
+    const asset = allowed.get(req.url);
+    if (req.method !== 'GET' || !asset) {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': asset[1] });
+    res.end(await fs.readFile(path.join(publicDir, asset[0])));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); });
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.page(`http://127.0.0.1:${server.address().port}/`,
+    "document.readyState === 'complete' && document.querySelectorAll('#links-group option').length > 1");
+  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group a').length"), 140);
+  assert.equal(await page.evaluate("document.querySelectorAll('input[name=titre], #save-event').length"), 0);
+  assert.deepEqual(requests.filter(request => request.path !== '/favicon.ico').map(request => request.path).sort(), ['/', '/consultation.css', '/public.js']);
+  const national = { ...sourceRecord, Nom_du_POI: '<img src=x onerror=alert(1)>', Code_postal_et_commune: '65360#Saint-Martin' };
+  await page.evaluate(`window.publicRequests = []; window.fetch = async (input, options) => {
+    const url = new URL(input);
+    window.publicRequests.push({ host: url.hostname, query: url.search, method: options.method || 'GET', credentials: options.credentials, referrerPolicy: options.referrerPolicy });
+    if (url.hostname === 'geo.api.gouv.fr') return new Response(JSON.stringify(${JSON.stringify([communesFixture[1]])}));
+    if (url.hostname === 'tabular-api.data.gouv.fr') return new Response(JSON.stringify({data: [${JSON.stringify(national)}], meta: {total: 26}}));
+    if (url.hostname === 'opendata.clermontmetropole.eu') return new Response(JSON.stringify({total_count: 1, results: [${JSON.stringify(collectiviteRecords.clermont)}]}));
+    throw new Error('Requête inattendue');
+  }`);
+  assert.equal(await page.evaluate('window.publicRequests.length'), 0);
+  await page.click('.commune-help summary');
+  await page.fill('#commune-query', 'Saint-Martin');
+  await page.select('#commune-department', '65');
+  await page.click('#commune-form button');
+  await page.wait("document.querySelectorAll('#commune-results button').length === 1");
+  await page.click('#commune-results button');
+  assert.match(await page.text('#commune-selected'), /65360/u);
+  await page.click('#national-form button');
+  await page.wait("document.querySelectorAll('#national-results article').length === 1");
+  assert.match(await page.text('#national-results'), /<img src=x onerror=alert\(1\)>/u);
+  assert.equal(await page.evaluate("document.querySelectorAll('#national-results img').length"), 0);
+  assert.match(await page.text('#national-results'), /Producteur fictif.*Licence Ouverte 2.0/us);
+  assert.equal(await page.evaluate("document.querySelector('#national-results a').href"), sourceRecord.URI_ID_du_POI);
+  assert.match(await page.text('#national-status'), /65360/u);
+  await page.click('#national-next');
+  await page.wait("document.getElementById('national-status').textContent.includes('Page 2')");
+  await page.select('#collectivite-source', 'clermont');
+  await page.fill('#collectivite-city', 'Clermont-Ferrand');
+  await page.click('#collectivite-form button');
+  await page.wait("document.querySelectorAll('#collectivite-results article').length === 1");
+  assert.match(await page.text('#collectivite-results'), /Clermont Auvergne Volcans.*Licence Ouverte 2.0/us);
+  await page.fill('#links-query', '973');
+  assert.match(await page.text('#links-status'), /Guyane\. 2 lien/u);
+  const outgoing = await page.evaluate('window.publicRequests');
+  assert.deepEqual(outgoing.map(request => request.host), [
+    'geo.api.gouv.fr', 'tabular-api.data.gouv.fr', 'tabular-api.data.gouv.fr', 'opendata.clermontmetropole.eu'
+  ]);
+  assert.ok(outgoing.every(request => request.method === 'GET' && request.credentials === 'omit' && request.referrerPolicy === 'no-referrer'));
+  assert.ok(outgoing[1].query.includes('65360'));
+  assert.ok(requests.every(request => request.method === 'GET' && (allowed.has(request.path) || request.path === '/favicon.ico')));
+  await page.evaluate("window.fetch = async () => new Response('', { status: 503 })");
+  await page.click('#national-form button');
+  await page.wait("document.getElementById('national-status').textContent.includes('indisponible')");
+  assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 0);
+  assert.equal(await page.evaluate("document.getElementById('national-pages').hidden"), true);
 });
 
 const collectiviteRecords = {

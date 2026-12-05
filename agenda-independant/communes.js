@@ -1,5 +1,7 @@
 'use strict';
 
+const { readJson } = require('./read-json');
+
 async function findCommunes(query, fetchImpl = fetch, departement = '') {
   const url = new URL('https://geo.api.gouv.fr/communes');
   const isPostal = /^\d{5}$/u.test(query);
@@ -10,14 +12,7 @@ async function findCommunes(query, fetchImpl = fetch, departement = '') {
   url.searchParams.set('limit', '10');
   const response = await fetchImpl(url, { signal: AbortSignal.timeout(12000), redirect: 'error' });
   if (!response.ok) throw new Error(`Répertoire indisponible : HTTP ${response.status}`);
-  const chunks = [];
-  let bytes = 0;
-  for await (const chunk of response.body) {
-    bytes += chunk.length;
-    if (bytes > 128 * 1024) throw new Error('Réponse du répertoire trop volumineuse.');
-    chunks.push(chunk);
-  }
-  const data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  const data = await readJson(response, 128 * 1024);
   if (!Array.isArray(data) || data.length > 10) throw new Error('Format du répertoire inattendu.');
   const communes = data.filter(item => item && typeof item.nom === 'string' && item.nom.trim() && item.nom.length <= 80 &&
     !/[\u0000-\u001f\u007f#]/u.test(item.nom) &&
