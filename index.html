@@ -1287,6 +1287,7 @@
     .audience-header-actions a:focus-visible { outline: 3px solid #163b72; outline-offset: 3px; }
     .audience-header-actions .audience-existing:hover { background: #e6f4ee; }
     .audience-guide { text-align: center; }
+    .independent-services[hidden] { display: none; }
     .audience-guide h2 { margin: 0 0 12px; }
     .audience-guide-links {
       display: grid;
@@ -1478,6 +1479,11 @@
         <a href="#espace-soignant">Soignants en établissement</a>
       </div>
     </nav>
+    <section class="audience-guide independent-services" id="independent-services" aria-labelledby="independent-services-title" hidden>
+      <h2 id="independent-services-title">Services indépendants</h2>
+      <p>Découvrez ces services séparés de Génération Liaison. Chacun possède ses propres comptes.</p>
+      <div class="audience-guide-links" id="independent-services-links"></div>
+    </section>
     <section class="louis-personnel" aria-labelledby="louis-personnel-title">
       <h2 id="louis-personnel-title">Lia, votre aide personnelle pour le quotidien</h2>
       <p>Lia adapte ses réponses aux seniors, aux proches aidants, aux professionnels et aux soignants. Elle propose des explications simples, prépare les demandes et aide à organiser les tâches, sans remplacer un professionnel.</p>
@@ -1919,6 +1925,27 @@
     <p id="analytics-status" role="status" aria-live="polite"></p>
   </section>
 
+  <script>
+    async function chargerServicesIndependants() {
+      try {
+        const response = await fetch('/api/independent-services', { cache: 'no-store' });
+        if (!response.ok) throw new Error('Chargement des services indépendants impossible.');
+        const { services } = await response.json();
+        const links = document.getElementById('independent-services-links');
+        for (const service of services) {
+          const link = document.createElement('a');
+          link.href = service.url;
+          link.textContent = service.name;
+          links.append(link);
+        }
+        if (services.length) document.getElementById('independent-services').hidden = false;
+      } catch (error) {
+        console.error('Impossible de charger les services indépendants.', error);
+      }
+    }
+
+    chargerServicesIndependants();
+  </script>
   <script>
     function ouvrirRubriqueAccueil(id) {
       const rubrique = document.getElementById(id);

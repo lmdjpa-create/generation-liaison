@@ -866,6 +866,7 @@
     'Vérifiez la note pratique.': 'Check the practical note.',
     'Impossible de terminer la visite.': 'Unable to complete the visit.',
     'Erreur lors de l’enregistrement.': 'Error while saving.',
+    'La configuration des services indépendants est invalide.': 'The independent services configuration is invalid.',
     'Impossible de charger les nouvelles familiales.': 'Unable to load family updates.',
     'Impossible de charger le carnet.': 'Unable to load the journal.',
     'Ce compte n’est pas autorisé à accéder à l’administration.': 'This account is not authorized to access administration.',
@@ -935,6 +936,17 @@
   };
 
   const translations = {
+    'Services indépendants': 'Independent services',
+    'Découvrez ces services séparés de Génération Liaison. Chacun possède ses propres comptes.': 'Discover these services separate from Génération Liaison. Each has its own accounts.',
+    'Chaque service possède ses propres comptes et droits. Ouvrez son administration puis connectez-vous avec son compte administrateur distinct. Aucun compte n’est ajouté à Génération Liaison par ce lien.': 'Each service has its own accounts and permissions. Open its administration and sign in with its separate administrator account. This link does not add any account to Génération Liaison.',
+    'Afficher les administrations': 'Show administration links',
+    'Chargement des administrations…': 'Loading administration links…',
+    'Dons et troc': 'Gifts and swaps',
+    'Réseau social local': 'Local social network',
+    'Agenda associatif': 'Community events calendar',
+    'Ouvrir l’administration séparée': 'Open separate administration',
+    'Adresse non configurée': 'Address not configured',
+    'Impossible de charger les administrations.': 'Unable to load administration links.',
     'Coordination des 7 prochains jours': 'Coordination for the next 7 days',
     'La liste « À organiser » comprend aussi les tâches sans date ou en retard. Une proposition en attente n’est pas encore acceptée.': 'The “Needs arranging” list also includes undated and overdue tasks. A pending proposal has not yet been accepted.',
     '7 prochains jours': 'Next 7 days',

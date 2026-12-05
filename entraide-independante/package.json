@@ -1,0 +1,14 @@
+{
+  "name": "entraide-independante",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pilote autonome de dons et troc, sans paiement",
+  "type": "commonjs",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "create-admin": "node create-admin.js",
+    "backup": "node sauvegarde.js"
+  }
+}

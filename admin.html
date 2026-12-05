@@ -392,6 +392,7 @@
           <button type="button" class="nav-item active" data-target="overview"><span aria-hidden="true">📊</span> Vue d’ensemble</button>
           <button type="button" class="nav-item" data-target="accounts"><span aria-hidden="true">👥</span> Comptes et abonnements</button>
           <button type="button" class="nav-item" data-target="announcements"><span aria-hidden="true">📣</span> Messages aux inscrits</button>
+          <button type="button" class="nav-item" data-target="independent-services"><span aria-hidden="true">🤝</span> Services indépendants</button>
           <button type="button" class="nav-item" data-target="establishments"><span aria-hidden="true">🏢</span> Entreprises / résidences</button>
           <button type="button" class="nav-item" data-target="services"><span aria-hidden="true">🧰</span> Services du quotidien</button>
           <button type="button" class="nav-item" data-target="care"><span aria-hidden="true">📅</span> Accompagnement</button>
@@ -401,6 +402,12 @@
         <div class="admin-content">
       <section id="stats" class="stats" aria-label="Indicateurs"></section>
       <div class="layout">
+        <section class="panel" data-section="independent-services" data-admin-scope="full">
+          <div class="panel-head"><div><h2>Services indépendants</h2><p>Chaque service possède ses propres comptes et droits. Ouvrez son administration puis connectez-vous avec son compte administrateur distinct. Aucun compte n’est ajouté à Génération Liaison par ce lien.</p></div></div>
+          <button type="button" class="button secondary" id="independent-services-refresh">Afficher les administrations</button>
+          <p id="independent-services-status" role="status" aria-live="polite"></p>
+          <div id="independent-services-list"></div>
+        </section>
         <section class="panel" data-section="announcements">
           <div class="panel-head"><div><h2>Messages aux inscrits</h2><p>Envoyez une notification aux comptes actifs de votre choix. Elle sera visible dans leur espace ; les alertes externes dépendent de leurs préférences et de leur configuration.</p></div></div>
           <form id="admin-announcement-form" class="assistant-settings">
@@ -915,6 +922,45 @@
     async function adminRequest(url, options = {}) {
       return readResponse(await adminFetch(url, options));
     }
+
+    let independentServicesRevision = 0;
+    async function loadIndependentServices() {
+      const revision = ++independentServicesRevision;
+      const authorization = authHeaders().Authorization;
+      const code = sessionStorage.getItem(ADMIN_CODE_KEY);
+      const current = () => revision === independentServicesRevision &&
+        authorization === authHeaders().Authorization && code === sessionStorage.getItem(ADMIN_CODE_KEY);
+      const list = document.getElementById('independent-services-list');
+      const status = document.getElementById('independent-services-status');
+      list.replaceChildren();
+      status.textContent = window.generationLiaisonTranslate('Chargement des administrations…');
+      try {
+        const result = await adminRequest('/api/admin/independent-services');
+        if (!current()) return;
+        for (const service of result.services) {
+          const item = document.createElement('p');
+          const label = document.createElement('strong');
+          label.textContent = window.generationLiaisonTranslate(service.name);
+          item.append(label, document.createTextNode(' : '));
+          if (service.url) {
+            const link = document.createElement('a');
+            link.href = service.url;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.textContent = window.generationLiaisonTranslate('Ouvrir l’administration séparée');
+            item.append(link);
+          } else {
+            item.append(document.createTextNode(window.generationLiaisonTranslate('Adresse non configurée')));
+          }
+          list.append(item);
+        }
+        status.textContent = '';
+      } catch (error) {
+        console.error('Chargement des administrations indépendantes impossible.', error);
+        if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les administrations.');
+      }
+    }
+    document.getElementById('independent-services-refresh').addEventListener('click', () => { void loadIndependentServices(); });
 
     let tabletInterestsRevision = 0;
     let tabletInterestsCache = [];

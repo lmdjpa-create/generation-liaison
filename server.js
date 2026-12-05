@@ -389,7 +389,7 @@ app.post('/api/weather', requireAuth, async (req, res) => {
 function addUserAccessFlags(user) {
   return {
     ...user,
-    isCoordinator: user.role === 'pro' && coordinatorEmails.has(user.email.toLowerCase()),
+    isCoordinator: user.role === 'pro' && typeof user.email === 'string' && coordinatorEmails.has(user.email.toLowerCase()),
     isAdmin: typeof user.email === 'string' && adminEmails.has(user.email.toLowerCase()),
     adminPermissions: getAdminPermissions(user.email)
   };
@@ -425,6 +425,46 @@ function requireAdmin(req, res, next) {
   }
   return next();
 }
+
+const independentServiceDefinitions = [
+  { id: 'exchange', name: 'Dons et troc', prefix: 'INDEPENDENT_EXCHANGE' },
+  { id: 'social', name: 'Réseau social local', prefix: 'INDEPENDENT_SOCIAL' },
+  { id: 'agenda', name: 'Agenda associatif', prefix: 'INDEPENDENT_AGENDA' }
+];
+
+function independentServiceLinks(kind) {
+  return independentServiceDefinitions.map(({ id, name, prefix }) => {
+    const value = process.env[`${prefix}_${kind}_URL`];
+    if (!value) return { id, name, url: null };
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
+      throw new Error('Invalid independent service URL');
+    }
+    return { id, name, url: url.href };
+  });
+}
+
+app.get('/api/independent-services', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const services = independentServiceLinks('PUBLIC').filter(service => service.url);
+    return res.json({ services });
+  } catch (error) {
+    console.error('Configuration des adresses publiques des services indépendants invalide.');
+    return res.status(503).json({ error: 'La configuration des services indépendants est invalide.' });
+  }
+});
+
+app.get('/api/admin/independent-services', requireAuth, requireAdmin, (req, res) => {
+  try {
+    const services = independentServiceLinks('ADMIN');
+    res.set('Cache-Control', 'private, no-store');
+    return res.json({ services });
+  } catch (error) {
+    console.error('Configuration des administrations indépendantes invalide.');
+    return res.status(503).json({ error: 'La configuration des services indépendants est invalide.' });
+  }
+});
 
 function validateAssistantMessage(value) {
   if (typeof value !== 'string' || !value.trim() || value.trim().length > 1200) {
