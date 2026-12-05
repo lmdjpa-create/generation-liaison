@@ -26,6 +26,8 @@ Sur Render, les [règles d'accès IP entrantes](https://render.com/docs/inbound-
 
 `ENTRAIDE_MAINTENANCE=true` bloque toutes les requêtes sauf `GET /health`, y compris celles provenant du réseau privé, avec une réponse `503`. Cette option permet de préparer un hébergement sans ouvrir les inscriptions ni les autres fonctionnalités. Elle ne configure ni les sauvegardes ni la protection des quotas ; ne la désactiver qu'après vérification de ces protections. Sa valeur doit être `true` ou `false`.
 
+Par précaution, le serveur refuse de démarrer sur une interface non locale lorsque Render est détecté et que la maintenance applicative n'est pas activée, y compris avec un domaine personnalisé. Cette protection devra être remplacée après conception et vérification d'une frontière de confiance fiable pour les quotas.
+
 Le Blueprint séparé `entraide-independante/render.yaml` décrit un service Render en maintenance avec un disque de 1 Go, sans modifier le service principal. Il ne crée rien tant qu'il n'est pas appliqué ; sa création entraîne une facturation. L'application du Blueprint nécessite que cette version du code soit disponible sur la branche GitHub choisie. Son mode maintenance doit rester actif jusqu'à résolution des blocages ci-dessus.
 
 L'interface servie par l'application utilise une politique CSP avec un nonce renouvelé à chaque réponse : seul son script autorisé peut s'exécuter, les connexions restent limitées à son origine et l'intégration dans une autre page est interdite. Les styles intégrés restent autorisés.

@@ -229,13 +229,18 @@ test('independent configuration, free local accounts, future federation and per-
   assert.equal(readConfig({ PORT: '10000' }).port, 10000);
   assert.equal(readConfig({ PORT: '10000', ENTRAIDE_PORT: '3101' }).port, 3101);
   assert.throws(() => readConfig({ PORT: '0' }), /PORT invalide/u);
-  const render = { ENTRAIDE_HOST: '0.0.0.0', ENTRAIDE_RENDER_ORIGIN: 'true', RENDER: 'true', RENDER_EXTERNAL_URL: 'https://test.onrender.com' };
+  const render = { ENTRAIDE_HOST: '0.0.0.0', ENTRAIDE_RENDER_ORIGIN: 'true', ENTRAIDE_MAINTENANCE: 'true', RENDER: 'true', RENDER_EXTERNAL_URL: 'https://test.onrender.com' };
   assert.equal(readConfig(render).publicOrigin, 'https://test.onrender.com');
   assert.equal(readConfig({ ...render, ENTRAIDE_PUBLIC_ORIGIN: 'https://custom.example.test' }).publicOrigin, 'https://custom.example.test');
   assert.throws(() => readConfig({ ...render, RENDER: 'false' }), /sur Render/u);
   assert.throws(() => readConfig({ ...render, RENDER_EXTERNAL_URL: 'http://localhost' }), /exige HTTPS/u);
   assert.throws(() => readConfig({ ...render, RENDER_EXTERNAL_URL: 'https://test.onrender.com/path' }), /origine HTTP/u);
   assert.throws(() => readConfig({ ...render, ENTRAIDE_RENDER_ORIGIN: 'yes' }), /true ou false/u);
+  assert.throws(() => readConfig({ ...render, ENTRAIDE_MAINTENANCE: 'false' }), /maintenance est obligatoire/u);
+  assert.throws(() => readConfig({ ...render, ENTRAIDE_MAINTENANCE: undefined }), /maintenance est obligatoire/u);
+  assert.throws(() => readConfig({ RENDER: 'true', ENTRAIDE_HOST: '0.0.0.0',
+    ENTRAIDE_PUBLIC_ORIGIN: 'https://custom.example.test' }), /maintenance est obligatoire/u);
+  assert.doesNotThrow(() => readConfig({ RENDER: 'true' }));
   assert.ok(cfg.dataDir.startsWith(path.resolve(__dirname, '..') + path.sep));
   assert.throws(() => readConfig({ ENTRAIDE_DATA_DIR: '..' }));
   assert.throws(() => readConfig({ ENTRAIDE_HOST: '0.0.0.0' }));

@@ -85,6 +85,10 @@ function readConfig(env = process.env) {
   if (!['127.0.0.1', 'localhost', '::1'].includes(host) && !publicOrigin.startsWith('https://')) {
     throw new Error('Une écoute non locale exige ENTRAIDE_PUBLIC_ORIGIN en HTTPS et un proxy TLS.');
   }
+  if (env.RENDER === 'true' && !['127.0.0.1', 'localhost', '::1'].includes(host) &&
+      env.ENTRAIDE_MAINTENANCE !== 'true') {
+    throw new Error('Sur Render, la maintenance est obligatoire tant que les quotas derrière le proxy ne sont pas sécurisés.');
+  }
   const pilotCity = (env.ENTRAIDE_PILOT_CITY || '').trim();
   if (pilotCity && (pilotCity.length > 80 || !/^[\p{L}\p{M} '’.-]+$/u.test(pilotCity))) {
     throw new Error('ENTRAIDE_PILOT_CITY doit être un nom de commune (80 caractères maximum).');
