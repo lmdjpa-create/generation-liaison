@@ -20,7 +20,14 @@ const example = {
 
 test('source JSON reading enforces the byte limit and decodes UTF-8', async () => {
   const content = JSON.stringify({ nom: 'Épinay' });
-  assert.deepEqual(await readJson(new Response(content), Buffer.byteLength(content)), { nom: 'Épinay' });
+  const bytes = new TextEncoder().encode(content);
+  const split = bytes.indexOf(0xc3) + 1;
+  const stream = new ReadableStream({ start(controller) {
+    controller.enqueue(bytes.slice(0, split));
+    controller.enqueue(bytes.slice(split));
+    controller.close();
+  } });
+  assert.deepEqual(await readJson(new Response(stream), bytes.length), { nom: 'Épinay' });
   await assert.rejects(readJson(new Response(content), Buffer.byteLength(content) - 1), /trop volumineuse/u);
   await assert.rejects(readJson(new Response('{'), 100), SyntaxError);
 });
@@ -665,6 +672,11 @@ test('public site searches open sources without accessing or writing local data'
   assert.match(await page.text('#national-results'), /Producteur fictif.*Licence Ouverte 2.0/us);
   assert.equal(await page.evaluate("document.querySelector('#national-results a').href"), sourceRecord.URI_ID_du_POI);
   assert.match(await page.text('#national-status'), /65360/u);
+  await page.evaluate("(() => { const input = document.getElementById('date-start'); input.value = '9999-12-30'; input.dispatchEvent(new Event('input', { bubbles: true })); })()");
+  assert.match(await page.text('#national-status'), /0 résultat\(s\).*filtre de dates/us);
+  assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 0);
+  await page.evaluate("(() => { const input = document.getElementById('date-start'); input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); })()");
+  assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 1);
   await page.click('#national-next');
   await page.wait("document.getElementById('national-status').textContent.includes('Page 2')");
   await page.select('#collectivite-source', 'clermont');
