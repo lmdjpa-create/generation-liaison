@@ -63,6 +63,10 @@ Les sites indépendants Samedis et OuChiner réutilisent notamment DATAtourisme 
 
 Des agendas départementaux sont également accessibles directement pour l'Allier, le Cantal, la Haute-Loire, le Calvados, la Manche, l'Orne, la Creuse, les Deux-Sèvres, la Dordogne, la Haute-Vienne, les Landes, l'Ariège, l'Aude, l'Aveyron, le Gard, le Gers, les Hautes-Pyrénées, le Lot, la Lozère, les Pyrénées-Orientales, le Tarn, le Tarn-et-Garonne, les Ardennes, la Haute-Marne, la Meuse, la Moselle, l'Aisne, le Pas-de-Calais, la Somme et la Vendée, ainsi qu'un agenda indépendant pour Mayotte. L'agenda du Sud Charente est limité à une partie du département. Ces liens peuvent se recouper avec d'autres sources et ne garantissent pas la présence d'événements dans chaque commune.
 
+Des liens complémentaires couvrent les Terres de Corrèze, les Terres d'Aveyron et les événements annoncés par la commune de Bachy dans le Nord ; les deux premiers ne représentent qu'une partie de leur département.
+
+En outre-mer, Guadeloupe.net est un site indépendant : son agenda culturel propose une sélection de sorties. En Nouvelle-Calédonie, l'agenda du mois de Sud Tourisme concerne la province Sud uniquement.
+
 En Bretagne, des liens départementaux dirigent vers Découverte Bretagne, site indépendant, pour les Côtes-d'Armor, le Finistère et le Morbihan, et vers l'agenda touristique d'Ille-et-Vilaine. Un lien communal complète le Morbihan pour Saint-Barthélemy ; son calendrier peut porter sur une seule année. En Loire-Atlantique, le lien dirige vers le site indépendant Vivospot. Les agendas communaux de Bésayes (Drôme) et de Vaugneray et ses environs (Rhône) sont également accessibles par lien direct.
 
 Des agendas touristiques sont aussi proposés pour l'Eure-et-Loir, le Loiret, la Mayenne et la Sarthe. La présence d'un lien départemental ne garantit pas des manifestations dans toutes ses communes.

@@ -347,7 +347,7 @@ test('browser can select a village without overwriting an event draft', {
   const browser = await launchBrowser();
   t.after(() => browser.close());
   const page = await browser.page(f.base, "document.readyState === 'complete' && document.getElementById('status').textContent.includes('Aucun')");
-  assert.equal(await page.evaluate("document.querySelectorAll('section[aria-labelledby=\"titre-autres-agendas\"] a[target=\"_blank\"][rel=\"noopener noreferrer\"]').length"), 145);
+  assert.equal(await page.evaluate("document.querySelectorAll('section[aria-labelledby=\"titre-autres-agendas\"] a[target=\"_blank\"][rel=\"noopener noreferrer\"]').length"), 150);
   assert.equal(await page.evaluate("!!document.querySelector('section[aria-labelledby=\"titre-autres-agendas\"] a[href=\"https://allezonsort.fr/\"]')"), true);
   assert.equal(await page.evaluate("!!document.querySelector('section[aria-labelledby=\"titre-autres-agendas\"] a[href^=\"https://data.paysdelaloire.fr/explore/dataset/234400034_070-002\"]')"), true);
   assert.match(await page.text('section[aria-labelledby="titre-autres-agendas"]'), /Lille.*Lyon.*Marseille.*Rennes.*Strasbourg/us);
@@ -492,19 +492,19 @@ test('browser can select a village without overwriting an event draft', {
   await page.fill('#titre', 'Saisie conservée');
   assert.equal(await page.evaluate("document.querySelectorAll('#agenda-links-group option').length"), 25);
   await page.select('#agenda-links-group', 'Guadeloupe');
-  assert.match(await page.text('#agenda-links-status'), /^2 liens correspondants\.$/u);
+  assert.match(await page.text('#agenda-links-status'), /^3 liens correspondants\.$/u);
   assert.match(await page.text('.agenda-links-group:not([hidden])'), /Marie-Galante/u);
   await page.select('#agenda-links-group', 'La Réunion');
   assert.match(await page.text('#agenda-links-status'), /^4 liens correspondants\.$/u);
   assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group:not([hidden])').length"), 1);
   assert.equal(await page.evaluate("document.getElementById('titre').value"), 'Saisie conservée');
   await page.select('#agenda-links-group', 'Occitanie');
-  assert.match(await page.text('#agenda-links-status'), /^15 liens correspondants\.$/u);
+  assert.match(await page.text('#agenda-links-status'), /^16 liens correspondants\.$/u);
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), 'Occitanie');
   assert.match(await page.text('.agenda-links-group:not([hidden])'), /Lozère/u);
   await page.select('#agenda-links-group', '');
-  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 145);
-  assert.equal(await page.text('#agenda-links-status'), '145 liens affichés.');
+  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 150);
+  assert.equal(await page.text('#agenda-links-status'), '150 liens affichés.');
   await page.fill('#agenda-links-query', 'ile-de-france');
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-group').value"), 'Île-de-France');
   assert.match(await page.text('#agenda-links-status'), /^8 liens correspondants\.$/u);
@@ -517,7 +517,7 @@ test('browser can select a village without overwriting an event draft', {
   assert.match(await page.text('#agenda-links-status'), /^8 liens correspondants\.$/u);
   assert.match(await page.text('.agenda-links-group:not([hidden])'), /Vaucluse/u);
   await page.fill('#agenda-links-query', 'occitanie');
-  assert.match(await page.text('#agenda-links-status'), /^15 liens correspondants\.$/u);
+  assert.match(await page.text('#agenda-links-status'), /^16 liens correspondants\.$/u);
   assert.match(await page.text('.agenda-links-group:not([hidden])'), /Lozère/u);
   await page.fill('#agenda-links-query', 'occit');
   assert.match(await page.text('#agenda-links-status'), /^2 liens correspondants\.$/u);
@@ -536,7 +536,7 @@ test('browser can select a village without overwriting an event draft', {
   assert.match(await page.text('#agenda-links-status'), /^Département : Puy-de-Dôme\. 1 lien correspondant\.$/u);
   assert.match(await page.text('.agenda-links-group li:not([hidden])'), /Puy-de-Dôme/u);
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), '63');
-  for (const [code, city] of [['26', 'Bésayes'], ['56', 'Saint-Barthélemy'], ['69', 'Vaugneray'], ['84', 'Saint-Saturnin-lès-Avignon']]) {
+  for (const [code, city] of [['12', 'Terres d’Aveyron'], ['19', 'Terres de Corrèze'], ['26', 'Bésayes'], ['56', 'Saint-Barthélemy'], ['59', 'Bachy'], ['69', 'Vaugneray'], ['84', 'Saint-Saturnin-lès-Avignon']]) {
     await page.fill('#agenda-links-query', code);
     assert.ok((await page.text('.agenda-links-group:not([hidden])')).includes(city));
   }
@@ -558,7 +558,7 @@ test('browser can select a village without overwriting an event draft', {
     assert.ok((await page.text('.agenda-links-group li:not([hidden])')).includes(name));
   }
   await page.fill('#agenda-links-query', '59');
-  assert.match(await page.text('#agenda-links-status'), /2 liens correspondants\.$/u);
+  assert.match(await page.text('#agenda-links-status'), /3 liens correspondants\.$/u);
   assert.equal(await page.evaluate("[...document.querySelectorAll('.agenda-links-group li:not([hidden])')].some(item => item.textContent.includes('Lille'))"), true);
   await page.fill('#agenda-links-query', '2a');
   assert.match(await page.text('#agenda-links-status'), /^Département : Corse-du-Sud\. 1 lien correspondant\.$/u);
@@ -567,8 +567,11 @@ test('browser can select a village without overwriting an event draft', {
   assert.match(await page.text('#agenda-links-status'), /^Département : Haute-Corse\. 1 lien correspondant\.$/u);
   assert.match(await page.text('.agenda-links-group li:not([hidden])'), /Haute-Corse/u);
   await page.fill('#agenda-links-query', '971');
-  assert.match(await page.text('#agenda-links-status'), /^Département : Guadeloupe\. 2 liens correspondants\.$/u);
+  assert.match(await page.text('#agenda-links-status'), /^Département : Guadeloupe\. 3 liens correspondants\.$/u);
+  assert.match(await page.text('.agenda-links-group:not([hidden])'), /Guadeloupe\.net/u);
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-group').value"), 'Guadeloupe');
+  await page.fill('#agenda-links-query', 'nouvelle caledonie');
+  assert.match(await page.text('.agenda-links-group:not([hidden])'), /province Sud/u);
   await page.fill('#agenda-links-query', '973');
   assert.match(await page.text('#agenda-links-status'), /^Département : Guyane\. 2 liens correspondants\.$/u);
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-group').value"), 'Guyane');
@@ -577,9 +580,9 @@ test('browser can select a village without overwriting an event draft', {
   assert.match(await page.text('#agenda-links-status'), /Aucun lien/u);
   assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group:not([hidden])').length"), 0);
   await page.click('#agenda-links-filter button[type=reset]');
-  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 145);
+  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 150);
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-group').value"), '');
-  assert.equal(await page.text('#agenda-links-status'), '145 liens affichés.');
+  assert.equal(await page.text('#agenda-links-status'), '150 liens affichés.');
   assert.equal(await page.evaluate("document.getElementById('titre').value"), 'Saisie conservée');
   await page.click('.commune-help summary');
   await page.fill('#commune-finder-query', 'Saint-Martin');
@@ -601,8 +604,8 @@ test('browser can select a village without overwriting an event draft', {
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), '65');
   await page.click('#agenda-links-restore');
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), '');
-  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 145);
-  assert.equal(await page.text('#agenda-links-status'), '145 liens affichés.');
+  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 150);
+  assert.equal(await page.text('#agenda-links-status'), '150 liens affichés.');
   await page.fill('#agenda-links-query', 'Jura');
   await page.evaluate('window.confirm = () => false');
   await page.click('#commune-agenda-links');
@@ -699,31 +702,54 @@ test('public site searches open sources without accessing or writing local data'
     "document.readyState === 'complete' && document.querySelectorAll('#links-group option').length > 1");
   assert.equal(await fs.readFile(path.join(publicDir, 'consultation.css'), 'utf8'),
     await fs.readFile(path.resolve(__dirname, '..', 'consultation.css'), 'utf8'));
-  await page.evaluate("document.getElementById('national-results').innerHTML = '<article class=\"event\">Exemple 1</article><article class=\"event\">Exemple 2</article>'");
+  await page.evaluate("document.getElementById('national-results').innerHTML = '<h3 class=\"date-heading\">Date</h3><article class=\"event\">Exemple 1</article><article class=\"event\">Exemple 2</article><details class=\"result-credits\"><summary>Sources</summary></details>'");
   for (const width of [1200, 320]) {
     await page.viewport(width, 800);
     const layout = await page.evaluate(`(() => {
       const parent = document.getElementById('national-results').getBoundingClientRect();
-      const [first, second] = [...document.querySelectorAll('#national-results article')].map(item => item.getBoundingClientRect());
-      return {parent: parent.width, first: first.width, firstX: first.left, secondX: second.left, firstBottom: first.bottom, secondTop: second.top, viewport: innerWidth, scroll: document.documentElement.scrollWidth};
+      const items = [...document.querySelectorAll('#national-results article')];
+      const [first, second] = items.map(item => item.getBoundingClientRect());
+      const style = getComputedStyle(items[0]);
+      return {parent: parent.width, first: first.width, firstX: first.left, secondX: second.left, firstBottom: first.bottom, secondTop: second.top, viewport: innerWidth, scroll: document.documentElement.scrollWidth, topLeft: style.borderTopLeftRadius, bottomLeft: style.borderBottomLeftRadius, background: style.backgroundColor, border: style.borderTopColor, borderWidth: style.borderTopWidth};
     })()`);
     assert.ok(layout.first >= layout.parent - 1);
     assert.equal(layout.firstX, layout.secondX);
     assert.ok(layout.secondTop >= layout.firstBottom);
     assert.ok(layout.scroll <= layout.viewport);
+    assert.equal(layout.topLeft, '18px');
+    assert.equal(layout.bottomLeft, '4px');
+    assert.equal(layout.background, 'rgb(237, 240, 243)');
+    assert.equal(layout.border, 'rgb(232, 222, 210)');
+    assert.equal(layout.borderWidth, '5px');
+    const frames = await page.evaluate(`[...document.querySelectorAll('header, main > section, .commune-help, .ad-slot, #national-results .date-heading, #national-results .result-credits, #national-results .event')].map(element => {
+      const style = getComputedStyle(element);
+      return {width: style.borderRightWidth, color: style.borderRightColor, clip: style.backgroundClip};
+    })`);
+    assert.ok(frames.length >= 10);
+    for (const frame of frames) {
+      assert.equal(frame.width, '5px');
+      assert.equal(frame.color, 'rgb(232, 222, 210)');
+      assert.equal(frame.clip, 'padding-box');
+    }
   }
   await page.evaluate("document.getElementById('national-results').replaceChildren()");
-  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group a').length"), 145);
+  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group a').length"), 150);
   for (const [code, city, url] of [
+    ['12', 'Terres d’Aveyron', 'https://www.terresdaveyron.com/sejourner/agenda/tout-lagenda/'],
+    ['19', 'Terres de Corrèze', 'https://www.terresdecorreze.com/agenda/tout-lagenda/'],
     ['26', 'Bésayes', 'https://www.besayes.fr/agenda.html'],
     ['56', 'Saint-Barthélemy', 'https://saint-barthelemy56.bzh/le-calendrier-des-manifestations/'],
+    ['59', 'Bachy', 'https://mairie-bachy.fr/Evenements-a-venir-Circulaires.html'],
     ['69', 'Vaugneray', 'https://vaugneray.com/fr/ev/1094056/agenda-792'],
-    ['84', 'Saint-Saturnin-lès-Avignon', 'https://www.saintsaturnin.com/agenda/']
+    ['84', 'Saint-Saturnin-lès-Avignon', 'https://www.saintsaturnin.com/agenda/'],
+    ['971', 'Guadeloupe.net', 'https://guadeloupe.net/agenda/culturel']
   ]) {
     await page.fill('#links-query', code);
     assert.ok((await page.text('.agenda-links-group:not([hidden])')).includes(city));
     assert.equal(await page.evaluate(`!!document.querySelector(${JSON.stringify(`.agenda-links-group li:not([hidden]) a[href="${url}"][target="_blank"][rel="noopener noreferrer"]`)})`), true);
   }
+  await page.fill('#links-query', 'nouvelle caledonie');
+  assert.equal(await page.evaluate("!!document.querySelector('.agenda-links-group li:not([hidden]) a[href=\"https://www.sudtourisme.nc/trouvez-votre-bonheur/agenda-de-la-province-sud/agenda-du-mois/\"][target=\"_blank\"][rel=\"noopener noreferrer\"]')"), true);
   await page.fill('#links-query', 'occitanie');
   assert.equal(await page.evaluate("!!document.querySelector('.agenda-links-group li:not([hidden]) a[href=\"https://www.fcfoccitanie.fr/agenda\"][target=\"_blank\"][rel=\"noopener noreferrer\"]')"), true);
   await page.click('#links-clear');
