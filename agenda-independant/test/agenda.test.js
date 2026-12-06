@@ -347,7 +347,7 @@ test('browser can select a village without overwriting an event draft', {
   const browser = await launchBrowser();
   t.after(() => browser.close());
   const page = await browser.page(f.base, "document.readyState === 'complete' && document.getElementById('status').textContent.includes('Aucun')");
-  assert.equal(await page.evaluate("document.querySelectorAll('section[aria-labelledby=\"titre-autres-agendas\"] a[target=\"_blank\"][rel=\"noopener noreferrer\"]').length"), 140);
+  assert.equal(await page.evaluate("document.querySelectorAll('section[aria-labelledby=\"titre-autres-agendas\"] a[target=\"_blank\"][rel=\"noopener noreferrer\"]').length"), 145);
   assert.equal(await page.evaluate("!!document.querySelector('section[aria-labelledby=\"titre-autres-agendas\"] a[href=\"https://allezonsort.fr/\"]')"), true);
   assert.equal(await page.evaluate("!!document.querySelector('section[aria-labelledby=\"titre-autres-agendas\"] a[href^=\"https://data.paysdelaloire.fr/explore/dataset/234400034_070-002\"]')"), true);
   assert.match(await page.text('section[aria-labelledby="titre-autres-agendas"]'), /Lille.*Lyon.*Marseille.*Rennes.*Strasbourg/us);
@@ -499,12 +499,12 @@ test('browser can select a village without overwriting an event draft', {
   assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group:not([hidden])').length"), 1);
   assert.equal(await page.evaluate("document.getElementById('titre').value"), 'Saisie conservée');
   await page.select('#agenda-links-group', 'Occitanie');
-  assert.match(await page.text('#agenda-links-status'), /^14 liens correspondants\.$/u);
+  assert.match(await page.text('#agenda-links-status'), /^15 liens correspondants\.$/u);
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), 'Occitanie');
   assert.match(await page.text('.agenda-links-group:not([hidden])'), /Lozère/u);
   await page.select('#agenda-links-group', '');
-  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 140);
-  assert.equal(await page.text('#agenda-links-status'), '140 liens affichés.');
+  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 145);
+  assert.equal(await page.text('#agenda-links-status'), '145 liens affichés.');
   await page.fill('#agenda-links-query', 'ile-de-france');
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-group').value"), 'Île-de-France');
   assert.match(await page.text('#agenda-links-status'), /^8 liens correspondants\.$/u);
@@ -514,13 +514,13 @@ test('browser can select a village without overwriting an event draft', {
   await page.fill('#agenda-links-query', 'ile de france');
   assert.match(await page.text('#agenda-links-status'), /^8 liens correspondants\.$/u);
   await page.fill('#agenda-links-query', "provence alpes cote d'azur");
-  assert.match(await page.text('#agenda-links-status'), /^7 liens correspondants\.$/u);
+  assert.match(await page.text('#agenda-links-status'), /^8 liens correspondants\.$/u);
   assert.match(await page.text('.agenda-links-group:not([hidden])'), /Vaucluse/u);
   await page.fill('#agenda-links-query', 'occitanie');
-  assert.match(await page.text('#agenda-links-status'), /^14 liens correspondants\.$/u);
+  assert.match(await page.text('#agenda-links-status'), /^15 liens correspondants\.$/u);
   assert.match(await page.text('.agenda-links-group:not([hidden])'), /Lozère/u);
   await page.fill('#agenda-links-query', 'occit');
-  assert.match(await page.text('#agenda-links-status'), /^1 lien correspondant\.$/u);
+  assert.match(await page.text('#agenda-links-status'), /^2 liens correspondants\.$/u);
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-group').value"), '');
   await page.fill('#agenda-links-query', 'martinique');
   assert.match(await page.text('#agenda-links-status'), /^3 liens correspondants\.$/u);
@@ -536,6 +536,10 @@ test('browser can select a village without overwriting an event draft', {
   assert.match(await page.text('#agenda-links-status'), /^Département : Puy-de-Dôme\. 1 lien correspondant\.$/u);
   assert.match(await page.text('.agenda-links-group li:not([hidden])'), /Puy-de-Dôme/u);
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), '63');
+  for (const [code, city] of [['26', 'Bésayes'], ['56', 'Saint-Barthélemy'], ['69', 'Vaugneray'], ['84', 'Saint-Saturnin-lès-Avignon']]) {
+    await page.fill('#agenda-links-query', code);
+    assert.ok((await page.text('.agenda-links-group:not([hidden])')).includes(city));
+  }
   await page.fill('#agenda-links-query', '01');
   assert.match(await page.text('#agenda-links-status'), /^Département : Ain\. 1 lien correspondant\.$/u);
   await page.fill('#agenda-links-query', '42');
@@ -573,9 +577,9 @@ test('browser can select a village without overwriting an event draft', {
   assert.match(await page.text('#agenda-links-status'), /Aucun lien/u);
   assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group:not([hidden])').length"), 0);
   await page.click('#agenda-links-filter button[type=reset]');
-  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 140);
+  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 145);
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-group').value"), '');
-  assert.equal(await page.text('#agenda-links-status'), '140 liens affichés.');
+  assert.equal(await page.text('#agenda-links-status'), '145 liens affichés.');
   assert.equal(await page.evaluate("document.getElementById('titre').value"), 'Saisie conservée');
   await page.click('.commune-help summary');
   await page.fill('#commune-finder-query', 'Saint-Martin');
@@ -597,8 +601,8 @@ test('browser can select a village without overwriting an event draft', {
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), '65');
   await page.click('#agenda-links-restore');
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), '');
-  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 140);
-  assert.equal(await page.text('#agenda-links-status'), '140 liens affichés.');
+  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 145);
+  assert.equal(await page.text('#agenda-links-status'), '145 liens affichés.');
   await page.fill('#agenda-links-query', 'Jura');
   await page.evaluate('window.confirm = () => false');
   await page.click('#commune-agenda-links');
@@ -709,7 +713,20 @@ test('public site searches open sources without accessing or writing local data'
     assert.ok(layout.scroll <= layout.viewport);
   }
   await page.evaluate("document.getElementById('national-results').replaceChildren()");
-  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group a').length"), 140);
+  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group a').length"), 145);
+  for (const [code, city, url] of [
+    ['26', 'Bésayes', 'https://www.besayes.fr/agenda.html'],
+    ['56', 'Saint-Barthélemy', 'https://saint-barthelemy56.bzh/le-calendrier-des-manifestations/'],
+    ['69', 'Vaugneray', 'https://vaugneray.com/fr/ev/1094056/agenda-792'],
+    ['84', 'Saint-Saturnin-lès-Avignon', 'https://www.saintsaturnin.com/agenda/']
+  ]) {
+    await page.fill('#links-query', code);
+    assert.ok((await page.text('.agenda-links-group:not([hidden])')).includes(city));
+    assert.equal(await page.evaluate(`!!document.querySelector(${JSON.stringify(`.agenda-links-group li:not([hidden]) a[href="${url}"][target="_blank"][rel="noopener noreferrer"]`)})`), true);
+  }
+  await page.fill('#links-query', 'occitanie');
+  assert.equal(await page.evaluate("!!document.querySelector('.agenda-links-group li:not([hidden]) a[href=\"https://www.fcfoccitanie.fr/agenda\"][target=\"_blank\"][rel=\"noopener noreferrer\"]')"), true);
+  await page.click('#links-clear');
   assert.equal(await page.evaluate("document.querySelectorAll('input[name=titre], #save-event').length"), 0);
   assert.equal(await page.evaluate("document.querySelector('meta[name=google-adsense-account]').content"), 'ca-pub-0597328941133117');
   assert.match(await page.text('.ad-slot'), /Publicité · en préparation.*aucune publicité ni suivi publicitaire/us);

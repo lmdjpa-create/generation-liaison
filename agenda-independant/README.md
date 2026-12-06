@@ -63,13 +63,13 @@ Les sites indépendants Samedis et OuChiner réutilisent notamment DATAtourisme 
 
 Des agendas départementaux sont également accessibles directement pour l'Allier, le Cantal, la Haute-Loire, le Calvados, la Manche, l'Orne, la Creuse, les Deux-Sèvres, la Dordogne, la Haute-Vienne, les Landes, l'Ariège, l'Aude, l'Aveyron, le Gard, le Gers, les Hautes-Pyrénées, le Lot, la Lozère, les Pyrénées-Orientales, le Tarn, le Tarn-et-Garonne, les Ardennes, la Haute-Marne, la Meuse, la Moselle, l'Aisne, le Pas-de-Calais, la Somme et la Vendée, ainsi qu'un agenda indépendant pour Mayotte. L'agenda du Sud Charente est limité à une partie du département. Ces liens peuvent se recouper avec d'autres sources et ne garantissent pas la présence d'événements dans chaque commune.
 
-En Bretagne, des liens départementaux dirigent vers Découverte Bretagne, site indépendant, pour les Côtes-d'Armor, le Finistère et le Morbihan, et vers l'agenda touristique d'Ille-et-Vilaine. En Loire-Atlantique, le lien dirige vers le site indépendant Vivospot.
+En Bretagne, des liens départementaux dirigent vers Découverte Bretagne, site indépendant, pour les Côtes-d'Armor, le Finistère et le Morbihan, et vers l'agenda touristique d'Ille-et-Vilaine. Un lien communal complète le Morbihan pour Saint-Barthélemy ; son calendrier peut porter sur une seule année. En Loire-Atlantique, le lien dirige vers le site indépendant Vivospot. Les agendas communaux de Bésayes (Drôme) et de Vaugneray et ses environs (Rhône) sont également accessibles par lien direct.
 
 Des agendas touristiques sont aussi proposés pour l'Eure-et-Loir, le Loiret, la Mayenne et la Sarthe. La présence d'un lien départemental ne garantit pas des manifestations dans toutes ses communes.
 
 En Auvergne-Rhône-Alpes, des liens complémentaires concernent la Drôme, le Puy-de-Dôme, la Savoie et la Haute-Savoie ; pour cette dernière, Haute-Savoie Tourisme est un site privé édité par SITAXA. L'agenda Porte Sud Ardèche concerne un territoire local, pas tout le département.
 
-En Provence-Alpes-Côte d'Azur, des liens donnent accès aux agendas des Alpes-de-Haute-Provence, du Var et du Vaucluse, ainsi qu'à celui de Nice Côte d'Azur, limité à une partie des Alpes-Maritimes.
+En Occitanie, l'agenda de la FCF recense les manifestations de ses adhérents, sans couvrir tous les comités des fêtes. En Provence-Alpes-Côte d'Azur, des liens donnent accès aux agendas des Alpes-de-Haute-Provence, du Var et du Vaucluse, à l'agenda communal de Saint-Saturnin-lès-Avignon, ainsi qu'à celui de Nice Côte d'Azur, limité à une partie des Alpes-Maritimes.
 
 Des liens directs concernent également l'Aube, la Marne, le Nord, l'Oise et la Seine-Maritime ; leurs résultats et leur couverture dépendent de chaque site.
 
