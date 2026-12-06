@@ -32,7 +32,7 @@ test('caregiver profiles and senior and caregiver notification settings start co
 });
 
 test('both home pages open their own association settings', () => {
-  assert.match(source, /<h2>Bonjour <span id="welcome-aidant-name">!<\/span><\/h2>\s*<\/div>\s*<\/div>\s*<div id="home-informations-aidant">/);
+  assert.match(source, /<h2>Bonjour <span id="welcome-aidant-name">!<\/span><\/h2>\s*<\/div>\s*<a class="public-agenda-link"[^>]*>[^<]+<\/a>\s*<\/div>\s*<div id="home-informations-aidant">/);
   for (const [sectionId, detailsId] of [['senior-home-links', 'senior-links-details'], ['aidant-home-links', 'aidant-links-details']]) {
     const start = source.indexOf(`id="${sectionId}"`);
     assert.ok(start !== -1);
@@ -1424,6 +1424,84 @@ function createView(response) {
   );
   return { context, element, calls, bodyClasses, tabDisclosures, featureDisclosures, weatherDisclosures, respite, explanation };
 }
+
+test('public outings agenda is available from every account and pending verification screen', async () => {
+  const linkPattern = /<a class="public-agenda-link" href="https:\/\/lmdjpa-create\.github\.io\/generation-liaison\/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic\(event\)">Agenda des sorties \(site externe\)<\/a>/g;
+  const links = [...source.matchAll(linkPattern)];
+  assert.equal(links.length, 6);
+  const position = id => source.indexOf(`id="${id}"`);
+  const inRange = (start, end) => links.some(link => link.index > position(start) && link.index < position(end));
+  assert.ok(inRange('legal-guardian-verification-panel', 'main-app-senior'));
+  assert.ok(inRange('main-app-senior', 'screen-establishment'));
+  assert.ok(inRange('screen-establishment', 'screen-staff'));
+  assert.ok(inRange('screen-staff', 'screen-aidant'));
+  assert.ok(inRange('screen-aidant', 'screen-pro'));
+  assert.ok(inRange('screen-pro', 'professional-workspace'));
+
+  for (const [user, screen, panel] of [
+    [{ id: 's', role: 'senior' }, 'senior', 'main-app-senior'],
+    [{ id: 'a', role: 'aidant' }, 'aidant', null],
+    [{ id: 'p', role: 'pro', verificationStatus: 'approved' }, 'pro', 'professional-workspace'],
+    [{ id: 'e', role: 'establishment' }, 'establishment', null],
+    [{ id: 'c', role: 'staff' }, 'staff', null],
+    [{ id: 'g', role: 'aidant', isLegalGuardian: true, guardianVerificationStatus: 'pending' }, 'senior', 'legal-guardian-verification-panel'],
+    [{ id: 'p2', role: 'pro', verificationStatus: 'pending' }, 'pro', 'professional-verification-panel']
+  ]) {
+    const { context, element } = createView({ seniors: [] });
+    await context.openView(user);
+    assert.ok(element(`screen-${screen}`).classList.contains('active'), user.id);
+    if (panel) assert.equal(element(panel).style.display, 'block', user.id);
+  }
+});
+
+test('public agenda opens normally on the web and uses the native browser without session data', async () => {
+  const start = source.indexOf('    async function ouvrirAgendaPublic(event)');
+  const end = source.indexOf('    const SESSION_KEY', start);
+  assert.ok(start >= 0 && end > start);
+  const opened = [];
+  const messages = [];
+  let prevented = false;
+  const event = {
+    currentTarget: { href: 'https://lmdjpa-create.github.io/generation-liaison/' },
+    preventDefault() { prevented = true; }
+  };
+  const context = {
+    window: {},
+    console: { error() {} },
+    showToast: (...args) => messages.push(args)
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  await context.ouvrirAgendaPublic(event);
+  assert.equal(prevented, false);
+
+  context.window.Capacitor = { isNativePlatform: () => true };
+  context.window.openExternalPage = async url => opened.push(url);
+  await context.ouvrirAgendaPublic(event);
+  assert.equal(prevented, true);
+  assert.deepEqual(opened, ['https://lmdjpa-create.github.io/generation-liaison/']);
+
+  context.window.openExternalPage = async () => { throw new Error('unavailable'); };
+  await context.ouvrirAgendaPublic(event);
+  delete context.window.openExternalPage;
+  await context.ouvrirAgendaPublic(event);
+  assert.equal(messages.length, 2);
+  assert.ok(messages.every(([message, success]) => message.includes('Impossible') && success === false));
+});
+
+test('native external browser keeps Google Calendar authorization working', async () => {
+  const client = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'push-client.js'), 'utf8');
+  const calls = [];
+  const context = {
+    window: {},
+    Browser: { open: async ({ url }) => calls.push(url) },
+    PushNotifications: {}
+  };
+  vm.runInNewContext(client.replace(/^import .+;\r?$/gm, ''), context);
+  const calendarUrl = 'https://accounts.google.com/o/oauth2/auth?state=example';
+  await context.window.openCalendarAuthorization(calendarUrl);
+  await context.window.openExternalPage('https://lmdjpa-create.github.io/generation-liaison/');
+  assert.deepEqual(calls, [calendarUrl, 'https://lmdjpa-create.github.io/generation-liaison/']);
+});
 
 test('leaving settings clears the Lia preview without clearing it when opening settings', () => {
   const view = createView({});

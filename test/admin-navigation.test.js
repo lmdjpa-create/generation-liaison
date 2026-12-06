@@ -4,6 +4,14 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 
+test('administrator can open the public outings agenda without sharing the session', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('<section id="admin-view"');
+  const end = source.indexOf('<button id="refresh-button"', start);
+  assert.ok(start >= 0 && end > start);
+  assert.match(source.slice(start, end), /<a class="button secondary" href="https:\/\/lmdjpa-create\.github\.io\/generation-liaison\/" target="_blank" rel="noopener noreferrer">Agenda des sorties \(site externe\)<\/a>/);
+});
+
 test('administrator navigation moves focus to the selected section heading', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
   const start = source.indexOf('    (function initAdminNav() {');
