@@ -4,8 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Agenda près de chez vous : recherchez des événements et consultez des agendas locaux en France et outre-mer. Vérifiez les dates auprès des sources.">
+  <meta name="google-site-verification" content="ihMML2QQTh8hv83kEtm1gY7LrLhttkKtwCdTv42bsts">
   <meta name="google-adsense-account" content="ca-pub-0597328941133117">
   <title>Agenda près de chez vous — consultation publique</title>
+  <link rel="canonical" href="https://lmdjpa-create.github.io/generation-liaison/">
   <link rel="stylesheet" href="consultation.css">
   <script src="public.js" defer></script>
 </head>
@@ -80,13 +83,16 @@
     <section aria-labelledby="autres">
       <h2 id="autres">Consulter d’autres agendas</h2>
       <p>Ces liens ouvrent des sites tiers uniquement lorsque vous les choisissez. Leurs événements ne sont ni recherchés ni enregistrés ici ; chaque site a ses propres conditions.</p>
+      <details id="agenda-links-panel" class="agenda-links-panel">
+      <summary>France entière</summary>
       <label for="links-group">Choisir une région ou un groupe</label><select id="links-group"><option value="">Tous les liens</option></select>
       <label for="links-query">Filtrer les liens par territoire ou agenda</label>
       <p id="links-help">Cherchez un nom ou un numéro de département. Le choix d’un groupe remplace le filtre. Les accents, tirets et apostrophes sont facultatifs. Les liens ne couvrent pas nécessairement toutes les communes.</p>
       <input id="links-query" type="search" maxlength="100" placeholder="Ex. Bretagne, Jura, 63" aria-describedby="links-help">
-      <div class="actions"><button id="links-clear" type="button" class="secondary">Afficher tous les liens</button></div>
+      <div class="actions"><button id="links-clear" type="button" class="secondary">Effacer le filtre</button></div>
       <p id="links-status" role="status"></p>
       <!-- AGENDA GROUPS -->
+      </details>
     </section>
     <aside id="publicite-apres-agendas" class="ad-slot" aria-label="Publicité en préparation">
       <strong>Publicité · en préparation</strong>

@@ -4,6 +4,8 @@ Cette version est limitée à une consultation sur l'ordinateur qui l'exécute. 
 
 Une version publique distincte, en lecture seule, peut être construite avec `node agenda-independant\construire-public.js` depuis la racine. Elle produit uniquement `docs\index.html`, `docs\consultation.css` et `docs\public.js` pour un hébergement statique, sans fichier de données locales ni serveur d'écriture. Les recherches sont envoyées directement par le navigateur aux sources sélectionnées : celles-ci reçoivent la recherche et l'adresse IP du visiteur. Aucun ajout, compte ou inscription n'est proposé. La disponibilité des API et leur autorisation d'accès depuis le navigateur peuvent évoluer. Reconstruire ces fichiers avant toute publication après modification des liens ou des sources.
 
+La page publique indique son titre, sa description et son adresse canonique `https://lmdjpa-create.github.io/generation-liaison/` pour les moteurs de recherche. Si l'adresse publique change, adapter l'adresse canonique dans `public.html` puis reconstruire la page. Les pages locales restent exclues de l'indexation. Après publication, le propriétaire peut vérifier cette adresse dans [Google Search Console](https://search.google.com/search-console), avec une propriété de type « préfixe de l'URL », puis utiliser l'inspection d'URL pour demander son indexation. Google ne garantit ni l'indexation, ni le classement, ni un délai ; les recherches dynamiques par commune ne constituent pas des pages d'événements indexables.
+
 Avec Node.js 24 ou supérieur :
 
 ```powershell
@@ -59,17 +61,295 @@ L'[agenda de Clermont-Ferrand](https://opendata.clermontmetropole.eu/explore/dat
 
 La section « Consulter d'autres agendas » propose des liens vers des sites tiers nationaux, locaux et régionaux, notamment pour les quatre départements de Franche-Comté, les Pays de la Loire, Lille, Lyon, Marseille, Rennes, Strasbourg, la Corse et l'outre-mer. Les agendas du Berry et du Val de Loire ne couvrent pas nécessairement tout le Centre-Val de Loire ; Découverte Nouvelle-Aquitaine, Agenda Corsica et KLF sont des sites indépendants. L'agenda indépendant [Allez, on sort !](https://allezonsort.fr/) réutilise notamment DATAtourisme : ses résultats ne sont donc pas nécessairement différents. Le [catalogue e-SPRIT des Pays de la Loire](https://data.paysdelaloire.fr/explore/dataset/234400034_070-002_offre-touristique-fetes_et_manifestations-rpdl/) comprend fêtes et brocantes ; ses données sont sous ODbL et restent consultées directement sur le portail régional, sans extraction par notre application. Ce sont des accès directs, pas des sources intégrées à la recherche : aucun contenu n'est copié, aucune requête n'est envoyée à ces sites avant ouverture volontaire et leurs propres conditions s'appliquent. Leur couverture, leur actualité et leur disponibilité ne sont pas garanties ; notamment les liens d'Ajaccio, du nord de la Martinique et du nord de La Réunion ne couvrent pas nécessairement leur région entière. L'export national DATAtourisme ne garantit pas non plus des résultats pour chaque commune ou territoire.
 
+Des liens directs vers les agendas de Bordeaux, Montpellier, Nantes et Toulouse couvrent leurs villes et alentours ; ils peuvent recouper les recherches déjà proposées pour certaines collectivités.
+
+Clermont-Ferrand, Grenoble, Le Havre et Rouen disposent aussi de liens directs. L'agenda grenoblois ne recense que les événements organisés ou soutenus par la Métropole ; celui de Clermont-Ferrand peut recouper les résultats de la recherche clermontoise.
+
+Des liens directs complètent aussi les agendas de Brest Métropole, de Saint-Étienne et de Toulon ; leur couverture reste locale.
+
+Angers, Caen, Orléans et Perpignan disposent également de liens vers leurs agendas municipaux ou touristiques. L'agenda d'Orléans peut recouper les résultats de la recherche des collectivités.
+
+Des agendas municipaux ou touristiques locaux sont aussi proposés pour Amiens, Besançon, Limoges et Poitiers.
+
+Les agendas touristiques de Reims et du lac d'Annecy couvrent également leurs alentours ; celui de Destination Nancy présente les manifestations de la métropole et de ses équipements.
+
+Les agendas touristiques de La Rochelle, du Mans et de Tours proposent aussi des sorties dans leurs environs ; certaines annonces peuvent nécessiter une vérification des dates.
+
+Les agendas de Chartres et Vannes viennent des municipalités ; ceux de Pau et Bayonne viennent des offices de tourisme et peuvent aussi présenter des sorties autour des villes.
+
+Les agendas d'Avignon, Chambéry, Nîmes et Valence-Romans complètent les liens existants ; les événements de la Drôme et du Vaucluse peuvent se retrouver dans plusieurs agendas.
+
+Les agendas touristiques d'Albi, Auxerre, Bourges et Lorient incluent également des sorties dans leurs environs ; leurs événements peuvent recouper d'autres sources régionales.
+
+Les agendas d'Agen et de Montauban proposent des sorties locales ; ceux de Laval et de Troyes couvrent aussi leurs agglomérations et peuvent recouper d'autres sources.
+
+Les offices de tourisme proposent aussi des liens pour Aurillac, Brive et Rodez et leurs alentours. La page de Rodez renvoie à des rubriques de sorties plutôt qu'à une liste unique ; ces agendas peuvent recouper d'autres sources.
+
+Les agendas touristiques de Digne-les-Bains et Gap couvrent leurs alentours ; Sortir Épinal est recommandé par la Ville, et l'agenda de Nevers ajouté ici concerne les événements culturels.
+
+Les agendas d'Alençon, Blois, Périgueux et Saint-Brieuc complètent les liens locaux ; celui de la baie de Saint-Brieuc couvre également les communes voisines.
+
+Les liens de Foix, Guéret et La Roche-sur-Yon donnent accès à des agendas touristiques locaux couvrant aussi leurs environs.
+
+Les agendas touristiques d'Auch, Charleville-Mézières et Sedan, Niort et Vesoul couvrent également des communes voisines et peuvent recouper d'autres sources.
+
+Les agendas touristiques de Châteauroux, Colmar et Moulins et l'agenda municipal de Tarbes complètent les liens existants ; certains concernent également des communes voisines.
+
+L'agenda de la Ville de Mont-de-Marsan et celui de l'office de tourisme de Tulle présentent aussi des événements dans leurs alentours ; leurs annonces peuvent recouper d'autres sources.
+
+L'agenda municipal de Laon et l'agenda touristique de Chalon-sur-Saône complètent cette sélection ; ce dernier couvre également des communes du Grand Chalon.
+
+Les agendas municipaux de Bar-le-Duc et Privas ainsi que l'agenda touristique de Mende complètent la sélection ; celui de Mende peut recouper l'agenda départemental.
+
+Les agendas municipaux de Sarlat et Saint-Dié-des-Vosges et l'agenda touristique de Verdun offrent des sources locales supplémentaires ; leurs événements peuvent figurer dans d'autres agendas.
+
+Les agendas touristiques de Figeac, Millau et Saint-Malo couvrent également leurs alentours. Celui du Grand-Figeac comprend des communes du Lot et de l'Aveyron ; les annonces peuvent recouper d'autres sources.
+
+Les agendas touristiques d'Alès et des Cévennes, d'Arles et de Camargue et celui de Dax par Tourisme Landes complètent les sources locales existantes.
+
+Les agendas touristiques de la baie de Morlaix et du pays de Vitré couvrent aussi les communes alentour et peuvent recouper d'autres sources.
+
+Les agendas touristiques du Puy-en-Velay et de Saint-Flour couvrent leurs alentours ; l'agenda municipal de Vichy complète ceux de l'Allier.
+
+Les agendas touristiques de Cholet et de Saumur couvrent également leurs alentours ; celui de Saumur propose aussi des événements hors Maine-et-Loire.
+
+Les agendas touristiques de Fontenay-le-Comte et Rochefort présentent aussi des sorties dans leurs territoires respectifs et peuvent recouper d'autres sources.
+
+Les agendas touristiques de Cherbourg et Coutances complètent celui de Granville Terre et Mer, dont le lien proposé affiche les manifestations du jour.
+
+Les agendas touristiques de Bayeux, Dieppe et Lisieux couvrent aussi leurs environs ; certaines annonces peuvent recouper d'autres sources.
+
+L'agenda touristique d'Arras et du pays d'Artois et l'agenda municipal de Saint-Quentin complètent les sources locales existantes.
+
+L'agenda touristique de Dunkerque et l'agenda municipal de Lens complètent les liens des Hauts-de-France ; les événements peuvent recouper d'autres sources.
+
+L'agenda de la communauté de communes d'Avallon et celui de l'office de tourisme de Sens présentent également des sorties dans leurs environs.
+
+Les agendas touristiques de Dole et de Pontarlier couvrent également des communes voisines ; les annonces peuvent recouper les sources départementales.
+
+Les agendas touristiques d'Aix-les-Bains et de Thonon-les-Bains couvrent aussi leurs environs ; l'agenda municipal d'Albertville complète les liens savoyards.
+
+Les agendas du Roannais et de Vienne Condrieu présentent aussi des sorties alentour ; celui de Vienne Condrieu couvre des communes de l'Isère, du Rhône et de la Loire.
+
+Les agendas touristiques de Bourg-en-Bresse et de Montélimar incluent également des sorties dans leurs environs.
+
+Les agendas touristiques de Béziers et de Carcassonne présentent également des sorties dans leurs alentours.
+
+L'agenda touristique du Cap d'Agde inclut des communes voisines ; celui d'Hérault Tourisme est ciblé sur Sète.
+
+L'agenda de Castres est municipal ; ceux du Comminges et de Gers Armagnac incluent plusieurs communes de leurs territoires respectifs.
+
+L'agenda de Bergerac est municipal ; celui du bassin d'Arcachon couvre également des communes voisines.
+
+Les agendas touristiques de Cognac et de Saintes incluent aussi des sorties dans leurs environs.
+
+L'agenda touristique du pays d'Angoulême couvre ses communes voisines ; ceux de Royan et de Saint-Jean-d'Angély sont principalement locaux.
+
+L'agenda du bocage bressuirais couvre Bressuire et les communes alentour.
+
+Les agendas de Challans et du pays de Saint-Gilles-Croix-de-Vie couvrent également des communes voisines.
+
+Les agendas de La Baule-Guérande, de Saint-Nazaire et de Pornic couvrent leurs alentours ; celui de La Baule-Guérande présente aussi des événements dans le Morbihan.
+
+Les agendas de Dinan, de Guingamp-Paimpol et de la Côte de Granit Rose incluent plusieurs communes de leurs territoires respectifs.
+
+L'agenda de Concarneau à Pont-Aven couvre neuf communes du Finistère sud.
+
+Les agendas d'Auray-Quiberon et de Pontivy présentent également des sorties dans leurs communes voisines.
+
+L'agenda de Fougères inclut les environs ; celui du pays de Redon couvre notamment des communes d'Ille-et-Vilaine, de Loire-Atlantique et du Morbihan.
+
+L'agenda de Quimperlé présente les sorties de la ville ; celui du Pays bigouden couvre plusieurs communes autour de Pont-l'Abbé.
+
+Les agendas de Crozon-Aulne maritime et de Landerneau-Daoulas couvrent également plusieurs communes de leurs territoires.
+
+L'agenda de Lamballe Terre & Mer présente des rendez-vous de l'agglomération ; celui de Loudéac est proposé par Côtes d'Armor Destination.
+
+L'agenda de Flers Agglo couvre plusieurs communes ; celui d'Argentan est proposé par Normandie Tourisme.
+
+Les agendas de Deauville et de Honfleur incluent les environs ; celui de Honfleur présente aussi des événements dans l'Eure.
+
+Les agendas de Bernay et de Vernon-Giverny proposent également des sorties dans les communes alentour.
+
+Les agendas de Fécamp et de la Côte d'Albâtre incluent plusieurs communes de Seine-Maritime.
+
+Les agendas de Compiègne et de Chantilly-Senlis comprennent aussi des sorties dans les communes alentour.
+
+L'agenda de Beauvais présente les événements de la ville ; celui de Creil Sud Oise couvre plusieurs communes du territoire.
+
+L'agenda de Château-Thierry présente les événements de la ville ; celui du Grand Soissons inclut les communes de l'agglomération.
+
+Les agendas d'Abbeville et de Péronne présentent aussi des sorties en baie de Somme et en Haute Somme.
+
+Les agendas du Douaisis et du Valenciennois couvrent également des communes autour de Douai et de Valenciennes.
+
+Les agendas de Calais et de Béthune-Bruay comprennent également des rendez-vous dans les communes voisines.
+
+Les agendas de Châlons-en-Champagne et d'Épernay couvrent également leurs environs ; certaines annonces peuvent se recouper.
+
+Les agendas de Langres et de Saint-Dizier proposent des rendez-vous locaux en Haute-Marne.
+
+L'agenda de Gérardmer Hautes Vosges présente également des sorties dans les communes alentour.
+
+Les agendas de Haguenau, Sélestat et Mulhouse comprennent des événements dans les communes alentour.
+
+L'agenda de la région de Molsheim-Mutzig et celui de la Ville de Wissembourg complètent les liens du Bas-Rhin.
+
+Les agendas de Guebwiller, Ribeauvillé-Riquewihr et Thann-Cernay proposent des sorties dans le Haut-Rhin et leurs alentours.
+
+L'agenda de la Ville d'Altkirch et celui de la vallée de Munster complètent les liens du Haut-Rhin ; ce dernier propose notamment un programme sur sept jours à télécharger.
+
+Les agendas touristiques de Forbach, Sarrebourg et Sarreguemines comprennent aussi des sorties dans leurs environs en Moselle.
+
+Ceux du pays de Bitche, de Saint-Avold et de Thionville proposent également des manifestations dans les communes alentour.
+
+Les agendas municipaux de Lunéville et de Toul complètent les liens de Meurthe-et-Moselle.
+
+Les agendas du Val d'Ardenne et du Sud-Ardennes couvrent notamment Givet, Revin, Rethel, Vouziers et les villages alentour.
+
+L'agenda de Chaource et celui du Nogentais et des vallées de la Seine et de l'Aube complètent les liens de l'Aube.
+
+Les agendas de Chablis-Tonnerrois, du Jovinien et de Serein-Armance proposent des événements dans l'Yonne et les communes alentour.
+
+Les agendas touristiques de Beaune et de Montbard proposent des sorties en Côte-d'Or et aux alentours.
+
+Les agendas d'Autun et de Mâcon incluent leurs environs ; l'office de tourisme de Paray-le-Monial propose un programme trimestriel.
+
+Les agendas de Cluny, du Creusot-Montceau et de Tournus couvrent aussi leurs communes alentour ; leurs annonces peuvent se recouper.
+
+L'agenda touristique de Clamecy couvre le Haut Nivernais ; celui de Cosne-Cours-sur-Loire est proposé par le site indépendant JDS et inclut des communes alentour. L'agenda de Decize est municipal.
+
+JDS propose aussi un agenda pour Château-Chinon. L'agenda touristique du Cœur du Jura couvre notamment Arbois, Poligny et Salins-les-Bains ; il peut inclure des événements des territoires voisins.
+
+L'agenda touristique de Champagnole et Nozeroy couvre les communes alentour ; les agendas de Lons-le-Saunier et de Saint-Claude sont proposés par le site indépendant JDS.
+
+Les agendas de Baume-les-Dames et de Montbéliard sont municipaux ; celui de Morteau et des alentours est proposé par JDS.
+
+L'agenda de Lure est municipal ; ceux de Gray et de Luxeuil-les-Bains sont proposés par JDS et incluent leurs alentours.
+
+L'agenda Ça Bouge aux 1000 Étangs couvre notamment Faucogney et Mélisey ; l'agenda indépendant JDS propose des sorties à Belfort et aux alentours.
+
+Les agendas d'Ambérieu-en-Bugey et de Belley sont municipaux ; celui du Haut-Bugey couvre notamment Oyonnax, Nantua et leurs environs.
+
+Les agendas de la Dombes, de Dombes Saône Vallée et du Pays de Gex couvrent les communes alentour ; leurs annonces peuvent se recouper.
+
+Les agendas d'Aubenas-Vals, du Cœur d'Ardèche et des Gorges de l'Ardèche couvrent leurs communes alentour ; celui des Gorges propose aussi des activités.
+
+L'agenda d'Annonay est proposé par JDS. Les agendas touristiques de Lamastre et des Cévennes d'Ardèche incluent leurs environs ; celui de Tournon et Tain couvre les deux rives du Rhône.
+
+Les agendas touristiques du Diois et de la Vallée de la Drôme couvrent notamment Die, Crest et leurs alentours ; celui de Nyons est municipal.
+
+L'agenda touristique de Grignan et Valréas couvre leurs environs dans la Drôme et le Vaucluse ; ceux de Saint-Paul-Trois-Châteaux et de Saint-Vallier sont municipaux.
+
+L'agenda de Saint-Donat-sur-l'Herbasse est municipal ; la page de sorties de La Chapelle-en-Vercors présente aussi des activités dans le Royans et d'autres communes du Vercors.
+
+Dans le Vaucluse, les agendas d'Apt, Bollène, Carpentras, Cavaillon, L'Isle-sur-la-Sorgue, Le Thor, Monteux, Morières-lès-Avignon, Mormoiron, Pernes-les-Fontaines, Pertuis, Sorgues et Vaison-la-Romaine sont municipaux ; celui d'Orange est proposé par l'office de tourisme. Les agendas municipaux de Malaucène et de Mazan incluent aussi des événements des alentours.
+
+L'agenda de Saint-Didier est communal. Les liens vers Gordes et Sault sont des sélections locales de l'agenda touristique du Vaucluse et peuvent recouper l'agenda départemental.
+
+Dans les Alpes-de-Haute-Provence, l'agenda de Sisteron est municipal ; ceux de Castellane, du pays de Forcalquier et du pays de Manosque sont touristiques. Ce dernier inclut notamment Vinon-sur-Verdon dans le Var.
+
+L'agenda de Seyne est communal ; ceux de Barcelonnette et de la vallée de l'Ubaye ainsi que du Val d'Allos sont touristiques.
+
+Dans les Hautes-Alpes, les agendas de Briançon et d'Embrun sont municipaux ; celui du Guillestrois et du Queyras couvre plusieurs villages.
+
+L'agenda de Saint-Bonnet-en-Champsaur est communal. Ceux de Veynes et des Sources du Buëch et de Laragne-Montéglin sont touristiques ; ce dernier inclut aussi des événements à Lachau dans la Drôme.
+
+Les agendas touristiques du Champsaur-Valgaudemar et de Serre-Ponçon couvrent plusieurs communes ; la sélection du pays des Écrins présente des temps forts et n'est pas nécessairement exhaustive.
+
+Dans le Var, les agendas de Draguignan, Fréjus et Hyères sont municipaux ; celui de Brignoles est proposé par l'office de tourisme.
+
+Les agendas de La Seyne-sur-Mer, Saint-Maximin-la-Sainte-Baume et Six-Fours-les-Plages sont municipaux ; celui de Saint-Raphaël est touristique.
+
+Les agendas du Beausset, du Luc-en-Provence et du Muy sont municipaux.
+
+Les agendas de Cuers et de Vidauban sont également municipaux.
+
+Ceux de La Garde et d'Ollioules sont municipaux ; ceux de La Valette-du-Var et de Saint-Cyr-sur-Mer sont touristiques.
+
+L'agenda du Pradet est municipal ; ceux de Bandol, Carqueiranne et La Crau sont touristiques.
+
+Les agendas de Cogolin et de La Londe-les-Maures sont municipaux ; ceux de Saint-Tropez et de Sainte-Maxime sont touristiques.
+
+Les agendas de Bormes-les-Mimosas, Cavalaire-sur-Mer, Le Lavandou et Saint-Mandrier-sur-Mer sont touristiques.
+
+L'agenda du Castellet est municipal ; ceux de Grimaud et du pays de Fayence sont touristiques, ce dernier couvrant plusieurs villages. La sélection touristique de Roquebrune-sur-Argens peut contenir des événements passés : vérifier les dates.
+
+Les agendas de La Farlède, Pierrefeu-du-Var, Puget-sur-Argens et Solliès-Pont sont municipaux.
+
+L'agenda d'Aups est communal ; ceux de Barjols, Cotignac et Rians sont proposés par Provence Verte & Verdon Tourisme.
+
+L'agenda de Tourves et les annonces de Saint-Zacharie sont communaux ; les agendas de Garéoult et de Nans-les-Pins sont touristiques. Les annonces de Saint-Zacharie peuvent conserver des événements passés : vérifier les dates.
+
+Les agendas de Ramatuelle et de La Croix-Valmer sont touristiques. Celui de Gassin comprend aussi des animations d'autres communes du golfe de Saint-Tropez ; l'agenda touristique du golfe couvre notamment Rayol-Canadel-sur-Mer et peut recouper les autres sources.
+
+Les agendas de Forcalqueiret, Néoules, Rocbaron et Sainte-Anastasie-sur-Issole sont proposés par Provence Verte & Verdon Tourisme ; celui de Sainte-Anastasie inclut aussi des rendez-vous à Brignoles.
+
+Ceux de Camps-la-Source, Carcès, Entrecasteaux et du Val sont également proposés par Provence Verte & Verdon Tourisme ; celui de Camps-la-Source comprend aussi des rendez-vous à Brignoles.
+
+Les agendas de Bras, Correns, La Celle et Pontevès sont également proposés par Provence Verte & Verdon Tourisme ; leur contenu peut varier selon la période.
+
+Ceux de Fox-Amphoux, Pourrières, Tavernes et Varages proviennent aussi de Provence Verte & Verdon Tourisme ; leur contenu peut varier selon la période.
+
+Les agendas de Cabasse, Flassans-sur-Issole et du Thoronet sont communaux ; celui de Cabasse peut inclure des événements des alentours. L'agenda de Pourcieux est touristique.
+
+Les agendas de Carnoules, Gonfaron, Pignans et Puget-Ville sont communaux.
+
+Ceux de Collobrières, La Roquebrussanne et des Arcs-sur-Argens sont communaux ; des annonces passées peuvent rester sur la page de La Roquebrussanne. L'agenda touristique de Méounes-lès-Montrieux inclut aussi des rendez-vous à Brignoles.
+
+Les agendas de Callas et Trans-en-Provence sont communaux, comme le programme annuel des festivités de Salernes. Vérifier les dates, certaines annonces pouvant rester affichées après l'événement ; à Trans-en-Provence, choisir le mois dans l'agenda.
+
+Fayence et Seillans disposent aussi d'agendas communaux, qui peuvent recouper l'agenda touristique du pays de Fayence.
+
+L'agenda de Villecroze est communal ; celui de Lacs et Gorges du Verdon est touristique et couvre 16 villages, dont Aiguines, Bauduen, Tourtour et Villecroze. Les deux sources peuvent se recouper.
+
+L'agenda de Régusse est communal ; l'agenda touristique Lacs et Gorges du Verdon couvre aussi Régusse et Les Salles-sur-Verdon.
+
+Les agendas de Cassis et La Ciotat sont communaux ; ceux d'Allauch et du pays d'Aubagne sont touristiques. Ce dernier couvre notamment Aubagne, Auriol et Saint-Zacharie, dans le Var.
+
+L'agenda de Salon-de-Provence est communal ; ceux d'Istres, Marignane et Martigues sont proposés par leurs offices de tourisme. Certaines sources peuvent se recouper.
+
+Les agendas de Fos-sur-Mer, Saint-Martin-de-Crau et Saint-Rémy-de-Provence sont communaux ; ceux de Gardanne et de Cœur de Provence sont touristiques. Ce dernier couvre notamment Tarascon, Saint-Martin-de-Crau, Boulbon et Saint-Pierre-de-Mézoargues, et peut recouper l'agenda communal.
+
+Berre-l'Étang et La Fare-les-Oliviers proposent des agendas communaux ; Châteaurenard publie notamment son agenda mensuel en PDF. L'agenda touristique Destination Camargue couvre les Saintes-Maries-de-la-Mer et peut recouper celui d'Arles et Camargue.
+
+Les agendas de Mallemort, Orgon, Plan-de-Cuques et Rognac sont communaux ; celui de Port-Saint-Louis-du-Rhône est proposé par l'office de tourisme.
+
+Les agendas d'Auriol, Lambesc, Saint-Chamas, Trets et Velaux sont communaux. Celui d'Auriol peut recouper l'agenda touristique du pays d'Aubagne ; certaines annonces de Saint-Chamas restent affichées après leur date.
+
+Fuveau, Grans, Peypin, Roquevaire et Simiane-Collongue proposent des agendas communaux. Celui de Peypin conserve aussi un historique ; Roquevaire et Peypin peuvent recouper l'agenda touristique du pays d'Aubagne.
+
+Les liens de Bouc-Bel-Air, Le Rove, Meyreuil, Rousset (Bouches-du-Rhône) et Ventabren renvoient à des agendas ou annonces communales. Certains peuvent conserver des événements passés.
+
+Carry-le-Rouet dispose d'un agenda touristique ; Cuges-les-Pins, Ensuès-la-Redonne, Lançon-Provence et Sausset-les-Pins proposent des agendas communaux. Celui de Cuges-les-Pins peut recouper l'agenda touristique du pays d'Aubagne.
+
+Cabriès-Calas, Éguilles, Les Pennes-Mirabeau, Mouriès et Rognonas proposent des agendas communaux. Certains peuvent conserver des annonces passées.
+
+Barbentane, La Roque-d'Anthéron, Peyrolles-en-Provence, Saint-Cannat et Sénas proposent des agendas communaux ; celui de Barbentane conserve également des événements passés.
+
+Graveson, Noves et Les Paluds, Saint-Andiol et Saint-Étienne-du-Grès proposent des agendas communaux ; leurs annonces peuvent recouper les sources touristiques locales.
+
+Jouques dispose d'un agenda touristique et Venelles d'un agenda communal. Pour Mimet et Saint-Mitre-les-Remparts, les liens mènent aux actualités et annonces de l'office de tourisme et de la mairie : des événements passés peuvent y rester visibles.
+
+Aurons présente des actualités et annonces communales ; La Destrousse, Meyrargues et Le Puy-Sainte-Réparade proposent des agendas municipaux. Leurs annonces peuvent recouper les sources touristiques locales ou inclure des événements passés.
+
 Les sites indépendants Samedis et OuChiner réutilisent notamment DATAtourisme : leurs résultats peuvent donc recouper notre recherche nationale. L'agenda des musées départementaux de l'Isère est proposé en lien direct : son jeu ouvert décrit les horaires en texte libre et n'est pas intégré comme recherche de dates ici.
 
 Des agendas départementaux sont également accessibles directement pour l'Allier, le Cantal, la Haute-Loire, le Calvados, la Manche, l'Orne, la Creuse, les Deux-Sèvres, la Dordogne, la Haute-Vienne, les Landes, l'Ariège, l'Aude, l'Aveyron, le Gard, le Gers, les Hautes-Pyrénées, le Lot, la Lozère, les Pyrénées-Orientales, le Tarn, le Tarn-et-Garonne, les Ardennes, la Haute-Marne, la Meuse, la Moselle, l'Aisne, le Pas-de-Calais, la Somme et la Vendée, ainsi qu'un agenda indépendant pour Mayotte. L'agenda du Sud Charente est limité à une partie du département. Ces liens peuvent se recouper avec d'autres sources et ne garantissent pas la présence d'événements dans chaque commune.
 
-En Bretagne, des liens départementaux dirigent vers Découverte Bretagne, site indépendant, pour les Côtes-d'Armor, le Finistère et le Morbihan, et vers l'agenda touristique d'Ille-et-Vilaine. En Loire-Atlantique, le lien dirige vers le site indépendant Vivospot.
+Des liens complémentaires couvrent les Terres de Corrèze, les Terres d'Aveyron et les événements annoncés par la commune de Bachy dans le Nord ; les deux premiers ne représentent qu'une partie de leur département.
+
+En outre-mer, Guadeloupe.net est un site indépendant : son agenda culturel propose une sélection de sorties. À Saint-Barthélemy, l'office de tourisme présente une sélection d'événements dont les dates sont à vérifier. Guide Saint-Martin est un site indépendant couvrant les côtés français et néerlandais de l'île. En Polynésie française, l'agenda indépendant TOʻERE reprend les événements de Tahiti Agenda sur une fenêtre annoncée de 120 jours ; sa couverture peut être limitée selon les îles. En Nouvelle-Calédonie, les agendas touristiques des provinces Sud et Nord couvrent chacun leur territoire ; celui du Nord peut conserver des événements passés.
+
+En Guyane, la ville de Kourou publie des événements et des actualités ; à Mayotte, la commune de Chiconi propose un agenda culturel et sportif. Ces pages municipales peuvent aussi conserver des annonces passées : vérifier les dates sur leur site.
+
+En Bretagne, des liens départementaux dirigent vers Découverte Bretagne, site indépendant, pour les Côtes-d'Armor, le Finistère et le Morbihan, et vers l'agenda touristique d'Ille-et-Vilaine. Un lien communal complète le Morbihan pour Saint-Barthélemy ; son calendrier peut porter sur une seule année. En Loire-Atlantique, le lien dirige vers le site indépendant Vivospot. Les agendas communaux de Bésayes (Drôme) et de Vaugneray et ses environs (Rhône) sont également accessibles par lien direct.
 
 Des agendas touristiques sont aussi proposés pour l'Eure-et-Loir, le Loiret, la Mayenne et la Sarthe. La présence d'un lien départemental ne garantit pas des manifestations dans toutes ses communes.
 
 En Auvergne-Rhône-Alpes, des liens complémentaires concernent la Drôme, le Puy-de-Dôme, la Savoie et la Haute-Savoie ; pour cette dernière, Haute-Savoie Tourisme est un site privé édité par SITAXA. L'agenda Porte Sud Ardèche concerne un territoire local, pas tout le département.
 
-En Provence-Alpes-Côte d'Azur, des liens donnent accès aux agendas des Alpes-de-Haute-Provence, du Var et du Vaucluse, ainsi qu'à celui de Nice Côte d'Azur, limité à une partie des Alpes-Maritimes.
+En Occitanie, l'agenda de la FCF recense les manifestations de ses adhérents, sans couvrir tous les comités des fêtes. En Provence-Alpes-Côte d'Azur, des liens donnent accès aux agendas des Alpes-de-Haute-Provence, du Var et du Vaucluse, à l'agenda communal de Saint-Saturnin-lès-Avignon, ainsi qu'à celui de Nice Côte d'Azur, limité à une partie des Alpes-Maritimes.
 
 Des liens directs concernent également l'Aube, la Marne, le Nord, l'Oise et la Seine-Maritime ; leurs résultats et leur couverture dépendent de chaque site.
 
@@ -97,7 +377,9 @@ L'agenda touristique de l'Alsace concerne le Bas-Rhin et le Haut-Rhin ; ceux de 
 
 Les liens sont regroupés par région, et par territoire pour l'outre-mer, afin de faciliter leur parcours.
 
-Un menu permet de choisir une région ou un groupe ; ce choix remplace le texte du filtre. Le filtre recherche les noms affichés des liens, sans tenir compte des accents ; les tirets et les apostrophes peuvent être remplacés par des espaces. Saisir le nom complet d'un groupe affiche aussi tous ses liens départementaux. Un numéro de département reconnu (par exemple `63`, `2A` ou `971`) recherche son nom à partir de la liste locale des départements ; le numéro reste dans le champ et le nom recherché est indiqué. Cette recherche affiche les liens dont le territoire indiqué correspond exactement au département et certains liens explicitement associés, notamment des agendas de villes, de Franche-Comté et d'Alsace. Les liens locaux ne concernent qu'une partie du département et d'autres agendas qui le couvrent ne sont pas forcément trouvés. La recherche ne consulte pas les sites externes et ne recherche ni leurs événements ni toutes les communes qu'ils couvrent : pour un village, essayer aussi le nom de sa région ou de son département. Effacer le filtre réaffiche tous les liens sans modifier les autres recherches ou la saisie.
+Le panneau « France entière » est fermé au chargement ; il contient les filtres et tous les liens. Le raccourci d'une commune ouvre ce panneau sur son département.
+
+Un menu permet de choisir une région ou un groupe ; ce choix remplace le texte du filtre. Le filtre recherche les noms affichés des liens, sans tenir compte des accents ; les tirets et les apostrophes peuvent être remplacés par des espaces. Saisir le nom complet d'un groupe affiche uniquement ses liens, même si d'autres territoires portent un nom semblable. Un numéro de département reconnu (par exemple `63`, `2A` ou `971`) recherche son nom à partir de la liste locale des départements ; le numéro reste dans le champ et le nom recherché est indiqué. Cette recherche affiche les liens dont le territoire indiqué correspond exactement au département et certains liens explicitement associés, notamment des agendas de villes, de Franche-Comté et d'Alsace. Les liens locaux ne concernent qu'une partie du département et d'autres agendas qui le couvrent ne sont pas forcément trouvés. La recherche ne consulte pas les sites externes et ne recherche ni leurs événements ni toutes les communes qu'ils couvrent : pour un village, essayer aussi le nom de sa région ou de son département. Effacer le filtre réaffiche tous les liens sans modifier les autres recherches ou la saisie.
 
 Le fichier est un tableau JSON. Exemple **fictif**, à remplacer entièrement :
 

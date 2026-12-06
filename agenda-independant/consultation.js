@@ -198,7 +198,8 @@ function filterAgendaLinks() {
     for (const item of group.querySelectorAll('li')) {
       const linkTerritory = normalizeAgendaLink(item.querySelector('a').textContent.split(':')[0]);
       const matchesDepartment = department && (linkTerritory === search || (item.dataset.departments || '').split(' ').includes(department.value));
-      item.hidden = department ? !matchesGroup && !matchesDepartment : !matchesGroup && !normalizeAgendaLink(item.textContent).includes(search);
+      item.hidden = department ? !matchesGroup && !matchesDepartment :
+        selectedGroup ? !matchesGroup : !normalizeAgendaLink(item.textContent).includes(search);
       if (!item.hidden) groupCount++;
     }
     group.hidden = groupCount === 0;
@@ -293,6 +294,7 @@ communeAgendaLinks.addEventListener('click', () => {
   }
   agendaLinksQuery.value = selectedCommune.departement;
   filterAgendaLinks();
+  document.getElementById('agenda-links-panel').open = true;
   agendaLinksQuery.focus();
 });
 for (const input of [communeFinderQuery, communeFinderDepartment]) {

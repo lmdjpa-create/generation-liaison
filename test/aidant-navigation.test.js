@@ -1426,7 +1426,7 @@ function createView(response) {
 }
 
 test('public outings agenda is available from every account and pending verification screen', async () => {
-  const linkPattern = /<a class="public-agenda-link" href="https:\/\/lmdjpa-create\.github\.io\/generation-liaison\/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic\(event\)">Agenda des sorties \(site externe\)<\/a>/g;
+  const linkPattern = /<a class="public-agenda-link" href="https:\/\/lmdjpa-create\.github\.io\/generation-liaison\/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic\(event\)">Agenda des sorties<\/a>/g;
   const links = [...source.matchAll(linkPattern)];
   assert.equal(links.length, 6);
   const position = id => source.indexOf(`id="${id}"`);

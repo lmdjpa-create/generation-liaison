@@ -384,7 +384,8 @@ function filterLinks() {
     for (const item of group.querySelectorAll('li')) {
       const territory = normalize(item.querySelector('a').textContent.split(':')[0]);
       const matchesDepartment = department && (territory === search || (item.dataset.departments || '').split(' ').includes(department.value));
-      item.hidden = department ? !matchesGroup && !matchesDepartment : !matchesGroup && !normalize(item.textContent).includes(search);
+      item.hidden = department ? !matchesGroup && !matchesDepartment :
+        selected ? !matchesGroup : !normalize(item.textContent).includes(search);
       if (!item.hidden) groupCount++;
     }
     group.hidden = groupCount === 0;

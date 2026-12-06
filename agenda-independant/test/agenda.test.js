@@ -347,7 +347,19 @@ test('browser can select a village without overwriting an event draft', {
   const browser = await launchBrowser();
   t.after(() => browser.close());
   const page = await browser.page(f.base, "document.readyState === 'complete' && document.getElementById('status').textContent.includes('Aucun')");
-  assert.equal(await page.evaluate("document.querySelectorAll('section[aria-labelledby=\"titre-autres-agendas\"] a[target=\"_blank\"][rel=\"noopener noreferrer\"]').length"), 140);
+  assert.equal(await page.text('#agenda-links-panel > summary'), 'France entière');
+  assert.equal(await page.evaluate("document.getElementById('agenda-links-panel').open"), false);
+  assert.equal(await page.evaluate("document.querySelector('#agenda-links-panel .agenda-links-group a').checkVisibility()"), false);
+  assert.equal(await page.evaluate("document.querySelector('#agenda-links-panel .agenda-links-group:last-of-type a').checkVisibility()"), false);
+  assert.equal(await page.evaluate("document.querySelectorAll('#agenda-links-panel .agenda-links-group a').length"), 578);
+  await page.click('#agenda-links-panel summary');
+  assert.equal(await page.evaluate("document.getElementById('agenda-links-panel').open"), true);
+  assert.equal(await page.evaluate("document.querySelector('#agenda-links-panel .agenda-links-group a').checkVisibility()"), true);
+  assert.equal(await page.evaluate("document.querySelector('#agenda-links-panel .agenda-links-group:last-of-type a').checkVisibility()"), true);
+  await page.click('#agenda-links-panel summary');
+  assert.equal(await page.evaluate("document.getElementById('agenda-links-panel').open"), false);
+  await page.click('#agenda-links-panel summary');
+  assert.equal(await page.evaluate("document.querySelectorAll('section[aria-labelledby=\"titre-autres-agendas\"] a[target=\"_blank\"][rel=\"noopener noreferrer\"]').length"), 578);
   assert.equal(await page.evaluate("!!document.querySelector('section[aria-labelledby=\"titre-autres-agendas\"] a[href=\"https://allezonsort.fr/\"]')"), true);
   assert.equal(await page.evaluate("!!document.querySelector('section[aria-labelledby=\"titre-autres-agendas\"] a[href^=\"https://data.paysdelaloire.fr/explore/dataset/234400034_070-002\"]')"), true);
   assert.match(await page.text('section[aria-labelledby="titre-autres-agendas"]'), /Lille.*Lyon.*Marseille.*Rennes.*Strasbourg/us);
@@ -487,24 +499,27 @@ test('browser can select a village without overwriting an event draft', {
     assert.equal(await page.evaluate(`!!document.querySelector('section[aria-labelledby="titre-autres-agendas"] a[href="${url}"][target="_blank"][rel="noopener noreferrer"]')`), true);
   }
   assert.match(await page.text('section[aria-labelledby="titre-autres-agendas"]'), /ni recherchés ici ni enregistrés/u);
-  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group').length"), 24);
+  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group').length"), 25);
   assert.equal(await page.evaluate("[...document.querySelectorAll('.agenda-links-group')].find(group => group.querySelector('h3').textContent === 'Occitanie').contains(document.querySelector('a[href=\"https://www.lozere-tourisme.com/agenda-evenements/agenda/\"]'))"), true);
   await page.fill('#titre', 'Saisie conservée');
-  assert.equal(await page.evaluate("document.querySelectorAll('#agenda-links-group option').length"), 25);
+  assert.equal(await page.evaluate("document.querySelectorAll('#agenda-links-group option').length"), 26);
   await page.select('#agenda-links-group', 'Guadeloupe');
-  assert.match(await page.text('#agenda-links-status'), /^2 liens correspondants\.$/u);
+  assert.match(await page.text('#agenda-links-status'), /^3 liens correspondants\.$/u);
   assert.match(await page.text('.agenda-links-group:not([hidden])'), /Marie-Galante/u);
+  await page.select('#agenda-links-group', 'Saint-Barthélemy');
+  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group:not([hidden])').length"), 1);
+  assert.equal(await page.evaluate("document.querySelector('.agenda-links-group:not([hidden]) h3').textContent"), 'Saint-Barthélemy');
   await page.select('#agenda-links-group', 'La Réunion');
   assert.match(await page.text('#agenda-links-status'), /^4 liens correspondants\.$/u);
   assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group:not([hidden])').length"), 1);
   assert.equal(await page.evaluate("document.getElementById('titre').value"), 'Saisie conservée');
   await page.select('#agenda-links-group', 'Occitanie');
-  assert.match(await page.text('#agenda-links-status'), /^14 liens correspondants\.$/u);
+  assert.match(await page.text('#agenda-links-status'), /^16 liens correspondants\.$/u);
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), 'Occitanie');
   assert.match(await page.text('.agenda-links-group:not([hidden])'), /Lozère/u);
   await page.select('#agenda-links-group', '');
-  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 140);
-  assert.equal(await page.text('#agenda-links-status'), '140 liens affichés.');
+  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 578);
+  assert.equal(await page.text('#agenda-links-status'), '578 liens affichés.');
   await page.fill('#agenda-links-query', 'ile-de-france');
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-group').value"), 'Île-de-France');
   assert.match(await page.text('#agenda-links-status'), /^8 liens correspondants\.$/u);
@@ -514,13 +529,13 @@ test('browser can select a village without overwriting an event draft', {
   await page.fill('#agenda-links-query', 'ile de france');
   assert.match(await page.text('#agenda-links-status'), /^8 liens correspondants\.$/u);
   await page.fill('#agenda-links-query', "provence alpes cote d'azur");
-  assert.match(await page.text('#agenda-links-status'), /^7 liens correspondants\.$/u);
+  assert.match(await page.text('#agenda-links-status'), /^8 liens correspondants\.$/u);
   assert.match(await page.text('.agenda-links-group:not([hidden])'), /Vaucluse/u);
   await page.fill('#agenda-links-query', 'occitanie');
-  assert.match(await page.text('#agenda-links-status'), /^14 liens correspondants\.$/u);
+  assert.match(await page.text('#agenda-links-status'), /^16 liens correspondants\.$/u);
   assert.match(await page.text('.agenda-links-group:not([hidden])'), /Lozère/u);
   await page.fill('#agenda-links-query', 'occit');
-  assert.match(await page.text('#agenda-links-status'), /^1 lien correspondant\.$/u);
+  assert.match(await page.text('#agenda-links-status'), /^2 liens correspondants\.$/u);
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-group').value"), '');
   await page.fill('#agenda-links-query', 'martinique');
   assert.match(await page.text('#agenda-links-status'), /^3 liens correspondants\.$/u);
@@ -529,20 +544,444 @@ test('browser can select a village without overwriting an event draft', {
   assert.match(await page.text('.agenda-links-group li:not([hidden])'), /Lozère/u);
   assert.equal(await page.evaluate("document.querySelector('.agenda-links-group:not([hidden]) h3').textContent"), 'Occitanie');
   await page.fill('#agenda-links-query', 'tarn');
-  assert.match(await page.text('#agenda-links-status'), /^2 liens correspondants\.$/u);
+  assert.match(await page.text('#agenda-links-status'), /^3 liens correspondants\.$/u);
   await page.fill('#agenda-links-query', 'indre');
   assert.match(await page.text('#agenda-links-status'), /^2 liens correspondants\.$/u);
   await page.fill('#agenda-links-query', '63');
-  assert.match(await page.text('#agenda-links-status'), /^Département : Puy-de-Dôme\. 1 lien correspondant\.$/u);
+  assert.match(await page.text('#agenda-links-status'), /^Département : Puy-de-Dôme\. 2 liens correspondants\.$/u);
   assert.match(await page.text('.agenda-links-group li:not([hidden])'), /Puy-de-Dôme/u);
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), '63');
+  for (const [code, city] of [['12', 'Terres d’Aveyron'], ['19', 'Terres de Corrèze'], ['26', 'Bésayes'], ['56', 'Saint-Barthélemy'], ['59', 'Bachy'], ['69', 'Vaugneray'], ['84', 'Saint-Saturnin-lès-Avignon']]) {
+    await page.fill('#agenda-links-query', code);
+    assert.ok((await page.text('.agenda-links-group:not([hidden])')).includes(city));
+  }
+  for (const [code, url] of [
+    ['01', 'https://www.bourgenbressedestinations.fr/preparer/agenda/'],
+    ['01', 'https://ville-amberieuenbugey.fr/tout-lagenda/'],
+    ['01', 'https://www.belley.fr/events/'],
+    ['01', 'https://www.hautbugey-tourisme.com/bouger/agenda/manifestations-evenements/'],
+    ['01', 'https://www.ccdombes.fr/decouvrir/evenements/'],
+    ['01', 'https://www.paysdegex-montsjura.com/agenda-animations/tout-lagenda/'],
+    ['01', 'https://sortir.ccdsv.fr/tout-lagenda/'],
+    ['02', 'https://www.laon.fr/VILLE_LAON_21_WEB/FR/Agenda.awp'],
+    ['02', 'https://www.saint-quentin.fr/264-tous-les-evenements.htm'],
+    ['02', 'https://www.chateau-thierry.fr/agenda'],
+    ['02', 'https://www.grandsoissons.com/agenda/'],
+    ['03', 'https://www.moulins-tourisme.com/agenda/tout-lagenda/'],
+    ['03', 'https://www.ville-vichy.fr/sortir-bouger/agenda/'],
+    ['04', 'https://www.dignelesbains-tourisme.com/agendas/tout-lagenda/'],
+    ['04', 'https://www.castellane-verdon.com/agenda/'],
+    ['04', 'https://www.haute-provence-tourisme.com/fr/que-faire-cette-semaine/'],
+    ['04', 'https://www.paysdemanosque.com/tout-l-agenda.html'],
+    ['83', 'https://www.paysdemanosque.com/tout-l-agenda.html'],
+    ['83', 'https://www.la-provence-verte.net/ot_brignoles/actualites.php'],
+    ['83', 'https://agenda.ville-draguignan.fr/'],
+    ['83', 'https://www.ville-frejus.fr/ma-ville/actualites/agenda/'],
+    ['83', 'https://www.hyeres.fr/agenda-hyeres/'],
+    ['83', 'https://www.la-seyne.fr/evenements/liste/'],
+    ['83', 'https://st-maximin.fr/agenda/'],
+    ['83', 'https://www.saint-raphael.com/fr/agenda-evenements/'],
+    ['83', 'https://www.ville-six-fours.fr/agenda/'],
+    ['83', 'https://www.ville-lebeausset.fr/agenda-du-beausset/'],
+    ['83', 'https://mairie-leluc.com/evenements/'],
+    ['83', 'https://www.ville-lemuy.fr/14083-tout-l-agenda.htm'],
+    ['83', 'https://www.cuers.fr/evenements/'],
+    ['83', 'https://www.mairie-vidauban.fr/index.php/agenda-vidauban-complet'],
+    ['83', 'https://www.ville-lagarde.fr/agenda'],
+    ['83', 'https://www.provencemed.com/preparer-ma-venue/agenda/agenda-la-valette-du-var/'],
+    ['83', 'https://www.ollioules.fr/evenement/'],
+    ['83', 'https://www.saintcyrsurmer.com/a-faire/agenda-et-marches/lagenda-complet/'],
+    ['83', 'https://www.bandoltourisme.fr/mon-sejour/agenda-et-culture/tout-lagenda/'],
+    ['83', 'https://www.provencemed.com/preparer-ma-venue/agenda/agenda-carqueiranne/'],
+    ['83', 'https://www.provencemed.com/preparer-ma-venue/agenda/agenda-la-crau/'],
+    ['83', 'https://www.le-pradet.fr/lagenda/'],
+    ['83', 'https://www.cogolin.fr/agenda/'],
+    ['83', 'https://www.ville-lalondelesmaures.fr/culture-et-sport/agenda.html'],
+    ['83', 'https://www.sainttropeztourisme.com/fr/evenements-saint-tropez/agenda-evenements-saint-tropez/'],
+    ['83', 'https://www.sainte-maxime.com/agenda/tout-lagenda/'],
+    ['83', 'https://www.bormeslesmimosas.com/agenda/tout-lagenda/'],
+    ['83', 'https://www.cavalairesurmer.fr/les-ingredients-du-bonheur/le-sens-de-la-fete/tout-lagenda/'],
+    ['83', 'https://www.ot-lelavandou.fr/agenda-lavandou/tout-lagenda/'],
+    ['83', 'https://www.provencemed.com/preparer-ma-venue/agenda/agenda-de-saint-mandrier-sur-mer/'],
+    ['83', 'https://www.paysdefayence.com/agenda/tout-lagenda/'],
+    ['83', 'https://www.grimaud-provence.com/preparez/agenda/'],
+    ['83', 'https://www.ville-lecastellet.fr/agenda/'],
+    ['83', 'https://www.roquebrunesurargens-tourisme.fr/categorie-touristique/events/'],
+    ['83', 'https://www.lafarlede.fr/mes-loisirs/agenda/'],
+    ['83', 'https://www.pierrefeu-du-var.fr/evenements/'],
+    ['83', 'https://www.pugetsurargens.fr/sortez-et-bougez/culture-et-evenementiel/agenda-culturel'],
+    ['83', 'https://www.ville-sollies-pont.fr/fr/agenda.htm'],
+    ['83', 'https://www.aups.fr/decouvrir-bouger/agenda'],
+    ['83', 'https://www.la-provence-verte.net/ot_barjols/actualites.php'],
+    ['83', 'https://www.la-provence-verte.net/ot_cotignac/actualites.php'],
+    ['83', 'https://www.la-provence-verte.net/ot_rians/actualites.php'],
+    ['83', 'https://www.la-provence-verte.net/ot_gareoult/actualites.php'],
+    ['83', 'https://www.la-provence-verte.net/ot_nanslespins/actualites.php'],
+    ['83', 'https://saint-zacharie.fr/category/agenda/'],
+    ['83', 'https://www.tourves.fr/agenda'],
+    ['83', 'https://gassin.eu/fr/animations/'],
+    ['83', 'https://www.ramatuelle-tourisme.com/fr/animations/'],
+    ['83', 'https://www.lacroixvalmertourisme.com/fr/sortir-se-divertir/evenements'],
+    ['83', 'https://www.golfe-sainttropez-tourisme.fr/a-faire/agenda/toutes-les-animations/'],
+    ['83', 'https://www.la-provence-verte.net/ot_forcalqueiret/actualites.php'],
+    ['83', 'https://www.la-provence-verte.net/ot_neoules/actualites.php'],
+    ['83', 'https://www.la-provence-verte.net/ot_rocbaron/actualites.php'],
+    ['83', 'https://www.la-provence-verte.net/ot_stanastasie/actualites.php'],
+    ['83', 'https://www.la-provence-verte.net/ot_campslasource/actualites.php'],
+    ['83', 'https://www.la-provence-verte.net/ot_carces/actualites.php'],
+    ['83', 'https://www.la-provence-verte.net/ot_entrecasteaux/actualites.php'],
+    ['83', 'https://www.la-provence-verte.net/ot_leval/actualites.php'],
+    ['83', 'https://www.la-provence-verte.net/ot_bras/actualites.php'],
+    ['83', 'https://www.la-provence-verte.net/ot_correns/actualites.php'],
+    ['83', 'https://www.la-provence-verte.net/ot_lacelle/actualites.php'],
+    ['83', 'https://www.la-provence-verte.net/ot_ponteves/actualites.php'],
+    ['83', 'https://www.la-provence-verte.net/ot_foxamphoux/actualites.php'],
+    ['83', 'https://www.la-provence-verte.net/ot_pourrieres/actualites.php'],
+    ['83', 'https://www.la-provence-verte.net/ot_tavernes/actualites.php'],
+    ['83', 'https://www.la-provence-verte.net/ot_varages/actualites.php'],
+    ['83', 'https://www.mairie-cabasse.fr/decouvrir-bouger/agenda'],
+    ['83', 'https://www.flassans.fr/agenda'],
+    ['83', 'https://www.lethoronet.org/agenda/'],
+    ['83', 'https://www.la-provence-verte.net/ot_pourcieux/actualites.php'],
+    ['83', 'https://carnoules.fr/decouvrir-bouger/animations-et-festivites/agenda'],
+    ['83', 'https://www.mairie-gonfaron.fr/ma-ville/culture-et-loisirs/agenda'],
+    ['83', 'https://www.pignans.fr/liste-des-evenements/'],
+    ['83', 'https://www.puget-ville.fr/culture-et-loisirs/agenda-des-festivites/agenda-festivites'],
+    ['83', 'https://www.collobrieres.fr/agenda'],
+    ['83', 'https://www.la-roquebrussanne.fr/decouvrir-bouger/agenda'],
+    ['83', 'https://www.mairie-les-arcs-sur-argens.fr/les-loisirs-et-sorties/agenda/'],
+    ['83', 'https://www.la-provence-verte.net/ot_meounes/actualites.php'],
+    ['83', 'https://callas.fr/quotidien/agenda'],
+    ['83', 'https://www.ville-salernes.fr/manifestations/'],
+    ['83', 'https://www.transenprovence.fr/agenda/'],
+    ['83', 'https://www.ville-fayence.fr/decouvrir-bouger/agenda-manifestations-fayence/agenda-fayence'],
+    ['83', 'https://www.seillans.fr/seillans/agenda/'],
+    ['83', 'https://www.lacs-gorges-verdon.fr/sortir/agenda/135302'],
+    ['83', 'https://mairie-villecroze.fr/vivre-a-villecroze/agenda/'],
+    ['83', 'https://mairie-regusse83.fr/fr/ev/1586678/agenda-1094'],
+    ['04', 'https://www.sisteron.com/information-transversale/agenda'],
+    ['04', 'https://www.valdallos.com/animation-agenda.html'],
+    ['04', 'https://www.ubaye.com/agenda/tout-lagenda/'],
+    ['04', 'https://www.seyne.fr/fr/evenements'],
+    ['05', 'https://www.gap-tallard-durance.fr/fr/agenda/'],
+    ['05', 'https://www.ville-briancon.fr/loisirs/agenda'],
+    ['05', 'https://www.ville-embrun.fr/evenements'],
+    ['05', 'https://lequeyras.com/agenda/'],
+    ['05', 'https://www.sisteron-alpesprovencales.fr/agenda/evenements-a-laragne-monteglin/'],
+    ['26', 'https://www.sisteron-alpesprovencales.fr/agenda/evenements-a-laragne-monteglin/'],
+    ['05', 'https://www.mairie-saint-bonnet.net/vie-pratique/agenda'],
+    ['05', 'https://www.sources-du-buech.com/evenements.html'],
+    ['05', 'https://www.champsaur-valgaudemar.com/a-voir-a-faire/animations-evenements/'],
+    ['05', 'https://www.paysdesecrins.com/grands-evenements-du-pays-des-ecrins/animations-et-evenements/les-temps-forts/'],
+    ['05', 'https://www.serreponcon.com/agenda/agenda-des-animations/'],
+    ['07', 'https://www.privas.fr/agenda'],
+    ['07', 'https://www.aubenas-vals.com/sortir/evenements/tous-les-evenements/'],
+    ['07', 'https://www.coeur-ardeche.fr/agenda-coeur-ardeche/tout-lagenda/'],
+    ['07', 'https://www.gorges-ardeche-pontdarc.fr/agenda-fetes-evenements-sorties-ardeche/'],
+    ['07', 'https://www.jds.fr/annonay/agenda/'],
+    ['07', 'https://www.pays-lamastre-tourisme.com/fr/agenda/'],
+    ['07', 'https://www.cevennes-ardeche.com/agenda/tous-les-evenements/'],
+    ['07', 'https://www.ardeche-hermitage.com/fr/agenda/agenda/'],
+    ['26', 'https://www.ardeche-hermitage.com/fr/agenda/agenda/'],
+    ['08', 'https://www.charleville-sedan-tourisme.fr/tout-lagenda/'],
+    ['08', 'https://www.valdardennetourisme.com/en-ce-moment/tous-les-evenements/'],
+    ['08', 'https://www.sudardennes.fr/agenda/tout-l-agenda/'],
+    ['09', 'https://www.foix-tourisme.com/agenda/fetes-animations/'],
+    ['10', 'https://www.chaource.fr/agenda/'],
+    ['10', 'https://poi.tourisme-nogentais.fr/agenda'],
+    ['10', 'https://www.troyeslachampagne.com/sortez/agenda/'],
+    ['11', 'https://www.tourisme-carcassonne.fr/agenda/'],
+    ['12', 'https://www.rodez-tourisme.fr/agenda/'],
+    ['12', 'https://www.explore-millau.com/jy-vais/agenda/tout-lagenda/'],
+    ['12', 'https://www.tourisme-figeac.com/sejourner/agenda-des-animations/tout-l-agenda/'],
+    ['13', 'https://www.arlestourisme.com/fr/agenda.html'],
+    ['13', 'https://tourisme.allauch.com/sejourner/agenda/'],
+    ['13', 'https://www.tourisme-paysdaubagne.fr/preparer-son-sejour/agenda-sorties/'],
+    ['83', 'https://www.tourisme-paysdaubagne.fr/preparer-son-sejour/agenda-sorties/'],
+    ['13', 'https://www.cassis.fr/agenda'],
+    ['13', 'https://www.laciotat.com/actualite/lagenda'],
+    ['13', 'https://www.istres-tourisme.com/istres-agenda-evenements.html'],
+    ['13', 'https://www.tourisme-marignane.com/agenda/tout-lagenda/'],
+    ['13', 'https://www.martigues-tourisme.com/agenda-manifestations.html'],
+    ['13', 'https://www.salondeprovence.fr/agenda/'],
+    ['13', 'https://www.fossurmer.fr/mes-loisirs/agenda/'],
+    ['13', 'https://www.tourisme-gardanne.fr/ca-bouge-a-gardanne/agenda/'],
+    ['13', 'https://www.saintmartindecrau.fr/sorties-et-decouvertes/agenda/'],
+    ['13', 'https://www.mairie-saintremydeprovence.com/event/'],
+    ['13', 'https://www.lecoeurdelaprovence.fr/agenda/'],
+    ['13', 'https://www.berreletang.fr/agenda'],
+    ['13', 'https://www.chateaurenard.com/agenda/'],
+    ['13', 'https://www.lafarelesoliviers.com/agenda/'],
+    ['13', 'https://destination-camargue.fr/a-voir-a-faire/agenda/'],
+    ['13', 'https://www.mallemortdeprovence.com/fr/agenda'],
+    ['13', 'https://orgon.fr/agenda/'],
+    ['13', 'https://www.plandecuques.fr/agenda'],
+    ['13', 'https://www.portsaintlouis-tourisme.fr/fr/visites-activites-port-saint-louis/agenda-des-manifestations'],
+    ['13', 'https://www.ville-rognac.fr/accueil/toutes-les-manifestations'],
+    ['13', 'https://mairie-auriol.fr/l-agenda'],
+    ['13', 'https://www.lambesc.fr/mes-sorties/agenda-2/evenements/'],
+    ['13', 'https://saint-chamas.com/decouvrir-bouger/animations-et-festivites/agenda'],
+    ['13', 'https://www.trets.fr/evenements'],
+    ['13', 'https://www.velaux.fr/agenda/'],
+    ['13', 'https://www.mairiedefuveau.fr/evenements/'],
+    ['13', 'https://grans.fr/agenda'],
+    ['13', 'https://www.peypin.fr/ca-bouge-a-peypin-'],
+    ['13', 'https://ville-de-roquevaire.fr/evenements/'],
+    ['13', 'https://www.simiane-collongue.fr/mon-actualite/agenda/'],
+    ['13', 'https://boucbelair.fr/recherche-thematique/evenements-et-culture/agenda-des-evenements/'],
+    ['13', 'https://www.lerove.fr/event/'],
+    ['13', 'https://www.ville-meyreuil.fr/fr/agenda'],
+    ['13', 'https://ville-rousset13.fr/event/'],
+    ['13', 'https://www.ventabren.fr/vivre-decouvrir/agenda/'],
+    ['13', 'https://www.otcarrylerouet.fr/agenda-carry-le-rouet.html'],
+    ['13', 'https://cuges-les-pins.fr/evenements/'],
+    ['13', 'https://mairie-ensues.fr/les-evenements-de-la-commune/'],
+    ['13', 'https://www.lancon-provence.fr/fr/agenda.html'],
+    ['13', 'https://ville-sausset-les-pins.fr/accueil/tout-lagenda/'],
+    ['13', 'https://www.cabries.fr/agenda/'],
+    ['13', 'https://mairie-eguilles.fr/tous-les-evenements/'],
+    ['13', 'https://pennes-mirabeau.org/index.php/agenda'],
+    ['13', 'https://www.mouries.fr/mes-loisirs/rendez-vous/'],
+    ['13', 'https://www.rognonas.fr/agenda'],
+    ['13', 'https://www.barbentane.fr/actualites/agenda/'],
+    ['13', 'https://ville-la-roque-d-antheron.fr/culture-sport/agenda/'],
+    ['13', 'https://peyrolles-en-provence.fr/evenements/'],
+    ['13', 'https://saint-cannat.fr/agenda/'],
+    ['13', 'https://www.senas.fr/evenements/'],
+    ['13', 'https://www.graveson.fr/agenda'],
+    ['13', 'https://noves.fr/evenements/'],
+    ['13', 'https://www.saint-andiol.fr/agenda-des-manifestations'],
+    ['13', 'https://saintetiennedugres.com/evenements/'],
+    ['13', 'https://www.jouques-terredexception.fr/agenda/'],
+    ['13', 'https://www.mimet-tourisme.com/'],
+    ['13', 'https://www.saintmitrelesremparts.fr/'],
+    ['13', 'https://venelles.fr/events/'],
+    ['13', 'https://vivonsaurons.com/'],
+    ['13', 'https://www.ladestrousse.fr/agenda/'],
+    ['13', 'https://www.meyrargues.fr/rechercher-un-evenement-dans-lagenda/'],
+    ['13', 'https://ville-lepuysaintereparade.fr/news/'],
+    ['14', 'https://bayeux-bessin-tourisme.com/fr/fetes-et-manifestations'],
+    ['14', 'https://tourisme.lisieux-normandie.fr/agenda/agenda-complet/'],
+    ['14', 'https://www.indeauville.fr/agenda/'],
+    ['14', 'https://www.ot-honfleur.fr/evenements/agenda/tout-lagenda/'],
+    ['27', 'https://www.ot-honfleur.fr/evenements/agenda/tout-lagenda/'],
+    ['27', 'https://tourisme.bernaynormandie.fr/que-faire-2/agenda/'],
+    ['27', 'https://www.nouvelle-normandie-tourisme.com/agenda/'],
+    ['15', 'https://www.paysaurillactourisme.com/evenements/agenda/'],
+    ['15', 'https://www.pays-saint-flour.fr/agenda/'],
+    ['16', 'https://www.destination-cognac.com/agenda-cognac/tout-lagenda/'],
+    ['16', 'https://www.angouleme-tourisme.com/agenda/nos-evenements/les-animations/'],
+    ['17', 'https://www.nous-larochelle.fr/fr/pratique/agenda/agenda-complet'],
+    ['17', 'https://www.rochefort-ocean.com/organiser/agenda/agenda-complet'],
+    ['17', 'https://www.saintes-tourisme.fr/agenda/evenements/'],
+    ['17', 'https://www.royanatlantique.fr/destination-royan-atlantique/balneaire-et-sauvage/royan/agenda/'],
+    ['17', 'https://www.angely.net/agenda/'],
+    ['18', 'https://www.bourgesberrytourisme.com/agenda/'],
+    ['19', 'https://www.brive-tourisme.com/fr/agenda/complet/'],
+    ['19', 'https://www.contreesvertes.com/agenda/'],
+    ['22', 'https://www.baiedesaintbrieuc.com/lagenda/'],
+    ['22', 'https://www.dinan-agglomeration.fr/activites-et-loisirs/agenda/'],
+    ['22', 'https://www.guingamp-paimpol.com/une-idee-de-sortie'],
+    ['22', 'https://www.bretagne-cotedegranitrose.com/ca-bouge/fetes-et-manifestations/'],
+    ['22', 'https://www.lamballe-terre-mer.bzh/agenda/'],
+    ['22', 'https://www.cotesdarmor.com/a-voir-a-faire/patrimoine/villes-et-villages-classes/les-autres-villes-et-villages/loudeac/agenda/'],
+    ['23', 'https://www.tourisme-creuse.com/monts-de-gueret/agenda/tout-lagenda/'],
+    ['24', 'https://www.destination-perigueux.fr/sur-place/agenda/tout-lagenda/'],
+    ['24', 'https://sarlat.fr/sortir-et-bouger/agenda/'],
+    ['24', 'https://www.bergerac.fr/agenda/'],
+    ['25', 'https://www.destination-haut-doubs.com/agenda.html'],
+    ['25', 'https://www.baumelesdames.org/agenda.html'],
+    ['25', 'https://www.montbeliard.fr/mes-sorties-mes-activites/agenda/'],
+    ['25', 'https://www.jds.fr/morteau/agenda/'],
+    ['26', 'https://www.valence-romans-tourisme.com/fr/sorganiser/sorties/tous-les-evenements/'],
+    ['26', 'https://www.dromeprovencale.fr/agenda/tout-lagenda/montelimar/'],
+    ['26', 'https://www.valleedeladrome-tourisme.com/votre-sejour/sortir/tout-lagenda/'],
+    ['26', 'https://www.diois-tourisme.com/a-voir-et-vivre/agenda/'],
+    ['26', 'https://www.nyons.com/sorties-actus/agenda/'],
+    ['26', 'https://www.dromeprovencale.fr/agenda/tout-lagenda/grignan-valreas/'],
+    ['84', 'https://www.dromeprovencale.fr/agenda/tout-lagenda/grignan-valreas/'],
+    ['84', 'https://www.apt.fr/evenements/'],
+    ['84', 'https://ville-bollene.fr/fr/agenda'],
+    ['84', 'https://www.carpentras.fr/agenda.html'],
+    ['84', 'https://cavaillon.fr/agenda-complet.html'],
+    ['84', 'https://www.islesurlasorgue.fr/evenements/'],
+    ['84', 'https://www.poptourisme.fr/que-faire/agenda/lagenda-dorange/'],
+    ['84', 'https://www.ville-pertuis.fr/mon-quotidien/lagenda'],
+    ['84', 'https://www.monteux.fr/mes-infos-quotidiennes/agenda'],
+    ['84', 'https://www.sorgues.fr/sortir/agenda.htm'],
+    ['84', 'https://www.vaison-la-romaine.com/agenda-evenements-ville/'],
+    ['84', 'https://www.ville-lethor.fr/systeme/manifestation/'],
+    ['84', 'https://www.mazan.fr/agenda.html'],
+    ['84', 'https://www.perneslesfontaines.fr/agenda'],
+    ['84', 'https://www.malaucene.fr/agenda.html'],
+    ['84', 'https://www.ville-moriereslesavignon.fr/agenda-morieres-vaucluse/'],
+    ['84', 'https://mormoiron.fr/mymormoiron/agenda-2/'],
+    ['84', 'https://www.provenceguide.com/agenda/gordes/offres-8-1.html'],
+    ['84', 'https://www.mairie-saint-didier.com/agenda-saint-didier'],
+    ['84', 'https://www.provenceguide.com/agenda/sault/offres-8-1.html'],
+    ['26', 'https://www.ville-saintpaultroischateaux.fr/systeme/agenda/'],
+    ['26', 'https://www.saintvallier.fr/vie-quotidienne/agenda'],
+    ['26', 'https://www.ville-st-donat.fr/lessentiel/agenda'],
+    ['26', 'https://lachapelleenvercors.fr/article-493-sorties'],
+    ['28', 'https://www.chartres.fr/agenda/'],
+    ['29', 'https://www.baiedemorlaix.bzh/agenda/'],
+    ['29', 'https://www.deconcarneauapontaven.com/sortir/agenda-des-animation-de-concarneau-a-pont-aven/'],
+    ['29', 'https://www.destination-paysbigouden.com/agenda/'],
+    ['29', 'https://www.quimperle.bzh/agenda/'],
+    ['29', 'https://www.crozon-tourisme.bzh/lagenda/tout-lagenda/'],
+    ['29', 'https://www.tourisme-landerneau-daoulas.fr/agenda-animations-evenements/tout-agenda-animations/'],
+    ['30', 'https://www.nimes.fr/agenda/'],
+    ['30', 'https://www.cevennes-tourisme.fr/organiser-son-sejour/agenda/agenda-complet/'],
+    ['31', 'https://destination-commingespyrenees.com/lagenda/'],
+    ['32', 'https://www.tourisme-gers.com/destinations/auch/agenda-a-auch/lagenda/'],
+    ['32', 'https://www.tourisme-gers.com/destinations/gers-armagnac/agenda/'],
+    ['33', 'https://bassin-arcachon.com/agenda-sorties-marches/agenda/'],
+    ['34', 'https://www.beziers-mediterranee.com/agenda/nos-agendas-pratiques/tout-lagenda/'],
+    ['34', 'https://www.capdagde.com/fr/agenda/'],
+    ['34', 'https://www.herault-tourisme.com/fr/decouvrir/villes-et-villages-dans-lherault/sete/agenda/'],
+    ['35', 'https://www.saint-malo-tourisme.com/vivre-comme-chez-nous/agenda/'],
+    ['35', 'https://www.bretagne-vitre.com/vitre-agenda/tout-lagenda/'],
+    ['35', 'https://www.destination-fougeres.bzh/preparer-son-sejour/agenda-evenements/'],
+    ['35', 'https://tourisme-pays-redon.com/se-divertir/agenda-redon/'],
+    ['36', 'https://www.chateauroux-tourisme.com/preparez-votre-sejour/que-faire/agenda/'],
+    ['37', 'https://www.tours-tourisme.fr/agenda/'],
+    ['38', 'https://www.vienne-condrieu.com/agenda/'],
+    ['39', 'https://www.doletourisme.fr/agenda.htm'],
+    ['39', 'https://www.coeurdujura-tourisme.com/sinspirer/agenda-jura-animations/'],
+    ['39', 'https://www.cnjtourisme.fr/bouger/agenda/'],
+    ['39', 'https://www.jds.fr/lons-le-saunier/agenda/'],
+    ['39', 'https://www.jds.fr/saint-claude/agenda/'],
+    ['40', 'https://www.montdemarsan.fr/agenda/'],
+    ['40', 'https://www.tourismelandes.com/preparer-mon-sejour/agenda/agenda-landes/dax/'],
+    ['46', 'https://www.tourisme-figeac.com/sejourner/agenda-des-animations/tout-l-agenda/'],
+    ['41', 'https://www.blois.fr/agenda'],
+    ['42', 'https://www.roannais-tourisme.com/agenda/tous-les-evenements/'],
+    ['42', 'https://www.vienne-condrieu.com/agenda/'],
+    ['43', 'https://www.lepuyenvelay-tourisme.fr/agenda/tout-lagenda/'],
+    ['44', 'https://www.labaule-guerande.com/explorer/agenda/'],
+    ['44', 'https://www.pornic.com/tout-l-agenda.html'],
+    ['44', 'https://www.saint-nazaire-tourisme.com/agenda/'],
+    ['44', 'https://tourisme-pays-redon.com/se-divertir/agenda-redon/'],
+    ['47', 'https://www.agen.fr/en-ce-moment/agenda'],
+    ['48', 'https://www.lozere-tourisme.com/agenda-evenements/agenda/mende/'],
+    ['49', 'https://www.ot-cholet.fr/tout-l-agenda-a-cholet-et-dans-le-choletais.html'],
+    ['49', 'https://www.ot-saumur.fr/tout-lagenda/'],
+    ['50', 'https://www.encotentin.fr/cherbourg/votre-agenda/'],
+    ['50', 'https://www.tourisme-coutances.fr/explorez-les-destinations/coutances/agenda-coutances/'],
+    ['50', 'https://www.tourisme-granville-terre-mer.com/sejourner/en-live/agenda/'],
+    ['51', 'https://www.reims-tourisme.com/lagenda/'],
+    ['51', 'https://www.chalons-tourisme.com/agenda/tout-lagenda/'],
+    ['51', 'https://www.epernay-tourisme.com/profiter/agenda/tout-agenda/'],
+    ['52', 'https://www.bienvenue-hautemarne.fr/villes-cites-caractere/langres/organiser-vos-vacances/agenda/'],
+    ['52', 'https://www.saint-dizier.fr/actualites-et-sorties/agenda/'],
+    ['53', 'https://www.laval-tourisme.com/sortez-vibrez/agenda/agenda-complet/'],
+    ['54', 'https://luneville.fr/accueil/evenements/'],
+    ['54', 'https://www.destination-nancy.com/sapl-destination-nancy/agenda-mice-loisirs/'],
+    ['54', 'https://www.toul.fr/?page=agenda'],
+    ['55', 'https://www.barleduc.fr/agenda/'],
+    ['55', 'https://www.tourisme-verdun.com/agenda'],
+    ['56', 'https://www.mairie-vannes.fr/agenda/'],
+    ['57', 'https://www.tourisme-paysdebitche.fr/fetes-et-manifestations/lagenda/'],
+    ['57', 'https://paysdeforbach.com/agenda/'],
+    ['57', 'https://www.saintavold-coeurdemoselle.fr/agenda-des-manifestations/'],
+    ['57', 'https://www.tourisme-sarrebourg.fr/agenda/'],
+    ['57', 'https://www.sarreguemines-tourisme.com/nature-sports-loisirs/agenda/'],
+    ['57', 'https://www.thionvilletourisme.fr/sejourner/agenda/'],
+    ['56', 'https://www.lorientbretagnesudtourisme.fr/fr/agenda/'],
+    ['56', 'https://www.labaule-guerande.com/explorer/agenda/'],
+    ['56', 'https://www.auray-quiberon.fr/sortir/agenda/'],
+    ['56', 'https://www.tourisme-pontivycommunaute.com/mon-sejour/tout-lagenda/agenda-des-evenements/'],
+    ['56', 'https://tourisme-pays-redon.com/se-divertir/agenda-redon/'],
+    ['58', 'https://culture.nevers.fr/agenda/'],
+    ['58', 'https://www.clamecyhautnivernais-tourisme.fr/votre-sejour/lagenda/tout-lagenda/'],
+    ['58', 'https://www.jds.fr/cosne-cours-sur-loire/agenda/'],
+    ['58', 'https://www.ville-decize.fr/vivre-a-decize/agenda-des-decizois/'],
+    ['58', 'https://www.jds.fr/chateau-chinon-ville-24081_V/agenda/'],
+    ['59', 'https://www.dunkerque-tourisme.fr/decouvrir/agenda/'],
+    ['59', 'https://www.douaisis-agglo.com/agglo/lactualite/lagenda-du-territoire'],
+    ['59', 'https://www.tourismevalenciennes.fr/decouvrir/agenda/'],
+    ['60', 'https://www.agglo-compiegne.fr/agenda'],
+    ['60', 'https://www.chantilly-senlis-tourisme.com/fetes-et-manifestations/tout-lagenda/'],
+    ['60', 'https://sortir.beauvais.fr/evenements'],
+    ['60', 'https://www.creilsudoise-tourisme.fr/agenda/'],
+    ['61', 'https://www.alencontourisme.com/bougez/agenda/'],
+    ['61', 'https://www.flers-agglo.fr/agenda/'],
+    ['61', 'https://www.normandie-tourisme.fr/beaux-detours/argentan/fetes-et-evenements-argentan/'],
+    ['62', 'https://www.arraspaysdartois.com/evenements/'],
+    ['62', 'https://villedelens.fr/agendas/'],
+    ['62', 'https://www.bethunebruay.fr/fr/agenda'],
+    ['62', 'https://www.calaisxxl.com/agenda/'],
+    ['64', 'https://www.visitbayonne.com/votre-sejour/agenda/animation/'],
+    ['64', 'https://www.tourismepau.com/agenda/'],
+    ['65', 'https://www.tarbes.fr/agenda/'],
+    ['67', 'https://www.visithaguenau.alsace/fr/agenda-des-evenements'],
+    ['67', 'https://www.ot-molsheim-mutzig.com/bouger-samuser/agenda/'],
+    ['67', 'https://www.selestat-haut-koenigsbourg.com/agenda/'],
+    ['67', 'https://www.ville-wissembourg.eu/Agenda'],
+    ['68', 'https://altkirch-alsace.fr/agenda/'],
+    ['68', 'https://www.tourisme-colmar.com/fr/loisirs-fr/evenements/agenda'],
+    ['68', 'https://www.tourisme-guebwiller.fr/fr/a-voir-a-faire/agenda-animations-evenements/manifestations-alsace-guebwiller-agenda/'],
+    ['68', 'https://www.tourisme-mulhouse.com/a-faire-sur-place/agenda-et-grand-evenements/tout-lagenda/'],
+    ['68', 'https://www.vallee-munster.eu/agenda/'],
+    ['68', 'https://www.ribeauville-riquewihr.com/manifestations/agenda.htm'],
+    ['68', 'https://www.tourisme-thann-cernay.fr/agenda/tout-l-agenda/'],
+    ['69', 'https://www.vienne-condrieu.com/agenda/'],
+    ['70', 'https://tourisme-vesoul.fr/agenda/'],
+    ['70', 'https://www.jds.fr/gray/agenda/'],
+    ['70', 'https://www.lure.fr/se-divertir/agenda-de-lure/'],
+    ['70', 'https://www.jds.fr/luxeuil-les-bains/agenda/'],
+    ['70', 'https://cbame.fr/agenda'],
+    ['90', 'https://www.jds.fr/belfort/agenda/'],
+    ['71', 'https://www.autun-tourisme.com/visitez-et-bougez/tout-lagenda/'],
+    ['71', 'https://www.achalon.com/homepage-tourisme/s-organiser/activites/sortir/agenda-evenements/'],
+    ['71', 'https://www.cluny-tourisme.com/agenda/tout-lagenda/'],
+    ['71', 'https://www.creusotmontceautourisme.fr/a-voir-a-faire/agenda/'],
+    ['71', 'https://www.macon-tourisme.com/agenda/tout-lagenda/'],
+    ['71', 'https://www.tourisme-paraylemonial.fr/agenda.html'],
+    ['71', 'https://www.tournus-tourisme.com/agenda/tout-l-agenda/'],
+    ['72', 'https://www.lemans-tourisme.com/fr/agenda/'],
+    ['73', 'https://www.chambery.fr/316-agenda.htm'],
+    ['73', 'https://www.aixlesbains-rivieradesalpes.com/agenda/tous-les-evenements/'],
+    ['73', 'https://www.albertville.fr/evenements/'],
+    ['74', 'https://www.lac-annecy.com/agenda/evenements/'],
+    ['74', 'https://www.thonon-leman-tourisme.com/agenda-evenements/tout-lagenda/'],
+    ['76', 'https://www.dieppetourisme.com/agenda/tout-lagenda/'],
+    ['76', 'https://www.fecamptourisme.com/agenda-2/agenda-complet/'],
+    ['76', 'https://cote-albatre-tourisme.fr/fete-manifestation/agenda-culturel/'],
+    ['80', 'https://www.tourisme-baiedesomme.fr/agenda/'],
+    ['80', 'https://www.peronnehautesomme-tourisme.com/agenda/tout-lagenda/'],
+    ['79', 'https://www.niortmaraispoitevin.com/agenda-et-evenements/tout-lagenda/'],
+    ['79', 'https://www.tourisme-bocage.com/sejourner/agenda'],
+    ['81', 'https://www.albi-tourisme.fr/sejourner/sortir/lagenda/'],
+    ['81', 'https://www.ville-castres.fr/agendas/'],
+    ['82', 'https://www.tourisme-tarnetgaronne.fr/montauban-rayonne/evenements-a-montauban/'],
+    ['84', 'https://www.grandavignon-destinations.fr/agenda-evenements/agenda-a-avignon/'],
+    ['85', 'https://www.destination-larochesuryon.fr/cote-pratique/tout-agenda/'],
+    ['85', 'https://www.vendee-maraispoitevin.com/animations-on-sait-faire-la-fete/agenda-evenements/'],
+    ['85', 'https://www.gochallansgois.fr/mon-sejour/agenda/tout-lagenda/'],
+    ['85', 'https://www.payssaintgilles-tourisme.fr/preparer-son-sejour/agenda-et-animations/tout-lagenda/'],
+    ['88', 'https://www.sortirepinal.fr/'],
+    ['88', 'https://www.saint-die-des-vosges.fr/agenda/'],
+    ['88', 'https://gerardmer.net/agenda.php?langue=francais'],
+    ['89', 'https://www.ot-auxerre.fr/agenda/'],
+    ['89', 'https://www.cc-avm.fr/agenda'],
+    ['89', 'https://explore.chablis-tonnerrois.fr/fr/agenda'],
+    ['89', 'https://www.joigny-tourisme.com/index.php/agenda/index.php'],
+    ['89', 'https://serein-armance.fr/agenda'],
+    ['89', 'https://www.tourisme-sens.com/je-suis-sur-place/agenda/']
+  ]) {
+    await page.fill('#agenda-links-query', code);
+    assert.equal(await page.evaluate(`!!document.querySelector(${JSON.stringify(`.agenda-links-group li:not([hidden]) a[href="${url}"]`)})`), true);
+  }
   await page.fill('#agenda-links-query', '01');
-  assert.match(await page.text('#agenda-links-status'), /^Département : Ain\. 1 lien correspondant\.$/u);
+  assert.match(await page.text('#agenda-links-status'), /^Département : Ain\. 8 liens correspondants\.$/u);
   await page.fill('#agenda-links-query', '42');
-  assert.match(await page.text('#agenda-links-status'), /^Département : Loire\. 1 lien correspondant\.$/u);
+  assert.match(await page.text('#agenda-links-status'), /^Département : Loire\. 4 liens correspondants\.$/u);
   assert.match(await page.text('.agenda-links-group li:not([hidden])'), /^Loire :/u);
   await page.fill('#agenda-links-query', '21');
-  assert.match(await page.text('#agenda-links-status'), /^Département : Côte-d'Or\. 3 liens correspondants\.$/u);
+  assert.match(await page.text('#agenda-links-status'), /^Département : Côte-d'Or\. 5 liens correspondants\.$/u);
+  assert.equal(await page.evaluate("[...document.querySelectorAll('.agenda-links-group li:not([hidden]) a')].some(item => item.href === 'https://www.beaune-tourisme.fr/sejourner/agenda/')"), true);
+  assert.equal(await page.evaluate("[...document.querySelectorAll('.agenda-links-group li:not([hidden]) a')].some(item => item.href === 'https://www.ot-montbard.fr/agenda/')"), true);
   assert.equal(await page.evaluate("[...document.querySelectorAll('.agenda-links-group li:not([hidden])')].some(item => item.textContent.includes('Dijon'))"), true);
   for (const code of ['67', '68']) {
     await page.fill('#agenda-links-query', code);
@@ -550,11 +989,12 @@ test('browser can select a village without overwriting an event draft', {
   }
   for (const [code, name] of [['25', 'Doubs'], ['39', 'Jura'], ['70', 'Haute-Saône'], ['90', 'Territoire de Belfort']]) {
     await page.fill('#agenda-links-query', code);
-    assert.match(await page.text('#agenda-links-status'), /1 lien correspondant\.$/u);
+    const expectedCount = { '25': 6, '39': 6, '70': 6, '90': 2 }[code];
+    assert.match(await page.text('#agenda-links-status'), new RegExp(`${expectedCount} lien${expectedCount > 1 ? 's correspondants' : ' correspondant'}\\.$`, 'u'));
     assert.ok((await page.text('.agenda-links-group li:not([hidden])')).includes(name));
   }
   await page.fill('#agenda-links-query', '59');
-  assert.match(await page.text('#agenda-links-status'), /2 liens correspondants\.$/u);
+  assert.match(await page.text('#agenda-links-status'), /6 liens correspondants\.$/u);
   assert.equal(await page.evaluate("[...document.querySelectorAll('.agenda-links-group li:not([hidden])')].some(item => item.textContent.includes('Lille'))"), true);
   await page.fill('#agenda-links-query', '2a');
   assert.match(await page.text('#agenda-links-status'), /^Département : Corse-du-Sud\. 1 lien correspondant\.$/u);
@@ -563,19 +1003,22 @@ test('browser can select a village without overwriting an event draft', {
   assert.match(await page.text('#agenda-links-status'), /^Département : Haute-Corse\. 1 lien correspondant\.$/u);
   assert.match(await page.text('.agenda-links-group li:not([hidden])'), /Haute-Corse/u);
   await page.fill('#agenda-links-query', '971');
-  assert.match(await page.text('#agenda-links-status'), /^Département : Guadeloupe\. 2 liens correspondants\.$/u);
+  assert.match(await page.text('#agenda-links-status'), /^Département : Guadeloupe\. 3 liens correspondants\.$/u);
+  assert.match(await page.text('.agenda-links-group:not([hidden])'), /Guadeloupe\.net/u);
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-group').value"), 'Guadeloupe');
+  await page.fill('#agenda-links-query', 'nouvelle caledonie');
+  assert.match(await page.text('.agenda-links-group:not([hidden])'), /province Sud/u);
   await page.fill('#agenda-links-query', '973');
-  assert.match(await page.text('#agenda-links-status'), /^Département : Guyane\. 2 liens correspondants\.$/u);
+  assert.match(await page.text('#agenda-links-status'), /^Département : Guyane\. 3 liens correspondants\.$/u);
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-group').value"), 'Guyane');
   assert.equal(await page.evaluate("document.getElementById('titre').value"), 'Saisie conservée');
   await page.fill('#agenda-links-query', 'territoire inconnu');
   assert.match(await page.text('#agenda-links-status'), /Aucun lien/u);
   assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group:not([hidden])').length"), 0);
   await page.click('#agenda-links-filter button[type=reset]');
-  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 140);
+  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 578);
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-group').value"), '');
-  assert.equal(await page.text('#agenda-links-status'), '140 liens affichés.');
+  assert.equal(await page.text('#agenda-links-status'), '578 liens affichés.');
   assert.equal(await page.evaluate("document.getElementById('titre').value"), 'Saisie conservée');
   await page.click('.commune-help summary');
   await page.fill('#commune-finder-query', 'Saint-Martin');
@@ -592,29 +1035,32 @@ test('browser can select a village without overwriting an event draft', {
   assert.equal(await page.evaluate("document.getElementById('commune-agenda-links').hidden"), false);
   assert.equal(await page.evaluate("document.getElementById('commune-agenda-links-help').hidden"), false);
   await page.evaluate("window.confirm = () => { throw new Error('Confirmation inattendue'); }");
+  await page.click('#agenda-links-panel summary');
+  assert.equal(await page.evaluate("document.getElementById('agenda-links-panel').open"), false);
   await page.click('#commune-agenda-links');
+  assert.equal(await page.evaluate("document.getElementById('agenda-links-panel').open"), true);
   await page.click('#commune-agenda-links');
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), '65');
   await page.click('#agenda-links-restore');
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), '');
-  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 140);
-  assert.equal(await page.text('#agenda-links-status'), '140 liens affichés.');
+  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 578);
+  assert.equal(await page.text('#agenda-links-status'), '578 liens affichés.');
   await page.fill('#agenda-links-query', 'Jura');
   await page.evaluate('window.confirm = () => false');
   await page.click('#commune-agenda-links');
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), 'Jura');
-  assert.match(await page.text('#agenda-links-status'), /^1 lien correspondant\.$/u);
+  assert.match(await page.text('#agenda-links-status'), /^2 liens correspondants\.$/u);
   assert.equal(await page.evaluate("document.getElementById('agenda-links-restore').hidden"), true);
   await page.evaluate('window.confirm = () => true');
   await page.click('#commune-agenda-links');
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), '65');
-  assert.match(await page.text('#agenda-links-status'), /^Département : Hautes-Pyrénées\. 1 lien correspondant\.$/u);
+  assert.match(await page.text('#agenda-links-status'), /^Département : Hautes-Pyrénées\. 2 liens correspondants\.$/u);
   assert.equal(await page.evaluate("document.activeElement.id"), 'agenda-links-query');
   assert.deepEqual(requests, []);
   assert.equal(await page.evaluate("document.getElementById('titre').value"), 'Saisie conservée');
   await page.click('#agenda-links-restore');
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), 'Jura');
-  assert.match(await page.text('#agenda-links-status'), /^1 lien correspondant\.$/u);
+  assert.match(await page.text('#agenda-links-status'), /^2 liens correspondants\.$/u);
   await page.click('#commune-agenda-links');
   await page.fill('#agenda-links-query', 'Loire');
   assert.equal(await page.evaluate("document.getElementById('agenda-links-restore').hidden"), true);
@@ -693,23 +1139,746 @@ test('public site searches open sources without accessing or writing local data'
   t.after(() => browser.close());
   const page = await browser.page(`http://127.0.0.1:${server.address().port}/`,
     "document.readyState === 'complete' && document.querySelectorAll('#links-group option').length > 1");
+  assert.equal(await page.text('#agenda-links-panel > summary'), 'France entière');
+  assert.equal(await page.evaluate("document.getElementById('agenda-links-panel').open"), false);
+  assert.equal(await page.evaluate("document.querySelectorAll('#agenda-links-panel .agenda-links-group a').length"), 578);
+  assert.equal(await page.evaluate("document.querySelector('#agenda-links-panel .agenda-links-group a').checkVisibility()"), false);
+  assert.equal(await page.evaluate("document.querySelector('#agenda-links-panel .agenda-links-group:last-of-type a').checkVisibility()"), false);
+  await page.click('#agenda-links-panel summary');
+  assert.equal(await page.evaluate("document.getElementById('agenda-links-panel').open"), true);
+  assert.equal(await page.evaluate("document.querySelector('#agenda-links-panel .agenda-links-group a').checkVisibility()"), true);
+  assert.equal(await page.evaluate("document.querySelector('#agenda-links-panel .agenda-links-group:last-of-type a').checkVisibility()"), true);
+  await page.click('#agenda-links-panel summary');
+  assert.equal(await page.evaluate("document.getElementById('agenda-links-panel').open"), false);
+  await page.click('#agenda-links-panel summary');
   assert.equal(await fs.readFile(path.join(publicDir, 'consultation.css'), 'utf8'),
     await fs.readFile(path.resolve(__dirname, '..', 'consultation.css'), 'utf8'));
-  await page.evaluate("document.getElementById('national-results').innerHTML = '<article class=\"event\">Exemple 1</article><article class=\"event\">Exemple 2</article>'");
+  assert.match(await page.evaluate('document.title'), /Agenda près de chez vous/u);
+  assert.match(await page.evaluate("document.querySelector('meta[name=description]').content"), /événements.*France et outre-mer/u);
+  assert.equal(await page.evaluate("document.head.querySelector('meta[name=google-site-verification]').content"), 'ihMML2QQTh8hv83kEtm1gY7LrLhttkKtwCdTv42bsts');
+  assert.equal(await page.evaluate("document.querySelector('link[rel=canonical]').href"), 'https://lmdjpa-create.github.io/generation-liaison/');
+  assert.equal(await page.evaluate("document.querySelector('meta[name=robots]')?.content.includes('noindex') || false"), false);
+  await page.evaluate("document.getElementById('national-results').innerHTML = '<h3 class=\"date-heading\">Date</h3><article class=\"event\">Exemple 1</article><article class=\"event\">Exemple 2</article><details class=\"result-credits\"><summary>Sources</summary></details>'");
   for (const width of [1200, 320]) {
     await page.viewport(width, 800);
     const layout = await page.evaluate(`(() => {
       const parent = document.getElementById('national-results').getBoundingClientRect();
-      const [first, second] = [...document.querySelectorAll('#national-results article')].map(item => item.getBoundingClientRect());
-      return {parent: parent.width, first: first.width, firstX: first.left, secondX: second.left, firstBottom: first.bottom, secondTop: second.top, viewport: innerWidth, scroll: document.documentElement.scrollWidth};
+      const items = [...document.querySelectorAll('#national-results article')];
+      const [first, second] = items.map(item => item.getBoundingClientRect());
+      const style = getComputedStyle(items[0]);
+      return {parent: parent.width, first: first.width, firstX: first.left, secondX: second.left, firstBottom: first.bottom, secondTop: second.top, viewport: innerWidth, scroll: document.documentElement.scrollWidth, topLeft: style.borderTopLeftRadius, bottomLeft: style.borderBottomLeftRadius, background: style.backgroundColor, border: style.borderTopColor, borderWidth: style.borderTopWidth};
     })()`);
     assert.ok(layout.first >= layout.parent - 1);
     assert.equal(layout.firstX, layout.secondX);
     assert.ok(layout.secondTop >= layout.firstBottom);
     assert.ok(layout.scroll <= layout.viewport);
+    assert.equal(layout.topLeft, '18px');
+    assert.equal(layout.bottomLeft, '4px');
+    assert.equal(layout.background, 'rgb(237, 240, 243)');
+    assert.equal(layout.border, 'rgb(232, 222, 210)');
+    assert.equal(layout.borderWidth, '5px');
+    const frames = await page.evaluate(`[...document.querySelectorAll('header, main > section, .commune-help, .ad-slot, #national-results .date-heading, #national-results .result-credits, #national-results .event')].map(element => {
+      const style = getComputedStyle(element);
+      return {width: style.borderRightWidth, color: style.borderRightColor, clip: style.backgroundClip};
+    })`);
+    assert.ok(frames.length >= 10);
+    for (const frame of frames) {
+      assert.equal(frame.width, '5px');
+      assert.equal(frame.color, 'rgb(232, 222, 210)');
+      assert.equal(frame.clip, 'padding-box');
+    }
   }
   await page.evaluate("document.getElementById('national-results').replaceChildren()");
-  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group a').length"), 140);
+  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group a').length"), 578);
+  for (const [code, city, url] of [
+    ['02', 'Laon', 'https://www.laon.fr/VILLE_LAON_21_WEB/FR/Agenda.awp'],
+    ['02', 'Saint-Quentin', 'https://www.saint-quentin.fr/264-tous-les-evenements.htm'],
+    ['02', 'Château-Thierry', 'https://www.chateau-thierry.fr/agenda'],
+    ['02', 'Soissons', 'https://www.grandsoissons.com/agenda/'],
+    ['03', 'Moulins', 'https://www.moulins-tourisme.com/agenda/tout-lagenda/'],
+    ['03', 'Vichy', 'https://www.ville-vichy.fr/sortir-bouger/agenda/'],
+    ['04', 'Digne-les-Bains', 'https://www.dignelesbains-tourisme.com/agendas/tout-lagenda/'],
+    ['04', 'Castellane', 'https://www.castellane-verdon.com/agenda/'],
+    ['04', 'Forcalquier', 'https://www.haute-provence-tourisme.com/fr/que-faire-cette-semaine/'],
+    ['04', 'Manosque', 'https://www.paysdemanosque.com/tout-l-agenda.html'],
+    ['83', 'Vinon-sur-Verdon', 'https://www.paysdemanosque.com/tout-l-agenda.html'],
+    ['04', 'Sisteron', 'https://www.sisteron.com/information-transversale/agenda'],
+    ['04', 'Allos', 'https://www.valdallos.com/animation-agenda.html'],
+    ['04', 'Barcelonnette', 'https://www.ubaye.com/agenda/tout-lagenda/'],
+    ['04', 'Seyne', 'https://www.seyne.fr/fr/evenements'],
+    ['05', 'Gap', 'https://www.gap-tallard-durance.fr/fr/agenda/'],
+    ['05', 'Briançon', 'https://www.ville-briancon.fr/loisirs/agenda'],
+    ['05', 'Embrun', 'https://www.ville-embrun.fr/evenements'],
+    ['05', 'Guillestre', 'https://lequeyras.com/agenda/'],
+    ['05', 'Queyras', 'https://lequeyras.com/agenda/'],
+    ['05', 'Laragne-Montéglin', 'https://www.sisteron-alpesprovencales.fr/agenda/evenements-a-laragne-monteglin/'],
+    ['26', 'Lachau', 'https://www.sisteron-alpesprovencales.fr/agenda/evenements-a-laragne-monteglin/'],
+    ['05', 'Saint-Bonnet-en-Champsaur', 'https://www.mairie-saint-bonnet.net/vie-pratique/agenda'],
+    ['05', 'Veynes', 'https://www.sources-du-buech.com/evenements.html'],
+    ['05', 'Orcières', 'https://www.champsaur-valgaudemar.com/a-voir-a-faire/animations-evenements/'],
+    ['05', 'Vallouise', 'https://www.paysdesecrins.com/grands-evenements-du-pays-des-ecrins/animations-et-evenements/les-temps-forts/'],
+    ['05', 'Chorges', 'https://www.serreponcon.com/agenda/agenda-des-animations/'],
+    ['05', 'Savines-le-Lac', 'https://www.serreponcon.com/agenda/agenda-des-animations/'],
+    ['07', 'Privas', 'https://www.privas.fr/agenda'],
+    ['07', 'Aubenas', 'https://www.aubenas-vals.com/sortir/evenements/tous-les-evenements/'],
+    ['07', 'Vals-les-Bains', 'https://www.aubenas-vals.com/sortir/evenements/tous-les-evenements/'],
+    ['07', 'Privas', 'https://www.coeur-ardeche.fr/agenda-coeur-ardeche/tout-lagenda/'],
+    ['07', 'Vallon-Pont-d’Arc', 'https://www.gorges-ardeche-pontdarc.fr/agenda-fetes-evenements-sorties-ardeche/'],
+    ['07', 'Annonay', 'https://www.jds.fr/annonay/agenda/'],
+    ['07', 'Lamastre', 'https://www.pays-lamastre-tourisme.com/fr/agenda/'],
+    ['07', 'Les Vans', 'https://www.cevennes-ardeche.com/agenda/tous-les-evenements/'],
+    ['07', 'Joyeuse', 'https://www.cevennes-ardeche.com/agenda/tous-les-evenements/'],
+    ['07', 'Tournon-sur-Rhône', 'https://www.ardeche-hermitage.com/fr/agenda/agenda/'],
+    ['26', 'Tain-l’Hermitage', 'https://www.ardeche-hermitage.com/fr/agenda/agenda/'],
+    ['08', 'Charleville-Mézières', 'https://www.charleville-sedan-tourisme.fr/tout-lagenda/'],
+    ['08', 'Givet', 'https://www.valdardennetourisme.com/en-ce-moment/tous-les-evenements/'],
+    ['08', 'Rethel', 'https://www.sudardennes.fr/agenda/tout-l-agenda/'],
+    ['08', 'Vouziers', 'https://www.sudardennes.fr/agenda/tout-l-agenda/'],
+    ['09', 'Foix', 'https://www.foix-tourisme.com/agenda/fetes-animations/'],
+    ['10', 'Chaource', 'https://www.chaource.fr/agenda/'],
+    ['10', 'Nogent-sur-Seine', 'https://poi.tourisme-nogentais.fr/agenda'],
+    ['10', 'Romilly-sur-Seine', 'https://poi.tourisme-nogentais.fr/agenda'],
+    ['10', 'Troyes', 'https://www.troyeslachampagne.com/sortez/agenda/'],
+    ['12', 'Terres d’Aveyron', 'https://www.terresdaveyron.com/sejourner/agenda/tout-lagenda/'],
+    ['12', 'Rodez', 'https://www.rodez-tourisme.fr/agenda/'],
+    ['12', 'Millau', 'https://www.explore-millau.com/jy-vais/agenda/tout-lagenda/'],
+    ['12', 'Figeac', 'https://www.tourisme-figeac.com/sejourner/agenda-des-animations/tout-l-agenda/'],
+    ['13', 'Arles', 'https://www.arlestourisme.com/fr/agenda.html'],
+    ['13', 'Allauch', 'https://tourisme.allauch.com/sejourner/agenda/'],
+    ['13', 'Aubagne', 'https://www.tourisme-paysdaubagne.fr/preparer-son-sejour/agenda-sorties/'],
+    ['13', 'Auriol', 'https://www.tourisme-paysdaubagne.fr/preparer-son-sejour/agenda-sorties/'],
+    ['83', 'Saint-Zacharie', 'https://www.tourisme-paysdaubagne.fr/preparer-son-sejour/agenda-sorties/'],
+    ['13', 'Cassis', 'https://www.cassis.fr/agenda'],
+    ['13', 'La Ciotat', 'https://www.laciotat.com/actualite/lagenda'],
+    ['13', 'Istres', 'https://www.istres-tourisme.com/istres-agenda-evenements.html'],
+    ['13', 'Marignane', 'https://www.tourisme-marignane.com/agenda/tout-lagenda/'],
+    ['13', 'Martigues', 'https://www.martigues-tourisme.com/agenda-manifestations.html'],
+    ['13', 'Salon-de-Provence', 'https://www.salondeprovence.fr/agenda/'],
+    ['13', 'Fos-sur-Mer', 'https://www.fossurmer.fr/mes-loisirs/agenda/'],
+    ['13', 'Gardanne', 'https://www.tourisme-gardanne.fr/ca-bouge-a-gardanne/agenda/'],
+    ['13', 'Saint-Martin-de-Crau', 'https://www.saintmartindecrau.fr/sorties-et-decouvertes/agenda/'],
+    ['13', 'Saint-Rémy-de-Provence', 'https://www.mairie-saintremydeprovence.com/event/'],
+    ['13', 'Tarascon', 'https://www.lecoeurdelaprovence.fr/agenda/'],
+    ['13', 'Saint-Pierre-de-Mézoargues', 'https://www.lecoeurdelaprovence.fr/agenda/'],
+    ['13', 'Boulbon', 'https://www.lecoeurdelaprovence.fr/agenda/'],
+    ['13', 'Berre-l’Étang', 'https://www.berreletang.fr/agenda'],
+    ['13', 'Châteaurenard', 'https://www.chateaurenard.com/agenda/'],
+    ['13', 'La Fare-les-Oliviers', 'https://www.lafarelesoliviers.com/agenda/'],
+    ['13', 'Saintes-Maries-de-la-Mer', 'https://destination-camargue.fr/a-voir-a-faire/agenda/'],
+    ['13', 'Mallemort', 'https://www.mallemortdeprovence.com/fr/agenda'],
+    ['13', 'Orgon', 'https://orgon.fr/agenda/'],
+    ['13', 'Plan-de-Cuques', 'https://www.plandecuques.fr/agenda'],
+    ['13', 'Port-Saint-Louis-du-Rhône', 'https://www.portsaintlouis-tourisme.fr/fr/visites-activites-port-saint-louis/agenda-des-manifestations'],
+    ['13', 'Rognac', 'https://www.ville-rognac.fr/accueil/toutes-les-manifestations'],
+    ['13', 'Auriol', 'https://mairie-auriol.fr/l-agenda'],
+    ['13', 'Lambesc', 'https://www.lambesc.fr/mes-sorties/agenda-2/evenements/'],
+    ['13', 'Saint-Chamas', 'https://saint-chamas.com/decouvrir-bouger/animations-et-festivites/agenda'],
+    ['13', 'Trets', 'https://www.trets.fr/evenements'],
+    ['13', 'Velaux', 'https://www.velaux.fr/agenda/'],
+    ['13', 'Fuveau', 'https://www.mairiedefuveau.fr/evenements/'],
+    ['13', 'Grans', 'https://grans.fr/agenda'],
+    ['13', 'Peypin', 'https://www.peypin.fr/ca-bouge-a-peypin-'],
+    ['13', 'Roquevaire', 'https://ville-de-roquevaire.fr/evenements/'],
+    ['13', 'Simiane-Collongue', 'https://www.simiane-collongue.fr/mon-actualite/agenda/'],
+    ['13', 'Bouc-Bel-Air', 'https://boucbelair.fr/recherche-thematique/evenements-et-culture/agenda-des-evenements/'],
+    ['13', 'Le Rove', 'https://www.lerove.fr/event/'],
+    ['13', 'Meyreuil', 'https://www.ville-meyreuil.fr/fr/agenda'],
+    ['13', 'Rousset', 'https://ville-rousset13.fr/event/'],
+    ['13', 'Ventabren', 'https://www.ventabren.fr/vivre-decouvrir/agenda/'],
+    ['13', 'Carry-le-Rouet', 'https://www.otcarrylerouet.fr/agenda-carry-le-rouet.html'],
+    ['13', 'Cuges-les-Pins', 'https://cuges-les-pins.fr/evenements/'],
+    ['13', 'Ensuès-la-Redonne', 'https://mairie-ensues.fr/les-evenements-de-la-commune/'],
+    ['13', 'Lançon-Provence', 'https://www.lancon-provence.fr/fr/agenda.html'],
+    ['13', 'Sausset-les-Pins', 'https://ville-sausset-les-pins.fr/accueil/tout-lagenda/'],
+    ['13', 'Cabriès', 'https://www.cabries.fr/agenda/'],
+    ['13', 'Calas', 'https://www.cabries.fr/agenda/'],
+    ['13', 'Éguilles', 'https://mairie-eguilles.fr/tous-les-evenements/'],
+    ['13', 'Les Pennes-Mirabeau', 'https://pennes-mirabeau.org/index.php/agenda'],
+    ['13', 'Mouriès', 'https://www.mouries.fr/mes-loisirs/rendez-vous/'],
+    ['13', 'Rognonas', 'https://www.rognonas.fr/agenda'],
+    ['13', 'Barbentane', 'https://www.barbentane.fr/actualites/agenda/'],
+    ['13', 'La Roque-d’Anthéron', 'https://ville-la-roque-d-antheron.fr/culture-sport/agenda/'],
+    ['13', 'Peyrolles-en-Provence', 'https://peyrolles-en-provence.fr/evenements/'],
+    ['13', 'Saint-Cannat', 'https://saint-cannat.fr/agenda/'],
+    ['13', 'Sénas', 'https://www.senas.fr/evenements/'],
+    ['13', 'Graveson', 'https://www.graveson.fr/agenda'],
+    ['13', 'Noves', 'https://noves.fr/evenements/'],
+    ['13', 'Les Paluds', 'https://noves.fr/evenements/'],
+    ['13', 'Saint-Andiol', 'https://www.saint-andiol.fr/agenda-des-manifestations'],
+    ['13', 'Saint-Étienne-du-Grès', 'https://saintetiennedugres.com/evenements/'],
+    ['13', 'Jouques', 'https://www.jouques-terredexception.fr/agenda/'],
+    ['13', 'Mimet', 'https://www.mimet-tourisme.com/'],
+    ['13', 'Saint-Mitre-les-Remparts', 'https://www.saintmitrelesremparts.fr/'],
+    ['13', 'Venelles', 'https://venelles.fr/events/'],
+    ['13', 'Aurons', 'https://vivonsaurons.com/'],
+    ['13', 'La Destrousse', 'https://www.ladestrousse.fr/agenda/'],
+    ['13', 'Meyrargues', 'https://www.meyrargues.fr/rechercher-un-evenement-dans-lagenda/'],
+    ['13', 'Le Puy-Sainte-Réparade', 'https://ville-lepuysaintereparade.fr/news/'],
+    ['13', 'Saint-Canadet', 'https://ville-lepuysaintereparade.fr/news/'],
+    ['14', 'Caen', 'https://caen.fr/agenda'],
+    ['14', 'Bayeux', 'https://bayeux-bessin-tourisme.com/fr/fetes-et-manifestations'],
+    ['14', 'Lisieux', 'https://tourisme.lisieux-normandie.fr/agenda/agenda-complet/'],
+    ['14', 'Deauville', 'https://www.indeauville.fr/agenda/'],
+    ['14', 'Honfleur', 'https://www.ot-honfleur.fr/evenements/agenda/tout-lagenda/'],
+    ['27', 'Honfleur', 'https://www.ot-honfleur.fr/evenements/agenda/tout-lagenda/'],
+    ['27', 'Bernay', 'https://tourisme.bernaynormandie.fr/que-faire-2/agenda/'],
+    ['27', 'Vernon', 'https://www.nouvelle-normandie-tourisme.com/agenda/'],
+    ['15', 'Aurillac', 'https://www.paysaurillactourisme.com/evenements/agenda/'],
+    ['15', 'Saint-Flour', 'https://www.pays-saint-flour.fr/agenda/'],
+    ['16', 'Cognac', 'https://www.destination-cognac.com/agenda-cognac/tout-lagenda/'],
+    ['16', 'Angoulême', 'https://www.angouleme-tourisme.com/agenda/nos-evenements/les-animations/'],
+    ['17', 'La Rochelle', 'https://www.nous-larochelle.fr/fr/pratique/agenda/agenda-complet'],
+    ['17', 'Rochefort', 'https://www.rochefort-ocean.com/organiser/agenda/agenda-complet'],
+    ['17', 'Saintes', 'https://www.saintes-tourisme.fr/agenda/evenements/'],
+    ['17', 'Royan', 'https://www.royanatlantique.fr/destination-royan-atlantique/balneaire-et-sauvage/royan/agenda/'],
+    ['17', 'Saint-Jean-d’Angély', 'https://www.angely.net/agenda/'],
+    ['18', 'Bourges', 'https://www.bourgesberrytourisme.com/agenda/'],
+    ['19', 'Terres de Corrèze', 'https://www.terresdecorreze.com/agenda/tout-lagenda/'],
+    ['19', 'Brive', 'https://www.brive-tourisme.com/fr/agenda/complet/'],
+    ['19', 'Tulle', 'https://www.contreesvertes.com/agenda/'],
+    ['22', 'Saint-Brieuc', 'https://www.baiedesaintbrieuc.com/lagenda/'],
+    ['22', 'Dinan', 'https://www.dinan-agglomeration.fr/activites-et-loisirs/agenda/'],
+    ['22', 'Guingamp', 'https://www.guingamp-paimpol.com/une-idee-de-sortie'],
+    ['22', 'Lannion', 'https://www.bretagne-cotedegranitrose.com/ca-bouge/fetes-et-manifestations/'],
+    ['22', 'Lamballe', 'https://www.lamballe-terre-mer.bzh/agenda/'],
+    ['22', 'Loudéac', 'https://www.cotesdarmor.com/a-voir-a-faire/patrimoine/villes-et-villages-classes/les-autres-villes-et-villages/loudeac/agenda/'],
+    ['23', 'Guéret', 'https://www.tourisme-creuse.com/monts-de-gueret/agenda/tout-lagenda/'],
+    ['24', 'Périgueux', 'https://www.destination-perigueux.fr/sur-place/agenda/tout-lagenda/'],
+    ['24', 'Sarlat', 'https://sarlat.fr/sortir-et-bouger/agenda/'],
+    ['24', 'Bergerac', 'https://www.bergerac.fr/agenda/'],
+    ['21', 'Beaune', 'https://www.beaune-tourisme.fr/sejourner/agenda/'],
+    ['21', 'Montbard', 'https://www.ot-montbard.fr/agenda/'],
+    ['25', 'Besançon', 'https://www.besancon-tourisme.com/fr/cote-pratique/agenda/'],
+    ['25', 'Pontarlier', 'https://www.destination-haut-doubs.com/agenda.html'],
+    ['25', 'Baume-les-Dames', 'https://www.baumelesdames.org/agenda.html'],
+    ['25', 'Montbéliard', 'https://www.montbeliard.fr/mes-sorties-mes-activites/agenda/'],
+    ['25', 'Morteau', 'https://www.jds.fr/morteau/agenda/'],
+    ['01', 'Bourg-en-Bresse', 'https://www.bourgenbressedestinations.fr/preparer/agenda/'],
+    ['01', 'Ambérieu-en-Bugey', 'https://ville-amberieuenbugey.fr/tout-lagenda/'],
+    ['01', 'Belley', 'https://www.belley.fr/events/'],
+    ['01', 'Oyonnax', 'https://www.hautbugey-tourisme.com/bouger/agenda/manifestations-evenements/'],
+    ['01', 'Nantua', 'https://www.hautbugey-tourisme.com/bouger/agenda/manifestations-evenements/'],
+    ['01', 'Châtillon-sur-Chalaronne', 'https://www.ccdombes.fr/decouvrir/evenements/'],
+    ['01', 'Gex', 'https://www.paysdegex-montsjura.com/agenda-animations/tout-lagenda/'],
+    ['01', 'Ferney-Voltaire', 'https://www.paysdegex-montsjura.com/agenda-animations/tout-lagenda/'],
+    ['01', 'Trévoux', 'https://sortir.ccdsv.fr/tout-lagenda/'],
+    ['11', 'Carcassonne', 'https://www.tourisme-carcassonne.fr/agenda/'],
+    ['26', 'Bésayes', 'https://www.besayes.fr/agenda.html'],
+    ['26', 'Valence', 'https://www.valence-romans-tourisme.com/fr/sorganiser/sorties/tous-les-evenements/'],
+    ['26', 'Romans-sur-Isère', 'https://www.valence-romans-tourisme.com/fr/sorganiser/sorties/tous-les-evenements/'],
+    ['26', 'Montélimar', 'https://www.dromeprovencale.fr/agenda/tout-lagenda/montelimar/'],
+    ['26', 'Crest', 'https://www.valleedeladrome-tourisme.com/votre-sejour/sortir/tout-lagenda/'],
+    ['26', 'Die', 'https://www.diois-tourisme.com/a-voir-et-vivre/agenda/'],
+    ['26', 'Nyons', 'https://www.nyons.com/sorties-actus/agenda/'],
+    ['26', 'Grignan', 'https://www.dromeprovencale.fr/agenda/tout-lagenda/grignan-valreas/'],
+    ['84', 'Valréas', 'https://www.dromeprovencale.fr/agenda/tout-lagenda/grignan-valreas/'],
+    ['26', 'Saint-Paul-Trois-Châteaux', 'https://www.ville-saintpaultroischateaux.fr/systeme/agenda/'],
+    ['26', 'Saint-Vallier', 'https://www.saintvallier.fr/vie-quotidienne/agenda'],
+    ['26', 'Saint-Donat-sur-l’Herbasse', 'https://www.ville-st-donat.fr/lessentiel/agenda'],
+    ['26', 'La Chapelle-en-Vercors', 'https://lachapelleenvercors.fr/article-493-sorties'],
+    ['26', 'Saint-Jean-en-Royans', 'https://lachapelleenvercors.fr/article-493-sorties'],
+    ['28', 'Chartres', 'https://www.chartres.fr/agenda/'],
+    ['29', 'Brest', 'https://brest.fr/agenda'],
+    ['29', 'Morlaix', 'https://www.baiedemorlaix.bzh/agenda/'],
+    ['29', 'Concarneau', 'https://www.deconcarneauapontaven.com/sortir/agenda-des-animation-de-concarneau-a-pont-aven/'],
+    ['29', 'Pont-l’Abbé', 'https://www.destination-paysbigouden.com/agenda/'],
+    ['29', 'Quimperlé', 'https://www.quimperle.bzh/agenda/'],
+    ['29', 'Crozon', 'https://www.crozon-tourisme.bzh/lagenda/tout-lagenda/'],
+    ['29', 'Landerneau', 'https://www.tourisme-landerneau-daoulas.fr/agenda-animations-evenements/tout-agenda-animations/'],
+    ['30', 'Nîmes', 'https://www.nimes.fr/agenda/'],
+    ['30', 'Alès', 'https://www.cevennes-tourisme.fr/organiser-son-sejour/agenda/agenda-complet/'],
+    ['31', 'Toulouse', 'https://metropole.toulouse.fr/agenda'],
+    ['31', 'Saint-Gaudens', 'https://destination-commingespyrenees.com/lagenda/'],
+    ['32', 'Auch', 'https://www.tourisme-gers.com/destinations/auch/agenda-a-auch/lagenda/'],
+    ['32', 'Condom', 'https://www.tourisme-gers.com/destinations/gers-armagnac/agenda/'],
+    ['33', 'Bordeaux', 'https://www.bordeaux-tourisme.com/agenda'],
+    ['33', 'Arcachon', 'https://bassin-arcachon.com/agenda-sorties-marches/agenda/'],
+    ['34', 'Montpellier', 'https://agenda.montpellier.fr/'],
+    ['34', 'Béziers', 'https://www.beziers-mediterranee.com/agenda/nos-agendas-pratiques/tout-lagenda/'],
+    ['34', 'Agde', 'https://www.capdagde.com/fr/agenda/'],
+    ['34', 'Sète', 'https://www.herault-tourisme.com/fr/decouvrir/villes-et-villages-dans-lherault/sete/agenda/'],
+    ['35', 'Saint-Malo', 'https://www.saint-malo-tourisme.com/vivre-comme-chez-nous/agenda/'],
+    ['35', 'Vitré', 'https://www.bretagne-vitre.com/vitre-agenda/tout-lagenda/'],
+    ['35', 'Fougères', 'https://www.destination-fougeres.bzh/preparer-son-sejour/agenda-evenements/'],
+    ['35', 'Redon', 'https://tourisme-pays-redon.com/se-divertir/agenda-redon/'],
+    ['36', 'Châteauroux', 'https://www.chateauroux-tourisme.com/preparez-votre-sejour/que-faire/agenda/'],
+    ['37', 'Tours', 'https://www.tours-tourisme.fr/agenda/'],
+    ['38', 'Grenoble', 'https://www.grenoblealpesmetropole.fr/915-l-agenda-de-la-metropole.htm'],
+    ['38', 'Vienne', 'https://www.vienne-condrieu.com/agenda/'],
+    ['39', 'Dole', 'https://www.doletourisme.fr/agenda.htm'],
+    ['39', 'Arbois', 'https://www.coeurdujura-tourisme.com/sinspirer/agenda-jura-animations/'],
+    ['39', 'Poligny', 'https://www.coeurdujura-tourisme.com/sinspirer/agenda-jura-animations/'],
+    ['39', 'Salins-les-Bains', 'https://www.coeurdujura-tourisme.com/sinspirer/agenda-jura-animations/'],
+    ['39', 'Champagnole', 'https://www.cnjtourisme.fr/bouger/agenda/'],
+    ['39', 'Nozeroy', 'https://www.cnjtourisme.fr/bouger/agenda/'],
+    ['39', 'Lons-le-Saunier', 'https://www.jds.fr/lons-le-saunier/agenda/'],
+    ['39', 'Saint-Claude', 'https://www.jds.fr/saint-claude/agenda/'],
+    ['40', 'Mont-de-Marsan', 'https://www.montdemarsan.fr/agenda/'],
+    ['40', 'Dax', 'https://www.tourismelandes.com/preparer-mon-sejour/agenda/agenda-landes/dax/'],
+    ['41', 'Blois', 'https://www.blois.fr/agenda'],
+    ['42', 'Saint-Étienne', 'https://www.saint-etienne.fr/agenda'],
+    ['42', 'Roanne', 'https://www.roannais-tourisme.com/agenda/tous-les-evenements/'],
+    ['42', 'Vienne', 'https://www.vienne-condrieu.com/agenda/'],
+    ['43', 'Le Puy-en-Velay', 'https://www.lepuyenvelay-tourisme.fr/agenda/tout-lagenda/'],
+    ['44', 'Nantes', 'https://metropole.nantes.fr/que-faire-a-nantes/agenda'],
+    ['44', 'La Baule', 'https://www.labaule-guerande.com/explorer/agenda/'],
+    ['44', 'Pornic', 'https://www.pornic.com/tout-l-agenda.html'],
+    ['44', 'Saint-Nazaire', 'https://www.saint-nazaire-tourisme.com/agenda/'],
+    ['44', 'Redon', 'https://tourisme-pays-redon.com/se-divertir/agenda-redon/'],
+    ['45', 'Orléans', 'https://www.orleans.fr/agenda'],
+    ['46', 'Figeac', 'https://www.tourisme-figeac.com/sejourner/agenda-des-animations/tout-l-agenda/'],
+    ['47', 'Agen', 'https://www.agen.fr/en-ce-moment/agenda'],
+    ['48', 'Mende', 'https://www.lozere-tourisme.com/agenda-evenements/agenda/mende/'],
+    ['49', 'Angers', 'https://www.angers.fr/actualites-sorties/agenda/index.html'],
+    ['49', 'Cholet', 'https://www.ot-cholet.fr/tout-l-agenda-a-cholet-et-dans-le-choletais.html'],
+    ['49', 'Saumur', 'https://www.ot-saumur.fr/tout-lagenda/'],
+    ['50', 'Cherbourg', 'https://www.encotentin.fr/cherbourg/votre-agenda/'],
+    ['50', 'Coutances', 'https://www.tourisme-coutances.fr/explorez-les-destinations/coutances/agenda-coutances/'],
+    ['50', 'Granville', 'https://www.tourisme-granville-terre-mer.com/sejourner/en-live/agenda/'],
+    ['51', 'Reims', 'https://www.reims-tourisme.com/lagenda/'],
+    ['51', 'Châlons-en-Champagne', 'https://www.chalons-tourisme.com/agenda/tout-lagenda/'],
+    ['51', 'Épernay', 'https://www.epernay-tourisme.com/profiter/agenda/tout-agenda/'],
+    ['52', 'Langres', 'https://www.bienvenue-hautemarne.fr/villes-cites-caractere/langres/organiser-vos-vacances/agenda/'],
+    ['52', 'Saint-Dizier', 'https://www.saint-dizier.fr/actualites-et-sorties/agenda/'],
+    ['53', 'Laval', 'https://www.laval-tourisme.com/sortez-vibrez/agenda/agenda-complet/'],
+    ['54', 'Lunéville', 'https://luneville.fr/accueil/evenements/'],
+    ['54', 'Nancy', 'https://www.destination-nancy.com/sapl-destination-nancy/agenda-mice-loisirs/'],
+    ['54', 'Toul', 'https://www.toul.fr/?page=agenda'],
+    ['55', 'Bar-le-Duc', 'https://www.barleduc.fr/agenda/'],
+    ['55', 'Verdun', 'https://www.tourisme-verdun.com/agenda'],
+    ['56', 'Saint-Barthélemy', 'https://saint-barthelemy56.bzh/le-calendrier-des-manifestations/'],
+    ['56', 'Vannes', 'https://www.mairie-vannes.fr/agenda/'],
+    ['56', 'Lorient', 'https://www.lorientbretagnesudtourisme.fr/fr/agenda/'],
+    ['56', 'La Baule', 'https://www.labaule-guerande.com/explorer/agenda/'],
+    ['56', 'Auray', 'https://www.auray-quiberon.fr/sortir/agenda/'],
+    ['56', 'Pontivy', 'https://www.tourisme-pontivycommunaute.com/mon-sejour/tout-lagenda/agenda-des-evenements/'],
+    ['56', 'Redon', 'https://tourisme-pays-redon.com/se-divertir/agenda-redon/'],
+    ['58', 'Nevers', 'https://culture.nevers.fr/agenda/'],
+    ['58', 'Clamecy', 'https://www.clamecyhautnivernais-tourisme.fr/votre-sejour/lagenda/tout-lagenda/'],
+    ['58', 'Cosne-Cours-sur-Loire', 'https://www.jds.fr/cosne-cours-sur-loire/agenda/'],
+    ['58', 'Decize', 'https://www.ville-decize.fr/vivre-a-decize/agenda-des-decizois/'],
+    ['58', 'Château-Chinon', 'https://www.jds.fr/chateau-chinon-ville-24081_V/agenda/'],
+    ['59', 'Bachy', 'https://mairie-bachy.fr/Evenements-a-venir-Circulaires.html'],
+    ['59', 'Dunkerque', 'https://www.dunkerque-tourisme.fr/decouvrir/agenda/'],
+    ['59', 'Douai', 'https://www.douaisis-agglo.com/agglo/lactualite/lagenda-du-territoire'],
+    ['59', 'Valenciennes', 'https://www.tourismevalenciennes.fr/decouvrir/agenda/'],
+    ['60', 'Compiègne', 'https://www.agglo-compiegne.fr/agenda'],
+    ['60', 'Chantilly', 'https://www.chantilly-senlis-tourisme.com/fetes-et-manifestations/tout-lagenda/'],
+    ['60', 'Beauvais', 'https://sortir.beauvais.fr/evenements'],
+    ['60', 'Creil', 'https://www.creilsudoise-tourisme.fr/agenda/'],
+    ['61', 'Alençon', 'https://www.alencontourisme.com/bougez/agenda/'],
+    ['61', 'Flers', 'https://www.flers-agglo.fr/agenda/'],
+    ['57', 'Bitche', 'https://www.tourisme-paysdebitche.fr/fetes-et-manifestations/lagenda/'],
+    ['57', 'Forbach', 'https://paysdeforbach.com/agenda/'],
+    ['57', 'Saint-Avold', 'https://www.saintavold-coeurdemoselle.fr/agenda-des-manifestations/'],
+    ['57', 'Sarrebourg', 'https://www.tourisme-sarrebourg.fr/agenda/'],
+    ['57', 'Sarreguemines', 'https://www.sarreguemines-tourisme.com/nature-sports-loisirs/agenda/'],
+    ['57', 'Thionville', 'https://www.thionvilletourisme.fr/sejourner/agenda/'],
+    ['61', 'Argentan', 'https://www.normandie-tourisme.fr/beaux-detours/argentan/fetes-et-evenements-argentan/'],
+    ['62', 'Arras', 'https://www.arraspaysdartois.com/evenements/'],
+    ['62', 'Lens', 'https://villedelens.fr/agendas/'],
+    ['62', 'Béthune', 'https://www.bethunebruay.fr/fr/agenda'],
+    ['62', 'Calais', 'https://www.calaisxxl.com/agenda/'],
+    ['63', 'Clermont-Ferrand', 'https://www.clermontauvergnevolcans.com/agenda/'],
+    ['64', 'Bayonne', 'https://www.visitbayonne.com/votre-sejour/agenda/animation/'],
+    ['64', 'Pau', 'https://www.tourismepau.com/agenda/'],
+    ['65', 'Tarbes', 'https://www.tarbes.fr/agenda/'],
+    ['66', 'Perpignan', 'https://www.perpignantourisme.com/agenda/'],
+    ['67', 'Haguenau', 'https://www.visithaguenau.alsace/fr/agenda-des-evenements'],
+    ['67', 'Molsheim', 'https://www.ot-molsheim-mutzig.com/bouger-samuser/agenda/'],
+    ['67', 'Sélestat', 'https://www.selestat-haut-koenigsbourg.com/agenda/'],
+    ['67', 'Wissembourg', 'https://www.ville-wissembourg.eu/Agenda'],
+    ['68', 'Altkirch', 'https://altkirch-alsace.fr/agenda/'],
+    ['68', 'Colmar', 'https://www.tourisme-colmar.com/fr/loisirs-fr/evenements/agenda'],
+    ['68', 'Guebwiller', 'https://www.tourisme-guebwiller.fr/fr/a-voir-a-faire/agenda-animations-evenements/manifestations-alsace-guebwiller-agenda/'],
+    ['68', 'Mulhouse', 'https://www.tourisme-mulhouse.com/a-faire-sur-place/agenda-et-grand-evenements/tout-lagenda/'],
+    ['68', 'Munster', 'https://www.vallee-munster.eu/agenda/'],
+    ['68', 'Ribeauvillé', 'https://www.ribeauville-riquewihr.com/manifestations/agenda.htm'],
+    ['68', 'Thann', 'https://www.tourisme-thann-cernay.fr/agenda/tout-l-agenda/'],
+    ['69', 'Vaugneray', 'https://vaugneray.com/fr/ev/1094056/agenda-792'],
+    ['69', 'Vienne', 'https://www.vienne-condrieu.com/agenda/'],
+    ['70', 'Vesoul', 'https://tourisme-vesoul.fr/agenda/'],
+    ['70', 'Gray', 'https://www.jds.fr/gray/agenda/'],
+    ['70', 'Lure', 'https://www.lure.fr/se-divertir/agenda-de-lure/'],
+    ['70', 'Luxeuil-les-Bains', 'https://www.jds.fr/luxeuil-les-bains/agenda/'],
+    ['70', 'Faucogney', 'https://cbame.fr/agenda'],
+    ['70', 'Mélisey', 'https://cbame.fr/agenda'],
+    ['90', 'Belfort', 'https://www.jds.fr/belfort/agenda/'],
+    ['71', 'Autun', 'https://www.autun-tourisme.com/visitez-et-bougez/tout-lagenda/'],
+    ['71', 'Chalon-sur-Saône', 'https://www.achalon.com/homepage-tourisme/s-organiser/activites/sortir/agenda-evenements/'],
+    ['71', 'Cluny', 'https://www.cluny-tourisme.com/agenda/tout-lagenda/'],
+    ['71', 'Creusot', 'https://www.creusotmontceautourisme.fr/a-voir-a-faire/agenda/'],
+    ['71', 'Montceau-les-Mines', 'https://www.creusotmontceautourisme.fr/a-voir-a-faire/agenda/'],
+    ['71', 'Mâcon', 'https://www.macon-tourisme.com/agenda/tout-lagenda/'],
+    ['71', 'Paray-le-Monial', 'https://www.tourisme-paraylemonial.fr/agenda.html'],
+    ['71', 'Tournus', 'https://www.tournus-tourisme.com/agenda/tout-l-agenda/'],
+    ['72', 'Le Mans', 'https://www.lemans-tourisme.com/fr/agenda/'],
+    ['73', 'Chambéry', 'https://www.chambery.fr/316-agenda.htm'],
+    ['73', 'Aix-les-Bains', 'https://www.aixlesbains-rivieradesalpes.com/agenda/tous-les-evenements/'],
+    ['73', 'Albertville', 'https://www.albertville.fr/evenements/'],
+    ['74', 'Annecy', 'https://www.lac-annecy.com/agenda/evenements/'],
+    ['74', 'Thonon-les-Bains', 'https://www.thonon-leman-tourisme.com/agenda-evenements/tout-lagenda/'],
+    ['76', 'Le Havre', 'https://lehavre.fr/que-faire-au-havre/agenda'],
+    ['76', 'Rouen', 'https://rouen.fr/fr/agenda'],
+    ['76', 'Dieppe', 'https://www.dieppetourisme.com/agenda/tout-lagenda/'],
+    ['76', 'Fécamp', 'https://www.fecamptourisme.com/agenda-2/agenda-complet/'],
+    ['76', 'Saint-Valery-en-Caux', 'https://cote-albatre-tourisme.fr/fete-manifestation/agenda-culturel/'],
+    ['79', 'Niort', 'https://www.niortmaraispoitevin.com/agenda-et-evenements/tout-lagenda/'],
+    ['79', 'Bressuire', 'https://www.tourisme-bocage.com/sejourner/agenda'],
+    ['80', 'Amiens', 'https://www.amiens-tourisme.com/agenda/'],
+    ['80', 'Abbeville', 'https://www.tourisme-baiedesomme.fr/agenda/'],
+    ['80', 'Péronne', 'https://www.peronnehautesomme-tourisme.com/agenda/tout-lagenda/'],
+    ['81', 'Albi', 'https://www.albi-tourisme.fr/sejourner/sortir/lagenda/'],
+    ['81', 'Castres', 'https://www.ville-castres.fr/agendas/'],
+    ['82', 'Montauban', 'https://www.tourisme-tarnetgaronne.fr/montauban-rayonne/evenements-a-montauban/'],
+    ['83', 'Toulon', 'https://toulon.fr/agenda'],
+    ['83', 'Brignoles', 'https://www.la-provence-verte.net/ot_brignoles/actualites.php'],
+    ['83', 'Draguignan', 'https://agenda.ville-draguignan.fr/'],
+    ['83', 'Fréjus', 'https://www.ville-frejus.fr/ma-ville/actualites/agenda/'],
+    ['83', 'Hyères', 'https://www.hyeres.fr/agenda-hyeres/'],
+    ['83', 'La Seyne-sur-Mer', 'https://www.la-seyne.fr/evenements/liste/'],
+    ['83', 'Saint-Maximin-la-Sainte-Baume', 'https://st-maximin.fr/agenda/'],
+    ['83', 'Saint-Raphaël', 'https://www.saint-raphael.com/fr/agenda-evenements/'],
+    ['83', 'Six-Fours-les-Plages', 'https://www.ville-six-fours.fr/agenda/'],
+    ['83', 'Le Beausset', 'https://www.ville-lebeausset.fr/agenda-du-beausset/'],
+    ['83', 'Le Luc-en-Provence', 'https://mairie-leluc.com/evenements/'],
+    ['83', 'Le Muy', 'https://www.ville-lemuy.fr/14083-tout-l-agenda.htm'],
+    ['83', 'Cuers', 'https://www.cuers.fr/evenements/'],
+    ['83', 'Vidauban', 'https://www.mairie-vidauban.fr/index.php/agenda-vidauban-complet'],
+    ['83', 'La Garde', 'https://www.ville-lagarde.fr/agenda'],
+    ['83', 'La Valette-du-Var', 'https://www.provencemed.com/preparer-ma-venue/agenda/agenda-la-valette-du-var/'],
+    ['83', 'Ollioules', 'https://www.ollioules.fr/evenement/'],
+    ['83', 'Saint-Cyr-sur-Mer', 'https://www.saintcyrsurmer.com/a-faire/agenda-et-marches/lagenda-complet/'],
+    ['83', 'Bandol', 'https://www.bandoltourisme.fr/mon-sejour/agenda-et-culture/tout-lagenda/'],
+    ['83', 'Carqueiranne', 'https://www.provencemed.com/preparer-ma-venue/agenda/agenda-carqueiranne/'],
+    ['83', 'La Crau', 'https://www.provencemed.com/preparer-ma-venue/agenda/agenda-la-crau/'],
+    ['83', 'Le Pradet', 'https://www.le-pradet.fr/lagenda/'],
+    ['83', 'Cogolin', 'https://www.cogolin.fr/agenda/'],
+    ['83', 'La Londe-les-Maures', 'https://www.ville-lalondelesmaures.fr/culture-et-sport/agenda.html'],
+    ['83', 'Saint-Tropez', 'https://www.sainttropeztourisme.com/fr/evenements-saint-tropez/agenda-evenements-saint-tropez/'],
+    ['83', 'Sainte-Maxime', 'https://www.sainte-maxime.com/agenda/tout-lagenda/'],
+    ['83', 'Bormes-les-Mimosas', 'https://www.bormeslesmimosas.com/agenda/tout-lagenda/'],
+    ['83', 'Cavalaire-sur-Mer', 'https://www.cavalairesurmer.fr/les-ingredients-du-bonheur/le-sens-de-la-fete/tout-lagenda/'],
+    ['83', 'Le Lavandou', 'https://www.ot-lelavandou.fr/agenda-lavandou/tout-lagenda/'],
+    ['83', 'Saint-Mandrier-sur-Mer', 'https://www.provencemed.com/preparer-ma-venue/agenda/agenda-de-saint-mandrier-sur-mer/'],
+    ['83', 'Fayence', 'https://www.paysdefayence.com/agenda/tout-lagenda/'],
+    ['83', 'Callian', 'https://www.paysdefayence.com/agenda/tout-lagenda/'],
+    ['83', 'Grimaud', 'https://www.grimaud-provence.com/preparez/agenda/'],
+    ['83', 'Le Castellet', 'https://www.ville-lecastellet.fr/agenda/'],
+    ['83', 'Roquebrune-sur-Argens', 'https://www.roquebrunesurargens-tourisme.fr/categorie-touristique/events/'],
+    ['83', 'La Farlède', 'https://www.lafarlede.fr/mes-loisirs/agenda/'],
+    ['83', 'Pierrefeu-du-Var', 'https://www.pierrefeu-du-var.fr/evenements/'],
+    ['83', 'Puget-sur-Argens', 'https://www.pugetsurargens.fr/sortez-et-bougez/culture-et-evenementiel/agenda-culturel'],
+    ['83', 'Solliès-Pont', 'https://www.ville-sollies-pont.fr/fr/agenda.htm'],
+    ['83', 'Aups', 'https://www.aups.fr/decouvrir-bouger/agenda'],
+    ['83', 'Barjols', 'https://www.la-provence-verte.net/ot_barjols/actualites.php'],
+    ['83', 'Cotignac', 'https://www.la-provence-verte.net/ot_cotignac/actualites.php'],
+    ['83', 'Rians', 'https://www.la-provence-verte.net/ot_rians/actualites.php'],
+    ['83', 'Garéoult', 'https://www.la-provence-verte.net/ot_gareoult/actualites.php'],
+    ['83', 'Nans-les-Pins', 'https://www.la-provence-verte.net/ot_nanslespins/actualites.php'],
+    ['83', 'Saint-Zacharie', 'https://saint-zacharie.fr/category/agenda/'],
+    ['83', 'Tourves', 'https://www.tourves.fr/agenda'],
+    ['83', 'Gassin', 'https://gassin.eu/fr/animations/'],
+    ['83', 'Ramatuelle', 'https://www.ramatuelle-tourisme.com/fr/animations/'],
+    ['83', 'La Croix-Valmer', 'https://www.lacroixvalmertourisme.com/fr/sortir-se-divertir/evenements'],
+    ['83', 'Rayol-Canadel-sur-Mer', 'https://www.golfe-sainttropez-tourisme.fr/a-faire/agenda/toutes-les-animations/'],
+    ['83', 'Forcalqueiret', 'https://www.la-provence-verte.net/ot_forcalqueiret/actualites.php'],
+    ['83', 'Néoules', 'https://www.la-provence-verte.net/ot_neoules/actualites.php'],
+    ['83', 'Rocbaron', 'https://www.la-provence-verte.net/ot_rocbaron/actualites.php'],
+    ['83', 'Sainte-Anastasie-sur-Issole', 'https://www.la-provence-verte.net/ot_stanastasie/actualites.php'],
+    ['83', 'Camps-la-Source', 'https://www.la-provence-verte.net/ot_campslasource/actualites.php'],
+    ['83', 'Carcès', 'https://www.la-provence-verte.net/ot_carces/actualites.php'],
+    ['83', 'Entrecasteaux', 'https://www.la-provence-verte.net/ot_entrecasteaux/actualites.php'],
+    ['83', 'Le Val', 'https://www.la-provence-verte.net/ot_leval/actualites.php'],
+    ['83', 'Bras', 'https://www.la-provence-verte.net/ot_bras/actualites.php'],
+    ['83', 'Correns', 'https://www.la-provence-verte.net/ot_correns/actualites.php'],
+    ['83', 'La Celle', 'https://www.la-provence-verte.net/ot_lacelle/actualites.php'],
+    ['83', 'Pontevès', 'https://www.la-provence-verte.net/ot_ponteves/actualites.php'],
+    ['83', 'Fox-Amphoux', 'https://www.la-provence-verte.net/ot_foxamphoux/actualites.php'],
+    ['83', 'Pourrières', 'https://www.la-provence-verte.net/ot_pourrieres/actualites.php'],
+    ['83', 'Tavernes', 'https://www.la-provence-verte.net/ot_tavernes/actualites.php'],
+    ['83', 'Varages', 'https://www.la-provence-verte.net/ot_varages/actualites.php'],
+    ['83', 'Cabasse', 'https://www.mairie-cabasse.fr/decouvrir-bouger/agenda'],
+    ['83', 'Flassans-sur-Issole', 'https://www.flassans.fr/agenda'],
+    ['83', 'Le Thoronet', 'https://www.lethoronet.org/agenda/'],
+    ['83', 'Pourcieux', 'https://www.la-provence-verte.net/ot_pourcieux/actualites.php'],
+    ['83', 'Carnoules', 'https://carnoules.fr/decouvrir-bouger/animations-et-festivites/agenda'],
+    ['83', 'Gonfaron', 'https://www.mairie-gonfaron.fr/ma-ville/culture-et-loisirs/agenda'],
+    ['83', 'Pignans', 'https://www.pignans.fr/liste-des-evenements/'],
+    ['83', 'Puget-Ville', 'https://www.puget-ville.fr/culture-et-loisirs/agenda-des-festivites/agenda-festivites'],
+    ['83', 'Collobrières', 'https://www.collobrieres.fr/agenda'],
+    ['83', 'La Roquebrussanne', 'https://www.la-roquebrussanne.fr/decouvrir-bouger/agenda'],
+    ['83', 'Les Arcs-sur-Argens', 'https://www.mairie-les-arcs-sur-argens.fr/les-loisirs-et-sorties/agenda/'],
+    ['83', 'Méounes-lès-Montrieux', 'https://www.la-provence-verte.net/ot_meounes/actualites.php'],
+    ['83', 'Callas', 'https://callas.fr/quotidien/agenda'],
+    ['83', 'Salernes', 'https://www.ville-salernes.fr/manifestations/'],
+    ['83', 'Trans-en-Provence', 'https://www.transenprovence.fr/agenda/'],
+    ['83', 'Fayence', 'https://www.ville-fayence.fr/decouvrir-bouger/agenda-manifestations-fayence/agenda-fayence'],
+    ['83', 'Seillans', 'https://www.seillans.fr/seillans/agenda/'],
+    ['83', 'Aiguines', 'https://www.lacs-gorges-verdon.fr/sortir/agenda/135302'],
+    ['83', 'Bauduen', 'https://www.lacs-gorges-verdon.fr/sortir/agenda/135302'],
+    ['83', 'Tourtour', 'https://www.lacs-gorges-verdon.fr/sortir/agenda/135302'],
+    ['83', 'Villecroze', 'https://mairie-villecroze.fr/vivre-a-villecroze/agenda/'],
+    ['83', 'Régusse', 'https://mairie-regusse83.fr/fr/ev/1586678/agenda-1094'],
+    ['83', 'Les Salles-sur-Verdon', 'https://www.lacs-gorges-verdon.fr/sortir/agenda/135302'],
+    ['84', 'Saint-Saturnin-lès-Avignon', 'https://www.saintsaturnin.com/agenda/'],
+    ['84', 'Avignon', 'https://www.grandavignon-destinations.fr/agenda-evenements/agenda-a-avignon/'],
+    ['84', 'Apt', 'https://www.apt.fr/evenements/'],
+    ['84', 'Bollène', 'https://ville-bollene.fr/fr/agenda'],
+    ['84', 'Carpentras', 'https://www.carpentras.fr/agenda.html'],
+    ['84', 'Cavaillon', 'https://cavaillon.fr/agenda-complet.html'],
+    ['84', 'L’Isle-sur-la-Sorgue', 'https://www.islesurlasorgue.fr/evenements/'],
+    ['84', 'Orange', 'https://www.poptourisme.fr/que-faire/agenda/lagenda-dorange/'],
+    ['84', 'Pertuis', 'https://www.ville-pertuis.fr/mon-quotidien/lagenda'],
+    ['84', 'Monteux', 'https://www.monteux.fr/mes-infos-quotidiennes/agenda'],
+    ['84', 'Sorgues', 'https://www.sorgues.fr/sortir/agenda.htm'],
+    ['84', 'Vaison-la-Romaine', 'https://www.vaison-la-romaine.com/agenda-evenements-ville/'],
+    ['84', 'Le Thor', 'https://www.ville-lethor.fr/systeme/manifestation/'],
+    ['84', 'Mazan', 'https://www.mazan.fr/agenda.html'],
+    ['84', 'Pernes-les-Fontaines', 'https://www.perneslesfontaines.fr/agenda'],
+    ['84', 'Malaucène', 'https://www.malaucene.fr/agenda.html'],
+    ['84', 'Morières-lès-Avignon', 'https://www.ville-moriereslesavignon.fr/agenda-morieres-vaucluse/'],
+    ['84', 'Mormoiron', 'https://mormoiron.fr/mymormoiron/agenda-2/'],
+    ['84', 'Gordes', 'https://www.provenceguide.com/agenda/gordes/offres-8-1.html'],
+    ['84', 'Saint-Didier', 'https://www.mairie-saint-didier.com/agenda-saint-didier'],
+    ['84', 'Sault', 'https://www.provenceguide.com/agenda/sault/offres-8-1.html'],
+    ['85', 'La Roche-sur-Yon', 'https://www.destination-larochesuryon.fr/cote-pratique/tout-agenda/'],
+    ['85', 'Fontenay-le-Comte', 'https://www.vendee-maraispoitevin.com/animations-on-sait-faire-la-fete/agenda-evenements/'],
+    ['85', 'Challans', 'https://www.gochallansgois.fr/mon-sejour/agenda/tout-lagenda/'],
+    ['85', 'Saint-Gilles-Croix-de-Vie', 'https://www.payssaintgilles-tourisme.fr/preparer-son-sejour/agenda-et-animations/tout-lagenda/'],
+    ['86', 'Poitiers', 'https://www.visitpoitiers.fr/vivre-des-experiences/evenements-et-temps-forts/tout-lagenda/'],
+    ['87', 'Limoges', 'https://sortir.limoges.fr/agenda'],
+    ['88', 'Épinal', 'https://www.sortirepinal.fr/'],
+    ['88', 'Saint-Dié-des-Vosges', 'https://www.saint-die-des-vosges.fr/agenda/'],
+    ['88', 'Gérardmer', 'https://gerardmer.net/agenda.php?langue=francais'],
+    ['89', 'Auxerre', 'https://www.ot-auxerre.fr/agenda/'],
+    ['89', 'Avallon', 'https://www.cc-avm.fr/agenda'],
+    ['89', 'Chablis', 'https://explore.chablis-tonnerrois.fr/fr/agenda'],
+    ['89', 'Tonnerre', 'https://explore.chablis-tonnerrois.fr/fr/agenda'],
+    ['89', 'Joigny', 'https://www.joigny-tourisme.com/index.php/agenda/index.php'],
+    ['89', 'Saint-Florentin', 'https://serein-armance.fr/agenda'],
+    ['89', 'Sens', 'https://www.tourisme-sens.com/je-suis-sur-place/agenda/'],
+    ['971', 'Guadeloupe.net', 'https://guadeloupe.net/agenda/culturel'],
+    ['973', 'Kourou', 'https://www.ville-kourou.fr/events/'],
+    ['976', 'Chiconi', 'https://www.chiconi.fr/pratique/agenda-culturel-et-sportif']
+  ]) {
+    await page.fill('#links-query', code);
+    const linkText = await page.evaluate(`document.querySelector(${JSON.stringify(`.agenda-links-group li:not([hidden]) a[href="${url}"][target="_blank"][rel="noopener noreferrer"]`)})?.textContent || ''`);
+    assert.ok(linkText.includes(city));
+  }
+  for (const [query, url] of [
+    ['Apt', 'https://www.apt.fr/evenements/'],
+    ['bollene', 'https://ville-bollene.fr/fr/agenda'],
+    ['Pertuis', 'https://www.ville-pertuis.fr/mon-quotidien/lagenda'],
+    ['Monteux', 'https://www.monteux.fr/mes-infos-quotidiennes/agenda'],
+    ['Sorgues', 'https://www.sorgues.fr/sortir/agenda.htm'],
+    ['Vaison-la-Romaine', 'https://www.vaison-la-romaine.com/agenda-evenements-ville/'],
+    ['Le Thor', 'https://www.ville-lethor.fr/systeme/manifestation/'],
+    ['Mazan', 'https://www.mazan.fr/agenda.html'],
+    ['Pernes-les-Fontaines', 'https://www.perneslesfontaines.fr/agenda'],
+    ['malaucene', 'https://www.malaucene.fr/agenda.html'],
+    ['morieres-les-avignon', 'https://www.ville-moriereslesavignon.fr/agenda-morieres-vaucluse/'],
+    ['Mormoiron', 'https://mormoiron.fr/mymormoiron/agenda-2/'],
+    ['Gordes', 'https://www.provenceguide.com/agenda/gordes/offres-8-1.html'],
+    ['Saint-Didier', 'https://www.mairie-saint-didier.com/agenda-saint-didier'],
+    ['Sault', 'https://www.provenceguide.com/agenda/sault/offres-8-1.html'],
+    ['Castellane', 'https://www.castellane-verdon.com/agenda/'],
+    ['Forcalquier', 'https://www.haute-provence-tourisme.com/fr/que-faire-cette-semaine/'],
+    ['Manosque', 'https://www.paysdemanosque.com/tout-l-agenda.html'],
+    ['Vinon-sur-Verdon', 'https://www.paysdemanosque.com/tout-l-agenda.html'],
+    ['Sisteron', 'https://www.sisteron.com/information-transversale/agenda'],
+    ['Allos', 'https://www.valdallos.com/animation-agenda.html'],
+    ['Barcelonnette', 'https://www.ubaye.com/agenda/tout-lagenda/'],
+    ['Seyne', 'https://www.seyne.fr/fr/evenements'],
+    ['briancon', 'https://www.ville-briancon.fr/loisirs/agenda'],
+    ['Embrun', 'https://www.ville-embrun.fr/evenements'],
+    ['Guillestre', 'https://lequeyras.com/agenda/'],
+    ['Queyras', 'https://lequeyras.com/agenda/'],
+    ['laragne-monteglin', 'https://www.sisteron-alpesprovencales.fr/agenda/evenements-a-laragne-monteglin/'],
+    ['Lachau', 'https://www.sisteron-alpesprovencales.fr/agenda/evenements-a-laragne-monteglin/'],
+    ['Saint-Bonnet-en-Champsaur', 'https://www.mairie-saint-bonnet.net/vie-pratique/agenda'],
+    ['Veynes', 'https://www.sources-du-buech.com/evenements.html'],
+    ['orcieres', 'https://www.champsaur-valgaudemar.com/a-voir-a-faire/animations-evenements/'],
+    ['Vallouise', 'https://www.paysdesecrins.com/grands-evenements-du-pays-des-ecrins/animations-et-evenements/les-temps-forts/'],
+    ['Chorges', 'https://www.serreponcon.com/agenda/agenda-des-animations/'],
+    ['Savines-le-Lac', 'https://www.serreponcon.com/agenda/agenda-des-animations/'],
+    ['Brignoles', 'https://www.la-provence-verte.net/ot_brignoles/actualites.php'],
+    ['Draguignan', 'https://agenda.ville-draguignan.fr/'],
+    ['frejus', 'https://www.ville-frejus.fr/ma-ville/actualites/agenda/'],
+    ['hyeres', 'https://www.hyeres.fr/agenda-hyeres/'],
+    ['La Seyne-sur-Mer', 'https://www.la-seyne.fr/evenements/liste/'],
+    ['Saint-Maximin-la-Sainte-Baume', 'https://st-maximin.fr/agenda/'],
+    ['saint-raphael', 'https://www.saint-raphael.com/fr/agenda-evenements/'],
+    ['Six-Fours-les-Plages', 'https://www.ville-six-fours.fr/agenda/'],
+    ['Le Beausset', 'https://www.ville-lebeausset.fr/agenda-du-beausset/'],
+    ['Le Luc-en-Provence', 'https://mairie-leluc.com/evenements/'],
+    ['Le Muy', 'https://www.ville-lemuy.fr/14083-tout-l-agenda.htm'],
+    ['Cuers', 'https://www.cuers.fr/evenements/'],
+    ['Vidauban', 'https://www.mairie-vidauban.fr/index.php/agenda-vidauban-complet'],
+    ['La Garde', 'https://www.ville-lagarde.fr/agenda'],
+    ['La Valette-du-Var', 'https://www.provencemed.com/preparer-ma-venue/agenda/agenda-la-valette-du-var/'],
+    ['Ollioules', 'https://www.ollioules.fr/evenement/'],
+    ['Saint-Cyr-sur-Mer', 'https://www.saintcyrsurmer.com/a-faire/agenda-et-marches/lagenda-complet/'],
+    ['Bandol', 'https://www.bandoltourisme.fr/mon-sejour/agenda-et-culture/tout-lagenda/'],
+    ['Carqueiranne', 'https://www.provencemed.com/preparer-ma-venue/agenda/agenda-carqueiranne/'],
+    ['La Crau', 'https://www.provencemed.com/preparer-ma-venue/agenda/agenda-la-crau/'],
+    ['Le Pradet', 'https://www.le-pradet.fr/lagenda/'],
+    ['Cogolin', 'https://www.cogolin.fr/agenda/'],
+    ['La Londe-les-Maures', 'https://www.ville-lalondelesmaures.fr/culture-et-sport/agenda.html'],
+    ['Saint-Tropez', 'https://www.sainttropeztourisme.com/fr/evenements-saint-tropez/agenda-evenements-saint-tropez/'],
+    ['Sainte-Maxime', 'https://www.sainte-maxime.com/agenda/tout-lagenda/'],
+    ['Bormes-les-Mimosas', 'https://www.bormeslesmimosas.com/agenda/tout-lagenda/'],
+    ['Cavalaire-sur-Mer', 'https://www.cavalairesurmer.fr/les-ingredients-du-bonheur/le-sens-de-la-fete/tout-lagenda/'],
+    ['Le Lavandou', 'https://www.ot-lelavandou.fr/agenda-lavandou/tout-lagenda/'],
+    ['Saint-Mandrier-sur-Mer', 'https://www.provencemed.com/preparer-ma-venue/agenda/agenda-de-saint-mandrier-sur-mer/'],
+    ['Fayence', 'https://www.paysdefayence.com/agenda/tout-lagenda/'],
+    ['Seillans', 'https://www.paysdefayence.com/agenda/tout-lagenda/'],
+    ['Grimaud', 'https://www.grimaud-provence.com/preparez/agenda/'],
+    ['Le Castellet', 'https://www.ville-lecastellet.fr/agenda/'],
+    ['Roquebrune-sur-Argens', 'https://www.roquebrunesurargens-tourisme.fr/categorie-touristique/events/'],
+    ['la farlede', 'https://www.lafarlede.fr/mes-loisirs/agenda/'],
+    ['Pierrefeu-du-Var', 'https://www.pierrefeu-du-var.fr/evenements/'],
+    ['Puget-sur-Argens', 'https://www.pugetsurargens.fr/sortez-et-bougez/culture-et-evenementiel/agenda-culturel'],
+    ['sollies-pont', 'https://www.ville-sollies-pont.fr/fr/agenda.htm'],
+    ['Aups', 'https://www.aups.fr/decouvrir-bouger/agenda'],
+    ['Barjols', 'https://www.la-provence-verte.net/ot_barjols/actualites.php'],
+    ['Cotignac', 'https://www.la-provence-verte.net/ot_cotignac/actualites.php'],
+    ['Rians', 'https://www.la-provence-verte.net/ot_rians/actualites.php'],
+    ['gareoult', 'https://www.la-provence-verte.net/ot_gareoult/actualites.php'],
+    ['Nans-les-Pins', 'https://www.la-provence-verte.net/ot_nanslespins/actualites.php'],
+    ['Saint-Zacharie', 'https://saint-zacharie.fr/category/agenda/'],
+    ['Tourves', 'https://www.tourves.fr/agenda'],
+    ['Gassin', 'https://gassin.eu/fr/animations/'],
+    ['Ramatuelle', 'https://www.ramatuelle-tourisme.com/fr/animations/'],
+    ['La Croix-Valmer', 'https://www.lacroixvalmertourisme.com/fr/sortir-se-divertir/evenements'],
+    ['Rayol-Canadel-sur-Mer', 'https://www.golfe-sainttropez-tourisme.fr/a-faire/agenda/toutes-les-animations/'],
+    ['Forcalqueiret', 'https://www.la-provence-verte.net/ot_forcalqueiret/actualites.php'],
+    ['neoules', 'https://www.la-provence-verte.net/ot_neoules/actualites.php'],
+    ['Rocbaron', 'https://www.la-provence-verte.net/ot_rocbaron/actualites.php'],
+    ['Sainte-Anastasie-sur-Issole', 'https://www.la-provence-verte.net/ot_stanastasie/actualites.php'],
+    ['Camps-la-Source', 'https://www.la-provence-verte.net/ot_campslasource/actualites.php'],
+    ['carces', 'https://www.la-provence-verte.net/ot_carces/actualites.php'],
+    ['Entrecasteaux', 'https://www.la-provence-verte.net/ot_entrecasteaux/actualites.php'],
+    ['Le Val', 'https://www.la-provence-verte.net/ot_leval/actualites.php'],
+    ['Bras', 'https://www.la-provence-verte.net/ot_bras/actualites.php'],
+    ['Correns', 'https://www.la-provence-verte.net/ot_correns/actualites.php'],
+    ['La Celle', 'https://www.la-provence-verte.net/ot_lacelle/actualites.php'],
+    ['ponteves', 'https://www.la-provence-verte.net/ot_ponteves/actualites.php'],
+    ['Fox-Amphoux', 'https://www.la-provence-verte.net/ot_foxamphoux/actualites.php'],
+    ['pourrieres', 'https://www.la-provence-verte.net/ot_pourrieres/actualites.php'],
+    ['Tavernes', 'https://www.la-provence-verte.net/ot_tavernes/actualites.php'],
+    ['Varages', 'https://www.la-provence-verte.net/ot_varages/actualites.php'],
+    ['Cabasse', 'https://www.mairie-cabasse.fr/decouvrir-bouger/agenda'],
+    ['Flassans-sur-Issole', 'https://www.flassans.fr/agenda'],
+    ['Le Thoronet', 'https://www.lethoronet.org/agenda/'],
+    ['Pourcieux', 'https://www.la-provence-verte.net/ot_pourcieux/actualites.php'],
+    ['Carnoules', 'https://carnoules.fr/decouvrir-bouger/animations-et-festivites/agenda'],
+    ['Gonfaron', 'https://www.mairie-gonfaron.fr/ma-ville/culture-et-loisirs/agenda'],
+    ['Pignans', 'https://www.pignans.fr/liste-des-evenements/'],
+    ['Puget-Ville', 'https://www.puget-ville.fr/culture-et-loisirs/agenda-des-festivites/agenda-festivites'],
+    ['collobrieres', 'https://www.collobrieres.fr/agenda'],
+    ['La Roquebrussanne', 'https://www.la-roquebrussanne.fr/decouvrir-bouger/agenda'],
+    ['Les Arcs-sur-Argens', 'https://www.mairie-les-arcs-sur-argens.fr/les-loisirs-et-sorties/agenda/'],
+    ['meounes-les-montrieux', 'https://www.la-provence-verte.net/ot_meounes/actualites.php'],
+    ['Callas', 'https://callas.fr/quotidien/agenda'],
+    ['Salernes', 'https://www.ville-salernes.fr/manifestations/'],
+    ['Trans-en-Provence', 'https://www.transenprovence.fr/agenda/'],
+    ['Fayence', 'https://www.ville-fayence.fr/decouvrir-bouger/agenda-manifestations-fayence/agenda-fayence'],
+    ['Seillans', 'https://www.seillans.fr/seillans/agenda/'],
+    ['Aiguines', 'https://www.lacs-gorges-verdon.fr/sortir/agenda/135302'],
+    ['Bauduen', 'https://www.lacs-gorges-verdon.fr/sortir/agenda/135302'],
+    ['Tourtour', 'https://www.lacs-gorges-verdon.fr/sortir/agenda/135302'],
+    ['Villecroze', 'https://mairie-villecroze.fr/vivre-a-villecroze/agenda/'],
+    ['regusse', 'https://mairie-regusse83.fr/fr/ev/1586678/agenda-1094'],
+    ['regusse', 'https://www.lacs-gorges-verdon.fr/sortir/agenda/135302'],
+    ['Les Salles-sur-Verdon', 'https://www.lacs-gorges-verdon.fr/sortir/agenda/135302'],
+    ['Allauch', 'https://tourisme.allauch.com/sejourner/agenda/'],
+    ['Aubagne', 'https://www.tourisme-paysdaubagne.fr/preparer-son-sejour/agenda-sorties/'],
+    ['saint-zacharie', 'https://www.tourisme-paysdaubagne.fr/preparer-son-sejour/agenda-sorties/'],
+    ['Cassis', 'https://www.cassis.fr/agenda'],
+    ['La Ciotat', 'https://www.laciotat.com/actualite/lagenda'],
+    ['Istres', 'https://www.istres-tourisme.com/istres-agenda-evenements.html'],
+    ['Marignane', 'https://www.tourisme-marignane.com/agenda/tout-lagenda/'],
+    ['Martigues', 'https://www.martigues-tourisme.com/agenda-manifestations.html'],
+    ['salon-de-provence', 'https://www.salondeprovence.fr/agenda/'],
+    ['Fos-sur-Mer', 'https://www.fossurmer.fr/mes-loisirs/agenda/'],
+    ['Gardanne', 'https://www.tourisme-gardanne.fr/ca-bouge-a-gardanne/agenda/'],
+    ['Saint-Martin-de-Crau', 'https://www.saintmartindecrau.fr/sorties-et-decouvertes/agenda/'],
+    ['saint-remy-de-provence', 'https://www.mairie-saintremydeprovence.com/event/'],
+    ['Tarascon', 'https://www.lecoeurdelaprovence.fr/agenda/'],
+    ['saint-pierre-de-mezoargues', 'https://www.lecoeurdelaprovence.fr/agenda/'],
+    ['Boulbon', 'https://www.lecoeurdelaprovence.fr/agenda/'],
+    ['berre-l’etang', 'https://www.berreletang.fr/agenda'],
+    ['chateaurenard', 'https://www.chateaurenard.com/agenda/'],
+    ['La Fare-les-Oliviers', 'https://www.lafarelesoliviers.com/agenda/'],
+    ['Saintes-Maries-de-la-Mer', 'https://destination-camargue.fr/a-voir-a-faire/agenda/'],
+    ['Mallemort', 'https://www.mallemortdeprovence.com/fr/agenda'],
+    ['Orgon', 'https://orgon.fr/agenda/'],
+    ['Plan-de-Cuques', 'https://www.plandecuques.fr/agenda'],
+    ['port-saint-louis-du-rhone', 'https://www.portsaintlouis-tourisme.fr/fr/visites-activites-port-saint-louis/agenda-des-manifestations'],
+    ['Rognac', 'https://www.ville-rognac.fr/accueil/toutes-les-manifestations'],
+    ['Auriol', 'https://mairie-auriol.fr/l-agenda'],
+    ['Lambesc', 'https://www.lambesc.fr/mes-sorties/agenda-2/evenements/'],
+    ['Saint-Chamas', 'https://saint-chamas.com/decouvrir-bouger/animations-et-festivites/agenda'],
+    ['Trets', 'https://www.trets.fr/evenements'],
+    ['Velaux', 'https://www.velaux.fr/agenda/'],
+    ['Fuveau', 'https://www.mairiedefuveau.fr/evenements/'],
+    ['Grans', 'https://grans.fr/agenda'],
+    ['Peypin', 'https://www.peypin.fr/ca-bouge-a-peypin-'],
+    ['Roquevaire', 'https://ville-de-roquevaire.fr/evenements/'],
+    ['Simiane-Collongue', 'https://www.simiane-collongue.fr/mon-actualite/agenda/'],
+    ['Bouc-Bel-Air', 'https://boucbelair.fr/recherche-thematique/evenements-et-culture/agenda-des-evenements/'],
+    ['Le Rove', 'https://www.lerove.fr/event/'],
+    ['Meyreuil', 'https://www.ville-meyreuil.fr/fr/agenda'],
+    ['Rousset', 'https://ville-rousset13.fr/event/'],
+    ['Ventabren', 'https://www.ventabren.fr/vivre-decouvrir/agenda/'],
+    ['Carry-le-Rouet', 'https://www.otcarrylerouet.fr/agenda-carry-le-rouet.html'],
+    ['Cuges-les-Pins', 'https://cuges-les-pins.fr/evenements/'],
+    ['ensues-la-redonne', 'https://mairie-ensues.fr/les-evenements-de-la-commune/'],
+    ['lancon-provence', 'https://www.lancon-provence.fr/fr/agenda.html'],
+    ['Sausset-les-Pins', 'https://ville-sausset-les-pins.fr/accueil/tout-lagenda/'],
+    ['cabries', 'https://www.cabries.fr/agenda/'],
+    ['Calas', 'https://www.cabries.fr/agenda/'],
+    ['eguilles', 'https://mairie-eguilles.fr/tous-les-evenements/'],
+    ['Les Pennes-Mirabeau', 'https://pennes-mirabeau.org/index.php/agenda'],
+    ['mouries', 'https://www.mouries.fr/mes-loisirs/rendez-vous/'],
+    ['Rognonas', 'https://www.rognonas.fr/agenda'],
+    ['Barbentane', 'https://www.barbentane.fr/actualites/agenda/'],
+    ['antheron', 'https://ville-la-roque-d-antheron.fr/culture-sport/agenda/'],
+    ['Peyrolles-en-Provence', 'https://peyrolles-en-provence.fr/evenements/'],
+    ['Saint-Cannat', 'https://saint-cannat.fr/agenda/'],
+    ['senas', 'https://www.senas.fr/evenements/'],
+    ['Graveson', 'https://www.graveson.fr/agenda'],
+    ['Noves', 'https://noves.fr/evenements/'],
+    ['Les Paluds', 'https://noves.fr/evenements/'],
+    ['Saint-Andiol', 'https://www.saint-andiol.fr/agenda-des-manifestations'],
+    ['saint-etienne-du-gres', 'https://saintetiennedugres.com/evenements/'],
+    ['Jouques', 'https://www.jouques-terredexception.fr/agenda/'],
+    ['Mimet', 'https://www.mimet-tourisme.com/'],
+    ['Saint-Mitre-les-Remparts', 'https://www.saintmitrelesremparts.fr/'],
+    ['Venelles', 'https://venelles.fr/events/'],
+    ['Aurons', 'https://vivonsaurons.com/'],
+    ['La Destrousse', 'https://www.ladestrousse.fr/agenda/'],
+    ['Meyrargues', 'https://www.meyrargues.fr/rechercher-un-evenement-dans-lagenda/'],
+    ['puy-sainte-reparade', 'https://ville-lepuysaintereparade.fr/news/'],
+    ['Saint-Canadet', 'https://ville-lepuysaintereparade.fr/news/']
+  ]) {
+    await page.fill('#links-query', query);
+    assert.equal(await page.evaluate(`!!document.querySelector(${JSON.stringify(`.agenda-links-group li:not([hidden]) a[href="${url}"]`)})`), true);
+  }
+  await page.fill('#links-query', 'nouvelle caledonie');
+  assert.equal(await page.evaluate("!!document.querySelector('.agenda-links-group li:not([hidden]) a[href=\"https://www.sudtourisme.nc/trouvez-votre-bonheur/agenda-de-la-province-sud/agenda-du-mois/\"][target=\"_blank\"][rel=\"noopener noreferrer\"]')"), true);
+  assert.equal(await page.evaluate("!!document.querySelector('.agenda-links-group li:not([hidden]) a[href=\"https://www.tourismeprovincenord.nc/agenda-du-nord/\"][target=\"_blank\"][rel=\"noopener noreferrer\"]')"), true);
+  await page.fill('#links-query', 'saint-martin');
+  assert.equal(await page.evaluate("!!document.querySelector('.agenda-links-group li:not([hidden]) a[href=\"https://guidesaintmartin.com/evenements/\"][target=\"_blank\"][rel=\"noopener noreferrer\"]')"), true);
+  await page.select('#links-group', 'Saint-Barthélemy');
+  assert.equal(await page.evaluate("!!document.querySelector('.agenda-links-group li:not([hidden]) a[href=\"https://www.saintbarth-tourisme.com/fr\"][target=\"_blank\"][rel=\"noopener noreferrer\"]')"), true);
+  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group:not([hidden])').length"), 1);
+  await page.select('#links-group', 'Polynésie française');
+  assert.equal(await page.evaluate("!!document.querySelector('.agenda-links-group li:not([hidden]) a[href=\"https://toere.app/agenda\"][target=\"_blank\"][rel=\"noopener noreferrer\"]')"), true);
+  await page.fill('#links-query', 'occitanie');
+  assert.equal(await page.evaluate("!!document.querySelector('.agenda-links-group li:not([hidden]) a[href=\"https://www.fcfoccitanie.fr/agenda\"][target=\"_blank\"][rel=\"noopener noreferrer\"]')"), true);
+  await page.click('#links-clear');
   assert.equal(await page.evaluate("document.querySelectorAll('input[name=titre], #save-event').length"), 0);
   assert.equal(await page.evaluate("document.querySelector('meta[name=google-adsense-account]').content"), 'ca-pub-0597328941133117');
   assert.match(await page.text('.ad-slot'), /Publicité · en préparation.*aucune publicité ni suivi publicitaire/us);
@@ -854,7 +2023,7 @@ test('public site searches open sources without accessing or writing local data'
   assert.doesNotMatch(await page.text('#collectivite-results article'), /Clermont Auvergne Volcans|Mise à jour|Licence Ouverte/u);
   assert.match(await page.text('#collectivite-results'), /Clermont Auvergne Volcans.*Licence Ouverte 2.0/us);
   await page.fill('#links-query', '973');
-  assert.match(await page.text('#links-status'), /Guyane\. 2 lien/u);
+  assert.match(await page.text('#links-status'), /Guyane\. 3 lien/u);
   const outgoing = await page.evaluate('window.publicRequests');
   assert.deepEqual(outgoing.map(request => request.host), [
     'geo.api.gouv.fr', 'tabular-api.data.gouv.fr', 'tabular-api.data.gouv.fr', 'opendata.clermontmetropole.eu'

@@ -4,8 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Agenda près de chez vous : recherchez des événements et consultez des agendas locaux en France et outre-mer. Vérifiez les dates auprès des sources.">
+  <meta name="google-site-verification" content="ihMML2QQTh8hv83kEtm1gY7LrLhttkKtwCdTv42bsts">
   <meta name="google-adsense-account" content="ca-pub-0597328941133117">
   <title>Agenda près de chez vous — consultation publique</title>
+  <link rel="canonical" href="https://lmdjpa-create.github.io/generation-liaison/">
   <link rel="stylesheet" href="consultation.css">
   <script src="public.js" defer></script>
 </head>
@@ -183,11 +186,13 @@
     <section aria-labelledby="autres">
       <h2 id="autres">Consulter d’autres agendas</h2>
       <p>Ces liens ouvrent des sites tiers uniquement lorsque vous les choisissez. Leurs événements ne sont ni recherchés ni enregistrés ici ; chaque site a ses propres conditions.</p>
+      <details id="agenda-links-panel" class="agenda-links-panel">
+      <summary>France entière</summary>
       <label for="links-group">Choisir une région ou un groupe</label><select id="links-group"><option value="">Tous les liens</option></select>
       <label for="links-query">Filtrer les liens par territoire ou agenda</label>
       <p id="links-help">Cherchez un nom ou un numéro de département. Le choix d’un groupe remplace le filtre. Les accents, tirets et apostrophes sont facultatifs. Les liens ne couvrent pas nécessairement toutes les communes.</p>
       <input id="links-query" type="search" maxlength="100" placeholder="Ex. Bretagne, Jura, 63" aria-describedby="links-help">
-      <div class="actions"><button id="links-clear" type="button" class="secondary">Afficher tous les liens</button></div>
+      <div class="actions"><button id="links-clear" type="button" class="secondary">Effacer le filtre</button></div>
       <p id="links-status" role="status"></p>
             <div class="agenda-links-group">
       <h3>France entière</h3>
@@ -207,6 +212,7 @@
         <li><a href="https://www.sud-ardeche-tourisme.com/se-divertir/animations-et-festivites/" target="_blank" rel="noopener noreferrer">Ardèche : agenda Porte Sud Ardèche</a></li>
         <li><a href="https://www.cantal-destination.com/temps-forts-et-animations/tout-l-agenda-cantal/" target="_blank" rel="noopener noreferrer">Cantal : agenda touristique</a></li>
         <li><a href="https://www.drome-cestmanature.com/preparez-votre-sejour/l-agenda/" target="_blank" rel="noopener noreferrer">Drôme : agenda touristique</a></li>
+        <li data-departments="26"><a href="https://www.besayes.fr/agenda.html" target="_blank" rel="noopener noreferrer">Drôme : agenda communal de Bésayes</a></li>
         <li><a href="https://www.myhauteloire.fr/agenda/agenda-de-la-haute-loire/" target="_blank" rel="noopener noreferrer">Haute-Loire : agenda touristique</a></li>
         <li><a href="https://www.haute-savoie-tourisme.org/evenements" target="_blank" rel="noopener noreferrer">Haute-Savoie : agenda indépendant Haute-Savoie Tourisme</a></li>
         <li><a href="https://www.alpes-isere.com/decouvrir-l-isere/agenda/evenements/" target="_blank" rel="noopener noreferrer">Isère : agenda touristique</a></li>
@@ -214,6 +220,7 @@
         <li><a href="https://www.loire.fr/jcms/lw_1154052/fr/agenda" target="_blank" rel="noopener noreferrer">Loire : agenda du Département</a></li>
         <li><a href="https://www.puydedome-tourisme.com/agenda/tout-agenda/" target="_blank" rel="noopener noreferrer">Puy-de-Dôme : agenda touristique</a></li>
         <li><a href="https://vivospot.fr/departement/rhone" target="_blank" rel="noopener noreferrer">Rhône : agenda indépendant Vivospot</a></li>
+        <li data-departments="69"><a href="https://vaugneray.com/fr/ev/1094056/agenda-792" target="_blank" rel="noopener noreferrer">Rhône : agenda communal de Vaugneray et environs</a></li>
         <li><a href="https://www.explore-savoie.com/agenda/" target="_blank" rel="noopener noreferrer">Savoie : agenda touristique</a></li>
       </ul>
       </div>
@@ -241,6 +248,7 @@
         <li><a href="https://bretagne.decouverte.org/agenda/finistere/" target="_blank" rel="noopener noreferrer">Finistère : agenda indépendant Découverte Bretagne</a></li>
         <li><a href="https://www.ille-et-vilaine-tourisme.bzh/agenda/tous-les-evenements/" target="_blank" rel="noopener noreferrer">Ille-et-Vilaine : agenda touristique</a></li>
         <li><a href="https://bretagne.decouverte.org/agenda/morbihan/" target="_blank" rel="noopener noreferrer">Morbihan : agenda indépendant Découverte Bretagne</a></li>
+        <li data-departments="56"><a href="https://saint-barthelemy56.bzh/le-calendrier-des-manifestations/" target="_blank" rel="noopener noreferrer">Morbihan : calendrier communal de Saint-Barthélemy</a></li>
       </ul>
       </div>
       <div class="agenda-links-group">
@@ -277,6 +285,7 @@
         <li><a href="https://www.tourisme-en-hautsdefrance.com/agenda/agenda-fete-et-manifestations/" target="_blank" rel="noopener noreferrer">Hauts-de-France : fêtes et manifestations</a></li>
         <li><a href="https://aisne.com/evenements" target="_blank" rel="noopener noreferrer">Aisne : agenda du Département</a></li>
         <li><a href="https://evasion.lenord.fr/sortir/tout-lagenda/" target="_blank" rel="noopener noreferrer">Nord : agenda du Département</a></li>
+        <li data-departments="59"><a href="https://mairie-bachy.fr/Evenements-a-venir-Circulaires.html" target="_blank" rel="noopener noreferrer">Nord : événements annoncés par la commune de Bachy</a></li>
         <li><a href="https://www.oisetourisme.com/agenda/" target="_blank" rel="noopener noreferrer">Oise : agenda touristique</a></li>
         <li><a href="https://www.pas-de-calais-tourisme.com/agenda/" target="_blank" rel="noopener noreferrer">Pas-de-Calais : agenda touristique</a></li>
         <li><a href="https://www.somme-tourisme.com/jorganise/agenda/" target="_blank" rel="noopener noreferrer">Somme : agenda touristique</a></li>
@@ -312,6 +321,7 @@
         <li><a href="https://nouvelle-aquitaine.decouverte.org/agenda/" target="_blank" rel="noopener noreferrer">Nouvelle-Aquitaine : agenda indépendant Découverte</a></li>
         <li><a href="https://nouvelle-aquitaine.decouverte.org/agenda/charente-maritime/" target="_blank" rel="noopener noreferrer">Charente-Maritime : agenda indépendant Découverte</a></li>
         <li><a href="https://www.tourismecorreze.com/fr/tourisme/agenda.html" target="_blank" rel="noopener noreferrer">Corrèze : agenda touristique</a></li>
+        <li data-departments="19"><a href="https://www.terresdecorreze.com/agenda/tout-lagenda/" target="_blank" rel="noopener noreferrer">Corrèze : agenda des Terres de Corrèze</a></li>
         <li><a href="https://www.tourisme-creuse.com/toute-la-creuse/agenda/tout-lagenda/" target="_blank" rel="noopener noreferrer">Creuse : agenda touristique</a></li>
         <li><a href="https://www.sudcharentetourisme.fr/agenda/" target="_blank" rel="noopener noreferrer">Charente : agenda du Sud Charente</a></li>
         <li><a href="https://www.tourisme-deux-sevres.com/planifiez-votre-sejour/agenda/tout-lagenda/" target="_blank" rel="noopener noreferrer">Deux-Sèvres : agenda touristique</a></li>
@@ -328,9 +338,11 @@
       <h3>Occitanie</h3>
       <ul>
         <li><a href="https://www.tourisme-occitanie.com/agenda/tous-le-calendrier-evenementiel-doccitanie/" target="_blank" rel="noopener noreferrer">Occitanie : calendrier touristique</a></li>
+        <li><a href="https://www.fcfoccitanie.fr/agenda" target="_blank" rel="noopener noreferrer">Occitanie : agenda des comités des fêtes adhérents à la FCF</a></li>
         <li><a href="https://www.ariegepyrenees.com/preparer/agenda/tout-lagenda/" target="_blank" rel="noopener noreferrer">Ariège : agenda touristique</a></li>
         <li><a href="https://www.audetourisme.com/fr/agenda/complet/" target="_blank" rel="noopener noreferrer">Aude : agenda touristique</a></li>
         <li><a href="https://www.tourisme-aveyron.com/fr/evenements/agenda-aveyron" target="_blank" rel="noopener noreferrer">Aveyron : agenda touristique</a></li>
+        <li data-departments="12"><a href="https://www.terresdaveyron.com/sejourner/agenda/tout-lagenda/" target="_blank" rel="noopener noreferrer">Aveyron : agenda des Terres d’Aveyron</a></li>
         <li><a href="https://www.tourismegard.com/agenda/plus-devenements/" target="_blank" rel="noopener noreferrer">Gard : agenda touristique</a></li>
         <li><a href="https://www.tourisme-gers.com/agenda/tout-lagenda/" target="_blank" rel="noopener noreferrer">Gers : agenda touristique</a></li>
         <li><a href="https://www.hautegaronnetourisme.com/bouger-et-sortir/sortir-se-divertir/tout-agenda/" target="_blank" rel="noopener noreferrer">Haute-Garonne : agenda touristique</a></li>
@@ -365,17 +377,440 @@
         <li><a href="https://vivospot.fr/departement/hautes-alpes" target="_blank" rel="noopener noreferrer">Hautes-Alpes : agenda indépendant Vivospot</a></li>
         <li><a href="https://www.visitvar.fr/agenda/tout-lagenda" target="_blank" rel="noopener noreferrer">Var : agenda touristique</a></li>
         <li><a href="https://www.provenceguide.com/agenda/offres-8-1.html" target="_blank" rel="noopener noreferrer">Vaucluse : agenda touristique</a></li>
+        <li data-departments="84"><a href="https://www.saintsaturnin.com/agenda/" target="_blank" rel="noopener noreferrer">Vaucluse : agenda communal de Saint-Saturnin-lès-Avignon</a></li>
       </ul>
       </div>
       <div class="agenda-links-group">
       <h3>Villes et alentours</h3>
       <ul>
+        <li data-departments="47"><a href="https://www.agen.fr/en-ce-moment/agenda" target="_blank" rel="noopener noreferrer">Agen : agenda de la Ville</a></li>
+        <li data-departments="80"><a href="https://www.tourisme-baiedesomme.fr/agenda/" target="_blank" rel="noopener noreferrer">Abbeville et baie de Somme : agenda touristique</a></li>
+        <li data-departments="34"><a href="https://www.capdagde.com/fr/agenda/" target="_blank" rel="noopener noreferrer">Agde et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="73"><a href="https://www.aixlesbains-rivieradesalpes.com/agenda/tous-les-evenements/" target="_blank" rel="noopener noreferrer">Aix-les-Bains et alentours : agenda touristique</a></li>
+        <li data-departments="81"><a href="https://www.albi-tourisme.fr/sejourner/sortir/lagenda/" target="_blank" rel="noopener noreferrer">Albi : agenda de l’office de tourisme</a></li>
+        <li data-departments="01"><a href="https://ville-amberieuenbugey.fr/tout-lagenda/" target="_blank" rel="noopener noreferrer">Ambérieu-en-Bugey : agenda de la Ville</a></li>
+        <li data-departments="68"><a href="https://altkirch-alsace.fr/agenda/" target="_blank" rel="noopener noreferrer">Altkirch : agenda de la Ville</a></li>
+        <li data-departments="73"><a href="https://www.albertville.fr/evenements/" target="_blank" rel="noopener noreferrer">Albertville : agenda de la Ville</a></li>
+        <li data-departments="04"><a href="https://www.valdallos.com/animation-agenda.html" target="_blank" rel="noopener noreferrer">Allos et Val d’Allos : agenda touristique</a></li>
+        <li data-departments="13"><a href="https://tourisme.allauch.com/sejourner/agenda/" target="_blank" rel="noopener noreferrer">Allauch : agenda de l’office de tourisme</a></li>
+        <li data-departments="30"><a href="https://www.cevennes-tourisme.fr/organiser-son-sejour/agenda/agenda-complet/" target="_blank" rel="noopener noreferrer">Alès et Cévennes : agenda de l’office de tourisme</a></li>
+        <li data-departments="61"><a href="https://www.alencontourisme.com/bougez/agenda/" target="_blank" rel="noopener noreferrer">Alençon : agenda de l’office de tourisme</a></li>
+        <li data-departments="80"><a href="https://www.amiens-tourisme.com/agenda/" target="_blank" rel="noopener noreferrer">Amiens : agenda de l’office de tourisme</a></li>
+        <li data-departments="49"><a href="https://www.angers.fr/actualites-sorties/agenda/index.html" target="_blank" rel="noopener noreferrer">Angers : agenda de la Ville et de l’agglomération</a></li>
+        <li data-departments="07"><a href="https://www.jds.fr/annonay/agenda/" target="_blank" rel="noopener noreferrer">Annonay et alentours : agenda indépendant JDS</a></li>
+        <li data-departments="16"><a href="https://www.angouleme-tourisme.com/agenda/nos-evenements/les-animations/" target="_blank" rel="noopener noreferrer">Angoulême et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="74"><a href="https://www.lac-annecy.com/agenda/evenements/" target="_blank" rel="noopener noreferrer">Annecy et lac d’Annecy : agenda de l’office de tourisme</a></li>
+        <li data-departments="84"><a href="https://www.apt.fr/evenements/" target="_blank" rel="noopener noreferrer">Apt : agenda de la Ville</a></li>
+        <li data-departments="33"><a href="https://bassin-arcachon.com/agenda-sorties-marches/agenda/" target="_blank" rel="noopener noreferrer">Arcachon et bassin : agenda touristique</a></li>
+        <li data-departments="61"><a href="https://www.normandie-tourisme.fr/beaux-detours/argentan/fetes-et-evenements-argentan/" target="_blank" rel="noopener noreferrer">Argentan : agenda de Normandie Tourisme</a></li>
+        <li data-departments="13"><a href="https://www.arlestourisme.com/fr/agenda.html" target="_blank" rel="noopener noreferrer">Arles et Camargue : agenda de l’office de tourisme</a></li>
+        <li data-departments="62"><a href="https://www.arraspaysdartois.com/evenements/" target="_blank" rel="noopener noreferrer">Arras et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="32"><a href="https://www.tourisme-gers.com/destinations/auch/agenda-a-auch/lagenda/" target="_blank" rel="noopener noreferrer">Auch et alentours : agenda touristique</a></li>
+        <li data-departments="56"><a href="https://www.auray-quiberon.fr/sortir/agenda/" target="_blank" rel="noopener noreferrer">Auray et Quiberon : agenda de l’intercommunalité</a></li>
+        <li data-departments="15"><a href="https://www.paysaurillactourisme.com/evenements/agenda/" target="_blank" rel="noopener noreferrer">Aurillac et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.aups.fr/decouvrir-bouger/agenda" target="_blank" rel="noopener noreferrer">Aups : agenda de la commune</a></li>
+        <li data-departments="83"><a href="https://www.lacs-gorges-verdon.fr/sortir/agenda/135302" target="_blank" rel="noopener noreferrer">Aiguines, Bauduen, Les Salles-sur-Verdon, Régusse, Tourtour, Villecroze et alentours : agenda touristique Lacs et Gorges du Verdon</a></li>
+        <li data-departments="71"><a href="https://www.autun-tourisme.com/visitez-et-bougez/tout-lagenda/" target="_blank" rel="noopener noreferrer">Autun et Grand Autunois Morvan : agenda touristique</a></li>
+        <li data-departments="89"><a href="https://www.ot-auxerre.fr/agenda/" target="_blank" rel="noopener noreferrer">Auxerre : agenda de l’office de tourisme</a></li>
+        <li data-departments="07"><a href="https://www.aubenas-vals.com/sortir/evenements/tous-les-evenements/" target="_blank" rel="noopener noreferrer">Aubenas, Vals-les-Bains et alentours : agenda touristique</a></li>
+        <li data-departments="13 83"><a href="https://www.tourisme-paysdaubagne.fr/preparer-son-sejour/agenda-sorties/" target="_blank" rel="noopener noreferrer">Aubagne, Auriol, Saint-Zacharie et pays d’Aubagne : agenda touristique</a></li>
+        <li data-departments="84"><a href="https://www.grandavignon-destinations.fr/agenda-evenements/agenda-a-avignon/" target="_blank" rel="noopener noreferrer">Avignon : agenda de l’office de tourisme</a></li>
+        <li data-departments="89"><a href="https://www.cc-avm.fr/agenda" target="_blank" rel="noopener noreferrer">Avallon et alentours : agenda de la communauté de communes</a></li>
+        <li data-departments="25"><a href="https://www.baumelesdames.org/agenda.html" target="_blank" rel="noopener noreferrer">Baume-les-Dames : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://www.cassis.fr/agenda" target="_blank" rel="noopener noreferrer">Cassis : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://www.laciotat.com/actualite/lagenda" target="_blank" rel="noopener noreferrer">La Ciotat : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://www.istres-tourisme.com/istres-agenda-evenements.html" target="_blank" rel="noopener noreferrer">Istres : agenda de l’office de tourisme</a></li>
+        <li data-departments="13"><a href="https://www.tourisme-marignane.com/agenda/tout-lagenda/" target="_blank" rel="noopener noreferrer">Marignane : agenda de l’office de tourisme</a></li>
+        <li data-departments="13"><a href="https://www.martigues-tourisme.com/agenda-manifestations.html" target="_blank" rel="noopener noreferrer">Martigues : agenda de l’office de tourisme</a></li>
+        <li data-departments="13"><a href="https://www.salondeprovence.fr/agenda/" target="_blank" rel="noopener noreferrer">Salon-de-Provence : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://www.fossurmer.fr/mes-loisirs/agenda/" target="_blank" rel="noopener noreferrer">Fos-sur-Mer : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://www.tourisme-gardanne.fr/ca-bouge-a-gardanne/agenda/" target="_blank" rel="noopener noreferrer">Gardanne : agenda de l’office de tourisme</a></li>
+        <li data-departments="13"><a href="https://www.saintmartindecrau.fr/sorties-et-decouvertes/agenda/" target="_blank" rel="noopener noreferrer">Saint-Martin-de-Crau : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://www.mairie-saintremydeprovence.com/event/" target="_blank" rel="noopener noreferrer">Saint-Rémy-de-Provence : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://www.lecoeurdelaprovence.fr/agenda/" target="_blank" rel="noopener noreferrer">Tarascon, Saint-Martin-de-Crau, Boulbon et Saint-Pierre-de-Mézoargues : agenda touristique Cœur de Provence</a></li>
+        <li data-departments="13"><a href="https://www.berreletang.fr/agenda" target="_blank" rel="noopener noreferrer">Berre-l’Étang : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://www.chateaurenard.com/agenda/" target="_blank" rel="noopener noreferrer">Châteaurenard : publications de l’agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://www.lafarelesoliviers.com/agenda/" target="_blank" rel="noopener noreferrer">La Fare-les-Oliviers : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://destination-camargue.fr/a-voir-a-faire/agenda/" target="_blank" rel="noopener noreferrer">Saintes-Maries-de-la-Mer et Camargue : agenda touristique</a></li>
+        <li data-departments="13"><a href="https://www.mallemortdeprovence.com/fr/agenda" target="_blank" rel="noopener noreferrer">Mallemort : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://orgon.fr/agenda/" target="_blank" rel="noopener noreferrer">Orgon : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://www.plandecuques.fr/agenda" target="_blank" rel="noopener noreferrer">Plan-de-Cuques : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://www.portsaintlouis-tourisme.fr/fr/visites-activites-port-saint-louis/agenda-des-manifestations" target="_blank" rel="noopener noreferrer">Port-Saint-Louis-du-Rhône : agenda de l’office de tourisme</a></li>
+        <li data-departments="13"><a href="https://www.ville-rognac.fr/accueil/toutes-les-manifestations" target="_blank" rel="noopener noreferrer">Rognac : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://mairie-auriol.fr/l-agenda" target="_blank" rel="noopener noreferrer">Auriol : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://www.lambesc.fr/mes-sorties/agenda-2/evenements/" target="_blank" rel="noopener noreferrer">Lambesc : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://saint-chamas.com/decouvrir-bouger/animations-et-festivites/agenda" target="_blank" rel="noopener noreferrer">Saint-Chamas : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://www.trets.fr/evenements" target="_blank" rel="noopener noreferrer">Trets : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://www.velaux.fr/agenda/" target="_blank" rel="noopener noreferrer">Velaux : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://www.mairiedefuveau.fr/evenements/" target="_blank" rel="noopener noreferrer">Fuveau : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://grans.fr/agenda" target="_blank" rel="noopener noreferrer">Grans : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://www.peypin.fr/ca-bouge-a-peypin-" target="_blank" rel="noopener noreferrer">Peypin : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://ville-de-roquevaire.fr/evenements/" target="_blank" rel="noopener noreferrer">Roquevaire : agenda de la commune</a></li>
+        <li data-departments="13"><a href="https://www.simiane-collongue.fr/mon-actualite/agenda/" target="_blank" rel="noopener noreferrer">Simiane-Collongue : agenda de la commune</a></li>
+        <li data-departments="13"><a href="https://boucbelair.fr/recherche-thematique/evenements-et-culture/agenda-des-evenements/" target="_blank" rel="noopener noreferrer">Bouc-Bel-Air : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://www.lerove.fr/event/" target="_blank" rel="noopener noreferrer">Le Rove : événements de la commune</a></li>
+        <li data-departments="13"><a href="https://www.ville-meyreuil.fr/fr/agenda" target="_blank" rel="noopener noreferrer">Meyreuil : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://ville-rousset13.fr/event/" target="_blank" rel="noopener noreferrer">Rousset : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://www.ventabren.fr/vivre-decouvrir/agenda/" target="_blank" rel="noopener noreferrer">Ventabren : agenda de la commune</a></li>
+        <li data-departments="13"><a href="https://www.otcarrylerouet.fr/agenda-carry-le-rouet.html" target="_blank" rel="noopener noreferrer">Carry-le-Rouet : agenda de l’office de tourisme</a></li>
+        <li data-departments="13"><a href="https://cuges-les-pins.fr/evenements/" target="_blank" rel="noopener noreferrer">Cuges-les-Pins : agenda de la commune</a></li>
+        <li data-departments="13"><a href="https://mairie-ensues.fr/les-evenements-de-la-commune/" target="_blank" rel="noopener noreferrer">Ensuès-la-Redonne : agenda de la commune</a></li>
+        <li data-departments="13"><a href="https://www.lancon-provence.fr/fr/agenda.html" target="_blank" rel="noopener noreferrer">Lançon-Provence : agenda de la commune</a></li>
+        <li data-departments="13"><a href="https://ville-sausset-les-pins.fr/accueil/tout-lagenda/" target="_blank" rel="noopener noreferrer">Sausset-les-Pins : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://www.cabries.fr/agenda/" target="_blank" rel="noopener noreferrer">Cabriès et Calas : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://mairie-eguilles.fr/tous-les-evenements/" target="_blank" rel="noopener noreferrer">Éguilles : agenda de la commune</a></li>
+        <li data-departments="13"><a href="https://pennes-mirabeau.org/index.php/agenda" target="_blank" rel="noopener noreferrer">Les Pennes-Mirabeau : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://www.mouries.fr/mes-loisirs/rendez-vous/" target="_blank" rel="noopener noreferrer">Mouriès : agenda de la commune</a></li>
+        <li data-departments="13"><a href="https://www.rognonas.fr/agenda" target="_blank" rel="noopener noreferrer">Rognonas : agenda de la commune</a></li>
+        <li data-departments="13"><a href="https://www.barbentane.fr/actualites/agenda/" target="_blank" rel="noopener noreferrer">Barbentane : agenda de la commune</a></li>
+        <li data-departments="13"><a href="https://ville-la-roque-d-antheron.fr/culture-sport/agenda/" target="_blank" rel="noopener noreferrer">La Roque-d’Anthéron : agenda de la commune</a></li>
+        <li data-departments="13"><a href="https://peyrolles-en-provence.fr/evenements/" target="_blank" rel="noopener noreferrer">Peyrolles-en-Provence : agenda de la commune</a></li>
+        <li data-departments="13"><a href="https://saint-cannat.fr/agenda/" target="_blank" rel="noopener noreferrer">Saint-Cannat : agenda de la commune</a></li>
+        <li data-departments="13"><a href="https://www.senas.fr/evenements/" target="_blank" rel="noopener noreferrer">Sénas : agenda de la commune</a></li>
+        <li data-departments="13"><a href="https://www.graveson.fr/agenda" target="_blank" rel="noopener noreferrer">Graveson : agenda de la commune</a></li>
+        <li data-departments="13"><a href="https://noves.fr/evenements/" target="_blank" rel="noopener noreferrer">Noves et Les Paluds : agenda de la commune</a></li>
+        <li data-departments="13"><a href="https://www.saint-andiol.fr/agenda-des-manifestations" target="_blank" rel="noopener noreferrer">Saint-Andiol : agenda de la commune</a></li>
+        <li data-departments="13"><a href="https://saintetiennedugres.com/evenements/" target="_blank" rel="noopener noreferrer">Saint-Étienne-du-Grès : agenda de la commune</a></li>
+        <li data-departments="13"><a href="https://www.jouques-terredexception.fr/agenda/" target="_blank" rel="noopener noreferrer">Jouques : agenda touristique</a></li>
+        <li data-departments="13"><a href="https://www.mimet-tourisme.com/" target="_blank" rel="noopener noreferrer">Mimet : actualités et événements de l’office de tourisme</a></li>
+        <li data-departments="13"><a href="https://www.saintmitrelesremparts.fr/" target="_blank" rel="noopener noreferrer">Saint-Mitre-les-Remparts : actualités et événements de la Ville</a></li>
+        <li data-departments="13"><a href="https://venelles.fr/events/" target="_blank" rel="noopener noreferrer">Venelles : agenda de la Ville</a></li>
+        <li data-departments="13"><a href="https://vivonsaurons.com/" target="_blank" rel="noopener noreferrer">Aurons : actualités et événements de la commune</a></li>
+        <li data-departments="13"><a href="https://www.ladestrousse.fr/agenda/" target="_blank" rel="noopener noreferrer">La Destrousse : agenda de la commune</a></li>
+        <li data-departments="13"><a href="https://www.meyrargues.fr/rechercher-un-evenement-dans-lagenda/" target="_blank" rel="noopener noreferrer">Meyrargues : agenda de la commune</a></li>
+        <li data-departments="13"><a href="https://ville-lepuysaintereparade.fr/news/" target="_blank" rel="noopener noreferrer">Le Puy-Sainte-Réparade et Saint-Canadet : agenda de la commune</a></li>
+        <li data-departments="14"><a href="https://bayeux-bessin-tourisme.com/fr/fetes-et-manifestations" target="_blank" rel="noopener noreferrer">Bayeux et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="60"><a href="https://sortir.beauvais.fr/evenements" target="_blank" rel="noopener noreferrer">Beauvais : agenda de la Ville</a></li>
+        <li data-departments="55"><a href="https://www.barleduc.fr/agenda/" target="_blank" rel="noopener noreferrer">Bar-le-Duc : agenda de la Ville et de l’agglomération</a></li>
+        <li data-departments="04"><a href="https://www.ubaye.com/agenda/tout-lagenda/" target="_blank" rel="noopener noreferrer">Barcelonnette et vallée de l’Ubaye : agenda touristique</a></li>
+        <li data-departments="64"><a href="https://www.visitbayonne.com/votre-sejour/agenda/animation/" target="_blank" rel="noopener noreferrer">Bayonne : agenda de l’office de tourisme et du Pays basque</a></li>
+        <li data-departments="24"><a href="https://www.bergerac.fr/agenda/" target="_blank" rel="noopener noreferrer">Bergerac : agenda de la Ville</a></li>
+        <li data-departments="62"><a href="https://www.bethunebruay.fr/fr/agenda" target="_blank" rel="noopener noreferrer">Béthune et Bruay : agenda de l’agglomération</a></li>
+        <li data-departments="27"><a href="https://tourisme.bernaynormandie.fr/que-faire-2/agenda/" target="_blank" rel="noopener noreferrer">Bernay et alentours : agenda touristique</a></li>
+        <li data-departments="21"><a href="https://www.beaune-tourisme.fr/sejourner/agenda/" target="_blank" rel="noopener noreferrer">Beaune et alentours : agenda touristique</a></li>
+        <li data-departments="90"><a href="https://www.jds.fr/belfort/agenda/" target="_blank" rel="noopener noreferrer">Belfort et alentours : agenda indépendant JDS</a></li>
+        <li data-departments="83"><a href="https://www.bandoltourisme.fr/mon-sejour/agenda-et-culture/tout-lagenda/" target="_blank" rel="noopener noreferrer">Bandol : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.la-provence-verte.net/ot_barjols/actualites.php" target="_blank" rel="noopener noreferrer">Barjols : agenda de l’office de tourisme</a></li>
+        <li data-departments="01"><a href="https://www.belley.fr/events/" target="_blank" rel="noopener noreferrer">Belley : agenda de la Ville</a></li>
+        <li data-departments="25"><a href="https://www.besancon-tourisme.com/fr/cote-pratique/agenda/" target="_blank" rel="noopener noreferrer">Besançon : agenda de l’office de tourisme</a></li>
+        <li data-departments="57"><a href="https://www.tourisme-paysdebitche.fr/fetes-et-manifestations/lagenda/" target="_blank" rel="noopener noreferrer">Bitche et alentours : agenda touristique</a></li>
+        <li data-departments="34"><a href="https://www.beziers-mediterranee.com/agenda/nos-agendas-pratiques/tout-lagenda/" target="_blank" rel="noopener noreferrer">Béziers et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="41"><a href="https://www.blois.fr/agenda" target="_blank" rel="noopener noreferrer">Blois : agenda de la Ville</a></li>
+        <li data-departments="84"><a href="https://ville-bollene.fr/fr/agenda" target="_blank" rel="noopener noreferrer">Bollène : agenda de la Ville</a></li>
+        <li data-departments="83"><a href="https://www.bormeslesmimosas.com/agenda/tout-lagenda/" target="_blank" rel="noopener noreferrer">Bormes-les-Mimosas : agenda de l’office de tourisme</a></li>
+        <li data-departments="33"><a href="https://www.bordeaux-tourisme.com/agenda" target="_blank" rel="noopener noreferrer">Bordeaux : agenda de l’office de tourisme</a></li>
+        <li data-departments="01"><a href="https://www.bourgenbressedestinations.fr/preparer/agenda/" target="_blank" rel="noopener noreferrer">Bourg-en-Bresse et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="18"><a href="https://www.bourgesberrytourisme.com/agenda/" target="_blank" rel="noopener noreferrer">Bourges : agenda de l’office de tourisme</a></li>
+        <li data-departments="79"><a href="https://www.tourisme-bocage.com/sejourner/agenda" target="_blank" rel="noopener noreferrer">Bressuire et bocage : agenda de l’office de tourisme</a></li>
+        <li data-departments="29"><a href="https://brest.fr/agenda" target="_blank" rel="noopener noreferrer">Brest : agenda de la Métropole</a></li>
+        <li data-departments="05"><a href="https://www.ville-briancon.fr/loisirs/agenda" target="_blank" rel="noopener noreferrer">Briançon : agenda de la Ville</a></li>
+        <li data-departments="83"><a href="https://www.la-provence-verte.net/ot_brignoles/actualites.php" target="_blank" rel="noopener noreferrer">Brignoles : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.la-provence-verte.net/ot_bras/actualites.php" target="_blank" rel="noopener noreferrer">Bras : agenda de l’office de tourisme</a></li>
+        <li data-departments="19"><a href="https://www.brive-tourisme.com/fr/agenda/complet/" target="_blank" rel="noopener noreferrer">Brive et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="14"><a href="https://caen.fr/agenda" target="_blank" rel="noopener noreferrer">Caen : agenda de la Ville</a></li>
+        <li data-departments="83"><a href="https://www.mairie-cabasse.fr/decouvrir-bouger/agenda" target="_blank" rel="noopener noreferrer">Cabasse et alentours : agenda de la commune</a></li>
+        <li data-departments="83"><a href="https://callas.fr/quotidien/agenda" target="_blank" rel="noopener noreferrer">Callas : agenda de la commune</a></li>
+        <li data-departments="62"><a href="https://www.calaisxxl.com/agenda/" target="_blank" rel="noopener noreferrer">Calais et alentours : agenda touristique</a></li>
+        <li data-departments="83"><a href="https://www.la-provence-verte.net/ot_campslasource/actualites.php" target="_blank" rel="noopener noreferrer">Camps-la-Source et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="11"><a href="https://www.tourisme-carcassonne.fr/agenda/" target="_blank" rel="noopener noreferrer">Carcassonne et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.la-provence-verte.net/ot_carces/actualites.php" target="_blank" rel="noopener noreferrer">Carcès : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://carnoules.fr/decouvrir-bouger/animations-et-festivites/agenda" target="_blank" rel="noopener noreferrer">Carnoules : agenda de la commune</a></li>
+        <li data-departments="83"><a href="https://www.provencemed.com/preparer-ma-venue/agenda/agenda-carqueiranne/" target="_blank" rel="noopener noreferrer">Carqueiranne : agenda de l’office de tourisme Provence Méditerranée</a></li>
+        <li data-departments="84"><a href="https://www.carpentras.fr/agenda.html" target="_blank" rel="noopener noreferrer">Carpentras : agenda de la Ville</a></li>
+        <li data-departments="04"><a href="https://www.castellane-verdon.com/agenda/" target="_blank" rel="noopener noreferrer">Castellane : agenda de l’office de tourisme</a></li>
+        <li data-departments="81"><a href="https://www.ville-castres.fr/agendas/" target="_blank" rel="noopener noreferrer">Castres : agenda de la Ville</a></li>
+        <li data-departments="83"><a href="https://www.cavalairesurmer.fr/les-ingredients-du-bonheur/le-sens-de-la-fete/tout-lagenda/" target="_blank" rel="noopener noreferrer">Cavalaire-sur-Mer : agenda de l’office de tourisme</a></li>
+        <li data-departments="84"><a href="https://cavaillon.fr/agenda-complet.html" target="_blank" rel="noopener noreferrer">Cavaillon : agenda de la Ville</a></li>
+        <li data-departments="89"><a href="https://explore.chablis-tonnerrois.fr/fr/agenda" target="_blank" rel="noopener noreferrer">Chablis, Tonnerre et alentours : agenda touristique</a></li>
+        <li data-departments="05"><a href="https://www.champsaur-valgaudemar.com/a-voir-a-faire/animations-evenements/" target="_blank" rel="noopener noreferrer">Champsaur, Valgaudemar et Orcières : agenda touristique</a></li>
+        <li data-departments="71"><a href="https://www.achalon.com/homepage-tourisme/s-organiser/activites/sortir/agenda-evenements/" target="_blank" rel="noopener noreferrer">Chalon-sur-Saône et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="10"><a href="https://www.chaource.fr/agenda/" target="_blank" rel="noopener noreferrer">Chaource : agenda de la commune</a></li>
+        <li data-departments="85"><a href="https://www.gochallansgois.fr/mon-sejour/agenda/tout-lagenda/" target="_blank" rel="noopener noreferrer">Challans et alentours : agenda touristique</a></li>
+        <li data-departments="73"><a href="https://www.chambery.fr/316-agenda.htm" target="_blank" rel="noopener noreferrer">Chambéry : agenda de la Ville</a></li>
+        <li data-departments="39"><a href="https://www.cnjtourisme.fr/bouger/agenda/" target="_blank" rel="noopener noreferrer">Champagnole, Nozeroy et alentours : agenda touristique</a></li>
+        <li data-departments="51"><a href="https://www.chalons-tourisme.com/agenda/tout-lagenda/" target="_blank" rel="noopener noreferrer">Châlons-en-Champagne et alentours : agenda touristique</a></li>
+        <li data-departments="60"><a href="https://www.chantilly-senlis-tourisme.com/fetes-et-manifestations/tout-lagenda/" target="_blank" rel="noopener noreferrer">Chantilly et Senlis : agenda touristique</a></li>
+        <li data-departments="01"><a href="https://www.ccdombes.fr/decouvrir/evenements/" target="_blank" rel="noopener noreferrer">Châtillon-sur-Chalaronne et Dombes : agenda intercommunal</a></li>
+        <li data-departments="58"><a href="https://www.jds.fr/chateau-chinon-ville-24081_V/agenda/" target="_blank" rel="noopener noreferrer">Château-Chinon : agenda indépendant JDS</a></li>
+        <li data-departments="02"><a href="https://www.chateau-thierry.fr/agenda" target="_blank" rel="noopener noreferrer">Château-Thierry : agenda de la Ville</a></li>
+        <li data-departments="08"><a href="https://www.charleville-sedan-tourisme.fr/tout-lagenda/" target="_blank" rel="noopener noreferrer">Charleville-Mézières et Sedan : agenda de l’office de tourisme</a></li>
+        <li data-departments="28"><a href="https://www.chartres.fr/agenda/" target="_blank" rel="noopener noreferrer">Chartres : agenda de la Ville</a></li>
+        <li data-departments="36"><a href="https://www.chateauroux-tourisme.com/preparez-votre-sejour/que-faire/agenda/" target="_blank" rel="noopener noreferrer">Châteauroux : agenda de l’office de tourisme</a></li>
+        <li data-departments="50"><a href="https://www.encotentin.fr/cherbourg/votre-agenda/" target="_blank" rel="noopener noreferrer">Cherbourg et alentours : agenda touristique du Cotentin</a></li>
+        <li data-departments="49"><a href="https://www.ot-cholet.fr/tout-l-agenda-a-cholet-et-dans-le-choletais.html" target="_blank" rel="noopener noreferrer">Cholet et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="58"><a href="https://www.clamecyhautnivernais-tourisme.fr/votre-sejour/lagenda/tout-lagenda/" target="_blank" rel="noopener noreferrer">Clamecy et Haut Nivernais : agenda touristique</a></li>
+        <li data-departments="63"><a href="https://www.clermontauvergnevolcans.com/agenda/" target="_blank" rel="noopener noreferrer">Clermont-Ferrand : agenda touristique de la ville et des alentours</a></li>
+        <li data-departments="71"><a href="https://www.cluny-tourisme.com/agenda/tout-lagenda/" target="_blank" rel="noopener noreferrer">Cluny et alentours : agenda touristique</a></li>
+        <li data-departments="83"><a href="https://www.cuers.fr/evenements/" target="_blank" rel="noopener noreferrer">Cuers : agenda de la Ville</a></li>
+        <li data-departments="39"><a href="https://www.coeurdujura-tourisme.com/sinspirer/agenda-jura-animations/" target="_blank" rel="noopener noreferrer">Cœur du Jura : Arbois, Poligny, Salins-les-Bains et alentours</a></li>
+        <li data-departments="83"><a href="https://www.cogolin.fr/agenda/" target="_blank" rel="noopener noreferrer">Cogolin : agenda de la Ville</a></li>
+        <li data-departments="16"><a href="https://www.destination-cognac.com/agenda-cognac/tout-lagenda/" target="_blank" rel="noopener noreferrer">Cognac et alentours : agenda touristique</a></li>
+        <li data-departments="83"><a href="https://www.la-provence-verte.net/ot_cotignac/actualites.php" target="_blank" rel="noopener noreferrer">Cotignac : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.collobrieres.fr/agenda" target="_blank" rel="noopener noreferrer">Collobrières : agenda de la commune</a></li>
+        <li data-departments="83"><a href="https://www.la-provence-verte.net/ot_correns/actualites.php" target="_blank" rel="noopener noreferrer">Correns : agenda de l’office de tourisme</a></li>
+        <li data-departments="68"><a href="https://www.tourisme-colmar.com/fr/loisirs-fr/evenements/agenda" target="_blank" rel="noopener noreferrer">Colmar et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="60"><a href="https://www.agglo-compiegne.fr/agenda" target="_blank" rel="noopener noreferrer">Compiègne et alentours : agenda de l’agglomération</a></li>
+        <li data-departments="29"><a href="https://www.deconcarneauapontaven.com/sortir/agenda-des-animation-de-concarneau-a-pont-aven/" target="_blank" rel="noopener noreferrer">Concarneau à Pont-Aven : agenda touristique</a></li>
+        <li data-departments="32"><a href="https://www.tourisme-gers.com/destinations/gers-armagnac/agenda/" target="_blank" rel="noopener noreferrer">Condom et Gers Armagnac : agenda touristique</a></li>
+        <li data-departments="58"><a href="https://www.jds.fr/cosne-cours-sur-loire/agenda/" target="_blank" rel="noopener noreferrer">Cosne-Cours-sur-Loire et alentours : agenda indépendant JDS</a></li>
+        <li data-departments="50"><a href="https://www.tourisme-coutances.fr/explorez-les-destinations/coutances/agenda-coutances/" target="_blank" rel="noopener noreferrer">Coutances : agenda de l’office de tourisme</a></li>
+        <li data-departments="60"><a href="https://www.creilsudoise-tourisme.fr/agenda/" target="_blank" rel="noopener noreferrer">Creil Sud Oise : agenda touristique</a></li>
+        <li data-departments="26"><a href="https://www.valleedeladrome-tourisme.com/votre-sejour/sortir/tout-lagenda/" target="_blank" rel="noopener noreferrer">Crest et Vallée de la Drôme : agenda touristique</a></li>
+        <li data-departments="71"><a href="https://www.creusotmontceautourisme.fr/a-voir-a-faire/agenda/" target="_blank" rel="noopener noreferrer">Creusot, Montceau-les-Mines et alentours : agenda touristique</a></li>
+        <li data-departments="29"><a href="https://www.crozon-tourisme.bzh/lagenda/tout-lagenda/" target="_blank" rel="noopener noreferrer">Crozon et Aulne maritime : agenda touristique</a></li>
+        <li data-departments="40"><a href="https://www.tourismelandes.com/preparer-mon-sejour/agenda/agenda-landes/dax/" target="_blank" rel="noopener noreferrer">Dax : agenda de Tourisme Landes</a></li>
+        <li data-departments="14"><a href="https://www.indeauville.fr/agenda/" target="_blank" rel="noopener noreferrer">Deauville et alentours : agenda touristique</a></li>
+        <li data-departments="58"><a href="https://www.ville-decize.fr/vivre-a-decize/agenda-des-decizois/" target="_blank" rel="noopener noreferrer">Decize : agenda de la Ville</a></li>
+        <li data-departments="26"><a href="https://www.diois-tourisme.com/a-voir-et-vivre/agenda/" target="_blank" rel="noopener noreferrer">Die et Diois : agenda touristique</a></li>
+        <li data-departments="76"><a href="https://www.dieppetourisme.com/agenda/tout-lagenda/" target="_blank" rel="noopener noreferrer">Dieppe et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="22"><a href="https://www.dinan-agglomeration.fr/activites-et-loisirs/agenda/" target="_blank" rel="noopener noreferrer">Dinan et alentours : agenda de l’agglomération</a></li>
+        <li data-departments="04"><a href="https://www.dignelesbains-tourisme.com/agendas/tout-lagenda/" target="_blank" rel="noopener noreferrer">Digne-les-Bains et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="39"><a href="https://www.doletourisme.fr/agenda.htm" target="_blank" rel="noopener noreferrer">Dole et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="59"><a href="https://www.douaisis-agglo.com/agglo/lactualite/lagenda-du-territoire" target="_blank" rel="noopener noreferrer">Douai et alentours : agenda de l’agglomération</a></li>
+        <li data-departments="83"><a href="https://agenda.ville-draguignan.fr/" target="_blank" rel="noopener noreferrer">Draguignan : agenda de la Ville</a></li>
+        <li data-departments="59"><a href="https://www.dunkerque-tourisme.fr/decouvrir/agenda/" target="_blank" rel="noopener noreferrer">Dunkerque et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="05"><a href="https://www.ville-embrun.fr/evenements" target="_blank" rel="noopener noreferrer">Embrun : agenda de la Ville</a></li>
+        <li data-departments="83"><a href="https://www.la-provence-verte.net/ot_entrecasteaux/actualites.php" target="_blank" rel="noopener noreferrer">Entrecasteaux : agenda de l’office de tourisme</a></li>
+        <li data-departments="88"><a href="https://www.sortirepinal.fr/" target="_blank" rel="noopener noreferrer">Épinal et alentours : agenda Sortir Épinal</a></li>
+        <li data-departments="51"><a href="https://www.epernay-tourisme.com/profiter/agenda/tout-agenda/" target="_blank" rel="noopener noreferrer">Épernay et alentours : agenda touristique</a></li>
+        <li data-departments="76"><a href="https://www.fecamptourisme.com/agenda-2/agenda-complet/" target="_blank" rel="noopener noreferrer">Fécamp et alentours : agenda touristique</a></li>
+        <li data-departments="57"><a href="https://paysdeforbach.com/agenda/" target="_blank" rel="noopener noreferrer">Forbach et alentours : agenda touristique</a></li>
+        <li data-departments="04"><a href="https://www.haute-provence-tourisme.com/fr/que-faire-cette-semaine/" target="_blank" rel="noopener noreferrer">Forcalquier et Montagne de Lure : agenda touristique de la semaine</a></li>
+        <li data-departments="12 46"><a href="https://www.tourisme-figeac.com/sejourner/agenda-des-animations/tout-l-agenda/" target="_blank" rel="noopener noreferrer">Figeac et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="61"><a href="https://www.flers-agglo.fr/agenda/" target="_blank" rel="noopener noreferrer">Flers et alentours : agenda de l’agglomération</a></li>
+        <li data-departments="83"><a href="https://www.flassans.fr/agenda" target="_blank" rel="noopener noreferrer">Flassans-sur-Issole : agenda de la commune</a></li>
+        <li data-departments="70"><a href="https://cbame.fr/agenda" target="_blank" rel="noopener noreferrer">Faucogney, Mélisey et Mille Étangs : agenda Ça Bouge aux 1000 Étangs</a></li>
+        <li data-departments="09"><a href="https://www.foix-tourisme.com/agenda/fetes-animations/" target="_blank" rel="noopener noreferrer">Foix et alentours : animations de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.la-provence-verte.net/ot_forcalqueiret/actualites.php" target="_blank" rel="noopener noreferrer">Forcalqueiret : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.la-provence-verte.net/ot_foxamphoux/actualites.php" target="_blank" rel="noopener noreferrer">Fox-Amphoux : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.paysdefayence.com/agenda/tout-lagenda/" target="_blank" rel="noopener noreferrer">Fayence, Callian, Seillans et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.ville-fayence.fr/decouvrir-bouger/agenda-manifestations-fayence/agenda-fayence" target="_blank" rel="noopener noreferrer">Fayence : agenda de la commune</a></li>
+        <li data-departments="85"><a href="https://www.vendee-maraispoitevin.com/animations-on-sait-faire-la-fete/agenda-evenements/" target="_blank" rel="noopener noreferrer">Fontenay-le-Comte et alentours : agenda touristique Vendée Marais Poitevin</a></li>
+        <li data-departments="35"><a href="https://www.destination-fougeres.bzh/preparer-son-sejour/agenda-evenements/" target="_blank" rel="noopener noreferrer">Fougères et alentours : agenda touristique</a></li>
+        <li data-departments="83"><a href="https://www.ville-frejus.fr/ma-ville/actualites/agenda/" target="_blank" rel="noopener noreferrer">Fréjus : agenda de la Ville</a></li>
+        <li data-departments="05"><a href="https://www.gap-tallard-durance.fr/fr/agenda/" target="_blank" rel="noopener noreferrer">Gap et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.la-provence-verte.net/ot_gareoult/actualites.php" target="_blank" rel="noopener noreferrer">Garéoult : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://gassin.eu/fr/animations/" target="_blank" rel="noopener noreferrer">Gassin et golfe de Saint-Tropez : animations touristiques</a></li>
+        <li data-departments="83"><a href="https://www.mairie-gonfaron.fr/ma-ville/culture-et-loisirs/agenda" target="_blank" rel="noopener noreferrer">Gonfaron : agenda de la commune</a></li>
+        <li data-departments="84"><a href="https://www.provenceguide.com/agenda/gordes/offres-8-1.html" target="_blank" rel="noopener noreferrer">Gordes : agenda touristique du Vaucluse</a></li>
+        <li data-departments="88"><a href="https://gerardmer.net/agenda.php?langue=francais" target="_blank" rel="noopener noreferrer">Gérardmer et Hautes Vosges : agenda touristique</a></li>
+        <li data-departments="08"><a href="https://www.valdardennetourisme.com/en-ce-moment/tous-les-evenements/" target="_blank" rel="noopener noreferrer">Givet, Revin et Val d’Ardenne : agenda touristique</a></li>
+        <li data-departments="01"><a href="https://www.paysdegex-montsjura.com/agenda-animations/tout-lagenda/" target="_blank" rel="noopener noreferrer">Gex, Ferney-Voltaire et alentours : agenda touristique</a></li>
+        <li data-departments="70"><a href="https://www.jds.fr/gray/agenda/" target="_blank" rel="noopener noreferrer">Gray et alentours : agenda indépendant JDS</a></li>
+        <li data-departments="50"><a href="https://www.tourisme-granville-terre-mer.com/sejourner/en-live/agenda/" target="_blank" rel="noopener noreferrer">Granville et alentours : agenda touristique du jour</a></li>
+        <li data-departments="26 84"><a href="https://www.dromeprovencale.fr/agenda/tout-lagenda/grignan-valreas/" target="_blank" rel="noopener noreferrer">Grignan, Valréas et alentours : agenda touristique</a></li>
+        <li data-departments="38"><a href="https://www.grenoblealpesmetropole.fr/915-l-agenda-de-la-metropole.htm" target="_blank" rel="noopener noreferrer">Grenoble : événements de la Métropole et de ses partenaires</a></li>
+        <li data-departments="83"><a href="https://www.grimaud-provence.com/preparez/agenda/" target="_blank" rel="noopener noreferrer">Grimaud : agenda de l’office de tourisme</a></li>
+        <li data-departments="22"><a href="https://www.guingamp-paimpol.com/une-idee-de-sortie" target="_blank" rel="noopener noreferrer">Guingamp et baie de Paimpol : agenda touristique</a></li>
+        <li data-departments="05"><a href="https://lequeyras.com/agenda/" target="_blank" rel="noopener noreferrer">Guillestre et Queyras : agenda touristique</a></li>
+        <li data-departments="68"><a href="https://www.tourisme-guebwiller.fr/fr/a-voir-a-faire/agenda-animations-evenements/manifestations-alsace-guebwiller-agenda/" target="_blank" rel="noopener noreferrer">Guebwiller et alentours : agenda touristique</a></li>
+        <li data-departments="23"><a href="https://www.tourisme-creuse.com/monts-de-gueret/agenda/tout-lagenda/" target="_blank" rel="noopener noreferrer">Guéret et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="67"><a href="https://www.visithaguenau.alsace/fr/agenda-des-evenements" target="_blank" rel="noopener noreferrer">Haguenau et alentours : agenda touristique</a></li>
+        <li data-departments="14 27"><a href="https://www.ot-honfleur.fr/evenements/agenda/tout-lagenda/" target="_blank" rel="noopener noreferrer">Honfleur et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.hyeres.fr/agenda-hyeres/" target="_blank" rel="noopener noreferrer">Hyères : agenda de la Ville</a></li>
+        <li data-departments="44 56"><a href="https://www.labaule-guerande.com/explorer/agenda/" target="_blank" rel="noopener noreferrer">La Baule et presqu’île de Guérande : agenda touristique</a></li>
+        <li data-departments="26"><a href="https://lachapelleenvercors.fr/article-493-sorties" target="_blank" rel="noopener noreferrer">La Chapelle-en-Vercors et Saint-Jean-en-Royans : sorties et activités</a></li>
+        <li data-departments="89"><a href="https://www.joigny-tourisme.com/index.php/agenda/index.php" target="_blank" rel="noopener noreferrer">Joigny et Jovinien : agenda touristique</a></li>
+        <li data-departments="83"><a href="https://www.provencemed.com/preparer-ma-venue/agenda/agenda-la-crau/" target="_blank" rel="noopener noreferrer">La Crau : agenda de l’office de tourisme Provence Méditerranée</a></li>
+        <li data-departments="83"><a href="https://www.la-provence-verte.net/ot_lacelle/actualites.php" target="_blank" rel="noopener noreferrer">La Celle : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.lacroixvalmertourisme.com/fr/sortir-se-divertir/evenements" target="_blank" rel="noopener noreferrer">La Croix-Valmer : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.lafarlede.fr/mes-loisirs/agenda/" target="_blank" rel="noopener noreferrer">La Farlède : agenda de la Ville</a></li>
+        <li data-departments="83"><a href="https://www.ville-lagarde.fr/agenda" target="_blank" rel="noopener noreferrer">La Garde : agenda de la Ville</a></li>
+        <li data-departments="83"><a href="https://www.ville-lalondelesmaures.fr/culture-et-sport/agenda.html" target="_blank" rel="noopener noreferrer">La Londe-les-Maures : agenda de la Ville</a></li>
+        <li data-departments="17"><a href="https://www.nous-larochelle.fr/fr/pratique/agenda/agenda-complet" target="_blank" rel="noopener noreferrer">La Rochelle : agenda de l’office de tourisme et de l’agglomération</a></li>
+        <li data-departments="83"><a href="https://www.la-roquebrussanne.fr/decouvrir-bouger/agenda" target="_blank" rel="noopener noreferrer">La Roquebrussanne : agenda de la commune</a></li>
+        <li data-departments="85"><a href="https://www.destination-larochesuryon.fr/cote-pratique/tout-agenda/" target="_blank" rel="noopener noreferrer">La Roche-sur-Yon et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.la-seyne.fr/evenements/liste/" target="_blank" rel="noopener noreferrer">La Seyne-sur-Mer : agenda de la Ville</a></li>
+        <li data-departments="83"><a href="https://www.provencemed.com/preparer-ma-venue/agenda/agenda-la-valette-du-var/" target="_blank" rel="noopener noreferrer">La Valette-du-Var : agenda de l’office de tourisme Provence Méditerranée</a></li>
+        <li data-departments="22"><a href="https://www.lamballe-terre-mer.bzh/agenda/" target="_blank" rel="noopener noreferrer">Lamballe Terre &amp; Mer : agenda de l’agglomération</a></li>
+        <li data-departments="05 26"><a href="https://www.sisteron-alpesprovencales.fr/agenda/evenements-a-laragne-monteglin/" target="_blank" rel="noopener noreferrer">Laragne-Montéglin, Lachau et alentours : agenda touristique</a></li>
+        <li data-departments="22"><a href="https://www.bretagne-cotedegranitrose.com/ca-bouge/fetes-et-manifestations/" target="_blank" rel="noopener noreferrer">Lannion et Côte de Granit Rose : agenda touristique</a></li>
+        <li data-departments="52"><a href="https://www.bienvenue-hautemarne.fr/villes-cites-caractere/langres/organiser-vos-vacances/agenda/" target="_blank" rel="noopener noreferrer">Langres : agenda de Haute-Marne Attractivité</a></li>
+        <li data-departments="02"><a href="https://www.laon.fr/VILLE_LAON_21_WEB/FR/Agenda.awp" target="_blank" rel="noopener noreferrer">Laon : agenda de la Ville</a></li>
+        <li data-departments="05"><a href="https://www.paysdesecrins.com/grands-evenements-du-pays-des-ecrins/animations-et-evenements/les-temps-forts/" target="_blank" rel="noopener noreferrer">L’Argentière-la-Bessée, Vallouise et pays des Écrins : temps forts touristiques</a></li>
+        <li data-departments="53"><a href="https://www.laval-tourisme.com/sortez-vibrez/agenda/agenda-complet/" target="_blank" rel="noopener noreferrer">Laval : agenda de l’office de tourisme et de l’agglomération</a></li>
+        <li data-departments="83"><a href="https://www.ville-lebeausset.fr/agenda-du-beausset/" target="_blank" rel="noopener noreferrer">Le Beausset : agenda de la commune</a></li>
+        <li data-departments="83"><a href="https://www.ville-lecastellet.fr/agenda/" target="_blank" rel="noopener noreferrer">Le Castellet : agenda de la Ville</a></li>
+        <li data-departments="76"><a href="https://lehavre.fr/que-faire-au-havre/agenda" target="_blank" rel="noopener noreferrer">Le Havre : agenda de la Ville</a></li>
+        <li data-departments="83"><a href="https://mairie-leluc.com/evenements/" target="_blank" rel="noopener noreferrer">Le Luc-en-Provence : agenda de la Ville</a></li>
+        <li data-departments="83"><a href="https://www.ot-lelavandou.fr/agenda-lavandou/tout-lagenda/" target="_blank" rel="noopener noreferrer">Le Lavandou : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.ville-lemuy.fr/14083-tout-l-agenda.htm" target="_blank" rel="noopener noreferrer">Le Muy : agenda de la Ville</a></li>
+        <li data-departments="83"><a href="https://www.le-pradet.fr/lagenda/" target="_blank" rel="noopener noreferrer">Le Pradet : agenda de la Ville</a></li>
+        <li data-departments="84"><a href="https://www.ville-lethor.fr/systeme/manifestation/" target="_blank" rel="noopener noreferrer">Le Thor : agenda de la Ville</a></li>
+        <li data-departments="83"><a href="https://www.lethoronet.org/agenda/" target="_blank" rel="noopener noreferrer">Le Thoronet : agenda de la commune</a></li>
+        <li data-departments="83"><a href="https://www.la-provence-verte.net/ot_leval/actualites.php" target="_blank" rel="noopener noreferrer">Le Val : agenda de l’office de tourisme</a></li>
+        <li data-departments="72"><a href="https://www.lemans-tourisme.com/fr/agenda/" target="_blank" rel="noopener noreferrer">Le Mans : agenda de l’office de tourisme</a></li>
+        <li data-departments="43"><a href="https://www.lepuyenvelay-tourisme.fr/agenda/tout-lagenda/" target="_blank" rel="noopener noreferrer">Le Puy-en-Velay et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.mairie-les-arcs-sur-argens.fr/les-loisirs-et-sorties/agenda/" target="_blank" rel="noopener noreferrer">Les Arcs-sur-Argens : agenda de la commune</a></li>
+        <li data-departments="29"><a href="https://www.tourisme-landerneau-daoulas.fr/agenda-animations-evenements/tout-agenda-animations/" target="_blank" rel="noopener noreferrer">Landerneau et Daoulas : agenda touristique</a></li>
+        <li data-departments="07"><a href="https://www.pays-lamastre-tourisme.com/fr/agenda/" target="_blank" rel="noopener noreferrer">Lamastre et alentours : agenda touristique</a></li>
+        <li data-departments="62"><a href="https://villedelens.fr/agendas/" target="_blank" rel="noopener noreferrer">Lens : agenda de la Ville</a></li>
+        <li data-departments="07"><a href="https://www.cevennes-ardeche.com/agenda/tous-les-evenements/" target="_blank" rel="noopener noreferrer">Les Vans, Joyeuse et Cévennes d’Ardèche : agenda touristique</a></li>
         <li data-departments="59"><a href="https://openagenda.com/fr/ville-de-lille" target="_blank" rel="noopener noreferrer">Lille : agenda de la Ville</a></li>
+        <li data-departments="87"><a href="https://sortir.limoges.fr/agenda" target="_blank" rel="noopener noreferrer">Limoges : agenda de la Ville</a></li>
+        <li data-departments="14"><a href="https://tourisme.lisieux-normandie.fr/agenda/agenda-complet/" target="_blank" rel="noopener noreferrer">Lisieux et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="84"><a href="https://www.islesurlasorgue.fr/evenements/" target="_blank" rel="noopener noreferrer">L’Isle-sur-la-Sorgue : agenda de la Ville</a></li>
+        <li data-departments="39"><a href="https://www.jds.fr/lons-le-saunier/agenda/" target="_blank" rel="noopener noreferrer">Lons-le-Saunier et alentours : agenda indépendant JDS</a></li>
+        <li data-departments="22"><a href="https://www.cotesdarmor.com/a-voir-a-faire/patrimoine/villes-et-villages-classes/les-autres-villes-et-villages/loudeac/agenda/" target="_blank" rel="noopener noreferrer">Loudéac : agenda de Côtes d’Armor Destination</a></li>
+        <li data-departments="56"><a href="https://www.lorientbretagnesudtourisme.fr/fr/agenda/" target="_blank" rel="noopener noreferrer">Lorient et Bretagne Sud : agenda de l’office de tourisme</a></li>
+        <li data-departments="54"><a href="https://luneville.fr/accueil/evenements/" target="_blank" rel="noopener noreferrer">Lunéville : agenda de la Ville</a></li>
+        <li data-departments="70"><a href="https://www.lure.fr/se-divertir/agenda-de-lure/" target="_blank" rel="noopener noreferrer">Lure : agenda de la Ville</a></li>
+        <li data-departments="70"><a href="https://www.jds.fr/luxeuil-les-bains/agenda/" target="_blank" rel="noopener noreferrer">Luxeuil-les-Bains et alentours : agenda indépendant JDS</a></li>
         <li data-departments="69"><a href="https://www.visiterlyon.com/sortir/l-agenda/tous-les-evenements" target="_blank" rel="noopener noreferrer">Lyon : agenda de l’office de tourisme</a></li>
+        <li data-departments="71"><a href="https://www.macon-tourisme.com/agenda/tout-lagenda/" target="_blank" rel="noopener noreferrer">Mâcon et Sud Bourgogne : agenda touristique</a></li>
+        <li data-departments="84"><a href="https://www.malaucene.fr/agenda.html" target="_blank" rel="noopener noreferrer">Malaucène et alentours : agenda de la Ville</a></li>
+        <li data-departments="04 83"><a href="https://www.paysdemanosque.com/tout-l-agenda.html" target="_blank" rel="noopener noreferrer">Manosque, Vinon-sur-Verdon et alentours : agenda touristique</a></li>
         <li data-departments="13"><a href="https://www.marseille-tourisme.com/vivez-marseille-blog/agenda/" target="_blank" rel="noopener noreferrer">Marseille : agenda de l’office de tourisme</a></li>
+        <li data-departments="84"><a href="https://www.mazan.fr/agenda.html" target="_blank" rel="noopener noreferrer">Mazan et alentours : agenda de la Ville</a></li>
+        <li data-departments="48"><a href="https://www.lozere-tourisme.com/agenda-evenements/agenda/mende/" target="_blank" rel="noopener noreferrer">Mende : agenda touristique</a></li>
+        <li data-departments="12"><a href="https://www.explore-millau.com/jy-vais/agenda/tout-lagenda/" target="_blank" rel="noopener noreferrer">Millau et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="67"><a href="https://www.ot-molsheim-mutzig.com/bouger-samuser/agenda/" target="_blank" rel="noopener noreferrer">Molsheim et Mutzig : agenda touristique</a></li>
+        <li data-departments="82"><a href="https://www.tourisme-tarnetgaronne.fr/montauban-rayonne/evenements-a-montauban/" target="_blank" rel="noopener noreferrer">Montauban : agenda touristique du Tarn-et-Garonne</a></li>
+        <li data-departments="40"><a href="https://www.montdemarsan.fr/agenda/" target="_blank" rel="noopener noreferrer">Mont-de-Marsan : agenda de la Ville et des alentours</a></li>
+        <li data-departments="21"><a href="https://www.ot-montbard.fr/agenda/" target="_blank" rel="noopener noreferrer">Montbard et alentours : agenda touristique</a></li>
+        <li data-departments="25"><a href="https://www.montbeliard.fr/mes-sorties-mes-activites/agenda/" target="_blank" rel="noopener noreferrer">Montbéliard : agenda de la Ville</a></li>
+        <li data-departments="26"><a href="https://www.dromeprovencale.fr/agenda/tout-lagenda/montelimar/" target="_blank" rel="noopener noreferrer">Montélimar et alentours : agenda touristique</a></li>
+        <li data-departments="84"><a href="https://www.monteux.fr/mes-infos-quotidiennes/agenda" target="_blank" rel="noopener noreferrer">Monteux : agenda de la Ville</a></li>
+        <li data-departments="68"><a href="https://www.tourisme-mulhouse.com/a-faire-sur-place/agenda-et-grand-evenements/tout-lagenda/" target="_blank" rel="noopener noreferrer">Mulhouse et alentours : agenda touristique</a></li>
+        <li data-departments="68"><a href="https://www.vallee-munster.eu/agenda/" target="_blank" rel="noopener noreferrer">Munster et vallée : agenda touristique</a></li>
+        <li data-departments="34"><a href="https://agenda.montpellier.fr/" target="_blank" rel="noopener noreferrer">Montpellier : agenda de la Ville et de la Métropole</a></li>
+        <li data-departments="83"><a href="https://www.la-provence-verte.net/ot_meounes/actualites.php" target="_blank" rel="noopener noreferrer">Méounes-lès-Montrieux et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="29"><a href="https://www.baiedemorlaix.bzh/agenda/" target="_blank" rel="noopener noreferrer">Morlaix et alentours : agenda touristique de la baie</a></li>
+        <li data-departments="84"><a href="https://www.ville-moriereslesavignon.fr/agenda-morieres-vaucluse/" target="_blank" rel="noopener noreferrer">Morières-lès-Avignon : agenda de la Ville</a></li>
+        <li data-departments="84"><a href="https://mormoiron.fr/mymormoiron/agenda-2/" target="_blank" rel="noopener noreferrer">Mormoiron : agenda de la Ville</a></li>
+        <li data-departments="25"><a href="https://www.jds.fr/morteau/agenda/" target="_blank" rel="noopener noreferrer">Morteau et alentours : agenda indépendant JDS</a></li>
+        <li data-departments="03"><a href="https://www.moulins-tourisme.com/agenda/tout-lagenda/" target="_blank" rel="noopener noreferrer">Moulins et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="54"><a href="https://www.destination-nancy.com/sapl-destination-nancy/agenda-mice-loisirs/" target="_blank" rel="noopener noreferrer">Nancy : agenda de la Métropole et de ses équipements</a></li>
+        <li data-departments="83"><a href="https://www.la-provence-verte.net/ot_nanslespins/actualites.php" target="_blank" rel="noopener noreferrer">Nans-les-Pins : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.la-provence-verte.net/ot_neoules/actualites.php" target="_blank" rel="noopener noreferrer">Néoules : agenda de l’office de tourisme</a></li>
+        <li data-departments="44"><a href="https://metropole.nantes.fr/que-faire-a-nantes/agenda" target="_blank" rel="noopener noreferrer">Nantes : agenda de la Ville et de la Métropole</a></li>
+        <li data-departments="58"><a href="https://culture.nevers.fr/agenda/" target="_blank" rel="noopener noreferrer">Nevers : agenda culturel de la Ville</a></li>
+        <li data-departments="79"><a href="https://www.niortmaraispoitevin.com/agenda-et-evenements/tout-lagenda/" target="_blank" rel="noopener noreferrer">Niort et Marais poitevin : agenda de l’office de tourisme</a></li>
+        <li data-departments="30"><a href="https://www.nimes.fr/agenda/" target="_blank" rel="noopener noreferrer">Nîmes : agenda de la Ville</a></li>
+        <li data-departments="10"><a href="https://poi.tourisme-nogentais.fr/agenda" target="_blank" rel="noopener noreferrer">Nogent-sur-Seine, Romilly-sur-Seine et alentours : agenda touristique</a></li>
+        <li data-departments="26"><a href="https://www.nyons.com/sorties-actus/agenda/" target="_blank" rel="noopener noreferrer">Nyons : agenda de la Ville</a></li>
+        <li data-departments="84"><a href="https://www.poptourisme.fr/que-faire/agenda/lagenda-dorange/" target="_blank" rel="noopener noreferrer">Orange : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.ollioules.fr/evenement/" target="_blank" rel="noopener noreferrer">Ollioules : agenda de la Ville</a></li>
+        <li data-departments="45"><a href="https://www.orleans.fr/agenda" target="_blank" rel="noopener noreferrer">Orléans : agenda de la Ville</a></li>
+        <li data-departments="01"><a href="https://www.hautbugey-tourisme.com/bouger/agenda/manifestations-evenements/" target="_blank" rel="noopener noreferrer">Oyonnax, Nantua et Haut-Bugey : agenda touristique</a></li>
+        <li data-departments="71"><a href="https://www.tourisme-paraylemonial.fr/agenda.html" target="_blank" rel="noopener noreferrer">Paray-le-Monial : programme touristique des sorties</a></li>
         <li><a href="https://www.paris.fr/quefaire" target="_blank" rel="noopener noreferrer">Paris : sorties de la Ville</a></li>
+        <li data-departments="64"><a href="https://www.tourismepau.com/agenda/" target="_blank" rel="noopener noreferrer">Pau : agenda de l’office de tourisme</a></li>
+        <li data-departments="24"><a href="https://www.destination-perigueux.fr/sur-place/agenda/tout-lagenda/" target="_blank" rel="noopener noreferrer">Périgueux : agenda de l’office de tourisme</a></li>
+        <li data-departments="80"><a href="https://www.peronnehautesomme-tourisme.com/agenda/tout-lagenda/" target="_blank" rel="noopener noreferrer">Péronne et Haute Somme : agenda touristique</a></li>
+        <li data-departments="66"><a href="https://www.perpignantourisme.com/agenda/" target="_blank" rel="noopener noreferrer">Perpignan : agenda de l’office de tourisme</a></li>
+        <li data-departments="84"><a href="https://www.perneslesfontaines.fr/agenda" target="_blank" rel="noopener noreferrer">Pernes-les-Fontaines : agenda de la Ville</a></li>
+        <li data-departments="84"><a href="https://www.ville-pertuis.fr/mon-quotidien/lagenda" target="_blank" rel="noopener noreferrer">Pertuis : agenda de la Ville</a></li>
+        <li data-departments="86"><a href="https://www.visitpoitiers.fr/vivre-des-experiences/evenements-et-temps-forts/tout-lagenda/" target="_blank" rel="noopener noreferrer">Poitiers : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.pierrefeu-du-var.fr/evenements/" target="_blank" rel="noopener noreferrer">Pierrefeu-du-Var : agenda de la Ville</a></li>
+        <li data-departments="83"><a href="https://www.pignans.fr/liste-des-evenements/" target="_blank" rel="noopener noreferrer">Pignans : agenda de la commune</a></li>
+        <li data-departments="25"><a href="https://www.destination-haut-doubs.com/agenda.html" target="_blank" rel="noopener noreferrer">Pontarlier et Haut-Doubs : agenda touristique</a></li>
+        <li data-departments="83"><a href="https://www.la-provence-verte.net/ot_ponteves/actualites.php" target="_blank" rel="noopener noreferrer">Pontevès : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.la-provence-verte.net/ot_pourcieux/actualites.php" target="_blank" rel="noopener noreferrer">Pourcieux : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.la-provence-verte.net/ot_pourrieres/actualites.php" target="_blank" rel="noopener noreferrer">Pourrières : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.pugetsurargens.fr/sortez-et-bougez/culture-et-evenementiel/agenda-culturel" target="_blank" rel="noopener noreferrer">Puget-sur-Argens : agenda culturel et événements de la Ville</a></li>
+        <li data-departments="83"><a href="https://www.puget-ville.fr/culture-et-loisirs/agenda-des-festivites/agenda-festivites" target="_blank" rel="noopener noreferrer">Puget-Ville : agenda de la commune</a></li>
+        <li data-departments="29"><a href="https://www.destination-paysbigouden.com/agenda/" target="_blank" rel="noopener noreferrer">Pont-l’Abbé et Pays bigouden : agenda touristique</a></li>
+        <li data-departments="56"><a href="https://www.tourisme-pontivycommunaute.com/mon-sejour/tout-lagenda/agenda-des-evenements/" target="_blank" rel="noopener noreferrer">Pontivy et alentours : agenda touristique</a></li>
+        <li data-departments="44"><a href="https://www.pornic.com/tout-l-agenda.html" target="_blank" rel="noopener noreferrer">Pornic et pays de Retz : agenda de l’office de tourisme</a></li>
+        <li data-departments="07"><a href="https://www.privas.fr/agenda" target="_blank" rel="noopener noreferrer">Privas : agenda de la Ville</a></li>
+        <li data-departments="07"><a href="https://www.coeur-ardeche.fr/agenda-coeur-ardeche/tout-lagenda/" target="_blank" rel="noopener noreferrer">Privas et Cœur d’Ardèche : agenda touristique</a></li>
+        <li data-departments="29"><a href="https://www.quimperle.bzh/agenda/" target="_blank" rel="noopener noreferrer">Quimperlé : agenda de la Ville</a></li>
+        <li data-departments="35 44 56"><a href="https://tourisme-pays-redon.com/se-divertir/agenda-redon/" target="_blank" rel="noopener noreferrer">Redon et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.ramatuelle-tourisme.com/fr/animations/" target="_blank" rel="noopener noreferrer">Ramatuelle : animations de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.golfe-sainttropez-tourisme.fr/a-faire/agenda/toutes-les-animations/" target="_blank" rel="noopener noreferrer">Rayol-Canadel-sur-Mer et golfe de Saint-Tropez : agenda touristique</a></li>
+        <li data-departments="51"><a href="https://www.reims-tourisme.com/lagenda/" target="_blank" rel="noopener noreferrer">Reims : agenda de l’office de tourisme et des alentours</a></li>
+        <li data-departments="83"><a href="https://mairie-regusse83.fr/fr/ev/1586678/agenda-1094" target="_blank" rel="noopener noreferrer">Régusse : agenda de la commune</a></li>
+        <li data-departments="08"><a href="https://www.sudardennes.fr/agenda/tout-l-agenda/" target="_blank" rel="noopener noreferrer">Rethel, Vouziers et Sud-Ardennes : agenda touristique</a></li>
         <li data-departments="35"><a href="https://www.tourisme-rennes.com/sortir/" target="_blank" rel="noopener noreferrer">Rennes : sorties de l’office de tourisme</a></li>
+        <li data-departments="68"><a href="https://www.ribeauville-riquewihr.com/manifestations/agenda.htm" target="_blank" rel="noopener noreferrer">Ribeauvillé et Riquewihr : agenda touristique</a></li>
+        <li data-departments="83"><a href="https://www.la-provence-verte.net/ot_rians/actualites.php" target="_blank" rel="noopener noreferrer">Rians : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.la-provence-verte.net/ot_rocbaron/actualites.php" target="_blank" rel="noopener noreferrer">Rocbaron : agenda de l’office de tourisme</a></li>
+        <li data-departments="17"><a href="https://www.rochefort-ocean.com/organiser/agenda/agenda-complet" target="_blank" rel="noopener noreferrer">Rochefort et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.roquebrunesurargens-tourisme.fr/categorie-touristique/events/" target="_blank" rel="noopener noreferrer">Roquebrune-sur-Argens : sélection d’événements de l’office de tourisme</a></li>
+        <li data-departments="12"><a href="https://www.rodez-tourisme.fr/agenda/" target="_blank" rel="noopener noreferrer">Rodez et alentours : sorties de l’office de tourisme</a></li>
+        <li data-departments="42"><a href="https://www.roannais-tourisme.com/agenda/tous-les-evenements/" target="_blank" rel="noopener noreferrer">Roanne et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="76"><a href="https://rouen.fr/fr/agenda" target="_blank" rel="noopener noreferrer">Rouen : agenda culturel et sportif de la Ville</a></li>
+        <li data-departments="17"><a href="https://www.royanatlantique.fr/destination-royan-atlantique/balneaire-et-sauvage/royan/agenda/" target="_blank" rel="noopener noreferrer">Royan : agenda touristique</a></li>
+        <li data-departments="22"><a href="https://www.baiedesaintbrieuc.com/lagenda/" target="_blank" rel="noopener noreferrer">Saint-Brieuc et alentours : agenda touristique</a></li>
+        <li data-departments="83"><a href="https://www.saintcyrsurmer.com/a-faire/agenda-et-marches/lagenda-complet/" target="_blank" rel="noopener noreferrer">Saint-Cyr-sur-Mer : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.ville-salernes.fr/manifestations/" target="_blank" rel="noopener noreferrer">Salernes : programme des festivités de la commune</a></li>
+        <li data-departments="83"><a href="https://www.seillans.fr/seillans/agenda/" target="_blank" rel="noopener noreferrer">Seillans : agenda de la commune</a></li>
+        <li data-departments="05"><a href="https://www.mairie-saint-bonnet.net/vie-pratique/agenda" target="_blank" rel="noopener noreferrer">Saint-Bonnet-en-Champsaur : agenda de la commune</a></li>
+        <li data-departments="57"><a href="https://www.saintavold-coeurdemoselle.fr/agenda-des-manifestations/" target="_blank" rel="noopener noreferrer">Saint-Avold et alentours : agenda touristique</a></li>
+        <li data-departments="83"><a href="https://www.la-provence-verte.net/ot_stanastasie/actualites.php" target="_blank" rel="noopener noreferrer">Sainte-Anastasie-sur-Issole et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="39"><a href="https://www.jds.fr/saint-claude/agenda/" target="_blank" rel="noopener noreferrer">Saint-Claude et alentours : agenda indépendant JDS</a></li>
+        <li data-departments="88"><a href="https://www.saint-die-des-vosges.fr/agenda/" target="_blank" rel="noopener noreferrer">Saint-Dié-des-Vosges : agenda de la Ville</a></li>
+        <li data-departments="84"><a href="https://www.mairie-saint-didier.com/agenda-saint-didier" target="_blank" rel="noopener noreferrer">Saint-Didier : agenda de la commune</a></li>
+        <li data-departments="26"><a href="https://www.ville-st-donat.fr/lessentiel/agenda" target="_blank" rel="noopener noreferrer">Saint-Donat-sur-l’Herbasse : agenda de la Ville</a></li>
+        <li data-departments="42"><a href="https://www.saint-etienne.fr/agenda" target="_blank" rel="noopener noreferrer">Saint-Étienne : agenda de la Ville</a></li>
+        <li data-departments="15"><a href="https://www.pays-saint-flour.fr/agenda/" target="_blank" rel="noopener noreferrer">Saint-Flour et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="26"><a href="https://www.ville-saintpaultroischateaux.fr/systeme/agenda/" target="_blank" rel="noopener noreferrer">Saint-Paul-Trois-Châteaux : agenda de la Ville</a></li>
+        <li data-departments="26"><a href="https://www.saintvallier.fr/vie-quotidienne/agenda" target="_blank" rel="noopener noreferrer">Saint-Vallier : agenda de la Ville</a></li>
+        <li data-departments="89"><a href="https://serein-armance.fr/agenda" target="_blank" rel="noopener noreferrer">Saint-Florentin et Serein-Armance : agenda touristique</a></li>
+        <li data-departments="31"><a href="https://destination-commingespyrenees.com/lagenda/" target="_blank" rel="noopener noreferrer">Saint-Gaudens et Comminges : agenda touristique</a></li>
+        <li data-departments="85"><a href="https://www.payssaintgilles-tourisme.fr/preparer-son-sejour/agenda-et-animations/tout-lagenda/" target="_blank" rel="noopener noreferrer">Saint-Gilles-Croix-de-Vie et alentours : agenda touristique</a></li>
+        <li data-departments="17"><a href="https://www.angely.net/agenda/" target="_blank" rel="noopener noreferrer">Saint-Jean-d’Angély : agenda de la Ville</a></li>
+        <li data-departments="35"><a href="https://www.saint-malo-tourisme.com/vivre-comme-chez-nous/agenda/" target="_blank" rel="noopener noreferrer">Saint-Malo et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.provencemed.com/preparer-ma-venue/agenda/agenda-de-saint-mandrier-sur-mer/" target="_blank" rel="noopener noreferrer">Saint-Mandrier-sur-Mer : agenda de l’office de tourisme Provence Méditerranée</a></li>
+        <li data-departments="83"><a href="https://st-maximin.fr/agenda/" target="_blank" rel="noopener noreferrer">Saint-Maximin-la-Sainte-Baume : agenda de la Ville</a></li>
+        <li data-departments="44"><a href="https://www.saint-nazaire-tourisme.com/agenda/" target="_blank" rel="noopener noreferrer">Saint-Nazaire et alentours : agenda touristique</a></li>
+        <li data-departments="02"><a href="https://www.saint-quentin.fr/264-tous-les-evenements.htm" target="_blank" rel="noopener noreferrer">Saint-Quentin : agenda de la Ville</a></li>
+        <li data-departments="83"><a href="https://www.saint-raphael.com/fr/agenda-evenements/" target="_blank" rel="noopener noreferrer">Saint-Raphaël : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.sainttropeztourisme.com/fr/evenements-saint-tropez/agenda-evenements-saint-tropez/" target="_blank" rel="noopener noreferrer">Saint-Tropez : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://saint-zacharie.fr/category/agenda/" target="_blank" rel="noopener noreferrer">Saint-Zacharie : annonces de l’agenda communal</a></li>
+        <li data-departments="83"><a href="https://www.sainte-maxime.com/agenda/tout-lagenda/" target="_blank" rel="noopener noreferrer">Sainte-Maxime : agenda de l’office de tourisme</a></li>
+        <li data-departments="52"><a href="https://www.saint-dizier.fr/actualites-et-sorties/agenda/" target="_blank" rel="noopener noreferrer">Saint-Dizier : agenda de la Ville</a></li>
+        <li data-departments="17"><a href="https://www.saintes-tourisme.fr/agenda/evenements/" target="_blank" rel="noopener noreferrer">Saintes et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="76"><a href="https://cote-albatre-tourisme.fr/fete-manifestation/agenda-culturel/" target="_blank" rel="noopener noreferrer">Saint-Valery-en-Caux et Côte d’Albâtre : agenda touristique</a></li>
+        <li data-departments="24"><a href="https://sarlat.fr/sortir-et-bouger/agenda/" target="_blank" rel="noopener noreferrer">Sarlat : agenda de la Ville</a></li>
+        <li data-departments="57"><a href="https://www.tourisme-sarrebourg.fr/agenda/" target="_blank" rel="noopener noreferrer">Sarrebourg et Moselle Sud : agenda touristique</a></li>
+        <li data-departments="57"><a href="https://www.sarreguemines-tourisme.com/nature-sports-loisirs/agenda/" target="_blank" rel="noopener noreferrer">Sarreguemines et alentours : agenda touristique</a></li>
+        <li data-departments="84"><a href="https://www.provenceguide.com/agenda/sault/offres-8-1.html" target="_blank" rel="noopener noreferrer">Sault : agenda touristique du Vaucluse</a></li>
+        <li data-departments="49"><a href="https://www.ot-saumur.fr/tout-lagenda/" target="_blank" rel="noopener noreferrer">Saumur et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="89"><a href="https://www.tourisme-sens.com/je-suis-sur-place/agenda/" target="_blank" rel="noopener noreferrer">Sens et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="05"><a href="https://www.serreponcon.com/agenda/agenda-des-animations/" target="_blank" rel="noopener noreferrer">Serre-Ponçon, Chorges et Savines-le-Lac : agenda touristique</a></li>
+        <li data-departments="34"><a href="https://www.herault-tourisme.com/fr/decouvrir/villes-et-villages-dans-lherault/sete/agenda/" target="_blank" rel="noopener noreferrer">Sète : agenda d’Hérault Tourisme</a></li>
+        <li data-departments="67"><a href="https://www.selestat-haut-koenigsbourg.com/agenda/" target="_blank" rel="noopener noreferrer">Sélestat et Haut-Koenigsbourg : agenda touristique</a></li>
+        <li data-departments="04"><a href="https://www.seyne.fr/fr/evenements" target="_blank" rel="noopener noreferrer">Seyne : agenda de la commune</a></li>
+        <li data-departments="04"><a href="https://www.sisteron.com/information-transversale/agenda" target="_blank" rel="noopener noreferrer">Sisteron : agenda de la Ville</a></li>
+        <li data-departments="83"><a href="https://www.ville-six-fours.fr/agenda/" target="_blank" rel="noopener noreferrer">Six-Fours-les-Plages : agenda de la Ville</a></li>
+        <li data-departments="83"><a href="https://www.ville-sollies-pont.fr/fr/agenda.htm" target="_blank" rel="noopener noreferrer">Solliès-Pont : agenda de la Ville</a></li>
+        <li data-departments="02"><a href="https://www.grandsoissons.com/agenda/" target="_blank" rel="noopener noreferrer">Soissons et alentours : agenda de l’agglomération</a></li>
+        <li data-departments="84"><a href="https://www.sorgues.fr/sortir/agenda.htm" target="_blank" rel="noopener noreferrer">Sorgues : agenda de la Ville</a></li>
         <li data-departments="67"><a href="https://www.visitstrasbourg.fr/a-voir-a-faire-strasbourg/sortir/agenda/" target="_blank" rel="noopener noreferrer">Strasbourg : agenda de l’office de tourisme</a></li>
+        <li data-departments="65"><a href="https://www.tarbes.fr/agenda/" target="_blank" rel="noopener noreferrer">Tarbes : agenda de la Ville</a></li>
+        <li data-departments="68"><a href="https://www.tourisme-thann-cernay.fr/agenda/tout-l-agenda/" target="_blank" rel="noopener noreferrer">Thann et Cernay : agenda touristique</a></li>
+        <li data-departments="57"><a href="https://www.thionvilletourisme.fr/sejourner/agenda/" target="_blank" rel="noopener noreferrer">Thionville et alentours : agenda touristique</a></li>
+        <li data-departments="74"><a href="https://www.thonon-leman-tourisme.com/agenda-evenements/tout-lagenda/" target="_blank" rel="noopener noreferrer">Thonon-les-Bains et alentours : agenda touristique</a></li>
+        <li data-departments="54"><a href="https://www.toul.fr/?page=agenda" target="_blank" rel="noopener noreferrer">Toul : agenda de la Ville</a></li>
+        <li data-departments="83"><a href="https://toulon.fr/agenda" target="_blank" rel="noopener noreferrer">Toulon : agenda de la Ville</a></li>
+        <li data-departments="31"><a href="https://metropole.toulouse.fr/agenda" target="_blank" rel="noopener noreferrer">Toulouse : agenda de la Ville et de la Métropole</a></li>
+        <li data-departments="07 26"><a href="https://www.ardeche-hermitage.com/fr/agenda/agenda/" target="_blank" rel="noopener noreferrer">Tournon-sur-Rhône et Tain-l’Hermitage : agenda touristique</a></li>
+        <li data-departments="71"><a href="https://www.tournus-tourisme.com/agenda/tout-l-agenda/" target="_blank" rel="noopener noreferrer">Tournus et alentours : agenda touristique</a></li>
+        <li data-departments="01"><a href="https://sortir.ccdsv.fr/tout-lagenda/" target="_blank" rel="noopener noreferrer">Trévoux, Ars et Dombes Saône Vallée : agenda touristique</a></li>
+        <li data-departments="37"><a href="https://www.tours-tourisme.fr/agenda/" target="_blank" rel="noopener noreferrer">Tours : agenda de l’office de tourisme</a></li>
+        <li data-departments="83"><a href="https://www.tourves.fr/agenda" target="_blank" rel="noopener noreferrer">Tourves : agenda de la commune</a></li>
+        <li data-departments="83"><a href="https://www.transenprovence.fr/agenda/" target="_blank" rel="noopener noreferrer">Trans-en-Provence : agenda de la commune</a></li>
+        <li data-departments="83"><a href="https://www.la-provence-verte.net/ot_tavernes/actualites.php" target="_blank" rel="noopener noreferrer">Tavernes : agenda de l’office de tourisme</a></li>
+        <li data-departments="10"><a href="https://www.troyeslachampagne.com/sortez/agenda/" target="_blank" rel="noopener noreferrer">Troyes : agenda de l’office de tourisme et de la métropole</a></li>
+        <li data-departments="19"><a href="https://www.contreesvertes.com/agenda/" target="_blank" rel="noopener noreferrer">Tulle et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="84"><a href="https://www.vaison-la-romaine.com/agenda-evenements-ville/" target="_blank" rel="noopener noreferrer">Vaison-la-Romaine : agenda de la Ville</a></li>
+        <li data-departments="83"><a href="https://mairie-villecroze.fr/vivre-a-villecroze/agenda/" target="_blank" rel="noopener noreferrer">Villecroze : agenda de la commune</a></li>
+        <li data-departments="83"><a href="https://www.la-provence-verte.net/ot_varages/actualites.php" target="_blank" rel="noopener noreferrer">Varages : agenda de l’office de tourisme</a></li>
+        <li data-departments="26"><a href="https://www.valence-romans-tourisme.com/fr/sorganiser/sorties/tous-les-evenements/" target="_blank" rel="noopener noreferrer">Valence et Romans-sur-Isère : agenda de l’office de tourisme</a></li>
+        <li data-departments="59"><a href="https://www.tourismevalenciennes.fr/decouvrir/agenda/" target="_blank" rel="noopener noreferrer">Valenciennes et alentours : agenda touristique</a></li>
+        <li data-departments="27"><a href="https://www.nouvelle-normandie-tourisme.com/agenda/" target="_blank" rel="noopener noreferrer">Vernon, Giverny et alentours : agenda touristique</a></li>
+        <li data-departments="56"><a href="https://www.mairie-vannes.fr/agenda/" target="_blank" rel="noopener noreferrer">Vannes : agenda de la Ville</a></li>
+        <li data-departments="55"><a href="https://www.tourisme-verdun.com/agenda" target="_blank" rel="noopener noreferrer">Verdun et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="07"><a href="https://www.gorges-ardeche-pontdarc.fr/agenda-fetes-evenements-sorties-ardeche/" target="_blank" rel="noopener noreferrer">Vallon-Pont-d’Arc et Gorges de l’Ardèche : agenda touristique</a></li>
+        <li data-departments="70"><a href="https://tourisme-vesoul.fr/agenda/" target="_blank" rel="noopener noreferrer">Vesoul et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="05"><a href="https://www.sources-du-buech.com/evenements.html" target="_blank" rel="noopener noreferrer">Veynes et Sources du Buëch : agenda touristique</a></li>
+        <li data-departments="03"><a href="https://www.ville-vichy.fr/sortir-bouger/agenda/" target="_blank" rel="noopener noreferrer">Vichy : agenda de la Ville</a></li>
+        <li data-departments="83"><a href="https://www.mairie-vidauban.fr/index.php/agenda-vidauban-complet" target="_blank" rel="noopener noreferrer">Vidauban : agenda de la Ville</a></li>
+        <li data-departments="38 42 69"><a href="https://www.vienne-condrieu.com/agenda/" target="_blank" rel="noopener noreferrer">Vienne et Condrieu : agenda de l’office de tourisme</a></li>
+        <li data-departments="35"><a href="https://www.bretagne-vitre.com/vitre-agenda/tout-lagenda/" target="_blank" rel="noopener noreferrer">Vitré et alentours : agenda de l’office de tourisme</a></li>
+        <li data-departments="67"><a href="https://www.ville-wissembourg.eu/Agenda" target="_blank" rel="noopener noreferrer">Wissembourg : agenda de la Ville</a></li>
       </ul>
       </div>
       <div class="agenda-links-group">
@@ -391,6 +826,7 @@
       <ul>
         <li><a href="https://www.lesilesdeguadeloupe.com/agenda/" target="_blank" rel="noopener noreferrer">Guadeloupe : agenda des Îles de Guadeloupe</a></li>
         <li><a href="https://www.ot-mariegalante.com/manifestations" target="_blank" rel="noopener noreferrer">Guadeloupe : manifestations à Marie-Galante</a></li>
+        <li data-departments="971"><a href="https://guadeloupe.net/agenda/culturel" target="_blank" rel="noopener noreferrer">Guadeloupe : agenda culturel du site indépendant Guadeloupe.net</a></li>
       </ul>
       </div>
       <div class="agenda-links-group">
@@ -398,6 +834,7 @@
       <ul>
         <li><a href="https://agenda.franceguyane.fr/guyane" target="_blank" rel="noopener noreferrer">Guyane : agenda de France-Guyane</a></li>
         <li><a href="https://973.agendaculturel.fr/" target="_blank" rel="noopener noreferrer">Guyane : sorties du site Agenda Culturel</a></li>
+        <li data-departments="973"><a href="https://www.ville-kourou.fr/events/" target="_blank" rel="noopener noreferrer">Guyane : événements et actualités de la ville de Kourou</a></li>
       </ul>
       </div>
       <div class="agenda-links-group">
@@ -413,6 +850,7 @@
       <ul>
         <li><a href="https://www.mayotte.fr/vie-locale/evenements/agenda" target="_blank" rel="noopener noreferrer">Mayotte : agenda du Département-Région</a></li>
         <li><a href="https://www.sortiramayotte.fr/events" target="_blank" rel="noopener noreferrer">Mayotte : agenda indépendant Sortir à Mayotte</a></li>
+        <li data-departments="976"><a href="https://www.chiconi.fr/pratique/agenda-culturel-et-sportif" target="_blank" rel="noopener noreferrer">Mayotte : agenda culturel et sportif de Chiconi</a></li>
       </ul>
       </div>
       <div class="agenda-links-group">
@@ -432,24 +870,35 @@
       </ul>
       </div>
       <div class="agenda-links-group">
+      <h3>Saint-Barthélemy</h3>
+      <ul>
+        <li><a href="https://www.saintbarth-tourisme.com/fr" target="_blank" rel="noopener noreferrer">Saint-Barthélemy : sélection d’événements de l’office de tourisme, dates à vérifier</a></li>
+      </ul>
+      </div>
+      <div class="agenda-links-group">
       <h3>Saint-Martin</h3>
       <ul>
         <li><a href="https://www.escape-sxm.com/calendrier-evenements-saint-martin.html" target="_blank" rel="noopener noreferrer">Saint-Martin : sélection indépendante Escape des événements 2026</a></li>
+        <li><a href="https://guidesaintmartin.com/evenements/" target="_blank" rel="noopener noreferrer">Saint-Martin : agenda indépendant Guide Saint-Martin, côtés français et néerlandais</a></li>
       </ul>
       </div>
       <div class="agenda-links-group">
       <h3>Polynésie française</h3>
       <ul>
         <li><a href="https://tahititourisme.pf/agenda/" target="_blank" rel="noopener noreferrer">Polynésie française : agenda touristique</a></li>
+        <li><a href="https://toere.app/agenda" target="_blank" rel="noopener noreferrer">Polynésie française : agenda indépendant TOʻERE (source Tahiti Agenda)</a></li>
       </ul>
       </div>
       <div class="agenda-links-group">
       <h3>Nouvelle-Calédonie</h3>
       <ul>
         <li><a href="https://www.nouvellecaledonie.travel/pro/annuaire/evenements/" target="_blank" rel="noopener noreferrer">Nouvelle-Calédonie : agenda touristique</a></li>
+        <li><a href="https://www.sudtourisme.nc/trouvez-votre-bonheur/agenda-de-la-province-sud/agenda-du-mois/" target="_blank" rel="noopener noreferrer">Nouvelle-Calédonie : agenda du mois de la province Sud</a></li>
+        <li><a href="https://www.tourismeprovincenord.nc/agenda-du-nord/" target="_blank" rel="noopener noreferrer">Nouvelle-Calédonie : agenda touristique de la province Nord, dates à vérifier</a></li>
       </ul>
       </div>
 
+      </details>
     </section>
     <aside id="publicite-apres-agendas" class="ad-slot" aria-label="Publicité en préparation">
       <strong>Publicité · en préparation</strong>
