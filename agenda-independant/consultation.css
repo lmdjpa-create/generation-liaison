@@ -40,6 +40,8 @@ button:disabled { opacity: .6; cursor: not-allowed; }
 .result-credits summary { color: #743d1a; font-weight: 650; cursor: pointer; }
 .result-credits summary:focus-visible { outline: 3px solid #356c77; outline-offset: 3px; }
 .result-credits li { overflow-wrap: anywhere; }
+.ad-slot { margin-top: 1rem; padding: .8rem 1rem; border: 1px dashed #a48f7c; border-radius: .6rem; background: #fffcf8; }
+.ad-slot p { margin: .25rem 0 0; }
 .event { background: #fffcf8; border: 1px solid #eadfd1; border-radius: .6rem; padding: .8rem 1rem; min-width: 0; overflow-wrap: anywhere; }
 .event .event-place { color: #743d1a; font-weight: 700; margin: 0; }
 .event h3 { margin: .15rem 0 .35rem; }

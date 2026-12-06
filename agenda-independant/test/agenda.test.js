@@ -678,6 +678,12 @@ test('public site searches open sources without accessing or writing local data'
   await page.evaluate("document.getElementById('national-results').replaceChildren()");
   assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group a').length"), 140);
   assert.equal(await page.evaluate("document.querySelectorAll('input[name=titre], #save-event').length"), 0);
+  assert.equal(await page.evaluate("document.querySelector('meta[name=google-adsense-account]').content"), 'ca-pub-0597328941133117');
+  assert.match(await page.text('.ad-slot'), /Publicité · en préparation.*aucune publicité ni suivi publicitaire/us);
+  assert.equal(await page.evaluate("document.querySelectorAll('.ad-slot').length"), 3);
+  assert.equal(await page.evaluate("document.querySelector('section[aria-labelledby=collectivites]').nextElementSibling.id"), 'publicite-entre-agendas');
+  assert.equal(await page.evaluate("document.getElementById('publicite-entre-agendas').nextElementSibling.getAttribute('aria-labelledby')"), 'autres');
+  assert.equal(await page.evaluate("document.querySelector('section[aria-labelledby=autres]').nextElementSibling.className"), 'ad-slot');
   assert.deepEqual(requests.filter(request => request.path !== '/favicon.ico').map(request => request.path).sort(), ['/', '/consultation.css', '/public.js']);
   const national = { ...sourceRecord, Nom_du_POI: '<img src=x onerror=alert(1)>', Code_postal_et_commune: '65360#Saint-Martin' };
   await page.evaluate(`window.publicRequests = []; window.fetch = async (input, options) => {
