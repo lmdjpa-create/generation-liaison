@@ -718,6 +718,12 @@ test('public site searches open sources without accessing or writing local data'
   assert.equal(await page.evaluate("document.querySelector('#national-results h3 a').target"), '_blank');
   assert.equal(await page.evaluate("document.querySelector('#national-results h3 a').rel"), 'noopener noreferrer');
   assert.doesNotMatch(await page.text('#national-results'), /Voir la source/u);
+  assert.doesNotMatch(await page.text('#national-results article'), /Producteur fictif|Mise à jour|Licence Ouverte/u);
+  assert.equal(await page.evaluate("document.querySelector('#national-results .result-credits').open"), false);
+  assert.equal(await page.evaluate("document.querySelectorAll('#national-results .result-credits li').length"), 4);
+  await page.click('#national-results .result-credits summary');
+  assert.equal(await page.evaluate("document.querySelector('#national-results .result-credits').open"), true);
+  assert.match(await page.text('#national-results .result-credits'), /Premier jour.*Producteur fictif.*Licence Ouverte 2.0/us);
   assert.match(await page.text('#national-status'), /65360/u);
   await page.evaluate("(() => { const input = document.getElementById('date-start'); input.value = '9999-12-30'; input.dispatchEvent(new Event('input', { bubbles: true })); })()");
   assert.match(await page.text('#national-status'), /0 résultat\(s\).*filtre de dates/us);
@@ -733,6 +739,7 @@ test('public site searches open sources without accessing or writing local data'
   assert.equal(await page.evaluate("document.querySelector('#collectivite-results article').firstElementChild.className"), 'event-place');
   assert.equal(await page.evaluate("document.querySelector('#collectivite-results h3 a').textContent"), 'Marché exemple');
   assert.doesNotMatch(await page.text('#collectivite-results'), /Voir la source/u);
+  assert.doesNotMatch(await page.text('#collectivite-results article'), /Clermont Auvergne Volcans|Mise à jour|Licence Ouverte/u);
   assert.match(await page.text('#collectivite-results'), /Clermont Auvergne Volcans.*Licence Ouverte 2.0/us);
   await page.fill('#links-query', '973');
   assert.match(await page.text('#links-status'), /Guyane\. 2 lien/u);
@@ -985,6 +992,8 @@ test('local browser groups saved and source results by their exact day', {
   assert.equal(await page.evaluate("document.querySelector('#source-results article').firstElementChild.className"), 'event-place');
   assert.equal(await page.evaluate("document.querySelector('#source-results h3 a').href"), sourceRecord.URI_ID_du_POI);
   assert.doesNotMatch(await page.text('#source-results'), /Voir la source/u);
+  assert.doesNotMatch(await page.text('#source-results article'), /Producteur fictif|Mise à jour|Licence Ouverte/u);
+  assert.equal(await page.evaluate("document.querySelectorAll('#source-results .result-credits li').length"), 3);
   assert.equal(await page.evaluate("document.querySelector('#source-results article:last-of-type button').disabled"), true);
 });
 
@@ -1027,6 +1036,7 @@ test('browser prepares an import without overwriting drafts and keeps attributio
   assert.match(await page.text('#results'), /Producteur fictif.*2026-12-01.*Licence Ouverte 2.0/u);
   assert.equal(await page.evaluate("document.querySelector('#results h3 a').href"), provenance.url);
   assert.doesNotMatch(await page.text('#results'), /Voir la source/u);
+  assert.doesNotMatch(await page.text('#results article'), /Producteur fictif|Mise à jour|Licence Ouverte/u);
   await page.click('#results article button:first-child');
   await page.fill('#titre', 'Événement vérifié');
   await page.click('#save-event');

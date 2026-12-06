@@ -77,6 +77,22 @@ function dateHeading(parent, day) {
   parent.append(heading);
 }
 
+function appendCredits(parent, credits) {
+  if (!credits.length) return;
+  const details = document.createElement('details');
+  details.className = 'result-credits';
+  const summary = document.createElement('summary');
+  summary.textContent = 'Crédits et mises à jour des résultats';
+  const list = document.createElement('ul');
+  for (const credit of credits) {
+    const item = document.createElement('li');
+    item.textContent = credit;
+    list.append(item);
+  }
+  details.append(summary, list);
+  parent.append(details);
+}
+
 function sourceTitle(title, label, url) {
   const link = document.createElement('a');
   link.href = url;
@@ -125,10 +141,6 @@ function render() {
       location.textContent = event.lieu;
       const description = document.createElement('p');
       description.textContent = event.description;
-      const sourceInfo = document.createElement('p');
-      if (event.source) {
-        sourceInfo.textContent = `Informations adaptées de ${event.source.auteur} via DATAtourisme · Mise à jour de la source : ${event.source.miseAJour} · Licence Ouverte 2.0.`;
-      }
       const actions = document.createElement('div');
       actions.className = 'actions';
       const edit = document.createElement('button');
@@ -165,11 +177,12 @@ function render() {
       });
       actions.append(edit, remove);
       card.append(cityLine, title, details, location, description);
-      if (event.source) card.append(sourceInfo);
       card.append(actions);
       results.append(card);
     }
   }
+  appendCredits(results, matches.filter(event => event.source).map(event =>
+    `${event.titre} (${event.commune}) : informations adaptées de ${event.source.auteur} via DATAtourisme · Mise à jour : ${event.source.miseAJour} · Licence Ouverte 2.0`));
 }
 
 function filterAgendaLinks() {
@@ -452,8 +465,6 @@ function renderSource() {
       location.textContent = item.lieu ? `Lieu indiqué : ${item.lieu}` : 'Lieu précis à confirmer auprès de la source.';
       const periods = document.createElement('p');
       periods.textContent = `Périodes indiquées : ${agendaPeriods.formatPeriods(item.periodes)}`;
-      const credit = document.createElement('p');
-      credit.textContent = `Données : ${item.auteur} via DATAtourisme · Mise à jour : ${item.miseAJour} · Licence Ouverte 2.0`;
       const prepare = document.createElement('button');
       prepare.type = 'button';
       prepare.className = 'secondary';
@@ -465,7 +476,7 @@ function renderSource() {
       const actions = document.createElement('div');
       actions.className = 'actions';
       actions.append(prepare);
-      card.append(cityLine, title, location, periods, credit, actions);
+      card.append(cityLine, title, location, periods, actions);
       if (!ranges.length) {
         const unavailable = document.createElement('p');
         unavailable.textContent = 'Ajout indisponible : aucune période exploitable. Vérifiez la source.';
@@ -474,6 +485,8 @@ function renderSource() {
       sourceResults.append(card);
     }
   }
+  appendCredits(sourceResults, visible.map(item =>
+    `${item.titre} (${item.commune}) : ${item.auteur} via DATAtourisme · Mise à jour : ${item.miseAJour} · Licence Ouverte 2.0`));
 }
 sourceForm.addEventListener('submit', event => {
   event.preventDefault();
@@ -562,12 +575,12 @@ async function searchLocalSource(query) {
         location.textContent = item.lieu ? `Lieu indiqué : ${item.lieu}` : 'Lieu précis à confirmer auprès de la source.';
         const dates = document.createElement('p');
         dates.textContent = item.debut === item.fin ? `Date indiquée : ${item.debut}` : `Première date indiquée : ${item.debut} · Dernière date indiquée : ${item.fin}. Les dates intermédiaires sont à vérifier.`;
-        const credit = document.createElement('p');
-        credit.textContent = `Données : ${item.auteur}${item.auteur === publisher ? '' : ` via ${publisher}`} · Mise à jour ${item.miseAJourDuJeu ? 'du jeu' : 'de l’événement'} : ${item.miseAJour} · ${license}`;
-        card.append(cityLine, title, location, dates, credit);
+        card.append(cityLine, title, location, dates);
         localSourceResults.append(card);
       }
     }
+    appendCredits(localSourceResults, data.results.map(item =>
+      `${item.titre} (${item.commune}) : ${item.auteur}${item.auteur === publisher ? '' : ` via ${publisher}`} · Mise à jour ${item.miseAJourDuJeu ? 'du jeu' : 'de l’événement'} : ${item.miseAJour} · ${license}`));
     localSourcePrevious.disabled = data.page <= 1;
     localSourceNext.disabled = data.page >= 100 || data.page * 25 >= data.total;
     localSourcePages.hidden = data.total <= 25 && data.page === 1;

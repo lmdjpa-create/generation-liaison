@@ -36,6 +36,10 @@ button.secondary { color: #743d1a; background: #fff; }
 button:disabled { opacity: .6; cursor: not-allowed; }
 .results { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; }
 .results .date-heading { margin: 1rem 0 0; padding: .5rem .75rem; border-left: .3rem solid #a35423; background: #f5e5ce; font-size: 1.15rem; text-transform: capitalize; }
+.result-credits { margin-top: .5rem; padding: .65rem .8rem; border: 1px solid #e8ded2; border-radius: .5rem; }
+.result-credits summary { color: #743d1a; font-weight: 650; cursor: pointer; }
+.result-credits summary:focus-visible { outline: 3px solid #356c77; outline-offset: 3px; }
+.result-credits li { overflow-wrap: anywhere; }
 .event { background: #fffcf8; border: 1px solid #eadfd1; border-radius: .6rem; padding: .8rem 1rem; min-width: 0; overflow-wrap: anywhere; }
 .event .event-place { color: #743d1a; font-weight: 700; margin: 0; }
 .event h3 { margin: .15rem 0 .35rem; }

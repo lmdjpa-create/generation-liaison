@@ -33,6 +33,22 @@ function dateHeading(parent, day) {
   parent.append(heading);
 }
 
+function appendCredits(parent, credits) {
+  if (!credits.length) return;
+  const details = document.createElement('details');
+  details.className = 'result-credits';
+  const summary = document.createElement('summary');
+  summary.textContent = 'Crédits et mises à jour des résultats';
+  const list = document.createElement('ul');
+  for (const credit of credits) {
+    const item = document.createElement('li');
+    item.textContent = credit;
+    list.append(item);
+  }
+  details.append(summary, list);
+  parent.append(details);
+}
+
 function link(parent, url, label) {
   const element = document.createElement('a');
   element.href = url;
@@ -89,10 +105,11 @@ function renderNational() {
       card.append(title);
       line(card, item.lieu ? `Lieu indiqué : ${item.lieu}` : 'Lieu précis à confirmer auprès de la source.');
       line(card, `Périodes indiquées : ${formatPeriods(item.periodes)}`);
-      line(card, `Producteur : ${item.auteur} · Mise à jour : ${item.miseAJour} · Licence Ouverte 2.0`);
       results.append(card);
     }
   }
+  appendCredits(results, visible.map(item =>
+    `${item.titre} (${item.commune}) : ${item.auteur} via DATAtourisme · Mise à jour : ${item.miseAJour} · Licence Ouverte 2.0`));
   setPages('national', nationalData);
 }
 
@@ -211,10 +228,11 @@ async function searchLocal(query) {
         card.append(title);
         line(card, item.lieu ? `Lieu indiqué : ${item.lieu}` : 'Lieu précis à confirmer auprès de la source.');
         line(card, `Bornes indiquées : ${item.debut} — ${item.fin}`);
-        line(card, `Producteur : ${item.auteur} · Mise à jour${item.miseAJourDuJeu ? ' du jeu' : ''} : ${item.miseAJour} · ${licenses[query.source]}`);
         byId('collectivite-results').append(card);
       }
     }
+    appendCredits(byId('collectivite-results'), data.results.map(item =>
+      `${item.titre} (${item.commune}) : ${item.auteur} · Mise à jour${item.miseAJourDuJeu ? ' du jeu' : ''} : ${item.miseAJour} · ${licenses[query.source]}`));
     setPages('collectivite', data);
   } catch (error) {
     console.error('Recherche de collectivité impossible.', error);
