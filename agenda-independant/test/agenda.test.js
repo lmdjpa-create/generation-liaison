@@ -702,6 +702,11 @@ test('public site searches open sources without accessing or writing local data'
     "document.readyState === 'complete' && document.querySelectorAll('#links-group option').length > 1");
   assert.equal(await fs.readFile(path.join(publicDir, 'consultation.css'), 'utf8'),
     await fs.readFile(path.resolve(__dirname, '..', 'consultation.css'), 'utf8'));
+  assert.match(await page.evaluate('document.title'), /Agenda près de chez vous/u);
+  assert.match(await page.evaluate("document.querySelector('meta[name=description]').content"), /événements.*France et outre-mer/u);
+  assert.equal(await page.evaluate("document.head.querySelector('meta[name=google-site-verification]').content"), 'ihMML2QQTh8hv83kEtm1gY7LrLhttkKtwCdTv42bsts');
+  assert.equal(await page.evaluate("document.querySelector('link[rel=canonical]').href"), 'https://lmdjpa-create.github.io/generation-liaison/');
+  assert.equal(await page.evaluate("document.querySelector('meta[name=robots]')?.content.includes('noindex') || false"), false);
   await page.evaluate("document.getElementById('national-results').innerHTML = '<h3 class=\"date-heading\">Date</h3><article class=\"event\">Exemple 1</article><article class=\"event\">Exemple 2</article><details class=\"result-credits\"><summary>Sources</summary></details>'");
   for (const width of [1200, 320]) {
     await page.viewport(width, 800);
