@@ -168,6 +168,8 @@
     .topbar .brand-mark { background: rgba(255, 255, 255, .18); }
     .topbar .button.secondary { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .45); color: #fff; }
     .topbar .button.secondary:hover { background: rgba(255, 255, 255, .26); }
+    .topbar .button.public-agenda-link { background: #17684f; border-color: #17684f; color: #fff; }
+    .topbar .button.public-agenda-link:hover { background: #10513c; }
     .shell { width: min(1800px, calc(100% - 32px)); }
     .admin-body { display: block; }
     .side-nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; padding: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
@@ -374,7 +376,7 @@
         <div class="brand"><span class="brand-mark" aria-hidden="true">🤝</span><span>Administration Génération Liaison</span></div>
         <div class="top-actions">
           <span id="admin-name" class="muted"></span>
-          <a class="button secondary" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer">Agenda des sorties (site externe)</a>
+          <a class="button secondary public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer">Agenda des sorties</a>
           <button id="refresh-button" class="button secondary" type="button">Actualiser</button>
           <button id="logout-button" class="button secondary" type="button">Déconnexion</button>
         </div>

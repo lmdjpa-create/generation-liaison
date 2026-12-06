@@ -74,9 +74,10 @@
         .section-navigation button:focus-visible { outline: 3px solid #e8a400; outline-offset: 2px; }
         .public-agenda-link {
             display: inline-flex; align-items: center; min-height: 48px; padding: 10px 16px;
-            border: 2px solid #17684f; border-radius: 12px; background: #fff; color: #155e48;
+            border: 2px solid #17684f; border-radius: 12px; background: #17684f; color: #fff;
             font-weight: 700; text-decoration: underline; text-underline-offset: .2em;
         }
+        .public-agenda-link:hover { background: #10513c; }
         .card { background: white; padding: 25px; border-radius: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); margin-top: 20px; text-align: center; }
         input, select, textarea { width: 100%; padding: 15px; margin-bottom: 15px; border: 2px solid #ddd; border-radius: 8px; box-sizing: border-box; font-size: 1rem; }
         textarea { height: 100px; resize: none; }
@@ -1378,7 +1379,7 @@
 
     <section class="form-card" id="legal-guardian-verification-panel" style="display:none;">
         <h3>Vérification de votre tutelle légale</h3>
-        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties (site externe)</a>
+        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
         <p id="legal-guardian-verification-message" class="helper-text" aria-live="polite">L’accès aux profils des personnes accompagnées sera activé après validation par l’administration.</p>
         <p id="legal-guardian-documents-status" class="helper-text" aria-live="polite">Chargement des justificatifs…</p>
         <form id="legal-guardian-documents-form" class="form-grid">
@@ -1394,7 +1395,7 @@
     <div id="main-app-senior" style="display: none; text-align: center;">
         <div id="interests-onboarding-senior" hidden></div>
         <h1 aria-live="polite" style="font-size: 2.2rem; margin-top: 10px;">Bonjour <span id="welcome-senior-name">Personne accompagnée</span> ! <button type="button" class="account-avatar" aria-label="Ajouter ou modifier ma photo de profil" onclick="ouvrirPhotoProfil()"><img alt="" hidden><span aria-hidden="true">🧑</span></button></h1>
-        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties (site externe)</a>
+        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
         <div style="font-size: 1.2rem; color: #7f8c8d; margin-bottom: 25px; font-weight: bold;" id="date-senior">Chargement...</div>
         <div id="home-informations-senior" style="text-align:left;">
             <section class="form-card weather-widget" id="senior-weather-card" aria-labelledby="senior-weather-title">
@@ -2117,7 +2118,7 @@
 </div>
 <div id="screen-establishment" class="screen-container">
     <div class="header-mobile"><h2>Espace Directeur · Entreprise / Résidence</h2></div>
-    <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties (site externe)</a>
+    <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
     <div class="establishment-layout">
     <section class="form-card establishment-actions">
         <h3>Actions</h3>
@@ -2301,7 +2302,7 @@
 <div id="screen-staff" class="screen-container">
     <section class="form-card">
         <h2>Espace soignant</h2>
-        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties (site externe)</a>
+        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
         <button type="button" onclick="switchScreen('settings')">Plus — Réglages</button>
         <details class="senior-disclosure" data-close-on-mouse-leave>
             <summary>Informations sur le carnet et les messages</summary>
@@ -2386,7 +2387,7 @@
         <div>
             <h2>Bonjour <span id="welcome-aidant-name">!</span></h2>
         </div>
-        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties (site externe)</a>
+        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
     </div>
     <div id="home-informations-aidant">
         <section class="form-card">
@@ -2652,7 +2653,7 @@
 
 <!-- 🩺 3. INTERFACE PROFESSIONNEL -->
 <div id="screen-pro" class="screen-container" style="background-color: var(--pro-bg);">
-    <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties (site externe)</a>
+    <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
     <section class="form-card" id="professional-verification-panel" style="display:none;">
         <h3>Vérification de votre dossier intervenant</h3>
         <p id="professional-verification-message" class="helper-text" aria-live="polite">Votre dossier est en attente de vérification manuelle. L’accès à l’espace intervenant sera ouvert après validation.</p>

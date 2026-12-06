@@ -9,7 +9,7 @@ test('administrator can open the public outings agenda without sharing the sessi
   const start = source.indexOf('<section id="admin-view"');
   const end = source.indexOf('<button id="refresh-button"', start);
   assert.ok(start >= 0 && end > start);
-  assert.match(source.slice(start, end), /<a class="button secondary" href="https:\/\/lmdjpa-create\.github\.io\/generation-liaison\/" target="_blank" rel="noopener noreferrer">Agenda des sorties \(site externe\)<\/a>/);
+  assert.match(source.slice(start, end), /<a class="button secondary public-agenda-link" href="https:\/\/lmdjpa-create\.github\.io\/generation-liaison\/" target="_blank" rel="noopener noreferrer">Agenda des sorties<\/a>/);
 });
 
 test('administrator navigation moves focus to the selected section heading', () => {
