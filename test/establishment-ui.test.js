@@ -4,6 +4,60 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 
+test('establishment document retry uses the current session and preserves a replacement draft', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const start = source.indexOf('    let establishmentDocumentAuthorization = null;');
+  const end = source.indexOf('    async function chargerEtablissement()', start);
+  assert.ok(start >= 0 && end > start);
+  let authorization = 'Bearer first';
+  let handler;
+  const button = { disabled: false };
+  const country = { value: 'Belgique' };
+  const original = { type: 'application/pdf', size: 10 };
+  const replacement = { type: 'application/pdf', size: 12 };
+  const input = { files: [original], value: 'selected' };
+  const status = { textContent: '' };
+  const form = {
+    reset() {}, querySelector: () => button,
+    addEventListener(_name, listener) { handler = listener; }
+  };
+  const nodes = {
+    'establishment-document-form': form, 'establishment-document-country': country,
+    'establishment-document-file': input, 'establishment-document-status': status
+  };
+  const calls = [];
+  let finishUpload;
+  const context = {
+    document: { getElementById: id => nodes[id] },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: text => text },
+    SERVER_URL: '',
+    authHeaders: () => ({ Authorization: authorization }),
+    capturerSessionEtablissement() {
+      const captured = authorization;
+      return { headers: { Authorization: captured }, current: () => authorization === captured };
+    },
+    fetch: async (url, options) => {
+      calls.push({ url, options });
+      if (options.method === 'PUT') return new Promise(resolve => { finishUpload = resolve; });
+      return { document: null };
+    },
+    readResponse: async response => response
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  await context.chargerDocumentEtablissement();
+  const sending = handler({ preventDefault() {}, currentTarget: form });
+  assert.equal(calls[1].url, '/api/establishment/registration-document?country=Belgique');
+  assert.equal(calls[1].options.headers.Authorization, 'Bearer first');
+  input.files = [replacement];
+  finishUpload({ uploaded: true });
+  await sending;
+  assert.equal(input.value, 'selected');
+  assert.equal(button.disabled, false);
+  authorization = 'Bearer second';
+  await handler({ preventDefault() {}, currentTarget: form });
+  assert.equal(calls.length, 3);
+});
+
 test('administrator creates associated accounts only through the explicit form', async () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
   const start = source.indexOf('    function createEstablishmentAccountForm(item)');

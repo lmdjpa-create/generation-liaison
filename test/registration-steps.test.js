@@ -52,6 +52,10 @@ function createRegistration(role = 'aidant') {
     'reg-tablet-interest': 'none', 'reg-account-location': 'france'
   };
   for (const [id, value] of Object.entries(fields)) get(id).value = value;
+  if (role === 'establishment') {
+    get('reg-establishment-country').value = 'France';
+    get('reg-establishment-document').files = [{ type: 'application/pdf', size: 10 }];
+  }
   get('reg-role').options = [{ text: role }];
   get('reg-role').selectedIndex = 0;
   get('reg-tablet-interest').options = [{ text: 'Choix de tablette' }];
@@ -126,6 +130,16 @@ test('each profile retains its own required information and commune errors stay 
     }
     await app.context.etapeSuivanteInscription();
     await app.context.etapeSuivanteInscription();
+    if (role === 'establishment') {
+      app.get('reg-establishment-country').value = '';
+      app.get('reg-establishment-document').files = [];
+      await app.context.etapeSuivanteInscription();
+      assert.equal(app.focused(), 'reg-establishment-country');
+      app.get('reg-establishment-country').value = 'Belgique';
+      await app.context.etapeSuivanteInscription();
+      assert.equal(app.focused(), 'reg-establishment-document');
+      app.get('reg-establishment-document').files = [{ type: 'application/pdf', size: 10 }];
+    }
     if (role === 'aidant') {
       app.get('reg-legal-guardian').checked = true;
       await app.context.etapeSuivanteInscription();
@@ -228,6 +242,44 @@ test('registration sends a municipality only when the French option is chosen', 
     assert.equal(lookups, location === 'france' ? 1 : 0);
     if (location === 'france') assert.equal(credentials.accountCommune.code, '75056');
     else assert.equal(credentials.accountCommune, undefined);
+  }
+});
+
+test('establishment registration uploads only to the created session and exposes retry on failure', async () => {
+  for (const scenario of ['success', 'failure', 'session-changed']) {
+    const app = createRegistration('establishment');
+    app.get('reg-terms-accepted').checked = true;
+    app.get('reg-establishment-document-panel').hidden = true;
+    let uploaded = 0, retryShown = false;
+    const messages = [];
+    app.context.connectedUser = { id: scenario === 'session-changed' ? 'other' : 'created', role: 'establishment' };
+    app.context.localStorage = { getItem: () => 'token' };
+    app.context.SESSION_KEY = 'session';
+    app.context.window.generationLiaisonTranslateError = message => message;
+    app.context.requestSession = async () => ({ user: { id: 'created' }, token: 'token' });
+    app.context.capturerSessionEtablissement = () => ({ headers: { Authorization: 'Bearer token' }, current: () => true });
+    app.context.transmettreDocumentEtablissement = async (country, file, headers) => {
+      uploaded++;
+      assert.equal(country, 'France');
+      assert.equal(file.type, 'application/pdf');
+      assert.equal(headers.Authorization, 'Bearer token');
+      if (scenario === 'failure') throw new Error('Réseau indisponible.');
+    };
+    app.context.chargerDocumentEtablissement = async () => {};
+    app.get('establishment-document-panel').hidden = true;
+    app.context.document.querySelector = () => ({});
+    app.context.ouvrirActionEtablissement = () => { retryShown = true; };
+    app.context.showToast = message => messages.push(message);
+    const start = source.indexOf('    async function soumettreInscription()');
+    const end = source.indexOf('    function reinitialiserAlbumJournal()', start);
+    vm.runInNewContext(source.slice(start, end), app.context);
+    await app.context.soumettreInscription();
+    assert.equal(uploaded, scenario === 'session-changed' ? 0 : 1);
+    assert.equal(retryShown, scenario === 'failure');
+    if (scenario === 'failure') {
+      assert.match(messages[0], /Compte créé, mais justificatif non envoyé/);
+      assert.equal(app.get('establishment-document-country').value, 'France');
+    }
   }
 });
 
