@@ -823,15 +823,27 @@ test('public site searches open sources without accessing or writing local data'
   })()`);
   assert.doesNotMatch(await page.text('#national-status'), /date de fin est passée/u);
   assert.equal(await page.evaluate("document.getElementById('national-pages').hidden"), false);
-  await page.evaluate(`(() => {
-    document.getElementById('date-end').value = '';
-    const upcoming = document.getElementById('upcoming');
-    upcoming.checked = false;
-    upcoming.dispatchEvent(new Event('input', { bubbles: true }));
-  })()`);
+  await page.evaluate("document.getElementById('date-start').value = '1900-01-01'");
+  await page.click('#national-dates-clear');
+  assert.deepEqual(await page.evaluate(`[
+    document.getElementById('date-start').value, document.getElementById('date-end').value,
+    document.getElementById('upcoming').checked, document.getElementById('national-city').value
+  ]`), ['', '', false, 'Saint-Martin']);
+  assert.match(await page.text('#commune-selected'), /65360/u);
+  assert.equal(await page.evaluate('window.publicRequests.length'), 2);
   assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 4);
   await page.click('#national-next');
   await page.wait("document.getElementById('national-status').textContent.includes('Page 2')");
+  await page.evaluate(`(() => {
+    const end = document.getElementById('date-end');
+    end.value = '1900-01-01';
+    end.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 0);
+  await page.click('#national-dates-clear');
+  assert.match(await page.text('#national-status'), /Page 2/u);
+  assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 4);
+  assert.equal(await page.evaluate('window.publicRequests.length'), 3);
   await page.select('#collectivite-source', 'clermont');
   await page.fill('#collectivite-city', 'Clermont-Ferrand');
   await page.click('#collectivite-form button');
@@ -922,6 +934,15 @@ test('public site searches open sources without accessing or writing local data'
   }
   await page.click('#national-form button');
   await page.wait('window.pendingNational.length === 2');
+  await page.evaluate(`(() => {
+    const end = document.getElementById('date-end');
+    end.value = '1900-01-01';
+    end.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await page.click('#national-dates-clear');
+  assert.equal(await page.evaluate("document.getElementById('date-end').value"), '');
+  assert.equal(await page.evaluate('window.pendingNational.length'), 2);
+  assert.equal(await page.evaluate("document.querySelector('#national-form button').disabled"), true);
   await page.evaluate(`window.pendingNational[0].resolve(new Response(JSON.stringify({data: [${JSON.stringify(national)}], meta: {total: 1}})))`);
   await page.evaluate('new Promise(resolve => setTimeout(resolve, 50))');
   assert.equal(await page.evaluate("document.querySelector('#national-form button').disabled"), true);

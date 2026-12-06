@@ -635,6 +635,12 @@
         });
       });
       for (const id of ["date-start", "date-end", "upcoming"]) byId(id).addEventListener("input", renderNational);
+      byId("national-dates-clear").addEventListener("click", () => {
+        byId("date-start").value = "";
+        byId("date-end").value = "";
+        byId("upcoming").checked = false;
+        renderNational();
+      });
       byId("national-previous").addEventListener("click", () => searchNational({ ...nationalQuery, page: nationalQuery.page - 1 }));
       byId("national-next").addEventListener("click", () => searchNational({ ...nationalQuery, page: nationalQuery.page + 1 }));
       function invalidateCommunes() {

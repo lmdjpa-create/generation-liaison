@@ -29,6 +29,8 @@ Si les dates sont incomplètes ou inversées, les résultats et leur pagination 
 
 Si la date de fin est passée alors que le filtre des événements en cours ou à venir est actif, un message explique comment modifier ce choix.
 
+Sur l'agenda public, « Effacer les filtres de dates » remet à zéro les deux dates et la case des événements en cours ou à venir, sans modifier la commune, le type ou la page chargée et sans relancer de requête.
+
 La recherche de communes permet aussi de modifier le nom ou le département pendant une requête et de la relancer immédiatement : les anciennes propositions ne réapparaissent pas.
 
 Sur l'agenda public, trois emplacements indiquent que la publicité est en préparation : après la recherche nationale, entre les agendas des collectivités et les autres agendas, puis après la liste des autres agendas. Une balise AdSense passive est préparée pour la validation du site, mais aucun script publicitaire, cookie ou suivi n'est activé. La diffusion exige notamment l'approbation du site et la configuration du consentement et de la confidentialité.
