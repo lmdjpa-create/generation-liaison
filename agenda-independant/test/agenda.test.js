@@ -761,6 +761,104 @@ test('public site searches open sources without accessing or writing local data'
   await page.wait("document.getElementById('national-status').textContent.includes('indisponible')");
   assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 0);
   assert.equal(await page.evaluate("document.getElementById('national-pages').hidden"), true);
+
+  await page.fill('#national-city', 'Saint-Martin');
+  await page.evaluate('window.fetch = () => new Promise(resolve => { window.finishOldNational = resolve; })');
+  await page.click('#national-form button');
+  await page.wait("typeof window.finishOldNational === 'function'");
+  await page.fill('#national-city', 'Paris');
+  assert.match(await page.text('#national-status'), /critères ont changé/u);
+  await page.evaluate(`window.finishOldNational(new Response(JSON.stringify({data: [${JSON.stringify(national)}], meta: {total: 1}})))`);
+  await page.wait("!document.querySelector('#national-form button').disabled");
+  assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 0);
+  assert.equal(await page.evaluate("document.getElementById('national-pages').hidden"), true);
+  await page.evaluate(`window.fetch = async () => new Response(JSON.stringify({data: [
+    {...${JSON.stringify(sourceRecord)}, Nom_du_POI: 'Événement parisien', Code_postal_et_commune: '75001#Paris'}
+  ], meta: {total: 1}}))`);
+  await page.click('#national-form button');
+  await page.wait("document.querySelectorAll('#national-results article').length === 1");
+  assert.match(await page.text('#national-results'), /Événement parisien/u);
+  await page.click('#commune-results button');
+  assert.match(await page.text('#national-status'), /critères ont changé/u);
+  assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 0);
+
+  await page.evaluate('window.fetch = () => new Promise((resolve, reject) => { window.failOldNational = reject; })');
+  await page.click('#national-form button');
+  await page.wait("typeof window.failOldNational === 'function'");
+  await page.select('#national-type', 'brocante');
+  await page.evaluate("window.failOldNational(new Error('Ancienne recherche indisponible'))");
+  await page.wait("!document.querySelector('#national-form button').disabled");
+  assert.match(await page.text('#national-status'), /critères ont changé/u);
+  assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 0);
+
+  await page.evaluate('window.fetch = () => new Promise(resolve => { window.finishOldCollectivity = resolve; })');
+  await page.click('#collectivite-form button');
+  await page.wait("typeof window.finishOldCollectivity === 'function'");
+  await page.select('#collectivite-source', 'paris');
+  await page.fill('#collectivite-city', 'Paris');
+  await page.evaluate(`window.finishOldCollectivity(new Response(JSON.stringify({total_count: 1, results: [${JSON.stringify(collectiviteRecords.clermont)}]})))`);
+  await page.wait("!document.querySelector('#collectivite-form button').disabled");
+  assert.match(await page.text('#collectivite-status'), /critères ont changé/u);
+  assert.equal(await page.evaluate("document.querySelectorAll('#collectivite-results article').length"), 0);
+  assert.equal(await page.evaluate("document.getElementById('collectivite-pages').hidden"), true);
+  await page.evaluate(`window.fetch = async () => new Response(JSON.stringify({total_count: 1, results: [${JSON.stringify(collectiviteRecords.paris)}]}))`);
+  await page.click('#collectivite-form button');
+  await page.wait("document.querySelectorAll('#collectivite-results article').length === 1");
+  assert.match(await page.text('#collectivite-results'), /Vide-grenier exemple/u);
+  await page.evaluate('window.fetch = () => new Promise((resolve, reject) => { window.failOldCollectivity = reject; })');
+  await page.click('#collectivite-form button');
+  await page.wait("typeof window.failOldCollectivity === 'function'");
+  await page.select('#collectivite-type', 'brocante');
+  await page.evaluate("window.failOldCollectivity(new Error('Ancienne recherche indisponible'))");
+  await page.wait("!document.querySelector('#collectivite-form button').disabled");
+  assert.match(await page.text('#collectivite-status'), /critères ont changé/u);
+  assert.equal(await page.evaluate("document.querySelectorAll('#collectivite-results article').length"), 0);
+
+  await page.select('#national-type', 'tous');
+  await page.fill('#national-city', 'Saint-Martin');
+  await page.evaluate(`window.pendingNational = []; window.fetch = (url, options) => new Promise(resolve => {
+    window.pendingNational.push({resolve, signal: options.signal});
+  })`);
+  await page.click('#national-form button');
+  await page.wait('window.pendingNational.length === 1');
+  await page.fill('#national-city', 'Paris');
+  assert.equal(await page.evaluate("document.querySelector('#national-form button').disabled"), false);
+  if (await page.evaluate("typeof AbortSignal.any === 'function'")) {
+    assert.equal(await page.evaluate('window.pendingNational[0].signal.aborted'), true);
+  }
+  await page.click('#national-form button');
+  await page.wait('window.pendingNational.length === 2');
+  await page.evaluate(`window.pendingNational[0].resolve(new Response(JSON.stringify({data: [${JSON.stringify(national)}], meta: {total: 1}})))`);
+  await page.evaluate('new Promise(resolve => setTimeout(resolve, 50))');
+  assert.equal(await page.evaluate("document.querySelector('#national-form button').disabled"), true);
+  assert.match(await page.text('#national-status'), /Recherche sur DATAtourisme/u);
+  await page.evaluate(`window.pendingNational[1].resolve(new Response(JSON.stringify({data: [
+    {...${JSON.stringify(sourceRecord)}, Nom_du_POI: 'Nouvelle recherche', Code_postal_et_commune: '75001#Paris'}
+  ], meta: {total: 1}})))`);
+  await page.wait("document.querySelectorAll('#national-results article').length === 1");
+  assert.match(await page.text('#national-results'), /Nouvelle recherche/u);
+
+  await page.select('#collectivite-type', 'tous');
+  await page.evaluate(`window.pendingCollectivity = []; window.fetch = (url, options) => new Promise((resolve, reject) => {
+    window.pendingCollectivity.push({resolve, reject, signal: options.signal});
+  })`);
+  await page.click('#collectivite-form button');
+  await page.wait('window.pendingCollectivity.length === 1');
+  await page.fill('#collectivite-city', 'Paris 2');
+  assert.equal(await page.evaluate("document.querySelector('#collectivite-form button').disabled"), false);
+  if (await page.evaluate("typeof AbortSignal.any === 'function'")) {
+    assert.equal(await page.evaluate('window.pendingCollectivity[0].signal.aborted'), true);
+  }
+  await page.fill('#collectivite-city', 'Paris');
+  await page.click('#collectivite-form button');
+  await page.wait('window.pendingCollectivity.length === 2');
+  await page.evaluate("window.pendingCollectivity[0].reject(new Error('Ancienne recherche indisponible'))");
+  await page.evaluate('new Promise(resolve => setTimeout(resolve, 50))');
+  assert.equal(await page.evaluate("document.querySelector('#collectivite-form button').disabled"), true);
+  assert.match(await page.text('#collectivite-status'), /Recherche auprès de la collectivité/u);
+  await page.evaluate(`window.pendingCollectivity[1].resolve(new Response(JSON.stringify({total_count: 1, results: [${JSON.stringify(collectiviteRecords.paris)}]})))`);
+  await page.wait("document.querySelectorAll('#collectivite-results article').length === 1");
+  assert.match(await page.text('#collectivite-results'), /Vide-grenier exemple/u);
 });
 
 const collectiviteRecords = {

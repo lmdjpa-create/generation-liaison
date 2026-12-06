@@ -7,6 +7,11 @@ const { validDate, parsePeriods, periodDay, formatPeriods, boundsDay, groupByDay
 
 const byId = id => document.getElementById(id);
 const fetchPublic = (url, options) => fetch(url, { ...options, credentials: 'omit', referrerPolicy: 'no-referrer' });
+const searchFetch = controller => (url, options) => fetchPublic(url, {
+  ...options,
+  signal: typeof AbortSignal.any === 'function'
+    ? AbortSignal.any([options.signal, controller.signal]) : options.signal
+});
 const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/gu, '')
   .toLocaleLowerCase('fr').replace(/[-\u2010-\u2015'\u2019]/gu, ' ').replace(/\s+/gu, ' ').trim();
 const localDate = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -16,8 +21,12 @@ let selectedCommune = null;
 let nationalData = null;
 let nationalQuery = null;
 let nationalLoading = false;
+let nationalRevision = 0;
+let nationalController = null;
 let collectivityQuery = null;
 let collectivityLoading = false;
+let collectivityRevision = 0;
+let collectivityController = null;
 
 function line(parent, value) {
   const element = document.createElement('p');
@@ -115,29 +124,56 @@ function renderNational() {
 
 async function searchNational(query) {
   if (nationalLoading) return;
+  const revision = nationalRevision;
+  const controller = new AbortController();
+  nationalController = controller;
   nationalLoading = true;
   byId('national-form').querySelector('button').disabled = true;
   byId('national-pages').hidden = true;
   byId('national-results').replaceChildren();
   byId('national-status').textContent = 'Recherche sur DATAtourisme…';
   nationalData = null;
+  nationalQuery = null;
   try {
-    nationalData = await searchDatatourisme(query.commune, { ...query, fetchImpl: fetchPublic });
+    const data = await searchDatatourisme(query.commune, { ...query, fetchImpl: searchFetch(controller) });
+    if (revision !== nationalRevision) return;
+    nationalData = data;
     nationalQuery = query;
     renderNational();
   } catch (error) {
-    console.error('Recherche DATAtourisme impossible.', error);
-    byId('national-status').textContent = 'La source est indisponible ou inaccessible depuis ce navigateur. Réessayez plus tard.';
+    if (revision === nationalRevision) {
+      console.error('Recherche DATATourisme impossible.', error);
+      byId('national-status').textContent = 'La source est indisponible ou inaccessible depuis ce navigateur. Réessayez plus tard.';
+    }
   } finally {
-    nationalLoading = false;
-    byId('national-form').querySelector('button').disabled = false;
+    if (revision === nationalRevision) {
+      nationalController = null;
+      nationalLoading = false;
+      byId('national-form').querySelector('button').disabled = false;
+    }
   }
 }
 
+function invalidateNational() {
+  if (!nationalLoading && !nationalQuery) return;
+  nationalRevision++;
+  if (nationalController) nationalController.abort();
+  nationalController = null;
+  nationalLoading = false;
+  byId('national-form').querySelector('button').disabled = false;
+  nationalData = null;
+  nationalQuery = null;
+  byId('national-results').replaceChildren();
+  byId('national-pages').hidden = true;
+  byId('national-status').textContent = 'Les critères ont changé. Lancez une nouvelle recherche.';
+}
+
 byId('national-city').addEventListener('input', () => {
+  invalidateNational();
   selectedCommune = null;
   byId('commune-selected').textContent = '';
 });
+byId('national-type').addEventListener('change', invalidateNational);
 byId('national-form').addEventListener('submit', event => {
   event.preventDefault();
   const commune = byId('national-city').value.trim();
@@ -182,6 +218,7 @@ byId('commune-form').addEventListener('submit', async event => {
         button.className = 'secondary';
         button.textContent = `${commune.nom} (${postal}, ${commune.departement})`;
         button.addEventListener('click', () => {
+          invalidateNational();
           selectedCommune = { nom: commune.nom, postal };
           byId('national-city').value = commune.nom;
           byId('commune-selected').textContent = `${commune.nom} (${postal}, ${commune.departement}) sélectionné. Lancez la recherche DATAtourisme.`;
@@ -206,13 +243,18 @@ const licenses = {
 };
 async function searchLocal(query) {
   if (collectivityLoading) return;
+  const revision = collectivityRevision;
+  const controller = new AbortController();
+  collectivityController = controller;
   collectivityLoading = true;
   byId('collectivite-form').querySelector('button').disabled = true;
   byId('collectivite-pages').hidden = true;
   byId('collectivite-results').replaceChildren();
   byId('collectivite-status').textContent = 'Recherche auprès de la collectivité…';
+  collectivityQuery = null;
   try {
-    const data = await searchCollectivite(query.source, query.commune, { ...query, fetchImpl: fetchPublic });
+    const data = await searchCollectivite(query.source, query.commune, { ...query, fetchImpl: searchFetch(controller) });
+    if (revision !== collectivityRevision) return;
     collectivityQuery = query;
     byId('collectivite-status').textContent = `Page ${data.page} · ${data.results.length} résultat(s) affiché(s) sur ${data.total} correspondance(s).` +
       (data.ignored ? ` ${data.ignored} résultat(s) incomplet(s) non affiché(s).` : '') +
@@ -235,12 +277,33 @@ async function searchLocal(query) {
       `${item.titre} (${item.commune}) : ${item.auteur} · Mise à jour${item.miseAJourDuJeu ? ' du jeu' : ''} : ${item.miseAJour} · ${licenses[query.source]}`));
     setPages('collectivite', data);
   } catch (error) {
-    console.error('Recherche de collectivité impossible.', error);
-    byId('collectivite-status').textContent = 'La source est indisponible ou inaccessible depuis ce navigateur. Réessayez plus tard.';
+    if (revision === collectivityRevision) {
+      console.error('Recherche de collectivité impossible.', error);
+      byId('collectivite-status').textContent = 'La source est indisponible ou inaccessible depuis ce navigateur. Réessayez plus tard.';
+    }
   } finally {
-    collectivityLoading = false;
-    byId('collectivite-form').querySelector('button').disabled = false;
+    if (revision === collectivityRevision) {
+      collectivityController = null;
+      collectivityLoading = false;
+      byId('collectivite-form').querySelector('button').disabled = false;
+    }
   }
+}
+function invalidateCollectivity() {
+  if (!collectivityLoading && !collectivityQuery) return;
+  collectivityRevision++;
+  if (collectivityController) collectivityController.abort();
+  collectivityController = null;
+  collectivityLoading = false;
+  byId('collectivite-form').querySelector('button').disabled = false;
+  collectivityQuery = null;
+  byId('collectivite-results').replaceChildren();
+  byId('collectivite-pages').hidden = true;
+  byId('collectivite-status').textContent = 'Les critères ont changé. Lancez une nouvelle recherche.';
+}
+byId('collectivite-city').addEventListener('input', invalidateCollectivity);
+for (const id of ['collectivite-source', 'collectivite-type', 'collectivite-upcoming']) {
+  byId(id).addEventListener('change', invalidateCollectivity);
 }
 byId('collectivite-form').addEventListener('submit', event => {
   event.preventDefault();
