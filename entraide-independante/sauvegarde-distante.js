@@ -3,7 +3,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const { pipeline } = require('node:stream/promises');
-const { Transform } = require('node:stream');
+const { Transform, addAbortSignal } = require('node:stream');
 const { S3Client, PutObjectCommand, GetObjectCommand, ListObjectsV2Command } = require('@aws-sdk/client-s3');
 const { saveDatabase } = require('./sauvegarde');
 
@@ -44,12 +44,14 @@ function validateManifestKey(key) {
 }
 
 async function readObject(client, key, signal) {
+  const abortSignal = signalWithTimeout(signal);
   const response = await client.send(new GetObjectCommand({ Bucket: BUCKET, Key: key }), {
-    abortSignal: signalWithTimeout(signal)
+    abortSignal
   });
-  if (!response.Body || typeof response.Body[Symbol.asyncIterator] !== 'function') {
+  if (!response.Body || typeof response.Body[Symbol.asyncIterator] !== 'function' || typeof response.Body.destroy !== 'function') {
     throw new Error('Objet distant illisible.');
   }
+  addAbortSignal(abortSignal, response.Body);
   return response;
 }
 

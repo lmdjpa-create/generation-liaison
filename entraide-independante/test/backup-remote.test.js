@@ -121,6 +121,62 @@ test('backup monitoring checks freshness and integrity across listing pages', as
   await assert.rejects(checkLatestBackup(client, 0), /Délai de surveillance/u);
 });
 
+test('independent monitoring requires only listing and reading backups', async t => {
+  const storage = new FakeStorage();
+  const key = await backupToObjectStorage(storage, source(t));
+  const before = [...storage.objects].map(([name, object]) => [name, Buffer.from(object.body)]);
+  const operations = [];
+  const readOnly = {
+    send(command, options) {
+      assert.ok(command instanceof ListObjectsV2Command || command instanceof GetObjectCommand);
+      operations.push(command.constructor.name);
+      return storage.send(command, options);
+    }
+  };
+  assert.equal((await checkLatestBackup(readOnly, 3600000)).key, key);
+  assert.ok(operations.includes('ListObjectsV2Command'));
+  assert.equal(operations.filter(name => name === 'GetObjectCommand').length, 2);
+  assert.deepEqual([...storage.objects].map(([name, object]) => [name, object.body]), before);
+});
+
+test('backup monitoring aborts stalled manifest and backup streams', async t => {
+  const client = new FakeStorage();
+  await backupToObjectStorage(client, source(t));
+  const send = client.send.bind(client);
+  const deadlines = [];
+  t.mock.method(AbortSignal, 'timeout', milliseconds => {
+    assert.equal(milliseconds, 5 * 60 * 1000);
+    const deadline = new AbortController();
+    deadlines.push(deadline);
+    return deadline.signal;
+  });
+  for (const { suffix, timeout } of [
+    { suffix: '.json', timeout: false },
+    { suffix: '.sqlite', timeout: false },
+    { suffix: '.sqlite', timeout: true }
+  ]) {
+    let started;
+    const reading = new Promise(resolve => { started = resolve; });
+    let stalled;
+    client.send = async command => {
+      const response = await send(command);
+      if (command instanceof GetObjectCommand && command.input.Key.endsWith(suffix)) {
+        response.Body.destroy();
+        stalled = new Readable({ read() { started(); } });
+        response.Body = stalled;
+      }
+      return response;
+    };
+    const controller = new AbortController();
+    const checking = checkLatestBackup(client, 3600000, { signal: controller.signal });
+    await reading;
+    if (timeout) deadlines.at(-1).abort(new DOMException('Délai dépassé', 'TimeoutError'));
+    else controller.abort();
+    await assert.rejects(checking, error => error.name === 'AbortError');
+    assert.equal(stalled.destroyed, true);
+  }
+});
+
 test('the official S3 client streams signed uploads and downloads using the S3 protocol', async t => {
   const objects = new Map();
   const server = http.createServer(async (req, res) => {
