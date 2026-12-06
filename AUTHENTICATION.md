@@ -436,6 +436,8 @@ Les photos proviennent des ressources de l’application et leurs crédits sont 
 
 ## Administrations indépendantes
 
+Tous les profils connectés et l'administration disposent d'un lien vers l'agenda public des sorties en lecture seule. Cet agenda est distinct des rendez-vous privés : aucun compte ni jeton de session ne lui est transmis. Les recherches effectuées sur cette page sont envoyées aux sources indiquées sur celle-ci.
+
 L’administration complète propose des liens vers les administrations de dons/troc, du réseau social et de l’agenda associatif. Configurez respectivement `INDEPENDENT_EXCHANGE_ADMIN_URL`, `INDEPENDENT_SOCIAL_ADMIN_URL` et `INDEPENDENT_AGENDA_ADMIN_URL` avec des URL HTTPS sans identifiants, paramètres ni fragment, uniquement après mise en place de ces services. Une adresse vide reste indiquée comme non configurée.
 
 Pour afficher les liens publics sur l’accueil, configurez séparément `INDEPENDENT_EXCHANGE_PUBLIC_URL`, `INDEPENDENT_SOCIAL_PUBLIC_URL` et `INDEPENDENT_AGENDA_PUBLIC_URL` avec les adresses HTTPS publiques correspondantes, sans identifiants, paramètres ni fragment. Seuls les services dont l’adresse publique est configurée sont affichés ; ne renseignez jamais une adresse d’administration dans ces variables.

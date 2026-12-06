@@ -9,6 +9,12 @@ const mobileSource = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html
 const privacySource = fs.readFileSync(path.join(__dirname, '..', 'privacy-policy.html'), 'utf8');
 const salesTerms = fs.readFileSync(path.join(__dirname, '..', 'cgv.html'), 'utf8');
 
+test('homepage provides passive AdSense site verification without loading ads', () => {
+  const head = source.slice(source.indexOf('<head>'), source.indexOf('</head>'));
+  assert.match(head, /<meta name="google-adsense-account" content="ca-pub-0597328941133117"\s*\/>/);
+  assert.doesNotMatch(source, /googlesyndication\.com|adsbygoogle/);
+});
+
 test('future paid offers are clearly distinguished from available services', () => {
   const start = source.indexOf('<summary>Offres et paiements : ce qui est prévu</summary>');
   assert.ok(start >= 0);

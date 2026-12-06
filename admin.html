@@ -39,7 +39,7 @@
     .topbar { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 18px 22px; }
     .brand { display: flex; align-items: center; gap: 12px; font-size: 1.15rem; font-weight: 800; }
     .brand-mark { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 12px; background: var(--mint); }
-    .top-actions { display: flex; align-items: center; gap: 14px; }
+    .top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
     .muted, .hint { color: var(--muted); }
     .welcome { margin: 28px 0 18px; }
     .welcome h1 { margin: 0 0 5px; font-size: clamp(1.7rem, 3vw, 2.3rem); }
@@ -374,6 +374,7 @@
         <div class="brand"><span class="brand-mark" aria-hidden="true">🤝</span><span>Administration Génération Liaison</span></div>
         <div class="top-actions">
           <span id="admin-name" class="muted"></span>
+          <a class="button secondary" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer">Agenda des sorties (site externe)</a>
           <button id="refresh-button" class="button secondary" type="button">Actualiser</button>
           <button id="logout-button" class="button secondary" type="button">Déconnexion</button>
         </div>

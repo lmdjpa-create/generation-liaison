@@ -1,7 +1,8 @@
 import { PushNotifications } from '@capacitor/push-notifications';
 import { Browser } from '@capacitor/browser';
 
-window.openCalendarAuthorization = async url => Browser.open({ url });
+window.openExternalPage = async url => Browser.open({ url });
+window.openCalendarAuthorization = window.openExternalPage;
 
 if (window.Capacitor?.isNativePlatform()) {
   PushNotifications.addListener('pushNotificationActionPerformed', ({ notification }) => {
