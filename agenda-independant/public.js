@@ -7,10 +7,21 @@ const { validDate, parsePeriods, periodDay, formatPeriods, boundsDay, groupByDay
 
 const byId = id => document.getElementById(id);
 const fetchPublic = (url, options) => fetch(url, { ...options, credentials: 'omit', referrerPolicy: 'no-referrer' });
+function combinedSignal(signals) {
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any(signals);
+  const combined = new AbortController();
+  for (const signal of signals) {
+    if (signal.aborted) {
+      combined.abort(signal.reason);
+      break;
+    }
+    signal.addEventListener('abort', () => combined.abort(signal.reason), { once: true, signal: combined.signal });
+  }
+  return combined.signal;
+}
 const searchFetch = controller => (url, options) => fetchPublic(url, {
   ...options,
-  signal: typeof AbortSignal.any === 'function'
-    ? AbortSignal.any([options.signal, controller.signal]) : options.signal
+  signal: combinedSignal([options.signal, controller.signal])
 });
 const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/gu, '')
   .toLocaleLowerCase('fr').replace(/[-\u2010-\u2015'\u2019]/gu, ' ').replace(/\s+/gu, ' ').trim();
@@ -23,6 +34,9 @@ let nationalQuery = null;
 let nationalLoading = false;
 let nationalRevision = 0;
 let nationalController = null;
+let communeRevision = 0;
+let communeLoading = false;
+let communeController = null;
 let collectivityQuery = null;
 let collectivityLoading = false;
 let collectivityRevision = 0;
@@ -78,13 +92,22 @@ function renderNational() {
   if (!nationalData || !nationalQuery) return;
   const results = byId('national-results');
   results.replaceChildren();
-  const start = byId('date-start').value;
-  const end = byId('date-end').value;
-  if ((start && !validDate(start)) || (end && !validDate(end)) || (start && end && start > end)) {
+  const startInput = byId('date-start');
+  const endInput = byId('date-end');
+  const start = startInput.value;
+  const end = endInput.value;
+  if (!startInput.validity.valid || !endInput.validity.valid ||
+      (start && !validDate(start)) || (end && !validDate(end)) || (start && end && start > end)) {
+    byId('national-pages').hidden = true;
     byId('national-status').textContent = 'Vérifiez les dates : le début doit précéder ou égaler la fin.';
     return;
   }
   const today = localDate(new Date());
+  if (byId('upcoming').checked && end && end < today) {
+    byId('national-pages').hidden = true;
+    byId('national-status').textContent = 'La date de fin est passée. Modifiez-la ou décochez « dates en cours ou à venir ».';
+    return;
+  }
   const earliest = byId('upcoming').checked && (!start || today > start) ? today : start;
   const filtering = Boolean(start || end || byId('upcoming').checked);
   let unknown = 0;
@@ -188,26 +211,38 @@ for (const id of ['date-start', 'date-end', 'upcoming']) byId(id).addEventListen
 byId('national-previous').addEventListener('click', () => searchNational({ ...nationalQuery, page: nationalQuery.page - 1 }));
 byId('national-next').addEventListener('click', () => searchNational({ ...nationalQuery, page: nationalQuery.page + 1 }));
 
-for (const input of [byId('commune-query'), departments]) {
-  input.addEventListener('input', () => {
-    byId('commune-results').replaceChildren();
-    byId('commune-status').textContent = '';
-  });
+function invalidateCommunes() {
+  const status = byId('commune-status');
+  const changedMessage = 'Les critères ont changé. Lancez une nouvelle recherche.';
+  const showChanged = communeLoading || status.textContent === changedMessage;
+  communeRevision++;
+  if (communeController) communeController.abort();
+  communeController = null;
+  communeLoading = false;
+  byId('commune-form').querySelector('button').disabled = false;
+  byId('commune-results').replaceChildren();
+  status.textContent = showChanged ? changedMessage : '';
 }
+byId('commune-query').addEventListener('input', invalidateCommunes);
+departments.addEventListener('change', invalidateCommunes);
 byId('commune-form').addEventListener('submit', async event => {
   event.preventDefault();
+  if (communeLoading) return;
   const query = byId('commune-query').value.trim();
   if (!validPlace(query)) {
     byId('commune-status').textContent = 'Indiquez un nom de commune ou un code postal valide.';
     return;
   }
-  const form = event.currentTarget;
-  const controls = [...form.elements];
-  controls.forEach(control => { control.disabled = true; });
+  const revision = communeRevision;
+  const controller = new AbortController();
+  communeController = controller;
+  communeLoading = true;
+  byId('commune-form').querySelector('button').disabled = true;
   byId('commune-results').replaceChildren();
   byId('commune-status').textContent = 'Recherche des communes…';
   try {
-    const data = await findCommunes(query, fetchPublic, departments.value);
+    const data = await findCommunes(query, searchFetch(controller), departments.value);
+    if (revision !== communeRevision) return;
     byId('commune-status').textContent = data.communes.length
       ? `${data.communes.length} commune(s) proposée(s), au maximum 10. Choisissez un code postal.${data.ignored ? ` ${data.ignored} résultat(s) incomplet(s) non affiché(s).` : ''}`
       : `Aucune commune proposée. Vérifiez le nom ou le code postal.${data.ignored ? ` ${data.ignored} résultat(s) incomplet(s) non affiché(s).` : ''}`;
@@ -228,10 +263,16 @@ byId('commune-form').addEventListener('submit', async event => {
       }
     }
   } catch (error) {
-    console.error('Recherche de commune impossible.', error);
-    byId('commune-status').textContent = 'Le répertoire des communes est indisponible. Vous pouvez saisir une commune directement.';
+    if (revision === communeRevision) {
+      console.error('Recherche de commune impossible.', error);
+      byId('commune-status').textContent = 'Le répertoire des communes est indisponible. Vous pouvez saisir une commune directement.';
+    }
   } finally {
-    controls.forEach(control => { control.disabled = false; });
+    if (revision === communeRevision) {
+      communeController = null;
+      communeLoading = false;
+      byId('commune-form').querySelector('button').disabled = false;
+    }
   }
 });
 

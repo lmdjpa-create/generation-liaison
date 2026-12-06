@@ -25,17 +25,24 @@
   }
   function formatPeriods(value) {
     return value.split('|').map(period => {
-      const match = period.match(/^(\d{4})-(\d{2})-(\d{2})<->(\d{4})-(\d{2})-(\d{2})$/u);
-      if (!match) return period;
-      const start = `${match[3]}/${match[2]}/${match[1]}`;
-      const end = `${match[6]}/${match[5]}/${match[4]}`;
+      const { ranges, unknown } = parsePeriods(period);
+      if (unknown) return `${period} (à vérifier)`;
+      const [from, to] = ranges[0];
+      const start = from.split('-').reverse().join('/');
+      const end = to.split('-').reverse().join('/');
       return start === end ? start : `${start} au ${end}`;
     }).join(' ; ');
   }
   function boundsDay(start, end) {
     if (!/^\d{4}-\d{2}-\d{2}(?:$|T)/u.test(start) || !/^\d{4}-\d{2}-\d{2}(?:$|T)/u.test(end)) return '';
     const day = start.slice(0, 10);
-    return validDate(day) && day === end.slice(0, 10) ? day : '';
+    if (!validDate(day) || day !== end.slice(0, 10)) return '';
+    if (start.slice(11, 13) === '24' || end.slice(11, 13) === '24') return '';
+    const startTime = Date.parse(start);
+    const endTime = Date.parse(end);
+    if (Number.isNaN(startTime) || Number.isNaN(endTime)) return '';
+    if (start.length > 10 && end.length > 10 && startTime > endTime) return '';
+    return day;
   }
   function groupByDay(items, getDay) {
     const groups = new Map();

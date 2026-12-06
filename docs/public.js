@@ -38,17 +38,24 @@
         }
         function formatPeriods(value) {
           return value.split("|").map((period) => {
-            const match = period.match(/^(\d{4})-(\d{2})-(\d{2})<->(\d{4})-(\d{2})-(\d{2})$/u);
-            if (!match) return period;
-            const start = `${match[3]}/${match[2]}/${match[1]}`;
-            const end = `${match[6]}/${match[5]}/${match[4]}`;
+            const { ranges, unknown } = parsePeriods(period);
+            if (unknown) return `${period} (à vérifier)`;
+            const [from, to] = ranges[0];
+            const start = from.split("-").reverse().join("/");
+            const end = to.split("-").reverse().join("/");
             return start === end ? start : `${start} au ${end}`;
           }).join(" ; ");
         }
         function boundsDay(start, end) {
           if (!/^\d{4}-\d{2}-\d{2}(?:$|T)/u.test(start) || !/^\d{4}-\d{2}-\d{2}(?:$|T)/u.test(end)) return "";
           const day = start.slice(0, 10);
-          return validDate(day) && day === end.slice(0, 10) ? day : "";
+          if (!validDate(day) || day !== end.slice(0, 10)) return "";
+          if (start.slice(11, 13) === "24" || end.slice(11, 13) === "24") return "";
+          const startTime = Date.parse(start);
+          const endTime = Date.parse(end);
+          if (Number.isNaN(startTime) || Number.isNaN(endTime)) return "";
+          if (start.length > 10 && end.length > 10 && startTime > endTime) return "";
+          return day;
         }
         function groupByDay(items, getDay) {
           const groups = /* @__PURE__ */ new Map();
@@ -101,7 +108,18 @@
         }
         return JSON.parse(new TextDecoder().decode(buffer));
       }
-      module.exports = { readJson };
+      async function fetchJson(url, fetchImpl, limit, source = "Source") {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(new DOMException("Délai dépassé", "TimeoutError")), 12e3);
+        try {
+          const response = await fetchImpl(url, { signal: controller.signal, redirect: "error" });
+          if (!response.ok) throw new Error(`${source} indisponible : HTTP ${response.status}`);
+          return await readJson(response, limit);
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+      module.exports = { readJson, fetchJson };
     }
   });
 
@@ -110,7 +128,7 @@
     "agenda-independant/datatourisme.js"(exports, module) {
       "use strict";
       var { validDate } = require_periodes();
-      var { readJson } = require_read_json();
+      var { fetchJson } = require_read_json();
       var endpoint = "https://tabular-api.data.gouv.fr/api/resources/2c6023f2-ffce-4c1a-9728-bdc020e463b5/data/";
       var fields = ["Nom_du_POI", "Code_postal_et_commune", "Periodes_regroupees", "Createur_de_la_donnee", "Date_de_mise_a_jour", "URI_ID_du_POI", "Categories_de_POI"];
       var brocanteCategories = /* @__PURE__ */ new Set([
@@ -127,9 +145,7 @@
         if (type === "brocante") {
           url.searchParams.set("or", "(Categories_de_POI__contains.GarageSale,Categories_de_POI__contains.BricABrac)");
         }
-        const response = await fetchImpl(url, { signal: AbortSignal.timeout(12e3), redirect: "error" });
-        if (!response.ok) throw new Error(`Source indisponible : HTTP ${response.status}`);
-        const data = await readJson(response, 1024 * 1024);
+        const data = await fetchJson(url, fetchImpl, 1024 * 1024);
         if (!Array.isArray(data.data) || !data.meta || !Number.isInteger(data.meta.total) || data.meta.total < 0 || data.data.length > 25) {
           throw new Error("Format de la source inattendu.");
         }
@@ -183,7 +199,7 @@
   var require_collectivites = __commonJS({
     "agenda-independant/collectivites.js"(exports, module) {
       "use strict";
-      var { readJson } = require_read_json();
+      var { fetchJson } = require_read_json();
       var sources = {
         nantes: {
           name: "Nantes Métropole",
@@ -295,11 +311,6 @@
         }
         return fallback;
       }
-      async function fetchJson(url, fetchImpl, limit) {
-        const response = await fetchImpl(url, { signal: AbortSignal.timeout(12e3), redirect: "error" });
-        if (!response.ok) throw new Error(`Source indisponible : HTTP ${response.status}`);
-        return readJson(response, limit);
-      }
       async function searchCollectivite(source, commune, { type = "tous", page = 1, upcoming = false, fetchImpl = fetch } = {}) {
         const config = sources[source];
         if (!config) throw new Error("Source inconnue.");
@@ -405,7 +416,7 @@
   var require_communes = __commonJS({
     "agenda-independant/communes.js"(exports, module) {
       "use strict";
-      var { readJson } = require_read_json();
+      var { fetchJson } = require_read_json();
       async function findCommunes(query, fetchImpl = fetch, departement = "") {
         const url = new URL("https://geo.api.gouv.fr/communes");
         const isPostal = /^\d{5}$/u.test(query);
@@ -414,9 +425,7 @@
         if (!isPostal) url.searchParams.set("boost", "population");
         url.searchParams.set("fields", "nom,code,codesPostaux,departement");
         url.searchParams.set("limit", "10");
-        const response = await fetchImpl(url, { signal: AbortSignal.timeout(12e3), redirect: "error" });
-        if (!response.ok) throw new Error(`Répertoire indisponible : HTTP ${response.status}`);
-        const data = await readJson(response, 128 * 1024);
+        const data = await fetchJson(url, fetchImpl, 128 * 1024, "Répertoire");
         if (!Array.isArray(data) || data.length > 10) throw new Error("Format du répertoire inattendu.");
         const communes = data.filter((item) => item && typeof item.nom === "string" && item.nom.trim() && item.nom.length <= 80 && !/[\u0000-\u001f\u007f#]/u.test(item.nom) && typeof item.code === "string" && /^[0-9A-Z]{5}$/u.test(item.code) && item.departement && typeof item.departement.nom === "string" && (!departement || item.departement.code === departement) && item.departement.nom.length <= 100 && !/[\u0000-\u001f\u007f]/u.test(item.departement.nom) && Array.isArray(item.codesPostaux) && item.codesPostaux.length > 0 && item.codesPostaux.length <= 50 && item.codesPostaux.every((code) => typeof code === "string" && /^\d{5}$/u.test(code))).map((item) => ({
           nom: item.nom.trim(),
@@ -440,9 +449,21 @@
       var { validDate, parsePeriods, periodDay, formatPeriods, boundsDay, groupByDay, dayLabel } = require_periodes();
       var byId = (id) => document.getElementById(id);
       var fetchPublic = (url, options) => fetch(url, { ...options, credentials: "omit", referrerPolicy: "no-referrer" });
+      function combinedSignal(signals) {
+        if (typeof AbortSignal.any === "function") return AbortSignal.any(signals);
+        const combined = new AbortController();
+        for (const signal of signals) {
+          if (signal.aborted) {
+            combined.abort(signal.reason);
+            break;
+          }
+          signal.addEventListener("abort", () => combined.abort(signal.reason), { once: true, signal: combined.signal });
+        }
+        return combined.signal;
+      }
       var searchFetch = (controller) => (url, options) => fetchPublic(url, {
         ...options,
-        signal: typeof AbortSignal.any === "function" ? AbortSignal.any([options.signal, controller.signal]) : options.signal
+        signal: combinedSignal([options.signal, controller.signal])
       });
       var normalize = (value) => value.normalize("NFD").replace(/[\u0300-\u036f]/gu, "").toLocaleLowerCase("fr").replace(/[-\u2010-\u2015'\u2019]/gu, " ").replace(/\s+/gu, " ").trim();
       var localDate = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -454,6 +475,9 @@
       var nationalLoading = false;
       var nationalRevision = 0;
       var nationalController = null;
+      var communeRevision = 0;
+      var communeLoading = false;
+      var communeController = null;
       var collectivityQuery = null;
       var collectivityLoading = false;
       var collectivityRevision = 0;
@@ -503,13 +527,21 @@
         if (!nationalData || !nationalQuery) return;
         const results = byId("national-results");
         results.replaceChildren();
-        const start = byId("date-start").value;
-        const end = byId("date-end").value;
-        if (start && !validDate(start) || end && !validDate(end) || start && end && start > end) {
+        const startInput = byId("date-start");
+        const endInput = byId("date-end");
+        const start = startInput.value;
+        const end = endInput.value;
+        if (!startInput.validity.valid || !endInput.validity.valid || start && !validDate(start) || end && !validDate(end) || start && end && start > end) {
+          byId("national-pages").hidden = true;
           byId("national-status").textContent = "Vérifiez les dates : le début doit précéder ou égaler la fin.";
           return;
         }
         const today = localDate(/* @__PURE__ */ new Date());
+        if (byId("upcoming").checked && end && end < today) {
+          byId("national-pages").hidden = true;
+          byId("national-status").textContent = "La date de fin est passée. Modifiez-la ou décochez « dates en cours ou à venir ».";
+          return;
+        }
         const earliest = byId("upcoming").checked && (!start || today > start) ? today : start;
         const filtering = Boolean(start || end || byId("upcoming").checked);
         let unknown = 0;
@@ -605,28 +637,38 @@
       for (const id of ["date-start", "date-end", "upcoming"]) byId(id).addEventListener("input", renderNational);
       byId("national-previous").addEventListener("click", () => searchNational({ ...nationalQuery, page: nationalQuery.page - 1 }));
       byId("national-next").addEventListener("click", () => searchNational({ ...nationalQuery, page: nationalQuery.page + 1 }));
-      for (const input of [byId("commune-query"), departments]) {
-        input.addEventListener("input", () => {
-          byId("commune-results").replaceChildren();
-          byId("commune-status").textContent = "";
-        });
+      function invalidateCommunes() {
+        const status = byId("commune-status");
+        const changedMessage = "Les critères ont changé. Lancez une nouvelle recherche.";
+        const showChanged = communeLoading || status.textContent === changedMessage;
+        communeRevision++;
+        if (communeController) communeController.abort();
+        communeController = null;
+        communeLoading = false;
+        byId("commune-form").querySelector("button").disabled = false;
+        byId("commune-results").replaceChildren();
+        status.textContent = showChanged ? changedMessage : "";
       }
+      byId("commune-query").addEventListener("input", invalidateCommunes);
+      departments.addEventListener("change", invalidateCommunes);
       byId("commune-form").addEventListener("submit", async (event) => {
         event.preventDefault();
+        if (communeLoading) return;
         const query = byId("commune-query").value.trim();
         if (!validPlace(query)) {
           byId("commune-status").textContent = "Indiquez un nom de commune ou un code postal valide.";
           return;
         }
-        const form = event.currentTarget;
-        const controls = [...form.elements];
-        controls.forEach((control) => {
-          control.disabled = true;
-        });
+        const revision = communeRevision;
+        const controller = new AbortController();
+        communeController = controller;
+        communeLoading = true;
+        byId("commune-form").querySelector("button").disabled = true;
         byId("commune-results").replaceChildren();
         byId("commune-status").textContent = "Recherche des communes…";
         try {
-          const data = await findCommunes(query, fetchPublic, departments.value);
+          const data = await findCommunes(query, searchFetch(controller), departments.value);
+          if (revision !== communeRevision) return;
           byId("commune-status").textContent = data.communes.length ? `${data.communes.length} commune(s) proposée(s), au maximum 10. Choisissez un code postal.${data.ignored ? ` ${data.ignored} résultat(s) incomplet(s) non affiché(s).` : ""}` : `Aucune commune proposée. Vérifiez le nom ou le code postal.${data.ignored ? ` ${data.ignored} résultat(s) incomplet(s) non affiché(s).` : ""}`;
           for (const commune of data.communes) {
             for (const postal of new Set(commune.codesPostaux)) {
@@ -645,12 +687,16 @@
             }
           }
         } catch (error) {
-          console.error("Recherche de commune impossible.", error);
-          byId("commune-status").textContent = "Le répertoire des communes est indisponible. Vous pouvez saisir une commune directement.";
+          if (revision === communeRevision) {
+            console.error("Recherche de commune impossible.", error);
+            byId("commune-status").textContent = "Le répertoire des communes est indisponible. Vous pouvez saisir une commune directement.";
+          }
         } finally {
-          controls.forEach((control) => {
-            control.disabled = false;
-          });
+          if (revision === communeRevision) {
+            communeController = null;
+            communeLoading = false;
+            byId("commune-form").querySelector("button").disabled = false;
+          }
         }
       });
       var licenses = {

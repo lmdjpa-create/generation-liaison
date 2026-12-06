@@ -1,7 +1,7 @@
 'use strict';
 
 const { validDate } = require('./periodes');
-const { readJson } = require('./read-json');
+const { fetchJson } = require('./read-json');
 const endpoint = 'https://tabular-api.data.gouv.fr/api/resources/2c6023f2-ffce-4c1a-9728-bdc020e463b5/data/';
 const fields = ['Nom_du_POI', 'Code_postal_et_commune', 'Periodes_regroupees', 'Createur_de_la_donnee', 'Date_de_mise_a_jour', 'URI_ID_du_POI', 'Categories_de_POI'];
 const brocanteCategories = new Set([
@@ -19,9 +19,7 @@ async function searchDatatourisme(commune, { type = 'tous', page = 1, postal = '
   if (type === 'brocante') {
     url.searchParams.set('or', '(Categories_de_POI__contains.GarageSale,Categories_de_POI__contains.BricABrac)');
   }
-  const response = await fetchImpl(url, { signal: AbortSignal.timeout(12000), redirect: 'error' });
-  if (!response.ok) throw new Error(`Source indisponible : HTTP ${response.status}`);
-  const data = await readJson(response, 1024 * 1024);
+  const data = await fetchJson(url, fetchImpl, 1024 * 1024);
   if (!Array.isArray(data.data) || !data.meta || !Number.isInteger(data.meta.total) || data.meta.total < 0 || data.data.length > 25) {
     throw new Error('Format de la source inattendu.');
   }

@@ -1,6 +1,6 @@
 'use strict';
 
-const { readJson } = require('./read-json');
+const { fetchJson } = require('./read-json');
 
 const sources = {
   nantes: {
@@ -113,12 +113,6 @@ function safeLink(value, hosts, fallback) {
     if (url.protocol === 'https:' && hosts.includes(url.hostname) && !url.username && !url.password && !url.port) return url.href;
   } catch {}
   return fallback;
-}
-
-async function fetchJson(url, fetchImpl, limit) {
-  const response = await fetchImpl(url, { signal: AbortSignal.timeout(12000), redirect: 'error' });
-  if (!response.ok) throw new Error(`Source indisponible : HTTP ${response.status}`);
-  return readJson(response, limit);
 }
 
 async function searchCollectivite(source, commune, { type = 'tous', page = 1, upcoming = false, fetchImpl = fetch } = {}) {

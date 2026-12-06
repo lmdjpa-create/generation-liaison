@@ -28,4 +28,16 @@ async function readJson(response, limit) {
   return JSON.parse(new TextDecoder().decode(buffer));
 }
 
-module.exports = { readJson };
+async function fetchJson(url, fetchImpl, limit, source = 'Source') {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new DOMException('Délai dépassé', 'TimeoutError')), 12000);
+  try {
+    const response = await fetchImpl(url, { signal: controller.signal, redirect: 'error' });
+    if (!response.ok) throw new Error(`${source} indisponible : HTTP ${response.status}`);
+    return await readJson(response, limit);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+module.exports = { readJson, fetchJson };

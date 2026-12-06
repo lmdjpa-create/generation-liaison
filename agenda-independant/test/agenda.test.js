@@ -6,7 +6,7 @@ const path = require('node:path');
 const { once } = require('node:events');
 const { test } = require('node:test');
 const { createServer, prepareData, validateEvents } = require('../serveur');
-const { readJson } = require('../read-json');
+const { readJson, fetchJson } = require('../read-json');
 const { periodDay, formatPeriods, boundsDay, groupByDay, dayLabel } = require('../periodes');
 const { browserPath, launchBrowser } = require('../../entraide-independante/test/browser-driver');
 
@@ -25,12 +25,21 @@ test('date groups keep uncertain periods separate and order exact days', () => {
     assert.equal(periodDay(value), '');
   }
   assert.equal(boundsDay('2027-06-15T10:00:00+02:00', '2027-06-15T17:00:00+02:00'), '2027-06-15');
+  assert.equal(boundsDay('2027-06-15', '2027-06-15'), '2027-06-15');
   assert.equal(boundsDay('2027-06-15', '2027-06-16'), '');
   assert.equal(boundsDay('2027-02-29', '2027-02-29'), '');
+  assert.equal(boundsDay('2027-06-15Tindéterminé', '2027-06-15T17:00:00+02:00'), '');
+  assert.equal(boundsDay('2027-06-15T10:00:00+02:00', '2027-06-15T25:00:00+02:00'), '');
+  assert.equal(boundsDay('2027-06-15T10:00:00+02:00', '2027-06-15T24:00:00+02:00'), '');
+  assert.equal(boundsDay('2027-06-15T17:00:00+02:00', '2027-06-15T10:00:00+02:00'), '');
+  assert.equal(boundsDay('2027-06-15T17:00:00+02:00', '2027-06-15T16:00:00+00:00'), '2027-06-15');
   assert.deepEqual(groupByDay(['', '2027-06-16', '2027-06-15', '2027-06-15'], item => item),
     [['2027-06-15', ['2027-06-15', '2027-06-15']], ['2027-06-16', ['2027-06-16']], ['', ['']]]);
   assert.equal(dayLabel('2027-06-15'), 'mardi 15 juin 2027');
-  assert.equal(formatPeriods('2027-06-15<->2027-06-16|inconnue'), '15/06/2027 au 16/06/2027 ; inconnue');
+  assert.equal(formatPeriods('2027-06-15<->2027-06-16|inconnue'), '15/06/2027 au 16/06/2027 ; inconnue (à vérifier)');
+  assert.equal(formatPeriods('2027-02-29<->2027-03-01'), '2027-02-29<->2027-03-01 (à vérifier)');
+  assert.equal(formatPeriods('2027-06-16<->2027-06-15'), '2027-06-16<->2027-06-15 (à vérifier)');
+  assert.equal(formatPeriods('2028-02-29<->2028-02-29'), '29/02/2028');
 });
 
 test('source JSON reading enforces the byte limit and decodes UTF-8', async () => {
@@ -45,6 +54,30 @@ test('source JSON reading enforces the byte limit and decodes UTF-8', async () =
   assert.deepEqual(await readJson(new Response(stream), bytes.length), { nom: 'Épinay' });
   await assert.rejects(readJson(new Response(content), Buffer.byteLength(content) - 1), /trop volumineuse/u);
   await assert.rejects(readJson(new Response('{'), 100), SyntaxError);
+});
+
+test('source timeout covers response bodies and is cleared after completion', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let successSignal;
+  assert.deepEqual(await fetchJson('https://example.test', async (url, options) => {
+    successSignal = options.signal;
+    return new Response('{"ok":true}');
+  }, 100), { ok: true });
+  t.mock.timers.tick(12000);
+  assert.equal(successSignal.aborted, false);
+
+  let signal;
+  const pending = fetchJson('https://example.test', async (url, options) => {
+    signal = options.signal;
+    return new Response(new ReadableStream({ start(controller) {
+      signal.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+    } }));
+  }, 100);
+  await Promise.resolve();
+  t.mock.timers.tick(11999);
+  assert.equal(signal.aborted, false);
+  t.mock.timers.tick(1);
+  await assert.rejects(pending, error => error.name === 'TimeoutError');
 });
 
 async function fixture(t, options) {
@@ -685,7 +718,8 @@ test('public site searches open sources without accessing or writing local data'
   assert.equal(await page.evaluate("document.getElementById('publicite-entre-agendas').nextElementSibling.getAttribute('aria-labelledby')"), 'autres');
   assert.equal(await page.evaluate("document.querySelector('section[aria-labelledby=autres]').nextElementSibling.className"), 'ad-slot');
   assert.deepEqual(requests.filter(request => request.path !== '/favicon.ico').map(request => request.path).sort(), ['/', '/consultation.css', '/public.js']);
-  const national = { ...sourceRecord, Nom_du_POI: '<img src=x onerror=alert(1)>', Code_postal_et_commune: '65360#Saint-Martin' };
+  const national = { ...sourceRecord, Nom_du_POI: '<img src=x onerror=alert(1)>', Code_postal_et_commune: '65360#Saint-Martin',
+    Periodes_regroupees: '2027-06-15<->2027-06-16|2027-02-29<->2027-03-01' };
   await page.evaluate(`window.publicRequests = []; window.fetch = async (input, options) => {
     const url = new URL(input);
     window.publicRequests.push({ host: url.hostname, query: url.search, method: options.method || 'GET', credentials: options.credentials, referrerPolicy: options.referrerPolicy });
@@ -720,6 +754,7 @@ test('public site searches open sources without accessing or writing local data'
   assert.equal(await page.evaluate("document.querySelectorAll('#national-results img').length"), 0);
   assert.match(await page.text('#national-results'), /Producteur fictif.*Licence Ouverte 2.0/us);
   assert.match(await page.text('#national-results'), /15\/06\/2027 au 16\/06\/2027/u);
+  assert.match(await page.text('#national-results'), /2027-02-29<->2027-03-01 \(à vérifier\)/u);
   assert.equal(await page.evaluate("document.querySelector('#national-results h3 a').href"), sourceRecord.URI_ID_du_POI);
   assert.equal(await page.evaluate("document.querySelector('#national-results h3 a').target"), '_blank');
   assert.equal(await page.evaluate("document.querySelector('#national-results h3 a').rel"), 'noopener noreferrer');
@@ -735,6 +770,65 @@ test('public site searches open sources without accessing or writing local data'
   assert.match(await page.text('#national-status'), /0 résultat\(s\).*filtre de dates/us);
   assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 0);
   await page.evaluate("(() => { const input = document.getElementById('date-start'); input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); })()");
+  assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 4);
+  assert.equal(await page.evaluate("document.getElementById('national-pages').hidden"), false);
+  await page.evaluate(`(() => {
+    document.getElementById('date-start').value = '2027-06-17';
+    const end = document.getElementById('date-end');
+    end.value = '2027-06-15';
+    end.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  assert.match(await page.text('#national-status'), /Vérifiez les dates/u);
+  assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 0);
+  assert.equal(await page.evaluate("document.getElementById('national-pages').hidden"), true);
+  await page.evaluate(`(() => {
+    const start = document.getElementById('date-start');
+    start.value = '2027-06-15';
+    start.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 3);
+  assert.equal(await page.evaluate("document.getElementById('national-pages').hidden"), false);
+  await page.evaluate(`(() => {
+    document.getElementById('date-start').value = '';
+    const end = document.getElementById('date-end');
+    end.value = '';
+    end.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 4);
+  await page.evaluate(`(() => {
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const toDateValue = date => date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
+    document.getElementById('date-end').value = toDateValue(yesterday);
+    const upcoming = document.getElementById('upcoming');
+    upcoming.checked = true;
+    upcoming.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  assert.match(await page.text('#national-status'), /date de fin est passée.*décochez/us);
+  assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 0);
+  assert.equal(await page.evaluate("document.getElementById('national-pages').hidden"), true);
+  await page.evaluate(`(() => {
+    const upcoming = document.getElementById('upcoming');
+    upcoming.checked = false;
+    upcoming.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  assert.doesNotMatch(await page.text('#national-status'), /date de fin est passée/u);
+  assert.equal(await page.evaluate("document.getElementById('national-pages').hidden"), false);
+  await page.evaluate(`(() => {
+    const today = new Date();
+    const end = document.getElementById('date-end');
+    end.value = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+    document.getElementById('upcoming').checked = true;
+    end.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  assert.doesNotMatch(await page.text('#national-status'), /date de fin est passée/u);
+  assert.equal(await page.evaluate("document.getElementById('national-pages').hidden"), false);
+  await page.evaluate(`(() => {
+    document.getElementById('date-end').value = '';
+    const upcoming = document.getElementById('upcoming');
+    upcoming.checked = false;
+    upcoming.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
   assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 4);
   await page.click('#national-next');
   await page.wait("document.getElementById('national-status').textContent.includes('Page 2')");
@@ -859,6 +953,96 @@ test('public site searches open sources without accessing or writing local data'
   await page.evaluate(`window.pendingCollectivity[1].resolve(new Response(JSON.stringify({total_count: 1, results: [${JSON.stringify(collectiviteRecords.paris)}]})))`);
   await page.wait("document.querySelectorAll('#collectivite-results article').length === 1");
   assert.match(await page.text('#collectivite-results'), /Vide-grenier exemple/u);
+
+  await page.evaluate(`window.pendingCommunes = []; window.fetch = (url, options) => new Promise(resolve => {
+    window.pendingCommunes.push({resolve, signal: options.signal});
+  })`);
+  await page.click('#commune-form button');
+  await page.wait('window.pendingCommunes.length === 1');
+  assert.equal(await page.evaluate("document.getElementById('commune-department').disabled"), false);
+  await page.select('#commune-department', '32');
+  assert.equal(await page.evaluate("document.querySelector('#commune-form button').disabled"), false);
+  if (await page.evaluate("typeof AbortSignal.any === 'function'")) {
+    assert.equal(await page.evaluate('window.pendingCommunes[0].signal.aborted'), true);
+  }
+  await page.click('#commune-form button');
+  await page.wait('window.pendingCommunes.length === 2');
+  await page.evaluate(`window.pendingCommunes[0].resolve(new Response(JSON.stringify([${JSON.stringify(communesFixture[1])}])))`);
+  await page.evaluate('new Promise(resolve => setTimeout(resolve, 50))');
+  assert.equal(await page.evaluate("document.querySelector('#commune-form button').disabled"), true);
+  assert.match(await page.text('#commune-status'), /Recherche des communes/u);
+  assert.equal(await page.evaluate("document.querySelectorAll('#commune-results button').length"), 0);
+  await page.evaluate(`window.pendingCommunes[1].resolve(new Response(JSON.stringify([${JSON.stringify(communesFixture[0])}])))`);
+  await page.wait("document.querySelectorAll('#commune-results button').length === 1");
+  assert.match(await page.text('#commune-results'), /32300.*Gers/u);
+  await page.click('#commune-results button');
+  assert.match(await page.text('#commune-selected'), /32300.*Gers/u);
+  await page.evaluate('window.fetch = () => new Promise((resolve, reject) => { window.failOldCommune = reject; })');
+  await page.click('#commune-form button');
+  await page.wait("typeof window.failOldCommune === 'function'");
+  await page.fill('#commune-query', 'Autre');
+  await page.evaluate("window.failOldCommune(new Error('Ancienne recherche indisponible'))");
+  await page.evaluate('new Promise(resolve => setTimeout(resolve, 50))');
+  assert.match(await page.text('#commune-status'), /critères ont changé/u);
+  assert.equal(await page.evaluate("document.querySelectorAll('#commune-results button').length"), 0);
+
+  await page.evaluate(`window.fetch = async () => new Response(JSON.stringify({total_count: 1, results: [{
+    ...${JSON.stringify(collectiviteRecords.paris)}, title: 'Horaire à vérifier',
+    date_start: '2027-06-15T10:00:00+02:00', date_end: '2027-06-15T25:00:00+02:00'
+  }]}))`);
+  await page.click('#collectivite-form button');
+  await page.wait("document.querySelector('#collectivite-results h3')?.textContent === 'Horaire à vérifier'");
+  assert.equal(await page.text('#collectivite-results .date-heading'), 'Dates multiples ou à vérifier');
+  assert.match(await page.text('#collectivite-results'), /2027-06-15T25:00:00\+02:00/u);
+
+  await page.evaluate(`window.originalAny = AbortSignal.any;
+    window.originalTimeout = AbortSignal.timeout;
+    window.originalSetTimeout = window.setTimeout;
+    AbortSignal.any = undefined;
+    AbortSignal.timeout = undefined;
+    window.setTimeout = (callback, delay, ...args) => {
+      if (delay === 12000) window.expireSource = callback;
+      return window.originalSetTimeout(callback, delay, ...args);
+    };
+    window.fallbackRequests = [];
+    window.fetch = (url, options) => new Promise((resolve, reject) => {
+      window.fallbackRequests.push(options.signal);
+      options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true });
+    })`);
+  await page.click('#national-form button');
+  await page.wait('window.fallbackRequests.length === 1');
+  await page.fill('#national-city', 'Paris');
+  assert.equal(await page.evaluate('window.fallbackRequests[0].aborted'), true);
+  assert.match(await page.text('#national-status'), /critères ont changé/u);
+  await page.click('#national-form button');
+  await page.wait('window.fallbackRequests.length === 2');
+  await page.evaluate('window.expireSource()');
+  await page.wait("document.getElementById('national-status').textContent.includes('indisponible')");
+  assert.equal(await page.evaluate('window.fallbackRequests[1].aborted'), true);
+  assert.equal(await page.evaluate("document.querySelector('#national-form button').disabled"), false);
+  await page.evaluate(`window.compatibilityRequests = [];
+    window.fetch = async (input, options) => {
+      const url = new URL(input);
+      window.compatibilityRequests.push({host: url.hostname, credentials: options.credentials, redirect: options.redirect});
+      if (url.hostname === 'tabular-api.data.gouv.fr') return new Response(JSON.stringify({data: [{
+        ...${JSON.stringify(sourceRecord)}, Nom_du_POI: 'Recherche compatible', Code_postal_et_commune: '75001#Paris'
+      }], meta: {total: 1}}));
+      if (url.hostname === 'geo.api.gouv.fr') return new Response(JSON.stringify([${JSON.stringify(communesFixture[0])}]));
+      if (url.hostname === 'opendata.paris.fr') return new Response(JSON.stringify({total_count: 1, results: [${JSON.stringify(collectiviteRecords.paris)}]}));
+      throw new Error('Requête inattendue');
+    }`);
+  await page.click('#national-form button');
+  await page.wait("document.querySelector('#national-results h3')?.textContent === 'Recherche compatible'");
+  await page.fill('#commune-query', 'Saint-Martin');
+  await page.click('#commune-form button');
+  await page.wait("document.querySelectorAll('#commune-results button').length === 1");
+  await page.click('#collectivite-form button');
+  await page.wait("document.querySelector('#collectivite-results h3')?.textContent === 'Vide-grenier exemple'");
+  const compatibilityRequests = await page.evaluate('window.compatibilityRequests');
+  assert.deepEqual(compatibilityRequests.map(request => request.host),
+    ['tabular-api.data.gouv.fr', 'geo.api.gouv.fr', 'opendata.paris.fr']);
+  assert.ok(compatibilityRequests.every(request => request.credentials === 'omit' && request.redirect === 'error'));
+  await page.evaluate('AbortSignal.any = window.originalAny; AbortSignal.timeout = window.originalTimeout; window.setTimeout = window.originalSetTimeout');
 });
 
 const collectiviteRecords = {

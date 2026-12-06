@@ -19,7 +19,17 @@ La recherche des événements enregistrés sur cet ordinateur accepte une commun
 
 Les résultats sont présentés en lignes, avec la commune en évidence, et regroupés par jour lorsque la source indique une seule journée. Le titre d'un événement issu d'une source ouvre celle-ci dans un nouvel onglet. Les crédits et dates de mise à jour des résultats se trouvent dans un volet sous la liste. Les périodes multiples ou imprécises restent dans un groupe distinct pour éviter de supposer des dates. Pour les sources paginées, ce regroupement et cet ordre concernent uniquement la page affichée.
 
-Sur l'agenda public, modifier la commune, le type ou la source d'une recherche efface ses anciens résultats et permet de relancer immédiatement la recherche, sans attendre la réponse précédente. Une réponse arrivée après cette modification n'est pas affichée. Les filtres de dates de la recherche nationale continuent à s'appliquer immédiatement à la page déjà chargée.
+Les périodes nationales mal formées, impossibles ou inversées sont affichées telles que fournies, avec la mention « à vérifier », au lieu d'être présentées comme des dates valides.
+
+Pour les collectivités, des horaires mal formés ou inversés sont regroupés parmi les dates à vérifier, sans modifier les bornes fournies par la source.
+
+Sur l'agenda public, modifier la commune, le type ou la source d'une recherche efface ses anciens résultats et permet de relancer immédiatement la recherche, sans attendre la réponse précédente. La requête devenue obsolète est annulée et une réponse arrivée malgré tout n'est pas affichée. Les délais des sources restent appliqués. Les filtres de dates de la recherche nationale continuent à s'appliquer immédiatement à la page déjà chargée.
+
+Si les dates sont incomplètes ou inversées, les résultats et leur pagination restent masqués jusqu'à correction, sans perdre la page chargée.
+
+Si la date de fin est passée alors que le filtre des événements en cours ou à venir est actif, un message explique comment modifier ce choix.
+
+La recherche de communes permet aussi de modifier le nom ou le département pendant une requête et de la relancer immédiatement : les anciennes propositions ne réapparaissent pas.
 
 Sur l'agenda public, trois emplacements indiquent que la publicité est en préparation : après la recherche nationale, entre les agendas des collectivités et les autres agendas, puis après la liste des autres agendas. Une balise AdSense passive est préparée pour la validation du site, mais aucun script publicitaire, cookie ou suivi n'est activé. La diffusion exige notamment l'approbation du site et la configuration du consentement et de la confidentialité.
 
