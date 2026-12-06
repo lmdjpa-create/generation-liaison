@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Le lien près de chez vous — réseau local en préparation</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #233848; background: #f3f6f7; }
+    * { box-sizing: border-box; }
+    body { margin: 0; line-height: 1.6; }
+    a { color: #185b72; text-underline-offset: .2em; }
+    a:focus-visible { outline: 3px solid #a55016; outline-offset: 3px; }
+    .skip { position: absolute; left: -10000px; }
+    .skip:focus { left: 1rem; top: 1rem; background: white; padding: .6rem; z-index: 1; }
+    .topbar { background: #fff; border-bottom: 1px solid #d5e0e3; }
+    .topbar-inner { max-width: 76rem; margin: auto; padding: 1rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+    .brand { color: #214e5b; font-weight: 750; font-size: 1.2rem; text-decoration: none; }
+    nav { display: flex; flex-wrap: wrap; gap: 1rem; }
+    main { max-width: 76rem; margin: auto; padding: 1.5rem 1rem 3rem; }
+    .intro { padding: clamp(1.5rem, 4vw, 3rem); background: #dcecef; border-radius: 1.25rem; }
+    .badge { display: inline-block; color: #694500; background: #fff1d2; border-radius: 2rem; padding: .25rem .75rem; font-weight: 700; }
+    h1 { font-size: clamp(2rem, 5vw, 3.4rem); line-height: 1.15; margin: .7rem 0 1rem; max-width: 22ch; }
+    h2 { font-size: 1.4rem; line-height: 1.3; margin-top: 0; }
+    p { margin: .5rem 0 1rem; }
+    .layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(15rem, 1fr); gap: 1rem; margin-top: 1rem; }
+    .panel { background: white; border: 1px solid #d5e0e3; border-radius: 1rem; padding: 1.4rem; min-width: 0; overflow-wrap: anywhere; }
+    .empty { border: 1px dashed #9cb1b8; border-radius: .8rem; padding: 1.2rem; background: #f7fafb; }
+    .panel + .panel { margin-top: 1rem; }
+    .ad { border: 1px dashed #9cb1b8; border-radius: .7rem; padding: 1rem; }
+    .muted { color: #526a72; }
+    footer { max-width: 76rem; margin: auto; padding: 0 1rem 2rem; color: #526a72; }
+    @media (max-width: 700px) { .layout { grid-template-columns: 1fr; } .panel { padding: 1rem; } }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#fil">Aller au fil local</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#accueil">Le lien près de chez vous</a>
+      <nav aria-label="Navigation du réseau local">
+        <a href="#fil">Fil local</a>
+        <a href="#fonctionnement">Fonctionnement</a>
+        <a href="#confidentialite">Confidentialité</a>
+      </nav>
+    </div>
+  </header>
+  <main id="accueil">
+    <section class="intro" aria-labelledby="titre">
+      <span class="badge">En préparation · non ouvert</span>
+      <h1 id="titre">Un espace pour faire vivre les liens près de chez vous</h1>
+      <p>Un projet de réseau local pour partager des nouvelles et découvrir les initiatives de votre commune.</p>
+      <p><strong>Aucune publication, inscription ou messagerie n’est encore disponible.</strong></p>
+      <p><a href="demonstration.html">Essayer un fil de démonstration</a></p>
+    </section>
+    <div class="layout">
+      <section class="panel" id="fil" aria-labelledby="fil-titre">
+        <h2 id="fil-titre">Le fil local</h2>
+        <div class="empty">
+          <strong>Le fil est en préparation</strong>
+          <p>Les nouvelles locales apparaîtront ici lorsque le service sera prêt. Aucun contenu n’est actuellement publié.</p>
+        </div>
+      </section>
+      <div>
+        <section class="panel" id="fonctionnement" aria-labelledby="fonctionnement-titre">
+          <h2 id="fonctionnement-titre">Un projet de proximité</h2>
+          <p>Le service est conçu pour favoriser les échanges locaux, avec une modération et des règles de participation à définir avant ouverture.</p>
+        </section>
+        <section class="panel" id="confidentialite" aria-labelledby="confidentialite-titre">
+          <h2 id="confidentialite-titre">Des comptes séparés</h2>
+          <p>Ce futur service sera indépendant de Génération Liaison. La connexion directe avec un compte Génération Liaison n’est pas opérationnelle.</p>
+        </section>
+        <aside class="panel ad" aria-label="Publicité en préparation">
+          <strong>Publicité · en préparation</strong>
+          <p class="muted">Aucune publicité, aucun cookie ni suivi publicitaire n’est actif.</p>
+        </aside>
+      </div>
+    </div>
+  </main>
+  <footer>
+    <p>Un projet indépendant. <a href="https://generation-liaison.fr/" target="_blank" rel="noopener noreferrer">Découvrir Génération Liaison</a></p>
+  </footer>
+</body>
+</html>

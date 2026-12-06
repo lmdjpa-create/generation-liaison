@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Le lien près de chez vous — réseau local en préparation</title>
+  <link rel="stylesheet" href="/application.css">
+  <script src="/application.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="brand-icon" aria-hidden="true">✦</span><div><strong>Le lien près de chez vous</strong><span>Réseau indépendant · essai local</span></div></div>
+    <a href="https://generation-liaison.fr/" target="_blank" rel="noopener noreferrer">Découvrir Génération Liaison</a>
+  </header>
+  <main>
+    <div class="intro">
+      <div><span class="eyebrow">SE RENCONTRER · PARTAGER · ENTREPRENDRE</span>
+        <h1>Les nouvelles près de chez vous</h1>
+        <p>Un même espace pour les idées locales et les projets professionnels.</p></div>
+      <span class="intro-badge">En construction</span>
+    </div>
+    <p class="notice">Version locale de préparation : les comptes et publications ne sont pas en ligne. Ne saisissez pas de données sensibles.</p>
+    <p id="status" role="status" aria-live="polite"></p>
+    <div class="layout">
+      <div class="sidebar">
+        <nav class="navigation" aria-label="Navigation du réseau">
+          <details id="account-details">
+            <summary><span aria-hidden="true">♙</span> Votre compte du réseau</summary>
+            <section id="signed-out" aria-label="Connexion au réseau">
+              <p>Compte indépendant de Génération Liaison.</p>
+              <form id="account-form">
+                <label for="email">Adresse e-mail</label>
+                <input id="email" type="email" autocomplete="username" required>
+                <label for="password">Mot de passe (12 caractères min.)</label>
+                <input id="password" type="password" minlength="12" maxlength="128" autocomplete="current-password" required>
+                <div class="actions">
+                  <button type="submit">Se connecter</button>
+                  <button type="button" class="secondary" id="register">Créer un compte</button>
+                </div>
+              </form>
+            </section>
+            <section id="signed-in" hidden aria-labelledby="compose-title">
+              <h2 id="compose-title">Partager une nouvelle</h2>
+              <p>Évitez les coordonnées, adresses précises et données personnelles. Le message sera vérifié avant affichage.</p>
+              <form id="post-form">
+                <label for="post-type">Espace</label>
+                <select id="post-type"><option value="local">Vie locale</option><option value="professionnel">Professionnels</option></select>
+                <label for="alias">Pseudo public</label><input id="alias" maxlength="60" required>
+                <label for="city">Commune</label><input id="city" maxlength="80" required>
+                <label for="message">Message</label><textarea id="message" maxlength="500" required></textarea>
+                <button type="submit">Envoyer à la modération</button>
+              </form>
+              <button type="button" class="secondary" id="logout">Se déconnecter</button>
+            </section>
+          </details>
+          <button type="button" class="feed-filter active" data-filter="tous" aria-pressed="true"><span aria-hidden="true">◉</span> Tout le fil</button>
+          <button type="button" class="feed-filter" data-filter="local" aria-pressed="false"><span aria-hidden="true">⌂</span> Vie locale</button>
+          <button type="button" class="feed-filter" data-filter="professionnel" aria-pressed="false"><span aria-hidden="true">◇</span> Professionnels</button>
+          <a href="#feed-query"><span aria-hidden="true">⌕</span> Chercher</a>
+          <a href="#video-formats"><span aria-hidden="true">▷</span> Vidéos</a>
+          <a href="#services"><span aria-hidden="true">↔</span> Troc et dons</a>
+          <a href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">▦</span> Événements</a>
+          <a href="#services"><span aria-hidden="true">✦</span> Services entre voisins</a>
+        </nav>
+      </div>
+      <section class="feed-panel" aria-labelledby="feed-title">
+        <div class="section-heading"><div><span class="eyebrow">À DÉCOUVRIR</span><h2 id="feed-title" tabindex="-1">À la une : publications et vidéos</h2></div>
+          <button type="button" class="secondary" id="refresh-feed">Actualiser</button></div>
+        <p>Les messages apparaissent après validation par l’administration.</p>
+        <form id="feed-search" class="feed-search">
+          <label for="feed-query">Chercher dans les publications</label>
+          <div class="search-controls"><input id="feed-query" type="search" maxlength="100" placeholder="Commune, pseudo ou mot-clé">
+            <button type="submit">Rechercher</button><button type="button" class="secondary" id="clear-search">Effacer</button></div>
+          <p>Publications affichées par groupes de 100, des plus récentes aux plus anciennes.</p>
+        </form>
+        <div id="feed">
+        <aside class="ad" aria-label="Emplacement publicitaire"><strong>Publicité · en préparation</strong><p>Aucune publicité ni aucun suivi n’est actif.</p></aside>
+        <div id="feed-first" aria-live="polite"></div>
+        <section id="video-formats" class="video-formats" aria-labelledby="video-title">
+          <span class="eyebrow">DÉCOUVRIR</span>
+          <h2 id="video-title">Le fil vidéo</h2>
+          <p>Faites défiler ces exemples fictifs et muets, indépendants de la recherche et des filtres. L’envoi et la publication de vos vidéos ne sont pas encore disponibles.</p>
+          <div class="video-reel" id="video-reel" tabindex="0" aria-label="Exemples de vidéos, faites défiler verticalement">
+            <article class="reel-slide">
+              <video controls muted loop playsinline preload="metadata" aria-label="Exemple muet : vie locale"><source src="/media/exemple-1.webm" type="video/webm">La lecture vidéo n’est pas disponible dans ce navigateur.</video>
+              <div><strong>Vie locale</strong><span>Exemple fictif · vidéo muette</span></div>
+            </article>
+            <article class="reel-slide">
+              <video controls muted loop playsinline preload="metadata" aria-label="Exemple muet : rencontres"><source src="/media/exemple-2.webm" type="video/webm">La lecture vidéo n’est pas disponible dans ce navigateur.</video>
+              <div><strong>Rencontres</strong><span>Exemple fictif · vidéo muette</span></div>
+            </article>
+            <article class="reel-slide">
+              <video controls muted loop playsinline preload="metadata" aria-label="Exemple muet : projets"><source src="/media/exemple-3.webm" type="video/webm">La lecture vidéo n’est pas disponible dans ce navigateur.</video>
+              <div><strong>Projets professionnels</strong><span>Exemple fictif · vidéo muette</span></div>
+            </article>
+          </div>
+          <div class="reel-actions">
+            <button type="button" class="secondary" id="video-previous" disabled>Vidéo précédente</button>
+            <span id="video-position" aria-live="polite">Vidéo 1 sur 3</span>
+            <button type="button" class="secondary" id="video-next">Vidéo suivante</button>
+          </div>
+          <div class="video-grid">
+            <article><span aria-hidden="true">▶</span><div><strong>Moments courts</strong><p>Partager une idée ou un instant local.</p></div></article>
+            <article><span aria-hidden="true">▷</span><div><strong>Vidéos et découvertes</strong><p>Présenter un projet plus en détail.</p></div></article>
+          </div>
+        </section>
+        <section id="services" aria-labelledby="services-title">
+          <span class="eyebrow">À DÉVELOPPER</span>
+          <h2 id="services-title">Entre voisins</h2>
+          <div class="service-item"><strong>Troc et dons</strong><p>Un service indépendant est en préparation. Le dépôt et les contacts ne sont pas disponibles ici.</p></div>
+          <div class="service-item"><strong>Services rémunérés</strong><p>Les annonces de travail entre voisins sont en préparation. Aucun paiement ni réservation n’est proposé.</p></div>
+        </section>
+        <div id="feed-rest" aria-live="polite"></div>
+        </div>
+        <div class="feed-actions">
+          <button type="button" class="secondary" id="load-more" hidden>Afficher plus de publications</button>
+          <a class="back-to-feed" href="#feed-title">↑ Retour au début des publications</a>
+        </div>
+      </section>
+    </div>
+    <section id="admin" hidden aria-labelledby="admin-title">
+      <h2 id="admin-title">Administration du réseau</h2>
+      <p>Vérifiez les messages avant publication et examinez les signalements.</p>
+      <button type="button" class="secondary" id="refresh-admin">Actualiser la modération</button>
+      <h3>Publications</h3><div id="moderation"></div>
+      <h3>Signalements</h3><div id="reports"></div>
+    </section>
+  </main>
+</body>
+</html>

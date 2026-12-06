@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Fil de démonstration — réseau local en préparation</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #233848; background: #f3f6f7; }
+    * { box-sizing: border-box; }
+    body { margin: 0; line-height: 1.6; }
+    main { max-width: 64rem; margin: auto; padding: 1rem 1rem 3rem; }
+    a { color: #185b72; text-underline-offset: .2em; }
+    a:focus-visible, button:focus-visible, textarea:focus-visible { outline: 3px solid #a55016; outline-offset: 3px; }
+    h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.15; margin: .6rem 0 1rem; }
+    h2 { font-size: 1.35rem; line-height: 1.3; margin-top: 0; }
+    h3 { font-size: 1.1rem; margin: .5rem 0; }
+    p { margin: .5rem 0 1rem; }
+    .intro, .panel { border-radius: 1rem; padding: clamp(1rem, 3vw, 2rem); margin-top: 1rem; }
+    .intro { background: #dcecef; }
+    .panel { background: #fff; border: 1px solid #d5e0e3; }
+    .badge { display: inline-block; color: #694500; background: #fff1d2; border-radius: 2rem; padding: .25rem .75rem; font-weight: 700; }
+    label { display: block; font-weight: 650; margin-bottom: .35rem; }
+    textarea, button { font: inherit; }
+    textarea { display: block; width: 100%; min-height: 7rem; border: 1px solid #90a8b1; border-radius: .5rem; padding: .6rem; color: #233848; resize: vertical; }
+    button { min-height: 2.8rem; border: 1px solid #185b72; border-radius: .5rem; padding: .6rem 1rem; color: #fff; background: #185b72; cursor: pointer; font-weight: 650; }
+    button.secondary { color: #185b72; background: #fff; }
+    button[aria-pressed="true"] { color: #fff; background: #185b72; }
+    .actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
+    .post { border: 1px solid #d5e0e3; border-radius: .8rem; padding: 1rem; margin-top: 1rem; background: #f9fbfc; overflow-wrap: anywhere; }
+    .post-text { white-space: pre-wrap; }
+    .muted { color: #526a72; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <a href="index.html">← Retour au réseau en préparation</a>
+    <header class="intro">
+      <span class="badge">Démonstration · contenu fictif</span>
+      <h1>Un aperçu du fil local</h1>
+      <p><strong>Ce fil ne contient que des exemples inventés.</strong> Le réseau et les échanges entre personnes ne sont pas encore disponibles.</p>
+      <p>Votre texte et vos réactions restent dans cette page : ils ne sont ni envoyés ni enregistrés et disparaissent au rechargement.</p>
+    </header>
+    <noscript><p class="panel">Activez JavaScript pour essayer le fil de démonstration.</p></noscript>
+    <div id="demo" hidden>
+      <section class="panel" aria-labelledby="composer-title">
+        <h2 id="composer-title">Essayer un message</h2>
+        <p>Ne saisissez pas de coordonnées ou d’informations personnelles dans cette démonstration.</p>
+        <form id="preview-form">
+          <label for="message">Votre texte d’essai</label>
+          <textarea id="message" maxlength="500" required aria-describedby="message-help"></textarea>
+          <p id="message-help" class="muted">500 caractères maximum. Ce texte ne sera pas publié.</p>
+          <div class="actions">
+            <button type="submit">Afficher mon aperçu</button>
+            <button type="button" class="secondary" id="remove-preview" hidden>Retirer mon aperçu</button>
+          </div>
+        </form>
+        <p id="feedback" role="status" aria-live="polite"></p>
+      </section>
+      <section class="panel" aria-labelledby="feed-title">
+        <h2 id="feed-title">Fil de démonstration</h2>
+        <article class="post" id="my-preview" hidden>
+          <span class="badge">Votre aperçu · non publié</span>
+          <p id="preview-text" class="post-text"></p>
+        </article>
+        <article class="post">
+          <span class="badge">Exemple fictif</span>
+          <h3>Une initiative de quartier</h3>
+          <p>Un exemple de nouvelles partagées entre voisins.</p>
+          <button type="button" class="secondary reaction" aria-label="J’aime l’exemple : une initiative de quartier" aria-pressed="false">J’aime cet exemple</button>
+        </article>
+        <article class="post">
+          <span class="badge">Exemple fictif</span>
+          <h3>Une idée à partager</h3>
+          <p>Un exemple de message pour faire connaître une activité locale.</p>
+          <button type="button" class="secondary reaction" aria-label="J’aime l’exemple : une idée à partager" aria-pressed="false">J’aime cet exemple</button>
+        </article>
+      </section>
+    </div>
+  </main>
+  <script>
+    'use strict';
+    const form = document.getElementById('preview-form');
+    const message = document.getElementById('message');
+    const preview = document.getElementById('my-preview');
+    const previewText = document.getElementById('preview-text');
+    const remove = document.getElementById('remove-preview');
+    const feedback = document.getElementById('feedback');
+
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const text = message.value.trim();
+      if (!text) {
+        feedback.textContent = 'Saisissez un texte pour afficher votre aperçu.';
+        message.focus();
+        return;
+      }
+      previewText.textContent = text;
+      preview.hidden = false;
+      remove.hidden = false;
+      feedback.textContent = 'Aperçu affiché dans cette page uniquement. Il n’a pas été publié.';
+    });
+    remove.addEventListener('click', () => {
+      previewText.textContent = '';
+      message.value = '';
+      preview.hidden = true;
+      remove.hidden = true;
+      feedback.textContent = 'Votre aperçu a été retiré de cette page.';
+      message.focus();
+    });
+    document.querySelectorAll('.reaction').forEach(button => {
+      button.addEventListener('click', () => {
+        button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
+      });
+    });
+    document.getElementById('demo').hidden = false;
+  </script>
+</body>
+</html>
