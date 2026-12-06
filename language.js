@@ -1,6 +1,15 @@
 (() => {
   const storageKey = 'generation-liaison-language';
   const knownErrorTranslations = {
+    'Indiquez le pays et choisissez un fichier PDF, JPEG ou PNG valide (10 Mo maximum).': 'Enter the country and choose a valid PDF, JPEG or PNG file (10 MB maximum).',
+    'Compte établissement indisponible.': 'The organization account is unavailable.',
+    'Établissement invalide.': 'Invalid organization.',
+    'Établissement ou version du justificatif invalide.': 'Invalid organization or document revision.',
+    'Le justificatif a changé ou a déjà été supprimé. Actualisez la liste.': 'The document has changed or has already been deleted. Refresh the list.',
+    'Impossible de charger le justificatif.': 'Unable to load the document.',
+    'Impossible d’enregistrer le justificatif.': 'Unable to save the document.',
+    'Impossible de télécharger le justificatif.': 'Unable to download the document.',
+    'Impossible de supprimer le justificatif.': 'Unable to delete the document.',
     'Choix de partage du résumé invalide.': 'Invalid summary sharing choice.',
     'Ce profil senior n’est plus associé à votre compte.': 'This senior profile is no longer linked to your account.',
     'Proposition ou réponse invalide.': 'Invalid proposal or response.',
@@ -935,6 +944,23 @@
   };
 
   const translations = {
+    'Immatriculation de l’entreprise ou résidence': 'Company or facility registration',
+    'Pays d’immatriculation': 'Country of registration',
+    'Justificatif d’enregistrement (PDF, JPEG ou PNG, 10 Mo max.)': 'Registration document (PDF, JPEG or PNG, 10 MB max.)',
+    'Justificatif d’immatriculation': 'Registration document',
+    'Justificatif (PDF, JPEG ou PNG, 10 Mo max.)': 'Document (PDF, JPEG or PNG, 10 MB max.)',
+    'Envoyer ou remplacer le justificatif': 'Upload or replace the document',
+    'Indiquez le pays d’immatriculation.': 'Enter the country of registration.',
+    'Justificatif reçu pour le pays': 'Document received for country',
+    'Aucun justificatif enregistré.': 'No document uploaded.',
+    'Télécharger le justificatif': 'Download the document',
+    'Supprimer le justificatif': 'Delete the document',
+    'Supprimer ce justificatif définitivement ?': 'Permanently delete this document?',
+    'Compte créé, mais justificatif non envoyé. Utilisez « Justificatif d’immatriculation » pour réessayer.': 'Account created, but the document was not uploaded. Use “Registration document” to try again.',
+    'Indiquez le pays d’immatriculation et joignez un justificatif adapté à votre structure. Exemples : France, extrait K ou Kbis ou attestation RNE ; Belgique, extrait de la BCE ; Suisse, extrait du registre du commerce ; ailleurs, extrait du registre compétent ou justificatif officiel équivalent. Si votre structure n’est pas immatriculée, contactez l’administration pour déterminer une pièce adaptée. La pièce est examinée manuellement, sans vérification automatique.': 'Enter the country of registration and upload a document appropriate for your organization. Examples: France, an extrait K or Kbis or RNE certificate; Belgium, a BCE extract; Switzerland, a commercial register extract; elsewhere, an extract from the relevant register or an equivalent official document. If your organization is not registered, contact the administration to determine an appropriate document. The document is reviewed manually, not automatically verified.',
+    'La pièce est privée et réservée aux administrateurs autorisés. Elle est conservée jusqu’à sa suppression par l’administration ou à la clôture du compte ; l’envoi ne déclenche pas l’activation automatique.': 'The document is private and restricted to authorized administrators. It is retained until deleted by the administration or until account closure; uploading it does not automatically activate the account.',
+    'Pour les entreprises et résidences, pays d’immatriculation et justificatif officiel d’enregistrement transmis pour examen ;': 'For companies and facilities, country of registration and official registration document submitted for review;',
+    'Permettre aux administrateurs autorisés d’examiner manuellement le justificatif d’enregistrement de l’établissement selon le pays et la structure. Le justificatif et le pays sont conservés dans la base privée jusqu’à leur suppression par l’administration ou à la clôture du compte ; les sauvegardes suivent les règles de conservation du prestataire. L’envoi n’active pas automatiquement l’abonnement ;': 'Allow authorized administrators to manually review the organization’s registration document according to its country and structure. The document and country are retained in the private database until deleted by the administration or upon account closure; backups follow the provider’s retention rules. Uploading does not automatically activate the subscription;',
     'Coordination des 7 prochains jours': 'Coordination for the next 7 days',
     'La liste « À organiser » comprend aussi les tâches sans date ou en retard. Une proposition en attente n’est pas encore acceptée.': 'The “Needs arranging” list also includes undated and overdue tasks. A pending proposal has not yet been accepted.',
     '7 prochains jours': 'Next 7 days',

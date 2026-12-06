@@ -1291,6 +1291,15 @@
                     <input id="reg-guardian-proof" type="file" accept="application/pdf,image/jpeg,image/png" data-guardian-document-type="guardianship">
                 </section>
             </div>
+            <section id="establishment-registration-fields" class="form-card" style="display:none; text-align:left;">
+                <h3>Immatriculation de l’entreprise ou résidence</h3>
+                <p class="helper-text">Indiquez le pays d’immatriculation et joignez un justificatif adapté à votre structure. Exemples : France, extrait K ou Kbis ou attestation RNE ; Belgique, extrait de la BCE ; Suisse, extrait du registre du commerce ; ailleurs, extrait du registre compétent ou justificatif officiel équivalent. Si votre structure n’est pas immatriculée, contactez l’administration pour déterminer une pièce adaptée. La pièce est examinée manuellement, sans vérification automatique.</p>
+                <label for="reg-establishment-country">Pays d’immatriculation</label>
+                <input id="reg-establishment-country" type="text" maxlength="120" autocomplete="country-name">
+                <label for="reg-establishment-document">Justificatif d’enregistrement (PDF, JPEG ou PNG, 10 Mo max.)</label>
+                <input id="reg-establishment-document" type="file" accept="application/pdf,image/jpeg,image/png">
+                <p class="helper-text">La pièce est privée et réservée aux administrateurs autorisés. Elle est conservée jusqu’à sa suppression par l’administration ou à la clôture du compte ; l’envoi ne déclenche pas l’activation automatique.</p>
+            </section>
             <section id="reg-account-commune-fields" class="form-card" style="text-align:left;">
                 <h3>Lieu pour la météo</h3>
                 <label for="reg-account-location">Votre situation</label>
@@ -2116,6 +2125,7 @@
         <button type="button" onclick="chargerTableauEtablissement()">Actualiser les tableaux</button>
         <button type="button" onclick="switchScreen('settings')">Réglages</button>
         <button type="button" data-establishment-panel="establishment-profile-panel" aria-expanded="false" aria-controls="establishment-profile-panel" onclick="ouvrirActionEtablissement(this)">Fiche de l’établissement</button>
+        <button type="button" data-establishment-panel="establishment-document-panel" aria-expanded="false" aria-controls="establishment-document-panel" onclick="ouvrirActionEtablissement(this); chargerDocumentEtablissement()">Justificatif d’immatriculation</button>
         <button type="button" data-establishment-panel="establishment-contacts-panel" aria-expanded="false" aria-controls="establishment-contacts-panel" onclick="ouvrirActionEtablissement(this)">Gérer les coordonnées</button>
         <button type="button" data-establishment-panel="establishment-residents-panel" aria-expanded="false" aria-controls="establishment-residents-panel" onclick="ouvrirActionEtablissement(this)">Gérer les accès résidents</button>
         <button type="button" data-establishment-panel="establishment-staff-panel" aria-expanded="false" aria-controls="establishment-staff-panel" onclick="ouvrirActionEtablissement(this)">Gérer les comptes soignants</button>
@@ -2190,6 +2200,19 @@
             <tbody id="establishment-overview-intervenant"></tbody>
         </table></div>
         <p id="establishment-overview-status" role="status"></p>
+    </section>
+    <section class="form-card" id="establishment-document-panel" hidden>
+        <h3>Justificatif d’immatriculation</h3>
+        <p>Indiquez le pays d’immatriculation et joignez un justificatif adapté à votre structure. Exemples : France, extrait K ou Kbis ou attestation RNE ; Belgique, extrait de la BCE ; Suisse, extrait du registre du commerce ; ailleurs, extrait du registre compétent ou justificatif officiel équivalent. Si votre structure n’est pas immatriculée, contactez l’administration pour déterminer une pièce adaptée. La pièce est examinée manuellement, sans vérification automatique.</p>
+        <p>La pièce est privée et réservée aux administrateurs autorisés. Elle est conservée jusqu’à sa suppression par l’administration ou à la clôture du compte ; l’envoi ne déclenche pas l’activation automatique.</p>
+        <form id="establishment-document-form" class="form-grid">
+            <label for="establishment-document-country">Pays d’immatriculation</label>
+            <input id="establishment-document-country" maxlength="120" required>
+            <label for="establishment-document-file">Justificatif (PDF, JPEG ou PNG, 10 Mo max.)</label>
+            <input id="establishment-document-file" type="file" accept="application/pdf,image/jpeg,image/png" required>
+            <button type="submit">Envoyer ou remplacer le justificatif</button>
+        </form>
+        <p id="establishment-document-status" role="status" aria-live="polite"></p>
     </section>
     <section class="form-card" id="establishment-profile-panel" hidden>
         <h3>Présentation de l’établissement</h3>
@@ -4535,6 +4558,7 @@
             isProfessional ? 'Photo de profil (obligatoire)' : 'Photo de profil (facultative)'
         );
         document.getElementById('professional-registration-fields').style.display = isProfessional ? 'block' : 'none';
+        document.getElementById('establishment-registration-fields').style.display = role === 'establishment' ? 'block' : 'none';
         document.getElementById('reg-account-commune-fields').style.display = ['senior', 'aidant'].includes(role) ? 'block' : 'none';
         document.getElementById('reg-account-photo').disabled = role === 'establishment';
         document.getElementById('reg-establishment-info').hidden = role !== 'establishment';
@@ -4633,7 +4657,10 @@
                 const missing = addressFields.find(id => !el(id).value.trim());
                 if (missing) return fail('Pour une livraison de tablette, complétez toute l’adresse.', missing);
             }
-            const documentIds = role === 'pro' ? ['reg-identity-document', 'reg-kbis-document']
+            if (role === 'establishment' && !el('reg-establishment-country').value.trim()) {
+                return fail('Indiquez le pays d’immatriculation.', 'reg-establishment-country');
+            }
+            const documentIds = role === 'establishment' ? ['reg-establishment-document'] : role === 'pro' ? ['reg-identity-document', 'reg-kbis-document']
                 : role === 'aidant' && el('reg-legal-guardian').checked ? ['reg-guardian-identity', 'reg-guardian-proof'] : [];
             for (const id of documentIds) {
                 const file = el(id).files[0];
@@ -5270,6 +5297,15 @@
             document.getElementById('nav-bar').style.display = 'none';
             document.querySelectorAll('.screen-container').forEach(screen => screen.classList.remove('active'));
             document.getElementById('screen-establishment').classList.add('active');
+            if (establishmentDocumentAuthorization !== authHeaders().Authorization) {
+                document.getElementById('establishment-document-form').reset();
+                document.getElementById('establishment-document-form').querySelector('button').disabled = false;
+                document.getElementById('establishment-document-status').textContent = '';
+                document.getElementById('establishment-document-panel').hidden = true;
+                document.querySelector('[data-establishment-panel="establishment-document-panel"]').setAttribute('aria-expanded', 'false');
+                establishmentDocumentAuthorization = authHeaders().Authorization;
+                establishmentDocumentLoadId++;
+            }
             if (openingAccountSession) ouvrirLouisAuDemarrage(user);
             await chargerEtablissement();
             if (!isCurrentView()) return;
@@ -16734,6 +16770,62 @@
         }
     }
 
+    let establishmentDocumentAuthorization = null;
+    let establishmentDocumentLoadId = 0;
+    async function transmettreDocumentEtablissement(country, file, headers = authHeaders()) {
+        if (!country || country.length > 120 || !file ||
+            !['application/pdf', 'image/jpeg', 'image/png'].includes(file.type) || file.size > 10 * 1024 * 1024) {
+            throw new Error('Indiquez le pays et choisissez un fichier PDF, JPEG ou PNG valide (10 Mo maximum).');
+        }
+        await readResponse(await fetch(`${SERVER_URL}/api/establishment/registration-document?country=${encodeURIComponent(country)}`, {
+            method: 'PUT', headers: { ...headers, 'Content-Type': file.type }, body: file
+        }));
+    }
+
+    async function chargerDocumentEtablissement() {
+        const session = capturerSessionEtablissement();
+        if (!session.current()) return;
+        if (establishmentDocumentAuthorization !== session.headers.Authorization) {
+            document.getElementById('establishment-document-form').reset();
+            document.getElementById('establishment-document-form').querySelector('button').disabled = false;
+            establishmentDocumentAuthorization = session.headers.Authorization;
+        }
+        const status = document.getElementById('establishment-document-status');
+        const loadId = ++establishmentDocumentLoadId;
+        try {
+            const result = await readResponse(await fetch(`${SERVER_URL}/api/establishment/registration-document`, { headers: session.headers }));
+            if (!session.current() || loadId !== establishmentDocumentLoadId) return;
+            status.textContent = result.document
+                ? `${window.generationLiaisonTranslate('Justificatif reçu pour le pays')} : ${result.document.country}`
+                : window.generationLiaisonTranslate('Aucun justificatif enregistré.');
+        } catch (error) {
+            if (session.current() && loadId === establishmentDocumentLoadId) status.textContent = window.generationLiaisonTranslateError(error.message);
+        }
+    }
+
+    document.getElementById('establishment-document-form').addEventListener('submit', async event => {
+        event.preventDefault();
+        const session = capturerSessionEtablissement();
+        if (!session.current() || establishmentDocumentAuthorization !== session.headers.Authorization) return;
+        const status = document.getElementById('establishment-document-status');
+        const country = document.getElementById('establishment-document-country').value.trim();
+        const input = document.getElementById('establishment-document-file');
+        const file = input.files[0];
+        const button = event.currentTarget.querySelector('button');
+        if (button.disabled) return;
+        button.disabled = true;
+        try {
+            await transmettreDocumentEtablissement(country, file, session.headers);
+            if (!session.current()) return;
+            if (input.files[0] === file) input.value = '';
+            await chargerDocumentEtablissement();
+        } catch (error) {
+            if (session.current()) status.textContent = window.generationLiaisonTranslateError(error.message);
+        } finally {
+            if (session.current()) button.disabled = false;
+        }
+    });
+
     async function chargerEtablissement() {
         const session = capturerSessionEtablissement();
         if (!session.current()) return;
@@ -17000,6 +17092,7 @@
             localStorage.removeItem(USER_KEY);
             reinitialiserSuiviPartage();
             await setAuthenticatedView(result.user);
+            return result;
         } finally {
             sessionRequestPending = false;
         }
@@ -17455,7 +17548,7 @@
                 credentials.homeLongitude = registrationHomeCoordinates.longitude;
                 credentials.serviceRadiusKm = serviceRadiusKm;
             }
-            await requestSession('/api/auth/register', credentials);
+            const registrationSession = await requestSession('/api/auth/register', credentials);
             if (isLegalGuardian) {
                 await envoyerJustificatifsTutelle(
                     document.getElementById('legal-guardian-registration-fields'),
@@ -17466,6 +17559,31 @@
                     document.getElementById('professional-registration-fields'),
                     true
                 );
+            } else if (role === 'establishment') {
+                const session = capturerSessionEtablissement();
+                if (!session.current() || connectedUser?.id !== registrationSession.user.id ||
+                    localStorage.getItem(SESSION_KEY) !== registrationSession.token) return;
+                try {
+                    await transmettreDocumentEtablissement(
+                        document.getElementById('reg-establishment-country').value.trim(),
+                        document.getElementById('reg-establishment-document').files[0],
+                        session.headers
+                    );
+                    if (!session.current()) return;
+                    document.getElementById('reg-establishment-document').value = '';
+                } catch (error) {
+                    if (!session.current()) {
+                        console.error('Envoi du justificatif devenu obsolète :', error);
+                        return;
+                    }
+                    await chargerDocumentEtablissement();
+                    if (!session.current()) return;
+                    document.getElementById('establishment-document-country').value =
+                        document.getElementById('reg-establishment-country').value.trim();
+                    const button = document.querySelector('[data-establishment-panel="establishment-document-panel"]');
+                    if (document.getElementById('establishment-document-panel').hidden) ouvrirActionEtablissement(button);
+                    throw new Error(`${window.generationLiaisonTranslate('Compte créé, mais justificatif non envoyé. Utilisez « Justificatif d’immatriculation » pour réessayer.')} ${error.message}`);
+                }
             }
             if (accountPhoto) {
                 try {

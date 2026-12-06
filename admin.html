@@ -423,7 +423,7 @@
           </form>
         </section>
         <section class="panel" data-section="establishments">
-          <div class="panel-head"><div><h2>Entreprises / résidences</h2><p>Fiches privées renseignées par les établissements. Leur identité et leurs coordonnées ne sont pas vérifiées automatiquement. L’accès est géré manuellement : aucun paiement en ligne ni échéance automatique.</p><p>Nombre de personnes renseigné par l’administration, non compté automatiquement. La grille affichée correspond à une ancienne proposition, non appliquée ; les tarifs de la partie médicale pour les établissements restent à préciser.</p></div></div>
+          <div class="panel-head"><div><h2>Entreprises / résidences</h2><p>Fiches privées renseignées par les établissements. Leur identité et leurs coordonnées ne sont pas vérifiées automatiquement. L’accès est géré manuellement : aucun paiement en ligne ni échéance automatique.</p><p>Les justificatifs d’immatriculation sont à examiner selon le pays et la structure, puis à supprimer lorsqu’ils ne sont plus nécessaires. Leur présence n’active pas l’abonnement.</p><p>Nombre de personnes renseigné par l’administration, non compté automatiquement. La grille affichée correspond à une ancienne proposition, non appliquée ; les tarifs de la partie médicale pour les établissements restent à préciser.</p></div></div>
           <h3>Inviter une entreprise à créer son accès</h3>
           <p>Le lien est commun : l’entreprise choisit « Entreprise / résidence » et son propre mot de passe. Il ne crée pas de compte et ne donne accès à aucun carnet.</p>
           <div class="control-group">
@@ -3516,6 +3516,52 @@
         name.textContent = item.account_name;
         name.addEventListener('click', () => ouvrirFicheCompteAdmin(item.id));
         identity.prepend(name);
+        const documentInfo = document.createElement('p');
+        documentInfo.textContent = item.registration_country
+          ? `${window.generationLiaisonTranslate('Justificatif reçu pour le pays')} : ${item.registration_country}`
+          : window.generationLiaisonTranslate('Aucun justificatif enregistré.');
+        identity.append(documentInfo);
+        if (item.registration_document_uploaded_at) {
+          const download = document.createElement('button');
+          download.type = 'button';
+          download.disabled = !adminCan('accounts');
+          download.textContent = window.generationLiaisonTranslate('Télécharger le justificatif');
+          download.addEventListener('click', async () => {
+            download.disabled = true;
+            try {
+              const headers = { ...authHeaders() };
+              const code = sessionStorage.getItem(ADMIN_CODE_KEY);
+              if (code) headers['X-Admin-Access-Code'] = code;
+              const response = await fetch(`/api/admin/establishments/${encodeURIComponent(item.id)}/registration-document`, { headers });
+              if (!response.ok) { await readResponse(response); return; }
+              const url = URL.createObjectURL(await response.blob());
+              const link = document.createElement('a');
+              link.href = url; link.download = 'immatriculation';
+              document.body.append(link); link.click(); link.remove();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+            } catch (error) {
+              setStatus(window.generationLiaisonTranslateError(error.message), true, false);
+            } finally { download.disabled = false; }
+          });
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.disabled = !adminCan('accounts');
+          remove.textContent = window.generationLiaisonTranslate('Supprimer le justificatif');
+          remove.addEventListener('click', async () => {
+            if (!confirm(window.generationLiaisonTranslate('Supprimer ce justificatif définitivement ?'))) return;
+            remove.disabled = true;
+            try {
+              await adminRequest(`/api/admin/establishments/${encodeURIComponent(item.id)}/registration-document`, {
+                method: 'DELETE', body: { revision: item.registration_document_revision }
+              });
+              await loadEstablishments();
+            } catch (error) {
+              setStatus(window.generationLiaisonTranslateError(error.message), true, false);
+              remove.disabled = false;
+            }
+          });
+          identity.append(download, remove);
+        }
         addCell(row, item.name);
         addCell(row, item.description);
         addCell(row, item.address);

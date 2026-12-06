@@ -242,6 +242,7 @@ function requireAuth(req, res, next) {
         (req.method === 'GET' && req.path === '/api/auth/me') ||
         (req.method === 'POST' && ['/api/auth/logout', '/api/account/closure-request'].includes(req.path)) ||
         (['GET', 'PUT'].includes(req.method) && req.path === '/api/establishment') ||
+        (['GET', 'PUT'].includes(req.method) && req.path === '/api/establishment/registration-document') ||
         (['GET', 'POST'].includes(req.method) && req.path === '/api/establishment/contacts') ||
         (['PUT', 'DELETE'].includes(req.method) && /^\/api\/establishment\/contacts\/[0-9a-f-]+$/i.test(req.path)) ||
         (['GET', 'POST'].includes(req.method) && req.path === '/api/establishment/residents') ||
@@ -4631,13 +4632,97 @@ app.get('/api/admin/establishments', requireAuth, requireAdmin, async (req, res)
       `SELECT u.id, u.name AS account_name, u.email AS account_email, u.is_active AS account_active,
               u.establishment_subscription_active AS active,
               u.establishment_user_count AS user_count,
-              p.name, p.description, p.address, p.phone, p.email, p.tablet_interest, p.tablet_quantity
+              p.name, p.description, p.address, p.phone, p.email, p.tablet_interest, p.tablet_quantity,
+              document.country AS registration_country, document.uploaded_at AS registration_document_uploaded_at,
+              document.revision AS registration_document_revision
        FROM app_users u LEFT JOIN establishment_profiles p ON p.user_id = u.id
+       LEFT JOIN establishment_registration_documents document ON document.user_id = u.id
        WHERE u.role = 'establishment' ORDER BY u.created_at DESC`
     );
     res.set('Cache-Control', 'no-store').json({ establishments: rows });
   } catch (error) {
     sendApiError(res, error, 'Impossible de charger les établissements.');
+  }
+});
+
+app.get('/api/establishment/registration-document', requireAuth, async (req, res) => {
+  if (req.authUser.role !== 'establishment') return res.status(403).json({ error: 'Accès réservé à l’établissement.' });
+  try {
+    const { rows } = await pool.query(
+      'SELECT country, uploaded_at FROM establishment_registration_documents WHERE user_id = $1', [req.authUser.id]
+    );
+    res.set('Cache-Control', 'private, no-store').json({ document: rows[0] || null });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de charger le justificatif.');
+  }
+});
+
+app.put('/api/establishment/registration-document', requireAuth,
+  express.raw({ type: ['application/pdf', 'image/jpeg', 'image/png'], limit: '10mb' }),
+  async (req, res) => {
+    if (req.authUser.role !== 'establishment') return res.status(403).json({ error: 'Accès réservé à l’établissement.' });
+    const country = typeof req.query.country === 'string' ? req.query.country.trim() : '';
+    const contentType = req.get('content-type')?.split(';')[0].trim().toLowerCase();
+    if (!country || country.length > 120 || !matchesDocumentSignature(req.body, contentType)) {
+      return res.status(400).json({ error: 'Indiquez le pays et choisissez un fichier PDF, JPEG ou PNG valide (10 Mo maximum).' });
+    }
+    let client;
+    try {
+      client = await pool.connect();
+      await client.query('BEGIN');
+      const { rows } = await client.query(
+        "SELECT id FROM app_users WHERE id = $1 AND role = 'establishment' AND is_active = TRUE FOR UPDATE", [req.authUser.id]
+      );
+      if (!rows.length) {
+        await client.query('ROLLBACK');
+        return res.status(403).json({ error: 'Compte établissement indisponible.' });
+      }
+      await client.query(
+        `INSERT INTO establishment_registration_documents (user_id, country, content_type, file_data, revision)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (user_id) DO UPDATE SET country = EXCLUDED.country, content_type = EXCLUDED.content_type,
+           file_data = EXCLUDED.file_data, revision = EXCLUDED.revision, uploaded_at = CURRENT_TIMESTAMP`,
+        [req.authUser.id, country, contentType, req.body, randomUUID()]
+      );
+      await client.query('COMMIT');
+      res.set('Cache-Control', 'private, no-store').json({ uploaded: true });
+    } catch (error) {
+      if (client) await client.query('ROLLBACK');
+      sendApiError(res, error, 'Impossible d’enregistrer le justificatif.');
+    } finally {
+      if (client) client.release();
+    }
+  }
+);
+
+app.get('/api/admin/establishments/:id/registration-document', requireAuth, requireAdmin, async (req, res) => {
+  if (!isValidUuid(req.params.id)) return res.status(400).json({ error: 'Établissement invalide.' });
+  try {
+    const { rows } = await pool.query(
+      `SELECT d.content_type, d.file_data FROM establishment_registration_documents d
+       JOIN app_users u ON u.id = d.user_id WHERE u.id = $1 AND u.role = 'establishment'`, [req.params.id]
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Justificatif introuvable.' });
+    const extension = rows[0].content_type === 'application/pdf' ? 'pdf' : rows[0].content_type === 'image/png' ? 'png' : 'jpg';
+    res.set({ 'Cache-Control': 'private, no-store', 'Content-Disposition': `attachment; filename="immatriculation.${extension}"`,
+      'X-Content-Type-Options': 'nosniff' }).type(rows[0].content_type).send(rows[0].file_data);
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de télécharger le justificatif.');
+  }
+});
+
+app.delete('/api/admin/establishments/:id/registration-document', requireAuth, requireAdmin, async (req, res) => {
+  if (!isValidUuid(req.params.id) || !isValidUuid(req.body?.revision)) {
+    return res.status(400).json({ error: 'Établissement ou version du justificatif invalide.' });
+  }
+  try {
+    const { rows } = await pool.query(
+      'DELETE FROM establishment_registration_documents WHERE user_id = $1 AND revision = $2 RETURNING user_id', [req.params.id, req.body.revision]
+    );
+    if (!rows.length) return res.status(409).json({ error: 'Le justificatif a changé ou a déjà été supprimé. Actualisez la liste.' });
+    res.set('Cache-Control', 'private, no-store').json({ deleted: true });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de supprimer le justificatif.');
   }
 });
 

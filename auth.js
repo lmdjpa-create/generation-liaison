@@ -174,6 +174,15 @@ function createAuthService(pool) {
         CREATE INDEX IF NOT EXISTS establishment_contacts_owner_idx ON establishment_contacts (user_id);
         ALTER TABLE establishment_profiles ENABLE ROW LEVEL SECURITY;
         ALTER TABLE establishment_contacts ENABLE ROW LEVEL SECURITY;
+        CREATE TABLE IF NOT EXISTS establishment_registration_documents (
+          user_id UUID PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+          country VARCHAR(120) NOT NULL,
+          revision UUID NOT NULL,
+          content_type VARCHAR(32) NOT NULL,
+          file_data BYTEA NOT NULL,
+          uploaded_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        ALTER TABLE establishment_registration_documents ENABLE ROW LEVEL SECURITY;
         ALTER TABLE app_users
           ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMPTZ,
           ADD COLUMN IF NOT EXISTS terms_version VARCHAR(32);
@@ -1730,6 +1739,7 @@ function createAuthService(pool) {
       );
       await client.query('DELETE FROM app_sessions WHERE user_id = $1', [userId]);
       await client.query('DELETE FROM establishment_profiles WHERE user_id = $1', [userId]);
+      await client.query('DELETE FROM establishment_registration_documents WHERE user_id = $1', [userId]);
       await client.query('DELETE FROM establishment_contacts WHERE user_id = $1', [userId]);
       await client.query('DELETE FROM establishment_resident_accounts WHERE resident_user_id = $1', [userId]);
       await client.query('DELETE FROM establishment_care_consent WHERE resident_user_id = $1', [userId]);

@@ -74,6 +74,8 @@ before(async () => {
   process.env.ADMIN_TABLETS_EMAILS = 'rights-tablets@example.test';
   process.env.ADMIN_EMAILS += ',external-directory-admin@example.test,service-race-admin@example.test,visit-reschedule-admin@example.test';
   process.env.ADMIN_READONLY_EMAILS += ',external-directory-read@example.test';
+  process.env.ADMIN_EMAILS += ',establishment-doc-admin@example.test';
+  process.env.ADMIN_READONLY_EMAILS += ',establishment-doc-read@example.test';
   process.env.PLANNING_COORDINATOR_EMAILS = 'paris-coordinator@example.test';
   process.env.VISUAL_CROSSING_API_KEY = '';
   delivery.isConfigured = () => ({ email: emailConfigured });
@@ -1083,6 +1085,49 @@ test('administrators invite establishments and create new associated accounts wi
   assert.equal(login.status, 200);
   assert.equal(login.data.user.passwordChangeRequired, true);
   assert.equal((await request('/api/care/entries', { user: login.data })).status, 403);
+});
+
+test('establishment registration documents are private, replaceable and removed at closure', async () => {
+  const admin = await register('establishment-doc-admin@example.test', 'senior');
+  const owner = await register('document-establishment@example.test', 'establishment');
+  const other = await register('document-other@example.test', 'establishment');
+  const senior = await register('document-senior@example.test', 'senior');
+  const readonly = await register('establishment-doc-read@example.test', 'senior');
+  const url = '/api/establishment/registration-document';
+  const adminUrl = `/api/admin/establishments/${owner.user.id}/registration-document`;
+  const put = async (user, country, content, type = 'application/pdf') => fetch(
+    `${baseUrl}${url}?country=${encodeURIComponent(country)}`, {
+      method: 'PUT', headers: { Authorization: `Bearer ${user.token}`, 'Content-Type': type }, body: content
+    });
+  const pdf = Buffer.from('%PDF-1.4\njustificatif');
+  assert.equal((await put(owner, '', pdf)).status, 400);
+  assert.equal((await put(owner, 'France', Buffer.from('not a pdf'))).status, 400);
+  assert.equal((await put(owner, 'France', pdf, 'text/plain')).status, 400);
+  assert.equal((await put(senior, 'France', pdf)).status, 403);
+  assert.equal((await put(owner, 'Belgique', pdf)).status, 200);
+  assert.equal((await request(url, { user: owner })).data.document.country, 'Belgique');
+  assert.equal((await request(url, { user: other })).data.document, null);
+  assert.equal((await request(url, { user: senior })).status, 403);
+  assert.equal((await fetch(`${baseUrl}${adminUrl}`, { headers: { Authorization: `Bearer ${senior.token}`, 'X-Admin-Access-Code': adminCode } })).status, 403);
+  assert.equal((await fetch(`${baseUrl}${adminUrl}`, { headers: { Authorization: `Bearer ${readonly.token}`, 'X-Admin-Access-Code': adminCode } })).status, 403);
+  assert.equal((await fetch(`${baseUrl}${adminUrl}`, { headers: { Authorization: `Bearer ${admin.token}` } })).status, 403);
+  const downloaded = await fetch(`${baseUrl}${adminUrl}`, { headers: { Authorization: `Bearer ${admin.token}`, 'X-Admin-Access-Code': adminCode } });
+  assert.equal(downloaded.status, 200);
+  assert.match(downloaded.headers.get('cache-control'), /no-store/);
+  assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), pdf);
+  const list = () => request('/api/admin/establishments', { user: admin, admin: true });
+  const first = (await list()).data.establishments.find(item => item.id === owner.user.id);
+  assert.equal(first.registration_country, 'Belgique');
+  assert.equal(first.active, false);
+  assert.equal((await put(owner, 'France', pdf)).status, 200);
+  const second = (await list()).data.establishments.find(item => item.id === owner.user.id);
+  assert.notEqual(first.registration_document_revision, second.registration_document_revision);
+  assert.equal((await request(adminUrl, { user: admin, admin: true, method: 'DELETE', body: { revision: first.registration_document_revision } })).status, 409);
+  assert.equal((await request(adminUrl, { user: admin, admin: true, method: 'DELETE', body: { revision: second.registration_document_revision } })).status, 200);
+  assert.equal((await request(url, { user: owner })).data.document, null);
+  assert.equal((await put(owner, 'France', pdf)).status, 200);
+  assert.equal((await request('/api/account/closure-request', { user: owner, body: { password: 'a-test-password-123' } })).status, 200);
+  assert.equal((await db.query('SELECT * FROM establishment_registration_documents WHERE user_id = $1', [owner.user.id])).rows.length, 0);
 });
 
 test('establishment profiles stay private and require manual subscription activation to edit', async () => {
