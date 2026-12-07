@@ -435,3 +435,13 @@ Self-registration does not yet verify email addresses, approve professional cred
 Les seniors et aidants peuvent choisir ou écrire leurs centres d’intérêt au premier affichage, y compris ne rien sélectionner. Après enregistrement, le questionnaire disparaît ; les choix restent modifiables dans les réglages. Ils sont propres au compte, accessibles uniquement à son titulaire et supprimés lors de sa clôture. Le texte est comparé localement à un ensemble limité de mots-clés ; les thèmes reconnus ou l’absence de correspondance sont indiqués. Il ne faut pas y saisir d’informations médicales ou sensibles. Les recettes restent des idées non médicales : chacun doit tenir compte de ses allergies et besoins.
 
 Les photos proviennent des ressources de l’application et leurs crédits sont accessibles depuis l’affichage. Une suggestion musicale quotidienne est disponible même sans préférence sélectionnée ; elle ouvre Wikimedia Commons uniquement après un clic et aucune lecture ne démarre automatiquement dans l’application.
+
+## Administrations indépendantes
+
+Tous les profils connectés et l'administration disposent d'un lien vers l'agenda public des sorties en lecture seule. Cet agenda est distinct des rendez-vous privés : aucun compte ni jeton de session ne lui est transmis. Les recherches effectuées sur cette page sont envoyées aux sources indiquées sur celle-ci.
+
+L’administration complète propose des liens vers les administrations de dons/troc, du réseau social et de l’agenda associatif. Configurez respectivement `INDEPENDENT_EXCHANGE_ADMIN_URL`, `INDEPENDENT_SOCIAL_ADMIN_URL` et `INDEPENDENT_AGENDA_ADMIN_URL` avec des URL HTTPS sans identifiants, paramètres ni fragment, uniquement après mise en place de ces services. Une adresse vide reste indiquée comme non configurée.
+
+Pour afficher les liens publics sur l’accueil, configurez séparément `INDEPENDENT_EXCHANGE_PUBLIC_URL`, `INDEPENDENT_SOCIAL_PUBLIC_URL` et `INDEPENDENT_AGENDA_PUBLIC_URL` avec les adresses HTTPS publiques correspondantes, sans identifiants, paramètres ni fragment. Seuls les services dont l’adresse publique est configurée sont affichés ; ne renseignez jamais une adresse d’administration dans ces variables.
+
+Ces liens ne transmettent ni session ni code d’administration : chaque service conserve ses comptes et nécessite sa propre connexion. Le pilote de dons/troc est séparé et sa liste de comptes est réservée à ses propres administrateurs. Les autres services et la connexion directe des comptes Génération Liaison restent à développer.

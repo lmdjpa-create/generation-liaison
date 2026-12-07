@@ -73,8 +73,9 @@ before(async () => {
   process.env.ADMIN_ACCOUNTS_EMAILS = 'rights-accounts@example.test';
   process.env.ADMIN_TABLETS_EMAILS = 'rights-tablets@example.test';
   process.env.ADMIN_EMAILS += ',external-directory-admin@example.test,service-race-admin@example.test,visit-reschedule-admin@example.test';
-  process.env.ADMIN_READONLY_EMAILS += ',external-directory-read@example.test';
+  process.env.ADMIN_EMAILS += ',independent-admin@example.test';
   process.env.ADMIN_EMAILS += ',establishment-doc-admin@example.test';
+  process.env.ADMIN_READONLY_EMAILS += ',external-directory-read@example.test,rights-independent-read@example.test';
   process.env.ADMIN_READONLY_EMAILS += ',establishment-doc-read@example.test';
   process.env.PLANNING_COORDINATOR_EMAILS = 'paris-coordinator@example.test';
   process.env.VISUAL_CROSSING_API_KEY = '';
@@ -134,6 +135,58 @@ async function register(email, role, isLegalGuardian = false) {
   assert.equal(result.status, 201, JSON.stringify(result.data));
   return result.data;
 }
+
+test('independent administration links require full admin rights and a safe configured URL', async () => {
+  const adminUser = await register('independent-admin@example.test', 'senior');
+  const member = await register('independent-member@example.test', 'senior');
+  const readonly = await register('rights-independent-read@example.test', 'senior');
+  const key = 'INDEPENDENT_EXCHANGE_ADMIN_URL';
+  const previous = process.env[key];
+  try {
+    delete process.env[key];
+    assert.equal((await request('/api/admin/independent-services')).status, 401);
+    assert.equal((await request('/api/admin/independent-services', { user: member, admin: true })).status, 403);
+    assert.equal((await request('/api/admin/independent-services', { user: readonly, admin: true })).status, 403);
+    assert.equal((await request('/api/admin/independent-services', { user: adminUser })).status, 403);
+    let response = await request('/api/admin/independent-services', { user: adminUser, admin: true });
+    assert.equal(response.status, 200);
+    assert.equal(response.data.services[0].url, null);
+    process.env[key] = 'https://exchange.example.test/admin';
+    response = await request('/api/admin/independent-services', { user: adminUser, admin: true });
+    assert.equal(response.data.services[0].url, 'https://exchange.example.test/admin');
+    for (const unsafe of ['http://example.test/', 'https://user:pass@example.test/', 'https://example.test/?token=secret']) {
+      process.env[key] = unsafe;
+      assert.equal((await request('/api/admin/independent-services', { user: adminUser, admin: true })).status, 503);
+    }
+  } finally {
+    if (previous === undefined) delete process.env[key];
+    else process.env[key] = previous;
+  }
+});
+
+test('public independent service links expose only configured safe public addresses', async () => {
+  const keys = ['INDEPENDENT_EXCHANGE_PUBLIC_URL', 'INDEPENDENT_SOCIAL_PUBLIC_URL', 'INDEPENDENT_AGENDA_PUBLIC_URL', 'INDEPENDENT_EXCHANGE_ADMIN_URL'];
+  const previous = keys.map(key => process.env[key]);
+  try {
+    keys.forEach(key => { delete process.env[key]; });
+    process.env.INDEPENDENT_EXCHANGE_ADMIN_URL = 'https://admin.example.test/private';
+    let response = await request('/api/independent-services');
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.data.services, []);
+    process.env.INDEPENDENT_EXCHANGE_PUBLIC_URL = 'https://exchange.example.test/';
+    response = await request('/api/independent-services');
+    assert.deepEqual(response.data.services, [{ id: 'exchange', name: 'Dons et troc', url: 'https://exchange.example.test/' }]);
+    for (const unsafe of ['http://example.test/', 'https://user:pass@example.test/', 'https://example.test/?token=secret', 'https://example.test/#secret']) {
+      process.env.INDEPENDENT_EXCHANGE_PUBLIC_URL = unsafe;
+      assert.equal((await request('/api/independent-services')).status, 503);
+    }
+  } finally {
+    keys.forEach((key, index) => {
+      if (previous[index] === undefined) delete process.env[key];
+      else process.env[key] = previous[index];
+    });
+  }
+});
 
 test('account logout and push removal do not require a selected senior', async () => {
   const aidant = await register('logout-unlinked-aidant@example.test', 'aidant');
