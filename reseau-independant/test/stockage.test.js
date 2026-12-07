@@ -54,3 +54,39 @@ test('un dossier explicite invalide ne crée pas de base par erreur', () => {
     fs.rmSync(temporary, { recursive: true, force: true });
   }
 });
+
+test('le stockage exige un montage explicite lorsqu’il est demandé', () => {
+  const previousDirectory = process.env.RESEAU_DATA_DIR;
+  const previousMount = process.env.RESEAU_REQUIRE_MOUNT;
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'reseau-montage-'));
+  try {
+    const { verifyDataMount } = require('../../entraide-independante/config');
+    const escaped = fs.realpathSync(temporary).replace(/\\/gu, '\\134').replace(/ /gu, '\\040');
+    assert.doesNotThrow(() => verifyDataMount(temporary, { platform: 'linux', mountInfo: `24 23 0:42 / ${escaped} rw - ext4 /dev/example rw\n` }));
+    assert.throws(() => verifyDataMount(temporary, { platform: 'linux', mountInfo: '24 23 0:42 / /autre rw - ext4 /dev/example rw\n' }), /montage actif/u);
+    process.env.RESEAU_DATA_DIR = temporary;
+    for (const invalid of ['', 'oui', 'TRUE']) {
+      process.env.RESEAU_REQUIRE_MOUNT = invalid;
+      assert.throws(() => openStore(), /RESEAU_REQUIRE_MOUNT/);
+    }
+    process.env.RESEAU_REQUIRE_MOUNT = 'true';
+    delete process.env.RESEAU_DATA_DIR;
+    assert.throws(() => openStore(), /RESEAU_DATA_DIR/);
+    process.env.RESEAU_DATA_DIR = temporary;
+    assert.throws(() => openStore(), /montage|Linux/u);
+    assert.equal(fs.existsSync(path.join(temporary, 'reseau.sqlite')), false);
+    const root = path.join(__dirname, '..');
+    assert.throws(() => execFileSync(process.execPath, [path.join(root, 'sauvegarde.js'), 'creer', path.join(temporary, 'backup.sqlite')], { stdio: 'pipe' }));
+    assert.equal(fs.existsSync(path.join(temporary, 'backup.sqlite')), false);
+    process.env.RESEAU_REQUIRE_MOUNT = 'false';
+    const store = openStore();
+    store.close();
+    assert.equal(fs.existsSync(path.join(temporary, 'reseau.sqlite')), true);
+  } finally {
+    if (previousDirectory === undefined) delete process.env.RESEAU_DATA_DIR;
+    else process.env.RESEAU_DATA_DIR = previousDirectory;
+    if (previousMount === undefined) delete process.env.RESEAU_REQUIRE_MOUNT;
+    else process.env.RESEAU_REQUIRE_MOUNT = previousMount;
+    fs.rmSync(temporary, { recursive: true, force: true });
+  }
+});

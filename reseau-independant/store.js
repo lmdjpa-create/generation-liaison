@@ -11,6 +11,13 @@ function searchKey(value) {
 
 function getDataDirectory() {
   const configured = process.env.RESEAU_DATA_DIR;
+  const requireMount = process.env.RESEAU_REQUIRE_MOUNT;
+  if (requireMount !== undefined && !['true', 'false'].includes(requireMount)) {
+    throw new Error('RESEAU_REQUIRE_MOUNT doit valoir true ou false.');
+  }
+  if (requireMount === 'true' && configured === undefined) {
+    throw new Error('RESEAU_DATA_DIR doit désigner le point de montage attendu.');
+  }
   if (configured === undefined) return path.join(__dirname, 'data');
   if (!configured.trim() || !path.isAbsolute(configured)) {
     throw new Error('RESEAU_DATA_DIR doit être un chemin absolu vers un dossier existant.');
@@ -18,6 +25,7 @@ function getDataDirectory() {
   if (!fs.existsSync(configured) || !fs.lstatSync(configured).isDirectory()) {
     throw new Error('RESEAU_DATA_DIR doit désigner un dossier existant, sans lien symbolique.');
   }
+  if (requireMount === 'true') require('../entraide-independante/config').verifyDataMount(configured);
   return configured;
 }
 

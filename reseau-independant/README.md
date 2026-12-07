@@ -12,6 +12,8 @@ Ouvrir `http://127.0.0.1:3220/`. Le réseau possède sa propre base SQLite dans 
 
 On peut aussi définir `RESEAU_DATA_DIR` avec le chemin absolu d'un dossier existant : le serveur local, la promotion administrateur et la commande de sauvegarde utiliseront tous sa base `reseau.sqlite`. Si la variable est vide, relative, inexistante ou désigne un lien symbolique, l'ouverture échoue au lieu de créer une base ailleurs. Sans cette variable, l'emplacement local habituel reste inchangé.
 
+Pour un futur hébergement Linux, `RESEAU_REQUIRE_MOUNT=true` impose que `RESEAU_DATA_DIR` soit un point de montage actif avant toute ouverture ou sauvegarde de la base. L'option refuse les valeurs autres que `true` ou `false` et échoue hors Linux ; elle est désactivée par défaut pour les essais locaux. Ce contrôle ne prouve ni la persistance du disque ni le bon fonctionnement des sauvegardes.
+
 Pour créer un administrateur local, créer d'abord son compte depuis la page, puis exécuter sur cet ordinateur :
 
 ```powershell
@@ -59,7 +61,7 @@ Une ouverture en ligne nécessite notamment un hébergement indépendant, un sto
 
 ## Préparation Render
 
-Le Blueprint distinct `reseau-independant\render.yaml` décrit un service payant séparé, avec disque monté sur `/var/data` et déploiement automatique désactivé. Il ne crée ni ne commande rien tant qu'il n'est pas appliqué. Son démarrage utilise exclusivement `maintenance.js` : seule la route `/health` répond normalement et les autres routes restent indisponibles, même si la maintenance Render est désactivée. Le serveur local n'est pas démarré par ce Blueprint ; la variable `RESEAU_DATA_DIR` prévoit `/var/data`, mais le disque n'est pas encore utilisé par l'application. L'existence du dossier ne prouve pas qu'un disque persistant y est réellement monté : il faudra le vérifier avant toute utilisation réelle.
+Le Blueprint distinct `reseau-independant\render.yaml` décrit un service payant séparé, avec disque monté sur `/var/data` et déploiement automatique désactivé. Il ne crée ni ne commande rien tant qu'il n'est pas appliqué. Son démarrage utilise exclusivement `maintenance.js` : seule la route `/health` répond normalement et les autres routes restent indisponibles, même si la maintenance Render est désactivée. Le serveur local n'est pas démarré par ce Blueprint ; `RESEAU_DATA_DIR` prévoit `/var/data` et `RESEAU_REQUIRE_MOUNT=true` imposera un montage actif à l'ouverture de la base. Le serveur de maintenance n'ouvre pas la base et ne vérifie donc pas ce montage. Il faudra encore vérifier le type de disque, sa persistance et les sauvegardes avant toute utilisation réelle.
 
 L'application du Blueprint entraîne des frais de service et de stockage, auxquels peuvent s'ajouter des frais de trafic. Elle nécessite la disponibilité de cette version sur la branche GitHub choisie et une autorisation explicite. Le repère DNS TXT actuel ne rend pas le sous-domaine accessible ; ne pas le modifier ni ajouter de domaine personnalisé avant de disposer d'une destination configurée.
 

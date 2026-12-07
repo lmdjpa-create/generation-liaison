@@ -20,3 +20,5 @@ services:
         value: 24.22.1
       - key: RESEAU_DATA_DIR
         value: /var/data
+      - key: RESEAU_REQUIRE_MOUNT
+        value: 'true'
