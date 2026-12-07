@@ -9,10 +9,22 @@ function searchKey(value) {
   return value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('fr').trim();
 }
 
+function getDataDirectory() {
+  const configured = process.env.RESEAU_DATA_DIR;
+  if (configured === undefined) return path.join(__dirname, 'data');
+  if (!configured.trim() || !path.isAbsolute(configured)) {
+    throw new Error('RESEAU_DATA_DIR doit être un chemin absolu vers un dossier existant.');
+  }
+  if (!fs.existsSync(configured) || !fs.lstatSync(configured).isDirectory()) {
+    throw new Error('RESEAU_DATA_DIR doit désigner un dossier existant, sans lien symbolique.');
+  }
+  return configured;
+}
+
 function openStore({ memory = false, now = () => Date.now() } = {}) {
-  const dir = path.join(__dirname, 'data');
   let filename = ':memory:';
   if (!memory) {
+    const dir = getDataDirectory();
     if (fs.existsSync(dir) && fs.lstatSync(dir).isSymbolicLink()) throw new Error('Le dossier de données ne doit pas être un lien symbolique.');
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     filename = path.join(dir, 'reseau.sqlite');
@@ -45,6 +57,16 @@ function openStore({ memory = false, now = () => Date.now() } = {}) {
       status TEXT NOT NULL CHECK(status IN ('pending','published','removed')), created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS posts_status_idx ON posts(status, created_at);
+    CREATE TABLE IF NOT EXISTS service_drafts (
+      account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK(kind IN ('offer','request')),
+      title TEXT NOT NULL, city TEXT NOT NULL, description TEXT NOT NULL,
+      revision TEXT NOT NULL, updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS post_videos (
+      post_id TEXT PRIMARY KEY REFERENCES posts(id) ON DELETE CASCADE,
+      content_type TEXT NOT NULL, content BLOB NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS reports (
       id TEXT PRIMARY KEY, post_id TEXT NOT NULL REFERENCES posts(id), reporter_id TEXT NOT NULL REFERENCES accounts(id),
       reason TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','resolved')),
@@ -70,4 +92,4 @@ function openStore({ memory = false, now = () => Date.now() } = {}) {
   return { db, now, rateSecret, transaction, purge, close: () => db.close() };
 }
 
-module.exports = { openStore, searchKey };
+module.exports = { openStore, searchKey, getDataDirectory };

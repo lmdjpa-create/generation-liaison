@@ -1,0 +1,22 @@
+services:
+  - type: web
+    runtime: node
+    name: reseau-social-independant
+    rootDir: reseau-independant
+    plan: 0.5c-512mb
+    region: frankfurt
+    buildCommand: node --version
+    startCommand: node maintenance.js
+    autoDeployTrigger: 'off'
+    healthCheckPath: /health
+    maintenanceMode:
+      enabled: true
+    disk:
+      name: reseau-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: 24.22.1
+      - key: RESEAU_DATA_DIR
+        value: /var/data

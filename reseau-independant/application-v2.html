@@ -39,18 +39,62 @@
                   <button type="button" class="secondary" id="register">Créer un compte</button>
                 </div>
               </form>
+              <details id="recovery" class="account-subsection" hidden>
+                <summary>Mot de passe oublié</summary>
+                <form id="recovery-request-form">
+                  <label for="recovery-email">Adresse e-mail du compte</label>
+                  <input id="recovery-email" type="email" autocomplete="email" required>
+                  <button type="submit">Demander un code</button>
+                </form>
+                <form id="recovery-reset-form">
+                  <label for="recovery-code">Code reçu par e-mail</label>
+                  <input id="recovery-code" type="text" minlength="43" maxlength="43" autocomplete="one-time-code" required>
+                  <label for="recovery-password">Nouveau mot de passe (12 caractères min.)</label>
+                  <input id="recovery-password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+                  <label for="recovery-confirm">Confirmer le nouveau mot de passe</label>
+                  <input id="recovery-confirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+                  <button type="submit">Réinitialiser mon mot de passe</button>
+                </form>
+              </details>
             </section>
             <section id="signed-in" hidden aria-labelledby="compose-title">
+              <details id="verify-email" class="account-subsection" hidden>
+                <summary>Vérifier mon adresse e-mail</summary>
+                <p>Un code sera envoyé à l’adresse de votre compte.</p>
+                <button type="button" id="send-verification">Envoyer un code</button>
+                <form id="verification-form">
+                  <label for="verification-code">Code reçu par e-mail</label>
+                  <input id="verification-code" type="text" minlength="43" maxlength="43" autocomplete="one-time-code" required>
+                  <button type="submit">Vérifier mon adresse</button>
+                </form>
+              </details>
               <h2 id="compose-title">Partager une nouvelle</h2>
               <p>Évitez les coordonnées, adresses précises et données personnelles. Le message sera vérifié avant affichage.</p>
+              <p id="verification-notice" tabindex="-1" hidden>Vérifiez votre adresse e-mail avant de publier ou de signaler.</p>
               <form id="post-form">
                 <label for="post-type">Espace</label>
                 <select id="post-type"><option value="local">Vie locale</option><option value="professionnel">Professionnels</option></select>
                 <label for="alias">Pseudo public</label><input id="alias" maxlength="60" required>
                 <label for="city">Commune</label><input id="city" maxlength="80" required>
                 <label for="message">Message</label><textarea id="message" maxlength="500" required></textarea>
+                <label for="video-file">Vidéo facultative</label>
+                <input id="video-file" type="file" accept="video/mp4,video/webm,.mp4,.webm">
+                <p>MP4 ou WebM, 20 Mo maximum. La vidéo sera vérifiée avant publication.</p>
                 <button type="submit">Envoyer à la modération</button>
               </form>
+              <details id="password-change" class="account-subsection">
+                <summary>Changer mon mot de passe</summary>
+                <form id="password-change-form">
+                  <label for="current-password">Mot de passe actuel</label>
+                  <input id="current-password" type="password" minlength="12" maxlength="128" autocomplete="current-password" required>
+                  <label for="new-password">Nouveau mot de passe (12 caractères min.)</label>
+                  <input id="new-password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+                  <label for="confirm-password">Confirmer le nouveau mot de passe</label>
+                  <input id="confirm-password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+                  <p>Après modification, reconnectez-vous sur tous vos appareils.</p>
+                  <button type="submit">Modifier mon mot de passe</button>
+                </form>
+              </details>
               <button type="button" class="secondary" id="logout">Se déconnecter</button>
             </section>
           </details>
@@ -59,15 +103,33 @@
           <button type="button" class="feed-filter" data-filter="professionnel" aria-pressed="false"><span aria-hidden="true">◇</span> Professionnels</button>
           <a href="#feed-query"><span aria-hidden="true">⌕</span> Chercher</a>
           <a href="#video-formats"><span aria-hidden="true">▷</span> Vidéos</a>
-          <a href="#services"><span aria-hidden="true">↔</span> Troc et dons</a>
+          <a href="#troc-dons"><span aria-hidden="true">↔</span> Troc et dons</a>
           <a href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">▦</span> Événements</a>
-          <a href="#services"><span aria-hidden="true">✦</span> Services entre voisins</a>
+          <a href="#services-voisins"><span aria-hidden="true">✦</span> Services entre voisins</a>
         </nav>
       </div>
       <section class="feed-panel" aria-labelledby="feed-title">
         <div class="section-heading"><div><span class="eyebrow">À DÉCOUVRIR</span><h2 id="feed-title" tabindex="-1">À la une : publications et vidéos</h2></div>
           <button type="button" class="secondary" id="refresh-feed">Actualiser</button></div>
         <p>Les messages apparaissent après validation par l’administration.</p>
+        <div id="local-intro" class="local-intro" hidden>
+          <div>
+            <span class="eyebrow">PRÈS DE CHEZ VOUS</span>
+            <h3>Vie locale</h3>
+            <p>Découvrez les nouvelles de votre commune et partagez une idée ou un événement avec vos voisins.</p>
+            <p>Filtrez les publications par commune avec son nom complet.</p>
+          </div>
+          <button type="button" id="share-local">Partager une nouvelle locale</button>
+        </div>
+        <form id="local-city-form" class="local-city-form" hidden>
+          <label for="local-city">Commune</label>
+          <div class="search-controls">
+            <input id="local-city" type="search" maxlength="80" placeholder="Par exemple : Marseille">
+            <button type="submit">Voir cette commune</button>
+            <button type="button" class="secondary" id="clear-city">Toutes les communes</button>
+          </div>
+          <p id="city-status" role="status" aria-live="polite">Toutes les communes</p>
+        </form>
         <form id="feed-search" class="feed-search">
           <label for="feed-query">Chercher dans les publications</label>
           <div class="search-controls"><input id="feed-query" type="search" maxlength="100" placeholder="Commune, pseudo ou mot-clé">
@@ -80,7 +142,7 @@
         <section id="video-formats" class="video-formats" aria-labelledby="video-title">
           <span class="eyebrow">DÉCOUVRIR</span>
           <h2 id="video-title">Le fil vidéo</h2>
-          <p>Faites défiler ces exemples fictifs et muets, indépendants de la recherche et des filtres. L’envoi et la publication de vos vidéos ne sont pas encore disponibles.</p>
+          <p>Faites défiler ces exemples fictifs et muets, indépendants de la recherche et des filtres. Vos vidéos validées apparaissent dans le fil des publications.</p>
           <div class="video-reel" id="video-reel" tabindex="0" aria-label="Exemples de vidéos, faites défiler verticalement">
             <article class="reel-slide">
               <video controls muted loop playsinline preload="metadata" aria-label="Exemple muet : vie locale"><source src="/media/exemple-1.webm" type="video/webm">La lecture vidéo n’est pas disponible dans ce navigateur.</video>
@@ -108,8 +170,49 @@
         <section id="services" aria-labelledby="services-title">
           <span class="eyebrow">À DÉVELOPPER</span>
           <h2 id="services-title">Entre voisins</h2>
-          <div class="service-item"><strong>Troc et dons</strong><p>Un service indépendant est en préparation. Le dépôt et les contacts ne sont pas disponibles ici.</p></div>
-          <div class="service-item"><strong>Services rémunérés</strong><p>Les annonces de travail entre voisins sont en préparation. Aucun paiement ni réservation n’est proposé.</p></div>
+          <div class="service-item" id="troc-dons"><h3>Troc et dons</h3><p>Un service indépendant est en préparation. Le dépôt et les contacts ne sont pas disponibles ici.</p></div>
+          <div class="service-item" id="services-voisins">
+            <h3>Services entre voisins</h3>
+            <p>Les annonces de travail rémunéré sont en préparation. Aucun dépôt, contact, paiement ou réservation n’est disponible.</p>
+            <details class="service-preview">
+              <summary>Essayer la présentation d’une annonce</summary>
+              <p>L’aperçu n’est pas publié. Sans sauvegarde volontaire, il disparaît au rechargement. Utilisez des exemples fictifs, sans coordonnées ni données personnelles.</p>
+              <p id="service-preview-feedback" role="status" aria-live="polite"></p>
+              <form id="service-preview-form">
+                <fieldset id="service-preview-fields">
+                <label for="service-kind">Je souhaite</label>
+                <select id="service-kind"><option value="offer">Proposer un service</option><option value="request">Chercher un service</option></select>
+                <label for="service-title">Titre de l’annonce</label>
+                <input id="service-title" maxlength="80" required>
+                <label for="service-city">Commune</label>
+                <input id="service-city" maxlength="80" required>
+                <label for="service-description">Description</label>
+                <textarea id="service-description" maxlength="500" required></textarea>
+                <div class="actions">
+                  <button type="submit">Voir mon aperçu</button>
+                  <button type="button" class="secondary" id="service-preview-clear">Effacer l’aperçu</button>
+                </div>
+                </fieldset>
+              </form>
+              <div id="service-draft-controls" hidden>
+                <p>Un brouillon privé peut être conservé sur cet ordinateur dans le compte du réseau. Il n’est pas une annonce et ne peut pas être publié.</p>
+                <div class="actions">
+                  <button type="button" class="secondary" id="service-draft-load">Charger mon brouillon</button>
+                  <button type="button" class="secondary" id="service-draft-save" disabled>Enregistrer mon brouillon</button>
+                  <button type="button" class="secondary" id="service-draft-delete" disabled>Supprimer mon brouillon</button>
+                </div>
+                <p id="service-draft-status" role="status" aria-live="polite">Chargez votre brouillon avant de l’enregistrer.</p>
+              </div>
+              <article id="service-preview-result" class="service-preview-result" hidden aria-live="polite">
+                <span class="post-category">Aperçu non publié</span>
+                <strong id="service-preview-kind"></strong>
+                <h4 id="service-preview-title"></h4>
+                <p id="service-preview-city"></p>
+                <p id="service-preview-description"></p>
+                <p>Aucun contact ni paiement n’est possible depuis cet aperçu.</p>
+              </article>
+            </details>
+          </div>
         </section>
         <div id="feed-rest" aria-live="polite"></div>
         </div>

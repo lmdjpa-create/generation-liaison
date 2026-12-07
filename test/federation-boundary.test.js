@@ -6,6 +6,7 @@ const { PGlite } = require('@electric-sql/pglite');
 const { createAuthService } = require('../auth');
 const { createApplication } = require('../entraide-independante/server');
 const { openStore } = require('../entraide-independante/store');
+const { createApplication: createNetwork } = require('../reseau-independant/serveur');
 
 test('federation remains unavailable and existing source/service identity boundaries stay isolated', async t => {
   const db = new PGlite();
@@ -24,9 +25,11 @@ test('federation remains unavailable and existing source/service identity bounda
     config: { enabled: true, pilotCity: '', publicOrigin: '', allowedOrigin: '' },
     store: openStore({ memory: true })
   });
+  const network = createNetwork({ memory: true });
   t.after(async () => {
     if (sourceServer) await new Promise(resolve => sourceServer.close(resolve));
     await service.close();
+    await network.close();
     pg.Pool = originalPool;
     for (const key of envKeys) {
       if (previousEnv[key] === undefined) delete process.env[key];
@@ -42,13 +45,16 @@ test('federation remains unavailable and existing source/service identity bounda
   const sourceApp = require('../server');
   sourceServer = sourceApp.listen(0, '127.0.0.1');
   service.server.listen(0, '127.0.0.1');
-  await Promise.all([once(sourceServer, 'listening'), once(service.server, 'listening')]);
+  network.server.listen(0, '127.0.0.1');
+  await Promise.all([once(sourceServer, 'listening'), once(service.server, 'listening'), once(network.server, 'listening')]);
   const sourceBase = `http://127.0.0.1:${sourceServer.address().port}`;
   const serviceBase = `http://127.0.0.1:${service.server.address().port}`;
+  const networkBase = `http://127.0.0.1:${network.server.address().port}`;
   async function request(base, route, token, method = 'GET', body) {
     const headers = {};
     if (token) headers.Authorization = `Bearer ${token}`;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (base === networkBase && method !== 'GET') headers.Origin = networkBase;
     const response = await fetch(base + route, { method, headers,
       body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual' });
     return { status: response.status, data: await response.json(), location: response.headers.get('Location') };
@@ -88,7 +94,10 @@ test('federation remains unavailable and existing source/service identity bounda
         if (withEmail && role === 'pro') assert.equal(me.data.user.isCoordinator, true);
         assert.equal((await request(serviceBase, '/api/auth/me', person.token)).status, 401);
         assert.equal((await request(serviceBase, '/api/admin/accounts', person.token)).status, 401);
+        assert.equal((await request(networkBase, '/api/me', person.token)).status, 401);
+        assert.equal((await request(networkBase, '/api/admin/posts', person.token)).status, 401);
         assert.equal(service.store.db.prepare('SELECT COUNT(*) AS count FROM accounts').get().count, 0);
+        assert.equal(network.store.db.prepare('SELECT COUNT(*) AS count FROM accounts').get().count, 0);
       });
     }
   }
@@ -112,6 +121,16 @@ test('federation remains unavailable and existing source/service identity bounda
       assert.equal(serialized.includes(privateValue), false);
     }
   });
+  await t.test('same-email network account is independent until a trusted federation exists', async () => {
+    const source = people[0];
+    const signup = await request(networkBase, '/api/register', undefined, 'POST',
+      { email: source.email, password: 'Independent-network-password-123!' });
+    assert.equal(signup.status, 201);
+    assert.equal(signup.data.user.role, 'member');
+    assert.equal((await request(networkBase, '/api/me', source.token)).status, 401);
+    assert.equal((await request(sourceBase, '/api/auth/me', signup.data.token)).status, 401);
+    assert.equal((await request(networkBase, '/api/admin/posts', signup.data.token)).status, 403);
+  });
   await t.test('mandatory source password changes remain enforced for every role and email mode', async () => {
     for (const person of people) {
       await query('UPDATE app_users SET admin_password_change_required = TRUE WHERE id = $1', [person.id]);
@@ -122,6 +141,7 @@ test('federation remains unavailable and existing source/service identity bounda
       assert.equal(restricted.status, 403);
       assert.match(restricted.data.error, /mot de passe provisoire/iu);
       assert.equal((await request(serviceBase, '/api/auth/me', person.token)).status, 401);
+      assert.equal((await request(networkBase, '/api/me', person.token)).status, 401);
     }
   });
   await t.test('expired/revoked source sessions and disabled accounts do not authenticate', async () => {
@@ -137,18 +157,21 @@ test('federation remains unavailable and existing source/service identity bounda
       assert.equal(await sourceAuth.authenticate(person.token), null);
       assert.equal((await request(sourceBase, '/api/auth/me', person.token)).status, 401);
       assert.equal((await request(serviceBase, '/api/auth/me', person.token)).status, 401);
+      assert.equal((await request(networkBase, '/api/me', person.token)).status, 401);
       const revoked = await freshSession(person.id);
       assert.equal((await request(sourceBase, '/api/auth/me', revoked)).status, 200);
       await sourceAuth.logout(revoked);
       assert.equal(await sourceAuth.authenticate(revoked), null);
       assert.equal((await request(sourceBase, '/api/auth/me', revoked)).status, 401);
       assert.equal((await request(serviceBase, '/api/auth/me', revoked)).status, 401);
+      assert.equal((await request(networkBase, '/api/me', revoked)).status, 401);
       const inactive = await freshSession(person.id);
       assert.equal((await request(sourceBase, '/api/auth/me', inactive)).status, 200);
       await query('UPDATE app_users SET is_active = FALSE WHERE id = $1', [person.id]);
       assert.equal(await sourceAuth.authenticate(inactive), null);
       assert.equal((await request(sourceBase, '/api/auth/me', inactive)).status, 401);
       assert.equal((await request(serviceBase, '/api/auth/me', inactive)).status, 401);
+      assert.equal((await request(networkBase, '/api/me', inactive)).status, 401);
     }
   });
   await t.test('unimplemented callbacks reject redirect/CSRF/replay attempts without creating a grant', async () => {
@@ -172,5 +195,18 @@ test('federation remains unavailable and existing source/service identity bounda
     assert.equal(service.store.db.prepare('SELECT COUNT(*) AS count FROM sessions').get().count, before);
     assert.equal(service.store.db.prepare('SELECT COUNT(*) AS count FROM participation').get().count, 0);
     assert.equal((await request(serviceBase, '/api/generation-liaison/accounts')).status, 404);
+  });
+  await t.test('network rejects unimplemented federation callbacks without creating sessions', async () => {
+    const before = network.store.db.prepare('SELECT COUNT(*) AS count FROM sessions').get().count;
+    for (const route of [
+      '/api/auth/federation?redirect_uri=https%3A%2F%2Funconfigured.example.test',
+      '/api/auth/federation/callback?code=fictitious-code&state=untrusted-state',
+      '/api/auth/federation/callback?code=fictitious-code&state=untrusted-state'
+    ]) {
+      const response = await request(networkBase, route);
+      assert.equal(response.status, 404);
+      assert.equal(response.location, null);
+    }
+    assert.equal(network.store.db.prepare('SELECT COUNT(*) AS count FROM sessions').get().count, before);
   });
 });

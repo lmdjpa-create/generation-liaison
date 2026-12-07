@@ -19,8 +19,50 @@ const assets = new Map([
 const headers = {
   'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
-  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 };
+
+const maxVideoBytes = 20 * 1024 * 1024;
+async function videoBody(req) {
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of req) {
+    length += chunk.length;
+    if (length > maxVideoBytes) fail(413, 'too_large', 'Vidéo trop volumineuse (20 Mo maximum).');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+function sendVideo(req, res, content, type) {
+  const bytes = Buffer.from(content);
+  let start = 0;
+  let end = bytes.length - 1;
+  if (req.headers.range) {
+    const match = /^bytes=(\d*)-(\d*)$/u.exec(req.headers.range);
+    if (!match || (!match[1] && !match[2])) {
+      res.writeHead(416, { ...headers, 'Content-Range': `bytes */${bytes.length}` }); return res.end();
+    }
+    if (!match[1]) {
+      const suffix = Number(match[2]);
+      if (!Number.isSafeInteger(suffix) || suffix < 1) {
+        res.writeHead(416, { ...headers, 'Content-Range': `bytes */${bytes.length}` }); return res.end();
+      }
+      start = Math.max(0, bytes.length - suffix);
+    } else {
+      start = Number(match[1]);
+      if (match[2]) end = Math.min(Number(match[2]), end);
+    }
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start >= bytes.length || end < start) {
+      res.writeHead(416, { ...headers, 'Content-Range': `bytes */${bytes.length}` }); return res.end();
+    }
+  }
+  res.writeHead(req.headers.range ? 206 : 200, {
+    ...headers, 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1,
+    ...(req.headers.range ? { 'Content-Range': `bytes ${start}-${end}/${bytes.length}` } : {})
+  });
+  return res.end(bytes.subarray(start, end + 1));
+}
 
 async function body(req) {
   if (!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(req.headers['content-type'] || '')) {
@@ -37,16 +79,26 @@ async function body(req) {
   catch { fail(400, 'invalid_json', 'JSON invalide.'); }
 }
 
-function createApplication({ memory = false, now = () => Date.now() } = {}) {
+function createApplication({ memory = false, now = () => Date.now(), mail = null, requireVerifiedEmail = false } = {}) {
+  if ((mail && typeof mail.sendCode !== 'function') || (requireVerifiedEmail && !mail)) {
+    throw new Error('La vérification email requiert un service d’envoi valide.');
+  }
   const store = openStore({ memory, now });
-  const auth = createAuth(store);
+  const auth = createAuth(store, { mail, requireVerifiedEmail });
   const { db } = store;
   const timestamp = () => new Date(now()).toISOString();
-  function account(req, admin = false) {
+  function account(req, admin = false, verified = false) {
     if (!/^Bearer [a-f0-9]{64}$/i.test(req.headers.authorization || '')) fail(401, 'authentication_required', 'Connectez-vous au réseau.');
     const session = auth.authenticate(req.headers.authorization);
     if (admin && session.account.role !== 'admin') fail(403, 'forbidden', 'Accès administrateur requis.');
+    if ((admin || verified) && requireVerifiedEmail && !session.account.email_verified) {
+      fail(403, 'email_verification_required', 'Vérifiez votre adresse e-mail avant cette action.');
+    }
     return session;
+  }
+  function publicUser(row) {
+    const user = auth.user(row);
+    return { role: user.role, emailVerified: user.emailVerified, emailAvailable: user.emailAvailable, verificationRequired: user.verificationRequired };
   }
   function actionLimit(accountId, action, max) {
     store.purge();
@@ -69,60 +121,94 @@ function createApplication({ memory = false, now = () => Date.now() } = {}) {
       const asset = assets.get(url.pathname);
       if (req.method === 'GET' && asset) {
         if (asset[1] !== 'video/webm') return send(200, await fs.readFile(path.join(__dirname, asset[0]), 'utf8'), asset[1]);
-        const content = await fs.readFile(path.join(__dirname, asset[0]));
-        let start = 0;
-        let end = content.length - 1;
-        if (req.headers.range) {
-          const match = /^bytes=(\d*)-(\d*)$/u.exec(req.headers.range);
-          if (!match || (!match[1] && !match[2])) {
-            res.writeHead(416, { ...headers, 'Content-Range': `bytes */${content.length}` }); return res.end();
-          }
-          if (!match[1]) {
-            const suffix = Number(match[2]);
-            if (!Number.isSafeInteger(suffix) || suffix < 1) {
-              res.writeHead(416, { ...headers, 'Content-Range': `bytes */${content.length}` }); return res.end();
-            }
-            start = Math.max(0, content.length - suffix);
-          } else {
-            start = Number(match[1]);
-            if (match[2]) end = Math.min(Number(match[2]), end);
-          }
-          if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start >= content.length || end < start) {
-            res.writeHead(416, { ...headers, 'Content-Range': `bytes */${content.length}` }); return res.end();
-          }
-        }
-        res.writeHead(req.headers.range ? 206 : 200, {
-          ...headers, 'Content-Type': asset[1], 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1,
-          ...(req.headers.range ? { 'Content-Range': `bytes ${start}-${end}/${content.length}` } : {})
-        });
-        return res.end(content.subarray(start, end + 1));
+        return sendVideo(req, res, await fs.readFile(path.join(__dirname, asset[0])), asset[1]);
+      }
+      if (url.pathname === '/api/status' && req.method === 'GET') {
+        return send(200, { emailAvailable: Boolean(mail), verificationRequired: requireVerifiedEmail });
       }
       if (url.pathname === '/api/register' && req.method === 'POST') {
         const result = await auth.register(await body(req), req.socket.remoteAddress);
-        return send(201, { token: result.token, user: { role: result.user.role } });
+        return send(201, { token: result.token, user: { role: result.user.role, emailVerified: result.user.emailVerified,
+          emailAvailable: result.user.emailAvailable, verificationRequired: result.user.verificationRequired } });
       }
       if (url.pathname === '/api/login' && req.method === 'POST') {
         const result = await auth.login(await body(req), req.socket.remoteAddress);
-        return send(200, { token: result.token, user: { role: result.user.role } });
+        return send(200, { token: result.token, user: { role: result.user.role, emailVerified: result.user.emailVerified,
+          emailAvailable: result.user.emailAvailable, verificationRequired: result.user.verificationRequired } });
       }
       if (url.pathname === '/api/me' && req.method === 'GET') {
-        return send(200, { role: account(req).account.role });
+        return send(200, publicUser(account(req).account));
       }
       if (url.pathname === '/api/logout' && req.method === 'POST') {
         await body(req);
         return send(200, auth.logout(account(req).tokenHash));
       }
+      if (url.pathname === '/api/account/password' && req.method === 'POST') {
+        const session = account(req);
+        return send(200, await auth.changePassword(session.account, session.tokenHash, await body(req), req.socket.remoteAddress));
+      }
+      if (url.pathname === '/api/email/send' && req.method === 'POST') {
+        const session = account(req);
+        object(await body(req), []);
+        return send(200, await auth.sendVerification(session.account, session.tokenHash, req.socket.remoteAddress));
+      }
+      if (url.pathname === '/api/email/verify' && req.method === 'POST') {
+        const session = account(req);
+        const result = auth.verifyEmail(session.account, session.tokenHash, await body(req), req.socket.remoteAddress);
+        return send(200, { emailVerified: result.user.emailVerified });
+      }
+      if (url.pathname === '/api/password/request' && req.method === 'POST') {
+        return send(200, auth.requestReset(await body(req), req.socket.remoteAddress));
+      }
+      if (url.pathname === '/api/password/reset' && req.method === 'POST') {
+        return send(200, await auth.resetPassword(await body(req), req.socket.remoteAddress));
+      }
+      if (url.pathname === '/api/service-draft' && req.method === 'GET') {
+        const { account: user } = account(req);
+        const draft = db.prepare('SELECT kind,title,city,description,revision,updated_at FROM service_drafts WHERE account_id=?').get(user.id);
+        return send(200, { draft: draft || null });
+      }
+      if (url.pathname === '/api/service-draft' && (req.method === 'PUT' || req.method === 'DELETE')) {
+        const { account: user } = account(req);
+        const input = object(await body(req), req.method === 'PUT' ? ['kind', 'title', 'city', 'description', 'revision'] : ['revision']);
+        const revision = input.revision === null ? null : uuid(input.revision);
+        if (req.method === 'DELETE') {
+          if (!revision) fail(400, 'invalid_input', 'Version du brouillon invalide.');
+          const result = db.prepare('DELETE FROM service_drafts WHERE account_id=? AND revision=?').run(user.id, revision);
+          if (!result.changes) fail(409, 'changed', 'Le brouillon a changé. Rechargez-le avant de le supprimer.');
+          return send(200, { deleted: true });
+        }
+        if (!['offer', 'request'].includes(input.kind)) fail(400, 'invalid_input', 'Type de service invalide.');
+        const title = text(input.title, 80, 'titre');
+        const city = text(input.city, 80, 'commune');
+        const description = text(input.description, 500, 'description');
+        const nextRevision = store.transaction(() => {
+          const current = db.prepare('SELECT revision FROM service_drafts WHERE account_id=?').get(user.id);
+          if ((current ? current.revision : null) !== revision) fail(409, 'changed', 'Le brouillon a changé. Rechargez-le avant de l’enregistrer.');
+          actionLimit(user.id, 'service_draft', 30);
+          const next = randomUUID();
+          db.prepare(`INSERT INTO service_drafts(account_id,kind,title,city,description,revision,updated_at)
+            VALUES (?,?,?,?,?,?,?) ON CONFLICT(account_id) DO UPDATE SET kind=excluded.kind,title=excluded.title,
+            city=excluded.city,description=excluded.description,revision=excluded.revision,updated_at=excluded.updated_at`)
+            .run(user.id, input.kind, title, city, description, next, timestamp());
+          return next;
+        });
+        return send(200, { revision: nextRevision });
+      }
       if (url.pathname === '/api/posts' && req.method === 'GET') {
         const types = url.searchParams.getAll('type');
         const queries = url.searchParams.getAll('q');
+        const cities = url.searchParams.getAll('city');
         const cursors = url.searchParams.getAll('before');
-        if ([...url.searchParams.keys()].some(key => !['type', 'q', 'before'].includes(key)) || types.length > 1 || queries.length > 1 || cursors.length > 1 ||
+        if ([...url.searchParams.keys()].some(key => !['type', 'q', 'city', 'before'].includes(key)) || types.length > 1 || queries.length > 1 || cities.length > 1 || cursors.length > 1 ||
             (queries.length && (queries[0].length > 100 || /[\u0000-\u001f\u007f]/u.test(queries[0]))) ||
+            (cities.length && (cities[0].length > 80 || /[\u0000-\u001f\u007f]/u.test(cities[0]))) ||
             (cursors.length && !/^[a-zA-Z0-9-]{1,128}$/u.test(cursors[0])) ||
             (types.length && !['local', 'professionnel'].includes(types[0]))) fail(400, 'filter', 'Recherche ou filtre invalide.');
-        const fields = 'id,alias,city,text,type,created_at';
+        const fields = 'id,alias,city,text,type,created_at,EXISTS(SELECT 1 FROM post_videos WHERE post_id=posts.id) AS has_video';
         const type = types[0] || '';
         const query = searchKey(queries[0] || '');
+        const city = searchKey(cities[0] || '');
         const cursor = cursors.length
           ? db.prepare("SELECT id,created_at FROM posts WHERE id=? AND status='published'").get(cursors[0])
           : null;
@@ -130,15 +216,16 @@ function createApplication({ memory = false, now = () => Date.now() } = {}) {
         const posts = db.prepare(`SELECT ${fields} FROM posts WHERE status='published'
           AND (?='' OR type=?)
           AND (?='' OR instr(reseau_search_key(alias || ' ' || city || ' ' || text), ?) > 0)
+          AND (?='' OR reseau_search_key(city)=?)
           AND (?='' OR created_at < ? OR (created_at = ? AND id < ?))
-          ORDER BY created_at DESC,id DESC LIMIT 101`).all(type, type, query, query,
+          ORDER BY created_at DESC,id DESC LIMIT 101`).all(type, type, query, query, city, city,
           cursor ? cursor.id : '', cursor ? cursor.created_at : '', cursor ? cursor.created_at : '', cursor ? cursor.id : '');
         const hasMore = posts.length > 100;
         if (hasMore) posts.pop();
         return send(200, { posts, nextCursor: hasMore ? posts[posts.length - 1].id : null });
       }
       if (url.pathname === '/api/posts' && req.method === 'POST') {
-        const { account: user } = account(req);
+        const { account: user } = account(req, false, true);
         const input = object(await body(req), ['alias', 'city', 'text', 'type']);
         const alias = text(input.alias, 60, 'pseudo');
         const city = text(input.city, 80, 'commune');
@@ -153,9 +240,47 @@ function createApplication({ memory = false, now = () => Date.now() } = {}) {
         });
         return send(201, { id, status: 'pending' });
       }
+      if (url.pathname === '/api/videos' && req.method === 'POST') {
+        const { account: user } = account(req, false, true);
+        const contentType = req.headers['content-type'];
+        if (!['video/webm', 'video/mp4'].includes(contentType)) fail(415, 'content_type', 'Choisissez une vidéo WebM ou MP4.');
+        if (Number(req.headers['content-length']) > maxVideoBytes) fail(413, 'too_large', 'Vidéo trop volumineuse (20 Mo maximum).');
+        let metadata;
+        try { metadata = JSON.parse(decodeURIComponent(req.headers['x-post-metadata'] || '')); }
+        catch (error) {
+          if (error instanceof SyntaxError || error instanceof URIError) fail(400, 'metadata', 'Informations de publication invalides.');
+          throw error;
+        }
+        const input = object(metadata, ['alias', 'city', 'text', 'type']);
+        const alias = text(input.alias, 60, 'pseudo');
+        const city = text(input.city, 80, 'commune');
+        const description = text(input.text, 500, 'message');
+        if (!['local', 'professionnel'].includes(input.type)) fail(400, 'type', 'Type de publication invalide.');
+        const content = await videoBody(req);
+        const valid = contentType === 'video/webm'
+          ? content.length >= 4 && content.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))
+          : content.length >= 12 && content.toString('ascii', 4, 8) === 'ftyp';
+        if (!valid) fail(400, 'video', 'Le fichier ne correspond pas au format vidéo indiqué.');
+        const id = randomUUID();
+        store.transaction(() => {
+          actionLimit(user.id, 'post', 10);
+          db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,type,status,created_at) VALUES (?,?,?,?,?,?,'pending',?)")
+            .run(id, user.id, alias, city, description, input.type, timestamp());
+          db.prepare('INSERT INTO post_videos(post_id,content_type,content) VALUES (?,?,?)').run(id, contentType, content);
+        });
+        return send(201, { id, status: 'pending' });
+      }
+      const video = url.pathname.match(/^\/api\/posts\/([^/]+)\/video$/u);
+      if (video && req.method === 'GET') {
+        const id = uuid(video[1]);
+        const record = db.prepare('SELECT p.status,v.content_type,v.content FROM posts p JOIN post_videos v ON v.post_id=p.id WHERE p.id=?').get(id);
+        if (!record || record.status === 'removed') fail(404, 'not_found', 'Vidéo introuvable.');
+        if (record.status !== 'published') account(req, true);
+        return sendVideo(req, res, record.content, record.content_type);
+      }
       const report = url.pathname.match(/^\/api\/posts\/([^/]+)\/report$/u);
       if (report && req.method === 'POST') {
-        const { account: user } = account(req);
+        const { account: user } = account(req, false, true);
         const id = uuid(report[1]);
         const reason = text(object(await body(req), ['reason']).reason, 500, 'signalement');
         store.transaction(() => {
@@ -169,7 +294,7 @@ function createApplication({ memory = false, now = () => Date.now() } = {}) {
       }
       if (url.pathname === '/api/admin/posts' && req.method === 'GET') {
         account(req, true);
-        const posts = db.prepare("SELECT id,alias,city,text,type,status,created_at FROM posts WHERE status IN ('pending','published') ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END,created_at DESC,id DESC LIMIT 100").all();
+        const posts = db.prepare("SELECT id,alias,city,text,type,status,created_at,EXISTS(SELECT 1 FROM post_videos WHERE post_id=posts.id) AS has_video FROM posts WHERE status IN ('pending','published') ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END,created_at DESC,id DESC LIMIT 100").all();
         const reports = db.prepare("SELECT r.id,r.post_id,r.reason,r.created_at,p.text FROM reports r JOIN posts p ON p.id=r.post_id WHERE r.status='open' ORDER BY r.created_at LIMIT 100").all();
         return send(200, { posts, reports });
       }
@@ -197,11 +322,13 @@ function createApplication({ memory = false, now = () => Date.now() } = {}) {
     } catch (error) {
       if (!(error instanceof ApiError)) console.error('Erreur du réseau local :', error);
       if (!res.headersSent) send(error instanceof ApiError ? error.status : 500,
-        { error: error instanceof ApiError ? error.message : 'Erreur interne du réseau local.' });
+        { error: error instanceof ApiError ? error.message : 'Erreur interne du réseau local.',
+          ...(error instanceof ApiError ? { code: error.code } : {}) });
     }
   });
   return { server, store, close: async () => {
     if (server.listening) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    await auth.drainMail();
     store.close();
   } };
 }

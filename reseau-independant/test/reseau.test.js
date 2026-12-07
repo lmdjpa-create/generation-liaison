@@ -33,9 +33,19 @@ test('local data survives closing and reopening the database', () => {
     const store = openStore();
     store.db.prepare("INSERT INTO accounts(id,email,password_salt,password_hash,created_at) VALUES (?,?,?,?,?)")
       .run('test-id', 'membre@example.test', 'salt', 'hash', '2026-01-01T00:00:00.000Z');
+    store.db.prepare('INSERT INTO service_drafts(account_id,kind,title,city,description,revision,updated_at) VALUES (?,?,?,?,?,?,?)')
+      .run('test-id', 'offer', 'Jardinage', 'Lyon', 'Aide fictive', 'test-revision', '2026-01-01T00:00:00.000Z');
+    store.db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,status,created_at) VALUES (?,?,?,?,?,'pending',?)")
+      .run('video-id', 'test-id', 'Camille', 'Lyon', 'Vidéo', '2026-01-01T00:00:00.000Z');
+    store.db.prepare('INSERT INTO post_videos(post_id,content_type,content) VALUES (?,?,?)')
+      .run('video-id', 'video/webm', Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
     store.close();
     const reopened = openStore();
-    try { assert.equal(reopened.db.prepare('SELECT email FROM accounts WHERE id=?').get('test-id').email, 'membre@example.test'); }
+    try {
+      assert.equal(reopened.db.prepare('SELECT email FROM accounts WHERE id=?').get('test-id').email, 'membre@example.test');
+      assert.equal(reopened.db.prepare('SELECT title FROM service_drafts WHERE account_id=?').get('test-id').title, 'Jardinage');
+      assert.deepEqual(Buffer.from(reopened.db.prepare('SELECT content FROM post_videos WHERE post_id=?').get('video-id').content), Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
+    }
     finally { reopened.close(); }
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
@@ -78,6 +88,41 @@ test('example videos support browser range requests', async () => {
   } finally { await app.close(); }
 });
 
+test('videos stay private until moderation and disappear when removed', async () => {
+  const app = await setup();
+  try {
+    const signup = email => app.request('/api/register', { method: 'POST', data: { email, password: 'mot-de-passe-valide' } });
+    const member = (await signup('member@example.test')).body.token;
+    const admin = (await signup('admin@example.test')).body.token;
+    app.store.db.prepare("UPDATE accounts SET role='admin' WHERE email=?").run('admin@example.test');
+    const content = fs.readFileSync(path.join(__dirname, '..', 'media', 'exemple-1.webm'));
+    const metadata = encodeURIComponent(JSON.stringify({ alias: 'Camille', city: 'Lyon', text: 'Une vidéo locale', type: 'local' }));
+    const upload = (token, bytes, type = 'video/webm', origin = app.origin) => fetch(`${app.origin}/api/videos`, {
+      method: 'POST', headers: { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': type, 'X-Post-Metadata': metadata }, body: bytes
+    });
+    assert.equal((await upload(member, content, 'video/webm', 'https://exemple.test')).status, 403);
+    assert.equal((await upload(member, Buffer.from('not a video'))).status, 400);
+    assert.equal((await upload(member, content, 'text/html')).status, 415);
+    assert.equal((await upload(member, Buffer.alloc(20 * 1024 * 1024 + 1))).status, 413);
+    const response = await upload(member, content);
+    assert.equal(response.status, 201);
+    const { id } = await response.json();
+    const media = `${app.origin}/api/posts/${id}/video`;
+    assert.equal((await fetch(media)).status, 401);
+    assert.equal((await fetch(media, { headers: { Authorization: `Bearer ${member}` } })).status, 403);
+    const preview = await fetch(media, { headers: { Authorization: `Bearer ${admin}` } });
+    assert.deepEqual(Buffer.from(await preview.arrayBuffer()), content);
+    assert.equal((await app.request('/api/posts')).body.posts.length, 0);
+    assert.equal((await app.request(`/api/admin/posts/${id}`, { method: 'POST', token: admin, data: { action: 'publish' } })).status, 200);
+    assert.equal((await app.request('/api/posts')).body.posts[0].has_video, 1);
+    const range = await fetch(media, { headers: { Range: 'bytes=0-31' } });
+    assert.equal(range.status, 206);
+    assert.deepEqual(Buffer.from(await range.arrayBuffer()), content.subarray(0, 32));
+    assert.equal((await app.request(`/api/admin/posts/${id}`, { method: 'POST', token: admin, data: { action: 'remove' } })).status, 200);
+    assert.equal((await fetch(media)).status, 404);
+  } finally { await app.close(); }
+});
+
 test('search covers published posts beyond the latest feed and respects filters', async () => {
   const app = await setup();
   try {
@@ -111,7 +156,237 @@ test('search covers published posts beyond the latest feed and respects filters'
     assert.equal((await app.request('/api/posts?q=x&q=y')).status, 400);
     assert.equal((await app.request(`/api/posts?q=${'x'.repeat(101)}`)).status, 400);
     assert.equal((await app.request('/api/posts?q=%00')).status, 400);
+    insert.run('accent', owner, 'Camille', 'Saint-Étienne', 'Bonjour Marseille', 'local', 'published', '2026-01-02');
+    assert.deepEqual((await app.request('/api/posts?city=SAINT-ETIENNE&type=local')).body.posts.map(post => post.id), ['accent']);
+    assert.deepEqual((await app.request('/api/posts?city=marseille&type=local')).body.posts.map(post => post.id), ['old']);
+    assert.equal((await app.request('/api/posts?city=marseille&q=bonjour')).body.posts.length, 0);
+    assert.equal((await app.request('/api/posts?city=saint')).body.posts.length, 0);
+    const cityPage = (await app.request('/api/posts?city=lyon&type=professionnel')).body;
+    assert.equal(cityPage.posts.length, 100);
+    assert.equal((await app.request(`/api/posts?city=lyon&type=professionnel&before=${cityPage.nextCursor}`)).body.posts.length, 5);
+    assert.equal((await app.request('/api/posts?city=lyon&city=paris')).status, 400);
+    assert.equal((await app.request(`/api/posts?city=${'x'.repeat(81)}`)).status, 400);
+    assert.equal((await app.request('/api/posts?city=%00')).status, 400);
   } finally { await app.close(); }
+});
+
+test('service drafts stay private and use conflict-safe revisions', async () => {
+  const app = await setup();
+  try {
+    const signup = email => app.request('/api/register', { method: 'POST', data: { email, password: 'mot-de-passe-valide' } });
+    const alice = (await signup('alice@example.test')).body.token;
+    const bob = (await signup('bob@example.test')).body.token;
+    const draft = { kind: 'offer', title: 'Jardinage', city: 'Lyon', description: 'Aide fictive', revision: null };
+    assert.equal((await app.request('/api/service-draft')).status, 401);
+    assert.equal((await app.request('/api/service-draft', { method: 'PUT', token: alice, data: draft, originHeader: 'https://exemple.test' })).status, 403);
+    assert.equal((await app.request('/api/service-draft', { token: alice })).body.draft, null);
+    const created = await app.request('/api/service-draft', { method: 'PUT', token: alice, data: draft });
+    assert.equal(created.status, 200);
+    const first = created.body.revision;
+    assert.equal((await app.request('/api/service-draft', { token: bob })).body.draft, null);
+    assert.equal((await app.request('/api/service-draft', { token: alice })).body.draft.title, 'Jardinage');
+    assert.equal((await app.request('/api/posts')).body.posts.length, 0);
+    assert.equal((await app.request('/api/service-draft', { method: 'PUT', token: alice, data: draft })).status, 409);
+    assert.equal((await app.request('/api/service-draft', { method: 'DELETE', token: bob, data: { revision: first } })).status, 409);
+    assert.equal((await app.request('/api/service-draft', { method: 'PUT', token: alice, data: { ...draft, revision: first, description: 'mail@example.test' } })).status, 400);
+    const updated = await app.request('/api/service-draft', { method: 'PUT', token: alice, data: { ...draft, revision: first, title: 'Courses' } });
+    assert.equal(updated.status, 200);
+    assert.notEqual(updated.body.revision, first);
+    assert.equal((await app.request('/api/service-draft', { method: 'DELETE', token: alice, data: { revision: first } })).status, 409);
+    assert.equal((await app.request('/api/service-draft', { method: 'DELETE', token: alice, data: { revision: updated.body.revision } })).status, 200);
+    const recreated = await app.request('/api/service-draft', { method: 'PUT', token: alice, data: draft });
+    assert.notEqual(recreated.body.revision, first);
+    assert.equal((await app.request('/api/service-draft', { method: 'DELETE', token: alice, data: { revision: first } })).status, 409);
+  } finally { await app.close(); }
+});
+
+test('neighbour services preview stays local and does not publish an announcement', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.viewport(320, 800);
+    await page.click('a[href="#services-voisins"]');
+    await page.wait("location.hash === '#services-voisins'");
+    await page.click('#services-voisins summary');
+    await page.select('#service-kind', 'request');
+    await page.fill('#service-title', '<img src=x onerror=alert(1)>');
+    await page.fill('#service-city', 'Lyon');
+    await page.fill('#service-description', 'Aide fictive au jardin');
+    await page.click('#service-preview-form button[type=submit]');
+    assert.equal(await page.text('#service-preview-kind'), 'Service recherché');
+    assert.equal(await page.text('#service-preview-title'), '<img src=x onerror=alert(1)>');
+    assert.equal(await page.evaluate("document.querySelector('#service-preview-result img')"), null);
+    assert.equal(await page.evaluate("document.getElementById('service-preview-result').hidden"), false);
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth > innerWidth'), false);
+    assert.equal(page.requests.filter(item => item.method !== 'GET').length, 0);
+    assert.equal(app.store.db.prepare('SELECT count(*) AS total FROM posts').get().total, 0);
+    await page.click('#service-preview-clear');
+    assert.equal(await page.evaluate("document.getElementById('service-preview-result').hidden"), true);
+    assert.equal(await page.evaluate("document.getElementById('service-title').value"), '');
+    await page.fill('#service-title', '   ');
+    await page.fill('#service-city', 'Lyon');
+    await page.fill('#service-description', 'Essai');
+    await page.click('#service-preview-form button[type=submit]');
+    assert.match(await page.text('#service-preview-feedback'), /Renseignez/);
+    assert.equal(await page.evaluate("document.getElementById('service-preview-result').hidden"), true);
+    await page.evaluate('location.reload()');
+    await page.wait("document.readyState === 'complete' && document.getElementById('service-title').value === ''");
+    assert.equal(await page.evaluate("document.getElementById('service-preview-result').hidden"), true);
+  } finally {
+    await browser.close();
+    await app.close();
+  }
+});
+
+test('a service draft can be saved, reloaded and deleted after reconnecting', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.click('#account-details summary');
+    await page.fill('#email', 'brouillon@example.test');
+    await page.fill('#password', 'mot-de-passe-valide');
+    await page.click('#register');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    await page.click('#services-voisins summary');
+    assert.equal(await page.evaluate("document.getElementById('service-draft-save').disabled"), true);
+    await page.click('#service-draft-load');
+    await page.wait("!document.getElementById('service-draft-save').disabled");
+    await page.fill('#service-title', 'Jardinage');
+    await page.fill('#service-city', 'Lyon');
+    await page.fill('#service-description', 'Aide fictive');
+    await page.click('#service-draft-save');
+    await page.wait("document.getElementById('service-draft-status').textContent.includes('enregistré')");
+    assert.equal((await app.request('/api/posts')).body.posts.length, 0);
+    await page.evaluate(`window.originalFetch = window.fetch;
+      window.fetch = async (...args) => {
+        const response = await window.originalFetch(...args);
+        if (args[0] === '/api/service-draft' && (!args[1] || !args[1].method || args[1].method === 'GET')) {
+          window.draftCaptured = true;
+          await new Promise(resolve => { window.releaseDraft = resolve; });
+        }
+        return response;
+      }`);
+    await page.click('#service-draft-load');
+    await page.wait('window.draftCaptured === true');
+    await page.click('#logout');
+    await page.wait("document.getElementById('signed-in').hidden");
+    await page.evaluate("window.fetch = window.originalFetch; window.releaseDraft(); new Promise(resolve => setTimeout(resolve, 100))");
+    assert.equal(await page.evaluate("document.getElementById('service-title').value"), '');
+    assert.equal(await page.evaluate("document.getElementById('service-draft-controls').hidden"), true);
+    await page.fill('#password', 'mot-de-passe-valide');
+    await page.click('#account-form button[type=submit]');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    await page.click('#service-draft-load');
+    await page.wait("document.getElementById('service-title').value === 'Jardinage'");
+    assert.equal(await page.evaluate("document.getElementById('service-description').value"), 'Aide fictive');
+    await page.click('#service-draft-delete');
+    await page.wait("document.getElementById('service-draft-status').textContent.includes('supprimé')");
+    assert.equal(await page.evaluate("document.getElementById('service-title').value"), '');
+    assert.equal(app.store.db.prepare('SELECT count(*) AS total FROM service_drafts').get().total, 0);
+  } finally {
+    await browser.close();
+    await app.close();
+  }
+});
+
+test('local city filter combines with search and resets when leaving the local feed', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    await app.request('/api/register', { method: 'POST', data: { email: 'membre@example.test', password: 'mot-de-passe-valide' } });
+    const owner = app.store.db.prepare('SELECT id FROM accounts WHERE email=?').get('membre@example.test').id;
+    const insert = app.store.db.prepare('INSERT INTO posts(id,owner_id,alias,city,text,type,status,created_at) VALUES (?,?,?,?,?,?,?,?)');
+    insert.run('lyon', owner, 'Camille', 'Lyon', 'Livres à partager', 'local', 'published', '2026-01-01');
+    insert.run('saint', owner, 'Lou', 'Saint-Étienne', 'Livres à partager', 'local', 'published', '2026-01-02');
+    insert.run('pro', owner, 'Alex', 'Lyon', 'Livres professionnels', 'professionnel', 'published', '2026-01-03');
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.viewport(320, 800);
+    await page.wait("document.querySelectorAll('#feed .post').length === 3");
+    assert.equal(await page.evaluate("document.querySelectorAll('#feed .post-city-button').length"), 2);
+    await page.fill('#feed-query', 'Livres');
+    await page.click('#feed-search button[type=submit]');
+    await page.wait("document.querySelectorAll('#feed .post').length === 3");
+    await page.click('.post-city-button');
+    await page.wait("document.querySelectorAll('#feed .post').length === 1 && document.querySelector('#feed .post strong').textContent.includes('Saint-Étienne')");
+    assert.equal(await page.evaluate("document.querySelector('[data-filter=local]').getAttribute('aria-pressed')"), 'true');
+    assert.equal(await page.evaluate("document.getElementById('local-city').value"), 'Saint-Étienne');
+    assert.equal(await page.evaluate("document.getElementById('feed-query').value"), 'Livres');
+    assert.equal(await page.evaluate("document.activeElement.id"), 'local-city');
+    await page.click('#clear-search');
+    await page.wait("document.querySelectorAll('#feed .post').length === 1");
+    await page.click('#clear-city');
+    await page.wait("document.querySelectorAll('#feed .post').length === 2");
+    await page.click('[data-filter="local"]');
+    await page.wait("document.querySelectorAll('#feed .post').length === 2");
+    await page.fill('#local-city', 'saint-etienne');
+    await page.click('#local-city-form button[type=submit]');
+    await page.wait("document.querySelectorAll('#feed .post').length === 1 && document.querySelector('#feed .post strong').textContent.includes('Saint-Étienne')");
+    assert.equal(await page.text('#city-status'), 'Commune : saint-etienne');
+    await page.fill('#feed-query', 'inexistant');
+    await page.click('#feed-search button[type=submit]');
+    await page.wait("document.querySelector('.empty-feed strong')?.textContent === 'Aucun résultat pour cette recherche'");
+    await page.click('#clear-search');
+    await page.wait("document.querySelectorAll('#feed .post').length === 1");
+    await page.click('#clear-city');
+    await page.wait("document.querySelectorAll('#feed .post').length === 2");
+    assert.equal(await page.text('#city-status'), 'Toutes les communes');
+    await page.fill('#local-city', 'Lyon');
+    await page.click('#local-city-form button[type=submit]');
+    await page.wait("document.querySelectorAll('#feed .post').length === 1 && document.querySelector('#feed .post strong').textContent.includes('Lyon')");
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth > innerWidth'), false);
+    await page.click('[data-filter="professionnel"]');
+    await page.wait("document.querySelectorAll('#feed .post').length === 1 && document.querySelector('#feed .post-category').textContent === 'Professionnels'");
+    assert.equal(await page.evaluate("document.getElementById('local-city-form').hidden"), true);
+    await page.click('[data-filter="local"]');
+    await page.wait("document.querySelectorAll('#feed .post').length === 2");
+    assert.equal(await page.evaluate("document.getElementById('local-city').value"), '');
+  } finally {
+    await browser.close();
+    await app.close();
+  }
+});
+
+test('local feed guides visitors to a moderated local publication', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    await app.request('/api/register', { method: 'POST', data: { email: 'membre@example.test', password: 'mot-de-passe-valide' } });
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.viewport(320, 800);
+    assert.equal(await page.evaluate("document.getElementById('local-intro').hidden"), true);
+    await page.click('[data-filter="local"]');
+    await page.wait("document.querySelector('.empty-feed strong')?.textContent === 'Pas encore de nouvelles locales'");
+    assert.equal(await page.evaluate("document.getElementById('local-intro').hidden"), false);
+    assert.equal(await page.evaluate("document.querySelector('[data-filter=local]').getAttribute('aria-pressed')"), 'true');
+    await page.click('#share-local');
+    assert.equal(await page.evaluate("document.getElementById('account-details').open && document.activeElement.id === 'email'"), true);
+    await page.fill('#email', 'membre@example.test');
+    await page.fill('#password', 'mot-de-passe-valide');
+    await page.click('#account-form button[type=submit]');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    await page.select('#post-type', 'professionnel');
+    await page.fill('#message', 'Bonjour voisins');
+    await page.click('#share-local');
+    assert.equal(await page.evaluate("document.getElementById('post-type').value"), 'local');
+    assert.equal(await page.evaluate("document.getElementById('message').value"), 'Bonjour voisins');
+    assert.equal(await page.evaluate("document.activeElement.id"), 'alias');
+    await page.fill('#alias', 'Camille');
+    await page.fill('#city', 'Lyon');
+    await page.click('#post-form button[type=submit]');
+    await page.wait("document.getElementById('status').textContent.includes('modération')");
+    const post = app.store.db.prepare('SELECT type, status, text FROM posts').get();
+    assert.equal(post.type, 'local');
+    assert.equal(post.status, 'pending');
+    assert.equal(post.text, 'Bonjour voisins');
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth > innerWidth'), false);
+    await page.click('[data-filter="professionnel"]');
+    assert.equal(await page.evaluate("document.getElementById('local-intro').hidden"), true);
+  } finally {
+    await browser.close();
+    await app.close();
+  }
 });
 
 test('homepage interleaves example videos and paginated published posts', { skip: !browserPath, timeout: 60000 }, async () => {
@@ -194,7 +469,7 @@ test('separate accounts, approval, reports and session expiry', async () => {
     const feed = (await app.request('/api/posts')).body.posts;
     assert.equal(feed.length, 1);
     assert.equal(feed[0].text, 'Une promenade ensemble');
-    assert.deepEqual(Object.keys(feed[0]).sort(), ['alias', 'city', 'created_at', 'id', 'text', 'type']);
+    assert.deepEqual(Object.keys(feed[0]).sort(), ['alias', 'city', 'created_at', 'has_video', 'id', 'text', 'type']);
     assert.equal(feed[0].type, 'local');
     assert.equal((await app.request('/api/posts?type=professionnel')).body.posts.length, 0);
     const professional = await app.request('/api/posts', { method: 'POST', token: member,
@@ -219,6 +494,176 @@ test('separate accounts, approval, reports and session expiry', async () => {
   } finally { await app.close(); }
 });
 
+test('email verification and password recovery work only with a configured sender', { timeout: 30000 }, async () => {
+  assert.throws(() => createApplication({ memory: true, requireVerifiedEmail: true }), /service d’envoi valide/);
+  const local = await setup();
+  try {
+    assert.deepEqual((await local.request('/api/status')).body, { emailAvailable: false, verificationRequired: false });
+    assert.equal((await local.request('/api/password/request', { method: 'POST', data: { email: 'membre@example.test' } })).status, 503);
+  } finally { await local.close(); }
+
+  let time = Date.now();
+  const messages = [];
+  let sentReset;
+  const resetSent = new Promise(resolve => { sentReset = resolve; });
+  const app = await setup({ now: () => time, requireVerifiedEmail: true,
+    mail: { async sendCode(to, purpose, code) {
+      messages.push({ to, purpose, code });
+      if (purpose === 'reset') sentReset();
+    } } });
+  try {
+    const email = 'membre@example.test';
+    const password = 'mot-de-passe-valide';
+    const signup = await app.request('/api/register', { method: 'POST', data: { email, password } });
+    const token = signup.body.token;
+    assert.equal(signup.body.user.emailVerified, false);
+    const post = () => app.request('/api/posts', { method: 'POST', token, data: { alias: 'A', city: 'Lyon', text: 'Bonjour' } });
+    assert.equal((await post()).body.code, 'email_verification_required');
+    app.store.db.prepare("UPDATE accounts SET role='admin' WHERE email=?").run(email);
+    assert.equal((await app.request('/api/admin/posts', { token })).body.code, 'email_verification_required');
+    const unknown = await app.request('/api/password/request', { method: 'POST', data: { email: 'absent@example.test' } });
+    const unverified = await app.request('/api/password/request', { method: 'POST', data: { email } });
+    assert.deepEqual(unknown.body, unverified.body);
+    assert.equal(messages.length, 0);
+    assert.equal((await app.request('/api/email/send', { method: 'POST', token, data: {} })).status, 200);
+    const first = messages[0];
+    assert.equal(first.to, email);
+    assert.equal(first.purpose, 'verify');
+    assert.notEqual(app.store.db.prepare('SELECT code_hash FROM email_challenges').get().code_hash, first.code);
+    time += 15 * 60000 + 1;
+    assert.equal((await app.request('/api/email/verify', { method: 'POST', token, data: { code: first.code } })).body.code, 'invalid_code');
+    assert.equal((await app.request('/api/email/send', { method: 'POST', token, data: {} })).status, 200);
+    const verification = { code: messages[1].code };
+    assert.equal((await app.request('/api/email/verify', { method: 'POST', token, data: verification })).body.emailVerified, true);
+    assert.equal((await app.request('/api/email/verify', { method: 'POST', token, data: verification })).body.code, 'invalid_code');
+    assert.equal((await post()).status, 201);
+    assert.equal((await app.request('/api/admin/posts', { token })).status, 200);
+    time += 3600001;
+    assert.deepEqual((await app.request('/api/password/request', { method: 'POST', data: { email } })).body, unknown.body);
+    await resetSent;
+    const reset = { email, code: messages[2].code, newPassword: 'nouveau-mot-de-passe' };
+    assert.equal(messages[2].purpose, 'reset');
+    assert.equal((await app.request('/api/password/reset', { method: 'POST', data: reset })).status, 200);
+    assert.equal((await app.request('/api/password/reset', { method: 'POST', data: reset })).body.code, 'invalid_code');
+    assert.equal((await app.request('/api/me', { token })).status, 401);
+    assert.equal((await app.request('/api/login', { method: 'POST', data: { email, password } })).status, 401);
+    assert.equal((await app.request('/api/login', { method: 'POST', data: { email, password: reset.newPassword } })).status, 200);
+  } finally { await app.close(); }
+});
+
+test('password change requires the current password and revokes every session', async () => {
+  const app = await setup();
+  try {
+    const email = 'password@example.test';
+    const password = 'mot-de-passe-valide';
+    const nextPassword = 'nouveau-mot-de-passe';
+    const member = (await app.request('/api/register', { method: 'POST', data: { email, password } })).body.token;
+    const second = (await app.request('/api/login', { method: 'POST', data: { email, password } })).body.token;
+    const change = data => app.request('/api/account/password', { method: 'POST', token: member, data });
+    assert.equal((await app.request('/api/account/password', { method: 'POST', data: { currentPassword: password, newPassword: nextPassword } })).status, 401);
+    const wrong = await change({ currentPassword: 'mot-de-passe-incorrect', newPassword: nextPassword });
+    assert.equal(wrong.status, 401);
+    assert.equal(wrong.body.code, 'invalid_credentials');
+    assert.equal((await app.request('/api/me', { token: member })).status, 200);
+    assert.equal((await app.request('/api/me', { token: second })).status, 200);
+    assert.equal((await change({ currentPassword: password, newPassword: nextPassword })).status, 200);
+    assert.equal((await app.request('/api/me', { token: member })).status, 401);
+    assert.equal((await app.request('/api/me', { token: second })).status, 401);
+    assert.equal((await app.request('/api/login', { method: 'POST', data: { email, password } })).status, 401);
+    assert.equal((await app.request('/api/login', { method: 'POST', data: { email, password: nextPassword } })).status, 200);
+  } finally { await app.close(); }
+});
+
+test('email verification and recovery interface with a simulated sender', { skip: !browserPath, timeout: 60000 }, async () => {
+  const messages = [];
+  let resetSent;
+  const resetDelivery = new Promise(resolve => { resetSent = resolve; });
+  const app = await setup({ requireVerifiedEmail: true, mail: { async sendCode(to, purpose, code) {
+    messages.push({ to, purpose, code });
+    if (purpose === 'reset') resetSent();
+  } } });
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.click('#account-details summary');
+    await page.fill('#email', 'navigateur@example.test');
+    await page.fill('#password', 'mot-de-passe-valide');
+    await page.click('#register');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    assert.equal(await page.evaluate("document.getElementById('post-form').hidden"), true);
+    await page.click('[data-filter="local"]');
+    await page.click('#share-local');
+    assert.equal(await page.evaluate("document.getElementById('verify-email').open && document.activeElement.id === 'send-verification'"), true);
+    await page.click('#send-verification');
+    await page.wait("document.getElementById('status').textContent.includes('Code envoyé')");
+    await page.fill('#verification-code', messages[0].code);
+    await page.click('#verification-form button');
+    await page.wait("!document.getElementById('post-form').hidden");
+    await page.click('#logout');
+    await page.wait("!document.getElementById('recovery').hidden");
+    await page.click('#recovery summary');
+    await page.viewport(320, 800);
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth > innerWidth'), false);
+    await page.fill('#recovery-email', 'navigateur@example.test');
+    await page.click('#recovery-request-form button');
+    await page.wait("document.getElementById('status').textContent.includes('Si un compte vérifié')");
+    await resetDelivery;
+    await page.fill('#recovery-code', messages[1].code);
+    await page.fill('#recovery-password', 'nouveau-mot-de-passe');
+    await page.fill('#recovery-confirm', 'nouveau-mot-de-passe');
+    await page.click('#recovery-reset-form button');
+    await page.wait("document.getElementById('status').textContent.includes('Mot de passe réinitialisé')");
+    await page.fill('#password', 'nouveau-mot-de-passe');
+    await page.click('#account-form button[type=submit]');
+    await page.wait("!document.getElementById('signed-in').hidden");
+  } finally {
+    await browser.close();
+    await app.close();
+  }
+});
+
+test('password change in the interface keeps the session after an incorrect password', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.click('#account-details summary');
+    await page.fill('#email', 'changement@example.test');
+    await page.fill('#password', 'mot-de-passe-valide');
+    await page.click('#register');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    await page.click('#password-change summary');
+    await page.viewport(320, 800);
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth > innerWidth'), false);
+    await page.fill('#current-password', 'mot-de-passe-incorrect');
+    await page.fill('#new-password', 'nouveau-mot-de-passe');
+    await page.fill('#confirm-password', 'autre-mot-de-passe');
+    await page.click('#password-change-form button');
+    await page.wait("document.getElementById('status').textContent.includes('ne correspondent pas')");
+    assert.equal(await page.evaluate("document.getElementById('signed-in').hidden"), false);
+    await page.fill('#confirm-password', 'nouveau-mot-de-passe');
+    await page.click('#password-change-form button');
+    await page.wait("document.getElementById('status').textContent.includes('actuel incorrect')");
+    assert.equal(await page.evaluate("document.getElementById('signed-in').hidden"), false);
+    await page.fill('#current-password', 'mot-de-passe-valide');
+    await page.click('#password-change-form button');
+    await page.wait("!document.getElementById('signed-out').hidden && document.getElementById('status').textContent.includes('Mot de passe modifié')");
+    await page.fill('#password', 'nouveau-mot-de-passe');
+    await page.click('#account-form button[type=submit]');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    app.store.db.prepare('DELETE FROM sessions').run();
+    await page.click('#password-change summary');
+    await page.fill('#current-password', 'nouveau-mot-de-passe');
+    await page.fill('#new-password', 'troisieme-mot-de-passe');
+    await page.fill('#confirm-password', 'troisieme-mot-de-passe');
+    await page.click('#password-change-form button');
+    await page.wait("!document.getElementById('signed-out').hidden && document.getElementById('status').textContent.includes('Session expirée')");
+  } finally {
+    await browser.close();
+    await app.close();
+  }
+});
+
 test('member and administrator use the local interface', { skip: !browserPath, timeout: 60000 }, async () => {
   const app = await setup();
   const browser = await launchBrowser();
@@ -238,6 +683,12 @@ test('member and administrator use the local interface', { skip: !browserPath, t
     assert.equal(await member.evaluate("document.getElementById('message').checkVisibility()"), false);
     await member.click('#account-details summary');
     assert.equal(await member.evaluate("document.getElementById('message').value"), 'Bonjour le quartier');
+    await member.evaluate(`(async () => {
+      const content = await (await fetch('/media/exemple-1.webm')).blob();
+      const files = new DataTransfer();
+      files.items.add(new File([content], 'exemple.webm', { type: 'video/webm' }));
+      document.getElementById('video-file').files = files.files;
+    })()`);
     await member.select('#post-type', 'professionnel');
     await member.click('#post-form button');
     await member.wait("document.getElementById('status').textContent.includes('modération')");
@@ -251,11 +702,14 @@ test('member and administrator use the local interface', { skip: !browserPath, t
     await admin.fill('#password', 'mot-de-passe-valide');
     await admin.click('#account-form button[type=submit]');
     await admin.wait("document.getElementById('moderation').textContent.includes('Bonjour le quartier')");
+    await admin.clickText('#moderation', 'Voir la vidéo');
+    await admin.wait("document.querySelector('#moderation video')?.readyState >= 2");
     await admin.clickText('#moderation', 'Valider');
     await admin.wait("document.getElementById('feed').textContent.includes('Bonjour le quartier')");
     await admin.close();
     await member.click('#refresh-feed');
     await member.wait("document.getElementById('feed').textContent.includes('Bonjour le quartier')");
+    await member.wait("document.querySelector('#feed video[src^=\"/api/posts/\"]')?.readyState >= 2");
     await member.click('[data-filter="local"]');
     await member.wait("!document.getElementById('feed').textContent.includes('Bonjour le quartier')");
     await member.click('[data-filter="professionnel"]');
