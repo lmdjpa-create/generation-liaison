@@ -320,7 +320,10 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
       }
       fail(404, 'not_found', 'Adresse introuvable.');
     } catch (error) {
-      if (!(error instanceof ApiError)) console.error('Erreur du réseau local :', error);
+      if (!(error instanceof ApiError)) {
+        const code = typeof error.code === 'string' && /^[A-Z0-9_]{1,60}$/u.test(error.code) ? error.code : 'INTERNAL';
+        console.error('Erreur interne du réseau local.', code);
+      }
       if (!res.headersSent) send(error instanceof ApiError ? error.status : 500,
         { error: error instanceof ApiError ? error.message : 'Erreur interne du réseau local.',
           ...(error instanceof ApiError ? { code: error.code } : {}) });

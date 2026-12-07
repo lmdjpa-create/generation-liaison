@@ -88,6 +88,30 @@ test('example videos support browser range requests', async () => {
   } finally { await app.close(); }
 });
 
+test('unexpected errors do not expose private details in responses or logs', async () => {
+  const app = await setup();
+  const originalError = console.error;
+  const messages = [];
+  try {
+    console.error = (...args) => messages.push(args);
+    app.store.db.prepare("INSERT INTO accounts(id,email,password_salt,password_hash,created_at) VALUES (?,?,?,?,?)")
+      .run('owner', 'membre@example.test', 'salt', 'hash', '2026-01-01');
+    app.store.db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,status,created_at) VALUES (?,?,?,?,?,'published',?)")
+      .run('post', 'owner', 'Camille', 'Lyon', 'Essai', '2026-01-01');
+    app.store.db.function('reseau_search_key', value => { throw Object.assign(new Error(`données privées fictives ${value}`), { code: 'TEST_STORAGE' }); });
+    const result = await app.request('/api/posts?q=essai');
+    assert.equal(result.status, 500);
+    assert.doesNotMatch(JSON.stringify(result.body), /données privées fictives/);
+    assert.equal(messages.length, 1);
+    assert.equal(messages[0][0], 'Erreur interne du réseau local.');
+    assert.doesNotMatch(JSON.stringify(messages), /données privées fictives/);
+    assert.equal(typeof messages[0][1], 'string');
+  } finally {
+    console.error = originalError;
+    await app.close();
+  }
+});
+
 test('videos stay private until moderation and disappear when removed', async () => {
   const app = await setup();
   try {
