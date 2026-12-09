@@ -95,6 +95,9 @@ test('display preferences apply, persist across pages, translate and reset', { s
     assert.equal(await page.evaluate("[...document.querySelectorAll('.gl-links-row > a, .gl-cookie-settings')].every(element => getComputedStyle(element).fontSize === getComputedStyle(document.querySelector('.gl-display-settings summary')).fontSize)"), true);
     await page.check('[data-setting="underline"]');
     await page.check('[data-setting="motion"]');
+    await page.check('[data-setting="contrast"]');
+    assert.equal(await page.evaluate('document.documentElement.dataset.glHighContrast'), 'true');
+    await page.wait("getComputedStyle(document.body).backgroundColor === 'rgb(255, 255, 255)'");
     await page.evaluate("window.openSenior('content', 'content')");
     assert.equal(await page.evaluate('window.lastScrollOptions.behavior'), 'instant');
     assert.equal(await page.evaluate('getComputedStyle(document.documentElement).scrollBehavior'), 'auto');
@@ -110,6 +113,7 @@ test('display preferences apply, persist across pages, translate and reset', { s
     const next = await browser.page(`${origin}/other`, ready);
     assert.equal(await next.evaluate('getComputedStyle(document.documentElement).fontSize'), '20px');
     assert.equal(await next.evaluate('document.querySelector("[data-setting=underline]").checked'), true);
+    assert.equal(await next.evaluate('document.querySelector("[data-setting=contrast]").checked'), true);
     await next.evaluate("document.documentElement.lang='en'; window.dispatchEvent(new Event('generationliaisonlanguagechange'))");
     assert.equal(await next.text('.gl-display-settings summary'), 'Display');
     assert.equal(await next.evaluate("document.querySelector('.gl-useful-links nav').getAttribute('aria-label')"), 'Useful links');
@@ -120,6 +124,7 @@ test('display preferences apply, persist across pages, translate and reset', { s
     assert.equal(await next.evaluate('getComputedStyle(document.documentElement).fontSize'), '16px');
     assert.equal(await next.evaluate('document.documentElement.dataset.glUnderlineLinks'), 'false');
     assert.equal(await next.evaluate('document.documentElement.dataset.glReduceMotion'), 'false');
+    assert.equal(await next.evaluate('document.documentElement.dataset.glHighContrast'), 'false');
     assert.equal(await next.evaluate('window.generationLiaisonScrollBehavior()'), 'smooth');
     await next.evaluate("window.matchMedia = query => ({ matches: query === '(prefers-reduced-motion: reduce)' })");
     assert.equal(await next.evaluate('window.generationLiaisonScrollBehavior()'), 'instant');
@@ -163,6 +168,11 @@ test('display preferences apply, persist across pages, translate and reset', { s
     await layout.wait("document.querySelector('.gl-top-tools').classList.contains('gl-auth-navigation')");
     assert.equal(await layout.evaluate("document.querySelector('.gl-links-bar').contains(document.querySelector('#nav-bar'))"), true);
     assert.equal(await layout.evaluate("document.querySelector('#nav-bar').contains(document.querySelector('.gl-display-settings'))"), true);
+    assert.equal(await layout.evaluate("document.querySelector('#nav-bar').contains(document.querySelector('.gl-quick-help'))"), true);
+    await layout.click('.gl-quick-help summary');
+    assert.equal(await layout.evaluate("document.querySelector('.gl-quick-help a[href=\"/centre-aide.html#help-messages\"]').target"), '_blank');
+    await layout.evaluate("document.querySelector('.gl-quick-help summary').dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))");
+    assert.equal(await layout.evaluate("document.activeElement.matches('.gl-quick-help summary') && !document.querySelector('.gl-quick-help').open"), true);
     assert.ok(await layout.evaluate("Math.abs(document.querySelector('.gl-display-settings summary').getBoundingClientRect().height - document.querySelector('#nav-senior').getBoundingClientRect().height) < 1"));
     await layout.click('.gl-display-settings summary');
     assert.equal(await layout.evaluate("document.querySelector('.gl-display-settings').open"), true);

@@ -1309,6 +1309,17 @@
       font-weight: 700;
       text-decoration: none;
     }
+    .home-guidance { margin: 16px 0; padding: 14px; border: 1px solid #b8d5c7; border-radius: 12px; background: #fff; text-align: left; }
+    .home-guidance > summary, .lia-demo > summary, .lia-demo details > summary {
+      padding: 10px;
+      color: #155e48;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .home-guidance li { margin: 10px 0; line-height: 1.5; }
+    .lia-demo { margin-top: 16px; padding: 12px; border: 1px solid #b8d5c7; border-radius: 12px; background: #fff; }
+    .lia-demo details { margin: 8px 0; border: 1px solid #b8d5c7; border-radius: 8px; }
+    .lia-demo details p { margin: 0; padding: 0 12px 12px; line-height: 1.5; }
     .louis-personnel {
       box-sizing: border-box;
       margin: 18px auto;
@@ -1482,6 +1493,18 @@
         <a href="#espace-etablissement">Entreprises et résidences</a>
         <a href="#espace-soignant">Soignants en établissement</a>
       </div>
+      <details class="home-guidance">
+        <summary>Besoin d’aide pour choisir votre espace ?</summary>
+        <p>Choisissez la situation qui vous ressemble. Cette aide est facultative et ne crée pas de compte.</p>
+        <ul>
+          <li><a href="#espace-senior">Je souhaite être accompagné ou garder le lien avec mes proches.</a></li>
+          <li><a href="#espace-aidant">J’aide un proche ou un membre de ma famille.</a></li>
+          <li><a href="#espace-pro">J’interviens à domicile en tant que professionnel.</a></li>
+          <li><a href="#espace-etablissement">Je dirige ou représente une entreprise ou une résidence.</a></li>
+          <li><a href="#espace-soignant">Je suis soignant dans un établissement.</a></li>
+        </ul>
+        <p>Vous pouvez toujours choisir un autre espace ou <a href="/centre-aide.html">consulter le centre d’aide</a>.</p>
+      </details>
     </nav>
     <section class="audience-guide independent-services" id="independent-services" aria-labelledby="independent-services-title" hidden>
       <h2 id="independent-services-title">Services indépendants</h2>
@@ -1497,6 +1520,22 @@
         <li><strong>Professionnel ou soignant :</strong> préparer une transmission ou relire une consigne, sans modifier les dossiers.</li>
       </ul>
       <p><strong>Lia personnelle est réservée aux abonnements payants actifs.</strong> Les préférences restent liées au compte, séparées des autres utilisateurs, et peuvent être retirées à tout moment.</p>
+      <details class="lia-demo">
+        <summary>Découvrir des exemples de réponses de Lia</summary>
+        <p>Il s’agit d’exemples fictifs déjà rédigés, sans connexion à Lia. Aucune information personnelle n’est demandée ni envoyée.</p>
+        <details>
+          <summary>Comment écrire à un proche ?</summary>
+          <p>Exemple : « Bonjour, j’espère que tu vas bien. Serais-tu disponible pour une visite cette semaine ? » Vous pouvez adapter ce message avant de l’envoyer vous-même.</p>
+        </details>
+        <details>
+          <summary>Comment préparer ma journée ?</summary>
+          <p>Exemple : commencez par noter vos rendez-vous, puis choisissez une ou deux tâches importantes et prévoyez un moment de repos.</p>
+        </details>
+        <details>
+          <summary>Qui peut voir mes informations ?</summary>
+          <p>Exemple : les informations accessibles dépendent de votre profil et des autorisations accordées. Vérifiez les accès dans vos réglages.</p>
+        </details>
+      </details>
     </section>
     <details class="home-examples">
       <summary>Voir des exemples du quotidien</summary>

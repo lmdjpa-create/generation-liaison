@@ -142,11 +142,11 @@ test('help search, language, printable guide and no-script fallback', { skip: !b
       const presentation = await browser.page(`${origin}/${file}`, "document.readyState === 'complete'");
       assert.equal(await presentation.evaluate("!!document.querySelector('a[href=\"/centre-aide.html#help-association\"]')"), true);
       await presentation.evaluate("window.generationLiaisonSetLanguage('en')");
-      assert.equal(await presentation.text('a[href="/centre-aide.html#help-association"]'), 'Help responding to a connection request');
+      assert.equal(await presentation.text('.presentation-shell a[href="/centre-aide.html#help-association"]'), 'Help responding to a connection request');
       if (file === 'presentation-senior.html') {
-        assert.equal(await presentation.text('a[href="/centre-aide.html#help-messages"]'), 'Help reading and sending messages');
+        assert.equal(await presentation.text('.presentation-shell a[href="/centre-aide.html#help-messages"]'), 'Help reading and sending messages');
       } else {
-        assert.equal(await presentation.text('a[href="/centre-aide.html#help-request"]'), 'Help requesting access to a profile');
+        assert.equal(await presentation.text('.presentation-shell a[href="/centre-aide.html#help-request"]'), 'Help requesting access to a profile');
       }
       await presentation.close();
     }
