@@ -1158,15 +1158,12 @@
 </head>
 <body>
 <section id="device-permission-intro" class="form-card" hidden>
-    <h2>Préparer cet appareil</h2>
-    <p>Choisissez les accès utiles. Chaque autorisation reste révocable dans les réglages de votre navigateur ou téléphone.</p>
+    <h2>Préparer Lia et cet appareil</h2>
+    <p>Une seule étape permet de demander le microphone, la caméra et la localisation. Le navigateur ou le téléphone peut demander votre accord séparément pour chaque accès ; vous pouvez les refuser. Le son reste à régler sur l’appareil.</p>
     <p>Autoriser le microphone pour Lia active le dialogue vocal et l’enregistrement de votre réponse dans un carnet privé conservé 30 jours, sans partage automatique. Le fournisseur du navigateur peut traiter votre voix ; l’application ne conserve pas l’audio. Les personnes à proximité peuvent entendre le son.</p>
-    <button type="button" onclick="testerAutorisationAppareil('camera')">Caméra</button>
-    <button type="button" onclick="reglerMicroLouis(true)">Microphone pour Lia</button>
-    <button type="button" onclick="testerAutorisationAppareil('son')">Activer et tester le son</button>
-    <button type="button" onclick="testerAutorisationAppareil('localisation')">Localisation</button>
-    <button type="button" onclick="document.getElementById('device-permission-photo').click()">Choisir une photo</button>
-    <button type="button" onclick="terminerAutorisationsAppareil()">Continuer — modifier plus tard dans Plus → Réglages</button>
+    <button id="device-permission-prepare" type="button" onclick="preparerAutorisationsAppareil()">Demander les accès</button>
+    <button type="button" onclick="terminerAutorisationsAppareil()">Continuer sans demander ou terminer</button>
+    <p>Les choix détaillés, la photo et le test du son sont disponibles dans Plus → Réglages. Chaque autorisation reste révocable dans les réglages du navigateur ou du téléphone.</p>
     <p id="device-permission-intro-status" role="status" aria-live="polite"></p>
 </section>
 <a class="skip-link" href="#main-content" onclick="allerAuContenu(event)">Aller au contenu principal</a>
@@ -7611,6 +7608,7 @@
     let louisStopGuardTimer = null;
     let louisStopGuardNotice = null;
     let louisPermissionRevision = 0;
+    let deviceIntroRevision = 0;
     let louisRenderedAccount = null;
     const louisProfileRevisions = Object.create(null);
     const louisProfileSaving = Object.create(null);
@@ -8065,16 +8063,41 @@
     }
 
     function proposerAutorisationsAppareil(user) {
+        deviceIntroRevision++;
         const intro = document.getElementById('device-permission-intro');
         intro.hidden = !louisTargets[user.role] || user.passwordChangeRequired ||
             localStorage.getItem(`generation-liaison-device-intro-${user.id}`) === 'done';
+        document.getElementById('device-permission-prepare').disabled = false;
         document.getElementById('device-permission-intro-status').textContent = '';
     }
 
     function terminerAutorisationsAppareil() {
         if (!connectedUser) return;
+        if (document.getElementById('device-permission-prepare').disabled) louisPermissionRevision++;
+        deviceIntroRevision++;
+        document.getElementById('device-permission-prepare').disabled = false;
         localStorage.setItem(`generation-liaison-device-intro-${connectedUser.id}`, 'done');
         document.getElementById('device-permission-intro').hidden = true;
+    }
+
+    async function preparerAutorisationsAppareil() {
+        const userId = connectedUser?.id;
+        const button = document.getElementById('device-permission-prepare');
+        if (!userId || button.disabled) return;
+        const revision = ++deviceIntroRevision;
+        button.disabled = true;
+        statutAutorisationAppareil('Demandes d’accès en cours…');
+        const results = await Promise.all([
+            reglerMicroLouis(true),
+            testerAutorisationAppareil('camera'),
+            testerAutorisationAppareil('localisation')
+        ]);
+        if (revision !== deviceIntroRevision || connectedUser?.id !== userId) return;
+        button.disabled = false;
+        const labels = ['Microphone', 'Caméra', 'Localisation'];
+        statutAutorisationAppareil(results.map((result, index) =>
+            `${window.generationLiaisonTranslate(labels[index])} : ${window.generationLiaisonTranslate(result ? 'autorisé' : 'refusé ou indisponible')}`
+        ).join(' · ') + ' ' + window.generationLiaisonTranslate('Vous pouvez continuer et modifier les accès dans les réglages.'));
     }
 
     function statutAutorisationAppareil(text) {
@@ -8112,9 +8135,11 @@
             actualiserReglageOuvertureLouis(connectedUser);
             statutAutorisationAppareil('Microphone autorisé pour Lia. Votre réponse dictée sera enregistrée dans votre carnet personnel.');
             if (pendingOpening && louisAutoOpenEnabled(connectedUser)) ouvrirLouisAuDemarrage(connectedUser);
+            return true;
         } catch (error) {
             if (revision !== louisPermissionRevision || connectedUser?.id !== userId) return;
             statutAutorisationAppareil(window.generationLiaisonTranslateError(error.message, 'Microphone indisponible ou refusé. Vous pouvez écrire votre réponse.'));
+            return false;
         } finally {
             stream?.getTracks().forEach(track => track.stop());
         }
@@ -8171,13 +8196,17 @@
                 window.speechSynthesis.speak(utterance);
                 return;
             } else return;
-            if (connectedUser?.id === userId) statutAutorisationAppareil('Accès testé. Aucune image ni position n’a été conservée. Vérifiez le volume pour le son.');
+            if (connectedUser?.id === userId) {
+                statutAutorisationAppareil('Accès testé. Aucune image ni position n’a été conservée. Vérifiez le volume pour le son.');
+                return true;
+            }
         } catch (error) {
             if (kind === 'son' && louisSoundTest?.userId === userId) {
                 window.clearTimeout(louisSoundTest.timer);
                 louisSoundTest = null;
             }
             if (connectedUser?.id === userId) statutAutorisationAppareil(window.generationLiaisonTranslateError(error.message, 'Accès refusé ou indisponible. Vérifiez les autorisations de cet appareil.'));
+            return false;
         } finally {
             stream?.getTracks().forEach(track => track.stop());
         }

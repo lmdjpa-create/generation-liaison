@@ -258,6 +258,7 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
     globalThis.readMessages = lireMessagesLouis;
     globalThis.readToday = lireLouisAujourdhui;
     globalThis.proposePermissions = proposerAutorisationsAppareil;
+    globalThis.preparePermissions = preparerAutorisationsAppareil;
     globalThis.finishPermissions = terminerAutorisationsAppareil;
     globalThis.testPermission = testerAutorisationAppareil;
     globalThis.checkPhoto = verifierPhotoAppareil;
@@ -2477,4 +2478,44 @@ test('device permissions are offered at first opening, require an action, can be
   await view.context.authorizeMicrophone(true);
   assert.equal(view.values.get('generation-liaison-louis-micro-senior-1'), 'false');
   assert.match(view.element('device-permission-intro-status').textContent, /refusé/);
+});
+
+test('one device preparation action reports each result and preserves refusals', async () => {
+  const view = createContext();
+  const accesses = [];
+  view.context.navigator.mediaDevices.getUserMedia = async options => {
+    accesses.push(options.audio ? 'microphone' : 'camera');
+    if (options.video) throw new Error('Caméra refusée');
+    return { getTracks: () => [{ stop() { accesses.push('stopped'); } }] };
+  };
+  view.context.navigator.geolocation.getCurrentPosition = resolve => {
+    accesses.push('localisation');
+    resolve({});
+  };
+  view.context.proposePermissions(view.context.connectedUser);
+  assert.deepEqual(accesses, []);
+  await view.context.preparePermissions();
+  assert.deepEqual(accesses, ['microphone', 'camera', 'localisation', 'stopped']);
+  assert.equal(view.values.get('generation-liaison-louis-micro-senior-1'), 'true');
+  assert.match(view.element('device-permission-intro-status').textContent, /Microphone : autorisé.*Caméra : refusé ou indisponible.*Localisation : autorisé/);
+  view.context.finishPermissions();
+  view.context.proposePermissions(view.context.connectedUser);
+  assert.equal(view.element('device-permission-intro').hidden, true);
+});
+
+test('finishing while preparation is pending cannot enable the microphone later', async () => {
+  const view = createContext();
+  let resolveMicrophone;
+  let stopped = false;
+  view.context.navigator.mediaDevices.getUserMedia = options => options.audio
+    ? new Promise(resolve => { resolveMicrophone = resolve; })
+    : Promise.resolve({ getTracks: () => [] });
+  view.context.proposePermissions(view.context.connectedUser);
+  const pending = view.context.preparePermissions();
+  view.context.finishPermissions();
+  resolveMicrophone({ getTracks: () => [{ stop() { stopped = true; } }] });
+  await pending;
+  assert.equal(stopped, true);
+  assert.equal(view.values.get('generation-liaison-louis-micro-senior-1'), 'false');
+  assert.equal(view.element('device-permission-intro').hidden, true);
 });
