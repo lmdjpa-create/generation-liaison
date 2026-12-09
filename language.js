@@ -3648,6 +3648,7 @@
     'Des photos d’animaux': 'Animal photos',
     'De la musique au piano': 'Piano music',
     'Vous pouvez aussi continuer sans choisir.': 'You can also continue without choosing.',
+    'Continuer sans choisir': 'Continue without choosing',
     'Vous pouvez aussi écrire des mots que vous aimez, par exemple : chat, pomme, piano.':
       'You can also write words in French, for example: chat, pomme, piano.',
     'N’indiquez pas d’informations médicales ou sensibles. Les propositions restent limitées aux thèmes disponibles.':

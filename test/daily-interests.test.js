@@ -62,6 +62,7 @@ function form(values, text = '') {
     querySelectorAll() { return values.map(value => ({ value })); },
     querySelector(selector) {
       if (selector.startsWith('textarea')) return { value: text };
+      if (selector === '[data-skip-interests]') return null;
       return selector.includes('button') ? button : status;
     }
   };
@@ -73,6 +74,7 @@ test('first answer hides the questionnaire and settings remain available', async
   assert.equal(node('interests-onboarding-senior').hidden, false);
   assert.equal(node('settings-interests').hidden, false);
   assert.match(node('interests-onboarding-senior').innerHTML, /Que souhaitez-vous découvrir/);
+  assert.match(node('interests-onboarding-senior').innerHTML, /Continuer sans choisir/);
   context.fetch = async (url, options) => {
     assert.equal(url, '/api/account/daily-interests');
     assert.deepEqual(JSON.parse(options.body), { interests: ['nature', 'musique'], text: '' });
@@ -84,6 +86,42 @@ test('first answer hides the questionnaire and settings remain available', async
   assert.match(node('daily-discoveries-senior').innerHTML, /Photo du jour/);
   assert.match(node('daily-discoveries-senior').innerHTML, /Musique du jour/);
   assert.doesNotMatch(node('daily-discoveries-senior').innerHTML, /autoplay/);
+});
+
+test('continuing without preferences records the choice and does not ask again on reconnect', async () => {
+  const { context, node } = setup();
+  let saved = null;
+  context.fetch = async (url, options) => {
+    if (options.method === 'PUT') saved = JSON.parse(options.body);
+    return { ok: true, data: saved || { interests: null, text: '' } };
+  };
+  await context.chargerCentresInteret(context.connectedUser);
+  await context.enregistrerCentresInteret(form(['nature'], 'chat'), true);
+  assert.deepEqual(saved, { interests: [], text: '' });
+  context.reinitialiserCentresInteret();
+  await context.chargerCentresInteret(context.connectedUser);
+  assert.equal(node('interests-onboarding-senior').hidden, true);
+  assert.equal(node('settings-interests').hidden, false);
+});
+
+test('saved preferences are restored on reconnect and remain specific to each account', async () => {
+  const { context, node } = setup();
+  const saved = new Map();
+  context.fetch = async (url, options) => {
+    const userId = context.connectedUser.id;
+    if (options.method === 'PUT') saved.set(userId, JSON.parse(options.body));
+    return { ok: true, data: saved.get(userId) || { interests: null, text: '' } };
+  };
+  await context.chargerCentresInteret(context.connectedUser);
+  await context.enregistrerCentresInteret(form(['nature'], 'chat'));
+  context.reinitialiserCentresInteret();
+  await context.chargerCentresInteret(context.connectedUser);
+  assert.equal(node('interests-onboarding-senior').hidden, true);
+  assert.match(node('daily-discoveries-senior').innerHTML, /riddle-images\/chat.jpg/);
+  context.connectedUser = { id: 'another-account', role: 'senior' };
+  context.reinitialiserCentresInteret();
+  await context.chargerCentresInteret(context.connectedUser);
+  assert.equal(node('interests-onboarding-senior').hidden, false);
 });
 
 test('daily discoveries are grouped with the recipe for both roles', () => {

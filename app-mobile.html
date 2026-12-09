@@ -5760,6 +5760,7 @@
             <p class="helper-text">${t('N’indiquez pas d’informations médicales ou sensibles. Les propositions restent limitées aux thèmes disponibles.')}</p>
             <p class="helper-text">${t('Vous pouvez aussi continuer sans choisir.')}</p>
             <button type="submit">${t('Enregistrer mes choix')}</button>
+            ${onboarding ? `<button type="button" data-skip-interests onclick="enregistrerCentresInteret(this.form, true)">${t('Continuer sans choisir')}</button>` : ''}
             <p role="status" aria-live="polite"></p>
           </form>
         </section>`;
@@ -5799,14 +5800,17 @@
         }
     }
 
-    async function enregistrerCentresInteret(form) {
+    async function enregistrerCentresInteret(form, sansChoix = false) {
         const user = connectedUser;
         const revision = centresInteretRevision;
-        const interests = Array.from(form.querySelectorAll('input[name="interest"]:checked'), input => input.value);
-        const text = form.querySelector('textarea[name="interest-text"]').value;
         const button = form.querySelector('button[type="submit"]');
+        const skipButton = form.querySelector('[data-skip-interests]');
+        if (button.disabled) return;
+        const interests = sansChoix ? [] : Array.from(form.querySelectorAll('input[name="interest"]:checked'), input => input.value);
+        const text = sansChoix ? '' : form.querySelector('textarea[name="interest-text"]').value;
         const status = form.querySelector('[role="status"]');
         button.disabled = true;
+        if (skipButton) skipButton.disabled = true;
         status.textContent = window.generationLiaisonTranslate('Enregistrement…');
         try {
             const response = await fetch(`${SERVER_URL}/api/account/daily-interests`, {
@@ -5832,6 +5836,7 @@
             console.error('Enregistrement des centres d’intérêt impossible :', error);
             status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer vos choix. Réessayez.');
             button.disabled = false;
+            if (skipButton) skipButton.disabled = false;
         }
     }
 
@@ -7718,10 +7723,7 @@
         const accepted = document.getElementById('reg-device-settings-accepted').checked;
         localStorage.setItem(`${LOUIS_AUTO_OPEN_STORAGE_PREFIX}${user.id}`, String(accepted));
         localStorage.setItem(`${LOUIS_MICRO_STORAGE_PREFIX}${user.id}`, String(accepted && accesAppareilInscription.microphone?.granted === true));
-        if (accepted && Object.keys(accesAppareilInscription).length === 4 &&
-            Object.values(accesAppareilInscription).every(result => result.granted)) {
-            localStorage.setItem(`generation-liaison-device-intro-${user.id}`, 'done');
-        }
+        localStorage.setItem(`generation-liaison-device-intro-${user.id}`, 'done');
     }
 
     function nommerEmojisLouis(text, language = window.generationLiaisonLocale()) {

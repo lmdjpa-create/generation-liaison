@@ -904,7 +904,9 @@ test('denied microphone and failed sound are reported, not enabled, while other 
   await preparation;
   view.context.applyRegistrationSettings({ id: 'new-account' });
   assert.equal(view.values.get('generation-liaison-louis-micro-new-account'), 'false');
-  assert.equal(view.values.has('generation-liaison-device-intro-new-account'), false);
+  assert.equal(view.values.get('generation-liaison-device-intro-new-account'), 'done');
+  view.context.proposePermissions({ id: 'new-account', role: 'senior' });
+  assert.equal(view.element('device-permission-intro').hidden, true);
   assert.match(view.element('reg-device-settings-status').textContent, /Microphone refusé/);
   assert.match(view.element('reg-device-settings-status').textContent, /Caméra : Accès autorisé/);
   assert.match(view.element('reg-device-settings-status').textContent, /son est bloqué/);
@@ -932,6 +934,8 @@ test('unchecking device preparation discards late permission results and release
   assert.equal(view.element('reg-device-settings-status').textContent, 'Aucun accès demandé.');
   assert.equal(view.values.get('generation-liaison-louis-auto-open-new-account'), 'false');
   assert.equal(view.values.get('generation-liaison-louis-micro-new-account'), 'false');
+  view.context.proposePermissions({ id: 'new-account', role: 'senior' });
+  assert.equal(view.element('device-permission-intro').hidden, true);
 });
 
 test('microphone consent is required before listening; unsupported sound still leaves text controls available', () => {
