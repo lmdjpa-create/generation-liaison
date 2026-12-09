@@ -96,7 +96,7 @@
         .btn-order { background: #3498db; color: white; border: none; padding: 10px; border-radius: 8px; font-weight: bold; width: 100%; cursor: pointer; }
         .btn-mic { background: #e84118; color: white; border: none; width: 70px; height: 70px; border-radius: 50%; font-size: 1.8rem; display: block; margin: 15px auto; cursor: pointer; }
         @keyframes pulse { 0% {transform: scale(1);} 50% {transform: scale(1.02);} 100% {transform: scale(1);} }
-        .nav-bar { display: flex; background: white; border-top: 1px solid #e0e0e0; min-height: 65px; justify-content: space-around; align-items: center; padding-bottom: calc(env(safe-area-inset-bottom) + 12px); flex-shrink: 0; overflow-x: auto; }
+        .nav-bar { display: flex; background: white; border-bottom: 1px solid #e0e0e0; min-height: 65px; justify-content: space-around; align-items: center; flex-shrink: 0; overflow-x: auto; }
         .nav-item { display: flex; flex: 1 0 64px; flex-direction: column; align-items: center; background: none; border: none; color: #8e8e93; font-size: 0.75rem; cursor: pointer; }
         .nav-item.active { color: #3498db; font-weight: bold; }
         .nav-icon { font-size: 1.6rem; margin-bottom: 2px; }
@@ -184,9 +184,18 @@
             min-height: 290px;
             position: relative;
             padding-bottom: 56px;
-            background-size: cover;
+            background-size: contain;
             background-position: center;
+            background-repeat: no-repeat;
+            background-color: #e5f4ed;
             line-height: 1.5;
+        }
+        .daily-photo {
+            display: block;
+            width: 100%;
+            height: auto;
+            max-height: min(50vh, 30rem);
+            object-fit: contain;
         }
         :is(#senior-today-card, #aidant-today-card).has-daily-photo > :is(h2, h3, p:not([hidden]):not(:empty), #aidant-daily-summary:not([hidden]), .today-inbox-list:not(:empty), #notification-opened-senior:not(:empty), #notifications-senior:not(:empty), #aidant-today-inbox:not(:empty), #notification-opened-aidant:not(:empty), #notifications-aidant:not(:empty), #senior-today-photo-credit:not([hidden]), #aidant-today-photo-credit:not([hidden])) {
             width: fit-content;
@@ -572,7 +581,7 @@
         .header-mobile span { color: #3f6a5c; }
         #professional-workspace > .header-mobile > h3,
         #professional-workspace > .header-mobile > span { color: #fff; }
-        .nav-bar { border-top: 0; border-radius: 22px 22px 0 0; box-shadow: 0 -6px 18px rgba(31, 58, 77, 0.08); }
+        .nav-bar { border-radius: 0 0 22px 22px; box-shadow: 0 6px 18px rgba(31, 58, 77, 0.08); }
         .nav-item { color: #7a8f9d; }
         .nav-item.active { color: var(--brand-dark); font-weight: 700; }
         .nav-item.active .nav-icon { background: var(--brand-soft); border-radius: 14px; padding: 2px 10px; }
@@ -818,28 +827,32 @@
             flex-wrap: nowrap;
             justify-content: flex-start;
             align-items: stretch;
-            gap: 0;
-            padding: 8px 8px calc(env(safe-area-inset-bottom) + 8px);
+            gap: 4px;
+            padding: 8px;
             overflow-x: auto;
             scrollbar-width: thin;
             scrollbar-color: #9ab9ac #f0f6f3;
+            background: #e5f4ed;
         }
         #nav-bar .nav-item {
             box-sizing: border-box;
-            flex: 1 0 76px;
-            min-width: 76px;
-            min-height: 64px;
+            flex: 0 0 auto;
+            flex-direction: row;
+            min-width: 56px;
+            min-height: 56px;
             justify-content: center;
-            gap: 2px;
-            padding: 4px 3px;
-            border-radius: 12px;
+            gap: 6px;
+            padding: 6px 12px;
+            border: 2px solid #91c9b3;
+            border-radius: 999px;
+            background: #fff;
             color: #435d69;
-            font-size: 0.875rem;
+            font-size: 1rem;
             line-height: 1.15;
             text-align: center;
         }
         #nav-bar .nav-item.active { background: #e6f4ee; color: #155e48; }
-        #nav-bar .nav-icon { display: grid; place-items: center; min-height: 27px; margin: 0; font-size: 1.45rem; line-height: 1; }
+        #nav-bar .nav-icon { display: grid; place-items: center; min-height: 27px; margin: 0; font-size: 1.25rem; line-height: 1; }
         #nav-bar .nav-item.active .nav-icon { padding: 0; background: transparent; }
         #notification-unread-count:not([hidden]) { color: #8b1e25; font-size: 0.75rem; font-weight: 700; }
         @media (max-width: 480px) {
@@ -1099,6 +1112,7 @@
         }
         body.senior-large :is(.action-tile, .senior-disclosure > summary) .tile-icon { flex: 0 0 52px; }
         body.senior-large #nav-bar .nav-item { flex-direction: row; gap: 4px; flex-basis: auto; }
+        body:is(.staff-mode, .establishment-mode) #screen-settings > :not(.section-navigation, h1, #settings-logout, p, #settings-account-examples, #louis-startup-settings) { display: none; }
         body.senior-large #wellbeing-checkin-panel .wellbeing-mood-choices button {
             display: flex; align-items: center; justify-content: flex-start; gap: 8px; text-align: left;
         }
@@ -1156,6 +1170,42 @@
     <p id="device-permission-intro-status" role="status" aria-live="polite"></p>
 </section>
 <a class="skip-link" href="#main-content" onclick="allerAuContenu(event)">Aller au contenu principal</a>
+<!-- 🧭 BARRE DE NAVIGATION -->
+<nav class="nav-bar" id="nav-bar" aria-label="Navigation principale" style="display:none;">
+    <button id="nav-senior" class="nav-item active" onclick="switchScreen('senior')">
+        <span class="nav-icon" aria-hidden="true">🏠</span><span>Accueil</span>
+    </button>
+    <button id="nav-aidant" class="nav-item" onclick="switchScreen('aidant')">
+        <span class="nav-icon" aria-hidden="true">💚</span><span>Proches</span>
+    </button>
+    <button id="nav-pro" class="nav-item" onclick="switchScreen('pro')">
+        <span class="nav-icon" aria-hidden="true">🩺</span><span>Pro</span>
+    </button>
+    <button id="nav-staff" class="nav-item" onclick="switchScreen('staff')" style="display:none;">
+        <span class="nav-icon" aria-hidden="true">🏠</span><span>Accueil</span>
+    </button>
+    <button id="nav-establishment" class="nav-item" onclick="switchScreen('establishment')" style="display:none;">
+        <span class="nav-icon" aria-hidden="true">🏠</span><span>Accueil</span>
+    </button>
+    <button id="nav-directory" class="nav-item" onclick="switchScreen('directory')" style="display:none;">
+        <span class="nav-icon" aria-hidden="true">🔎</span><span>Annuaire</span>
+    </button>
+    <button id="nav-proche" class="nav-item" onclick="switchScreen('more')" style="display:none;">
+        <span class="nav-icon" aria-hidden="true">👥</span><span>Proche</span>
+    </button>
+    <button id="nav-contacts" class="nav-item" onclick="switchScreen('contacts')" style="display:none;">
+        <span class="nav-icon" aria-hidden="true">📞</span><span>Contacts</span>
+    </button>
+    <button id="nav-agenda" class="nav-item" onclick="ouvrirAgenda()" style="display:none;">
+        <span class="nav-icon" aria-hidden="true">🗓️</span><span>Agenda</span>
+    </button>
+    <button id="nav-notifications" class="nav-item" onclick="ouvrirNotifications()" style="display:none;">
+        <span class="nav-icon" aria-hidden="true">💬</span><span>Messages</span>
+    </button>
+    <button id="nav-settings" class="nav-item" onclick="switchScreen('settings')" style="display:none;">
+        <span class="nav-icon" aria-hidden="true">☰</span><span>Plus</span>
+    </button>
+</nav>
 <div id="weekly-print-root"></div>
 <div id="emergency-passport-print-root"></div>
 <div id="home-visit-qr-print-root"></div>
@@ -3683,37 +3733,6 @@
     </div>
 </div>
 
-<!-- 🧭 BARRE DE NAVIGATION -->
-<nav class="nav-bar" id="nav-bar" aria-label="Navigation principale" style="display:none;">
-    <button id="nav-senior" class="nav-item active" onclick="switchScreen('senior')">
-        <span class="nav-icon" aria-hidden="true">🏠</span><span>Accueil</span>
-    </button>
-    <button id="nav-aidant" class="nav-item" onclick="switchScreen('aidant')">
-        <span class="nav-icon" aria-hidden="true">💚</span><span>Proches</span>
-    </button>
-    <button id="nav-pro" class="nav-item" onclick="switchScreen('pro')">
-        <span class="nav-icon" aria-hidden="true">🩺</span><span>Pro</span>
-    </button>
-    <button id="nav-directory" class="nav-item" onclick="switchScreen('directory')" style="display:none;">
-        <span class="nav-icon" aria-hidden="true">🔎</span><span>Annuaire</span>
-    </button>
-    <button id="nav-proche" class="nav-item" onclick="switchScreen('more')" style="display:none;">
-        <span class="nav-icon" aria-hidden="true">👥</span><span>Proche</span>
-    </button>
-    <button id="nav-contacts" class="nav-item" onclick="switchScreen('contacts')" style="display:none;">
-        <span class="nav-icon" aria-hidden="true">📞</span><span>Contacts</span>
-    </button>
-    <button id="nav-agenda" class="nav-item" onclick="ouvrirAgenda()" style="display:none;">
-        <span class="nav-icon" aria-hidden="true">🗓️</span><span>Agenda</span>
-    </button>
-    <button id="nav-notifications" class="nav-item" onclick="ouvrirNotifications()" style="display:none;">
-        <span class="nav-icon" aria-hidden="true">💬</span><span>Messages</span>
-    </button>
-    <button id="nav-settings" class="nav-item" onclick="switchScreen('settings')" style="display:none;">
-        <span class="nav-icon" aria-hidden="true">☰</span><span>Plus</span>
-    </button>
-</nav>
-
 <script>
     const SERVER_URL = window.APP_API_BASE_URL || window.location.origin;
     async function ouvrirAgendaPublic(event) {
@@ -5303,9 +5322,26 @@
         document.getElementById('admin-announcements').hidden = false;
         void chargerMessagesAdministration();
         announcementRefreshTimer = setInterval(chargerMessagesAdministration, 60000);
+        const restrictedWorkspace = ['staff', 'establishment'].includes(user.role);
+        ['staff', 'establishment'].forEach(role => {
+            document.getElementById(`nav-${role}`).style.display = role === user.role ? 'flex' : 'none';
+        });
+        if (restrictedWorkspace) {
+            ['senior', 'aidant', 'pro', 'directory', 'proche', 'contacts', 'agenda', 'notifications'].forEach(name => {
+                document.getElementById(`nav-${name}`).style.display = 'none';
+            });
+            document.getElementById('nav-settings').style.display = 'flex';
+            document.querySelectorAll('.nav-item').forEach(item => {
+                item.classList.remove('active');
+                item.removeAttribute('aria-current');
+            });
+            const home = document.getElementById(`nav-${user.role}`);
+            home.classList.add('active');
+            home.setAttribute('aria-current', 'page');
+            document.getElementById('nav-bar').style.display = 'flex';
+        }
         if (user.role === 'establishment') {
             document.getElementById('auth-box').style.display = 'none';
-            document.getElementById('nav-bar').style.display = 'none';
             document.querySelectorAll('.screen-container').forEach(screen => screen.classList.remove('active'));
             document.getElementById('screen-establishment').classList.add('active');
             if (establishmentDocumentAuthorization !== authHeaders().Authorization) {
@@ -5325,7 +5361,6 @@
         }
         if (user.role === 'staff') {
             document.getElementById('auth-box').style.display = 'none';
-            document.getElementById('nav-bar').style.display = 'none';
             document.querySelectorAll('.screen-container').forEach(screen => screen.classList.remove('active'));
             document.getElementById('screen-staff').classList.add('active');
             if (openingAccountSession) ouvrirLouisAuDemarrage(user);
@@ -5863,7 +5898,7 @@
         containers.forEach(container => {
           container.hidden = false;
           container.innerHTML = `
-          ${photo ? `<h3>${t('Photo du jour')}</h3><img src="/riddle-images/${photo[0]}.jpg" alt="${t(photo[1])}" style="max-width:100%;max-height:300px;"><p>${t(photo[1])} · <a class="daily-photo-credit" href="/riddle-images/credits.html">${t('Crédits des photos')}</a></p>` : ''}
+          ${photo ? `<h3>${t('Photo du jour')}</h3><img class="daily-photo" src="/riddle-images/${photo[0]}.jpg" alt="${t(photo[1])}"><p>${t(photo[1])} · <a class="daily-photo-credit" href="/riddle-images/credits.html">${t('Crédits des photos')}</a></p>` : ''}
           <h3>${t('Musique du jour')}</h3><p>${t(track[0])}</p><a href="${track[1]}" target="_blank" rel="noopener noreferrer">${t('Écouter sur Wikimedia Commons')}</a><p class="helper-text">${t('Le lien ouvre un autre site. Aucune musique ne démarre automatiquement dans l’application.')}</p>
           ${texteInteret ? `<p class="helper-text" data-interest-feedback></p>` : ''}`;
           if (texteInteret) {

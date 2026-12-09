@@ -3,27 +3,25 @@
   const defaults = { size: 'standard', underline: false, motion: false };
   const labels = {
     fr: {
-      title: 'Affichage et accessibilité', size: 'Taille du texte', standard: 'Standard',
+      title: 'Affichage', size: 'Taille du texte', standard: 'Standard',
       large: 'Plus grand', extra: 'Très grand', underline: 'Souligner les liens',
       motion: 'Réduire les animations', reset: 'Rétablir les réglages',
       storage: 'Ces réglages ne peuvent pas être enregistrés sur cet appareil.',
       invalid: 'Les réglages enregistrés sont illisibles. Les valeurs par défaut sont utilisées jusqu’à votre prochain choix.',
-      links: 'Liens utiles', home: 'Accueil', app: 'Ouvrir l’application', help: 'Centre d’aide',
+      links: 'Liens utiles', linksHint: 'Faites défiler horizontalement pour voir tous les liens.', home: 'Accueil', app: 'Ouvrir l’application', help: 'Centre d’aide',
       android: 'Aide à l’installation Android', download: 'Télécharger l’application Android', contact: 'Contacter l’équipe', password: 'Mot de passe oublié',
       legal: 'Mentions légales', terms: 'Conditions d’utilisation', sales: 'Projet de tarifs et CGV',
-      privacy: 'Politique de confidentialité', photos: 'Crédits photos',
       cookies: 'Gestion des cookies', newTab: 'ouvre un nouvel onglet'
     },
     en: {
-      title: 'Display and accessibility', size: 'Text size', standard: 'Standard',
+      title: 'Display', size: 'Text size', standard: 'Standard',
       large: 'Larger', extra: 'Extra large', underline: 'Underline links',
       motion: 'Reduce motion', reset: 'Reset settings',
       storage: 'These settings cannot be saved on this device.',
       invalid: 'Saved settings cannot be read. Defaults are used until you make another choice.',
-      links: 'Useful links', home: 'Home', app: 'Open the app', help: 'Help centre',
+      links: 'Useful links', linksHint: 'Scroll horizontally to see all links.', home: 'Home', app: 'Open the app', help: 'Help centre',
       android: 'Android installation help', download: 'Download the Android app', contact: 'Contact the team', password: 'Forgotten password',
       legal: 'Legal notice', terms: 'Terms of use', sales: 'Proposed prices and sales terms',
-      privacy: 'Privacy policy', photos: 'Photo credits',
       cookies: 'Cookie settings', newTab: 'opens in a new tab'
     }
   };
@@ -80,21 +78,36 @@
     const motion = panel.querySelector('[data-setting="motion"]');
     const status = panel.querySelector('[role="status"]');
     const reset = panel.querySelector('button');
-    const linksPanel = document.createElement('details');
+    const linksPanel = document.createElement('div');
     linksPanel.className = 'gl-useful-links';
-    const linksSummary = document.createElement('summary');
+    const linksHint = document.createElement('p');
+    linksHint.className = 'gl-useful-links-hint';
+    linksHint.id = 'gl-useful-links-hint';
     const linksList = document.createElement('nav');
-    linksPanel.append(linksSummary, linksList);
+    linksList.className = 'gl-links-nav';
+    linksList.setAttribute('aria-describedby', linksHint.id);
+    const linksBar = document.createElement('div');
+    linksBar.className = 'gl-links-bar';
+    linksBar.append(linksList);
+    linksPanel.append(linksHint, linksBar);
+    const rows = [document.createElement('div'), document.createElement('div')];
+    rows.forEach(row => { row.className = 'gl-links-row'; linksList.append(row); });
+    let itemCount = 0;
+    function appendItem(item) {
+      rows[itemCount % 2].append(item);
+      itemCount += 1;
+    }
+    appendItem(panel);
+    const languageSwitch = document.querySelector('.gl-language-switch');
+    if (languageSwitch) linksBar.append(languageSwitch);
+    itemCount = 2;
     const preserveWork = !!document.getElementById('auth-box') || /\/(?:app-mobile|aidant|pro|admin)\.html$/i.test(location.pathname);
     const linkItems = [
       ['home', '/'], ['app', '/app-mobile.html'], ['help', '/centre-aide.html'], ['password', '/reset-password.html'],
       ['android', '/aide-installation-android.html'],
       ...((window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) ? [] : [['download', '/app-generation-liaison.apk']]),
       ['contact', 'mailto:mail@generation-liaison.fr'],
-      ['legal', '/cgu.html#mentions-legales'], ['terms', '/cgu.html'], ['sales', '/cgv.html'],
-      ['privacy', '/privacy-policy.html'],
-      ['photo1', 'https://www.pexels.com/photo/elderly-woman-sitting-20210675/'],
-      ['photo2', 'https://www.pexels.com/photo/woman-talking-on-phone-at-reception-desk-in-nursing-home-18459194/']
+      ['legal', '/cgu.html#mentions-legales'], ['terms', '/cgu.html'], ['sales', '/cgv.html']
     ].map(([label, href]) => {
       const link = document.createElement('a');
       link.href = href;
@@ -103,21 +116,57 @@
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
       }
-      linksList.append(link);
+      appendItem(link);
       return { label, link };
     });
+    rows[0].prepend(linkItems[0].link);
     const cookieSettings = document.getElementById('analytics-settings');
     let cookieButton;
     if (cookieSettings) {
       cookieButton = document.createElement('button');
       cookieButton.type = 'button';
-      cookieButton.addEventListener('click', () => { linksPanel.open = false; cookieSettings.click(); });
-      linksList.append(cookieButton);
+      cookieButton.className = 'gl-cookie-settings';
+      cookieButton.addEventListener('click', () => { cookieSettings.click(); });
+      appendItem(cookieButton);
     }
-    toolbar.append(panel, linksPanel);
+    toolbar.append(linksPanel);
     const skip = document.querySelector('.skip-link, .presentation-skip');
     if (skip) skip.after(toolbar);
     else document.body.prepend(toolbar);
+    const appNavigation = document.getElementById('nav-bar');
+    if (appNavigation) {
+      linksList.after(appNavigation);
+      const updateNavigation = () => {
+        const active = appNavigation.style.display !== 'none';
+        toolbar.classList.toggle('gl-auth-navigation', active);
+        if (active) {
+          const firstVisible = [...appNavigation.querySelectorAll('.nav-item')].find(item => getComputedStyle(item).display !== 'none');
+          if (firstVisible) firstVisible.after(panel);
+          else appNavigation.append(panel);
+        }
+        else rows[0].insertBefore(panel, rows[0].children[1] || null);
+      };
+      new MutationObserver(updateNavigation).observe(appNavigation, { attributes: true, attributeFilter: ['style'] });
+      updateNavigation();
+    }
+    const adminNavigation = document.getElementById('admin-nav');
+    const adminView = document.getElementById('admin-view');
+    if (adminNavigation && adminView) {
+      linksList.after(adminNavigation);
+      document.body.classList.add('gl-admin-navigation');
+      const updateNavigation = () => {
+        adminNavigation.hidden = adminView.hidden;
+        toolbar.classList.toggle('gl-auth-navigation', !adminView.hidden);
+        if (!adminView.hidden) {
+          const firstVisible = [...adminNavigation.querySelectorAll('.nav-item')].find(item => getComputedStyle(item).display !== 'none');
+          if (firstVisible) firstVisible.after(panel);
+          else adminNavigation.append(panel);
+        }
+        else rows[0].insertBefore(panel, rows[0].children[1] || null);
+      };
+      new MutationObserver(updateNavigation).observe(adminView, { attributes: true, attributeFilter: ['hidden'] });
+      updateNavigation();
+    }
 
     function render() {
       const text = labels[document.documentElement.lang === 'en' ? 'en' : 'fr'];
@@ -129,11 +178,10 @@
       underline.checked = settings.underline;
       motion.checked = settings.motion;
       status.textContent = !storageAvailable ? text.storage : invalidSettings ? text.invalid : '';
-      linksSummary.textContent = text.links;
+      linksHint.textContent = text.linksHint;
       linksList.setAttribute('aria-label', text.links);
       linkItems.forEach(({ label, link }) => {
-        const name = label === 'photo1' ? `${text.photos} : Pham Huynh Tuan Vy`
-          : label === 'photo2' ? `${text.photos} : Jsme MILA` : text[label];
+        const name = text[label];
         link.textContent = name;
         if (link.target === '_blank') link.setAttribute('aria-label', `${name} (${text.newTab})`);
       });
@@ -157,18 +205,11 @@
     reset.addEventListener('click', () => { settings = { ...defaults }; save(); });
     panel.addEventListener('keydown', event => {
       if (event.key === 'Escape' && panel.open) {
+        event.stopPropagation();
         panel.open = false;
         panel.querySelector('summary').focus();
       }
     });
-    linksPanel.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && linksPanel.open) {
-        linksPanel.open = false;
-        linksSummary.focus();
-      }
-    });
-    panel.querySelector('summary').addEventListener('click', () => { if (!panel.open) linksPanel.open = false; });
-    linksSummary.addEventListener('click', () => { if (!linksPanel.open) panel.open = false; });
     window.addEventListener('generationliaisonlanguagechange', render);
     window.addEventListener('storage', event => {
       if (event.key !== key && event.key !== null) return;
@@ -185,6 +226,6 @@
     });
     render();
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  if (document.readyState !== 'complete') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();

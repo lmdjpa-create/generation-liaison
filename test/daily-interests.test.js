@@ -1,8 +1,10 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const http = require('node:http');
 const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
+const { browserPath, launchBrowser } = require('../entraide-independante/test/browser-driver');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
 const start = source.indexOf('    let centresInteret = null;');
@@ -224,7 +226,46 @@ test('the daily background follows the photo, resets on logout and allows conten
   assert.equal(card.style.backgroundImage, '');
   assert.equal(node('senior-today-photo-credit').hidden, true);
   assert.match(source, /:is\(#senior-today-card, #aidant-today-card\)\.has-daily-photo\s*\{[^}]*min-height:\s*290px/);
+  assert.match(source, /:is\(#senior-today-card, #aidant-today-card\)\.has-daily-photo\s*\{[^}]*background-size:\s*contain;[^}]*background-repeat:\s*no-repeat/);
   assert.match(source, /:is\(#senior-today-card, #aidant-today-card\)\.has-daily-photo > \.today-inbox-list\s*\{[^}]*max-height:\s*none/);
+});
+
+test('daily photos fit narrow and wide screens without cropping', { skip: !browserPath }, async () => {
+  const styles = source.slice(source.indexOf('<style>'), source.indexOf('</style>') + '</style>'.length);
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(`<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}</head><body><main class="screen-container active"><section class="form-card has-daily-photo" id="senior-today-card"><h2>Aujourd’hui</h2></section><div id="daily-discoveries-senior"><img class="daily-photo" alt="Photo du jour"></div></main></body></html>`);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  let browser;
+  try {
+    browser = await launchBrowser();
+    const page = await browser.page(`http://127.0.0.1:${server.address().port}`, "document.readyState === 'complete'");
+    for (const [width, height] of [[320, 500], [768, 1024], [1440, 900]]) {
+      await page.viewport(width, height);
+      for (const [imageWidth, imageHeight] of [[400, 800], [800, 400]]) {
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${imageWidth}" height="${imageHeight}"></svg>`;
+        await page.evaluate(`document.querySelector('.daily-photo').src = ${JSON.stringify(`data:image/svg+xml,${encodeURIComponent(svg)}`)}`);
+        await page.wait("document.querySelector('.daily-photo').complete && document.querySelector('.daily-photo').naturalWidth > 0");
+        const result = await page.evaluate(`(() => {
+          const image = document.querySelector('.daily-photo');
+          const rect = image.getBoundingClientRect();
+          const container = image.parentElement.getBoundingClientRect();
+          const card = getComputedStyle(document.getElementById('senior-today-card'));
+          return { width: rect.width, height: rect.height, container: container.width,
+            fit: getComputedStyle(image).objectFit, background: card.backgroundSize, repeat: card.backgroundRepeat };
+        })()`);
+        assert.ok(result.width <= result.container + 1 && result.width <= width + 1);
+        assert.ok(result.height <= height * 0.5 + 1);
+        assert.equal(result.fit, 'contain');
+        assert.equal(result.background, 'contain');
+        assert.equal(result.repeat, 'no-repeat');
+      }
+    }
+  } finally {
+    if (browser) await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
 });
 
 test('written ingredients select recipes containing the requested ingredient', () => {

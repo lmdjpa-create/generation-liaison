@@ -1301,6 +1301,10 @@ function createView(response) {
           remove: value => classes.delete(value),
           contains: value => classes.has(value)
         },
+        reset() {},
+        querySelector: element,
+        setAttribute() {},
+        removeAttribute() {},
         replaceChildren(...options) { this.options = options; }
       });
     }
@@ -1330,7 +1334,7 @@ function createView(response) {
           ...tabDisclosures, ...Object.values(featureDisclosures).flat(), ...weatherDisclosures, ...respite, explanation
         ];
         if (selector === '.screen-container') return ['senior', 'aidant', 'pro', 'informations-senior', 'informations-aidant', 'informations-pro', 'settings', 'agenda', 'directory', 'contacts', 'messages', 'account-examples'].map(name => element(`screen-${name}`));
-        if (selector === '.nav-item') return ['senior', 'aidant', 'pro', 'settings', 'agenda', 'directory', 'contacts', 'notifications', 'logout'].map(name => element(`nav-${name}`));
+        if (selector === '.nav-item') return ['senior', 'aidant', 'pro', 'staff', 'establishment', 'proche', 'settings', 'agenda', 'directory', 'contacts', 'notifications', 'logout'].map(name => element(`nav-${name}`));
         if (selector === '#aidant-respite > details:not(.senior-explanation)') return respite;
         const match = selector.match(/^#screen-(.+) details:not\(\.senior-explanation\)$/);
         if (match) return featureDisclosures[match[1]] || [];
@@ -1362,6 +1366,8 @@ function createView(response) {
     directoryLoadId: 0,
     associationLoadId: 0,
     establishmentOverviewLoadId: 0,
+    establishmentDocumentAuthorization: null,
+    establishmentDocumentLoadId: 0,
     wellbeingLoadedDate: null,
     wellbeingLoadId: 0,
     currentWellbeingCheckin: null,
@@ -1575,7 +1581,7 @@ test('old staff and establishment views do not reopen notifications after reconn
 
 test('example account workspace is read-only and reachable for every signed-in role', () => {
   const screenStart = source.indexOf('<div id="screen-account-examples"');
-  const screenEnd = source.indexOf('<!-- 🧭 BARRE DE NAVIGATION -->', screenStart);
+  const screenEnd = source.indexOf('    const SERVER_URL', screenStart);
   const screen = source.slice(screenStart, screenEnd);
   assert.ok(screenStart >= 0 && screenEnd > screenStart);
   assert.match(screen, /Résidence des Lilas/);
@@ -1632,7 +1638,10 @@ test('establishment accounts open only their dedicated workspace', async () => {
   const { context, element, calls } = createView({ seniors: [] });
   await context.openView({ id: 'director', role: 'establishment' });
   assert.ok(element('screen-establishment').classList.contains('active'));
-  assert.equal(element('nav-bar').style.display, 'none');
+  assert.equal(element('nav-bar').style.display, 'flex');
+  assert.equal(element('nav-establishment').style.display, 'flex');
+  assert.equal(element('nav-staff').style.display, 'none');
+  assert.equal(element('nav-settings').style.display, 'flex');
   assert.ok(calls.includes('chargerEtablissement'));
   assert.ok(calls.includes('initialiserVueSenior'));
   assert.ok(!calls.includes('chargerNotifications'));
@@ -1665,10 +1674,33 @@ test('establishment staff open their restricted workspace', async () => {
   const { context, element, calls } = createView({ seniors: [] });
   await context.openView({ id: 'staff', role: 'staff' });
   assert.ok(element('screen-staff').classList.contains('active'));
-  assert.equal(element('nav-bar').style.display, 'none');
+  assert.equal(element('nav-bar').style.display, 'flex');
+  assert.equal(element('nav-staff').style.display, 'flex');
+  assert.equal(element('nav-establishment').style.display, 'none');
+  assert.equal(element('nav-settings').style.display, 'flex');
   assert.ok(calls.includes('chargerResidentsSoignant'));
   assert.ok(calls.includes('initialiserVueSenior'));
   assert.ok(!calls.includes('chargerNotifications'));
+});
+
+test('switching account roles updates the allowed navigation', async () => {
+  const { context, element } = createView({ seniors: [] });
+  context.chargerProfilLouisSoignant = () => {};
+  for (const role of ['senior', 'staff', 'establishment', 'aidant']) {
+    await context.openView({ id: role, role });
+    for (const name of ['staff', 'establishment']) {
+      assert.equal(element(`nav-${name}`).style.display, name === role ? 'flex' : 'none');
+    }
+    if (role === 'staff' || role === 'establishment') {
+      for (const name of ['senior', 'aidant', 'pro', 'directory', 'proche', 'contacts', 'agenda', 'notifications']) {
+        assert.equal(element(`nav-${name}`).style.display, 'none', `${role}: ${name}`);
+      }
+      context.openScreen('settings');
+      assert.ok(element('screen-settings').classList.contains('active'));
+      context.openScreen(role);
+      assert.ok(element(`screen-${role}`).classList.contains('active'));
+    }
+  }
 });
 
 test('staff sign-in completes and opens Lia while its optional profile is still loading', async () => {
