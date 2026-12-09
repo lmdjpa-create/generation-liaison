@@ -2326,8 +2326,8 @@
     'Votre établissement crée votre compte soignant. Pour une connexion sans e-mail, demandez-lui le lien et vos identifiants.': 'Your facility creates your care staff account. To sign in without an email address, ask your facility for the link and your credentials.',
     'Présentations': 'Overviews',
     'Proches': 'Family and caregivers',
-    'Entreprises et résidences': 'Businesses and residences',
     'Personnes accompagnées': 'People receiving support',
+    'Entreprises et résidences': 'Businesses and residences',
     'Lors de l’inscription, choisissez « Personne accompagnée ».': 'When registering, choose “Person receiving support”.',
     'Lors de l’inscription, choisissez « Proche / Aidant Familial ».': 'When registering, choose “Family caregiver”.',
     'Lors de l’inscription, choisissez « Intervenant ou partenaire ».': 'When registering, choose “Professional or partner”.',
@@ -2794,6 +2794,8 @@
     'Partagez des nouvelles et organisez les visites avec vos proches et les intervenants concernés.':
       'Share updates and organize visits with your loved ones and the professionals involved.',
     'Questions fréquentes': 'Frequently asked questions',
+    'Aide selon votre profil': 'Help for your profile',
+    'Choisissez une présentation pour découvrir les premiers pas et les fonctions de votre espace.': 'Choose a presentation to discover how to get started and the features of your space.',
     'L’application est gratuite. La partie médicale est payante ; ses tarifs et modalités restent à préciser. Aucun paiement n’est actuellement activé dans l’application.':
       'The app is free. The medical section is paid; its prices and terms remain to be determined. No payment is currently enabled in the app.',
     'Les prestations à domicile sont indépendantes de l’application et peuvent être facturées par le prestataire.':
@@ -4780,6 +4782,51 @@
     'Retour': 'Back',
     'Aller au contenu principal': 'Skip to main content'
   };
+
+  Object.assign(translations, {
+    'Centre d’aide - Génération Liaison': 'Help centre - Génération Liaison',
+    'Centre d’aide': 'Help centre',
+    'Retrouvez des réponses pour démarrer et utiliser votre espace. Cette page ne nécessite pas de connexion.': 'Find answers to get started and use your space. You do not need to sign in to view this page.',
+    'Voir le guide imprimable': 'View the printable guide',
+    'Rechercher dans les réponses': 'Search the answers',
+    'Questions fréquentes': 'Frequently asked questions',
+    'Comment créer un compte ou me connecter ?': 'How do I create an account or sign in?',
+    'Ouvrez l’application, choisissez « S’inscrire » pour créer un compte ou renseignez vos identifiants pour vous connecter. Chaque personne utilise son propre compte.': 'Open the app and choose “Sign up” to create an account, or enter your credentials to sign in. Each person uses their own account.',
+    'Ouvrir l’application': 'Open the app',
+    'J’ai oublié mon mot de passe': 'I forgot my password',
+    'Pour un compte avec e-mail, utilisez la page de réinitialisation. Si votre compte sans e-mail a été créé par un établissement, demandez à sa direction de réinitialiser votre accès, puis changez le mot de passe temporaire.': 'For an account with an email address, use the reset page. If your account without email was created by an organization, ask its management to reset your access, then change the temporary password.',
+    'Réinitialiser mon mot de passe': 'Reset my password',
+    'Comment partager avec mes proches ?': 'How do I share with my family?',
+    'La personne accompagnée accepte seulement les demandes des proches avec qui elle souhaite partager. Les informations visibles dépendent des autorisations accordées.': 'The person receiving support accepts requests only from family members they want to share with. The information shown depends on the permissions granted.',
+    'Retirer une association ne supprime pas les contacts enregistrés séparément. Les informations déjà affichées sur un appareil peuvent rester visibles jusqu’au rafraîchissement.': 'Removing a link does not delete contacts saved separately. Information already displayed on a device may remain visible until the screen is refreshed.',
+    'Pourquoi les notifications ne s’affichent-elles pas ?': 'Why are notifications not appearing?',
+    'Les alertes par SMS, e-mail ou notification de l’appareil sont facultatives. Vérifiez les canaux disponibles dans vos réglages et, pour les notifications de l’appareil, son autorisation dans le navigateur ou le téléphone.': 'SMS, email and device notifications are optional. Check the available channels in your settings and, for device notifications, permission in your browser or phone.',
+    'La réception n’est pas garantie : consultez aussi votre espace dans l’application.': 'Delivery is not guaranteed: also check your space in the app.',
+    'À quoi servent les autorisations de l’appareil ?': 'What are device permissions for?',
+    'La caméra, le microphone, la localisation et les notifications sont facultatifs. Certaines fonctions qui les utilisent peuvent être indisponibles si vous les refusez. Vous pouvez modifier ces autorisations dans les réglages de votre navigateur ou de votre téléphone.': 'Camera, microphone, location and notifications are optional. Some features that use them may be unavailable if you refuse. You can change these permissions in your browser or phone settings.',
+    'Dans Plus → Réglages, vous pouvez vérifier les accès proposés. Les tests de la caméra, du microphone, de la localisation et d’une photo ne conservent pas ces données et ne partagent pas la photo sélectionnée.': 'In More → Settings, you can check the access options offered. The camera, microphone, location and photo tests do not retain this data or share the selected photo.',
+    'Autoriser le microphone pour Lia permet le dialogue vocal : votre réponse peut être enregistrée dans votre carnet personnel privé pendant 30 jours. Le fournisseur du navigateur peut traiter votre voix ; l’application ne conserve pas l’audio. Les personnes à proximité peuvent entendre la lecture.': 'Allowing the microphone for Lia enables voice dialogue: your answer may be saved in your private personal journal for 30 days. Your browser provider may process your voice; the app does not retain audio. People nearby may hear the reading.',
+    'Comment protéger mes informations ?': 'How can I protect my information?',
+    'Ne partagez pas votre mot de passe. N’envoyez pas de document d’identité, de mot de passe ou d’information de santé par e-mail à l’équipe. Le carnet de l’établissement est destiné aux nouvelles du quotidien, pas aux informations de santé.': 'Do not share your password. Do not email identity documents, passwords or health information to the team. The organization journal is for everyday updates, not health information.',
+    'La politique de confidentialité présente les traitements de données et les moyens de contacter l’équipe pour exercer vos droits.': 'The privacy policy explains data processing and how to contact the team to exercise your rights.',
+    'Comment agrandir le texte et réduire les animations ?': 'How do I enlarge text and reduce animations?',
+    'Ouvrez « Affichage et accessibilité » en haut de la page pour modifier la taille du texte, souligner les liens ou réduire les animations. Ces réglages restent sur cet appareil.': 'Open “Display and accessibility” at the top of the page to change text size, underline links or reduce animations. These settings remain on this device.',
+    'Comment installer ou retrouver l’application ?': 'How do I install or find the app?',
+    'Vous pouvez utiliser le site dans votre navigateur. Sur iPhone, un raccourci peut être ajouté à l’écran d’accueil depuis Safari ; aucune application iOS native n’est proposée.': 'You can use the website in your browser. On iPhone, you can add a shortcut to your home screen from Safari; no native iOS app is offered.',
+    'Aide à l’installation Android': 'Android installation help',
+    'Comment demander de l’aide ?': 'How do I ask for help?',
+    'Écrivez à mail@generation-liaison.fr. N’envoyez pas de mot de passe, de document d’identité ni d’information de santé par e-mail.': 'Write to mail@generation-liaison.fr. Do not send passwords, identity documents or health information by email.',
+    'Écrire à l’équipe': 'Email the team',
+    'Guide de démarrage à imprimer': 'Printable getting-started guide',
+    'Ouvrez generation-liaison.fr et choisissez « Créer un espace gratuitement » ou « J’ai déjà un compte ».': 'Open generation-liaison.fr and choose “Create a free space” or “I already have an account”.',
+    'Utilisez votre compte personnel et gardez votre mot de passe secret. Sur un appareil partagé, déconnectez-vous après utilisation.': 'Use your personal account and keep your password private. Sign out after using a shared device.',
+    'Acceptez seulement les demandes de partage souhaitées. Les fonctions et informations dépendent de votre profil et des autorisations.': 'Accept only sharing requests you want. Features and information depend on your profile and permissions.',
+    'La caméra, le microphone et la localisation sont facultatifs. Vous pouvez changer leurs autorisations dans le navigateur ou le téléphone.': 'Camera, microphone and location are optional. You can change their permissions in your browser or phone.',
+    'Consultez régulièrement votre espace : la réception des notifications n’est pas garantie.': 'Check your space regularly: notification delivery is not guaranteed.',
+    'Mot de passe oublié : utilisez la page de réinitialisation pour un compte avec e-mail. Pour un compte sans e-mail créé par un établissement, contactez sa direction.': 'Forgotten password: use the reset page for an account with email. For an account without email created by an organization, contact its management.',
+    'Besoin d’aide : mail@generation-liaison.fr. N’envoyez pas de mot de passe, de document d’identité ni d’information de santé.': 'Need help: mail@generation-liaison.fr. Do not send passwords, identity documents or health information.',
+    'Imprimer le guide': 'Print the guide'
+  });
 
   for (let row = 1; row <= 3; row++) {
     for (let column = 1; column <= 3; column++) {

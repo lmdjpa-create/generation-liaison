@@ -26,6 +26,7 @@ const pages = [
   'maquette-carnet-sante.html',
   'simulation-louis-autonome.html',
   'aide-installation-android.html',
+  'centre-aide.html',
   'reset-password.html',
   'admin.html',
   'privacy-policy.html',
@@ -50,7 +51,7 @@ if (buildNative) {
 fs.mkdirSync(output, { recursive: true });
 
 fs.copyFileSync(path.join(root, 'language.js'), path.join(output, 'language.js'));
-for (const file of ['robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'presentation.css', 'help-bubbles.js', 'manifest.webmanifest']) {
+for (const file of ['robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'presentation.css', 'help-bubbles.js', 'centre-aide.js', 'manifest.webmanifest']) {
   fs.copyFileSync(path.join(root, file), path.join(output, file));
 }
 fs.copyFileSync(path.join(root, 'scripts', 'homepage-analytics.js'), path.join(output, 'homepage-analytics.js'));

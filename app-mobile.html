@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Génération Liaison - Mobile</title>
     <script src="/language.js"></script>
+    <script src="/accessibility-controls.js" defer></script>
     <script defer src="/help-bubbles.js"></script>
     <script src="/geolocation-client.js"></script>
     <script defer src="/qr-client.js"></script>
@@ -1198,6 +1199,7 @@
             <button id="login-submit" class="btn-submit" type="submit">Se connecter</button>
             <p class="helper-text">Après connexion, votre navigateur peut proposer d’enregistrer vos identifiants. Le site ne conserve pas votre mot de passe.</p>
             <p><a href="/reset-password.html">Mot de passe oublié ?</a></p>
+            <p><a href="/centre-aide.html" target="_blank" rel="noopener">Centre d’aide</a></p>
         </form>
 
         <form id="resident-login-section" class="form-grid" style="display:none;">
@@ -3011,6 +3013,7 @@
     <nav class="section-navigation" aria-label="Navigation"><button type="button" onclick="switchScreen(connectedUser.role)">← Retour à l’accueil</button></nav>
     <h1>Réglages</h1>
     <button id="settings-logout" type="button" onclick="deconnecterUtilisateur()">Se déconnecter</button>
+    <p><a href="/centre-aide.html" target="_blank" rel="noopener">Centre d’aide</a></p>
     <div class="form-card" id="settings-account-examples">
         <h2>Comptes exemples</h2>
         <p>Découvrez les espaces à partir de profils fictifs, sans modifier votre compte.</p>
@@ -4312,7 +4315,7 @@
 
     function ouvrirSectionSenior(detailsId, targetId) {
         document.getElementById(detailsId).open = true;
-        document.getElementById(targetId).scrollIntoView({ behavior: 'smooth', block: 'start' });
+        document.getElementById(targetId).scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
     }
 
     function ouvrirJournalSenior() {
@@ -7293,7 +7296,7 @@
                     document.getElementById('emergency-call-status').textContent = '';
                     afficherArretConfirmationVocaleUrgence();
                     document.getElementById('emergency-call-confirmation')
-                        .scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        .scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'center' });
                 });
                 actions.append(button);
             });
@@ -8438,7 +8441,7 @@
         }
         details.hidden = false;
         details.open = true;
-        details.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+        details.scrollIntoView?.({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
         document.getElementById(`${target.prefix}-written-controls`).open = false;
         const cycle = { user, prefix: target.prefix, controller: new AbortController(), stage: 'wellbeing' };
         louisAccueil = cycle;
@@ -8740,7 +8743,7 @@
         } else if (action === 'journal') {
             const journal = document.getElementById(`${cycle.prefix}-daily-journal`);
             journal.open = true;
-            journal.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+            journal.scrollIntoView?.({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
             void chargerCarnetLouis(cycle.prefix);
             proposerSuiteLouis(cycle);
         } else if (['read-agenda', 'agenda'].includes(action)) {
@@ -8985,7 +8988,7 @@
         const details = document.getElementById(id);
         if (!details) return;
         details.open = true;
-        details.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        details.scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
     }
 
     function actualiserDisponibiliteChatSenior(available) {
@@ -10942,7 +10945,7 @@
         if (message.safety) {
             const details = document.getElementById('safety-messages-details');
             details.open = true;
-            details.scrollIntoView({ behavior: 'smooth' });
+            details.scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth' });
             return;
         }
         sauvegarderBrouillonMessage(role);
@@ -10957,7 +10960,7 @@
             return;
         }
         if (await ouvrirConversation(role, role === 'senior' && message.unreadCount > 0 ? '' : message.id)) {
-            document.getElementById(`messages-${role}`).scrollIntoView({ behavior: 'smooth' });
+            document.getElementById(`messages-${role}`).scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth' });
         }
     }
 
@@ -16022,7 +16025,7 @@
         if (opening) {
             panel.hidden = false;
             button.setAttribute('aria-expanded', 'true');
-            panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            panel.scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
             const heading = panel.querySelector('h3');
             if (heading) {
                 heading.setAttribute('tabindex', '-1');
@@ -17446,7 +17449,7 @@
             termsError.hidden = false;
             const termsCheckbox = document.getElementById('reg-terms-accepted');
             termsCheckbox.focus();
-            termsCheckbox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            termsCheckbox.scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'center' });
             return;
         }
         termsError.hidden = true;
@@ -18616,7 +18619,7 @@
                 if (!isCurrentUser()) return;
                 if (announcements?.announcements.some(item => item.id === id)) {
                     document.getElementById('admin-announcements-details').open = true;
-                    document.getElementById('admin-announcements').scrollIntoView({ behavior: 'smooth' });
+                    document.getElementById('admin-announcements').scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth' });
                     pendingNotificationId = '';
                     clearNotificationLink();
                     return;
@@ -18665,11 +18668,11 @@
                     }
                     if (!await ouvrirConversation(role, notification.entityId, isCurrentUser) || !isCurrentUser()) return;
                     document.getElementById(`message-details-${role}`).open = true;
-                    document.getElementById(`messages-${role}`).scrollIntoView({ behavior: 'smooth' });
+                    document.getElementById(`messages-${role}`).scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth' });
                 } else if (connectedUser.role === 'aidant' && notification.safetyMessageId) {
                     switchScreen('messages');
                     document.getElementById('safety-messages-details').open = true;
-                    document.getElementById('safety-messages-details').scrollIntoView({ behavior: 'smooth' });
+                    document.getElementById('safety-messages-details').scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth' });
                     await notificationRequest(`/api/notifications/${encodeURIComponent(id)}`, {
                         method: 'PATCH', body: { read: true }
                     });
@@ -18679,7 +18682,7 @@
                 } else {
                     opened.replaceChildren(card);
                     switchScreen(`informations-${connectedUser.role}`);
-                    opened.scrollIntoView({ behavior: 'smooth' });
+                    opened.scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth' });
                     await notificationRequest(`/api/notifications/${encodeURIComponent(id)}`, {
                         method: 'PATCH', body: { read: true }
                     });

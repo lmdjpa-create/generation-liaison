@@ -9,11 +9,11 @@ test('Android web assets omit downloadable builds, including stale files from a 
   const fixture = fs.mkdtempSync(path.join(root, 'node_modules', '.android-assets-test-'));
   try {
     for (const entry of [
-      'index.html', 'aidant.html', 'pro.html', 'app-mobile.html', 'aide-installation-android.html',
+      'index.html', 'aidant.html', 'pro.html', 'app-mobile.html', 'aide-installation-android.html', 'centre-aide.html', 'centre-aide.js',
       'simulation-louis-autonome.html', 'maquette-carnet-sante.html',
       'presentation-senior.html', 'presentation-proches.html', 'presentation-intervenants.html', 'presentation-residences.html', 'presentation.css',
       'reset-password.html', 'admin.html', 'privacy-policy.html', 'cgu.html', 'cgv.html',
-      'language.js', 'manifest.webmanifest', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'help-bubbles.js',
+      'language.js', 'manifest.webmanifest', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'help-bubbles.js',
       'homepage-images', 'riddle-images', 'push-service-worker.js', 'scripts'
     ]) {
       fs.cpSync(path.join(root, entry), path.join(fixture, entry), { recursive: true });
@@ -29,6 +29,9 @@ test('Android web assets omit downloadable builds, including stale files from a 
     const web = build([]);
     assert.equal(web.status, 0, web.stderr);
     assert.equal(fs.existsSync(path.join(fixture, 'dist', 'manifest.webmanifest')), true);
+    for (const file of ['centre-aide.html', 'centre-aide.js']) {
+      assert.equal(fs.existsSync(path.join(fixture, 'dist', file)), true);
+    }
     for (const file of ['presentation-senior.html', 'presentation-proches.html', 'presentation-intervenants.html', 'presentation-residences.html', 'presentation.css']) {
       assert.equal(fs.existsSync(path.join(fixture, 'dist', file)), true);
     }

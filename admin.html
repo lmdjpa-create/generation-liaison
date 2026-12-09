@@ -9,6 +9,7 @@
   <link rel="apple-touch-icon" href="/logo-generation-liaison.jpg">
   <title>Administration — Génération Liaison</title>
   <script src="/language.js"></script>
+  <script src="/accessibility-controls.js" defer></script>
   <style>
     :root {
       color-scheme: light;
@@ -28,7 +29,7 @@
       margin: 0;
       background: var(--background);
       color: var(--ink);
-      font: 15px/1.5 "Segoe UI", Arial, sans-serif;
+      font: 0.9375rem/1.5 "Segoe UI", Arial, sans-serif;
     }
 
     button, input, select { font: inherit; }
@@ -1967,7 +1968,7 @@
       filter.value = state;
       renderAccounts(adminAccountsCache, adminLimitsCache);
       filter.focus({ preventScroll: true });
-      document.getElementById('accounts-body').closest('.table-wrap').scrollIntoView({ block: 'start', behavior: 'smooth' });
+      document.getElementById('accounts-body').closest('.table-wrap').scrollIntoView({ block: 'start', behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth' });
     }
 
     function renderRecentAdminAccounts(accounts) {
