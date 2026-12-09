@@ -1,10 +1,109 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const http = require('node:http');
 const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
+const { browserPath, launchBrowser } = require('../entraide-independante/test/browser-driver');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'push-service-worker.js'), 'utf8');
+
+test('browser updates the offline shell and uses the last available version offline', { skip: !browserPath }, async () => {
+  let version = 'first';
+  let offline = false;
+  const server = http.createServer((req, res) => {
+    if (offline) return req.socket.destroy();
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.url === '/push-service-worker.js') {
+      res.setHeader('Content-Type', 'text/javascript');
+      return res.end(source);
+    }
+    if (req.url === '/centre-aide.js') return res.end(version);
+    res.end('<!doctype html><title>Fixture</title>');
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  let browser;
+  try {
+    browser = await launchBrowser();
+    const page = await browser.page(`http://127.0.0.1:${server.address().port}/`, "document.readyState === 'complete'");
+    await page.evaluate("navigator.serviceWorker.register('/push-service-worker.js')");
+    await page.wait('!!navigator.serviceWorker.controller');
+    assert.equal(await page.evaluate("fetch('/centre-aide.js').then(r => r.text())"), 'first');
+    version = 'second';
+    assert.equal(await page.evaluate("fetch('/centre-aide.js').then(r => r.text())"), 'second');
+    offline = true;
+    assert.equal(await page.evaluate("fetch('/centre-aide.js').then(r => r.text())"), 'second');
+    assert.equal(await page.evaluate("fetch('/unknown.js').then(() => false, () => true)"), true);
+  } finally {
+    if (browser) await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('offline shell prefers fresh files and falls back only to the matching cached asset', async () => {
+  const listeners = {};
+  const entries = new Map([
+    ['/app-mobile.html', { value: 'old app' }],
+    ['/centre-aide.js', { value: 'old script' }]
+  ]);
+  const cache = {
+    match: async key => entries.get(key),
+    put: async (key, response) => entries.set(key, response)
+  };
+  let fetchResponse = { ok: true, type: 'basic', value: 'new app', clone() { return { value: this.value }; } };
+  let offline = false;
+  const self = {
+    location: { origin: 'https://example.test' },
+    addEventListener: (type, handler) => { listeners[type] = handler; }
+  };
+  vm.runInNewContext(source, {
+    self, URL, console,
+    caches: { open: async () => cache },
+    fetch: async () => { if (offline) throw new Error('offline'); return fetchResponse; }
+  });
+  async function request(url, method = 'GET') {
+    let response;
+    listeners.fetch({
+      request: { url: `https://example.test${url}`, method },
+      respondWith: promise => { response = promise; }
+    });
+    return response;
+  }
+  assert.equal((await request('/app-mobile.html')).value, 'new app');
+  assert.equal(entries.get('/app-mobile.html').value, 'new app');
+  fetchResponse = { ok: false, type: 'basic', value: 'server error' };
+  assert.equal((await request('/app-mobile.html')).value, 'server error');
+  assert.equal(entries.get('/app-mobile.html').value, 'new app');
+  offline = true;
+  assert.equal((await request('/app-mobile.html?notification=123')).value, 'new app');
+  assert.equal((await request('/centre-aide.js')).value, 'old script');
+  await assert.rejects(request('/centre-aide.html'), /offline/);
+  assert.equal(await request('/api/messages'), undefined);
+  assert.equal(await request('/downloads/private-file'), undefined);
+  assert.equal(await request('/app-mobile.html', 'POST'), undefined);
+});
+
+test('worker activation removes only older generation-liaison shell caches', async () => {
+  const listeners = {};
+  const deleted = [];
+  let claimed = false;
+  const self = {
+    clients: { claim: async () => { claimed = true; } },
+    addEventListener: (type, handler) => { listeners[type] = handler; }
+  };
+  vm.runInNewContext(source, {
+    self, URL,
+    caches: {
+      keys: async () => ['generation-liaison-shell-v1', 'generation-liaison-shell-v2', 'other-app'],
+      delete: async key => deleted.push(key)
+    }
+  });
+  let work;
+  listeners.activate({ waitUntil: promise => { work = promise; } });
+  await work;
+  assert.deepEqual(deleted, ['generation-liaison-shell-v1']);
+  assert.equal(claimed, true);
+});
 
 test('web push displays only fixed text even when the payload contains personal information', async () => {
   const listeners = {}, shown = [];

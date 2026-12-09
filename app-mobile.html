@@ -1211,6 +1211,8 @@
             <label for="resident-login-identifier">Identifiant unique</label><input id="resident-login-identifier" required maxlength="24" autocomplete="username">
             <label for="resident-login-password">Mot de passe</label><input id="resident-login-password" type="password" required autocomplete="current-password">
             <button type="submit">Se connecter</button>
+            <p class="helper-text">Pour un compte créé par un établissement sans adresse e-mail, contactez la direction de votre établissement.</p>
+            <p><a href="/centre-aide.html#help-password" target="_blank" rel="noopener noreferrer">Aide pour un mot de passe oublié (nouvel onglet)</a></p>
             <button type="button" onclick="document.getElementById('resident-login-section').style.display='none'; document.getElementById('login-section').style.display='block'">Retour</button>
             <p id="resident-login-status" role="status" aria-live="polite"></p>
         </form>
@@ -2846,6 +2848,7 @@
         <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">💬</span>Messages avec mes contacts</summary>
         <div id="messages-senior">
             <p class="message-urgent">Pour une urgence, appelez les secours.</p>
+            <p class="helper-text"><a href="/centre-aide.html#help-messages" target="_blank" rel="noopener noreferrer">Aide pour lire et envoyer des messages (nouvel onglet)</a></p>
             <label for="message-contact-senior">Correspondant</label>
             <select id="message-contact-senior" aria-label="Choisir un correspondant"></select>
             <button id="message-open-senior" type="button" onclick="ouvrirConversationSenior()">Ouvrir les messages</button>
@@ -3197,6 +3200,8 @@
             <select id="aidant-senior-select"></select>
         </div>
         <p id="aidant-link-help" class="helper-text">Saisissez l’adresse e-mail de la personne accompagnée pour lui envoyer une invitation à découvrir l’application. Si elle ne possède pas encore de compte, faites une nouvelle demande après son inscription. Elle devra l’accepter avant que vous puissiez consulter son profil.</p>
+        <p class="helper-text"><a href="/centre-aide.html#help-request" target="_blank" rel="noopener noreferrer">Aide pour demander l’accès à un profil (nouvel onglet)</a></p>
+        <p class="helper-text"><a href="/centre-aide.html#help-removal" target="_blank" rel="noopener noreferrer">Aide pour retirer un accès (nouvel onglet)</a></p>
         <form id="aidant-link-form" class="form-grid">
             <label for="aidant-link-email">Adresse e-mail de la personne accompagnée</label>
             <input id="aidant-link-email" type="email" autocomplete="off" maxlength="254" required>
@@ -3299,6 +3304,8 @@
             <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">👥</span>Accès des aidants à mon profil</summary>
             <p class="helper-text">Vous pouvez accepter ou refuser les demandes. Pour retirer un accès, il sera suspendu immédiatement ; l’administration vous enverra ensuite un code de confirmation par e-mail.</p>
             <p class="helper-text">Cette suspension ne supprime pas l’aidant de vos contacts et n’arrête pas les alertes d’urgence qui leur sont destinées. Si vous vous êtes ajoutés mutuellement dans Contacts, la messagerie reste accessible : retirez aussi ce contact pour l’interrompre.</p>
+            <p class="helper-text"><a href="/centre-aide.html#help-association" target="_blank" rel="noopener noreferrer">Aide pour répondre à une demande d’association (nouvel onglet)</a></p>
+            <p class="helper-text"><a href="/centre-aide.html#help-removal" target="_blank" rel="noopener noreferrer">Aide pour retirer un accès (nouvel onglet)</a></p>
             <div id="senior-link-management" aria-live="polite">Chargement des demandes…</div>
             <button type="button" id="senior-links-refresh">Actualiser</button>
           </details>

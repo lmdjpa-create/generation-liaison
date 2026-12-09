@@ -173,7 +173,7 @@ test('mobile app and PWA shell support tablette installation', () => {
   assert.match(source, /<meta name="theme-color" content="#17684f">/);
   assert.match(source, /<link rel="apple-touch-icon" href="\/logo-generation-liaison\.jpg">/);
   const pushWorker = fs.readFileSync(path.join(__dirname, '..', 'push-service-worker.js'), 'utf8');
-  assert.match(pushWorker, /generation-liaison-shell-v1/);
+  assert.match(pushWorker, /generation-liaison-shell-v2/);
   assert.doesNotMatch(pushWorker, /api\/.*cache|cache.*(message|conversation|history)/i);
 });
 

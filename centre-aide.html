@@ -38,12 +38,17 @@
   <section class="presentation-hero help-intro">
     <h1>Centre d’aide</h1>
     <p>Retrouvez des réponses pour démarrer et utiliser votre espace. Cette page ne nécessite pas de connexion.</p>
+    <p id="help-offline" role="status" aria-live="polite" hidden></p>
     <a class="presentation-button secondary" href="#guide">Voir le guide imprimable</a>
   </section>
   <section class="presentation-content help-search" hidden>
     <label for="help-query">Rechercher dans les réponses</label>
     <input id="help-query" type="search" autocomplete="off">
     <p role="status" aria-live="polite"></p>
+    <button id="help-clear" type="button" hidden>Effacer la recherche</button>
+    <button id="help-open-results" type="button" hidden>Afficher les réponses trouvées</button>
+    <button id="help-close-results" type="button" hidden>Replier les réponses trouvées</button>
+    <p id="help-no-results-contact" hidden><a href="mailto:mail@generation-liaison.fr">Contacter l’équipe</a></p>
   </section>
   <section class="presentation-content help-topics" aria-labelledby="topics-title">
     <h2 id="topics-title">Questions fréquentes</h2>
@@ -52,9 +57,10 @@
       <p>Ouvrez l’application, choisissez « S’inscrire » pour créer un compte ou renseignez vos identifiants pour vous connecter. Chaque personne utilise son propre compte.</p>
       <p><a href="/app-mobile.html">Ouvrir l’application</a></p>
     </details>
-    <details>
+    <details id="help-password">
       <summary>J’ai oublié mon mot de passe</summary>
       <p>Pour un compte avec e-mail, utilisez la page de réinitialisation. Si votre compte sans e-mail a été créé par un établissement, demandez à sa direction de réinitialiser votre accès, puis changez le mot de passe temporaire.</p>
+      <p>Si un lien est envoyé, il est valable 15 minutes après la demande. Attendez au moins une minute avant de refaire une demande.</p>
       <p><a href="/reset-password.html">Réinitialiser mon mot de passe</a></p>
     </details>
     <details>
@@ -93,6 +99,29 @@
       <p>Écrivez à mail@generation-liaison.fr. N’envoyez pas de mot de passe, de document d’identité ni d’information de santé par e-mail.</p>
       <p><a href="mailto:mail@generation-liaison.fr">Écrire à l’équipe</a></p>
     </details>
+    <details id="help-association">
+      <summary>Comment accepter ou refuser la demande d’un proche ?</summary>
+      <p>Dans votre espace de personne accompagnée, ouvrez « Réglages », puis « Accès des aidants à mon profil ». Vérifiez l’identité de la personne avant de choisir « Accepter » ou « Refuser ». Utilisez « Actualiser » si nécessaire.</p>
+      <p>Si la demande ne figure pas dans la liste, demandez à votre proche de vérifier qu’il a bien envoyé sa demande au bon compte. Un proche doit renouveler sa demande après votre inscription si vous n’aviez pas encore de compte.</p>
+    </details>
+    <details id="help-request">
+      <summary>Comment demander l’accès au profil d’un proche ?</summary>
+      <p>Dans votre espace proche ou aidant, ouvrez « Réglages », puis « Mes profils accompagnés ». Saisissez l’adresse e-mail de la personne accompagnée et choisissez « Demander l’accès ». Elle doit accepter la demande avant que vous puissiez consulter son profil.</p>
+      <p>Si votre proche n’a pas encore de compte, faites une nouvelle demande après son inscription. Vérifiez le message affiché après l’envoi : un e-mail d’invitation peut ne pas être envoyé ou reçu. Il ne confirme pas à lui seul l’existence d’un compte ni l’accord de votre proche.</p>
+      <p>Si vous êtes tuteur légal, contactez l’administration : elle vérifie les justificatifs et associe le profil. Les autres proches n’obtiennent pas automatiquement l’accès.</p>
+    </details>
+    <details id="help-removal">
+      <summary>Comment retirer l’accès d’un proche ?</summary>
+      <p>Personne accompagnée : dans « Réglages », ouvrez « Accès des aidants à mon profil », choisissez « Demander le retrait » pour la personne concernée et confirmez. Son accès est alors suspendu. L’administration doit ensuite envoyer un code par e-mail ; saisissez-le dans « Code reçu par e-mail » et choisissez « Confirmer le retrait ». Si vous ne recevez pas de code, contactez l’administration.</p>
+      <p>Proche ou aidant : dans « Réglages », ouvrez « Mes profils accompagnés » et choisissez « Demander le retrait ». La demande est transmise à l’administration ; elle ne suspend pas immédiatement l’accès.</p>
+      <p>Le retrait de l’association ne supprime pas les contacts ni les alertes d’urgence qui leur sont destinées. La messagerie entre contacts mutuels reste accessible : retirez aussi le contact dans « Mes contacts » si vous souhaitez l’interrompre. Les informations déjà affichées sur un appareil peuvent rester visibles jusqu’au rafraîchissement.</p>
+    </details>
+    <details id="help-messages">
+      <summary>Comment lire ou envoyer un message à un contact ?</summary>
+      <p>Dans votre espace de personne accompagnée, ouvrez « Messages », puis « Messages avec mes contacts ». Choisissez un correspondant et « Ouvrir les messages ». Le filtre permet notamment de voir tous les messages ou seulement les non-lus ; après lecture, choisissez « Marquer comme lu ».</p>
+      <p>Écrivez votre message puis choisissez « Envoyer », ou utilisez une réponse rapide. La messagerie nécessite des contacts mutuels. Un brouillon peut rester temporairement visible dans l’onglet sur un appareil partagé ; il n’est pas envoyé automatiquement.</p>
+      <p>La messagerie ne remplace pas un service d’urgence. En France, en cas d’urgence, appelez le 15 ou le 112.</p>
+    </details>
   </section>
   <section class="presentation-content help-profiles" aria-labelledby="profiles-title">
     <h2 id="profiles-title">Aide selon votre profil</h2>
@@ -110,6 +139,8 @@
       <li>Ouvrez generation-liaison.fr et choisissez « Créer un espace gratuitement » ou « J’ai déjà un compte ».</li>
       <li>Utilisez votre compte personnel et gardez votre mot de passe secret. Sur un appareil partagé, déconnectez-vous après utilisation.</li>
       <li>Acceptez seulement les demandes de partage souhaitées. Les fonctions et informations dépendent de votre profil et des autorisations.</li>
+      <li>Personne accompagnée : dans « Réglages », ouvrez « Accès des aidants à mon profil ». Vérifiez l’identité de votre proche avant d’accepter ou de refuser sa demande.</li>
+      <li>Pour lire vos messages, ouvrez « Messages » puis « Messages avec mes contacts ». Choisissez un contact et « Ouvrir les messages ». La messagerie nécessite des contacts mutuels.</li>
       <li>La caméra, le microphone et la localisation sont facultatifs. Vous pouvez changer leurs autorisations dans le navigateur ou le téléphone.</li>
       <li>Consultez régulièrement votre espace : la réception des notifications n’est pas garantie.</li>
     </ol>

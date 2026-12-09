@@ -7,6 +7,7 @@
       large: 'Plus grand', extra: 'Très grand', underline: 'Souligner les liens',
       motion: 'Réduire les animations', reset: 'Rétablir les réglages',
       storage: 'Ces réglages ne peuvent pas être enregistrés sur cet appareil.',
+      invalid: 'Les réglages enregistrés sont illisibles. Les valeurs par défaut sont utilisées jusqu’à votre prochain choix.',
       links: 'Liens utiles', home: 'Accueil', app: 'Ouvrir l’application', help: 'Centre d’aide',
       android: 'Aide à l’installation Android', download: 'Télécharger l’application Android', contact: 'Contacter l’équipe', password: 'Mot de passe oublié',
       legal: 'Mentions légales', terms: 'Conditions d’utilisation', sales: 'Projet de tarifs et CGV',
@@ -18,6 +19,7 @@
       large: 'Larger', extra: 'Extra large', underline: 'Underline links',
       motion: 'Reduce motion', reset: 'Reset settings',
       storage: 'These settings cannot be saved on this device.',
+      invalid: 'Saved settings cannot be read. Defaults are used until you make another choice.',
       links: 'Useful links', home: 'Home', app: 'Open the app', help: 'Help centre',
       android: 'Android installation help', download: 'Download the Android app', contact: 'Contact the team', password: 'Forgotten password',
       legal: 'Legal notice', terms: 'Terms of use', sales: 'Proposed prices and sales terms',
@@ -27,16 +29,33 @@
   };
   let settings = { ...defaults };
   let storageAvailable = true;
-  try {
-    const saved = JSON.parse(localStorage.getItem(key) || '{}');
-    if (saved && typeof saved === 'object') {
+  let invalidSettings = false;
+  function readSettings(raw) {
+    settings = { ...defaults };
+    invalidSettings = false;
+    if (raw === null) return;
+    try {
+      const saved = JSON.parse(raw);
+      if (!saved || typeof saved !== 'object' || Array.isArray(saved)) {
+        throw new TypeError('Display settings must be an object.');
+      }
       if (['standard', 'large', 'extra'].includes(saved.size)) settings.size = saved.size;
       settings.underline = saved.underline === true;
       settings.motion = saved.motion === true;
+    } catch (error) {
+      invalidSettings = true;
+      console.warn('Invalid saved display settings.', error);
     }
+  }
+  let rawSettings;
+  try {
+    rawSettings = localStorage.getItem(key);
   } catch (error) {
     storageAvailable = false;
     console.warn('Unable to read display settings.', error);
+  }
+  if (rawSettings !== null && rawSettings !== undefined) {
+    readSettings(rawSettings);
   }
 
   function apply() {
@@ -109,7 +128,7 @@
       select.value = settings.size;
       underline.checked = settings.underline;
       motion.checked = settings.motion;
-      status.textContent = storageAvailable ? '' : text.storage;
+      status.textContent = !storageAvailable ? text.storage : invalidSettings ? text.invalid : '';
       linksSummary.textContent = text.links;
       linksList.setAttribute('aria-label', text.links);
       linkItems.forEach(({ label, link }) => {
@@ -125,6 +144,7 @@
       try {
         localStorage.setItem(key, JSON.stringify(settings));
         storageAvailable = true;
+        invalidSettings = false;
       } catch (error) {
         storageAvailable = false;
         console.warn('Unable to save display settings.', error);
@@ -150,6 +170,19 @@
     panel.querySelector('summary').addEventListener('click', () => { if (!panel.open) linksPanel.open = false; });
     linksSummary.addEventListener('click', () => { if (!linksPanel.open) panel.open = false; });
     window.addEventListener('generationliaisonlanguagechange', render);
+    window.addEventListener('storage', event => {
+      if (event.key !== key && event.key !== null) return;
+      try {
+        if (event.storageArea !== localStorage) return;
+      } catch (error) {
+        console.warn('Unable to access display settings storage.', error);
+        return;
+      }
+      readSettings(event.newValue);
+      storageAvailable = true;
+      apply();
+      render();
+    });
     render();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

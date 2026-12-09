@@ -1,12 +1,18 @@
-const LIAISON_CACHE = 'generation-liaison-shell-v1';
+const LIAISON_CACHE = 'generation-liaison-shell-v2';
 const LIAISON_SHELL = [
   '/app-mobile.html',
+  '/centre-aide.html',
+  '/centre-aide.js',
   '/manifest.webmanifest',
   '/language.js',
   '/logo-generation-liaison.jpg',
   '/accessibility.css',
+  '/accessibility-controls.js',
+  '/presentation.css',
   '/help-bubbles.js',
-  '/geolocation-client.js'
+  '/geolocation-client.js',
+  '/qr-client.js',
+  '/push-client.js'
 ];
 
 self.addEventListener('install', event => {
@@ -17,7 +23,7 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(key => key !== LIAISON_CACHE).map(key => caches.delete(key))))
+      .then(keys => Promise.all(keys.filter(key => key.startsWith('generation-liaison-shell-') && key !== LIAISON_CACHE).map(key => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
@@ -26,16 +32,26 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/riddle-images/')) return;
-  event.respondWith(
-    caches.match(event.request).then(cached => cached || fetch(event.request).then(response => {
-      if (response.ok && (response.type === 'basic' || response.type === 'cors')) {
-        const copy = response.clone();
-        caches.open(LIAISON_CACHE).then(cache => cache.put(event.request, copy));
+  if (!LIAISON_SHELL.includes(url.pathname)) return;
+  event.respondWith((async () => {
+    let response;
+    try {
+      response = await fetch(event.request);
+    } catch (error) {
+      const cached = await caches.open(LIAISON_CACHE).then(cache => cache.match(url.pathname));
+      if (cached) return cached;
+      throw error;
+    }
+    if (response.ok && response.type === 'basic' && !url.search) {
+      try {
+        const cache = await caches.open(LIAISON_CACHE);
+        await cache.put(url.pathname, response.clone());
+      } catch (error) {
+        console.warn('Unable to update the offline shell.', error);
       }
-      return response;
-    }).catch(() => caches.match('/app-mobile.html')))
-  );
+    }
+    return response;
+  })());
 });
 
 self.addEventListener('push', event => {
