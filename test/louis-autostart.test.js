@@ -295,6 +295,15 @@ test('Lia and the former name both work in commands without weakening reading co
   }
 });
 
+test('Lia understands weather, time, passport and games requests', () => {
+  const { context } = createContext();
+  assert.equal(context.comprendreCommandeLouis('Lia, quelle est la météo ?'), 'weather');
+  assert.equal(context.comprendreCommandeLouis('Lia, quelle heure est-il ?'), 'time');
+  assert.equal(context.comprendreCommandeLouis('Lia, ouvre mon passeport d’urgence'), 'passport');
+  assert.equal(context.comprendreCommandeLouis('Lia, je voudrais jouer'), 'games');
+  assert.equal(context.comprendreCommandeLouis('Lia, ne me donne pas la météo'), 'refuse');
+});
+
 test('stopping Lia or changing session prevents a pending daily reading', async () => {
   const view = createContext();
   const pending = [];
