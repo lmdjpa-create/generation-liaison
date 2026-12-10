@@ -96,6 +96,15 @@ app.use((req, res, next) => {
 });
 app.use(express.json());
 app.get('/admin', (req, res) => res.sendFile('admin.html', { root: path.join(__dirname, 'dist') }));
+const audiencePages = {
+    '/seniors': 'presentation-senior.html',
+    '/aidants-familiaux': 'presentation-proches.html',
+    '/intervenants-domicile': 'presentation-intervenants.html',
+    '/residences-seniors': 'presentation-residences.html'
+};
+for (const [route, file] of Object.entries(audiencePages)) {
+    app.get(route, (req, res) => res.sendFile(file, { root: path.join(__dirname, 'dist') }));
+}
 app.use(express.static(path.join(__dirname, 'dist')));
 
 function sendApiError(res, error, fallbackMessage) {

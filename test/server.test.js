@@ -145,7 +145,11 @@ test('serves the application pages and legal documents', async () => {
     '/admin.html',
     '/privacy-policy.html',
     '/cgu.html',
-    '/cgv.html'
+    '/cgv.html',
+    '/seniors',
+    '/aidants-familiaux',
+    '/intervenants-domicile',
+    '/residences-seniors'
   ]) {
     const response = await fetch(`${baseUrl}${page}`);
     assert.equal(response.status, 200, `${page} should be served`);

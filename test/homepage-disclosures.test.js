@@ -178,7 +178,7 @@ test('each audience has a linked, accessible presentation with closed explanatio
     assert.match(page, /href="\/app-mobile\.html\?profil=(?:senior|aidant|pro|establishment)#inscription"/);
     assert.match(page, /href="\/presentation\.css"/);
     assert.match(page, /src="\/help-bubbles\.js"/);
-    assert.equal((page.match(/<details data-close-on-mouse-leave>/g) || []).length, 3);
+    assert.equal((page.match(/<details data-close-on-mouse-leave>/g)     || []).length, audience === 'residences' ? 4 : 3);
     assert.doesNotMatch(page, /<details[^>]*\bopen\b/);
     assert.match(page, /15 ou le 112/);
     for (const other of pages.filter(item => item !== audience)) {
