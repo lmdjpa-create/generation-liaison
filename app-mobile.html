@@ -3123,9 +3123,12 @@
     <p><a href="/centre-aide.html" target="_blank" rel="noopener">Centre d’aide</a></p>
     <section class="form-card" id="settings-accessibility">
       <details class="senior-tab-disclosure">
-        <summary>Accessibilité : contraste élevé</summary>
+        <summary>Accessibilité : contraste et taille</summary>
         <p>Renforce le contraste des textes et des boutons. Ce réglage est mémorisé sur cet appareil.</p>
         <button type="button" id="high-contrast-toggle" aria-pressed="false" onclick="changerContrasteEleve()">Activer le contraste élevé</button>
+        <p>Vous pouvez aussi agrandir tout l’affichage sur cet appareil, sans masquer de fonctions.</p>
+        <button type="button" id="senior-large-toggle" aria-pressed="false" onclick="changerTailleSenior()">Agrandir tout l’affichage</button>
+        <p id="senior-large-status" aria-live="polite"></p>
       </details>
     </section>
     <section class="form-card" id="settings-limits">
@@ -3155,7 +3158,7 @@
       </details>
     </section>
     <section class="form-card" id="settings-daily-digest">
-      <details class="senior-tab-disclosure" id="daily-digest-details">
+      <details class="senior-tab-disclosure" id="daily-digest-details" ontoggle="basculerResumeQuotidien(this)">
         <summary>Résumé quotidien par e-mail</summary>
         <p>Recevez chaque matin un e-mail indiquant seulement le nombre de notifications non lues, sans aucun détail. Désactivé par défaut.</p>
         <label class="notification-choice"><input type="checkbox" id="daily-digest-enabled" disabled onchange="changerResumeQuotidien(this)"> Recevoir le résumé quotidien par e-mail</label>
@@ -3261,9 +3264,7 @@
         <p>La vue simplifiée est activée par défaut sur cet appareil et pour ce compte. Vous pouvez afficher toutes les fonctions à tout moment.</p>
         <button type="button" class="senior-full-only" id="senior-simple-enable" onclick="changerVueSenior(true)">Activer la vue simplifiée</button>
         <button type="button" class="senior-simple-only" id="senior-simple-disable" onclick="changerVueSenior(false)">Afficher toutes les fonctions</button>
-        <p>Vous pouvez aussi agrandir tout l’affichage sur cet appareil, sans masquer de fonctions.</p>
-        <button type="button" id="senior-large-toggle" aria-pressed="false" onclick="changerTailleSenior()">Agrandir tout l’affichage</button>
-        <p id="senior-large-status" aria-live="polite"></p>
+        <p>L’agrandissement de l’affichage se règle dans « Accessibilité ».</p>
       </details>
     </section>
     <section class="form-card" id="settings-simple-display" style="display:none;">
@@ -5374,8 +5375,7 @@
     }
 
     function initialiserTailleSenior(user) {
-        const enabled = user.role === 'senior' &&
-            localStorage.getItem(`generation-liaison-senior-large-${user.id}`) === 'true';
+        const enabled = localStorage.getItem(`generation-liaison-senior-large-${user.id}`) === 'true';
         document.body.classList.toggle('senior-large', enabled);
         document.getElementById('senior-large-toggle').setAttribute('aria-pressed', String(enabled));
         document.getElementById('senior-large-status').textContent = window.generationLiaisonTranslate(
@@ -5449,13 +5449,13 @@
         }
     }
 
-    document.getElementById('daily-digest-details').addEventListener('toggle', event => {
-        if (event.currentTarget.open) void chargerResumeQuotidien();
+    function basculerResumeQuotidien(details) {
+        if (details.open) void chargerResumeQuotidien();
         else {
             document.getElementById('daily-digest-enabled').checked = false;
             document.getElementById('daily-digest-status').textContent = '';
         }
-    });
+    }
 
     async function envoyerSignalement(form) {
         const status = document.getElementById('concern-report-status');
@@ -5500,7 +5500,7 @@
     }
 
     function changerTailleSenior() {
-        if (connectedUser?.role !== 'senior') return;
+        if (!connectedUser) return;
         const key = `generation-liaison-senior-large-${connectedUser.id}`;
         localStorage.setItem(key, String(localStorage.getItem(key) !== 'true'));
         initialiserTailleSenior(connectedUser);

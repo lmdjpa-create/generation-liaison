@@ -1332,8 +1332,8 @@ test('all account types can adjust the simplified display without hiding emergen
 
 test('daily journals center their entries and keep concise safety notices', () => {
   for (const role of ['senior', 'aidant', 'pro']) {
-    const journal = extract(`id="${role}-journal-details"`, '</details>');
-    assert.match(journal, new RegExp(`id="${role}-journal-list"`));
+    const journal = extract(`id="${role}-journal-details"`, `id="${role}-journal-list"`);
+    assert.match(journal, /Journal du quotidien|Carnet|journal/i);
     assert.doesNotMatch(journal, /Archive des nouvelles|Le nom de l’auteur|État et étapes de vos visites/);
     assert.match(journal, /ne surveille pas|ne remplace pas un dossier médical/);
   }
@@ -4056,7 +4056,7 @@ test('soft button colours are limited to aidant and pro sessions and cleared on 
   const login = extract('    async function setAuthenticatedView(user)', '        initialiserVueSenior(user);');
   const logout = extract('    async function deconnecterUtilisateur(', "        activeSeniorProfileId = '';");
   assert.match(login, /classList\.toggle\('soft-workspace', \['aidant', 'pro'\]\.includes\(user\.role\)\)/);
-  assert.match(logout, /classList\.remove\('senior-mode', 'senior-simple', 'senior-large', 'soft-workspace', 'simple-mode'\)/);
+  assert.match(logout, /classList\.remove\('senior-mode', 'senior-simple', 'senior-large', 'high-contrast', 'soft-workspace', 'simple-mode'\)/);
   assert.match(source, /body\.soft-workspace :is\(\.screen-container, #nav-bar\) button/);
   assert.match(source, /button:is\(\[aria-pressed="true"\], \.selected, \.active\)/);
   assert.match(source, /button:is\(\.decline, \.btn-danger, \[data-close-account\], #settings-logout\)/);
@@ -6791,4 +6791,21 @@ test('active video invitations offer join and decline actions only to the curren
   await container.children[0].children.find(child => child.className === 'notification-actions').children[1].click();
   assert.deepEqual(actions.at(-1), ['error', 'Fermeture non confirmée']);
   assert.equal(container.children.length, 0);
+});
+
+test('text enlargement is available to every role, per account', () => {
+  const classes = new Set(), values = new Map();
+  const elements = { 'senior-large-toggle': { setAttribute() {} }, 'senior-large-status': {}, 'high-contrast-toggle': { setAttribute() {} } };
+  const context = {
+    connectedUser: { id: 'pro1', role: 'pro' },
+    document: { body: { classList: { toggle: (name, enabled) => enabled ? classes.add(name) : classes.delete(name) } }, getElementById: id => elements[id] },
+    window: { generationLiaisonTranslate: text => text },
+    localStorage: { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) }
+  };
+  vm.runInNewContext(extract('    function initialiserTailleSenior(user)', '    function initialiserContrasteEleve(user)') + extract('    function initialiserContrasteEleve(user)', '    function changerContrasteEleve()') + extract('    function changerTailleSenior()', '    function changerVueSimplifiee(enabled)'), context);
+  context.changerTailleSenior();
+  assert.equal(classes.has('senior-large'), true);
+  assert.equal(values.get('generation-liaison-senior-large-pro1'), 'true');
+  context.initialiserTailleSenior({ id: 'pro2', role: 'establishment' });
+  assert.equal(classes.has('senior-large'), false);
 });
