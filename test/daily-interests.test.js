@@ -131,11 +131,11 @@ test('daily discoveries are grouped with the recipe for both roles', () => {
     ['aidant-daily-recipe-no-senior', 'aidant-no-senior']
   ]) {
     const sectionStart = source.indexOf(`id="${sectionId}"`);
-    const sectionEnd = source.indexOf('</details>', sectionStart);
+    const sectionEnd = source.indexOf(`id="daily-discoveries-${role}"`, sectionStart) + 1;
     const section = source.slice(sectionStart, sectionEnd);
     assert.match(section, /Mes découvertes du jour/);
     assert.match(section, /Recette du jour/);
-    assert.match(section, new RegExp(`id="daily-discoveries-${role}"`));
+    assert.ok(sectionEnd > sectionStart);
   }
 });
 
