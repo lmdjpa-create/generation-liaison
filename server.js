@@ -20,6 +20,7 @@ const {
   wellbeingFixedReply,
   generatePersonalReply,
   suggestMessageRewrite,
+  suggestJournalSummary,
   suggestTask,
   reviewSiteMetrics
 } = require('./ai-assistant');
@@ -6917,6 +6918,45 @@ app.post('/api/assistant/daily-journal', requireAuth, async (req, res) => {
     res.status(201).json({ entry: rows[0] });
   } catch (error) {
     sendApiError(res, error, 'Impossible d’enregistrer votre réponse dans le carnet personnel.');
+  }
+});
+
+app.post('/api/assistant/journal-summary', requireAuth, async (req, res) => {
+  if (!['senior', 'aidant', 'pro', 'staff', 'establishment'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Ce carnet personnel n’est pas disponible pour ce compte.' });
+  }
+  if (!hasActivePremium(req.authUser)) {
+    return res.status(402).json({ error: 'Lia personnelle est disponible uniquement avec la version payante active.' });
+  }
+  if (req.body?.confirmed !== true) {
+    return res.status(400).json({ error: 'Confirmez l’envoi de votre carnet à OpenAI, sans donnée de santé.' });
+  }
+  if (!limitAssistantMessages(req.authUser.id)) {
+    return res.status(429).json({ error: 'Vous avez fait plusieurs demandes. Réessayez dans une minute.' });
+  }
+  try {
+    const { rows: settings } = await pool.query('SELECT enabled FROM app_ai_settings WHERE id = 1');
+    if (settings[0]?.enabled !== true) {
+      return res.status(503).json({ error: 'L’assistant IA est actuellement désactivé par l’équipe.' });
+    }
+    const { rows } = await pool.query(
+      `SELECT response FROM app_louis_daily_entries
+       WHERE user_id = $1 AND expires_at > CURRENT_TIMESTAMP AND created_at > CURRENT_TIMESTAMP - INTERVAL '7 days'
+       ORDER BY created_at ASC, id ASC LIMIT 30`,
+      [req.authUser.id]
+    );
+    if (!rows.length) {
+      return res.status(404).json({ error: 'Aucune note des 7 derniers jours à résumer.' });
+    }
+    const entries = rows.map(row => `- ${row.response}`).join('\n').slice(0, 6000);
+    const summary = await suggestJournalSummary({
+      entries, apiKey: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL || 'gpt-4.1-mini'
+    });
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ summary });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    sendApiError(res, error, 'Impossible de résumer votre carnet.');
   }
 });
 

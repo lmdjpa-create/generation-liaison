@@ -2056,6 +2056,8 @@
             <p id="senior-weekly-status" role="status" aria-live="polite"></p>
             <div id="senior-weekly-preview" class="weekly-preview"></div>
             <button type="button" id="senior-weekly-print" hidden>Imprimer la gazette</button>
+            <button type="button" id="senior-journal-summary-button" onclick="resumerCarnetLouis('senior')">Résumer ma semaine avec l’assistant</button>
+            <p id="senior-journal-summary-status" role="status" aria-live="polite"></p>
             <div id="senior-journal-list" aria-live="polite"></div>
           </details>
           <details class="senior-explanation journal-help" data-help-for="#senior-journal-details > summary">
@@ -2679,6 +2681,8 @@
         <p id="aidant-weekly-status" role="status" aria-live="polite"></p>
         <div id="aidant-weekly-preview" class="weekly-preview"></div>
         <button type="button" id="aidant-weekly-print" hidden>Imprimer la gazette</button>
+        <button type="button" id="aidant-journal-summary-button" onclick="resumerCarnetLouis('aidant')">Résumer ma semaine avec l’assistant</button>
+        <p id="aidant-journal-summary-status" role="status" aria-live="polite"></p>
         <div id="aidant-journal-list" aria-live="polite"></div>
       </details>
       <details class="senior-explanation journal-help" data-help-for="#aidant-journal-details > summary">
@@ -8783,6 +8787,28 @@
             if (louisAutoOpenEnabled(user)) commencerAccueilLouis(user);
         }, 5000);
         return true;
+    }
+
+    async function resumerCarnetLouis(prefix) {
+        if (!connectedUser || !isCurrentSession()) return;
+        const status = document.getElementById(`${prefix}-journal-summary-status`);
+        const button = document.getElementById(`${prefix}-journal-summary-button`);
+        if (!confirm(window.generationLiaisonTranslate('Vos notes des 7 derniers jours seront envoyées à OpenAI pour préparer un résumé. Confirmez que ce carnet ne contient aucune donnée de santé.'))) return;
+        const userId = connectedUser.id;
+        button.disabled = true;
+        status.textContent = window.generationLiaisonTranslate('Préparation du résumé…');
+        try {
+            const result = await readResponse(await fetch(`${SERVER_URL}/api/assistant/journal-summary`, {
+                method: 'POST', headers: { ...authHeaders(false), 'Content-Type': 'application/json' },
+                body: JSON.stringify({ confirmed: true })
+            }));
+            if (connectedUser?.id !== userId) return;
+            status.textContent = result.summary;
+        } catch (error) {
+            if (connectedUser?.id === userId) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de résumer votre carnet.');
+        } finally {
+            button.disabled = false;
+        }
     }
 
     async function chargerCarnetLouis(prefix) {

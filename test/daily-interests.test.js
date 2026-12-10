@@ -337,3 +337,15 @@ test('limites, signalement, contraste et orientation sont présents et nettoyés
   assert.match(server, /confirmed !== true/);
   assert.match(server, /app\.get\('\/api\/admin\/concern-reports', requireAuth, requireAdmin/);
 });
+
+test('le résumé du carnet exige confirmation, premium et IA active', () => {
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const route = server.slice(server.indexOf("app.post('/api/assistant/journal-summary'"));
+  const body = route.slice(0, route.indexOf("app.get('/api/assistant/context/today'"));
+  assert.match(body, /hasActivePremium/);
+  assert.match(body, /confirmed !== true/);
+  assert.match(body, /app_ai_settings/);
+  assert.match(body, /limitAssistantMessages/);
+  assert.match(source, /resumerCarnetLouis\('senior'\)/);
+  assert.match(source, /resumerCarnetLouis\('aidant'\)/);
+});
