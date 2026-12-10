@@ -512,8 +512,9 @@ function renderSource() {
     : sourceQuery.postal
     ? `le code postal ${sourceQuery.postal} ; seul « ${sourceQuery.commune} » est retenu sur cette page`
     : `les communes ou codes postaux contenant « ${sourceQuery.commune} »`;
-  sourceStatus.textContent = `Page ${sourceData.page} · ${visible.length} résultat${visible.length > 1 ? 's' : ''} affiché${visible.length > 1 ? 's' : ''} sur ${sourceData.total} correspondance${sourceData.total > 1 ? 's' : ''} pour ${placeLabel} (${typeLabel}).${filteringDates ? ' Le filtre de dates ne concerne que cette page.' : ''}${unknown ? ` ${unknown} résultat(s) aux dates non interprétables masqué(s).` : ''}${sourceData.ignored ? ` ${sourceData.ignored} résultat(s) incomplet(s) non affiché(s).` : ''}${sourceData.nonMatching ? ` ${sourceData.nonMatching} résultat(s) sans correspondance avec la recherche non affiché(s).` : ''}${sourceData.total > 2500 ? ' Les 2 500 premières correspondances sont accessibles.' : ''}`;
+  sourceStatus.textContent = `Page ${sourceData.page} · ${visible.length} résultat${visible.length > 1 ? 's' : ''} affiché${visible.length > 1 ? 's' : ''} sur ${sourceData.total} correspondance${sourceData.total > 1 ? 's' : ''} pour ${placeLabel} (${typeLabel}).${filteringDates ? ' Le filtre de dates ne concerne que cette page.' : ''}${sourceQuery.radius ? ' Dans chaque journée, les événements sont classés du plus proche au plus éloigné.' : ''}${unknown ? ` ${unknown} résultat(s) aux dates non interprétables masqué(s).` : ''}${sourceData.ignored ? ` ${sourceData.ignored} résultat(s) incomplet(s) non affiché(s).` : ''}${sourceData.nonMatching ? ` ${sourceData.nonMatching} résultat(s) sans correspondance avec la recherche non affiché(s).` : ''}${sourceData.total > 2500 ? ' Les 2 500 premières correspondances sont accessibles.' : ''}`;
   for (const [day, items] of agendaPeriods.groupByDay(visible, item => agendaPeriods.periodDay(item.periodes))) {
+    if (sourceQuery.radius) items.sort((a, b) => a.distanceKm - b.distanceKm);
     dateHeading(sourceResults, day);
     for (const item of items) {
       const card = document.createElement('article');
@@ -541,7 +542,13 @@ function renderSource() {
       const actions = document.createElement('div');
       actions.className = 'actions';
       actions.append(prepare);
-      card.append(cityLine, title, location, periods, attribution, actions);
+      card.append(cityLine, title);
+      if (sourceQuery.radius && Number.isFinite(item.distanceKm)) {
+        const distance = document.createElement('p');
+        distance.textContent = `À environ ${item.distanceKm.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} km de ${sourceQuery.commune} (à vol d’oiseau).`;
+        card.append(distance);
+      }
+      card.append(location, periods, attribution, actions);
       if (!ranges.length) {
         const unavailable = document.createElement('p');
         unavailable.textContent = 'Ajout indisponible : aucune période exploitable. Vérifiez la source.';

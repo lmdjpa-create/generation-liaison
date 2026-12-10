@@ -322,6 +322,7 @@ test('selected village filters both exact name and postal code on each source pa
   assert.equal(requested.searchParams.get('Code_postal_et_commune__contains'), '65360');
   assert.equal(body.results.length, 1);
   assert.equal(body.results[0].codePostal, '65360');
+  assert.equal(Object.hasOwn(body.results[0], 'distanceKm'), false);
   assert.equal(body.nonMatching, 2);
   assert.equal((await fetch(`${url}&postal=32300`, { headers })).status, 400);
   assert.equal((await fetch(`${f.base}/api/datatourisme?commune=Saint-Martin&postal=6536`, { headers })).status, 400);
@@ -345,6 +346,7 @@ test('radius search filters events by distance and validates geographic paramete
   assert.equal(response.status, 200);
   const result = await response.json();
   assert.deepEqual(result.results.map(item => item.titre), ['Commune voisine']);
+  assert.equal(result.results[0].distanceKm, 1.3);
   assert.equal(result.nonMatching, 2);
   assert.equal(result.total, 26);
   assert.equal(requested.searchParams.has('Code_postal_et_commune__contains'), false);
@@ -387,10 +389,11 @@ test('radius selection works on local and public agenda', { skip: !browserPath, 
   const commune = { ...communesFixture[1], centre: { type: 'Point', coordinates: [5.6175, 43.1882] } };
   let directoryRecords = [commune];
   const nearby = { ...sourceRecord, Nom_du_POI: 'À proximité', Code_postal_et_commune: '13600#Voisine', Latitude: 43.20, Longitude: 5.6175 };
+  const further = { ...nearby, Nom_du_POI: 'Un peu plus loin', Latitude: 43.21 };
   const outside = { ...nearby, Nom_du_POI: 'Trop loin', Latitude: 43.27, Longitude: 5.72 };
   const f = await fixture(t, {
     fetchCommunes: async () => new Response(JSON.stringify(directoryRecords)),
-    fetchDatatourisme: async () => new Response(JSON.stringify({ data: [nearby, outside], meta: { total: 26 } }))
+    fetchDatatourisme: async () => new Response(JSON.stringify({ data: [further, nearby, outside], meta: { total: 26 } }))
   });
   const publicDir = path.resolve(__dirname, '..', '..', 'docs');
   const assets = new Map([['/', 'index.html'], ['/public.js?v=20261210', 'public.js'], ['/consultation.css?v=20261210', 'consultation.css']]);
@@ -420,7 +423,7 @@ test('radius selection works on local and public agenda', { skip: !browserPath, 
   await publicPage.evaluate(`window.directoryRecords = [${JSON.stringify(commune)}]; window.fetch = async (input) => {
     const url = new URL(input);
     if (url.hostname === 'geo.api.gouv.fr') return new Response(JSON.stringify(window.directoryRecords));
-    if (url.hostname === 'tabular-api.data.gouv.fr') return new Response(JSON.stringify({data: [${JSON.stringify(nearby)}, ${JSON.stringify(outside)}], meta: {total: 26}}));
+    if (url.hostname === 'tabular-api.data.gouv.fr') return new Response(JSON.stringify({data: [${JSON.stringify(further)}, ${JSON.stringify(nearby)}, ${JSON.stringify(outside)}], meta: {total: 26}}));
     throw new Error('Requête inattendue');
   }`);
   for (const [page, results, city, radius, submit, status, cards, next, searchForm, start] of [
@@ -466,16 +469,19 @@ test('radius selection works on local and public agenda', { skip: !browserPath, 
     await page.select(radius, '10');
     await page.evaluate(`(() => { const input = document.querySelector('${start}'); input.value = '2027-06-15'; input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
     await page.click(submit);
-    await page.wait(`document.querySelectorAll('${cards} article').length === 1`);
+    await page.wait(`document.querySelectorAll('${cards} article').length === 2`);
     const directoryStatus = results === '#commune-results' ? '#commune-status' : '#commune-finder-status';
     assert.equal(await page.text(directoryStatus), '');
     assert.match(await page.text('#commune-selected'), /65360.*sélectionné/u);
     assert.equal(await page.evaluate(`document.querySelector('${start}').value`), '2027-06-15');
-    await page.wait(`document.querySelectorAll('${cards} article').length === 1`);
+    await page.wait(`document.querySelectorAll('${cards} article').length === 2`);
     assert.deepEqual(await page.evaluate('window.searchScrolls'), [{ id: status.slice(1), behavior: 'smooth', block: 'start' }]);
     assert.match(await page.text(cards), /À proximité/u);
+    assert.ok((await page.text(cards)).indexOf('À proximité') < (await page.text(cards)).indexOf('Un peu plus loin'));
+    assert.match(await page.text(cards), /À environ 1,3 km de Saint-Martin \(à vol d’oiseau\)/u);
     assert.doesNotMatch(await page.text(cards), /Trop loin/u);
     assert.match(await page.text(status), /10 km.*page/us);
+    assert.match(await page.text(status), /plus proche au plus éloigné/u);
     await page.evaluate('window.testReducedMotion = true');
     await page.click(next);
     await page.wait(`document.querySelector('${status}').textContent.includes('Page 2')`);
@@ -494,7 +500,7 @@ test('radius selection works on local and public agenda', { skip: !browserPath, 
     assert.match(await page.text(status), /[Cc]hoisissez une commune/u);
     await page.fill(city, '65360');
     await page.click(submit);
-    await page.wait(`document.querySelectorAll('${cards} article').length === 1`);
+    await page.wait(`document.querySelectorAll('${cards} article').length === 2`);
     assert.match(await page.text('#commune-selected'), /65360.*sélectionné/u);
 
     directoryRecords = [{ ...commune, codesPostaux: ['65360', '65361'] }];

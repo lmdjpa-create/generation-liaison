@@ -68,9 +68,11 @@ async function searchDatatourisme(commune, { type = 'tous', page = 1, postal = '
     const separator = postalCity.indexOf('#');
     const lat = record.Latitude;
     const lon = record.Longitude;
+    const hasCoordinates = typeof lat === 'number' && typeof lon === 'number' &&
+      Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+    const distance = around && hasCoordinates ? distanceKm(latitude, longitude, lat, lon) : null;
     const matchingPlace = around
-      ? typeof lat === 'number' && typeof lon === 'number' && Number.isFinite(lat) && Number.isFinite(lon) &&
-        Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && distanceKm(latitude, longitude, lat, lon) <= radius
+      ? distance !== null && distance <= radius
       : postal
       ? postalCity.slice(0, separator).trim() === postal && normalize(postalCity.slice(separator + 1).trim()) === normalize(commune)
       : normalize(postalCity).includes(normalize(commune));
@@ -92,6 +94,7 @@ async function searchDatatourisme(commune, { type = 'tous', page = 1, postal = '
       codePostal: postalCity.slice(0, separator).trim(),
       periodes: periods.trim(),
       lieu: typeof record.Adresse_postale === 'string' && record.Adresse_postale.length <= 500 ? record.Adresse_postale.trim() : '',
+      ...(around ? { distanceKm: Number(distance.toFixed(1)) } : {}),
       brocante,
       auteur: creator.trim(),
       miseAJour: updated,

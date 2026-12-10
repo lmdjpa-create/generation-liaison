@@ -191,7 +191,9 @@
           const separator = postalCity.indexOf("#");
           const lat = record.Latitude;
           const lon = record.Longitude;
-          const matchingPlace = around ? typeof lat === "number" && typeof lon === "number" && Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && distanceKm(latitude, longitude, lat, lon) <= radius : postal ? postalCity.slice(0, separator).trim() === postal && normalize(postalCity.slice(separator + 1).trim()) === normalize(commune) : normalize(postalCity).includes(normalize(commune));
+          const hasCoordinates = typeof lat === "number" && typeof lon === "number" && Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+          const distance = around && hasCoordinates ? distanceKm(latitude, longitude, lat, lon) : null;
+          const matchingPlace = around ? distance !== null && distance <= radius : postal ? postalCity.slice(0, separator).trim() === postal && normalize(postalCity.slice(separator + 1).trim()) === normalize(commune) : normalize(postalCity).includes(normalize(commune));
           if (!matchingPlace || type === "brocante" && !brocante) {
             nonMatching++;
             continue;
@@ -213,6 +215,7 @@
             codePostal: postalCity.slice(0, separator).trim(),
             periodes: periods.trim(),
             lieu: typeof record.Adresse_postale === "string" && record.Adresse_postale.length <= 500 ? record.Adresse_postale.trim() : "",
+            ...around ? { distanceKm: Number(distance.toFixed(1)) } : {},
             brocante,
             auteur: creator.trim(),
             miseAJour: updated,
@@ -586,9 +589,10 @@
           return matches;
         });
         byId("national-status").textContent = nationalQuery.radius ? `Page ${nationalData.page} · ${visible.length} résultat(s) affiché(s) à ${nationalQuery.radius} km maximum du centre de ${nationalQuery.commune}. Les ${nationalData.total} résultats de la zone approximative sont vérifiés page par page ; consultez les autres pages.` : `Page ${nationalData.page} · ${visible.length} résultat(s) affiché(s) sur ${nationalData.total} correspondance(s) selon DATAtourisme.` + (nationalQuery.postal ? ` Le total concerne le code postal ${nationalQuery.postal} ; seul « ${nationalQuery.commune} » est retenu sur cette page.` : "");
-        byId("national-status").textContent += (filtering ? " Le filtre de dates ne concerne que cette page." : "") + (unknown ? ` ${unknown} résultat(s) aux dates non interprétables masqué(s).` : "") + (nationalData.ignored ? ` ${nationalData.ignored} résultat(s) incomplet(s) non affiché(s).` : "") + (nationalData.nonMatching ? ` ${nationalData.nonMatching} résultat(s) sans correspondance non affiché(s).` : "") + (nationalData.total > 2500 ? " Les 2 500 premières correspondances sont accessibles." : "");
+        byId("national-status").textContent += (filtering ? " Le filtre de dates ne concerne que cette page." : "") + (nationalQuery.radius ? " Dans chaque journée, les événements sont classés du plus proche au plus éloigné." : "") + (unknown ? ` ${unknown} résultat(s) aux dates non interprétables masqué(s).` : "") + (nationalData.ignored ? ` ${nationalData.ignored} résultat(s) incomplet(s) non affiché(s).` : "") + (nationalData.nonMatching ? ` ${nationalData.nonMatching} résultat(s) sans correspondance non affiché(s).` : "") + (nationalData.total > 2500 ? " Les 2 500 premières correspondances sont accessibles." : "");
         let position = 0;
         for (const [day, items] of groupByDay(visible, (item) => periodDay(item.periodes))) {
+          if (nationalQuery.radius) items.sort((a, b) => a.distanceKm - b.distanceKm);
           dateHeading(results, day);
           for (const item of items) {
             const card = document.createElement("article");
@@ -597,6 +601,9 @@
             const title = document.createElement("h3");
             link(title, item.source, item.titre);
             card.append(title);
+            if (nationalQuery.radius && Number.isFinite(item.distanceKm)) {
+              line(card, `À environ ${item.distanceKm.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} km de ${nationalQuery.commune} (à vol d’oiseau).`);
+            }
             line(card, item.lieu ? `Lieu indiqué : ${item.lieu}` : "Lieu précis à confirmer auprès de la source.");
             line(card, `Périodes indiquées : ${formatPeriods(item.periodes)}`);
             line(card, `${item.auteur} via DATAtourisme · Mise à jour : ${item.miseAJour} · Licence Ouverte 2.0`).className = "event-attribution";

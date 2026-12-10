@@ -128,12 +128,14 @@ function renderNational() {
       (nationalQuery.postal ? ` Le total concerne le code postal ${nationalQuery.postal} ; seul « ${nationalQuery.commune} » est retenu sur cette page.` : '');
   byId('national-status').textContent +=
     (filtering ? ' Le filtre de dates ne concerne que cette page.' : '') +
+    (nationalQuery.radius ? ' Dans chaque journée, les événements sont classés du plus proche au plus éloigné.' : '') +
     (unknown ? ` ${unknown} résultat(s) aux dates non interprétables masqué(s).` : '') +
     (nationalData.ignored ? ` ${nationalData.ignored} résultat(s) incomplet(s) non affiché(s).` : '') +
     (nationalData.nonMatching ? ` ${nationalData.nonMatching} résultat(s) sans correspondance non affiché(s).` : '') +
     (nationalData.total > 2500 ? ' Les 2 500 premières correspondances sont accessibles.' : '');
   let position = 0;
   for (const [day, items] of groupByDay(visible, item => periodDay(item.periodes))) {
+    if (nationalQuery.radius) items.sort((a, b) => a.distanceKm - b.distanceKm);
     dateHeading(results, day);
     for (const item of items) {
       const card = document.createElement('article');
@@ -142,6 +144,9 @@ function renderNational() {
       const title = document.createElement('h3');
       link(title, item.source, item.titre);
       card.append(title);
+      if (nationalQuery.radius && Number.isFinite(item.distanceKm)) {
+        line(card, `À environ ${item.distanceKm.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} km de ${nationalQuery.commune} (à vol d’oiseau).`);
+      }
       line(card, item.lieu ? `Lieu indiqué : ${item.lieu}` : 'Lieu précis à confirmer auprès de la source.');
       line(card, `Périodes indiquées : ${formatPeriods(item.periodes)}`);
       line(card, `${item.auteur} via DATAtourisme · Mise à jour : ${item.miseAJour} · Licence Ouverte 2.0`).className = 'event-attribution';
