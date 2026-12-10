@@ -972,7 +972,19 @@
         body.senior-simple #senior-pro-button,
         body.senior-simple #senior-album-section,
         body.senior-simple #senior-more-actions,
-        body.senior-simple #senior-message-advanced { display: none !important; }
+        body.senior-simple #senior-message-advanced,
+        body.senior-simple #assistant-chat-panel,
+        body.senior-simple #senior-key-contacts-section,
+        body.senior-simple #senior-shopping-section,
+        body.senior-simple #senior-daily-recipe,
+        body.senior-simple #senior-establishment-notebook-section,
+        body.senior-simple #senior-funeral-wishes,
+        body.senior-simple #senior-next-visit,
+        body.senior-simple #wellbeing-checkin-panel .helper-text,
+        body.senior-simple #wellbeing-checkin-panel .senior-explanation,
+        body.senior-simple #senior-weather-card .helper-text,
+        body.senior-simple #senior-weather-card button,
+        body.senior-simple .public-agenda-link { display: none !important; }
         body.senior-simple #senior-simple-actions button,
         body.senior-simple #senior-simple-disable {
             display: block; width: 100%; min-height: 64px; margin: 12px 0; padding: 14px;
@@ -1670,7 +1682,7 @@
                 </div>
             </div>
         </section>
-        <section class="form-card" style="text-align:left;">
+        <section class="form-card" id="senior-key-contacts-section" style="text-align:left;">
           <details class="senior-disclosure" id="senior-key-contacts-details">
             <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🧑‍⚕️</span><span>Contacts utiles</span></summary>
             <p class="helper-text">Ces contacts sont visibles et modifiables par vous et tous vos aidants associés. Vérifiez régulièrement les numéros. En cas d’urgence en France, appelez le 15 ou le 112. Dans un autre pays, contactez les secours locaux.</p>
@@ -1718,7 +1730,7 @@
             </details>
           </details>
         </section>
-        <section class="form-card" style="text-align:left;">
+        <section class="form-card" id="senior-shopping-section" style="text-align:left;">
           <details class="senior-disclosure" id="senior-shopping-details">
             <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">🛒</span>Ma liste de courses</summary>
             <p class="helper-text">Votre liste est privée par défaut. Vous pouvez partager l’accès avec des contacts choisis : ils pourront consulter et modifier la liste. Vous pouvez retirer leur accès à tout moment.</p>
@@ -1766,7 +1778,7 @@
             <button type="button" class="action-tile" onclick="ouvrirNotifications()"><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">💬</span>Messages</button>
             <button type="button" class="action-tile" onclick="switchScreen('contacts')"><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">&#128101;</span>Contacts</button>
         </div>
-        <section class="form-card" style="text-align:left;">
+        <section class="form-card" id="senior-establishment-notebook-section" style="text-align:left;">
           <details class="senior-disclosure senior-tab-disclosure" id="senior-establishment-journal">
             <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">📒</span>Carnet de mon établissement</summary>
             <details class="senior-disclosure senior-explanation" data-help-for="#senior-care-refresh">
