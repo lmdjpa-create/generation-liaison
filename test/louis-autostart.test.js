@@ -302,6 +302,9 @@ test('Lia understands weather, time, passport and games requests', () => {
   assert.equal(context.comprendreCommandeLouis('Lia, ouvre mon passeport d’urgence'), 'passport');
   assert.equal(context.comprendreCommandeLouis('Lia, je voudrais jouer'), 'games');
   assert.equal(context.comprendreCommandeLouis('Lia, ne me donne pas la météo'), 'refuse');
+  assert.equal(context.comprendreCommandeLouis('Au secours Lia'), 'emergency');
+  assert.equal(context.comprendreCommandeLouis('Lia, quelle est ma prochaine visite ?'), 'next-visit');
+  assert.equal(context.comprendreCommandeLouis('Lia, ouvre les réglages'), 'settings');
 });
 
 test('stopping Lia or changing session prevents a pending daily reading', async () => {
