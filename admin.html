@@ -669,6 +669,18 @@
             <tbody id="accounts-body"></tbody>
           </table></div>
         </section>
+        <section class="panel" data-section="accounts" data-admin-scope="full">
+          <details id="admin-concern-reports">
+            <summary>Signalements non urgents</summary>
+            <p>Messages envoyés depuis les réglages de l’application. Ils ne remplacent pas les secours : en cas de danger, appelez le 15 ou le 112.</p>
+            <button type="button" class="button secondary" id="admin-concern-refresh">Charger ou actualiser</button>
+            <p id="admin-concern-status" role="status" aria-live="polite"></p>
+            <div class="table-wrap"><table>
+              <thead><tr><th>Date</th><th>Nom</th><th>E-mail</th><th>Rôle</th><th>Signalement</th></tr></thead>
+              <tbody id="admin-concern-body"></tbody>
+            </table></div>
+          </details>
+        </section>
         <section class="panel" data-section="accounts" data-admin-scope="tablets">
           <details id="admin-tablet-interests">
             <summary>Intérêts pour les tablettes</summary>
@@ -1023,6 +1035,41 @@
         document.getElementById('admin-tablet-body').replaceChildren();
         document.getElementById('admin-tablet-status').textContent = '';
         document.getElementById('admin-tablet-results').textContent = '';
+      }
+    });
+    let concernReportsRevision = 0;
+    document.getElementById('admin-concern-reports').addEventListener('toggle', event => {
+      if (!event.currentTarget.open) {
+        concernReportsRevision++;
+        document.getElementById('admin-concern-body').replaceChildren();
+        document.getElementById('admin-concern-status').textContent = '';
+      }
+    });
+    document.getElementById('admin-concern-refresh').addEventListener('click', async event => {
+      const revision = ++concernReportsRevision;
+      const button = event.currentTarget;
+      const status = document.getElementById('admin-concern-status');
+      const body = document.getElementById('admin-concern-body');
+      button.disabled = true;
+      status.textContent = window.generationLiaisonTranslate('Chargement...');
+      try {
+        const result = await adminRequest('/api/admin/concern-reports');
+        if (revision !== concernReportsRevision) return;
+        body.replaceChildren();
+        result.reports.forEach(report => {
+          const row = document.createElement('tr');
+          [new Date(report.createdAt).toLocaleString(), report.name, report.email, report.role, report.message].forEach(value => {
+            const cell = document.createElement('td');
+            cell.textContent = value ?? '';
+            row.append(cell);
+          });
+          body.append(row);
+        });
+        status.textContent = result.reports.length ? '' : window.generationLiaisonTranslate('Aucun signalement.');
+      } catch (error) {
+        if (revision === concernReportsRevision) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les signalements.');
+      } finally {
+        button.disabled = false;
       }
     });
     document.getElementById('admin-tablet-search').addEventListener('input', renderAdminTabletInterests);
