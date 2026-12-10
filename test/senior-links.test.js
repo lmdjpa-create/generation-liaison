@@ -123,13 +123,16 @@ async function request(path, { user, body, method = body === undefined ? 'GET' :
   return { status: response.status, data: await response.json() };
 }
 
+// Six months away from today, so automatic birthdays never fall in date-relative calendar assertions.
+const SAFE_BIRTH_DATE = `1950-${new Date(Date.now() + 180 * 86400000).toISOString().slice(5, 10)}`.replace('02-29', '02-28');
+
 async function register(email, role, isLegalGuardian = false) {
   const result = await request('/api/auth/register', {
     body: {
       name: email, email, password: 'a-test-password-123', role, isLegalGuardian,
       ...(role === 'pro' ? { homeLatitude: 48.8566, homeLongitude: 2.3522, serviceRadiusKm: 30 } : {}),
       ...(role !== 'pro' ? { accountCommune: { name: 'Paris', code: '75056', latitude: 48.86, longitude: 2.35 } } : {}),
-      acceptedTerms: true, acceptedTermsVersion: TERMS_VERSION
+      acceptedTerms: true, acceptedTermsVersion: TERMS_VERSION, birthDate: SAFE_BIRTH_DATE
     }
   });
   assert.equal(result.status, 201, JSON.stringify(result.data));
@@ -2198,7 +2201,7 @@ test('account municipality is required, private, validated and cleared on accoun
   const accountCommune = { name: 'Lyon', code: '69123', latitude: 45.76, longitude: 4.84 };
   const base = {
     name: 'Compte météo', email: 'account-weather@example.test', password: 'a-test-password-123',
-    role: 'senior', acceptedTerms: true, acceptedTermsVersion: TERMS_VERSION, requireAccountCommune: true
+    role: 'senior', birthDate: '1950-06-15', acceptedTerms: true, acceptedTermsVersion: TERMS_VERSION, requireAccountCommune: true
   };
   const invalid = await request('/api/auth/register', {
     body: { ...base, email: 'invalid-weather@example.test', accountCommune: { ...accountCommune, latitude: 91 } }
@@ -2233,7 +2236,7 @@ test('senior and caregiver accounts can register without a French municipality',
     const email = `without-municipality-${role}@example.test`;
     const body = {
       name: 'Compte sans commune', email, password: 'a-test-password-123',
-      role, acceptedTerms: true, acceptedTermsVersion: TERMS_VERSION, requireAccountCommune: false
+      role, birthDate: '1950-06-15', acceptedTerms: true, acceptedTermsVersion: TERMS_VERSION, requireAccountCommune: false
     };
     const created = await request('/api/auth/register', { body });
     assert.equal(created.status, 201);
@@ -2247,7 +2250,7 @@ test('senior and caregiver accounts can register without a French municipality',
 test('tablet interest requires an address, is private, editable and cleared on closure', async () => {
   const base = {
     name: 'Client tablette', email: 'tablet-buyer@example.test', password: 'a-test-password-123',
-    role: 'establishment', acceptedTerms: true, acceptedTermsVersion: TERMS_VERSION
+    role: 'establishment', birthDate: '1950-06-15', acceptedTerms: true, acceptedTermsVersion: TERMS_VERSION
   };
   const postalAddress = { street: '  10 rue des Lilas  ', postalCode: '75001', city: 'Paris', country: 'France' };
   const expected = { ...postalAddress, street: '10 rue des Lilas' };
@@ -3478,7 +3481,7 @@ test('all account roles store separate names without altering legacy accounts', 
     const email = `separate-name-${role}@example.test`;
     const body = {
       firstName: ' Marie Claire ', lastName: ' Dupont Martin ', email,
-      password: 'a-test-password-123', role, acceptedTerms: true,
+      password: 'a-test-password-123', role, birthDate: '1950-06-15', acceptedTerms: true,
       acceptedTermsVersion: TERMS_VERSION
     };
     if (role === 'pro') Object.assign(body, { homeLatitude: 43.7, homeLongitude: 0.1, serviceRadiusKm: 30 });
@@ -3502,7 +3505,7 @@ test('all account roles store separate names without altering legacy accounts', 
   for (const names of [{ firstName: 'Marie' }, { firstName: 'Marie', lastName: '  ' }]) {
     const result = await request('/api/auth/register', {
       body: { name: 'Ignored', ...names, email: 'invalid-name@example.test', password: 'a-test-password-123',
-        role: 'senior', acceptedTerms: true, acceptedTermsVersion: TERMS_VERSION }
+        role: 'senior', birthDate: '1950-06-15', acceptedTerms: true, acceptedTermsVersion: TERMS_VERSION }
     });
     assert.equal(result.status, 400);
   }
@@ -3796,6 +3799,32 @@ test('birthdays validate dates, recur annually and remind only the owner with th
   assert.equal(await createDueBirthdayReminder(pool, notify, new Date('2029-02-28T08:00:00Z')), false);
 });
 
+test('registration requires a birth date and adds it to the agenda and shared agenda', async () => {
+  const base = {
+    name: 'Naissance Test', email: 'birth-required@example.test', password: 'a-test-password-123',
+    role: 'senior', acceptedTerms: true, acceptedTermsVersion: TERMS_VERSION
+  };
+  for (const birthDate of [undefined, '', '2001-02-29', '1899-12-31', '9999-01-01']) {
+    assert.equal((await request('/api/auth/register', { body: { ...base, birthDate } })).status, 400);
+  }
+  const senior = await request('/api/auth/register', { body: { ...base, birthDate: '1950-06-15' } });
+  assert.equal(senior.status, 201);
+  const stored = await db.query('SELECT birth_date::text AS birth_date FROM app_users WHERE id = $1', [senior.data.user.id]);
+  assert.equal(stored.rows[0].birth_date, '1950-06-15');
+  const aidant = await register('birth-aidant@example.test', 'aidant');
+  const path = '/api/planning/calendar?start=2031-06-14&end=2031-06-17';
+  const own = (await request(path, { user: senior.data })).data.events;
+  assert.deepEqual(own.map(event => [event.kind, event.title, event.recurrence]),
+    [['personal', 'Anniversaire de Naissance Test', 'yearly']]);
+  assert.equal('birth_date' in own[0], false);
+  await db.query(`INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
+    VALUES ($1, $2, $1)`, [aidant.user.id, senior.data.user.seniorId]);
+  const share = await request('/api/agenda/shares', { user: aidant, body: { ownerUserId: senior.data.user.id } });
+  assert.equal((await request(`/api/agenda/shares/${share.data.id}`, { user: senior.data, body: { decision: 'accept' } })).status, 200);
+  const shared = (await request(path, { user: aidant })).data.events.filter(event => event.kind === 'shared');
+  assert.deepEqual(shared.map(event => event.title), ['Anniversaire de Naissance Test']);
+});
+
 test('recurring personal dates preserve Paris time, privacy and series deletion', async () => {
   const senior = await register('recurring-senior@example.test', 'senior');
   const other = await register('recurring-other@example.test', 'senior');
@@ -3840,6 +3869,7 @@ test('next senior appointment uses confirmed own events without a 42-day limit',
   const pro = await register('next-pro@example.test', 'senior');
   await db.query(`UPDATE app_users SET role = 'pro', verification_status = 'approved'
     WHERE id = $1`, [pro.user.id]);
+  await db.query('DELETE FROM app_personal_events WHERE owner_user_id = ANY($1)', [[senior.user.id, other.user.id]]);
   const path = '/api/planning/calendar?next=1';
   assert.equal((await request(path)).status, 401);
   assert.equal((await request(path, { user: aidant })).status, 403);
@@ -3956,6 +3986,84 @@ test('free accounts can add several contacts of the same role', async () => {
   assert.equal((await add(first)).status, 201);
   assert.equal((await add(second)).status, 201);
   assert.equal((await request('/api/contacts', { user: senior })).data.contacts.length, 2);
+});
+
+test('all account roles can save private phone numbers for their own contacts', async () => {
+  const target = await register('private-contact-target@example.test', 'aidant');
+  const roles = ['senior', 'aidant', 'pro', 'establishment', 'staff'];
+  const owners = [];
+  for (const role of roles) {
+    const owner = await register(`private-contact-${role}@example.test`, role === 'staff' ? 'senior' : role);
+    if (role === 'staff') {
+      await db.query("UPDATE app_users SET role = 'staff' WHERE id = $1", [owner.user.id]);
+    } else if (role === 'pro') {
+      await db.query("UPDATE app_users SET verification_status = 'approved' WHERE id = $1", [owner.user.id]);
+    }
+    owners.push(owner);
+    assert.equal((await request('/api/contacts', {
+      user: owner, body: { contactUserId: target.user.id }
+    })).status, 201);
+
+    const path = `/api/contacts/${target.user.id}`;
+    const phone = `+33 6 12 34 56 ${70 + roles.indexOf(role)}`;
+    assert.equal((await request(path, { user: owner, method: 'PUT', body: { phone } })).status, 200);
+    assert.equal((await request('/api/contacts', { user: owner })).data.contacts[0].phone, phone);
+    assert.equal((await request(path, { user: target, method: 'PUT', body: { phone: '0612345678' } })).status, 404);
+    assert.equal((await request(path, { user: owner, method: 'PUT', body: { phone: '06xx123' } })).status, 400);
+    assert.equal((await request(path, { user: owner, method: 'PUT', body: { phone: '1'.repeat(41) } })).status, 400);
+  }
+  assert.equal((await request('/api/contacts', { user: owners[0] })).data.contacts[0].phone, '+33 6 12 34 56 70');
+  assert.equal((await request('/api/contacts', { user: owners[4] })).data.contacts[0].phone, '+33 6 12 34 56 74');
+  assert.deepEqual((await request('/api/contacts', { user: target })).data.contacts, []);
+});
+
+test('existing accounts can add or change their date of birth and the agenda birthday follows', async () => {
+  const user = await register('late-birth@example.test', 'senior');
+  await db.query('UPDATE app_users SET birth_date = NULL, birth_event_id = NULL WHERE id = $1', [user.user.id]);
+  await db.query('DELETE FROM app_personal_events WHERE owner_user_id = $1', [user.user.id]);
+  assert.equal((await request('/api/account/birth-date', { user })).data.birthDate, '');
+  assert.equal((await request('/api/account/birth-date', { user, method: 'PUT', body: { birthDate: '2999-01-01' } })).status, 400);
+  assert.equal((await request('/api/account/birth-date', { user, method: 'PUT', body: { birthDate: '1948-02-03' } })).status, 200);
+  assert.equal((await request('/api/account/birth-date', { user, method: 'PUT', body: { birthDate: '1949-04-05' } })).status, 200);
+  assert.equal((await request('/api/account/birth-date', { user })).data.birthDate, '1949-04-05');
+  const { rows } = await db.query(
+    'SELECT birth_date::text AS d FROM app_personal_events WHERE owner_user_id = $1', [user.user.id]);
+  assert.deepEqual(rows, [{ d: '1949-04-05' }]);
+});
+
+test('private contact cards store identity details and a private photo for the owner only', async () => {
+  const owner = await register('card-owner@example.test', 'senior');
+  const contact = await register('card-contact@example.test', 'aidant');
+  const stranger = await register('card-stranger@example.test', 'senior');
+  assert.equal((await request('/api/contacts', { user: owner, body: { contactUserId: contact.user.id } })).status, 201);
+  const path = `/api/contacts/${contact.user.id}`;
+  const card = { firstName: 'Marie', lastName: 'Durand', phone: '0612345678', email: 'marie@example.test',
+    birthDate: '1950-05-04', city: 'Lyon', postalCode: '69001' };
+  const saved = await request(path, { user: owner, method: 'PUT', body: card });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.data, card);
+  const listed = (await request('/api/contacts', { user: owner })).data.contacts[0];
+  assert.equal(listed.name, 'Marie Durand');
+  assert.equal(listed.city, 'Lyon');
+  assert.equal(listed.birthDate, '1950-05-04');
+  assert.equal((await request(path, { user: owner, method: 'PUT', body: { city: 'Paris' } })).data.firstName, 'Marie');
+  for (const bad of [{ email: 'nope' }, { birthDate: '2999-01-01' }, { postalCode: '<script>' }, { firstName: 'a'.repeat(121) }, {}]) {
+    assert.equal((await request(path, { user: owner, method: 'PUT', body: bad })).status, 400);
+  }
+  assert.equal((await request(path, { user: stranger, method: 'PUT', body: { city: 'Nice' } })).status, 404);
+
+  const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lX4AAAAASUVORK5CYII=', 'base64');
+  const photo = (user, method, body, type = 'image/png') => fetch(`${baseUrl}${path}/photo`, {
+    method, headers: { Authorization: `Bearer ${user.token}`, 'Content-Type': type }, body
+  });
+  assert.equal((await photo(owner, 'PUT', Buffer.from('not an image'))).status, 400);
+  assert.equal((await photo(stranger, 'PUT', image)).status, 404);
+  assert.equal((await photo(owner, 'PUT', image)).status, 200);
+  assert.equal((await request('/api/contacts', { user: owner })).data.contacts[0].hasSharedPhoto, true);
+  assert.deepEqual(Buffer.from(await (await photo(owner, 'GET')).arrayBuffer()), image);
+  assert.equal((await photo(stranger, 'GET')).status, 404);
+  assert.equal((await photo(owner, 'DELETE')).status, 200);
+  assert.equal((await photo(owner, 'GET')).status, 404);
 });
 
 test('five saved contacts can each start a video room and useful phone contacts are not capped at five', async () => {

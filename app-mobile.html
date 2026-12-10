@@ -1153,6 +1153,12 @@
         #louis-automatic-panel :is(button, input, textarea) {
             width: 100%; min-height: 48px; box-sizing: border-box; font: inherit;
         }
+        body.high-contrast { --ink: #000; --primary: #000; --brand: #005a3c; --brand-dark: #003d29; --brand-soft: #fff; --blue-soft: #fff; background: #fff; color: #000; }
+        body.high-contrast :is(.form-card, .screen-container, details, summary, input, select, textarea) { color: #000; border-color: #000; }
+        body.high-contrast :is(input, select, textarea, .form-card) { background: #fff; border: 2px solid #000; }
+        body.high-contrast button { border: 2px solid #000; }
+        body.high-contrast a { color: #00308f; text-decoration: underline; }
+        body.high-contrast :focus-visible { outline: 4px solid #000; outline-offset: 2px; }
     </style>
     <link rel="stylesheet" href="/accessibility.css">
 </head>
@@ -1273,6 +1279,32 @@
             <h3 tabindex="-1">Votre profil</h3>
             <p class="helper-text"><strong class="registration-highlight">L’accès de base à l’application est gratuit.</strong></p>
             <p class="helper-text">Une option Premium payante pour un futur carnet de soins est envisagée ; elle n’est pas encore disponible. Le carnet actuel concerne le quotidien et ne doit pas contenir de données de santé.</p>
+            <details class="senior-disclosure" id="reg-guide">
+                <summary>Je ne sais pas quel profil choisir</summary>
+                <p class="helper-text">Répondez à trois questions courtes pour être orienté(e).</p>
+                <label for="reg-guide-q1">1. Qui utilisera surtout le compte ?</label>
+                <select id="reg-guide-q1">
+                    <option value="">Choisissez</option>
+                    <option value="self">Moi, pour mon propre quotidien</option>
+                    <option value="other">Moi, pour aider une personne</option>
+                    <option value="work">Mon activité professionnelle</option>
+                </select>
+                <label for="reg-guide-q2">2. Où se trouve la personne accompagnée ?</label>
+                <select id="reg-guide-q2">
+                    <option value="">Choisissez</option>
+                    <option value="home">À domicile</option>
+                    <option value="residence">Dans une résidence ou un établissement</option>
+                </select>
+                <label for="reg-guide-q3">3. Quel est votre rôle ?</label>
+                <select id="reg-guide-q3">
+                    <option value="">Choisissez</option>
+                    <option value="family">Famille, proche ou tuteur</option>
+                    <option value="service">Intervenant, soignant ou prestataire de services</option>
+                    <option value="manager">Direction d’une entreprise ou d’une résidence</option>
+                    <option value="none">Aucun : je suis la personne accompagnée</option>
+                </select>
+                <p id="reg-guide-result" class="helper-text" role="status" aria-live="polite"></p>
+            </details>
             <label for="reg-role">Type de compte</label>
             <select id="reg-role">
                 <option value="">Choisissez votre profil</option>
@@ -1295,6 +1327,9 @@
                 <option value="mr">Monsieur</option>
                 <option value="mrs">Madame</option>
             </select>
+            <label for="reg-birth-date">Date de naissance</label>
+            <input type="date" id="reg-birth-date" name="bday" autocomplete="bday" min="1900-01-01" required>
+            <p class="helper-text">Elle est ajoutée automatiquement à votre agenda comme anniversaire annuel et apparaît dans l’agenda partagé des personnes autorisées à le consulter.</p>
             <label for="reg-account-photo" id="reg-account-photo-label">Photo de profil (facultative)</label>
             <input id="reg-account-photo" type="file" accept="image/jpeg,image/png">
             <p class="helper-text">JPEG ou PNG, 2 Mo maximum. La photo est partagée par défaut avec les personnes qui vous ont ajouté à leurs contacts. Les intervenants doivent en ajouter une ; les autres peuvent désactiver le partage dans les réglages.</p>
@@ -1711,9 +1746,9 @@
             <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">🌼</span>Mes découvertes du jour</summary>
             <div class="daily-recipe-box">
             <h3>Recette du jour</h3>
-            <h3 id="senior-recipe-title">Chargement de la recette…</h3>
+            <h4 id="senior-recipe-title">Chargement de la recette…</h4>
             <p class="daily-recipe-content" id="senior-recipe-content"></p>
-            <p class="helper-text">Des idées à retrouver à tour de rôle. Adaptez les ingrédients à vos allergies et à vos besoins.</p>
+            <details class="senior-disclosure senior-explanation"><summary>Explications</summary><div class="gl-help-bubble"><p class="helper-text">Des idées à retrouver à tour de rôle. Adaptez les ingrédients à vos allergies et à vos besoins.</p></div></details>
             <div id="daily-discoveries-senior" hidden></div>
             </div>
           </details>
@@ -1733,9 +1768,14 @@
         </div>
         <section class="form-card" style="text-align:left;">
           <details class="senior-disclosure senior-tab-disclosure" id="senior-establishment-journal">
-            <summary>Carnet de mon établissement</summary>
-            <p>Ce carnet de liaison sert aux nouvelles du quotidien, pas aux informations de santé. Votre accord permet aux soignants de votre établissement de lire et d’écrire les nouvelles. Vos proches associés et les soignants peuvent aussi échanger des messages entre eux, sans que vous puissiez les consulter. Vos notes familiales privées ne leur sont pas ouvertes. Vous pouvez retirer cet accord à tout moment.</p>
-            <button type="button" onclick="chargerCarnetEtablissement('senior')">Afficher mon accord et les transmissions</button>
+            <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">📒</span>Carnet de mon établissement</summary>
+            <details class="senior-disclosure senior-explanation" data-help-for="#senior-care-refresh">
+              <summary>Explications</summary>
+              <div class="gl-help-bubble">
+                <p class="helper-text">Ce carnet de liaison sert aux nouvelles du quotidien, pas aux informations de santé. Votre accord permet aux soignants de votre établissement de lire et d’écrire les nouvelles. Vos proches associés et les soignants peuvent aussi échanger des messages entre eux, sans que vous puissiez les consulter. Vos notes familiales privées ne leur sont pas ouvertes. Vous pouvez retirer cet accord à tout moment.</p>
+              </div>
+            </details>
+            <button type="button" id="senior-care-refresh" onclick="chargerCarnetEtablissement('senior')">Actualiser mon accord et les transmissions</button>
             <div id="care-senior-consent"></div><p id="care-senior-status" role="status"></p><div id="care-senior-entries"></div>
             <details class="senior-disclosure">
                 <summary>QR du carnet de liaison</summary>
@@ -1998,7 +2038,7 @@
         <section class="form-card" id="senior-album-section" style="text-align:left;">
           <details class="senior-disclosure senior-tab-disclosure" id="senior-album-details">
             <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">📷</span><span>Album familial</span></summary>
-            <p class="helper-text">Les photos acceptées sont visibles par vos aidants associés. Une photo proposée par un aidant attend votre accord. Les photos peuvent contenir des informations de localisation.</p>
+            <details class="senior-disclosure senior-explanation"><summary>Explications</summary><div class="gl-help-bubble"><p class="helper-text">Les photos acceptées sont visibles par vos aidants associés. Une photo proposée par un aidant attend votre accord. Les photos peuvent contenir des informations de localisation.</p></div></details>
             <form id="senior-album-form" class="form-grid">
               <label for="senior-album-file">Choisir une photo à partager</label>
               <input id="senior-album-file" type="file" accept="image/jpeg,image/png" required>
@@ -2011,12 +2051,13 @@
         <section class="form-card" style="text-align:left;">
           <details class="senior-disclosure senior-tab-disclosure" id="senior-journal-details">
             <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">📰</span><span>Journal du quotidien</span></summary>
-            <p class="helper-text">Ce journal ne surveille pas votre sécurité.</p>
+            <details class="senior-disclosure senior-explanation"><summary>Explications</summary><div class="gl-help-bubble"><p class="helper-text">Ce journal ne surveille pas votre sécurité.</p><p class="helper-text">Avant d’imprimer, vérifiez le contenu : le papier peut être lu par d’autres personnes.</p></div></details>
             <button type="button" id="senior-weekly-prepare">Préparer la gazette de la semaine</button>
-            <p class="helper-text">Avant d’imprimer, vérifiez le contenu : le papier peut être lu par d’autres personnes.</p>
             <p id="senior-weekly-status" role="status" aria-live="polite"></p>
             <div id="senior-weekly-preview" class="weekly-preview"></div>
             <button type="button" id="senior-weekly-print" hidden>Imprimer la gazette</button>
+            <button type="button" id="senior-journal-summary-button" onclick="resumerCarnetLouis('senior')">Résumer ma semaine avec l’assistant</button>
+            <p id="senior-journal-summary-status" role="status" aria-live="polite"></p>
             <div id="senior-journal-list" aria-live="polite"></div>
           </details>
           <details class="senior-explanation journal-help" data-help-for="#senior-journal-details > summary">
@@ -2512,19 +2553,24 @@
           <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">🌼</span>Mes découvertes du jour</summary>
           <div class="daily-recipe-box">
           <h3>Recette du jour</h3>
-          <h3 id="aidant-no-senior-recipe-title">Chargement de la recette…</h3>
+          <h4 id="aidant-no-senior-recipe-title">Chargement de la recette…</h4>
           <p class="daily-recipe-content" id="aidant-no-senior-recipe-content"></p>
-          <p class="helper-text">Des idées à retrouver à tour de rôle. Adaptez les ingrédients à vos allergies et à vos besoins.</p>
+          <details class="senior-disclosure senior-explanation"><summary>Explications</summary><div class="gl-help-bubble"><p class="helper-text">Des idées à retrouver à tour de rôle. Adaptez les ingrédients à vos allergies et à vos besoins.</p></div></details>
           <div id="daily-discoveries-aidant-no-senior" hidden></div>
           </div>
         </details>
     </section>
     <div id="aidant-senior-content" style="display:none;">
     <section class="form-card">
-      <details class="senior-disclosure">
-        <summary>Carnet de l’établissement</summary>
-        <p>Ce carnet de liaison est réservé aux nouvelles du quotidien : ne saisissez pas de données de santé ou de traitement. Les messages sont visibles par les proches associés et tous les soignants autorisés, mais pas par le résident. Les nouvelles sont aussi visibles par le résident. Vos notes familiales privées restent séparées.</p>
-        <button type="button" onclick="chargerCarnetEtablissement('aidant')">Afficher l’accord et le carnet</button>
+      <details class="senior-disclosure" id="aidant-care-details">
+        <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">📒</span>Carnet de l’établissement</summary>
+        <details class="senior-disclosure senior-explanation" data-help-for="#aidant-care-refresh">
+          <summary>Explications</summary>
+          <div class="gl-help-bubble">
+            <p class="helper-text">Ce carnet de liaison est réservé aux nouvelles du quotidien : ne saisissez pas de données de santé ou de traitement. Les messages sont visibles par les proches associés et tous les soignants autorisés, mais pas par le résident. Les nouvelles sont aussi visibles par le résident. Vos notes familiales privées restent séparées.</p>
+          </div>
+        </details>
+        <button type="button" id="aidant-care-refresh" onclick="chargerCarnetEtablissement('aidant')">Actualiser le carnet</button>
         <label for="care-message-filter-aidant">Afficher les messages</label>
         <select id="care-message-filter-aidant"><option value="all">Tous les messages</option><option value="received">Messages reçus</option><option value="sent">Messages envoyés</option></select>
         <p class="helper-text">Les transmissions restent visibles quel que soit le filtre.</p>
@@ -2541,8 +2587,13 @@
     <section class="form-card">
       <details class="senior-disclosure" id="aidant-key-contacts-details">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🧑‍⚕️</span><span>Contacts utiles</span></summary>
-        <p class="helper-text">Ces contacts sont visibles et modifiables par la personne accompagnée et tous ses aidants associés. Vérifiez régulièrement les numéros. En cas d’urgence en France, appelez le 15 ou le 112. Dans un autre pays, contactez les secours locaux.</p>
-        <p class="helper-text">Vous pouvez enregistrer autant de numéros que nécessaire.</p>
+        <details class="senior-disclosure senior-explanation" data-help-for="#aidant-key-contacts-form">
+          <summary>Explications</summary>
+          <div class="gl-help-bubble">
+            <p class="helper-text">Ces contacts sont visibles et modifiables par la personne accompagnée et tous ses aidants associés. Vérifiez régulièrement les numéros. Vous pouvez enregistrer autant de numéros que nécessaire.</p>
+          </div>
+        </details>
+        <p class="helper-text">En cas d’urgence en France, appelez le 15 ou le 112. Dans un autre pays, contactez les secours locaux.</p>
         <form id="aidant-key-contacts-form" class="form-grid">
           <label for="aidant-key-contact-name">Nom</label>
           <input id="aidant-key-contact-name" maxlength="120" required>
@@ -2560,10 +2611,10 @@
       <details class="senior-disclosure" id="aidant-tasks-details">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">✅</span>Tâches du quotidien</summary>
         <p id="aidant-tasks-person" class="helper-text" role="status" aria-live="polite"></p>
-        <p class="helper-text">Ces tâches sont visibles et modifiables par la personne accompagnée et tous ses aidants associés. Un intervenant ne voit que les tâches que vous lui attribuez depuis l’annuaire partagé. Évitez les informations médicales.</p>
         <details class="senior-disclosure senior-explanation" data-help-for="#aidant-tasks-refresh">
           <summary>Explications</summary>
           <div class="gl-help-bubble">
+            <p class="helper-text">Ces tâches sont visibles et modifiables par la personne accompagnée et tous ses aidants associés. Un intervenant ne voit que les tâches que vous lui attribuez depuis l’annuaire partagé. Évitez les informations médicales.</p>
         <p class="helper-text">Vous pouvez vous proposer ou attribuer une tâche à un aidant associé ou à un intervenant enregistré dans l’annuaire partagé. L’aidant peut accepter ou refuser la proposition. L’attribution à un intervenant ne confirme pas son accord. Les notifications ne garantissent pas la réception.</p>
         <p class="helper-text">Dates selon l’heure de Paris. Les rappels facultatifs se règlent dans Réglages.</p>
           </div>
@@ -2612,7 +2663,7 @@
     <section class="form-card">
       <details class="senior-disclosure" id="aidant-album-details">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">📷</span><span>Album familial</span></summary>
-        <p class="helper-text">La personne accompagnée doit accepter chaque photo proposée avant son partage avec les aidants associés. Les photos peuvent contenir des informations de localisation.</p>
+        <details class="senior-disclosure senior-explanation"><summary>Explications</summary><div class="gl-help-bubble"><p class="helper-text">La personne accompagnée doit accepter chaque photo proposée avant son partage avec les aidants associés. Les photos peuvent contenir des informations de localisation.</p></div></details>
         <form id="aidant-album-form" class="form-grid">
           <label for="aidant-album-file">Choisir une photo à proposer</label>
           <input id="aidant-album-file" type="file" accept="image/jpeg,image/png" required>
@@ -2625,12 +2676,13 @@
     <section class="form-card">
       <details class="senior-disclosure" id="aidant-journal-details">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">📰</span><span>Journal du quotidien</span></summary>
-        <p class="helper-text">Ce journal ne surveille pas la sécurité de la personne accompagnée.</p>
+        <details class="senior-disclosure senior-explanation"><summary>Explications</summary><div class="gl-help-bubble"><p class="helper-text">Ce journal ne surveille pas la sécurité de la personne accompagnée.</p><p class="helper-text">Avant d’imprimer, vérifiez le contenu : le papier peut être lu par d’autres personnes.</p></div></details>
         <button type="button" id="aidant-weekly-prepare">Préparer la gazette de la semaine</button>
-        <p class="helper-text">Avant d’imprimer, vérifiez le contenu : le papier peut être lu par d’autres personnes.</p>
         <p id="aidant-weekly-status" role="status" aria-live="polite"></p>
         <div id="aidant-weekly-preview" class="weekly-preview"></div>
         <button type="button" id="aidant-weekly-print" hidden>Imprimer la gazette</button>
+        <button type="button" id="aidant-journal-summary-button" onclick="resumerCarnetLouis('aidant')">Résumer ma semaine avec l’assistant</button>
+        <p id="aidant-journal-summary-status" role="status" aria-live="polite"></p>
         <div id="aidant-journal-list" aria-live="polite"></div>
       </details>
       <details class="senior-explanation journal-help" data-help-for="#aidant-journal-details > summary">
@@ -2643,7 +2695,7 @@
     <section class="form-card">
       <details class="senior-disclosure" id="aidant-checkins-details">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">💚</span>Vérifications de bien-être partagées</summary>
-        <p class="helper-text">Vous ne voyez ici que les réponses que la personne a choisi de vous transmettre. Ce partage n’est pas un service d’urgence ni une surveillance automatique.</p>
+        <details class="senior-disclosure senior-explanation"><summary>Explications</summary><div class="gl-help-bubble"><p class="helper-text">Vous ne voyez ici que les réponses que la personne a choisi de vous transmettre. Ce partage n’est pas un service d’urgence ni une surveillance automatique.</p></div></details>
         <div id="aidant-wellbeing-shared" aria-live="polite">Chargement des messages partagés…</div>
       </details>
     </section>
@@ -2683,7 +2735,12 @@
     <section class="form-card">
       <details class="senior-disclosure" id="aidant-services-details">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">🏠</span>Services du quotidien</summary>
-        <p class="helper-text">Repas, coiffure et ménage à domicile. Cet espace est distinct du suivi des soins et ne transmet aucune donnée médicale aux prestataires. Les demandes doivent être confirmées par le partenaire ; les tarifs et paiements restent à définir.</p>
+        <details class="senior-disclosure senior-explanation" data-help-for="#aidant-services-details > summary">
+          <summary>Explications</summary>
+          <div class="gl-help-bubble">
+            <p class="helper-text">Repas, coiffure et ménage à domicile. Cet espace est distinct du suivi des soins et ne transmet aucune donnée médicale aux prestataires. Les demandes doivent être confirmées par le partenaire ; les tarifs et paiements restent à définir.</p>
+          </div>
+        </details>
         <div id="aidant-service-area" aria-live="polite">Chargement des services…</div>
       </details>
     </section>
@@ -2692,9 +2749,9 @@
         <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">🌼</span>Mes découvertes du jour</summary>
         <div class="daily-recipe-box">
         <h3>Recette du jour</h3>
-        <h3 id="aidant-recipe-title">Chargement de la recette…</h3>
+        <h4 id="aidant-recipe-title">Chargement de la recette…</h4>
         <p class="daily-recipe-content" id="aidant-recipe-content"></p>
-        <p class="helper-text">Des idées à retrouver à tour de rôle. Adaptez les ingrédients à vos allergies et à vos besoins.</p>
+        <details class="senior-disclosure senior-explanation"><summary>Explications</summary><div class="gl-help-bubble"><p class="helper-text">Des idées à retrouver à tour de rôle. Adaptez les ingrédients à vos allergies et à vos besoins.</p></div></details>
         <div id="daily-discoveries-aidant" hidden></div>
         </div>
       </details>
@@ -3064,6 +3121,50 @@
     <h1>Réglages</h1>
     <button id="settings-logout" type="button" onclick="deconnecterUtilisateur()">Se déconnecter</button>
     <p><a href="/centre-aide.html" target="_blank" rel="noopener">Centre d’aide</a></p>
+    <section class="form-card" id="settings-accessibility">
+      <details class="senior-tab-disclosure">
+        <summary>Accessibilité : contraste et taille</summary>
+        <p>Renforce le contraste des textes et des boutons. Ce réglage est mémorisé sur cet appareil.</p>
+        <button type="button" id="high-contrast-toggle" aria-pressed="false" onclick="changerContrasteEleve()">Activer le contraste élevé</button>
+        <p>Vous pouvez aussi agrandir tout l’affichage sur cet appareil, sans masquer de fonctions.</p>
+        <button type="button" id="senior-large-toggle" aria-pressed="false" onclick="changerTailleSenior()">Agrandir tout l’affichage</button>
+        <p id="senior-large-status" aria-live="polite"></p>
+      </details>
+    </section>
+    <section class="form-card" id="settings-limits">
+      <details class="senior-tab-disclosure">
+        <summary>Limites et sécurité</summary>
+        <p><strong>En cas de danger immédiat, appelez le 15 ou le 112.</strong> N’attendez pas une réponse dans l’application.</p>
+        <ul>
+          <li>Génération Liaison ne remplace ni un dossier médical, ni un plan de soins, ni un service d’urgence.</li>
+          <li>Le carnet est réservé aux nouvelles du quotidien : n’y saisissez aucune donnée de santé ni de traitement.</li>
+          <li>Les messages et les notifications ne sont pas surveillés et ne garantissent pas la réception.</li>
+          <li>La personne accompagnée, ou son représentant vérifié, décide qui voit ses informations. L’accès peut être retiré à tout moment.</li>
+          <li>Les comptes des intervenants sont vérifiés avant activation, mais l’application ne vérifie ni l’assurance, ni la qualité du service. Demandez les justificatifs et un devis écrit avant toute intervention.</li>
+        </ul>
+      </details>
+    </section>
+    <section class="form-card" id="settings-concern-report">
+      <details class="senior-tab-disclosure">
+        <summary>Signaler une préoccupation non urgente</summary>
+        <p>Utilisez ce formulaire pour une préoccupation sur le service ou son usage. Il n’est pas surveillé en temps réel : en cas de danger immédiat, appelez le 15 ou le 112.</p>
+        <form id="concern-report-form" class="form-grid" onsubmit="event.preventDefault(); envoyerSignalement(this);">
+          <label for="concern-report-message">Décrivez la préoccupation, sans donnée de santé</label>
+          <textarea id="concern-report-message" rows="4" maxlength="1200" required></textarea>
+          <label class="notification-choice"><input id="concern-report-confirm" type="checkbox" required> Je confirme que ce texte ne contient aucune donnée de santé.</label>
+          <button type="submit">Envoyer le signalement</button>
+          <p id="concern-report-status" role="status" aria-live="polite"></p>
+        </form>
+      </details>
+    </section>
+    <section class="form-card" id="settings-daily-digest">
+      <details class="senior-tab-disclosure" id="daily-digest-details" ontoggle="basculerResumeQuotidien(this)">
+        <summary>Résumé quotidien par e-mail</summary>
+        <p>Recevez chaque matin un e-mail indiquant seulement le nombre de notifications non lues, sans aucun détail. Désactivé par défaut.</p>
+        <label class="notification-choice"><input type="checkbox" id="daily-digest-enabled" disabled onchange="changerResumeQuotidien(this)"> Recevoir le résumé quotidien par e-mail</label>
+        <p id="daily-digest-status" class="helper-text" role="status" aria-live="polite"></p>
+      </details>
+    </section>
     <div class="form-card" id="settings-account-examples">
         <h2>Comptes exemples</h2>
         <p>Découvrez les espaces à partir de profils fictifs, sans modifier votre compte.</p>
@@ -3163,9 +3264,7 @@
         <p>La vue simplifiée est activée par défaut sur cet appareil et pour ce compte. Vous pouvez afficher toutes les fonctions à tout moment.</p>
         <button type="button" class="senior-full-only" id="senior-simple-enable" onclick="changerVueSenior(true)">Activer la vue simplifiée</button>
         <button type="button" class="senior-simple-only" id="senior-simple-disable" onclick="changerVueSenior(false)">Afficher toutes les fonctions</button>
-        <p>Vous pouvez aussi agrandir tout l’affichage sur cet appareil, sans masquer de fonctions.</p>
-        <button type="button" id="senior-large-toggle" aria-pressed="false" onclick="changerTailleSenior()">Agrandir tout l’affichage</button>
-        <p id="senior-large-status" aria-live="polite"></p>
+        <p>L’agrandissement de l’affichage se règle dans « Accessibilité ».</p>
       </details>
     </section>
     <section class="form-card" id="settings-simple-display" style="display:none;">
@@ -3227,6 +3326,9 @@
           </select>
           <label id="account-photo-sharing-label" class="notification-choice"><input id="account-photo-sharing" type="checkbox"> Partager ma photo avec les personnes qui m’ont ajouté à leurs contacts</label>
           <p id="account-photo-professional-note" class="helper-text" hidden>Pour les intervenants, une photo est obligatoire et visible par les personnes qui les ont ajoutés à leurs contacts. Vous pouvez la remplacer.</p>
+          <label for="account-birth-date">Date de naissance</label>
+          <input id="account-birth-date" type="date" min="1900-01-01" autocomplete="bday">
+          <p class="helper-text">Elle est ajoutée à votre agenda comme anniversaire.</p>
           <button type="submit">Enregistrer mon profil</button>
         </form>
         <form id="account-photo-form" class="form-grid">
@@ -3628,10 +3730,10 @@
     <nav class="section-navigation" aria-label="Navigation"><button type="button" onclick="switchScreen(connectedUser.role)">← Retour à l’accueil</button></nav>
     <div class="header-mobile">
         <h3 style="margin:0;">Mes contacts</h3>
-        <span style="font-size:0.85rem;opacity:0.9;">La visio est gratuite.</span>
+        <span id="contacts-video-note" hidden style="font-size:0.85rem;opacity:0.9;">La visio est gratuite.</span>
     </div>
-    <p class="helper-text">La visio se fait à deux. Votre contact doit ouvrir l’application et rejoindre l’invitation dans les cinq minutes.</p>
-    <p class="helper-text">Daily transmet le son, la vidéo et les messages de la visio. L’appel se termine au plus tard après une heure.</p>
+    <p id="contacts-video-instructions" class="helper-text" hidden>La visio se fait à deux. Votre contact doit ouvrir l’application et rejoindre l’invitation dans les cinq minutes.</p>
+    <p id="contacts-video-privacy" class="helper-text" hidden>Daily transmet le son, la vidéo et les messages de la visio. L’appel se termine au plus tard après une heure.</p>
     <section class="form-card">
       <details class="senior-tab-disclosure">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">👤</span>Ajouter un contact</summary>
@@ -4106,19 +4208,90 @@
                 header.append(info);
                 card.append(header);
 
-                if (contact.phone) {
-                    card.append(makeTextElement('p', window.generationLiaisonTranslate('Téléphone : {phone}')
-                        .replace('{phone}', contact.phone), 'helper-text'));
+                const phoneForm = document.createElement('form');
+                phoneForm.className = 'form-grid contact-phone-form';
+                const contactFields = [
+                    ['firstName', 'Prénom', 'text', 'given-name', contact.firstName],
+                    ['lastName', 'Nom', 'text', 'family-name', contact.lastName],
+                    ['phone', 'Numéro de téléphone dans vos contacts', 'tel', 'tel', contact.phone],
+                    ['email', 'Adresse e-mail', 'email', 'email', contact.email],
+                    ['birthDate', 'Date de naissance', 'date', 'off', contact.birthDate],
+                    ['city', 'Ville', 'text', 'address-level2', contact.city],
+                    ['postalCode', 'Code postal', 'text', 'postal-code', contact.postalCode]
+                ];
+                const contactInputs = {};
+                const photoLabel = document.createElement('label');
+                photoLabel.textContent = window.generationLiaisonTranslate('Photo (JPEG ou PNG, 2 Mo maximum)');
+                const photoInput = document.createElement('input');
+                photoInput.type = 'file';
+                photoInput.accept = 'image/jpeg,image/png';
+                photoLabel.htmlFor = photoInput.id = `contact-photo-${contact.id}`;
+                phoneForm.append(photoLabel, photoInput);
+                for (const [name, label, type, autocomplete, value] of contactFields) {
+                    const fieldLabel = document.createElement('label');
+                    fieldLabel.textContent = window.generationLiaisonTranslate(label);
+                    const input = document.createElement('input');
+                    input.type = type;
+                    input.name = name;
+                    input.autocomplete = autocomplete;
+                    input.maxLength = name === 'phone' ? 40 : name === 'postalCode' ? 20 : 120;
+                    if (type === 'tel') input.inputMode = 'tel';
+                    if (type === 'date') { input.min = '1900-01-01'; input.max = new Date().toLocaleDateString('en-CA'); }
+                    input.value = value || '';
+                    fieldLabel.htmlFor = input.id = `contact-${name}-${contact.id}`;
+                    contactInputs[name] = input;
+                    phoneForm.append(fieldLabel, input);
                 }
+                const phoneStatus = makeTextElement('p', '', 'helper-text');
+                phoneStatus.setAttribute('aria-live', 'polite');
+                const savePhone = makeTextElement('button', window.generationLiaisonTranslate('Enregistrer le contact'), 'btn-submit');
+                savePhone.type = 'submit';
+                phoneForm.append(savePhone, phoneStatus);
+                phoneForm.addEventListener('submit', async event => {
+                    event.preventDefault();
+                    savePhone.disabled = true;
+                    phoneStatus.textContent = '';
+                    try {
+                        const photo = photoInput.files[0];
+                        if (photo) verifierPhotoProfil(photo);
+                        const body = {};
+                        for (const [name] of contactFields) body[name] = contactInputs[name].value;
+                        const saved = await seniorLinksRequest(`/api/contacts/${encodeURIComponent(contact.id)}`, {
+                            method: 'PUT', body
+                        });
+                        for (const [name] of contactFields) contactInputs[name].value = saved[name] || '';
+                        if (photo) {
+                            const response = await fetch(`${SERVER_URL}/api/contacts/${encodeURIComponent(contact.id)}/photo`, {
+                                method: 'PUT', headers: { ...authHeaders(false), 'Content-Type': photo.type }, body: photo
+                            });
+                            await readResponse(response);
+                            photoInput.value = '';
+                            phoneStatus.textContent = window.generationLiaisonTranslate('Contact enregistré.');
+                            await chargerContacts();
+                            return;
+                        }
+                        phoneStatus.textContent = window.generationLiaisonTranslate('Contact enregistré.');
+                    } catch (error) {
+                        phoneStatus.textContent = window.generationLiaisonTranslateError(
+                            error.message, 'Impossible d’enregistrer le numéro de téléphone.'
+                        );
+                    } finally {
+                        savePhone.disabled = false;
+                    }
+                });
+                card.append(phoneForm);
 
-                const button = makeTextElement(
-                    'button',
-                    window.generationLiaisonTranslate('📞 Appeler en visio'),
-                    'btn-submit'
-                );
-                button.type = 'button';
-                button.addEventListener('click', () => appelerContactEnVisio(contact));
-                card.append(button);
+                if (['senior', 'aidant', 'pro'].includes(connectedUser?.role) &&
+                    ['senior', 'aidant', 'pro'].includes(contact.role)) {
+                    const button = makeTextElement(
+                        'button',
+                        window.generationLiaisonTranslate('📞 Appeler en visio'),
+                        'btn-submit'
+                    );
+                    button.type = 'button';
+                    button.addEventListener('click', () => appelerContactEnVisio(contact));
+                    card.append(button);
+                }
                 const remove = makeTextElement('button', window.generationLiaisonTranslate('Retirer ce contact'), 'visit-notes-button');
                 remove.type = 'button';
                 remove.addEventListener('click', async () => {
@@ -4375,7 +4548,7 @@
         const directoryAllowed = screenName === 'directory' &&
             ['senior', 'aidant'].includes(connectedUser?.role);
         const contactsAllowed = screenName === 'contacts' &&
-            ['senior', 'aidant', 'pro'].includes(connectedUser?.role);
+            ['senior', 'aidant', 'pro', 'staff', 'establishment'].includes(connectedUser?.role);
         const settingsAllowed = screenName === 'settings' &&
             ['senior', 'aidant', 'pro', 'staff', 'establishment'].includes(connectedUser?.role);
         const agendaAllowed = screenName === 'agenda' &&
@@ -4422,7 +4595,14 @@
             document.getElementById('screen-account-examples').scrollTop = 0;
             return;
         }
+        if (screenName === 'contacts') {
+            const videoAvailable = ['senior', 'aidant', 'pro'].includes(connectedUser.role);
+            document.getElementById('contacts-video-note').hidden = !videoAvailable;
+            document.getElementById('contacts-video-instructions').hidden = !videoAvailable;
+            document.getElementById('contacts-video-privacy').hidden = !videoAvailable;
+        }
         if (connectedUser.role === 'staff') {
+            if (screenName === 'contacts') chargerContacts();
             if (screenName === 'settings') {
                 document.getElementById('personal-louis-panel').hidden = true;
                 void chargerProfilLouisSoignant();
@@ -5195,17 +5375,132 @@
     }
 
     function initialiserTailleSenior(user) {
-        const enabled = user.role === 'senior' &&
-            localStorage.getItem(`generation-liaison-senior-large-${user.id}`) === 'true';
+        const enabled = localStorage.getItem(`generation-liaison-senior-large-${user.id}`) === 'true';
         document.body.classList.toggle('senior-large', enabled);
         document.getElementById('senior-large-toggle').setAttribute('aria-pressed', String(enabled));
         document.getElementById('senior-large-status').textContent = window.generationLiaisonTranslate(
             enabled ? 'Affichage agrandi activé.' : 'Affichage agrandi désactivé.'
         );
+        initialiserContrasteEleve(user);
+    }
+
+    function initialiserContrasteEleve(user) {
+        const enabled = !!user && localStorage.getItem(`generation-liaison-high-contrast-${user.id}`) === 'true';
+        document.body.classList.toggle('high-contrast', enabled);
+        const button = document.getElementById('high-contrast-toggle');
+        if (!button) return;
+        button.setAttribute('aria-pressed', String(enabled));
+        button.textContent = window.generationLiaisonTranslate(
+            enabled ? 'Désactiver le contraste élevé' : 'Activer le contraste élevé'
+        );
+    }
+
+    function changerContrasteEleve() {
+        if (!connectedUser) return;
+        const key = `generation-liaison-high-contrast-${connectedUser.id}`;
+        localStorage.setItem(key, String(localStorage.getItem(key) !== 'true'));
+        initialiserContrasteEleve(connectedUser);
+    }
+
+    function creerVerificationSession() {
+        const userId = connectedUser?.id;
+        const authorization = authHeaders(false).Authorization;
+        return () => Boolean(userId && authorization && connectedUser?.id === userId &&
+            authHeaders(false).Authorization === authorization);
+    }
+
+    async function chargerResumeQuotidien() {
+        const box = document.getElementById('daily-digest-enabled');
+        const status = document.getElementById('daily-digest-status');
+        box.disabled = true;
+        box.checked = false;
+        status.textContent = '';
+        const isCurrentSession = creerVerificationSession();
+        if (!isCurrentSession()) return;
+        try {
+            const result = await readResponse(await fetch(`${SERVER_URL}/api/account/daily-digest`, { headers: authHeaders(false) }));
+            if (!isCurrentSession()) return;
+            box.checked = result.enabled;
+            box.disabled = !result.available;
+            if (!result.available) status.textContent = window.generationLiaisonTranslate('Les e-mails ne sont pas disponibles pour le moment.');
+        } catch (error) {
+            status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger le résumé quotidien.');
+        }
+    }
+
+    async function changerResumeQuotidien(box) {
+        const status = document.getElementById('daily-digest-status');
+        const isCurrentSession = creerVerificationSession();
+        if (!isCurrentSession()) return;
+        const wanted = box.checked;
+        box.disabled = true;
+        try {
+            const result = await readResponse(await fetch(`${SERVER_URL}/api/account/daily-digest`, {
+                method: 'PUT', headers: { ...authHeaders(false), 'Content-Type': 'application/json' },
+                body: JSON.stringify({ enabled: wanted })
+            }));
+            box.checked = result.enabled;
+            status.textContent = window.generationLiaisonTranslate(result.enabled ? 'Résumé quotidien activé.' : 'Résumé quotidien désactivé.');
+        } catch (error) {
+            box.checked = !wanted;
+            status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de modifier le résumé quotidien.');
+        } finally {
+            box.disabled = false;
+        }
+    }
+
+    function basculerResumeQuotidien(details) {
+        if (details.open) void chargerResumeQuotidien();
+        else {
+            document.getElementById('daily-digest-enabled').checked = false;
+            document.getElementById('daily-digest-status').textContent = '';
+        }
+    }
+
+    async function envoyerSignalement(form) {
+        const status = document.getElementById('concern-report-status');
+        const button = form.querySelector('button[type="submit"]');
+        const isCurrentSession = creerVerificationSession();
+        if (!isCurrentSession()) return;
+        button.disabled = true;
+        status.textContent = '';
+        try {
+            await readResponse(await fetch(`${SERVER_URL}/api/account/concern-report`, {
+                method: 'POST', headers: { ...authHeaders(false), 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    message: document.getElementById('concern-report-message').value,
+                    confirmed: document.getElementById('concern-report-confirm').checked
+                })
+            }));
+            form.reset();
+            status.textContent = window.generationLiaisonTranslate('Signalement envoyé. Merci. En cas de danger, appelez le 15 ou le 112.');
+        } catch (error) {
+            status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’envoyer votre signalement.');
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    function orienterInscription() {
+        const q1 = document.getElementById('reg-guide-q1').value;
+        const q2 = document.getElementById('reg-guide-q2').value;
+        const q3 = document.getElementById('reg-guide-q3').value;
+        const result = document.getElementById('reg-guide-result');
+        if (!q1 || !q2 || !q3) { result.textContent = ''; return; }
+        let role = 'aidant';
+        if (q1 === 'self' || q3 === 'none') role = 'senior';
+        else if (q3 === 'service') role = 'pro';
+        else if (q3 === 'manager' || (q1 === 'work' && q2 === 'residence')) role = 'establishment';
+        const select = document.getElementById('reg-role');
+        if (![...select.options].some(option => option.value === role)) return;
+        select.value = role;
+        select.dispatchEvent(new Event('change'));
+        result.textContent = window.generationLiaisonTranslate('Profil conseillé : {profil}. Vous pouvez le modifier ci-dessous.')
+            .replace('{profil}', select.options[select.selectedIndex].textContent);
     }
 
     function changerTailleSenior() {
-        if (connectedUser?.role !== 'senior') return;
+        if (!connectedUser) return;
         const key = `generation-liaison-senior-large-${connectedUser.id}`;
         localStorage.setItem(key, String(localStorage.getItem(key) !== 'true'));
         initialiserTailleSenior(connectedUser);
@@ -5424,7 +5719,7 @@
         document.getElementById('nav-proche').style.display =
             user.role === 'senior' && !pendingAccess ? 'flex' : 'none';
         document.getElementById('nav-contacts').style.display =
-            ['senior', 'aidant', 'pro'].includes(user.role) && !pendingAccess ? 'flex' : 'none';
+            ['senior', 'aidant', 'pro', 'staff', 'establishment'].includes(user.role) && !pendingAccess ? 'flex' : 'none';
         document.getElementById('nav-notifications').style.display =
             ['aidant', 'pro'].includes(user.role) && !pendingAccess ? 'flex' : 'none';
         document.getElementById('nav-agenda').style.display =
@@ -5950,6 +6245,19 @@
             connectedUser?.role === 'pro' ? 'Photo de profil (obligatoire)' : 'Photo de profil (facultative)'
         );
         afficherAvatarProfil();
+        const birthInput = document.getElementById('account-birth-date');
+        birthInput.value = '';
+        delete birthInput.dataset.saved;
+        if (connectedUser) {
+            const revision = accountProfileRevision;
+            planningRequest('/api/account/birth-date').then(({ birthDate }) => {
+                if (revision !== accountProfileRevision) return;
+                birthInput.value = birthDate;
+                if (birthDate) birthInput.dataset.saved = '1';
+                else document.getElementById('account-profile-status').textContent =
+                    window.generationLiaisonTranslate('Renseignez votre date de naissance dans Mon profil.');
+            }).catch(() => {});
+        }
     }
 
     async function chargerPhotoProfil() {
@@ -6007,6 +6315,14 @@
                     }
                 });
                 if (revision !== accountProfileRevision || !connectedUser) return;
+                const birthInput = document.getElementById('account-birth-date');
+                if (birthInput.value) {
+                    await planningRequest('/api/account/birth-date', { method: 'PUT', body: { birthDate: birthInput.value } });
+                } else if (!birthInput.dataset.saved) {
+                    status.textContent = window.generationLiaisonTranslate('Saisissez votre date de naissance, qui ne peut pas être dans le futur.');
+                    return;
+                }
+                birthInput.dataset.saved = '1';
                 connectedUser.civility = civility;
                 connectedUser.shareAccountPhoto = shareAccountPhoto;
                 afficherAvatarProfil();
@@ -8536,6 +8852,28 @@
         return true;
     }
 
+    async function resumerCarnetLouis(prefix) {
+        if (!connectedUser) return;
+        const status = document.getElementById(`${prefix}-journal-summary-status`);
+        const button = document.getElementById(`${prefix}-journal-summary-button`);
+        if (!confirm(window.generationLiaisonTranslate('Vos notes des 7 derniers jours seront envoyées à OpenAI pour préparer un résumé. Confirmez que ce carnet ne contient aucune donnée de santé.'))) return;
+        const userId = connectedUser.id;
+        button.disabled = true;
+        status.textContent = window.generationLiaisonTranslate('Préparation du résumé…');
+        try {
+            const result = await readResponse(await fetch(`${SERVER_URL}/api/assistant/journal-summary`, {
+                method: 'POST', headers: { ...authHeaders(false), 'Content-Type': 'application/json' },
+                body: JSON.stringify({ confirmed: true })
+            }));
+            if (connectedUser?.id !== userId) return;
+            status.textContent = result.summary;
+        } catch (error) {
+            if (connectedUser?.id === userId) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de résumer votre carnet.');
+        } finally {
+            button.disabled = false;
+        }
+    }
+
     async function chargerCarnetLouis(prefix) {
         if (!connectedUser || !louisTargets[connectedUser.role]) return;
         if (!verifierAccesLouis(prefix)) return;
@@ -9004,7 +9342,13 @@
             journal.append(makeTextElement('summary', window.generationLiaisonTranslate('Carnet journalier personnel')));
             const list = document.createElement('div');
             list.id = `${prefix}-journal-list`;
-            journal.append(list);
+            const summaryButton = button('Résumer ma semaine avec l’assistant', () => { void resumerCarnetLouis(prefix); });
+            summaryButton.id = `${prefix}-journal-summary-button`;
+            const summaryStatus = document.createElement('p');
+            summaryStatus.id = `${prefix}-journal-summary-status`;
+            summaryStatus.setAttribute('role', 'status');
+            summaryStatus.setAttribute('aria-live', 'polite');
+            journal.append(summaryButton, summaryStatus, list);
             journal.addEventListener('toggle', () => { if (journal.open) void chargerCarnetLouis(prefix); });
             const command = document.createElement('input');
             command.id = `${prefix}-command`;
@@ -15526,6 +15870,7 @@
             }
         });
         document.getElementById('reg-role').addEventListener('change', afficherChampsInscriptionProfessionnel);
+        ['reg-guide-q1', 'reg-guide-q2', 'reg-guide-q3'].forEach(id => document.getElementById(id).addEventListener('change', orienterInscription));
         document.getElementById('reg-legal-guardian').addEventListener('change', afficherChampsTutelle);
         document.getElementById('aidant-link-form').addEventListener('submit', async event => {
             event.preventDefault();
@@ -16544,6 +16889,13 @@
         document.getElementById('care-staff-nonmedical').checked = false;
     });
 
+    document.getElementById('senior-establishment-journal')?.addEventListener('toggle', event => {
+        if (event.target.open && event.target === event.currentTarget) chargerCarnetEtablissement('senior');
+    });
+    document.getElementById('aidant-care-details')?.addEventListener('toggle', event => {
+        if (event.target.open && event.target === event.currentTarget) chargerCarnetEtablissement('aidant');
+    });
+
     async function chargerCarnetEtablissement(role, before = '') {
         if (connectedUser?.role !== role) return;
         const userId = connectedUser.id;
@@ -17343,7 +17695,7 @@
         reinitialiserAnnuairePartage();
         directoryLoadId++;
         document.getElementById('directory-results').replaceChildren();
-        document.body.classList.remove('senior-mode', 'senior-simple', 'senior-large', 'soft-workspace', 'simple-mode');
+        document.body.classList.remove('senior-mode', 'senior-simple', 'senior-large', 'high-contrast', 'soft-workspace', 'simple-mode');
         activeSeniorProfileId = '';
         localStorage.removeItem('generation-liaison-active-senior');
         directoryLocation = null;
@@ -17405,7 +17757,7 @@
         document.getElementById('reg-first-name').value = '';
         document.getElementById('reg-last-name').value = '';
         document.getElementById('reg-civility').value = 'unspecified';
-        document.getElementById('reg-account-photo').value = '';
+        document.getElementById('reg-birth-date').value = '';
         document.getElementById('reg-email').value = '';
         document.getElementById('reg-senior-name').value = '';
         for (const id of ['reg-password', 'reg-confirm-password']) {
@@ -17533,6 +17885,7 @@
         const firstName = document.getElementById('reg-first-name').value.trim();
         const lastName = document.getElementById('reg-last-name').value.trim();
         const civility = document.getElementById('reg-civility').value;
+        const birthDate = document.getElementById('reg-birth-date').value;
         const accountPhoto = document.getElementById('reg-account-photo').files[0];
         const name = `${firstName} ${lastName}`;
         const email = document.getElementById('reg-email').value.trim();
@@ -17548,6 +17901,10 @@
 
         if (!firstName || !lastName || !email || password.length < 12) {
             showToast('Complétez les champs et choisissez un mot de passe de 12 caractères minimum.', false);
+            return;
+        }
+        if (!birthDate || birthDate < '1900-01-01' || birthDate > new Date().toLocaleDateString('en-CA')) {
+            showToast('Saisissez votre date de naissance, qui ne peut pas être dans le futur.', false);
             return;
         }
         if (role === 'pro' && !accountPhoto) {
@@ -17587,8 +17944,8 @@
                 firstName,
                 lastName,
                 civility,
+                birthDate,
                 email,
-                seniorName: role === 'senior' ? name : role === 'aidant' ? seniorName : '',
                 password,
                 role,
                 postalAddress: lireAdresseInscription(),
@@ -18443,7 +18800,16 @@
             });
     }
 
+    const recentSeniorActions = new Map();
+
     function actionSenior(message, logType = 'medical_report') {
+        const key = `${logType}:${message}`;
+        const last = recentSeniorActions.get(key) || 0;
+        if (Date.now() - last < 10000) {
+            showToast('Action déjà enregistrée');
+            return;
+        }
+        recentSeniorActions.set(key, Date.now());
         fetch(`${SERVER_URL}/api/logs`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', ...authHeaders() },
@@ -18457,7 +18823,10 @@
                 return response.json();
             })
             .then(() => showToast('Action enregistrée'))
-            .catch(error => showToast(window.generationLiaisonTranslateError(error.message), false, false));
+            .catch(error => {
+                recentSeniorActions.delete(key);
+                showToast(window.generationLiaisonTranslateError(error.message), false, false);
+            });
     }
 
     function actionAidant(message, logType = 'family_note') {

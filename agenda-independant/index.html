@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Rendez-vous près de chez vous — agenda en préparation</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #3d342d; background: #faf7f1; }
+    * { box-sizing: border-box; }
+    body { margin: 0; line-height: 1.6; }
+    a { color: #86451b; text-underline-offset: .2em; }
+    a:focus-visible { outline: 3px solid #356c77; outline-offset: 3px; }
+    .skip { position: absolute; left: -10000px; }
+    .skip:focus { left: 1rem; top: 1rem; background: white; padding: .6rem; z-index: 1; }
+    .topbar { background: #fff; border-bottom: 1px solid #e8ded2; }
+    .topbar-inner { max-width: 76rem; margin: auto; padding: 1rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+    .brand { color: #743d1a; font-weight: 750; font-size: 1.2rem; text-decoration: none; }
+    nav { display: flex; flex-wrap: wrap; gap: 1rem; }
+    main { max-width: 76rem; margin: auto; padding: 1.5rem 1rem 3rem; }
+    .intro { padding: clamp(1.5rem, 4vw, 3rem); background: #f5e5ce; border-radius: 1.25rem; }
+    .badge { display: inline-block; color: #694500; background: #fff7e2; border-radius: 2rem; padding: .25rem .75rem; font-weight: 700; }
+    h1 { font-size: clamp(2rem, 5vw, 3.4rem); line-height: 1.15; margin: .7rem 0 1rem; max-width: 22ch; }
+    h2 { font-size: 1.4rem; line-height: 1.3; margin-top: 0; }
+    h3 { font-size: 1.1rem; margin: 0 0 .4rem; }
+    p { margin: .5rem 0 1rem; }
+    .panel { background: white; border: 1px solid #e8ded2; border-radius: 1rem; padding: 1.4rem; margin-top: 1rem; overflow-wrap: anywhere; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1rem; }
+    .category, .empty { border: 1px solid #eadfd1; border-radius: .8rem; padding: 1rem; background: #fffcf8; }
+    .empty { border-style: dashed; }
+    .ad { border-style: dashed; }
+    .muted { color: #6a5a4d; }
+    footer { max-width: 76rem; margin: auto; padding: 0 1rem 2rem; color: #6a5a4d; }
+    @media (max-width: 700px) { .panel { padding: 1rem; } }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#evenements">Aller aux événements</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#accueil">Rendez-vous près de chez vous</a>
+      <nav aria-label="Navigation de l’agenda">
+        <a href="#evenements">Événements</a>
+        <a href="#categories">À découvrir</a>
+        <a href="#organisateurs">Organisateurs</a>
+      </nav>
+    </div>
+  </header>
+  <main id="accueil">
+    <section class="intro" aria-labelledby="titre">
+      <span class="badge">En préparation · non ouvert</span>
+      <h1 id="titre">Les rendez-vous qui rapprochent</h1>
+      <p>Un projet d’agenda pour découvrir des rencontres, ateliers et brocantes près de chez vous.</p>
+      <p><strong>La recherche publique, la publication et les inscriptions aux événements ne sont pas encore disponibles.</strong></p>
+      <p><a href="demonstration.html">Essayer la recherche avec des exemples fictifs</a></p>
+      <p>Une consultation locale est également disponible après démarrage du serveur sur <a href="http://127.0.0.1:3210/">cet ordinateur</a>.</p>
+    </section>
+    <section class="panel" id="evenements" aria-labelledby="evenements-titre">
+      <h2 id="evenements-titre">Les prochains rendez-vous</h2>
+      <div class="empty">
+        <strong>L’agenda est en préparation</strong>
+        <p>Aucun événement n’est actuellement publié. Les dates et lieux apparaîtront lorsque l’agenda sera disponible.</p>
+      </div>
+    </section>
+    <section class="panel" id="categories" aria-labelledby="categories-titre">
+      <h2 id="categories-titre">À découvrir</h2>
+      <div class="grid">
+        <article class="category"><h3>Rencontres associatives</h3><p>Des moments pour se retrouver autour d’initiatives locales.</p></article>
+        <article class="category"><h3>Ateliers et activités</h3><p>Des occasions d’apprendre et de partager ensemble.</p></article>
+        <article class="category"><h3>Brocantes et vide-greniers</h3><p>Des rendez-vous de quartier pour donner une seconde vie aux objets.</p></article>
+      </div>
+    </section>
+    <section class="panel" id="organisateurs" aria-labelledby="organisateurs-titre">
+      <h2 id="organisateurs-titre">Vous organisez un événement ?</h2>
+      <p>Le dépôt d’événements et les comptes organisateurs sont en préparation. Ce futur service sera indépendant de Génération Liaison ; la connexion directe n’est pas opérationnelle.</p>
+    </section>
+    <aside class="panel ad" aria-label="Publicité en préparation">
+      <strong>Publicité · en préparation</strong>
+      <p class="muted">Aucune publicité, aucun cookie ni suivi publicitaire n’est actif.</p>
+    </aside>
+  </main>
+  <footer>
+    <p>Un projet indépendant. <a href="https://generation-liaison.fr/" target="_blank" rel="noopener noreferrer">Découvrir Génération Liaison</a></p>
+  </footer>
+</body>
+</html>

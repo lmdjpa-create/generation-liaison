@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Le lien près de chez vous — réseau local en préparation</title>
+  <link rel="stylesheet" href="/application.css">
+  <script src="/application.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="brand-icon" aria-hidden="true">✦</span><div><strong>Le lien près de chez vous</strong><span>Réseau indépendant · essai local</span></div></div>
+    <a href="https://generation-liaison.fr/" target="_blank" rel="noopener noreferrer">Découvrir Génération Liaison</a>
+  </header>
+  <main>
+    <div class="intro">
+      <div><span class="eyebrow">SE RENCONTRER · PARTAGER · ENTREPRENDRE</span>
+        <h1>Les nouvelles près de chez vous</h1>
+        <p>Un même espace pour les idées locales et les projets professionnels.</p></div>
+      <span class="intro-badge">En construction</span>
+    </div>
+    <p class="notice">Version locale de préparation : les comptes et publications ne sont pas en ligne. Ne saisissez pas de données sensibles.</p>
+    <p id="status" role="status" aria-live="polite"></p>
+    <div class="layout">
+      <div class="sidebar">
+        <nav class="navigation" aria-label="Navigation du réseau">
+          <details id="account-details">
+            <summary><span aria-hidden="true">♙</span> Votre compte du réseau</summary>
+            <section id="signed-out" aria-label="Connexion au réseau">
+              <p>Compte indépendant de Génération Liaison.</p>
+              <form id="account-form">
+                <label for="email">Adresse e-mail</label>
+                <input id="email" type="email" autocomplete="username" required>
+                <label for="password">Mot de passe (12 caractères min.)</label>
+                <input id="password" type="password" minlength="12" maxlength="128" autocomplete="current-password" required>
+                <div class="actions">
+                  <button type="submit">Se connecter</button>
+                  <button type="button" class="secondary" id="register">Créer un compte</button>
+                </div>
+              </form>
+              <details id="recovery" class="account-subsection" hidden>
+                <summary>Mot de passe oublié</summary>
+                <form id="recovery-request-form">
+                  <label for="recovery-email">Adresse e-mail du compte</label>
+                  <input id="recovery-email" type="email" autocomplete="email" required>
+                  <button type="submit">Demander un code</button>
+                </form>
+                <form id="recovery-reset-form">
+                  <label for="recovery-code">Code reçu par e-mail</label>
+                  <input id="recovery-code" type="text" minlength="43" maxlength="43" autocomplete="one-time-code" required>
+                  <label for="recovery-password">Nouveau mot de passe (12 caractères min.)</label>
+                  <input id="recovery-password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+                  <label for="recovery-confirm">Confirmer le nouveau mot de passe</label>
+                  <input id="recovery-confirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+                  <button type="submit">Réinitialiser mon mot de passe</button>
+                </form>
+              </details>
+            </section>
+            <section id="signed-in" hidden aria-labelledby="compose-title">
+              <details id="verify-email" class="account-subsection" hidden>
+                <summary>Vérifier mon adresse e-mail</summary>
+                <p>Un code sera envoyé à l’adresse de votre compte.</p>
+                <button type="button" id="send-verification">Envoyer un code</button>
+                <form id="verification-form">
+                  <label for="verification-code">Code reçu par e-mail</label>
+                  <input id="verification-code" type="text" minlength="43" maxlength="43" autocomplete="one-time-code" required>
+                  <button type="submit">Vérifier mon adresse</button>
+                </form>
+              </details>
+              <h2 id="compose-title">Partager une nouvelle</h2>
+              <p>Évitez les coordonnées, adresses précises et données personnelles. Le message sera vérifié avant affichage.</p>
+              <p>La saisie non envoyée est effacée à la déconnexion ou à l’expiration de la session.</p>
+              <p>Un message, une vidéo ou une annonce d’événement non envoyés peuvent être perdus si vous quittez ou rechargez la page.</p>
+              <p id="post-status" role="status" aria-live="polite"></p>
+              <p id="verification-notice" tabindex="-1" hidden>Vérifiez votre adresse e-mail avant de publier ou de signaler.</p>
+              <form id="post-form">
+                <label for="post-type">Espace</label>
+                <select id="post-type"><option value="local">Vie locale</option><option value="professionnel">Professionnels</option></select>
+                <label for="alias">Pseudo public</label><input id="alias" maxlength="60" required>
+                <label for="city">Commune</label><input id="city" maxlength="80" required>
+                <label for="message">Message</label><textarea id="message" maxlength="500" required></textarea>
+                <label for="video-file">Vidéo facultative</label>
+                <input id="video-file" type="file" accept="video/mp4,video/webm,.mp4,.webm">
+                <p>MP4 ou WebM, 20 Mo maximum. La vidéo sera vérifiée avant publication.</p>
+                <div class="actions">
+                  <button type="button" class="secondary" id="post-preview">Voir mon aperçu</button>
+                  <button type="submit">Envoyer à la modération</button>
+                </div>
+                <article id="post-preview-result" class="service-preview-result" hidden tabindex="-1" aria-live="polite">
+                  <span class="post-category">Aperçu non publié</span>
+                  <strong id="post-preview-author"></strong>
+                  <p id="post-preview-type"></p>
+                  <p id="post-preview-text"></p>
+                  <p id="post-preview-video" hidden></p>
+                </article>
+              </form>
+              <details id="my-posts" class="account-subsection">
+                <summary>Mes publications</summary>
+                <p>Consultez l’état de vos nouvelles et annonces d’événements. La liste est visible uniquement par votre compte.</p>
+                <label for="my-posts-filter">État des publications</label>
+                <select id="my-posts-filter">
+                  <option value="">Tous les états</option>
+                  <option value="pending">En attente de validation</option>
+                  <option value="published">Publiées</option>
+                  <option value="removed">Retirées</option>
+                </select>
+                <button type="button" class="secondary" id="my-posts-refresh">Actualiser mes publications</button>
+                <p id="my-posts-status" role="status" aria-live="polite"></p>
+                <div id="my-posts-list"></div>
+                <button type="button" class="secondary" id="my-posts-more" hidden>Afficher plus de mes publications</button>
+              </details>
+              <details id="password-change" class="account-subsection">
+                <summary>Changer mon mot de passe</summary>
+                <form id="password-change-form">
+                  <label for="current-password">Mot de passe actuel</label>
+                  <input id="current-password" type="password" minlength="12" maxlength="128" autocomplete="current-password" required>
+                  <label for="new-password">Nouveau mot de passe (12 caractères min.)</label>
+                  <input id="new-password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+                  <label for="confirm-password">Confirmer le nouveau mot de passe</label>
+                  <input id="confirm-password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+                  <p>Après modification, reconnectez-vous sur tous vos appareils.</p>
+                  <button type="submit">Modifier mon mot de passe</button>
+                </form>
+              </details>
+              <button type="button" class="secondary" id="logout">Se déconnecter</button>
+            </section>
+          </details>
+          <a href="#feed-query" id="search-nav"><span aria-hidden="true">⌕</span> Chercher</a>
+          <button type="button" class="feed-filter active" data-filter="tous" aria-pressed="true"><span aria-hidden="true">◉</span> Tout le fil</button>
+          <button type="button" class="feed-filter" data-filter="local" aria-pressed="false"><span aria-hidden="true">⌂</span> Vie locale</button>
+          <button type="button" class="feed-filter" data-filter="professionnel" aria-pressed="false"><span aria-hidden="true">◇</span> Professionnels</button>
+          <a href="#video-formats"><span aria-hidden="true">▷</span> Vidéos</a>
+          <a href="#troc-dons"><span aria-hidden="true">↔</span> Troc et dons</a>
+          <a href="#events" id="events-card-nav"><span aria-hidden="true">▦</span> Événements</a>
+          <a href="/evenements" id="events-nav"><span aria-hidden="true">▦</span> Agenda près de chez vous</a>
+          <a href="#services-voisins"><span aria-hidden="true">✦</span> Services entre voisins</a>
+        </nav>
+      </div>
+      <section class="feed-panel" aria-labelledby="feed-title">
+        <div class="section-heading"><div><span class="eyebrow">À DÉCOUVRIR</span><h2 id="feed-title" tabindex="-1">À la une : publications et vidéos</h2></div>
+          <div class="actions">
+            <button type="button" id="share-feed">Partager une nouvelle</button>
+            <button type="button" class="secondary" id="refresh-feed">Actualiser</button>
+          </div>
+        </div>
+        <p>Les messages apparaissent après validation par l’administration.</p>
+        <div id="local-intro" class="local-intro" hidden>
+          <div>
+            <span class="eyebrow">PRÈS DE CHEZ VOUS</span>
+            <h3>Vie locale</h3>
+            <p>Découvrez les nouvelles de votre commune et partagez une idée ou un événement avec vos voisins.</p>
+            <p>Filtrez les publications par commune avec son nom complet.</p>
+          </div>
+          <button type="button" id="share-local">Partager une nouvelle locale</button>
+        </div>
+        <form id="local-city-form" class="local-city-form" hidden>
+          <label for="local-city">Commune</label>
+          <div class="search-controls">
+            <input id="local-city" type="search" maxlength="80" placeholder="Par exemple : Marseille">
+            <button type="submit">Voir cette commune</button>
+            <button type="button" class="secondary" id="clear-city">Toutes les communes</button>
+          </div>
+          <p id="city-status" role="status" aria-live="polite">Toutes les communes</p>
+        </form>
+        <form id="feed-search" class="feed-search">
+          <label for="feed-query">Chercher dans les publications</label>
+          <div class="search-controls"><input id="feed-query" type="search" maxlength="100" placeholder="Commune, pseudo ou mot-clé">
+            <button type="submit">Rechercher</button><button type="button" class="secondary" id="clear-search">Effacer</button></div>
+          <p>Publications affichées par groupes de 100, des plus récentes aux plus anciennes.</p>
+        </form>
+        <div class="feed-overview">
+          <div aria-live="polite">
+            <p id="feed-scope">Fil : toutes les publications</p>
+            <p id="feed-count">Chargement des publications…</p>
+          </div>
+          <button type="button" class="secondary" id="reset-feed" hidden>Effacer tous les filtres</button>
+        </div>
+        <section id="events" class="events events-card" aria-labelledby="events-title">
+          <span class="eyebrow" id="events-title">SORTIR PRÈS DE CHEZ VOUS</span>
+          <p class="events-card-intro">Envie de découvrir ce qui se passe près de chez vous ?</p>
+          <p>Recherchez par commune ou code postal, consultez les brocantes et explorez les agendas locaux.</p>
+          <p class="events-card-note">Ouvrir l’agenda contacte GitHub Pages. Les recherches peuvent contacter les sources indiquées sur sa page.</p>
+          <a class="external-agenda-link" id="events-card-link" href="/evenements">Découvrir l’agenda près de chez vous</a>
+          <details id="event-submit" class="event-submit">
+            <summary>Déposer une annonce d’événement</summary>
+            <p>Votre annonce sera vérifiée avant publication sur le réseau. Ne saisissez ni coordonnées, adresse précise ou lien, ni données personnelles.</p>
+            <p id="event-sign-in">Pour déposer une annonce, <a href="#account-details" id="event-account-link">connectez-vous ou créez un compte du réseau</a>.</p>
+            <p id="event-verification" hidden>Vérifiez votre adresse e-mail dans votre compte avant de déposer une annonce.</p>
+            <form id="event-form" hidden>
+              <label for="event-alias">Pseudo public</label><input id="event-alias" maxlength="60" required>
+              <label for="event-title">Titre de l’événement</label><input id="event-title" maxlength="80" required>
+              <label for="event-city">Commune</label><input id="event-city" maxlength="80" required>
+              <label for="event-date">Date de l’événement</label><input id="event-date" type="date" min="0001-01-01" max="9999-12-31" required>
+              <label for="event-time">Heure de début (facultative)</label><input id="event-time" type="time">
+              <label for="event-description">Description</label><textarea id="event-description" maxlength="500" required></textarea>
+              <div class="actions">
+                <button type="button" class="secondary" id="event-preview">Voir mon aperçu</button>
+                <button type="submit">Envoyer l’annonce à la modération</button>
+              </div>
+              <article id="event-preview-result" class="service-preview-result" hidden tabindex="-1" aria-live="polite">
+                <span class="post-category">Aperçu non publié</span>
+                <strong id="event-preview-title"></strong>
+                <p id="event-preview-date"></p>
+                <p id="event-preview-author"></p>
+                <p id="event-preview-description"></p>
+              </article>
+            </form>
+            <p id="event-status" role="status" aria-live="polite"></p>
+          </details>
+        </section>
+        <div id="feed">
+        <aside class="ad" aria-label="Emplacement publicitaire"><strong>Publicité · en préparation</strong><p>Aucune publicité ni aucun suivi n’est actif.</p></aside>
+        <div id="feed-first" aria-live="polite"></div>
+        <section id="video-formats" class="video-formats" aria-labelledby="video-title">
+          <span class="eyebrow">DÉCOUVRIR</span>
+          <h2 id="video-title">Le fil vidéo</h2>
+          <p>Faites défiler ces exemples fictifs et muets, indépendants de la recherche et des filtres. Vos vidéos validées apparaissent dans le fil des publications.</p>
+          <div class="video-reel" id="video-reel" tabindex="0" aria-label="Exemples de vidéos, faites défiler verticalement">
+            <article class="reel-slide">
+              <video controls muted loop playsinline preload="metadata" aria-label="Exemple muet : vie locale"><source src="/media/exemple-1.webm" type="video/webm">La lecture vidéo n’est pas disponible dans ce navigateur.</video>
+              <div><strong>Vie locale</strong><span>Exemple fictif · vidéo muette</span></div>
+            </article>
+            <article class="reel-slide">
+              <video controls muted loop playsinline preload="metadata" aria-label="Exemple muet : rencontres"><source src="/media/exemple-2.webm" type="video/webm">La lecture vidéo n’est pas disponible dans ce navigateur.</video>
+              <div><strong>Rencontres</strong><span>Exemple fictif · vidéo muette</span></div>
+            </article>
+            <article class="reel-slide">
+              <video controls muted loop playsinline preload="metadata" aria-label="Exemple muet : projets"><source src="/media/exemple-3.webm" type="video/webm">La lecture vidéo n’est pas disponible dans ce navigateur.</video>
+              <div><strong>Projets professionnels</strong><span>Exemple fictif · vidéo muette</span></div>
+            </article>
+          </div>
+          <div class="reel-actions">
+            <button type="button" class="secondary" id="video-previous" disabled>Vidéo précédente</button>
+            <span id="video-position" aria-live="polite">Vidéo 1 sur 3</span>
+            <button type="button" class="secondary" id="video-next">Vidéo suivante</button>
+          </div>
+          <div class="video-grid">
+            <article><span aria-hidden="true">▶</span><div><strong>Moments courts</strong><p>Partager une idée ou un instant local.</p></div></article>
+            <article><span aria-hidden="true">▷</span><div><strong>Vidéos et découvertes</strong><p>Présenter un projet plus en détail.</p></div></article>
+          </div>
+        </section>
+        <section id="services" aria-labelledby="services-title">
+          <span class="eyebrow">À DÉVELOPPER</span>
+          <h2 id="services-title">Entre voisins</h2>
+          <div class="service-item" id="troc-dons"><h3>Troc et dons</h3><p>Un service indépendant est en préparation. Le dépôt et les contacts ne sont pas disponibles ici.</p></div>
+          <div class="service-item" id="services-voisins">
+            <h3>Services entre voisins</h3>
+            <p>Les annonces de travail rémunéré sont en préparation. Aucun dépôt, contact, paiement ou réservation n’est disponible.</p>
+            <details class="service-preview">
+              <summary>Essayer la présentation d’une annonce</summary>
+              <p>L’aperçu n’est pas publié. Sans sauvegarde volontaire, il disparaît au rechargement. Utilisez des exemples fictifs, sans coordonnées ni données personnelles.</p>
+              <p id="service-preview-feedback" role="status" aria-live="polite"></p>
+              <form id="service-preview-form">
+                <fieldset id="service-preview-fields">
+                <label for="service-kind">Je souhaite</label>
+                <select id="service-kind"><option value="offer">Proposer un service</option><option value="request">Chercher un service</option></select>
+                <label for="service-title">Titre de l’annonce</label>
+                <input id="service-title" maxlength="80" required>
+                <label for="service-city">Commune</label>
+                <input id="service-city" maxlength="80" required>
+                <label for="service-description">Description</label>
+                <textarea id="service-description" maxlength="500" required></textarea>
+                <div class="actions">
+                  <button type="submit">Voir mon aperçu</button>
+                  <button type="button" class="secondary" id="service-preview-clear">Effacer l’aperçu</button>
+                </div>
+                </fieldset>
+              </form>
+              <div id="service-draft-controls" hidden>
+                <p>Un brouillon privé peut être conservé sur cet ordinateur dans le compte du réseau. Il n’est pas une annonce et ne peut pas être publié.</p>
+                <div class="actions">
+                  <button type="button" class="secondary" id="service-draft-load">Charger mon brouillon</button>
+                  <button type="button" class="secondary" id="service-draft-save" disabled>Enregistrer mon brouillon</button>
+                  <button type="button" class="secondary" id="service-draft-delete" disabled>Supprimer mon brouillon</button>
+                </div>
+                <p id="service-draft-status" role="status" aria-live="polite">Chargez votre brouillon avant de l’enregistrer.</p>
+              </div>
+              <article id="service-preview-result" class="service-preview-result" hidden aria-live="polite">
+                <span class="post-category">Aperçu non publié</span>
+                <strong id="service-preview-kind"></strong>
+                <h4 id="service-preview-title"></h4>
+                <p id="service-preview-city"></p>
+                <p id="service-preview-description"></p>
+                <p>Aucun contact ni paiement n’est possible depuis cet aperçu.</p>
+              </article>
+            </details>
+          </div>
+        </section>
+        <div id="feed-rest" aria-live="polite"></div>
+        </div>
+        <div class="feed-actions">
+          <button type="button" class="secondary" id="load-more" hidden>Afficher plus de publications</button>
+          <a class="back-to-feed" href="#feed-title">↑ Retour au début des publications</a>
+        </div>
+      </section>
+    </div>
+    <section id="admin" hidden aria-labelledby="admin-title">
+      <h2 id="admin-title">Administration du réseau</h2>
+      <p>Vérifiez les messages avant publication et examinez les signalements.</p>
+      <button type="button" class="secondary" id="refresh-admin">Actualiser la modération</button>
+      <h3>Publications</h3><div id="moderation"></div>
+      <h3>Signalements</h3><div id="reports"></div>
+    </section>
+  </main>
+</body>
+</html>

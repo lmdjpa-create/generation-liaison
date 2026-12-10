@@ -131,11 +131,11 @@ test('daily discoveries are grouped with the recipe for both roles', () => {
     ['aidant-daily-recipe-no-senior', 'aidant-no-senior']
   ]) {
     const sectionStart = source.indexOf(`id="${sectionId}"`);
-    const sectionEnd = source.indexOf('</details>', sectionStart);
+    const sectionEnd = source.indexOf(`id="daily-discoveries-${role}"`, sectionStart) + 1;
     const section = source.slice(sectionStart, sectionEnd);
     assert.match(section, /Mes découvertes du jour/);
     assert.match(section, /Recette du jour/);
-    assert.match(section, new RegExp(`id="daily-discoveries-${role}"`));
+    assert.ok(sectionEnd > sectionStart);
   }
 });
 
@@ -324,4 +324,70 @@ test('written ingredients select recipes containing the requested ingredient', (
     actualiserRecetteDuJour();
   `, context);
   assert.match(nodes.get('senior-recipe-title').textContent.toLowerCase(), /pomme/);
+});
+
+test('limites, signalement, contraste et orientation sont présents et nettoyés à la déconnexion', () => {
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  for (const id of ['settings-limits', 'settings-concern-report', 'high-contrast-toggle', 'reg-guide-q3']) {
+    assert.ok(source.includes(`id="${id}"`), id);
+  }
+  assert.match(source, /appelez le 15 ou le 112/);
+  assert.match(source, /'senior-large', 'high-contrast'/);
+  assert.match(server, /app\.post\('\/api\/account\/concern-report', requireAuth/);
+  assert.match(server, /confirmed !== true/);
+  assert.match(server, /app\.get\('\/api\/admin\/concern-reports', requireAuth, requireAdmin/);
+});
+
+test('le résumé du carnet exige confirmation, premium et IA active', () => {
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const route = server.slice(server.indexOf("app.post('/api/assistant/journal-summary'"));
+  const body = route.slice(0, route.indexOf("app.get('/api/assistant/context/today'"));
+  assert.match(body, /hasActivePremium/);
+  assert.match(body, /confirmed !== true/);
+  assert.match(body, /app_ai_settings/);
+  assert.match(body, /limitAssistantMessages/);
+  assert.match(source, /resumerCarnetLouis\('senior'\)/);
+  assert.match(source, /resumerCarnetLouis\('aidant'\)/);
+});
+
+test('le résumé du carnet est autorisé pour les comptes établissement et soignant', () => {
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.equal(server.split("req.path === '/api/assistant/journal-summary'").length - 1, 2);
+  assert.match(source, /resumerCarnetLouis\(prefix\)/);
+});
+
+test('daily digest setting is opt-in, loaded on demand and server-backed', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(html, /id="daily-digest-enabled"[^>]*disabled/);
+  assert.match(html, /\/api\/account\/daily-digest/);
+  assert.match(server, /app\.put\('\/api\/account\/daily-digest'/);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'auth.js'), 'utf8'), /daily_digest_enabled BOOLEAN NOT NULL DEFAULT FALSE/);
+});
+
+test('daily digest sends only when unread notifications exist and marks the account served', async () => {
+  const { sendNextDailyDigest } = require('../daily-digest');
+  const run = async (row) => {
+    const queries = [];
+    const client = {
+      query: async (sql, params) => {
+        queries.push(sql.trim().split(/\s+/)[0]);
+        if (/^SELECT/.test(sql.trim())) return { rows: row ? [row] : [] };
+        return { rows: [] };
+      },
+      release() {}
+    };
+    const sent = [];
+    const result = await sendNextDailyDigest({ connect: async () => client }, async (email, data) => { sent.push({ email, data }); });
+    return { result, sent, queries };
+  };
+  const withUnread = await run({ id: 7, name: 'Ana', email: 'a@example.com', unread: 3, today: '2026-12-10' });
+  assert.equal(withUnread.result, true);
+  assert.equal(withUnread.sent[0].data.unread, 3);
+  assert.equal(withUnread.sent[0].data.idempotencyKey, 'daily-digest-7-2026-12-10');
+  assert.ok(withUnread.queries.includes('UPDATE'));
+  const none = await run({ id: 8, name: 'Bo', email: 'b@example.com', unread: 0, today: '2026-12-10' });
+  assert.equal(none.sent.length, 0);
+  assert.ok(none.queries.includes('UPDATE'));
+  assert.equal((await run(null)).result, false);
 });

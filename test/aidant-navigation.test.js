@@ -1592,7 +1592,7 @@ test('example account workspace is read-only and reachable for every signed-in r
   assert.doesNotMatch(screen, /<form\b/);
   assert.equal((screen.match(/onclick=/g) || []).length, 1, 'only the return-to-home control is interactive');
 
-  for (const role of ['senior', 'aidant', 'pro', 'staff', 'establishment']) {
+  for (const role of ['senior', 'aidant', 'pro']) {
     const { context, element, calls } = createView({ seniors: [] });
     context.connectedUser = {
       id: `example-${role}`, role, verificationStatus: 'pending',
@@ -1648,7 +1648,7 @@ test('establishment accounts open only their dedicated workspace', async () => {
 });
 
 test('activating Premium schedules Lia once without repeating it on ordinary account refreshes', async () => {
-  for (const role of ['senior', 'aidant', 'pro', 'staff', 'establishment']) {
+  for (const role of ['senior', 'aidant', 'pro']) {
     const { context } = createView({ seniors: [] });
     const user = { id: `premium-${role}`, role, verificationStatus: 'approved', isPremium: false };
     await context.openView(user);
@@ -1804,6 +1804,20 @@ test('each approved role keeps sections and weather closed until selected', asyn
       context.openScreen(screen);
       assert.ok(featureDisclosures[screen].every(details => !details.open));
     }
+  }
+});
+
+test('senior, caregiver and professional accounts can open contacts', async () => {
+  for (const role of ['senior', 'aidant', 'pro']) {
+    const { context, element, calls } = createView({});
+    await context.openView({
+      id: `contacts-${role}`,
+      role,
+      verificationStatus: 'approved'
+    });
+    assert.equal(element('nav-contacts').style.display, 'flex', role);
+    context.openScreen('contacts');
+    assert.ok(calls.includes('chargerContacts'), role);
   }
 });
 

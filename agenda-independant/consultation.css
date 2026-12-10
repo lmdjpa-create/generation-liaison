@@ -1,0 +1,53 @@
+:root { color-scheme: light; font-family: system-ui, sans-serif; color: #3d342d; background: #faf7f1; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; line-height: 1.6; }
+main { max-width: 76rem; margin: auto; padding: 1rem 1rem 3rem; }
+header, section { border-radius: 1rem; padding: clamp(1rem, 3vw, 2rem); margin-top: 1rem; }
+header { background: #f5e5ce; }
+section { background: #fff; }
+header, section, .ad-slot, .results .date-heading, .event { background-clip: padding-box; border: 5px solid #e8ded2; }
+h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.15; margin: .6rem 0 1rem; }
+h2 { font-size: 1.35rem; line-height: 1.3; }
+h3 { font-size: 1.15rem; margin: .5rem 0; }
+p { margin: .5rem 0 1rem; }
+a { color: #86451b; text-underline-offset: .2em; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid #356c77; outline-offset: 3px; }
+.badge { display: inline-block; color: #694500; background: #fff7e2; border-radius: 2rem; padding: .25rem .75rem; font-weight: 700; }
+.quick-links { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.25rem; }
+.quick-links a { display: inline-block; background: #fff; border: 1px solid #d6bd9f; border-radius: 2rem; padding: .45rem .9rem; font-weight: 650; }
+.primary-search { border-top: .35rem solid #a35423; }
+.primary-search .fields { margin-bottom: 1rem; }
+.primary-search [role=status]:empty, .primary-search .actions:empty { display: none; }
+.primary-search input:not([type=checkbox]), .primary-search select { min-height: 3rem; padding: .5rem .6rem; line-height: 1.5; }
+.search-privacy { margin-top: 1rem; font-size: .9rem; }
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+label { display: block; font-weight: 650; margin-bottom: .35rem; }
+input, select, button, textarea { font: inherit; }
+input, select, textarea { width: 100%; min-height: 2.8rem; border: 1px solid #a48f7c; border-radius: .5rem; padding: .6rem; color: #3d342d; background: #fff; }
+.check { display: flex; align-items: flex-start; gap: .6rem; margin-top: 1rem; }
+.check input { flex: 0 0 auto; width: 1.2rem; min-height: 1.2rem; margin: .25rem 0 0; }
+.date-filters { margin-top: 1rem; }
+#agenda-links-group-choice { margin-bottom: 1rem; }
+.agenda-links-panel > summary { display: inline-block; min-height: 2.8rem; border: 1px solid #86451b; border-radius: .5rem; padding: .6rem 1rem; color: #743d1a; background: #fff; cursor: pointer; font-weight: 650; }
+.agenda-links-panel > summary::before { content: "\25B8"; margin-right: .5rem; }
+.agenda-links-panel[open] > summary::before { content: "\25BE"; }
+.agenda-links-panel > summary:focus-visible { outline: 3px solid #356c77; outline-offset: 3px; }
+.agenda-links-panel[open] > summary { margin-bottom: 1rem; }
+textarea { min-height: 7rem; resize: vertical; }
+.description { margin: 1rem 0; }
+.actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
+button { min-height: 2.8rem; border: 1px solid #86451b; border-radius: .5rem; padding: .6rem 1rem; color: #fff; background: #86451b; cursor: pointer; font-weight: 650; }
+button.secondary { color: #743d1a; background: #fff; }
+button:disabled { opacity: .6; cursor: not-allowed; }
+.results { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; }
+.results .date-heading { margin: 1rem 0 0; padding: .5rem .75rem; border-left-color: #a35423; border-radius: .6rem; background-color: #f5e5ce; font-size: 1.15rem; text-transform: capitalize; }
+.ad-slot { margin-top: 1rem; padding: .8rem 1rem; border-radius: .6rem; background-color: #fffcf8; }
+.ad-slot p { margin: .25rem 0 0; }
+.event { background-color: #edf0f3; color: #20313c; border-radius: 18px 18px 18px 4px; padding: 12px 15px; min-width: 0; overflow-wrap: anywhere; }
+.event .event-place { color: #743d1a; font-weight: 700; margin: 0; }
+.event h3 { margin: .15rem 0 .35rem; }
+.event p { margin-bottom: .4rem; white-space: pre-wrap; }
+.event .event-attribution { font-size: .85rem; }
+footer { color: #6a5a4d; }
+@media (max-width: 600px) { .fields { grid-template-columns: 1fr; } }

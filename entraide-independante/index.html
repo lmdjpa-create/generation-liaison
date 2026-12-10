@@ -1,0 +1,1088 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Entraide près de chez moi — dons et troc indépendants</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #183a32; background: #f4f7f3; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; line-height: 1.6; }
+    main { max-width: 78rem; margin: auto; padding: 1.5rem clamp(1rem, 4vw, 3rem) 4rem; }
+    header { padding: clamp(1.5rem, 5vw, 3rem); background: #dfede2; border-radius: 1.5rem; }
+    h1 { font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.15; max-width: 20ch; margin: .6rem 0 1rem; }
+    h2 { font-size: 1.6rem; line-height: 1.3; margin: 0 0 1rem; }
+    h3 { font-size: 1.15rem; line-height: 1.4; margin: .5rem 0; }
+    p { margin: .5rem 0 1rem; }
+    a { color: #075c42; text-underline-offset: .2em; }
+    a:hover { color: #003c2c; }
+    button, input, select, textarea { font: inherit; }
+    button, .button { min-height: 2.8rem; border-radius: .6rem; padding: .6rem 1rem; border: 1px solid #166445; background: #166445; color: #fff; cursor: pointer; font-weight: 650; text-align: center; }
+    button:hover:not(:disabled), .button:hover { background: #0d4934; color: #fff; }
+    button.secondary { background: #fff; color: #18553f; }
+    button.danger { background: #fff; color: #9a2525; border-color: #9a2525; }
+    button:disabled { opacity: .65; cursor: not-allowed; }
+    .button { display: inline-block; text-decoration: none; }
+    :focus-visible { outline: 3px solid #b45d00; outline-offset: 3px; }
+    input:not([type=checkbox]), select, textarea { width: 100%; min-height: 2.8rem; border: 1px solid #80988a; border-radius: .5rem; padding: .6rem; background: #fff; color: #183a32; }
+    textarea { min-height: 7rem; resize: vertical; }
+    label { display: block; font-weight: 650; margin-bottom: .35rem; }
+    input[type=checkbox] { flex: 0 0 auto; width: 1.2rem; height: 1.2rem; accent-color: #166445; margin-top: .25rem; }
+    .check { display: flex; gap: .65rem; align-items: flex-start; font-weight: 450; }
+    .field { margin: 1rem 0; }
+    .row { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1rem; }
+    .services { margin: 1.5rem 0; }
+    .service, .panel, .listing, .request, .report { background: #fff; border: 1px solid #ccdad0; border-radius: 1rem; padding: 1.5rem; min-width: 0; overflow-wrap: anywhere; }
+    .service { display: flex; flex-direction: column; }
+    .service .promotion { margin-top: auto; padding-top: 1rem; border-top: 1px solid #dce5de; }
+    .ad-slot { padding: .8rem; border: 1px dashed #80988a; border-radius: .5rem; margin: 1rem 0; background: #f6f7f4; font-size: .9rem; }
+    .ad-slot p { margin: .3rem 0; }
+    .service h2 { font-size: 1.3rem; margin-top: .7rem; }
+    .panel { margin-top: 1.5rem; }
+    .badge { display: inline-block; padding: .2rem .65rem; border-radius: 1rem; background: #e5efe7; color: #23503d; font-weight: 650; font-size: .9rem; }
+    .badge.pending { background: #fff0cf; color: #70500b; }
+    #annonces { background: #f7faf6; }
+    #listing-search-form { display: grid; grid-template-columns: 2fr 1.4fr 1fr auto; align-items: end; gap: .75rem; padding: 1rem; background: #e7f0e8; border-radius: .8rem; }
+    #listing-search-form .field { margin: 0; min-width: 0; }
+    #listing-search-form .row { align-items: stretch; }
+    .kind-shortcuts { margin: 1rem 0 0; }
+    .kind-shortcuts button[aria-pressed="true"] { background: #166445; color: #fff; }
+    #listings { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
+    #listings .listing { box-shadow: 0 3px 12px rgba(24, 58, 50, .07); }
+    #listings .listing h3 { font-size: 1.25rem; }
+    .listing-city-filter { margin: 0 0 .75rem; }
+    .notice { border-left: 4px solid #6b876e; background: #edf3ee; padding: 1rem; border-radius: .5rem; margin: 1rem 0; }
+    .warning { border-color: #a66007; background: #fff6e5; color: #654300; }
+    #feedback { border: 1px solid #166445; padding: 1rem; border-radius: .6rem; margin: 1rem 0; background: #e6f3e9; overflow-wrap: anywhere; }
+    #feedback.error { border-color: #a22b2b; color: #8b2020; background: #fff0ee; }
+    .muted { color: #53675c; font-size: .95rem; }
+    .plain { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .stack > * + * { margin-top: 1rem; }
+    .conversation { padding-top: 1rem; margin-top: 1rem; border-top: 1px solid #ccdad0; }
+    .messages { max-height: 25rem; overflow-y: auto; padding: .5rem; background: #f5f7f4; border-radius: .5rem; }
+    .message { padding: .75rem; margin: .5rem 0; background: #fff; border-radius: .5rem; border-left: 3px solid #b9ccbc; }
+    .message.own { border-color: #166445; background: #e5f1e7; }
+    .message p { margin: .25rem 0; }
+    details { margin: 1rem 0; }
+    summary { cursor: pointer; font-weight: 650; }
+    footer { padding: 2rem 0; color: #53675c; }
+    .skip { position: absolute; left: -10000px; }
+    .skip:focus { left: 1rem; top: 1rem; z-index: 10; background: #fff; padding: 1rem; }
+    @media (max-width: 900px) { #listing-search-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 540px) { .row > button { flex: 1; } .panel, .listing, .request, .report, .service { padding: 1rem; } #listing-search-form { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#annonces">Aller aux annonces</a>
+  <main>
+    <header>
+      <span class="badge">Application indépendante · sans paiement</span>
+      <h1>Entraide près de chez moi</h1>
+      <p>Donnez une seconde vie aux objets. Consultez les annonces librement, puis échangez avec l’accord de leur auteur.</p>
+      <div class="row"><a class="button" href="#annonces">Voir les annonces</a><a href="#compte">Mon compte indépendant</a></div>
+    </header>
+
+    <div class="grid services" aria-label="Les trois projets">
+      <article class="service" id="service-exchange">
+        <span class="badge" id="service-status">Vérification de la disponibilité…</span>
+        <h2>Dons et troc</h2>
+        <p>Annonces approuvées consultables sans connexion. Inscription gratuite, participation volontaire et accord du donneur avant tout contact.</p>
+        <aside class="ad-slot" aria-label="Publicité dons et troc en préparation"><strong>Publicité · en préparation</strong><p>Emplacement réservé. Aucune publicité réelle, aucun script externe, cookie ou suivi.</p></aside>
+        <p class="promotion"><span class="muted">Promotion distincte de la publicité</span><br><a href="https://generation-liaison.fr/" target="_blank" rel="noopener noreferrer">Découvrir Génération Liaison</a></p>
+      </article>
+      <article class="service" id="service-social">
+        <span class="badge">En préparation · indisponible</span>
+        <h2>Réseau social local</h2>
+        <p>Un projet de fil de nouvelles et d’échanges entre voisins. Aucun réseau social n’est encore disponible ici.</p>
+        <aside class="ad-slot" aria-label="Publicité réseau social en préparation"><strong>Publicité · en préparation</strong><p>Emplacement réservé. Aucune publicité réelle, aucun script externe, cookie ou suivi.</p></aside>
+        <p class="promotion"><span class="muted">Promotion distincte de la publicité</span><br><a href="https://generation-liaison.fr/" target="_blank" rel="noopener noreferrer">Découvrir Génération Liaison</a></p>
+      </article>
+      <article class="service" id="service-agenda">
+        <span class="badge">En préparation · indisponible</span>
+        <h2>Agenda associatif</h2>
+        <p>Un projet pour trouver par commune des rencontres, ateliers et brocantes. Aucun agenda ni inscription à un événement n’est encore disponible.</p>
+        <aside class="ad-slot" aria-label="Publicité agenda en préparation"><strong>Publicité · en préparation</strong><p>Emplacement réservé. Aucune publicité réelle, aucun script externe, cookie ou suivi.</p></aside>
+        <p class="promotion"><span class="muted">Promotion distincte de la publicité</span><br><a href="https://generation-liaison.fr/" target="_blank" rel="noopener noreferrer">Découvrir Génération Liaison</a></p>
+      </article>
+    </div>
+    <aside class="notice" aria-label="Indépendance des comptes">
+      <strong>Votre compte ici est distinct de Génération Liaison.</strong>
+      <p>Les comptes extérieurs n’accèdent ni aux services ni aux données privées de Génération Liaison. L’accès direct avec un compte Génération Liaison n’est pas opérationnel : une fédération sécurisée reste à concevoir. Ces liens promotionnels ne connectent pas vos comptes.</p>
+    </aside>
+    <div id="feedback" role="status" aria-live="polite" tabindex="-1" hidden></div>
+    <noscript><p class="notice warning">Activez JavaScript pour consulter les annonces et utiliser ce pilote.</p></noscript>
+    <p id="disabled-notice" class="notice warning" hidden><strong>Le pilote dons/troc est désactivé côté serveur.</strong> Aucune annonce ni action d’entraide n’est disponible. Votre compte indépendant peut rester accessible. Le réseau social et l’agenda sont toujours en préparation.</p>
+
+    <section class="panel" id="annonces" aria-labelledby="listings-title">
+      <div class="row"><h2 id="listings-title">Les annonces locales</h2><a id="deposit-link" class="button" href="#compte" hidden>Déposer une annonce</a><button id="refresh-listings" class="secondary" type="button">Actualiser les annonces</button></div>
+      <p class="notice warning"><strong>Ni vente ni paiement.</strong> Ne publiez aucun nom réel, email, téléphone, adresse précise ou information médicale. Les textes doivent être contrôlés par l’équipe avant publication. La commune est déclarative, pas une preuve de résidence.</p>
+      <div class="row kind-shortcuts" role="group" aria-label="Filtrer rapidement par type d’annonce">
+        <button type="button" class="secondary" data-kind-shortcut="" aria-pressed="true">Tout voir</button>
+        <button type="button" class="secondary" data-kind-shortcut="don" aria-pressed="false">Dons</button>
+        <button type="button" class="secondary" data-kind-shortcut="troc" aria-pressed="false">Troc</button>
+      </div>
+      <p class="muted">Ces raccourcis appliquent aussi les mots et la commune saisis ci-dessous.</p>
+      <form id="listing-search-form">
+        <div class="field"><label for="listing-search">Rechercher un objet ou un mot</label><input id="listing-search" type="search" maxlength="100" autocomplete="off"></div>
+        <div class="field"><label for="city-filter">Commune</label><input id="city-filter" type="search" placeholder="Nom de la commune" maxlength="80" autocomplete="off"></div>
+        <div class="field"><label for="kind-filter">Type d’annonce</label><select id="kind-filter"><option value="">Tous les types</option><option value="don">Dons</option><option value="troc">Troc</option></select></div>
+        <div class="row"><button id="search-listings" type="submit">Rechercher</button><button id="clear-listing-search" class="secondary" type="button">Effacer les filtres</button></div>
+      </form>
+      <p id="listings-summary" class="muted" aria-live="polite">Chargement des annonces…</p>
+      <div id="listings" class="grid"></div>
+      <button id="more-listings" class="secondary" type="button" hidden>Charger d’autres annonces</button>
+    </section>
+
+    <section class="panel" id="compte" aria-labelledby="account-title">
+      <h2 id="account-title">Votre compte indépendant</h2>
+      <div id="signed-out">
+        <p>Inscription gratuite pour participer. Un compte ne révèle aucune information sur le donneur : sa demande de contact doit être acceptée, puis ses informations partagées volontairement.</p>
+        <div class="row"><button type="button" id="mode-login" class="secondary" aria-pressed="true">Connexion</button><button type="button" id="mode-register" class="secondary" aria-pressed="false">Inscription gratuite</button></div>
+        <form id="auth-form">
+          <div class="field"><label for="auth-email">Votre email</label><input id="auth-email" type="email" required maxlength="254" autocomplete="username"></div>
+          <div class="field"><label for="auth-password">Mot de passe propre à cette application (12 à 128 caractères)</label><input id="auth-password" type="password" required minlength="12" maxlength="128" autocomplete="current-password"></div>
+          <label class="check" id="register-consent-row" hidden><input id="register-consent" type="checkbox">Je crée un compte gratuit indépendant, sans accès à Génération Liaison. Je n’utilise pas le mot de passe de ce site.</label>
+          <p id="email-availability" class="muted">Vérification email et récupération du mot de passe : disponibilité en cours de vérification. La session reste seulement en mémoire dans cet onglet ; un rechargement demande une nouvelle connexion.</p>
+          <button id="auth-submit" type="submit">Se connecter</button>
+        </form>
+        <details id="reset-section" hidden>
+          <summary>Mot de passe oublié</summary>
+          <p>La récupération est réservée aux adresses déjà vérifiées. Si votre demande est admissible et que l’envoi aboutit, vous recevrez un code valable 15 minutes. Sinon, réessayez plus tard.</p>
+          <form id="reset-request-form">
+            <div class="field"><label for="reset-email">Email du compte indépendant</label><input id="reset-email" type="email" required maxlength="254" autocomplete="username"></div>
+            <button type="submit">Demander un code</button>
+          </form>
+          <form id="reset-form">
+            <div class="field"><label for="reset-code">Code reçu par email</label><input id="reset-code" required minlength="43" maxlength="43" autocomplete="one-time-code" spellcheck="false"></div>
+            <div class="field"><label for="reset-password">Nouveau mot de passe</label><input id="reset-password" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></div>
+            <div class="field"><label for="reset-password-confirm">Confirmer le nouveau mot de passe</label><input id="reset-password-confirm" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></div>
+            <button type="submit">Réinitialiser mon mot de passe</button>
+          </form>
+        </details>
+      </div>
+      <div id="signed-in" hidden>
+        <p id="account-summary"></p>
+        <button id="logout" class="secondary" type="button">Se déconnecter</button>
+        <p id="account-email-status" class="notice"></p>
+        <section id="verification-section" hidden aria-labelledby="verification-title">
+          <h3 id="verification-title">Vérifier mon email</h3>
+          <p>Demandez un code, puis recopiez-le ici dans les 15 minutes. Ne le partagez avec personne.</p>
+          <button id="send-verification" class="secondary" type="button">Envoyer un code de vérification</button>
+          <form id="verification-form">
+            <div class="field"><label for="verification-code">Code reçu par email</label><input id="verification-code" required minlength="43" maxlength="43" autocomplete="one-time-code" spellcheck="false"></div>
+            <button type="submit">Vérifier mon email</button>
+          </form>
+        </section>
+        <div id="participation-area" hidden>
+          <form id="participation-form">
+            <p>La consultation reste libre. Participer est facultatif.</p>
+            <label class="check"><input id="participation-consent" type="checkbox" required>Je souhaite participer volontairement aux dons/troc gratuits. Je respecte la confidentialité, la modération et le consentement au contact.</label>
+            <button type="submit" id="join-pilot">Participer volontairement</button>
+          </form>
+          <div id="participation-active" hidden><p class="badge">Participation active</p><button id="leave-pilot" class="danger" type="button">Quitter le pilote et retirer mes échanges</button></div>
+        </div>
+        <details id="change-password-section">
+          <summary>Changer mon mot de passe indépendant</summary>
+          <p>Votre mot de passe actuel est nécessaire. Le changement déconnecte toutes vos sessions sur ce service, y compris cet onglet.</p>
+          <form id="change-password-form">
+            <div class="field"><label for="current-password">Mot de passe actuel</label><input id="current-password" type="password" required minlength="12" maxlength="128" autocomplete="current-password"></div>
+            <div class="field"><label for="new-password">Nouveau mot de passe (12 à 128 caractères)</label><input id="new-password" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></div>
+            <div class="field"><label for="confirm-password">Confirmer le nouveau mot de passe</label><input id="confirm-password" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></div>
+            <button type="submit">Changer mon mot de passe</button>
+          </form>
+        </details>
+        <details id="delete-account-section">
+          <summary>Supprimer mon compte indépendant</summary>
+          <p class="notice warning">Suppression définitive du compte, de vos annonces, demandes, messages et informations partagées. Les preuves de signalement anonymisées peuvent rester 90 jours. Aucun compte Génération Liaison n’est concerné.</p>
+          <form id="delete-account-form">
+            <div class="field"><label for="delete-password">Confirmer avec votre mot de passe indépendant</label><input id="delete-password" type="password" required minlength="12" maxlength="128" autocomplete="current-password"></div>
+            <label class="check"><input id="delete-consent" type="checkbox" required>Je souhaite supprimer définitivement mon compte indépendant et ses échanges.</label>
+            <button class="danger" type="submit">Supprimer définitivement mon compte</button>
+          </form>
+        </details>
+      </div>
+    </section>
+
+    <section class="panel" id="deposit-area" hidden aria-labelledby="deposit-title">
+      <h2 id="deposit-title">Déposer une annonce</h2>
+      <p>Votre annonce sera <strong>en attente de validation humaine</strong>. Vous pouvez la retirer à tout moment. Les photos, prix, paiements et coordonnées personnelles ne sont pas acceptés.</p>
+      <form id="listing-form">
+        <div class="field"><label for="listing-kind">Type d’annonce</label><select id="listing-kind" required><option value="don">Don</option><option value="troc">Troc</option></select></div>
+        <div class="field"><label for="listing-title">Titre public (100 caractères maximum)</label><input id="listing-title" required maxlength="100"></div>
+        <div class="field"><label for="listing-description">Description publique, sans donnée privée (1 000 caractères maximum)</label><textarea id="listing-description" required maxlength="1000"></textarea></div>
+        <div class="field"><label for="listing-city">Commune uniquement, pas d’adresse</label><input id="listing-city" required maxlength="80" placeholder="Exemple : Lyon" autocomplete="off"></div>
+        <label class="check"><input id="listing-consent" type="checkbox" required>J’ai vérifié que ces textes publics ne contiennent aucune donnée privée, adresse précise, téléphone, lien ni demande de paiement.</label>
+        <button type="submit">Soumettre à la modération</button>
+      </form>
+    </section>
+
+    <section class="panel" id="contacts-area" hidden aria-labelledby="contacts-title">
+      <div class="row"><h2 id="contacts-title">Mes demandes et contacts</h2><button id="refresh-contacts" class="secondary" type="button">Actualiser les demandes</button></div>
+      <p>Pas de message avant acceptation. Actualisez les demandes pour voir les messages non lus. Le refus et la fermeture sont définitifs. Aucun contact n’ouvre la messagerie de Génération Liaison.</p>
+      <div id="contacts" class="stack"></div>
+      <button id="more-contacts" class="secondary" type="button" hidden>Charger d’autres demandes</button>
+    </section>
+
+    <section class="panel" id="moderation-area" hidden aria-labelledby="moderation-title">
+      <div class="row"><h2 id="moderation-title">Équipe de modération</h2><button id="refresh-admin" class="secondary" type="button">Actualiser la modération</button></div>
+      <p class="notice warning">Accès réservé aux comptes administrateurs autonomes. L’équipe doit lire tous les textes et vérifier l’absence de données privées et de paiement avant approbation. Elle ne voit pas les conversations privées.</p>
+      <section id="accounts-area" aria-labelledby="accounts-title">
+        <div class="row"><h3 id="accounts-title">Comptes de l’entraide</h3><button id="refresh-accounts" class="secondary" type="button">Actualiser les comptes</button></div>
+        <p class="notice">Comptes propres à ce service. La suspension déconnecte le membre, retire ses annonces du public et met ses contacts en pause. Après réactivation, ses annonces nécessitent une nouvelle validation humaine. Aucun compte ou droit Génération Liaison n’est modifié.</p>
+        <form id="account-search-form" class="row">
+          <div class="field"><label for="account-search">Rechercher un compte par email</label><input id="account-search" type="search" maxlength="254" autocomplete="off"></div>
+          <button type="submit">Rechercher</button>
+        </form>
+        <p id="accounts-summary" class="muted" aria-live="polite"></p>
+        <div id="admin-accounts" class="grid"></div>
+        <button id="more-accounts" class="secondary" type="button" hidden>Charger d’autres comptes de l’entraide</button>
+      </section>
+      <div id="exchange-moderation" hidden>
+      <h3>Annonces à examiner</h3><div id="admin-listings" class="grid"></div>
+      <button id="more-admin-listings" class="secondary" type="button" hidden>Charger d’autres annonces à examiner</button>
+      <h3>Signalements</h3>
+      <p>Documentez la décision. Résoudre ou classer un signalement ne retire pas automatiquement l’annonce.</p>
+      <div id="admin-reports" class="stack"></div>
+      <button id="more-admin-reports" class="secondary" type="button" hidden>Charger d’autres signalements</button>
+      </div>
+    </section>
+    <footer>Entraide indépendante · dons et troc sans paiement · réseau social et agenda en préparation.</footer>
+  </main>
+  <script>
+    'use strict';
+    (() => {
+      const $ = id => document.getElementById(id);
+      const root = '/api/local-exchange';
+      const adminRoot = '/api/admin/local-exchange';
+      let token = null;
+      let user = null;
+      let revision = 0;
+      let enabled = null;
+      let emailAvailable = false;
+      let authMode = 'login';
+      let listings = [];
+      let listingRevision = 0;
+      let listingFilters = { q: '', city: '', kind: '' };
+      let requests = [];
+      let adminListings = [];
+      let reports = [];
+      let accounts = [];
+      let accountsOffset = 0;
+      let accountsFilter = '';
+      let accountsRevision = 0;
+      let openedRequest = null;
+      let fieldCount = 0;
+      const states = { pending: 'En attente', published: 'Publiée', accepted: 'Acceptée', refused: 'Refusée', closed: 'Fermée', open: 'À traiter', resolved: 'Résolu', dismissed: 'Classé' };
+      class StaleSession extends Error {}
+
+      function node(tag, content, attributes = {}) {
+        const element = document.createElement(tag);
+        if (content !== undefined) element.textContent = content;
+        for (const [key, value] of Object.entries(attributes)) {
+          if (value !== false && value !== undefined) element.setAttribute(key, value === true ? '' : String(value));
+        }
+        return element;
+      }
+      function button(label, handler, className = 'secondary') {
+        const element = node('button', label, { type: 'button', class: className });
+        element.addEventListener('click', () => run(element, handler));
+        return element;
+      }
+      function field(form, label, tag = 'input', attributes = {}) {
+        const wrapper = node('div', undefined, { class: 'field' });
+        const input = node(tag, undefined, { id: `field-${++fieldCount}`, ...attributes });
+        wrapper.append(node('label', label, { for: input.id }), input);
+        form.append(wrapper);
+        return input;
+      }
+      function check(parent, label) {
+        const wrapper = node('label', undefined, { class: 'check' });
+        const input = node('input', undefined, { type: 'checkbox', required: true });
+        wrapper.append(input, document.createTextNode(label));
+        parent.append(wrapper);
+        return input;
+      }
+      function date(value) {
+        const parsed = new Date(value);
+        return Number.isFinite(parsed.getTime()) ? parsed.toLocaleString('fr-FR') : '';
+      }
+      function feedback(message, error = false) {
+        const element = $('feedback');
+        element.textContent = message;
+        element.hidden = !message;
+        element.classList.toggle('error', error);
+        element.setAttribute('role', error ? 'alert' : 'status');
+        if (error) element.focus();
+      }
+      async function run(element, handler) {
+        if (element.disabled) return;
+        element.disabled = true;
+        element.setAttribute('aria-busy', 'true');
+        feedback('');
+        try { await handler(); }
+        catch (error) { if (!(error instanceof StaleSession)) feedback(error.message || 'Action impossible. Réessayez.', true); }
+        finally { if (element.isConnected) { element.disabled = false; element.removeAttribute('aria-busy'); } }
+      }
+      async function api(path, method = 'GET', body, authenticated = true) {
+        const startRevision = revision;
+        const sentToken = authenticated ? token : null;
+        const headers = {};
+        if (sentToken) headers.Authorization = `Bearer ${sentToken}`;
+        if (body !== undefined) headers['Content-Type'] = 'application/json';
+        const abort = new AbortController();
+        const timeout = setTimeout(() => abort.abort(), 15000);
+        let response;
+        let data;
+        try {
+          response = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+            cache: 'no-store', credentials: 'omit', redirect: 'error', signal: abort.signal });
+          data = await response.json();
+        } catch (error) {
+          if (startRevision !== revision) throw new StaleSession();
+          throw new Error(error.name === 'AbortError' ? 'Le serveur ne répond pas. Réessayez.' : 'Connexion au serveur impossible. Vérifiez votre connexion puis actualisez.');
+        } finally { clearTimeout(timeout); }
+        if (startRevision !== revision) throw new StaleSession();
+        if (!response.ok) {
+          if (sentToken && response.status === 401 && ['invalid_session', 'authentication_required'].includes(data.code)) {
+            setSession(null);
+            loadListings().catch(() => {});
+          }
+          if (response.status === 503 && data.code === 'disabled') {
+            enabled = false;
+            listings = [];
+            renderAvailability();
+            renderListings();
+          }
+          if (response.status === 403 && data.code === 'admin_required' && user) {
+            revision++;
+            user.role = 'member';
+            adminListings = [];
+            reports = [];
+            $('admin-listings').replaceChildren();
+            $('admin-reports').replaceChildren();
+            clearAccounts();
+            renderSession();
+          }
+          const retry = response.headers.get('Retry-After');
+          throw new Error((data.error || `Erreur serveur (${response.status}).`) +
+            (response.status === 429 && retry ? ` Attendez au moins ${retry} secondes ; une limite journalière peut durer plus longtemps.` : ''));
+        }
+        return data;
+      }
+      function setSession(session) {
+        revision++;
+        listingRevision++;
+        token = session ? session.token : null;
+        user = session ? session.user : null;
+        if (user) emailAvailable = user.emailAvailable;
+        listings = [];
+        requests = [];
+        adminListings = [];
+        reports = [];
+        clearAccounts();
+        openedRequest = null;
+        for (const id of ['auth-form', 'listing-form', 'participation-form', 'delete-account-form', 'change-password-form', 'verification-form', 'reset-request-form', 'reset-form']) $(id).reset();
+        for (const id of ['contacts', 'admin-listings', 'admin-reports']) $(id).replaceChildren();
+        $('listing-search-form').reset();
+        listingFilters = { q: '', city: '', kind: '' };
+        updateKindShortcuts();
+        renderSession();
+        renderListings();
+      }
+      function renderSession() {
+        $('signed-out').hidden = Boolean(user);
+        $('signed-in').hidden = !user;
+        $('account-summary').textContent = user ? `Compte indépendant : ${user.email}${user.role === 'admin' ? ' · Modérateur' : ''}` : '';
+        $('email-availability').textContent = emailAvailable
+          ? 'Vérifiez votre email pour pouvoir récupérer votre compte en cas d’oubli. La session reste seulement dans cet onglet.'
+          : 'La vérification email et la récupération du mot de passe sont indisponibles. La session reste seulement dans cet onglet.';
+        $('reset-section').hidden = !emailAvailable;
+        $('verification-section').hidden = !user || user.emailVerified || !emailAvailable;
+        $('account-email-status').textContent = !user ? '' : user.emailVerified ? 'Email vérifié.' :
+          user.verificationRequired ? 'Vérifiez votre email avant de participer ou de modérer.' :
+          'Email non vérifié. La récupération du mot de passe nécessite une adresse vérifiée.';
+        renderAvailability();
+      }
+      function renderAvailability() {
+        $('service-status').textContent = enabled === true ? 'Pilote dons/troc disponible' : enabled === false ? 'Pilote désactivé' : 'Disponibilité en cours de vérification';
+        $('disabled-notice').hidden = enabled !== false;
+        const eligible = user && (!user.verificationRequired || user.emailVerified);
+        $('participation-area').hidden = !user || enabled !== true || (!eligible && !user.participating);
+        $('participation-form').hidden = !eligible || Boolean(user && user.participating);
+        $('participation-active').hidden = !user || !user.participating;
+        $('deposit-area').hidden = !eligible || !user.participating || enabled !== true;
+        $('deposit-link').hidden = enabled !== true;
+        $('deposit-link').href = $('deposit-area').hidden ? '#compte' : '#deposit-area';
+        $('contacts-area').hidden = !eligible || !user.participating || enabled !== true;
+        $('moderation-area').hidden = !eligible || user.role !== 'admin';
+        $('exchange-moderation').hidden = enabled !== true;
+        if (enabled !== true) {
+          openedRequest = null;
+          requests = [];
+          adminListings = [];
+          reports = [];
+          for (const id of ['contacts', 'admin-listings', 'admin-reports']) $(id).replaceChildren();
+        }
+      }
+      function requireParticipant() {
+        if (!user) throw new Error('Connectez-vous à votre compte indépendant pour continuer.');
+        if (!user.participating) throw new Error('Activez votre participation volontaire avant cette action.');
+        if (enabled !== true) throw new Error('Le pilote dons/troc n’est pas disponible.');
+      }
+      function requireModerator() {
+        if (!user || user.role !== 'admin') throw new Error('Cette action est réservée à l’équipe de modération.');
+      }
+      async function loadListings(more = false) {
+        const requestRevision = ++listingRevision;
+        const params = new URLSearchParams({ offset: String(more ? listings.length : 0) });
+        for (const [key, value] of Object.entries(listingFilters)) if (value) params.set(key, value);
+        let data;
+        try { data = await api(`${root}?${params}`); }
+        catch (error) {
+          if (requestRevision !== listingRevision && !(error instanceof StaleSession)) return;
+          throw error;
+        }
+        if (requestRevision !== listingRevision) return;
+        enabled = data.enabled === true;
+        const rows = Array.isArray(data.listings) ? data.listings : [];
+        listings = more ? [...new Map([...listings, ...rows].map(row => [row.id, row])).values()] : rows;
+        $('more-listings').hidden = !enabled || rows.length < 200;
+        renderAvailability();
+        renderListings();
+      }
+      function listingBody(row) {
+        const article = node('article', undefined, { class: 'listing', 'data-listing-id': row.id });
+        article.append(node('span', `${row.kind === 'troc' ? 'Troc' : 'Don'} · ${states[row.status] || row.status}`, { class: `badge ${row.status === 'pending' ? 'pending' : ''}` }),
+          node('h3', row.title), node('p', row.city, { class: 'muted' }), node('p', row.description, { class: 'plain' }));
+        return article;
+      }
+      function renderListings() {
+        $('listings').replaceChildren();
+        $('listings-summary').textContent = enabled === false ? 'Pilote désactivé : aucune annonce disponible.' : enabled === null ? 'Disponibilité inconnue : actualisez pour réessayer.' :
+          listings.length ? `${listings.length} annonce(s) chargée(s) correspondant à votre recherche. Les annonces en attente ne sont visibles que par leur auteur.` : 'Aucune annonce correspondant à cette recherche.';
+        for (const row of listings) {
+          const article = listingBody(row);
+          const cityButton = button(`Voir les annonces vers ${row.city}`, async () => {
+            $('city-filter').value = row.city;
+            $('city-filter').focus();
+            await applyListingFilters({
+              q: $('listing-search').value.trim(), city: row.city, kind: $('kind-filter').value
+            });
+          });
+          cityButton.classList.add('listing-city-filter');
+          article.append(cityButton);
+          const actions = node('div', undefined, { class: 'row' });
+          if (user && row.own) {
+            article.append(node('p', 'Votre annonce', { class: 'muted' }));
+            actions.append(button('Retirer mon annonce', async () => {
+              requireParticipant();
+              if (!confirm('Retirer définitivement cette annonce et supprimer ses demandes, messages et informations partagées ?')) return;
+              await api(`${root}/${encodeURIComponent(row.id)}`, 'DELETE');
+              await refreshPrivate();
+              feedback('Annonce retirée. Ses contacts et informations partagées sont supprimés.');
+            }, 'danger'));
+          } else if (user && user.participating && enabled === true) {
+            actions.append(button('Demander un contact', async () => {
+              requireParticipant();
+              if (!confirm('Envoyer une demande sans message ? Le donneur doit l’accepter avant tout échange ou partage d’informations.')) return;
+              await api(`${root}/${encodeURIComponent(row.id)}/contact-requests`, 'POST', {});
+              await loadContacts();
+              feedback('Demande envoyée. Aucune information du donneur n’est révélée avant son accord et son partage volontaire.');
+            }));
+          } else {
+            actions.append(node('a', user ? 'Participer pour demander un contact' : 'Inscription gratuite / connexion pour contacter', { href: '#compte' }));
+          }
+          article.append(actions);
+          if (user && row.own && row.status === 'pending' && user.participating && enabled === true) addEditForm(article, row);
+          if (user && user.participating && enabled === true) addReportForm(article, row);
+          $('listings').append(article);
+        }
+      }
+      function addEditForm(article, row) {
+        const details = node('details', undefined, { 'data-edit-listing': '' });
+        details.append(node('summary', 'Modifier mon annonce en attente'));
+        const form = node('form', undefined, { 'data-form': 'edit-listing' });
+        const kind = field(form, 'Type d’annonce', 'select', { required: true });
+        kind.append(node('option', 'Don', { value: 'don' }), node('option', 'Troc', { value: 'troc' }));
+        kind.value = row.kind;
+        const title = field(form, 'Titre public (100 caractères maximum)', 'input', { required: true, maxlength: 100 });
+        const description = field(form, 'Description publique, sans donnée privée (1 000 caractères maximum)', 'textarea', { required: true, maxlength: 1000 });
+        const city = field(form, 'Commune uniquement, pas d’adresse', 'input', { required: true, maxlength: 80 });
+        title.value = row.title;
+        description.value = row.description;
+        city.value = row.city;
+        check(form, 'J’ai vérifié que ces textes ne contiennent aucune donnée privée, coordonnée, adresse précise, lien ou demande de paiement.');
+        form.append(node('p', 'L’annonce reste en attente de validation humaine. Actualiser ferme ce formulaire.', { class: 'muted' }));
+        const submit = node('button', 'Enregistrer la modification', { type: 'submit' });
+        form.append(submit);
+        form.addEventListener('submit', event => {
+          event.preventDefault();
+          if (!form.reportValidity()) return;
+          run(submit, async () => {
+            requireParticipant();
+            await api(`${root}/${encodeURIComponent(row.id)}`, 'PATCH', {
+              kind: kind.value, title: title.value, description: description.value, city: city.value, revision: row.revision
+            });
+            const message = 'Annonce modifiée. Elle reste en attente de validation humaine.';
+            feedback(message);
+            try { await refreshPrivate(); }
+            catch (error) {
+              if (error instanceof StaleSession) throw error;
+              feedback(`${message} La liste n’a pas pu être actualisée.`, true);
+            }
+          });
+        });
+        details.append(form);
+        article.append(details);
+      }
+      function addReportForm(article, row) {
+        const details = node('details');
+        details.append(node('summary', 'Signaler cette annonce'));
+        const form = node('form', undefined, { 'data-form': 'report' });
+        const reason = field(form, 'Motif du signalement', 'select', { required: true });
+        for (const [value, label] of [['', 'Choisir un motif'], ['arnaque', 'Arnaque'], ['contenu', 'Contenu inapproprié'], ['autre', 'Autre']]) {
+          reason.append(node('option', label, { value }));
+        }
+        const note = field(form, 'Précision facultative, sans coordonnées ni données privées', 'textarea', { maxlength: 400 });
+        form.append(node('p', 'L’équipe examinera ce signalement. Aucun nom, adresse ou numéro n’est demandé.', { class: 'muted' }));
+        const submit = node('button', 'Envoyer le signalement', { type: 'submit' });
+        form.append(submit);
+        form.addEventListener('submit', event => {
+          event.preventDefault();
+          if (!form.reportValidity()) return;
+          run(submit, async () => {
+            requireParticipant();
+            await api(`${root}/${encodeURIComponent(row.id)}/report`, 'POST', { reason: reason.value + (note.value.trim() ? ` — ${note.value.trim()}` : '') });
+            form.reset();
+            details.open = false;
+            feedback('Signalement transmis à l’équipe. Il n’entraîne pas automatiquement le retrait de l’annonce.');
+          });
+        });
+        details.append(form);
+        article.append(details);
+      }
+      async function loadContacts(more = false) {
+        if (!user || !user.participating || enabled !== true) return;
+        const data = await api(`${root}/contact-requests?offset=${more ? requests.length : 0}`);
+        requests = more ? [...requests, ...data.requests] : data.requests;
+        $('more-contacts').hidden = data.requests.length < 200;
+        openedRequest = null;
+        renderContacts();
+      }
+      function renderContacts() {
+        $('contacts').replaceChildren();
+        if (!requests.length) $('contacts').append(node('p', 'Aucune demande de contact pour le moment.'));
+        for (const request of requests) {
+          const article = node('article', undefined, { class: 'request', 'data-request-id': request.id });
+          const title = request.listingTitle ||
+            (request.listingTitle === undefined ? listings.find(row => row.id === request.listingId)?.title : '') ||
+            'Annonce indisponible';
+          article.append(node('h3', `${request.direction === 'incoming' ? 'Demande reçue' : 'Votre demande'} · ${title}`),
+            node('p', states[request.status] || request.status, { class: 'badge' }), node('p', date(request.createdAt), { class: 'muted' }));
+          const unread = node('p', '', { class: 'badge', 'data-unread': '' });
+          article.append(unread);
+          renderUnread(unread, request.unreadMessages);
+          if (!request.available && ['pending', 'accepted'].includes(request.status)) {
+            article.append(node('p', 'Ce contact est temporairement indisponible. Vous pouvez toujours le fermer.', { class: 'notice warning' }));
+          }
+          const actions = node('div', undefined, { class: 'row' });
+          const decide = async decision => {
+            requireParticipant();
+            if (decision === 'closed' && !confirm('Fermer définitivement ce contact ? Les messages et informations partagées seront supprimés.')) return;
+            if (decision === 'refused' && !confirm('Refuser définitivement cette demande ? Le demandeur ne pourra pas relancer ce contact pour cette annonce.')) return;
+            if (decision === 'accepted' && !confirm('Accepter un échange privé avec ce demandeur ? Aucune coordonnée ni information du compte n’est partagée automatiquement.')) return;
+            await api(`${root}/contact-requests/${encodeURIComponent(request.id)}`, 'PATCH', { decision });
+            await loadContacts();
+            feedback(decision === 'accepted' ? 'Contact accepté. Vous choisissez encore si vous partagez un alias ou des détails.' : decision === 'refused' ? 'Demande refusée définitivement.' : 'Contact fermé. Messages et informations partagées effacés.');
+          };
+          if (request.available && request.status === 'pending' && request.direction === 'incoming') {
+            actions.append(button('Accepter', () => decide('accepted')), button('Refuser', () => decide('refused'), 'danger'));
+          }
+          if (request.available && request.status === 'accepted') actions.append(button('Ouvrir les échanges', async () => {
+            requireParticipant();
+            const [messages, info] = await Promise.all([
+              api(`${root}/contact-requests/${encodeURIComponent(request.id)}/messages`),
+              api(`${root}/contact-requests/${encodeURIComponent(request.id)}/donor-info`)
+            ]);
+            if (!article.isConnected) return;
+            openedRequest = request.id;
+            for (const old of $('contacts').querySelectorAll('.conversation')) old.remove();
+            renderConversation(article, request, messages.messages, info.sharedInfo);
+            await acknowledgeMessages(article, request, messages.messages);
+          }));
+          if (!request.available && request.status === 'accepted' && request.direction === 'incoming') {
+            actions.append(button('Révoquer mes informations partagées', async () => {
+              requireParticipant();
+              if (!confirm('Retirer les informations partagées avec ce contact ?')) return;
+              await api(`${root}/contact-requests/${encodeURIComponent(request.id)}/donor-info`, 'DELETE');
+              feedback('Informations partagées révoquées.');
+            }, 'danger'));
+          }
+          if (['pending', 'accepted'].includes(request.status)) actions.append(button('Fermer le contact', () => decide('closed'), 'danger'));
+          article.append(actions);
+          if (['refused', 'closed'].includes(request.status)) article.append(node('p', 'État définitif : aucun échange ni information accessible.', { class: 'muted' }));
+          $('contacts').append(article);
+        }
+      }
+      function renderUnread(element, count) {
+        element.hidden = !Number.isInteger(count) || count < 1;
+        element.textContent = element.hidden ? '' : `${count} message${count > 1 ? 's' : ''} non lu${count > 1 ? 's' : ''}`;
+      }
+      async function acknowledgeMessages(article, request, messages) {
+        if (!Number.isInteger(request.unreadMessages) || !messages.length || openedRequest !== request.id || !article.isConnected) return;
+        const result = await api(`${root}/contact-requests/${encodeURIComponent(request.id)}/messages/read`, 'POST',
+          { messageIds: messages.map(message => message.id) });
+        if (openedRequest !== request.id || !article.isConnected) return;
+        request.unreadMessages = result.unreadMessages;
+        renderUnread(article.querySelector('[data-unread]'), request.unreadMessages);
+      }
+      function renderMessages(container, rows) {
+        container.replaceChildren();
+        if (!rows.length) container.append(node('p', 'Aucun message pour le moment.'));
+        for (const row of rows) {
+          const article = node('div', undefined, { class: `message ${row.own ? 'own' : ''}` });
+          article.append(node('strong', row.own ? 'Vous' : 'L’autre personne'), node('p', row.text, { class: 'plain' }), node('small', date(row.createdAt)));
+          container.append(article);
+        }
+      }
+      function renderShared(container, info, incoming) {
+        container.replaceChildren();
+        container.append(node('h3', 'Informations volontairement partagées par le donneur'));
+        if (info) {
+          if (info.alias) container.append(node('p', info.alias, { class: 'plain', 'data-info': 'alias' }));
+          if (info.details) container.append(node('p', info.details, { class: 'plain', 'data-info': 'details' }));
+          if (info.phone) container.append(node('p', `Téléphone volontairement partagé : ${info.phone}`, { class: 'plain', 'data-info': 'phone' }));
+          if (info.email) container.append(node('p', `Email volontairement partagé : ${info.email}`, { class: 'plain', 'data-info': 'email' }));
+          container.append(node('p', `Mis à jour : ${date(info.updatedAt)}`, { class: 'muted' }));
+        }
+        else container.append(node('p', incoming ? 'Vous n’avez partagé aucune information avec ce demandeur.' : 'Le donneur n’a partagé aucune information avec vous.'));
+      }
+      function renderConversation(article, request, messages, info) {
+        const path = `${root}/contact-requests/${encodeURIComponent(request.id)}`;
+        const panel = node('div', undefined, { class: 'conversation' });
+        const messageList = node('div', undefined, { class: 'messages', 'aria-label': 'Messages du contact', 'aria-live': 'polite' });
+        const shared = node('div', undefined, { class: 'notice', 'data-shared-info': true });
+        renderMessages(messageList, messages);
+        renderShared(shared, info, request.direction === 'incoming');
+        panel.append(node('p', 'Échange accepté, privé entre les deux participants. Pas de coordonnées dans les messages, pas d’adresse précise ou d’information médicale. Seul le formulaire de partage consenti permet au donneur de choisir un téléphone ou un email pour ce demandeur.', { class: 'notice warning' }),
+          button('Actualiser cet échange', async () => {
+            const [data, information] = await Promise.all([api(path + '/messages'), api(path + '/donor-info')]);
+            if (openedRequest !== request.id) return;
+            renderMessages(messageList, data.messages);
+            renderShared(shared, information.sharedInfo, request.direction === 'incoming');
+            await acknowledgeMessages(article, request, data.messages);
+          }), messageList);
+        const form = node('form', undefined, { 'data-form': 'message' });
+        const content = field(form, 'Votre message privé (1 000 caractères maximum)', 'textarea', { required: true, maxlength: 1000 });
+        const submit = node('button', 'Envoyer le message', { type: 'submit' });
+        form.append(submit);
+        form.addEventListener('submit', event => {
+          event.preventDefault();
+          if (!form.reportValidity()) return;
+          run(submit, async () => {
+            requireParticipant();
+            await api(path + '/messages', 'POST', { text: content.value });
+            content.value = '';
+            const sent = 'Message envoyé dans ce contact accepté uniquement.';
+            feedback(sent);
+            try {
+              const data = await api(path + '/messages');
+              if (openedRequest === request.id) renderMessages(messageList, data.messages);
+              await acknowledgeMessages(article, request, data.messages);
+            } catch (error) {
+              if (error instanceof StaleSession) throw error;
+              feedback(`${sent} L’actualisation ou la confirmation de lecture a échoué : ${error.message}`, true);
+            }
+          });
+        });
+        panel.append(form, shared);
+        if (request.direction === 'incoming') {
+          const shareForm = node('form', undefined, { 'data-form': 'share' });
+          const alias = field(shareForm, 'Alias volontaire, pas votre identité de compte (60 caractères maximum)', 'input', { required: true, maxlength: 60, autocomplete: 'off' });
+          const details = field(shareForm, 'Détails pour ce seul demandeur, sans coordonnées (500 caractères maximum)', 'textarea', { required: true, maxlength: 500 });
+          const phone = field(shareForm, 'Téléphone à partager, facultatif et saisi par vous', 'input', { type: 'tel', maxlength: 30, autocomplete: 'off', inputmode: 'tel' });
+          const email = field(shareForm, 'Email à partager, facultatif et saisi par vous', 'input', { type: 'email', maxlength: 254, autocomplete: 'off' });
+          shareForm.append(node('p', 'Ces champs sont vides par défaut : rien n’est récupéré depuis votre compte. Les coordonnées que vous choisissez ne sont transmises qu’à ce demandeur accepté, jamais dans les annonces publiques. Pour retirer le partage, utilisez la révocation ci-dessous.', { class: 'notice warning' }));
+          const consent = check(shareForm, 'Je consens à partager cet alias, ces détails et les éventuels téléphone/email que j’ai saisis avec ce seul demandeur accepté. Rien n’est public ; je peux tout retirer.');
+          const shareButton = node('button', 'Partager avec ce demandeur', { type: 'submit' });
+          shareForm.append(shareButton);
+          shareForm.addEventListener('submit', event => {
+            event.preventDefault();
+            if (!shareForm.reportValidity()) return;
+            run(shareButton, async () => {
+              requireParticipant();
+              const payload = { alias: alias.value, details: details.value };
+              if (phone.value.trim()) payload.phone = phone.value.trim();
+              if (email.value.trim()) payload.email = email.value.trim();
+              const data = await api(path + '/donor-info', 'PUT', payload);
+              consent.checked = false;
+              if (openedRequest === request.id) renderShared(shared, data.sharedInfo, true);
+              feedback('Informations partagées seulement avec ce demandeur accepté. Aucune donnée du compte n’a été copiée.');
+            });
+          });
+          panel.append(shareForm, button('Révoquer mes informations partagées', async () => {
+            if (!confirm('Retirer votre alias et vos détails de ce contact ? Les messages restent disponibles tant que le contact est ouvert.')) return;
+            await api(path + '/donor-info', 'DELETE');
+            shareForm.reset();
+            if (openedRequest === request.id) renderShared(shared, null, true);
+            feedback('Partage révoqué. Ces informations ne sont plus accessibles dans ce contact.');
+          }, 'danger'));
+        }
+        article.append(panel);
+      }
+      async function loadAdminListings(more = false) {
+        if (!user || user.role !== 'admin' || enabled !== true) return;
+        const data = await api(`${adminRoot}/listings?offset=${more ? adminListings.length : 0}`);
+        adminListings = more ? [...adminListings, ...data.listings] : data.listings;
+        $('more-admin-listings').hidden = data.listings.length < 200;
+        renderAdminListings();
+      }
+      function clearAccounts() {
+        accounts = [];
+        accountsOffset = 0;
+        accountsFilter = '';
+        accountsRevision++;
+        $('account-search-form').reset();
+        $('admin-accounts').replaceChildren();
+        $('accounts-summary').textContent = '';
+        $('more-accounts').hidden = true;
+      }
+      async function loadAccounts(more = false) {
+        if (!user || user.role !== 'admin') return;
+        const requestRevision = ++accountsRevision;
+        const offset = more ? accountsOffset : 0;
+        const data = accountsFilter
+          ? await api('/api/admin/accounts/search', 'POST', { email: accountsFilter, offset })
+          : await api(`/api/admin/accounts?offset=${offset}`);
+        if (requestRevision !== accountsRevision) return;
+        if (!Array.isArray(data.accounts)) throw new Error('La liste des comptes de l’entraide est indisponible.');
+        accountsOffset = (more ? accountsOffset : 0) + data.accounts.length;
+        accounts = more ? [...new Map([...accounts, ...data.accounts].map(account => [account.id, account])).values()] : data.accounts;
+        $('more-accounts').hidden = data.accounts.length < 200;
+        $('accounts-summary').textContent = `${accounts.length} compte(s) de l’entraide chargé(s), sans compte Génération Liaison.`;
+        $('admin-accounts').replaceChildren();
+        if (!accounts.length) $('admin-accounts').append(node('p', 'Aucun compte à afficher.'));
+        for (const account of accounts) {
+          const article = node('article', undefined, { class: 'listing account', 'data-account-id': account.id });
+          article.append(node('h4', account.email, { class: 'plain' }),
+            node('p', `Rôle dans l’entraide : ${account.role === 'admin' ? 'Administrateur' : account.role === 'member' ? 'Membre' : 'Inconnu'}`),
+            node('p', `Créé le ${date(account.createdAt)}`, { class: 'muted' }),
+            node('p', account.participating ? 'Participation au pilote : active' : 'Participation au pilote : non active', { class: 'badge' }),
+            node('p', account.suspended ? 'Compte suspendu' : 'Compte actif'));
+          if (account.role === 'member') {
+            const action = account.suspended ? 'reinstate' : 'suspend';
+            const label = account.suspended ? 'Réactiver ce compte' : 'Suspendre ce compte';
+            article.append(button(label, async () => {
+              requireModerator();
+              const explanation = account.suspended
+                ? 'Réactiver ce compte indépendant ? Ses annonces restent en attente de validation humaine.'
+                : 'Suspendre ce compte indépendant ? Ses sessions seront déconnectées, ses annonces retirées du public et ses contacts mis en pause.';
+              if (!confirm(explanation)) return;
+              await api(`/api/admin/accounts/${encodeURIComponent(account.id)}`, 'PATCH', { action });
+              const message = account.suspended ? 'Compte indépendant réactivé ; ses annonces restent à valider.' : 'Compte indépendant suspendu ; ses annonces et contacts sont en pause.';
+              feedback(message);
+              try { await refreshPrivate(); }
+              catch (error) {
+                if (error instanceof StaleSession) throw error;
+                feedback(`${message} Les listes n’ont pas pu être actualisées.`, true);
+              }
+            }, account.suspended ? 'secondary' : 'danger'));
+          }
+          $('admin-accounts').append(article);
+        }
+      }
+      async function loadReports(more = false) {
+        if (!user || user.role !== 'admin' || enabled !== true) return;
+        const data = await api(`${adminRoot}/reports?offset=${more ? reports.length : 0}`);
+        reports = more ? [...reports, ...data.reports] : data.reports;
+        $('more-admin-reports').hidden = data.reports.length < 200;
+        renderReports();
+      }
+      async function adminRemove(id) {
+        requireModerator();
+        if (!confirm('Retirer définitivement cette annonce et ses contacts ? Les preuves de signalement resteront disponibles pour traitement.')) return;
+        await api(`${adminRoot}/listings/${encodeURIComponent(id)}`, 'PATCH', { action: 'remove' });
+        await refreshPrivate();
+        feedback('Annonce retirée par la modération. Les signalements doivent être traités séparément.');
+      }
+      function renderAdminListings() {
+        $('admin-listings').replaceChildren();
+        if (!adminListings.length) $('admin-listings').append(node('p', 'Aucune annonce à examiner.'));
+        for (const row of adminListings) {
+          const article = listingBody(row);
+          if (row.ownerSuspended) article.append(node('p', 'Compte auteur suspendu : publication impossible.', { class: 'notice warning' }));
+          if (row.status === 'pending' && !row.own && !row.ownerSuspended) {
+            const form = node('form', undefined, { 'data-form': 'approve' });
+            check(form, 'J’ai lu ces textes et vérifié : aucune donnée privée, aucune vente ou demande de paiement, don/troc conforme.');
+            const approve = node('button', 'Approuver la publication', { type: 'submit' });
+            form.append(approve);
+            form.addEventListener('submit', event => {
+              event.preventDefault();
+              if (!form.reportValidity()) return;
+              run(approve, async () => {
+                requireModerator();
+                await api(`${adminRoot}/listings/${encodeURIComponent(row.id)}`, 'PATCH', { action: 'approve', revision: row.revision });
+                await refreshPrivate();
+                feedback('Annonce approuvée après contrôle humain et désormais visible publiquement.');
+              });
+            });
+            article.append(form);
+          } else if (row.own && row.status === 'pending') article.append(node('p', 'Votre propre annonce doit être approuvée par un autre modérateur.'));
+          article.append(button('Retirer cette annonce', () => adminRemove(row.id), 'danger'));
+          $('admin-listings').append(article);
+        }
+      }
+      function renderReports() {
+        $('admin-reports').replaceChildren();
+        if (!reports.length) $('admin-reports').append(node('p', 'Aucun signalement.'));
+        for (const row of reports) {
+          const article = node('article', undefined, { class: 'report', 'data-report-id': row.id });
+          article.append(node('h3', `Signalement · ${row.listing.title}`), node('p', states[row.status] || row.status, { class: 'badge' }),
+            node('p', row.reason, { class: 'plain' }), node('p', `Reçu le ${date(row.createdAt)}`, { class: 'muted' }));
+          const snapshot = node('details');
+          snapshot.append(node('summary', 'Voir les textes signalés'), node('p', row.listing.city), node('p', row.listing.description, { class: 'plain' }));
+          article.append(snapshot);
+          if (!row.listingId) article.append(node('p', 'Annonce retirée ; instantané conservé pour le traitement.'));
+          if (row.note) article.append(node('p', `Note de traitement : ${row.note}`, { class: 'plain' }));
+          if (row.status === 'open') {
+            const form = node('form', undefined, { 'data-form': 'review' });
+            const action = field(form, 'Décision de l’équipe', 'select', { required: true });
+            for (const [value, label] of [['', 'Choisir une décision'], ['resolve', 'Résoudre'], ['dismiss', 'Classer sans suite']]) action.append(node('option', label, { value }));
+            const note = field(form, 'Note de traitement obligatoire, sans données privées (500 caractères maximum)', 'textarea', { required: true, maxlength: 500 });
+            const submit = node('button', 'Enregistrer le traitement', { type: 'submit' });
+            form.append(submit);
+            form.addEventListener('submit', event => {
+              event.preventDefault();
+              if (!form.reportValidity()) return;
+              run(submit, async () => {
+                requireModerator();
+                await api(`${adminRoot}/reports/${encodeURIComponent(row.id)}`, 'PATCH', { action: action.value, note: note.value });
+                await loadReports();
+                feedback('Signalement traité et décision enregistrée. Le retrait d’annonce est une action séparée.');
+              });
+            });
+            article.append(form);
+            if (row.listingId) article.append(button('Retirer l’annonce signalée', () => adminRemove(row.listingId), 'danger'));
+          }
+          $('admin-reports').append(article);
+        }
+      }
+      async function refreshPrivate() {
+        await loadListings();
+        if (user && user.verificationRequired && !user.emailVerified) return;
+        await loadAccounts();
+        if (user && enabled === true) {
+          const data = await api(root + '/participation');
+          user.participating = data.participating;
+          renderSession();
+          await Promise.all([loadContacts(), loadAdminListings(), loadReports()]);
+        }
+      }
+      function mode(value) {
+        authMode = value;
+        $('mode-login').setAttribute('aria-pressed', value === 'login');
+        $('mode-register').setAttribute('aria-pressed', value === 'register');
+        $('register-consent-row').hidden = value !== 'register';
+        $('register-consent').required = value === 'register';
+        $('auth-password').autocomplete = value === 'register' ? 'new-password' : 'current-password';
+        $('auth-submit').textContent = value === 'register' ? 'Créer mon compte gratuit' : 'Se connecter';
+      }
+      $('mode-login').addEventListener('click', () => mode('login'));
+      $('mode-register').addEventListener('click', () => mode('register'));
+      $('auth-form').addEventListener('submit', event => {
+        event.preventDefault();
+        if (!$('auth-form').reportValidity()) return;
+        run($('auth-submit'), async () => {
+          const result = await api(`/api/auth/${authMode}`, 'POST', { email: $('auth-email').value, password: $('auth-password').value }, false);
+          setSession(result);
+          await refreshPrivate();
+          feedback('Connexion au compte indépendant réussie. Aucun accès à Génération Liaison n’a été accordé.');
+        });
+      });
+      $('logout').addEventListener('click', () => run($('logout'), async () => {
+        const logoutRevision = revision;
+        try { await api('/api/auth/logout', 'POST'); }
+        finally { if (revision === logoutRevision) setSession(null); }
+        await loadListings();
+        feedback('Déconnexion effectuée. Les informations privées ont été effacées de cet onglet.');
+      }));
+      $('send-verification').addEventListener('click', () => run($('send-verification'), async () => {
+        await api('/api/auth/email/send', 'POST');
+        feedback('La demande d’envoi du code a été prise en charge. Le code expire dans 15 minutes.');
+      }));
+      $('verification-form').addEventListener('submit', event => {
+        event.preventDefault();
+        if (!$('verification-form').reportValidity()) return;
+        run($('verification-form').querySelector('button'), async () => {
+          const result = await api('/api/auth/email/verify', 'POST', { code: $('verification-code').value.trim() });
+          user = result.user;
+          $('verification-form').reset();
+          renderSession();
+          feedback('Email vérifié pour ce compte indépendant.');
+          await refreshPrivate();
+        });
+      });
+      $('reset-request-form').addEventListener('submit', event => {
+        event.preventDefault();
+        if (!$('reset-request-form').reportValidity()) return;
+        run($('reset-request-form').querySelector('button'), async () => {
+          await api('/api/auth/password/request', 'POST', { email: $('reset-email').value }, false);
+          feedback('Si cette adresse est vérifiée et que l’envoi aboutit, vous recevrez un code. Sinon, réessayez plus tard.');
+        });
+      });
+      $('reset-form').addEventListener('submit', event => {
+        event.preventDefault();
+        if (!$('reset-form').reportValidity() || !$('reset-request-form').reportValidity()) return;
+        run($('reset-form').querySelector('button'), async () => {
+          if ($('reset-password').value !== $('reset-password-confirm').value) {
+            throw new Error('Les deux nouveaux mots de passe ne correspondent pas.');
+          }
+          await api('/api/auth/password/reset', 'POST', {
+            email: $('reset-email').value, code: $('reset-code').value.trim(), newPassword: $('reset-password').value
+          }, false);
+          $('reset-form').reset();
+          $('reset-request-form').reset();
+          $('reset-section').open = false;
+          mode('login');
+          feedback('Mot de passe réinitialisé. Toutes les sessions du service ont été déconnectées.');
+        });
+      });
+      $('change-password-form').addEventListener('submit', event => {
+        event.preventDefault();
+        if (!$('change-password-form').reportValidity()) return;
+        run($('change-password-form').querySelector('button'), async () => {
+          if ($('new-password').value !== $('confirm-password').value) {
+            throw new Error('Les deux nouveaux mots de passe ne correspondent pas.');
+          }
+          await api('/api/account/password', 'POST', {
+            currentPassword: $('current-password').value, newPassword: $('new-password').value
+          });
+          setSession(null);
+          mode('login');
+          const message = 'Mot de passe modifié. Toutes vos sessions sur ce service sont déconnectées ; connectez-vous à nouveau.';
+          feedback(message);
+          try { await loadListings(); }
+          catch (error) {
+            if (error instanceof StaleSession) throw error;
+            feedback(`${message} Les annonces n’ont pas pu être actualisées.`, true);
+          }
+        });
+      });
+      $('participation-form').addEventListener('submit', event => {
+        event.preventDefault();
+        if (!$('participation-form').reportValidity()) return;
+        run($('join-pilot'), async () => {
+          await api(root + '/participation', 'PUT', { enabled: true });
+          user.participating = true;
+          await refreshPrivate();
+          feedback('Participation volontaire activée. Les annonces restent modérées et les contacts soumis au consentement.');
+        });
+      });
+      $('leave-pilot').addEventListener('click', () => run($('leave-pilot'), async () => {
+        if (!confirm('Quitter le pilote ? Vos annonces, demandes, messages et informations partagées seront supprimés. Votre compte indépendant restera ouvert.')) return;
+        await api(root + '/participation', 'PUT', { enabled: false });
+        user.participating = false;
+        openedRequest = null;
+        requests = [];
+        $('contacts').replaceChildren();
+        $('listing-form').reset();
+        await refreshPrivate();
+        feedback('Vous avez quitté le pilote. Vos échanges et informations partagées ont été supprimés.');
+      }));
+      $('listing-form').addEventListener('submit', event => {
+        event.preventDefault();
+        if (!$('listing-form').reportValidity()) return;
+        run($('listing-form').querySelector('button'), async () => {
+          requireParticipant();
+          await api(root, 'POST', { kind: $('listing-kind').value, title: $('listing-title').value, description: $('listing-description').value, city: $('listing-city').value });
+          $('listing-form').reset();
+          await refreshPrivate();
+          feedback('Annonce déposée, en attente de validation humaine. Elle n’est pas encore publique.');
+        });
+      });
+      $('delete-account-form').addEventListener('submit', event => {
+        event.preventDefault();
+        if (!$('delete-account-form').reportValidity()) return;
+        run($('delete-account-form').querySelector('button'), async () => {
+          if (!confirm('Confirmer la suppression définitive de votre compte indépendant et de ses échanges ?')) return;
+          await api('/api/account', 'DELETE', { password: $('delete-password').value });
+          setSession(null);
+          await loadListings();
+          feedback('Compte indépendant supprimé. Aucun compte Génération Liaison n’a été modifié.');
+        });
+      });
+      async function applyListingFilters(filters) {
+        listingFilters = filters;
+        updateKindShortcuts();
+        listings = [];
+        $('listings').replaceChildren();
+        $('more-listings').hidden = true;
+        $('listings-summary').textContent = 'Recherche des annonces…';
+        try { await loadListings(); }
+        catch (error) {
+          if (error instanceof StaleSession) throw error;
+          $('listings-summary').textContent = 'La recherche a échoué. Actualisez pour réessayer.';
+          throw error;
+        }
+      }
+      function updateKindShortcuts() {
+        document.querySelectorAll('[data-kind-shortcut]').forEach(control => {
+          control.setAttribute('aria-pressed', String(control.dataset.kindShortcut === listingFilters.kind));
+        });
+      }
+      document.querySelectorAll('[data-kind-shortcut]').forEach(control => control.addEventListener('click', () => {
+        if (!$('listing-search-form').reportValidity()) return;
+        $('kind-filter').value = control.dataset.kindShortcut;
+        run(control, () => applyListingFilters({
+          q: $('listing-search').value.trim(), city: $('city-filter').value.trim(), kind: control.dataset.kindShortcut
+        }));
+      }));
+      $('listing-search-form').addEventListener('submit', event => {
+        event.preventDefault();
+        if (!$('listing-search-form').reportValidity()) return;
+        run($('search-listings'), () => applyListingFilters({
+          q: $('listing-search').value.trim(), city: $('city-filter').value.trim(), kind: $('kind-filter').value
+        }));
+      });
+      $('clear-listing-search').addEventListener('click', () => run($('clear-listing-search'), () => {
+        $('listing-search-form').reset();
+        return applyListingFilters({ q: '', city: '', kind: '' });
+      }));
+      $('refresh-listings').addEventListener('click', () => run($('refresh-listings'), () => refreshPrivate()));
+      $('more-listings').addEventListener('click', () => run($('more-listings'), () => loadListings(true)));
+      $('refresh-contacts').addEventListener('click', () => run($('refresh-contacts'), () => loadContacts()));
+      $('more-contacts').addEventListener('click', () => run($('more-contacts'), () => loadContacts(true)));
+      $('refresh-admin').addEventListener('click', () => run($('refresh-admin'), () => Promise.all([loadAccounts(), loadAdminListings(), loadReports()])));
+      $('account-search-form').addEventListener('submit', event => {
+        event.preventDefault();
+        run($('account-search-form').querySelector('button'), async () => {
+          accountsFilter = $('account-search').value.trim();
+          accounts = [];
+          accountsOffset = 0;
+          $('admin-accounts').replaceChildren();
+          $('accounts-summary').textContent = 'Recherche en cours…';
+          $('more-accounts').hidden = true;
+          await loadAccounts();
+        });
+      });
+      $('refresh-accounts').addEventListener('click', () => run($('refresh-accounts'), () => loadAccounts()));
+      $('more-accounts').addEventListener('click', () => run($('more-accounts'), () => loadAccounts(true)));
+      $('more-admin-listings').addEventListener('click', () => run($('more-admin-listings'), () => loadAdminListings(true)));
+      $('more-admin-reports').addEventListener('click', () => run($('more-admin-reports'), () => loadReports(true)));
+      mode('login');
+      renderSession();
+      Promise.allSettled([loadListings(), api('/api/status', 'GET', undefined, false).then(data => {
+        emailAvailable = Boolean(data.email && data.email.available);
+        renderSession();
+      })]).then(results => {
+        const error = results.find(result => result.status === 'rejected' && !(result.reason instanceof StaleSession));
+        if (error) feedback(error.reason.message, true);
+      });
+    })();
+  </script>
+</body>
+</html>

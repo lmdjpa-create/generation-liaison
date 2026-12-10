@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Le lien près de chez vous — réseau local en préparation</title>
+  <link rel="stylesheet" href="/application.css">
+  <script src="/application.js" defer></script>
+</head>
+<body>
+  <header>
+    <div><strong>Le lien près de chez vous</strong><span>Réseau indépendant · essai local</span></div>
+    <a href="https://generation-liaison.fr/" target="_blank" rel="noopener noreferrer">Découvrir Génération Liaison</a>
+  </header>
+  <main>
+    <h1>Les nouvelles près de chez vous</h1>
+    <p class="notice">Version locale de préparation : les comptes et publications ne sont pas en ligne. Ne saisissez pas de données sensibles.</p>
+    <p id="status" role="status" aria-live="polite"></p>
+    <div class="layout">
+      <section aria-labelledby="feed-title">
+        <h2 id="feed-title">Fil des publications</h2>
+        <p>Les messages apparaissent après validation par l’administration.</p>
+        <button type="button" class="secondary" id="refresh-feed">Actualiser le fil</button>
+        <div id="feed"></div>
+      </section>
+      <div>
+        <section id="signed-out" aria-labelledby="login-title">
+          <h2 id="login-title">Votre compte du réseau</h2>
+          <p>Ce compte est indépendant de Génération Liaison.</p>
+          <form id="account-form">
+            <label for="email">Adresse e-mail</label>
+            <input id="email" type="email" autocomplete="username" required>
+            <label for="password">Mot de passe</label>
+            <input id="password" type="password" minlength="12" maxlength="128" autocomplete="current-password" required>
+            <p>Au moins 12 caractères.</p>
+            <div class="actions">
+              <button type="submit">Se connecter</button>
+              <button type="button" class="secondary" id="register">Créer un compte</button>
+            </div>
+          </form>
+        </section>
+        <section id="signed-in" hidden aria-labelledby="compose-title">
+          <h2 id="compose-title">Partager une nouvelle</h2>
+          <p>Évitez les coordonnées, adresses précises et données personnelles. Le message sera vérifié avant affichage.</p>
+          <form id="post-form">
+            <label for="alias">Pseudo public</label><input id="alias" maxlength="60" required>
+            <label for="city">Commune</label><input id="city" maxlength="80" required>
+            <label for="message">Message</label><textarea id="message" maxlength="500" required></textarea>
+            <button type="submit">Envoyer à la modération</button>
+          </form>
+          <button type="button" class="secondary" id="logout">Se déconnecter</button>
+        </section>
+        <aside class="ad"><strong>Publicité · en préparation</strong><p>Aucun suivi ni publicité n’est actif.</p></aside>
+      </div>
+    </div>
+    <section id="admin" hidden aria-labelledby="admin-title">
+      <h2 id="admin-title">Administration du réseau</h2>
+      <p>Vérifiez les messages avant publication et examinez les signalements.</p>
+      <button type="button" class="secondary" id="refresh-admin">Actualiser la modération</button>
+      <h3>Publications</h3><div id="moderation"></div>
+      <h3>Signalements</h3><div id="reports"></div>
+    </section>
+  </main>
+</body>
+</html>

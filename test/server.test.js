@@ -20,11 +20,11 @@ let androidPublic;
 before(async () => {
   androidFixture = fs.mkdtempSync(path.join(projectRoot, 'node_modules', '.android-test-'));
   for (const entry of [
-    'index.html', 'aidant.html', 'pro.html', 'app-mobile.html', 'aide-installation-android.html', 'reset-password.html',
+    'index.html', 'aidant.html', 'pro.html', 'app-mobile.html', 'aide-installation-android.html', 'centre-aide.html', 'reset-password.html',
     'simulation-louis-autonome.html', 'maquette-carnet-sante.html',
     'presentation-senior.html', 'presentation-proches.html', 'presentation-intervenants.html', 'presentation-residences.html', 'presentation.css',
     'admin.html', 'privacy-policy.html', 'cgu.html', 'cgv.html',     'language.js', 'manifest.webmanifest',
-    'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'help-bubbles.js', 'push-service-worker.js', 'homepage-images', 'riddle-images', 'downloads', 'scripts'
+    'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'centre-aide.js', 'help-bubbles.js', 'push-service-worker.js', 'homepage-images', 'riddle-images', 'downloads', 'scripts'
   ]) {
     fs.cpSync(path.join(projectRoot, entry), path.join(androidFixture, entry), { recursive: true });
   }
@@ -1080,6 +1080,7 @@ test('allows an aidant account to register before any senior has joined', async 
     email: 'camille@example.com',
     password: 'motdepassevalide',
     role: 'aidant',
+    birthDate: '1980-03-20',
     accountCommune: { name: 'Paris', code: '75056', latitude: 48.86, longitude: 2.35 },
     acceptedTerms: true,
     acceptedTermsVersion: '2026-11-03.1'
@@ -1131,6 +1132,7 @@ test('registers legal guardians as pending and limits them to verification until
     password: 'motdepassevalide',
     role: 'aidant',
     isLegalGuardian: true,
+    birthDate: '1980-03-20',
     accountCommune: { name: 'Paris', code: '75056', latitude: 48.86, longitude: 2.35 },
     acceptedTerms: true,
     acceptedTermsVersion: '2026-11-03.1'

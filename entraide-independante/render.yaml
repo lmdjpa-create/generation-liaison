@@ -1,0 +1,30 @@
+services:
+  - type: web
+    runtime: node
+    name: entraide-pilote-independant
+    rootDir: entraide-independante
+    plan: 0.5c-512mb
+    region: frankfurt
+    buildCommand: npm ci --ignore-scripts
+    startCommand: npm start
+    autoDeployTrigger: 'off'
+    healthCheckPath: /health
+    maintenanceMode:
+      enabled: true
+    disk:
+      name: entraide-data
+      mountPath: /opt/render/project/src/entraide-independante/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: 24.22.1
+      - key: ENTRAIDE_HOST
+        value: 0.0.0.0
+      - key: ENTRAIDE_RENDER_ORIGIN
+        value: 'true'
+      - key: ENTRAIDE_REQUIRE_MOUNT
+        value: 'true'
+      - key: ENTRAIDE_MAINTENANCE
+        value: 'true'
+      - key: ENABLE_LOCAL_EXCHANGE
+        value: 'false'

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Agenda près de chez vous — réseau local</title>
+  <link rel="stylesheet" href="/application.css">
+  <script src="/evenements.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="brand-icon" aria-hidden="true">✦</span><div><strong>Le lien près de chez vous</strong><span>Réseau indépendant · essai local</span></div></div>
+    <a href="/">Retour au réseau</a>
+  </header>
+  <main>
+    <section class="event-announcements" aria-labelledby="announcements-title">
+      <span class="eyebrow">LE RÉSEAU LOCAL</span>
+      <h2 id="announcements-title">Annonces d’événements</h2>
+      <p>Les annonces des membres sont vérifiées avant d’apparaître ici et dans le fil du réseau. Elles ne sont pas ajoutées à l’agenda public ci-dessous.</p>
+      <a class="external-agenda-link" href="/#event-submit">Déposer une annonce d’événement</a>
+      <form id="announcements-filter" class="feed-search">
+        <label for="announcements-city">Commune des annonces du réseau</label>
+        <div class="search-controls">
+          <input id="announcements-city" type="search" maxlength="80" placeholder="Nom complet, par exemple Marseille">
+          <button type="submit">Rechercher</button>
+          <button type="button" class="secondary" id="announcements-clear">Toutes les communes</button>
+        </div>
+        <p>Ce filtre ne concerne pas l’agenda public ci-dessous.</p>
+      </form>
+      <p id="announcements-status" role="status" aria-live="polite">Chargement des annonces…</p>
+      <div id="announcements-list"></div>
+      <button type="button" class="secondary" id="announcements-more" hidden>Afficher plus d’annonces</button>
+    </section>
+    <section id="events" class="events" aria-labelledby="events-title">
+      <span class="eyebrow">ÉVÉNEMENTS</span>
+      <h1 id="events-title">Agenda près de chez vous</h1>
+      <p>Recherchez par commune ou code postal, filtrez les brocantes et consultez les agendas locaux.</p>
+      <p>La couverture est incomplète et les dates peuvent changer. Vérifiez les informations auprès de la source avant de vous déplacer.</p>
+      <p>L’agenda est chargé depuis GitHub Pages. Vos recherches et votre adresse IP sont transmises aux sources indiquées sur sa page.</p>
+      <div class="actions">
+        <button type="button" id="events-open" hidden>Afficher l’agenda ici</button>
+        <button type="button" class="secondary" id="events-close">Fermer l’agenda</button>
+        <a class="external-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer">Ouvrir l’agenda dans un nouvel onglet</a>
+      </div>
+      <div id="events-content">
+        <iframe title="Page d’accueil de l’Agenda près de chez vous" src="https://lmdjpa-create.github.io/generation-liaison/" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"></iframe>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
