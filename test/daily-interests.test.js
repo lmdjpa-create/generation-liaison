@@ -349,3 +349,9 @@ test('le résumé du carnet exige confirmation, premium et IA active', () => {
   assert.match(source, /resumerCarnetLouis\('senior'\)/);
   assert.match(source, /resumerCarnetLouis\('aidant'\)/);
 });
+
+test('le résumé du carnet est autorisé pour les comptes établissement et soignant', () => {
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.equal(server.split("req.path === '/api/assistant/journal-summary'").length - 1, 2);
+  assert.match(source, /resumerCarnetLouis\(prefix\)/);
+});

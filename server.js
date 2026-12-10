@@ -244,6 +244,7 @@ function requireAuth(req, res, next) {
         (['PUT', 'DELETE'].includes(req.method) && /^\/api\/contacts\/[0-9a-f-]+(\/photo)?$/i.test(req.path)) ||
         (req.method === 'GET' && hasActivePremium(req.authUser) && ['/api/notifications', '/api/messages/inbox'].includes(req.path)) ||
         (req.method === 'POST' && req.path === '/api/assistant/daily-journal') ||
+        (req.method === 'POST' && req.path === '/api/assistant/journal-summary') ||
         (['GET', 'PUT'].includes(req.method) && req.path === '/api/account/tablet-interest') ||
         (req.method === 'GET' && req.path === '/api/auth/me') ||
         (req.method === 'POST' && ['/api/auth/logout', '/api/account/closure-request'].includes(req.path)) ||
@@ -266,6 +267,7 @@ function requireAuth(req, res, next) {
         (req.method === 'GET' && /^\/api\/contacts\/[0-9a-f-]+\/photo$/i.test(req.path)) ||
         (['PUT', 'DELETE'].includes(req.method) && /^\/api\/contacts\/[0-9a-f-]+(\/photo)?$/i.test(req.path)) ||
         (req.method === 'POST' && req.path === '/api/assistant/daily-journal') ||
+        (req.method === 'POST' && req.path === '/api/assistant/journal-summary') ||
         (req.method === 'GET' && ['/api/auth/me', '/api/care/residents', '/api/care/entries', '/api/assistant/context/today', '/api/assistant/profile', '/api/assistant/conversation'].includes(req.path)) ||
         (req.method === 'POST' && ['/api/auth/logout', '/api/auth/change-resident-password', '/api/care/entries', '/api/assistant/profile', '/api/assistant/message', '/api/assistant/handoff'].includes(req.path)) ||
         (req.method === 'PATCH' && req.path === '/api/assistant/profile')

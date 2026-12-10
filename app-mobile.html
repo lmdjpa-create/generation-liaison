@@ -9279,7 +9279,13 @@
             journal.append(makeTextElement('summary', window.generationLiaisonTranslate('Carnet journalier personnel')));
             const list = document.createElement('div');
             list.id = `${prefix}-journal-list`;
-            journal.append(list);
+            const summaryButton = button('Résumer ma semaine avec l’assistant', () => { void resumerCarnetLouis(prefix); });
+            summaryButton.id = `${prefix}-journal-summary-button`;
+            const summaryStatus = document.createElement('p');
+            summaryStatus.id = `${prefix}-journal-summary-status`;
+            summaryStatus.setAttribute('role', 'status');
+            summaryStatus.setAttribute('aria-live', 'polite');
+            journal.append(summaryButton, summaryStatus, list);
             journal.addEventListener('toggle', () => { if (journal.open) void chargerCarnetLouis(prefix); });
             const command = document.createElement('input');
             command.id = `${prefix}-command`;
