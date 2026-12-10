@@ -509,7 +509,7 @@ test('privacy and health data information remains available near the top without
   assert.match(block, /<details class="landing-disclosure">\s*<summary id="privacy-title">/);
   assert.match(block, /<\/details>\s*<p>Bon à savoir :[\s\S]*15 ou le 112/);
   assert.match(privacySource, /base de données de production sur Supabase/);
-  assert.match(privacySource, /conditions de chiffrement de cette base et de ses sauvegardes\s+restent à vérifier/);
+  assert.match(privacySource, /conditions de chiffrement de cette base et de ses sauvegardes\s+dépendent des paramètres/);
   assert.match(privacySource, /Aucune certification HDS n’est revendiquée/);
 });
 

@@ -259,14 +259,12 @@ test('homepage opens the real app and no longer exposes demo data', () => {
   assert.doesNotMatch(homepage, /id="dashboard"|generation-liaison-demo|Tension 12\/7|données de démonstration/i);
 });
 
-test('privacy notice discloses draft status and pending verification items', () => {
+test('privacy notice contains no internal draft notes', () => {
   const policy = fs.readFileSync(path.join(projectRoot, 'privacy-policy.html'), 'utf8')
     .replace(/\s+/g, ' ');
-  assert.match(policy, /Version de travail — à compléter avant publication définitive/);
-  assert.match(policy, /activation effective en production doit être vérifiée/);
+  assert.doesNotMatch(policy, /Version de travail|Vérifiez que cette adresse|restent à (préciser|vérifier|établir|confirmer)|avant publication définitive/);
   assert.match(policy, /M\. Pina Pierre, également éditeur, directeur de la publication et vendeur du service/);
   assert.match(policy, /46 rue de l’Église, 32290 Sabazan/);
-  assert.match(policy, /forme juridique et les numéros SIREN et SIRET restent à préciser/);
   assert.match(policy, /ne définit pas de durée automatique de suppression pour ce registre/);
   assert.match(policy, /identifiant de session dans le stockage local du navigateur/);
 });
