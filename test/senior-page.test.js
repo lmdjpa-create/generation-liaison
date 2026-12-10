@@ -6809,3 +6809,10 @@ test('text enlargement is available to every role, per account', () => {
   context.initialiserTailleSenior({ id: 'pro2', role: 'establishment' });
   assert.equal(classes.has('senior-large'), false);
 });
+
+test('simplified senior view hides secondary home sections', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  for (const id of ['assistant-chat-panel', 'senior-key-contacts-section', 'senior-shopping-section', 'senior-daily-recipe', 'senior-funeral-wishes', 'senior-next-visit']) {
+    assert.match(html, new RegExp('body\\.senior-simple #' + id + '[,\\s{]'), id);
+  }
+});

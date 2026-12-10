@@ -972,7 +972,19 @@
         body.senior-simple #senior-pro-button,
         body.senior-simple #senior-album-section,
         body.senior-simple #senior-more-actions,
-        body.senior-simple #senior-message-advanced { display: none !important; }
+        body.senior-simple #senior-message-advanced,
+        body.senior-simple #assistant-chat-panel,
+        body.senior-simple #senior-key-contacts-section,
+        body.senior-simple #senior-shopping-section,
+        body.senior-simple #senior-daily-recipe,
+        body.senior-simple #senior-establishment-notebook-section,
+        body.senior-simple #senior-funeral-wishes,
+        body.senior-simple #senior-next-visit,
+        body.senior-simple #wellbeing-checkin-panel .helper-text,
+        body.senior-simple #wellbeing-checkin-panel .senior-explanation,
+        body.senior-simple #senior-weather-card .helper-text,
+        body.senior-simple #senior-weather-card button,
+        body.senior-simple .public-agenda-link { display: none !important; }
         body.senior-simple #senior-simple-actions button,
         body.senior-simple #senior-simple-disable {
             display: block; width: 100%; min-height: 64px; margin: 12px 0; padding: 14px;
@@ -1670,22 +1682,7 @@
                 </div>
             </div>
         </section>
-        <section class="form-card" style="text-align:left;">
-          <details class="senior-disclosure" id="senior-key-contacts-details">
-            <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🧑‍⚕️</span><span>Contacts utiles</span></summary>
-            <p class="helper-text">Ces contacts sont visibles et modifiables par vous et tous vos aidants associés. Vérifiez régulièrement les numéros. En cas d’urgence en France, appelez le 15 ou le 112. Dans un autre pays, contactez les secours locaux.</p>
-            <p class="helper-text">Vous pouvez enregistrer autant de numéros que nécessaire.</p>
-            <form id="senior-key-contacts-form" class="form-grid">
-              <label for="senior-key-contact-name">Nom</label>
-              <input id="senior-key-contact-name" maxlength="120" required>
-              <label for="senior-key-contact-description">Rôle (médecin, voisin…)</label>
-              <input id="senior-key-contact-description" maxlength="120" required>
-              <label for="senior-key-contact-phone">Téléphone</label>
-              <input id="senior-key-contact-phone" type="tel" maxlength="40" required>
-              <button type="submit">Ajouter le contact</button>
-            </form>
-            <p id="senior-key-contacts-status" role="status" aria-live="polite"></p>
-            <div id="senior-key-contacts-list"></div>
+        <section class="form-card" id="senior-passport-section" style="text-align:left;">
             <details id="senior-emergency-passport-details">
               <summary>Passeport d’urgence imprimable</summary>
               <p class="helper-text">Ajoutez les informations que vous souhaitez faire figurer. Elles restent dans cette page et ne sont pas enregistrées par l’application. Vérifiez le document et sa confidentialité avant de l’imprimer.</p>
@@ -1704,6 +1701,23 @@
               <p id="senior-passport-status" role="status" aria-live="polite"></p>
               <div id="senior-passport-preview" hidden></div>
             </details>
+        </section>
+        <section class="form-card" id="senior-key-contacts-section" style="text-align:left;">
+          <details class="senior-disclosure" id="senior-key-contacts-details">
+            <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🧑‍⚕️</span><span>Contacts utiles</span></summary>
+            <p class="helper-text">Ces contacts sont visibles et modifiables par vous et tous vos aidants associés. Vérifiez régulièrement les numéros. En cas d’urgence en France, appelez le 15 ou le 112. Dans un autre pays, contactez les secours locaux.</p>
+            <p class="helper-text">Vous pouvez enregistrer autant de numéros que nécessaire.</p>
+            <form id="senior-key-contacts-form" class="form-grid">
+              <label for="senior-key-contact-name">Nom</label>
+              <input id="senior-key-contact-name" maxlength="120" required>
+              <label for="senior-key-contact-description">Rôle (médecin, voisin…)</label>
+              <input id="senior-key-contact-description" maxlength="120" required>
+              <label for="senior-key-contact-phone">Téléphone</label>
+              <input id="senior-key-contact-phone" type="tel" maxlength="40" required>
+              <button type="submit">Ajouter le contact</button>
+            </form>
+            <p id="senior-key-contacts-status" role="status" aria-live="polite"></p>
+            <div id="senior-key-contacts-list"></div>
             <details id="senior-home-visit-qr-details">
               <summary>QR de validation des visites à domicile</summary>
               <p class="helper-text">Le QR ne contient pas votre nom ni d’information personnelle. Un intervenant vérifié ne peut confirmer une arrivée que pour une visite acceptée qui lui est attribuée, autour de l’heure prévue. La génération remplace le QR précédent ; désactivez-le si vous n’en avez plus besoin. Le code est secret : gardez le papier dans un endroit sûr.</p>
@@ -1718,7 +1732,7 @@
             </details>
           </details>
         </section>
-        <section class="form-card" style="text-align:left;">
+        <section class="form-card" id="senior-shopping-section" style="text-align:left;">
           <details class="senior-disclosure" id="senior-shopping-details">
             <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">🛒</span>Ma liste de courses</summary>
             <p class="helper-text">Votre liste est privée par défaut. Vous pouvez partager l’accès avec des contacts choisis : ils pourront consulter et modifier la liste. Vous pouvez retirer leur accès à tout moment.</p>
@@ -1766,7 +1780,7 @@
             <button type="button" class="action-tile" onclick="ouvrirNotifications()"><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">💬</span>Messages</button>
             <button type="button" class="action-tile" onclick="switchScreen('contacts')"><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">&#128101;</span>Contacts</button>
         </div>
-        <section class="form-card" style="text-align:left;">
+        <section class="form-card" id="senior-establishment-notebook-section" style="text-align:left;">
           <details class="senior-disclosure senior-tab-disclosure" id="senior-establishment-journal">
             <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">📒</span>Carnet de mon établissement</summary>
             <details class="senior-disclosure senior-explanation" data-help-for="#senior-care-refresh">
@@ -8088,6 +8102,10 @@
         return /^(oui|d accord|ok|yes|agreed|okay)( merci| thanks| please| s il (vous|te) plait| louis)?$/.test(normaliserCommandeLouis(text));
     }
 
+    function refusEstLimiteLouis(content, item) {
+        return `${content}\n${item}`.length > 1800;
+    }
+
     function normaliserCommandeLouis(text) {
         return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
             .toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim()
@@ -8773,7 +8791,7 @@
                     statutAccueilLouis(cycle.prefix, 'Aucune réponse reconnue. Appuyez sur Reprendre l’écoute pour réessayer.');
                 } else if (action === 'stop') {
                     arreterAccueilLouis();
-                } else if (['reading', 'agenda-reading'].includes(stage)) {
+                } else if (['reading', 'agenda-reading', 'recipe-reading'].includes(stage)) {
                     executerCommandeLouis(cycle, transcript);
                 } else if (stage === 'wellbeing' && ['messages', 'read-journal', 'read-agenda', 'journal', 'agenda', 'contacts', 'greeting', 'repeat', 'speed-up', 'slow-down', 'help', 'identity', 'thanks', 'chat'].includes(action)) {
                     executerCommandeLouis(cycle, transcript);
@@ -8984,10 +9002,23 @@
         }
     }
 
-    function proposerSuiteLouis(cycle) {
+    function proposerSuiteLouis(cycle, { skipRecipe = false } = {}) {
         if (!accueilLouisActif(cycle)) return;
+        if (cycle.user.role === 'senior' && !skipRecipe && !cycle.recipeProposed) {
+            cycle.recipeProposed = true;
+            cycle.offer = 'recipe';
+            repondreConversationLouis(cycle, 'Voulez-vous que je vous lise la recette du jour ? Dites oui ou non.', 'recipe-reading');
+            return;
+        }
+        if (cycle.user.role === 'senior' && !cycle.shoppingProposed &&
+            document.getElementById('senior-shopping-content')?.value.trim()) {
+            cycle.shoppingProposed = true;
+            cycle.offer = 'shopping';
+            repondreConversationLouis(cycle, 'Voulez-vous que je vous lise votre liste de courses ? Dites oui ou non. Vous pouvez aussi dire : ajoute du lait à ma liste.', 'recipe-reading');
+            return;
+        }
         const text = ['senior', 'aidant', 'pro'].includes(cycle.user.role)
-            ? 'Que souhaitez-vous faire ? Dites carnet, messages, rendez-vous, contacts, répéter ou arrêter Lia.'
+            ? 'Que souhaitez-vous faire ? Dites carnet, messages, rendez-vous, contacts, courses, recette du jour, répéter ou arrêter Lia.'
             : 'Que souhaitez-vous faire ? Dites carnet, messages, répéter ou arrêter Lia.';
         repondreConversationLouis(cycle, text);
     }
@@ -9043,11 +9074,22 @@
         const request = read || /\b(ouvrir|ouvre|affiche|montre|open|show|je veux|je voudrais|j aimerais|peux tu|pouvez vous|quels sont|quelles sont)\b/.test(command) ||
             /^(louis )?(messages?|notifications?|carnet|journal|contacts?|rendez vous|agenda|appointments?|calendar)$/.test(command);
         let action = '';
-        if (request && /\b(messages?|notifications?)\b/.test(command)) action = 'messages';
+        if (/\b(ajoute|ajouter|mets|mettre|add)\b/.test(command) && /\b(liste|courses|list)\b/.test(command)) action = 'shopping-add';
+        else if (request && /\b(messages?|notifications?)\b/.test(command)) action = 'messages';
         else if (request && /\b(carnet|journal)\b/.test(command)) action = read ? 'read-journal' : 'journal';
         else if (request && /\b(rendez vous|agenda|appointments?|calendar)\b/.test(command)) action = read ? 'read-agenda' : 'agenda';
         else if (request && /\b(contacts?|proches?)\b/.test(command)) action = 'contacts';
         else if (/\b(repete|repeter|repeat)\b/.test(command)) action = 'repeat';
+        else if (request && /\b(passeport|passport)\b/.test(command)) action = 'passport';
+        else if (/\b(liste de courses|mes courses|les courses|shopping list)\b/.test(command)) action = 'shopping';
+        else if (/\b(recette|recipe)\b/.test(command)) action = 'recipe';
+        else if (/\b(appelle|appeler|appelez|call)\b/.test(command) && /\b(secours|samu|pompiers|ambulance|112|15|urgence|urgences|emergency)\b/.test(command)) action = 'emergency-call';
+        else if (/\b(au secours|secours|urgence|urgences|samu|pompiers|ambulance|emergency)\b/.test(command)) action = 'emergency';
+        else if (/\b(prochaine visite|prochain rendez vous|next visit)\b/.test(command)) action = 'next-visit';
+        else if (request && /\b(reglages?|parametres|settings)\b/.test(command)) action = 'settings';
+        else if (/\b(meteo|quel temps|weather)\b/.test(command)) action = 'weather';
+        else if (/\b(quelle heure|quel jour|quelle date|what time|what day)\b/.test(command)) action = 'time';
+        else if (request && /\b(jeux?|jouer|games?)\b/.test(command)) action = 'games';
         if (action) return refused ? 'refuse' : action;
         if (/^(bonjour|bonsoir|hello|hi)( louis)?$/.test(command)) return 'greeting';
         if (/^(merci|merci louis|merci beaucoup|thank you|thanks)$/.test(command)) return 'thanks';
@@ -9111,12 +9153,24 @@
             const confirmation = nextIndex === index
                 ? (action === 'speed-up' ? 'Je parle déjà à la vitesse maximale.' : 'Je parle déjà à la vitesse minimale.')
                 : (action === 'speed-up' ? 'Je vais parler plus vite.' : 'Je vais parler moins vite.');
-            const question = cycle.pendingAction || ['wellbeing', 'reading', 'agenda-reading'].includes(cycle.stage)
+            const question = cycle.pendingAction || ['wellbeing', 'reading', 'agenda-reading', 'recipe-reading'].includes(cycle.stage)
                 ? cycle.lastSpokenText : '';
             if (question) {
                 statutAccueilLouis(cycle.prefix, confirmation);
                 parlerAccueilLouis(cycle, confirmation, () => repondreConversationLouis(cycle, question, cycle.stage));
             } else repondreConversationLouis(cycle, confirmation, cycle.stage || 'commands');
+            return;
+        }
+        if (cycle.stage === 'recipe-reading' && !['repeat', 'stop'].includes(action)) {
+            if (accordLectureLouis(transcript)) {
+                cycle.stage = 'commands';
+                executerCommandeLouis(cycle, cycle.offer === 'shopping' ? 'liste de courses' : 'recette du jour');
+            } else if (action === 'refuse' || /^(non|non merci|no|no thanks|no thank you|pas maintenant|not now)$/.test(normaliserCommandeLouis(transcript))) {
+                proposerSuiteLouis(cycle, { skipRecipe: true });
+            } else {
+                cycle.stage = 'commands';
+                executerCommandeLouis(cycle, transcript);
+            }
             return;
         }
         if (['reading', 'agenda-reading'].includes(cycle.stage) && !['repeat', 'stop'].includes(action)) {
@@ -9135,6 +9189,30 @@
             } else {
                 proposerLectureLouis(cycle, stage, 'Je n’ai pas compris votre réponse.');
             }
+            return;
+        }
+        const pendingEmergency = /^emergency-(ask|confirm)-(112|15)$/.exec(cycle.pendingAction || '');
+        if (pendingEmergency && !['repeat', 'stop'].includes(action)) {
+            const [, step, number] = pendingEmergency;
+            if (step === 'ask' && accordLectureLouis(transcript)) {
+                cycle.pendingAction = `emergency-confirm-${number}`;
+                document.querySelector(`[data-emergency-number="${number}"]`)?.click?.();
+                repondreConversationLouis(cycle, 'Deuxième vérification. Vos aidants seront prévenus et le téléphone s’ouvrira. Pour confirmer, dites : Je confirme l’appel d’urgence. Dites non pour annuler.');
+                return;
+            }
+            if (step === 'confirm' && normaliserCommandeLouis(transcript) === 'je confirme l appel d urgence') {
+                cycle.pendingAction = null;
+                void confirmerAppelUrgence('voice');
+                repondreConversationLouis(cycle, `J’ouvre le téléphone pour le ${number}. Lancez l’appel. Je ne peux pas vérifier qu’il aboutit.`);
+                return;
+            }
+            if (step === 'confirm' && accordLectureLouis(transcript)) {
+                repondreConversationLouis(cycle, 'Pour confirmer, dites exactement : Je confirme l’appel d’urgence. Dites non pour annuler.');
+                return;
+            }
+            cycle.pendingAction = null;
+            if (step === 'confirm') document.getElementById('emergency-call-cancel')?.click?.();
+            repondreConversationLouis(cycle, 'Appel d’urgence annulé. Aucun aidant n’a été prévenu. Si vous êtes en danger, appelez le 112 ou le 15.');
             return;
         }
         if (cycle.pendingAction && accordLectureLouis(transcript)) {
@@ -9164,8 +9242,65 @@
             else switchScreen('agenda');
         } else if (action === 'contacts' && cycle.user.role !== 'staff') {
             switchScreen('contacts');
+        } else if (action === 'emergency-call' && cycle.user.role === 'senior') {
+            const number = /\b(samu|15)\b/.test(normaliserCommandeLouis(transcript)) ? '15' : '112';
+            cycle.pendingAction = `emergency-ask-${number}`;
+            repondreConversationLouis(cycle, `Voulez-vous que j’appelle le ${number} ? Dites oui ou non. Une deuxième vérification suivra.`);
+        } else if (action === 'emergency') {
+            const card = document.querySelector('.emergency-call-card');
+            card?.scrollIntoView?.({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
+            repondreConversationLouis(cycle, 'En cas de danger immédiat, appelez le 112 ou le 15. Je n’appelle personne à votre place. Le bouton d’appel des secours est affiché à l’écran.');
+        } else if (action === 'next-visit') {
+            const visit = document.getElementById(`${cycle.prefix}-next-visit-text`)?.textContent?.trim();
+            repondreConversationLouis(cycle, visit && !/^Chargement/.test(visit) ? visit : 'Je n’ai pas trouvé de prochaine visite.');
+        } else if (action === 'shopping-add' && cycle.user.role === 'senior') {
+            const heard = transcript.trim();
+            const item = (heard.match(/(?:ajoute|ajouter|mets|mettre)\s+(.+?)\s+(?:à|a|sur|dans|en)\s+(?:ma|la|mes)\s+(?:liste|courses)/i) ||
+                heard.match(/(?:ajoute|ajouter|mets|mettre)\s+(?:à|a|sur|dans)\s+(?:ma|la)\s+liste(?: de courses)?\s*:?\s*(.+)/i) ||
+                heard.match(/\badd\s+(.+?)\s+to\s+(?:my|the)\s+(?:shopping\s+)?list/i))?.[1]?.replace(/[.!?]+$/, '').trim();
+            const field = document.getElementById('senior-shopping-content');
+            if (!item || !shoppingListLoaded || !field) {
+                repondreConversationLouis(cycle, 'Je n’ai pas pu ajouter à votre liste. Dites par exemple : ajoute du lait à ma liste de courses.');
+            } else if (refusEstLimiteLouis(field.value, item)) {
+                repondreConversationLouis(cycle, 'Votre liste est trop longue pour ajouter cet article.');
+            } else {
+                field.value = field.value.trim() ? `${field.value.replace(/\s+$/, '')}\n${item}` : item;
+                document.getElementById('senior-shopping-save').click();
+                repondreConversationLouis(cycle, `${window.generationLiaisonTranslate('J’ai ajouté à votre liste de courses :')} ${item}.`);
+            }
+        } else if (action === 'shopping' && cycle.user.role === 'senior') {
+            const items = (document.getElementById('senior-shopping-content')?.value || '').split(/\r?\n/).map(item => item.trim()).filter(Boolean);
+            repondreConversationLouis(cycle, items.length
+                ? `${window.generationLiaisonTranslate('Votre liste de courses :')} ${items.slice(0, 15).join(', ')}.`
+                : 'Votre liste de courses est vide.');
+        } else if (action === 'recipe' && ['senior', 'aidant'].includes(cycle.user.role)) {
+            const title = document.getElementById(`${cycle.prefix}-recipe-title`)?.textContent?.trim();
+            const content = document.getElementById(`${cycle.prefix}-recipe-content`)?.textContent?.trim();
+            repondreConversationLouis(cycle, title && content && !/^Chargement/.test(title)
+                ? `${window.generationLiaisonTranslate('Recette du jour :')} ${title}. ${content}`
+                : 'La recette du jour n’est pas encore disponible.');
+        } else if (action === 'settings') {            switchScreen('settings');
+        } else if (action === 'weather') {
+            const weather = document.getElementById(`${cycle.prefix}-weather-status`)?.textContent?.trim();
+            const temperature = document.getElementById(`${cycle.prefix}-weather-temp`)?.textContent?.trim();
+            repondreConversationLouis(cycle, weather && !/^Choisissez/.test(weather)
+                ? `${weather}${temperature ? ` ${temperature}.` : ''}`
+                : 'La météo n’est pas encore disponible. Choisissez votre commune dans les réglages.');
+        } else if (action === 'time') {
+            const now = new Date();
+            const locale = window.generationLiaisonLocale?.() || 'fr';
+            repondreConversationLouis(cycle, `${window.generationLiaisonTranslate('Nous sommes')} ${now.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}, ${now.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}.`);
+        } else if (action === 'passport' && cycle.user.role === 'senior') {
+            const passport = document.getElementById('senior-emergency-passport-details');
+            if (passport) {
+                passport.open = true;
+                passport.scrollIntoView?.({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
+            }
+            proposerSuiteLouis(cycle);
+        } else if (action === 'games' && cycle.user.role === 'senior') {
+            ouvrirJeuxSenior();
         } else if (action === 'repeat') {
-            const repeatingQuestion = Boolean(cycle.pendingAction) || ['wellbeing', 'reading', 'agenda-reading'].includes(cycle.stage);
+            const repeatingQuestion = Boolean(cycle.pendingAction) || ['wellbeing', 'reading', 'agenda-reading', 'recipe-reading'].includes(cycle.stage);
             const text = repeatingQuestion ? cycle.lastSpokenText : cycle.lastReadText || cycle.lastSpokenText;
             repondreConversationLouis(cycle, text || 'Je peux vous aider avec votre carnet et vos messages.',
                 repeatingQuestion ? cycle.stage || 'commands' : 'commands');
@@ -9188,7 +9323,7 @@
             repondreConversationLouis(cycle, 'Je peux vous guider dans l’application. Voulez-vous consulter votre carnet, vos messages ou vos rendez-vous ?');
         } else if (action === 'help') {
             repondreConversationLouis(cycle, ['senior', 'aidant', 'pro'].includes(cycle.user.role)
-                ? 'Vous pouvez me demander de lire votre carnet, lire les rendez-vous d’aujourd’hui, lire vos messages, ouvrir vos contacts, parler plus vite ou moins vite, répéter ou arrêter Lia.'
+                ? 'Vous pouvez me demander la météo, la date et l’heure, de lire votre carnet, lire les rendez-vous d’aujourd’hui, lire vos messages, lire votre liste de courses ou la recette du jour, ouvrir vos contacts, vos réglages, votre passeport d’urgence ou les jeux, connaître votre prochaine visite, ou dire au secours, parler plus vite ou moins vite, répéter ou arrêter Lia.'
                 : 'Vous pouvez me demander de lire votre carnet, lire vos messages, parler plus vite ou moins vite, répéter ou arrêter Lia.');
         } else if (action === 'refuse' || /^(non|non merci|no|no thanks)$/.test(normaliserCommandeLouis(transcript))) {
             cycle.proposerAgenda = false;

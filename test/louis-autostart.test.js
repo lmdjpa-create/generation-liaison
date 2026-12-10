@@ -295,6 +295,59 @@ test('Lia and the former name both work in commands without weakening reading co
   }
 });
 
+test('Lia understands weather, time, passport and games requests', () => {
+  const { context } = createContext();
+  assert.equal(context.comprendreCommandeLouis('Lia, quelle est la météo ?'), 'weather');
+  assert.equal(context.comprendreCommandeLouis('Lia, quelle heure est-il ?'), 'time');
+  assert.equal(context.comprendreCommandeLouis('Lia, ouvre mon passeport d’urgence'), 'passport');
+  assert.equal(context.comprendreCommandeLouis('Lia, je voudrais jouer'), 'games');
+  assert.equal(context.comprendreCommandeLouis('Lia, ne me donne pas la météo'), 'refuse');
+  assert.equal(context.comprendreCommandeLouis('Au secours Lia'), 'emergency');
+  assert.equal(context.comprendreCommandeLouis('Lia, quelle est ma prochaine visite ?'), 'next-visit');
+  assert.equal(context.comprendreCommandeLouis('Lia, ouvre les réglages'), 'settings');
+  assert.equal(context.comprendreCommandeLouis('Lis ma liste de courses'), 'shopping');
+  assert.equal(context.comprendreCommandeLouis('Ajoute du lait à ma liste de courses'), 'shopping-add');
+  assert.equal(context.comprendreCommandeLouis('Quelle est la recette du jour ?'), 'recipe');
+  assert.equal(context.comprendreCommandeLouis('Lia, appelle les secours'), 'emergency-call');
+  assert.equal(context.comprendreCommandeLouis('Lia, ne pas appeler les secours'), 'refuse');
+});
+
+test('Lia calls emergency services only after two explicit confirmations', () => {
+  const run = () => {
+    const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+    const calls = [];
+    view.context.confirmerAppelUrgence = method => calls.push(method);
+    view.element('senior-louis-welcome-response').value = 'Bien.';
+    return { view, calls };
+  };
+  const drive = async answers => {
+    const { view, calls } = run();
+    await view.context.saveResponse('senior-louis');
+    view.utterances[0].onend();
+    view.recognitions[0].respond('non');
+    view.utterances[1].onend();
+    view.recognitions[1].respond('non');
+    view.utterances[2].onend();
+    let n = 2;
+    for (const answer of answers) {
+      view.recognitions[n].respond(answer);
+      view.utterances[n + 1].onend();
+      n++;
+    }
+    return { view, calls, n };
+  };
+  return (async () => {
+    let r = await drive(['appelle les secours', 'oui', 'je confirme l’appel d’urgence']);
+    assert.deepEqual(r.calls, ['voice']);
+    r = await drive(['appelle les secours', 'oui', 'oui']);
+    assert.deepEqual(r.calls, []);
+    r = await drive(['appelle les secours', 'non']);
+    assert.deepEqual(r.calls, []);
+    r = await drive(['appelle les secours', 'oui', 'non']);
+    assert.deepEqual(r.calls, []);
+  })();
+});
+
 test('stopping Lia or changing session prevents a pending daily reading', async () => {
   const view = createContext();
   const pending = [];
@@ -1035,7 +1088,7 @@ test('long readings preserve text, wait for every segment and ignore stale speec
     assert.equal(view.utterances.length, count);
   }
   assert.equal(segments.join('').replace(/\s/g, ''), `Famille:${body}`);
-  assert.match(view.utterances.at(-1).text, /Que souhaitez-vous faire/);
+  assert.match(view.utterances.at(-1).text, /recette du jour/);
   assert.equal(view.recognitions.length, 0);
   view.utterances.at(-1).onend();
   assert.equal(view.recognitions.length, 1);
@@ -1218,7 +1271,7 @@ test('messages and today’s appointments each require their own agreement for a
         assert.match(view.utterances.at(-1).text, /Promenade/);
         view.utterances.at(-1).onend();
       }
-      assert.match(view.utterances.at(-1).text, /Que souhaitez-vous faire/);
+      assert.match(view.utterances.at(-1).text, /recette du jour/);
       assert.equal(view.utterances.some(utterance => /Visite annulée|Visite refusée/.test(utterance.text)), false);
       assert.equal(view.requests.filter(request => request.options.method === 'POST').length, 1);
       assert.deepEqual(view.screens, []);
@@ -2080,7 +2133,7 @@ test('the senior can continue the conversation with journal, agenda and contact 
     assert.match(view.utterances[1].text, /rendez-vous du jour/);
     view.utterances[1].onend();
     view.recognitions[1].respond('non');
-    assert.match(view.utterances[2].text, /Que souhaitez-vous faire/);
+    assert.match(view.utterances[2].text, /recette du jour/);
     view.utterances[2].onend();
     view.recognitions[2].respond(command);
     if (screen) assert.equal(view.screens.at(-1), screen);
@@ -2232,7 +2285,7 @@ test('resumed and typed welcome retries keep the separate appointment question b
     await flush();
     view.utterances[6].onend();
     view.utterances[7].onend();
-    assert.match(view.utterances[8].text, /Que souhaitez-vous faire/);
+    assert.match(view.utterances[8].text, /recette du jour/);
     assert.equal(view.requests.some(item => item.path.includes('/planning/calendar')), false);
     assert.equal(view.requests.filter(item => item.options.method === 'POST').length, 1);
   }
@@ -2284,7 +2337,7 @@ test('declining a failed welcome read or choosing another task clears its appoin
     await flush();
     view.utterances.at(-1).onend();
     view.utterances.at(-1).onend();
-    assert.match(view.utterances.at(-1).text, /Que souhaitez-vous faire/);
+    assert.match(view.utterances.at(-1).text, /recette du jour/);
     assert.doesNotMatch(view.utterances.at(-1).text, /rendez-vous du jour/);
   }
 });

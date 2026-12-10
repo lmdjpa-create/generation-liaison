@@ -12,7 +12,7 @@ assert.ok(start >= 0 && end > start);
 function createProfile() {
   const elements = new Map();
   const element = id => {
-    if (!elements.has(id)) elements.set(id, { value: '', checked: false, hidden: false, textContent: '' });
+    if (!elements.has(id)) elements.set(id, { value: '', checked: false, hidden: false, textContent: '', dataset: {} });
     return elements.get(id);
   };
   const image = { hidden: true, removeAttribute() { delete this.src; } };
@@ -27,6 +27,7 @@ function createProfile() {
     window: { generationLiaisonTranslate: value => value },
     URL: { createObjectURL: () => 'blob:profile', revokeObjectURL: url => revoked.push(url) },
     SERVER_URL: '',
+    planningRequest: () => new Promise(() => {}),
     authHeaders: () => ({ Authorization: 'Bearer test' }),
     console: { error() {} },
     fetch: () => new Promise(resolve => { resolveFetch = resolve; })

@@ -49,7 +49,7 @@ function createRegistration(role = 'aidant') {
     'reg-role': role, 'reg-first-name': 'Marie', 'reg-last-name': 'Martin',
     'reg-email': 'marie@example.com', 'reg-password': 'un-code-secret',
     'reg-confirm-password': 'un-code-secret', 'reg-service-radius': '30',
-    'reg-tablet-interest': 'none', 'reg-account-location': 'france'
+    'reg-tablet-interest': 'none', 'reg-account-location': 'france', 'reg-birth-date': '1950-01-01'
   };
   for (const [id, value] of Object.entries(fields)) get(id).value = value;
   if (role === 'establishment') {
