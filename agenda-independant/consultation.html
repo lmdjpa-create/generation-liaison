@@ -30,16 +30,6 @@
       <form id="source-search">
         <div class="fields">
           <div><label for="source-commune">Commune ou code postal</label><input id="source-commune" type="search" minlength="2" maxlength="80" placeholder="Ex. Nantes ou 44000" required></div>
-          <div><label for="source-type">Type d’événement</label><select id="source-type"><option value="tous">Tous les événements</option><option value="brocante">Brocantes et vide-greniers</option></select></div>
-        </div>
-        <div class="actions"><button id="source-submit" type="submit">Rechercher sur DATAtourisme</button></div>
-      </form>
-      <details class="commune-help">
-        <summary>Préciser un village ou une commune homonyme</summary>
-        <p>Recherchez dans le répertoire officiel des communes françaises, puis choisissez le nom et le code postal souhaités. Votre recherche et, si indiqué, le numéro de département sont transmis à geo.api.gouv.fr.</p>
-        <form id="commune-finder">
-          <div class="fields">
-            <div><label for="commune-finder-query">Nom de commune ou code postal</label><input id="commune-finder-query" type="search" minlength="2" maxlength="80" required></div>
             <div>
               <label for="commune-finder-department">Département (facultatif)</label>
               <select id="commune-finder-department" aria-describedby="department-help">
@@ -148,28 +138,29 @@
               </select>
               <small id="department-help">Liste du répertoire officiel des départements, consulté le 5 décembre 2026.</small>
             </div>
-          </div>
-          <div class="actions"><button id="commune-finder-submit" type="submit">Rechercher une commune</button></div>
-        </form>
+        </div>
         <p id="commune-finder-status" role="status" aria-live="polite"></p>
         <div id="commune-finder-results" class="actions"></div>
-      </details>
-      <p id="commune-selected" role="status" aria-live="polite"></p>
-      <button id="commune-agenda-links" type="button" class="secondary" aria-describedby="commune-agenda-links-help" hidden>Voir les liens du département de cette commune</button>
-      <small id="commune-agenda-links-help" hidden>Ce raccourci remplace le filtre des liens après confirmation si celui-ci est déjà renseigné.</small>
-      <p>Sans commune sélectionnée, la source recherche les communes ou codes postaux contenant ce texte. Avec une commune sélectionnée, seuls son nom et son code postal sont retenus dans chaque page. Dans les deux cas, vérifiez les résultats et les autres pages.</p>
-      <label class="check" for="source-upcoming"><input id="source-upcoming" type="checkbox"> Afficher seulement les dates en cours ou à venir sur la page affichée</label>
-      <div class="fields date-filters">
-        <div><label for="source-date-start">À partir du (facultatif)</label><input id="source-date-start" type="date" min="1900-01-01" max="9999-12-31"></div>
-        <div><label for="source-date-end">Jusqu’au (facultatif)</label><input id="source-date-end" type="date" min="1900-01-01" max="9999-12-31"></div>
-      </div>
-      <div class="actions" aria-label="Raccourcis de période">
-        <button id="source-today" type="button" class="secondary">Aujourd’hui</button>
-        <button id="source-weekend" type="button" class="secondary">Ce week-end</button>
-        <button id="source-clear-dates" type="button" class="secondary">Effacer les dates</button>
-      </div>
-      <p>Le week-end correspond au samedi et au dimanche de cette semaine. Effacer les dates ne modifie pas la case « en cours ou à venir ».</p>
-      <p>Les filtres de dates ne portent que sur la page affichée, pas sur tous les résultats. Une période qui chevauche les dates choisies ne garantit pas une manifestation chaque jour : vérifiez auprès de la source.</p>
+        <p id="commune-selected" role="status" aria-live="polite"></p>
+        <button id="commune-agenda-links" type="button" class="secondary" aria-describedby="commune-agenda-links-help" hidden>Voir les liens du département de cette commune</button>
+        <small id="commune-agenda-links-help" hidden>Ce raccourci remplace le filtre des liens après confirmation si celui-ci est déjà renseigné.</small>
+        <div class="fields">
+          <div><label for="source-type">Type d’événement</label><select id="source-type"><option value="tous">Tous les événements</option><option value="brocante">Brocantes et vide-greniers</option></select></div>
+          <div><label for="source-radius">Distance autour de la commune</label><select id="source-radius"><option value="0">Commune uniquement</option><option value="5">5 km</option><option value="10">10 km</option><option value="20">20 km</option><option value="30">30 km</option><option value="50">50 km</option></select></div>
+        </div>
+        <div class="fields">
+          <div><label for="source-date-start">À partir du (facultatif)</label><input id="source-date-start" type="date" min="1900-01-01" max="9999-12-31"></div>
+          <div><label for="source-date-end">Jusqu’au</label><input id="source-date-end" type="date" min="1900-01-01" max="9999-12-31"></div>
+        </div>
+        <label class="check" for="source-upcoming"><input id="source-upcoming" type="checkbox"> Afficher seulement les dates en cours ou à venir sur la page affichée</label>
+        <div class="actions" aria-label="Raccourcis de période">
+          <button id="source-today" type="button" class="secondary">Aujourd’hui</button>
+          <button id="source-weekend" type="button" class="secondary">Ce week-end</button>
+          <button id="source-clear-dates" type="button" class="secondary">Effacer les dates</button>
+        </div>
+        <p>Les dates filtrent uniquement la page affichée. Le week-end correspond au samedi et au dimanche de cette semaine. Vérifiez les jours exacts auprès de la source.</p>
+        <div class="actions"><button id="source-submit" type="submit">Rechercher les événements</button></div>
+      </form>
       <p id="source-status" role="status" aria-live="polite"></p>
       <div id="source-results" class="results"></div>
       <nav id="source-pages" class="actions" aria-label="Pages des résultats DATAtourisme" hidden>
@@ -596,6 +587,15 @@
         <li data-departments="60"><a href="https://www.agglo-compiegne.fr/agenda" target="_blank" rel="noopener noreferrer">Compiègne et alentours : agenda de l’agglomération</a></li>
         <li data-departments="29"><a href="https://www.deconcarneauapontaven.com/sortir/agenda-des-animation-de-concarneau-a-pont-aven/" target="_blank" rel="noopener noreferrer">Concarneau à Pont-Aven : agenda touristique</a></li>
         <li data-departments="32"><a href="https://www.tourisme-gers.com/destinations/gers-armagnac/agenda/" target="_blank" rel="noopener noreferrer">Condom et Gers Armagnac : agenda touristique</a></li>
+        <li data-departments="32"><a href="https://www.gers.fr/information-transversale/agenda" target="_blank" rel="noopener noreferrer">Gers : agenda du Département</a></li>
+        <li data-departments="32"><a href="https://www.tourisme-gers.com/destinations/bastides-de-lomagne/agenda/" target="_blank" rel="noopener noreferrer">Mauvezin, Saint-Clar, Cologne, Sarrant, Monfort, Tournecoupe et Bastides de Lomagne : agenda touristique</a></li>
+        <li data-departments="32"><a href="https://www.tourisme-gers.com/destinations/astarac/agenda-en-astarac/" target="_blank" rel="noopener noreferrer">Mirande, Masseube, Miélan, Seissan, Bassoues, Saint-Martin et Astarac : agenda touristique</a></li>
+        <li data-departments="32"><a href="https://www.tourisme-gers.com/destinations/armagnac-dartagnan/agenda-en-armagnac-dartagnan/" target="_blank" rel="noopener noreferrer">Eauze, Nogaro, Panjas, Estang, Lupiac, Réans et Armagnac d’Artagnan : agenda touristique</a></li>
+        <li data-departments="32"><a href="https://www.tourisme-gers.com/destinations/cazaubon/agenda-cazaubon-barbotan-thermes/" target="_blank" rel="noopener noreferrer">Cazaubon et Barbotan-les-Thermes : agenda touristique</a></li>
+        <li data-departments="32"><a href="https://www.tourisme-gers.com/destinations/coteaux-arrats-gimone/agenda/" target="_blank" rel="noopener noreferrer">Gimont, Simorre, Saramon, Aubiet, Maurens et Coteaux Arrats Gimone : agenda touristique</a></li>
+        <li data-departments="32"><a href="https://www.tourisme-gers.com/destinations/gascogne-toulousaine/agenda-en-gascogne-toulousaine/tout-lagenda/" target="_blank" rel="noopener noreferrer">L’Isle-Jourdain, Pujaudran, Ségoufielle, Endoufielle et Gascogne Toulousaine : agenda touristique</a></li>
+        <li data-departments="32"><a href="https://www.tourisme-gers.com/destinations/le-saves/agenda-dans-le-saves/agenda/" target="_blank" rel="noopener noreferrer">Samatan, Lombez, Monblanc, Tournan et Savès : agenda touristique</a></li>
+        <li data-departments="32 64 65"><a href="https://www.tourisme-gers.com/destinations/coeur-sud-ouest/sortir/agenda/" target="_blank" rel="noopener noreferrer">Marciac, Averon-Bergelle, Maubourguet et Cœur Sud-Ouest : agenda touristique</a></li>
         <li data-departments="58"><a href="https://www.jds.fr/cosne-cours-sur-loire/agenda/" target="_blank" rel="noopener noreferrer">Cosne-Cours-sur-Loire et alentours : agenda indépendant JDS</a></li>
         <li data-departments="50"><a href="https://www.tourisme-coutances.fr/explorez-les-destinations/coutances/agenda-coutances/" target="_blank" rel="noopener noreferrer">Coutances : agenda de l’office de tourisme</a></li>
         <li data-departments="60"><a href="https://www.creilsudoise-tourisme.fr/agenda/" target="_blank" rel="noopener noreferrer">Creil Sud Oise : agenda touristique</a></li>

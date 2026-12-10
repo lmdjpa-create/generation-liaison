@@ -9,37 +9,25 @@
   <meta name="google-adsense-account" content="ca-pub-0597328941133117">
   <title>Agenda près de chez vous — consultation publique</title>
   <link rel="canonical" href="https://lmdjpa-create.github.io/generation-liaison/">
-  <link rel="stylesheet" href="consultation.css">
-  <script src="public.js" defer></script>
+  <link rel="stylesheet" href="consultation.css?v=20261210">
+  <script src="public.js?v=20261210" defer></script>
 </head>
 <body>
   <main>
     <header>
       <span class="badge">Consultation publique · lecture seule</span>
       <h1>Agenda près de chez vous</h1>
-      <p>Recherchez des événements et consultez des agendas en France et outre-mer. Aucun compte, ajout, modification ou inscription n’est disponible ici.</p>
-      <p>La couverture est incomplète et les dates peuvent changer. Vérifiez les informations auprès de la source avant de vous déplacer.</p>
+      <p>Recherchez des événements et consultez des agendas en France et outre-mer.</p>
       <nav class="quick-links" aria-label="Accès rapides">
         <a href="#national">Recherche nationale</a><a href="#collectivites">Collectivités</a><a href="#autres">Autres agendas</a>
       </nav>
     </header>
     <section class="primary-search" aria-labelledby="national">
       <h2 id="national">Trouver des événements par commune</h2>
-      <p>Sur demande, votre navigateur contacte directement data.gouv.fr pour consulter DATAtourisme : votre recherche et votre adresse IP sont transmises à ce service. Les résultats ne sont pas enregistrés.</p>
       <form id="national-form">
         <div class="fields">
-          <div><label for="national-city">Commune ou code postal</label><input id="national-city" type="search" minlength="2" maxlength="80" required></div>
-          <div><label for="national-type">Type d’événement</label><select id="national-type"><option value="tous">Tous les événements</option><option value="brocante">Brocantes et vide-greniers</option></select></div>
-        </div>
-        <div class="actions"><button type="submit">Rechercher sur DATAtourisme</button></div>
-      </form>
-      <details class="commune-help">
-        <summary>Préciser un village ou une commune homonyme</summary>
-        <p>Votre recherche et votre adresse IP seront transmises au répertoire officiel geo.api.gouv.fr. Choisir une commune prépare la recherche nationale sans la lancer.</p>
-        <form id="commune-form">
-          <div class="fields">
-            <div><label for="commune-query">Nom de commune ou code postal</label><input id="commune-query" type="search" minlength="2" maxlength="80" required></div>
-            <div><label for="commune-department">Département (facultatif)</label><select id="commune-department">
+          <div><label for="national-city">Commune ou code postal</label><input id="national-city" type="search" minlength="2" maxlength="80" placeholder="Ex. Mirande ou 32300" required></div>
+          <div><label for="commune-department">Département (facultatif)</label><select id="commune-department">
                 <option value="">Tous les départements</option>
                 <option value="01">01 — Ain</option>
                 <option value="02">02 — Aisne</option>
@@ -143,19 +131,21 @@
                 <option value="974">974 — La Réunion</option>
                 <option value="976">976 — Mayotte</option>
               </select></div>
-          </div>
-          <div class="actions"><button type="submit">Rechercher une commune</button></div>
-        </form>
+        </div>
         <p id="commune-status" role="status"></p><div id="commune-results" class="actions"></div>
-      </details>
-      <p id="commune-selected" role="status"></p>
-      <div class="fields date-filters">
-        <div><label for="date-start">À partir du (facultatif)</label><input id="date-start" type="date"></div>
-        <div><label for="date-end">Jusqu’au (facultatif)</label><input id="date-end" type="date"></div>
-      </div>
-      <label class="check" for="upcoming"><input id="upcoming" type="checkbox"> Afficher les dates en cours ou à venir</label>
-      <div class="actions"><button type="button" class="secondary" id="national-dates-clear">Effacer les filtres de dates</button></div>
-      <p>Les filtres de dates concernent seulement la page affichée. Une période ne garantit pas une manifestation chaque jour ; vérifiez la source.</p>
+        <p id="commune-selected" role="status"></p>
+        <div class="fields">
+          <div><label for="national-type">Type d’événement</label><select id="national-type"><option value="tous">Tous les événements</option><option value="brocante">Brocantes et vide-greniers</option></select></div>
+          <div><label for="national-radius">Distance autour de la commune</label><select id="national-radius"><option value="0">Commune uniquement</option><option value="5">5 km</option><option value="10">10 km</option><option value="20">20 km</option><option value="30">30 km</option><option value="50">50 km</option></select></div>
+        </div>
+        <div class="fields">
+          <div><label for="date-start">À partir du (facultatif)</label><input id="date-start" type="date"></div>
+          <div><label for="date-end">Jusqu’au</label><input id="date-end" type="date"></div>
+        </div>
+        <label class="check" for="upcoming"><input id="upcoming" type="checkbox"> Afficher les dates en cours ou à venir</label>
+        <p>Les dates filtrent uniquement la page affichée. Vérifiez les jours exacts auprès de la source.</p>
+        <div class="actions"><button id="national-submit" type="submit">Rechercher les événements</button><button type="button" class="secondary" id="national-dates-clear">Effacer les dates</button></div>
+      </form>
       <p id="national-status" role="status"></p><div id="national-results" class="results"></div>
       <nav id="national-pages" class="actions" aria-label="Pages des résultats nationaux" hidden><button type="button" class="secondary" id="national-previous">Page précédente</button><button type="button" class="secondary" id="national-next">Page suivante</button></nav>
     </section>
@@ -165,7 +155,6 @@
     </aside>
     <section aria-labelledby="collectivites">
       <h2 id="collectivites">Agendas des collectivités</h2>
-      <p>Sur demande, votre navigateur transmet votre recherche et votre adresse IP à la source choisie. Ces résultats ne sont pas enregistrés ; ils peuvent se recouper avec DATAtourisme.</p>
       <form id="collectivite-form">
         <div class="fields">
           <div><label for="collectivite-source">Source</label><select id="collectivite-source"><option value="nantes">Nantes Métropole</option><option value="paris">Ville de Paris</option><option value="bordeaux">Bordeaux Métropole</option><option value="orleans">Orléans Métropole</option><option value="clermont">Clermont-Ferrand</option><option value="occitanie">Région Occitanie</option><option value="frontonnais">Frontonnais (Haute-Garonne)</option><option value="auterivain">Bassin Auterivain (Haute-Garonne)</option><option value="hautegaronne">Culture en Haute-Garonne</option><option value="paysdelaloire">Région des Pays de la Loire</option></select></div>
@@ -175,7 +164,6 @@
         <label class="check" for="collectivite-upcoming"><input id="collectivite-upcoming" type="checkbox" checked> Rechercher les événements en cours ou à venir</label>
         <div class="actions"><button type="submit">Rechercher dans cet agenda</button></div>
       </form>
-      <p>Le classement des brocantes peut être incomplet ; les dates sont des bornes, pas nécessairement des jours consécutifs.</p>
       <p id="collectivite-status" role="status"></p><div id="collectivite-results" class="results"></div>
       <nav id="collectivite-pages" class="actions" aria-label="Pages des résultats de la collectivité" hidden><button type="button" class="secondary" id="collectivite-previous">Page précédente</button><button type="button" class="secondary" id="collectivite-next">Page suivante</button></nav>
     </section>
@@ -185,7 +173,6 @@
     </aside>
     <section aria-labelledby="autres">
       <h2 id="autres">Consulter d’autres agendas</h2>
-      <p>Ces liens ouvrent des sites tiers uniquement lorsque vous les choisissez. Leurs événements ne sont ni recherchés ni enregistrés ici ; chaque site a ses propres conditions.</p>
       <details id="agenda-links-panel" class="agenda-links-panel">
       <summary>France entière</summary>
       <label for="links-group">Choisir une région ou un groupe</label><select id="links-group"><option value="">Tous les liens</option></select>
@@ -552,6 +539,15 @@
         <li data-departments="60"><a href="https://www.agglo-compiegne.fr/agenda" target="_blank" rel="noopener noreferrer">Compiègne et alentours : agenda de l’agglomération</a></li>
         <li data-departments="29"><a href="https://www.deconcarneauapontaven.com/sortir/agenda-des-animation-de-concarneau-a-pont-aven/" target="_blank" rel="noopener noreferrer">Concarneau à Pont-Aven : agenda touristique</a></li>
         <li data-departments="32"><a href="https://www.tourisme-gers.com/destinations/gers-armagnac/agenda/" target="_blank" rel="noopener noreferrer">Condom et Gers Armagnac : agenda touristique</a></li>
+        <li data-departments="32"><a href="https://www.gers.fr/information-transversale/agenda" target="_blank" rel="noopener noreferrer">Gers : agenda du Département</a></li>
+        <li data-departments="32"><a href="https://www.tourisme-gers.com/destinations/bastides-de-lomagne/agenda/" target="_blank" rel="noopener noreferrer">Mauvezin, Saint-Clar, Cologne, Sarrant, Monfort, Tournecoupe et Bastides de Lomagne : agenda touristique</a></li>
+        <li data-departments="32"><a href="https://www.tourisme-gers.com/destinations/astarac/agenda-en-astarac/" target="_blank" rel="noopener noreferrer">Mirande, Masseube, Miélan, Seissan, Bassoues, Saint-Martin et Astarac : agenda touristique</a></li>
+        <li data-departments="32"><a href="https://www.tourisme-gers.com/destinations/armagnac-dartagnan/agenda-en-armagnac-dartagnan/" target="_blank" rel="noopener noreferrer">Eauze, Nogaro, Panjas, Estang, Lupiac, Réans et Armagnac d’Artagnan : agenda touristique</a></li>
+        <li data-departments="32"><a href="https://www.tourisme-gers.com/destinations/cazaubon/agenda-cazaubon-barbotan-thermes/" target="_blank" rel="noopener noreferrer">Cazaubon et Barbotan-les-Thermes : agenda touristique</a></li>
+        <li data-departments="32"><a href="https://www.tourisme-gers.com/destinations/coteaux-arrats-gimone/agenda/" target="_blank" rel="noopener noreferrer">Gimont, Simorre, Saramon, Aubiet, Maurens et Coteaux Arrats Gimone : agenda touristique</a></li>
+        <li data-departments="32"><a href="https://www.tourisme-gers.com/destinations/gascogne-toulousaine/agenda-en-gascogne-toulousaine/tout-lagenda/" target="_blank" rel="noopener noreferrer">L’Isle-Jourdain, Pujaudran, Ségoufielle, Endoufielle et Gascogne Toulousaine : agenda touristique</a></li>
+        <li data-departments="32"><a href="https://www.tourisme-gers.com/destinations/le-saves/agenda-dans-le-saves/agenda/" target="_blank" rel="noopener noreferrer">Samatan, Lombez, Monblanc, Tournan et Savès : agenda touristique</a></li>
+        <li data-departments="32 64 65"><a href="https://www.tourisme-gers.com/destinations/coeur-sud-ouest/sortir/agenda/" target="_blank" rel="noopener noreferrer">Marciac, Averon-Bergelle, Maubourguet et Cœur Sud-Ouest : agenda touristique</a></li>
         <li data-departments="58"><a href="https://www.jds.fr/cosne-cours-sur-loire/agenda/" target="_blank" rel="noopener noreferrer">Cosne-Cours-sur-Loire et alentours : agenda indépendant JDS</a></li>
         <li data-departments="50"><a href="https://www.tourisme-coutances.fr/explorez-les-destinations/coutances/agenda-coutances/" target="_blank" rel="noopener noreferrer">Coutances : agenda de l’office de tourisme</a></li>
         <li data-departments="60"><a href="https://www.creilsudoise-tourisme.fr/agenda/" target="_blank" rel="noopener noreferrer">Creil Sud Oise : agenda touristique</a></li>

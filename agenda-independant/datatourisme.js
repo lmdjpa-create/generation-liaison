@@ -10,10 +10,43 @@ const brocanteCategories = new Set([
 ]);
 const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr');
 
-async function searchDatatourisme(commune, { type = 'tous', page = 1, postal = '', fetchImpl = fetch } = {}) {
+const earthRadius = 6371;
+const radians = degrees => degrees * Math.PI / 180;
+function validRadius(latitude, longitude, radius) {
+  return Number.isFinite(latitude) && Math.abs(latitude) <= 90 &&
+    Number.isFinite(longitude) && Math.abs(longitude) <= 180 &&
+    Number.isFinite(radius) && radius > 0 && radius <= 50;
+}
+
+function distanceKm(latitude, longitude, otherLatitude, otherLongitude) {
+  const lat1 = radians(latitude);
+  const lat2 = radians(otherLatitude);
+  const a = Math.sin((lat2 - lat1) / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(radians(otherLongitude - longitude) / 2) ** 2;
+  return 2 * earthRadius * Math.asin(Math.sqrt(Math.min(1, a)));
+}
+
+async function searchDatatourisme(commune, { type = 'tous', page = 1, postal = '', latitude, longitude, radius, fetchImpl = fetch } = {}) {
   const url = new URL(endpoint);
-  url.searchParams.set('Code_postal_et_commune__contains', postal || commune);
-  url.searchParams.set('columns', [...fields, 'Adresse_postale'].join(','));
+  const around = radius !== undefined;
+  if (around) {
+    if (!validRadius(latitude, longitude, radius)) throw new Error('Rayon ou coordonnées invalides.');
+    const angular = radius / earthRadius;
+    const latitudeDelta = angular * 180 / Math.PI;
+    const margin = 0.000001;
+    url.searchParams.set('Latitude__greater', String(Math.max(-90, latitude - latitudeDelta) - margin));
+    url.searchParams.set('Latitude__less', String(Math.min(90, latitude + latitudeDelta) + margin));
+    if (Math.abs(latitude) + latitudeDelta + margin < 90) {
+      const longitudeDelta = Math.asin(Math.sin(angular) / Math.cos(radians(latitude))) * 180 / Math.PI + margin;
+      if (longitude - longitudeDelta > -180 && longitude + longitudeDelta < 180) {
+        url.searchParams.set('Longitude__greater', String(longitude - longitudeDelta));
+        url.searchParams.set('Longitude__less', String(longitude + longitudeDelta));
+      }
+    }
+  } else {
+    url.searchParams.set('Code_postal_et_commune__contains', postal || commune);
+  }
+  url.searchParams.set('columns', [...fields, 'Adresse_postale', ...(around ? ['Latitude', 'Longitude'] : [])].join(','));
   url.searchParams.set('page_size', '25');
   url.searchParams.set('page', String(page));
   if (type === 'brocante') {
@@ -33,7 +66,12 @@ async function searchDatatourisme(commune, { type = 'tous', page = 1, postal = '
     const [title, postalCity, periods, creator, updated, link, categories] = values;
     const brocante = categories.split('|').some(value => brocanteCategories.has(value));
     const separator = postalCity.indexOf('#');
-    const matchingPlace = postal
+    const lat = record.Latitude;
+    const lon = record.Longitude;
+    const matchingPlace = around
+      ? typeof lat === 'number' && typeof lon === 'number' && Number.isFinite(lat) && Number.isFinite(lon) &&
+        Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && distanceKm(latitude, longitude, lat, lon) <= radius
+      : postal
       ? postalCity.slice(0, separator).trim() === postal && normalize(postalCity.slice(separator + 1).trim()) === normalize(commune)
       : normalize(postalCity).includes(normalize(commune));
     if (!matchingPlace || (type === 'brocante' && !brocante)) {
@@ -63,4 +101,4 @@ async function searchDatatourisme(commune, { type = 'tous', page = 1, postal = '
   return { results, total: data.meta.total, ignored, nonMatching, page };
 }
 
-module.exports = { searchDatatourisme };
+module.exports = { searchDatatourisme, validRadius };

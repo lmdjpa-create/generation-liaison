@@ -8,7 +8,7 @@ async function findCommunes(query, fetchImpl = fetch, departement = '') {
   url.searchParams.set(isPostal ? 'codePostal' : 'nom', query);
   if (departement) url.searchParams.set('codeDepartement', departement);
   if (!isPostal) url.searchParams.set('boost', 'population');
-  url.searchParams.set('fields', 'nom,code,codesPostaux,departement');
+  url.searchParams.set('fields', 'nom,code,codesPostaux,departement,centre');
   url.searchParams.set('limit', '10');
   const data = await fetchJson(url, fetchImpl, 128 * 1024, 'Répertoire');
   if (!Array.isArray(data) || data.length > 10) throw new Error('Format du répertoire inattendu.');
@@ -26,6 +26,11 @@ async function findCommunes(query, fetchImpl = fetch, departement = '') {
       departement: item.departement.nom,
       ...(typeof item.departement.code === 'string' && /^(?:0[1-9]|[1-9][0-9]|2[AB]|97[0-9])$/u.test(item.departement.code)
         ? { codeDepartement: item.departement.code } : {}),
+      ...(item.centre && item.centre.type === 'Point' && Array.isArray(item.centre.coordinates) &&
+          item.centre.coordinates.length === 2 &&
+          item.centre.coordinates.every(Number.isFinite) &&
+          Math.abs(item.centre.coordinates[0]) <= 180 && Math.abs(item.centre.coordinates[1]) <= 90
+        ? { longitude: item.centre.coordinates[0], latitude: item.centre.coordinates[1] } : {}),
       codesPostaux: item.codesPostaux
     }));
   return { communes, ignored: data.length - communes.length };

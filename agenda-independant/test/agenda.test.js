@@ -8,6 +8,7 @@ const { test } = require('node:test');
 const { createServer, prepareData, validateEvents } = require('../serveur');
 const { readJson, fetchJson } = require('../read-json');
 const { periodDay, formatPeriods, boundsDay, groupByDay, dayLabel } = require('../periodes');
+const { searchDatatourisme } = require('../datatourisme');
 const { browserPath, launchBrowser } = require('../../entraide-independante/test/browser-driver');
 
 const example = {
@@ -326,6 +327,410 @@ test('selected village filters both exact name and postal code on each source pa
   assert.equal((await fetch(`${f.base}/api/datatourisme?commune=Saint-Martin&postal=6536`, { headers })).status, 400);
 });
 
+test('radius search filters events by distance and validates geographic parameters', async t => {
+  let requested;
+  const data = [
+    { ...sourceRecord, Nom_du_POI: 'Commune voisine', Code_postal_et_commune: '13600#Voisine', Latitude: 43.20, Longitude: 5.6175 },
+    { ...sourceRecord, Nom_du_POI: 'Hors du cercle', Latitude: 43.27, Longitude: 5.72 },
+    { ...sourceRecord, Nom_du_POI: 'Coordonnées absentes', Latitude: null, Longitude: null }
+  ];
+  const fetchDatatourisme = async url => {
+    requested = url;
+    return new Response(JSON.stringify({ data, meta: { total: 26 } }));
+  };
+  const f = await fixture(t, { fetchDatatourisme });
+  const headers = { 'Sec-Fetch-Site': 'same-origin' };
+  const url = `${f.base}/api/datatourisme?commune=La-Ciotat&latitude=43.1882&longitude=5.6175&radius=10`;
+  const response = await fetch(url, { headers });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.deepEqual(result.results.map(item => item.titre), ['Commune voisine']);
+  assert.equal(result.nonMatching, 2);
+  assert.equal(result.total, 26);
+  assert.equal(requested.searchParams.has('Code_postal_et_commune__contains'), false);
+  assert.ok(Number(requested.searchParams.get('Latitude__greater')) < 43.1882);
+  assert.ok(Number(requested.searchParams.get('Longitude__less')) > 5.6175);
+  for (const suffix of ['&radius=10', '&postal=13600', '&latitude=90']) {
+    assert.equal((await fetch(url + suffix, { headers })).status, 400);
+  }
+  for (const suffix of ['radius=0', 'radius=51', 'radius=abc', 'latitude=91', 'longitude=181']) {
+    const changed = new URL(url);
+    const [key, value] = suffix.split('=');
+    changed.searchParams.set(key, value);
+    assert.equal((await fetch(changed, { headers })).status, 400);
+  }
+  assert.equal((await fetch(`${f.base}/api/datatourisme?commune=Paris&radius=10`, { headers })).status, 400);
+  const tinyCoordinate = new URL(url);
+  tinyCoordinate.searchParams.set('longitude', '1e-7');
+  assert.equal((await fetch(tinyCoordinate, { headers })).status, 200);
+
+  const acrossDateLine = await searchDatatourisme('Exemple', {
+    latitude: 0, longitude: 179.99, radius: 5,
+    fetchImpl: async url => {
+      assert.equal(url.searchParams.has('Longitude__greater'), false);
+      return new Response(JSON.stringify({ data: [{ ...sourceRecord, Latitude: 0, Longitude: -179.99 }], meta: { total: 1 } }));
+    }
+  });
+  assert.equal(acrossDateLine.results.length, 1);
+  const polar = await searchDatatourisme('Exemple', {
+    latitude: 90, longitude: 0, radius: 5,
+    fetchImpl: async url => {
+      assert.equal(url.searchParams.has('Longitude__greater'), false);
+      assert.ok(Number(url.searchParams.get('Latitude__less')) > 90);
+      return new Response(JSON.stringify({ data: [{ ...sourceRecord, Latitude: 90, Longitude: 180 }], meta: { total: 1 } }));
+    }
+  });
+  assert.equal(polar.results.length, 1);
+});
+
+test('radius selection works on local and public agenda', { skip: !browserPath, timeout: 120000 }, async t => {
+  const commune = { ...communesFixture[1], centre: { type: 'Point', coordinates: [5.6175, 43.1882] } };
+  let directoryRecords = [commune];
+  const nearby = { ...sourceRecord, Nom_du_POI: 'À proximité', Code_postal_et_commune: '13600#Voisine', Latitude: 43.20, Longitude: 5.6175 };
+  const outside = { ...nearby, Nom_du_POI: 'Trop loin', Latitude: 43.27, Longitude: 5.72 };
+  const f = await fixture(t, {
+    fetchCommunes: async () => new Response(JSON.stringify(directoryRecords)),
+    fetchDatatourisme: async () => new Response(JSON.stringify({ data: [nearby, outside], meta: { total: 26 } }))
+  });
+  const publicDir = path.resolve(__dirname, '..', '..', 'docs');
+  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261210', 'public.js'], ['/consultation.css?v=20261210', 'consultation.css']]);
+  const server = http.createServer(async (req, res) => {
+    const filename = assets.get(req.url);
+    if (!filename) { res.writeHead(404); res.end(); return; }
+    const type = filename.endsWith('.html') ? 'text/html' : filename.endsWith('.js') ? 'text/javascript' : 'text/css';
+    res.writeHead(200, { 'Content-Type': `${type}; charset=utf-8` });
+    res.end(await fs.readFile(path.join(publicDir, filename)));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); });
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const local = await browser.page(f.base, "document.readyState === 'complete'");
+  const publicPage = await browser.page(`http://127.0.0.1:${server.address().port}/`, "document.readyState === 'complete'");
+  for (const page of [local, publicPage]) {
+    await page.evaluate(`window.searchScrolls = []; window.testReducedMotion = false;
+      window.matchMedia = () => ({ matches: window.testReducedMotion });
+      const originalScroll = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = function(options) {
+        if (['source-status', 'national-status'].includes(this.id)) window.searchScrolls.push({ id: this.id, ...options });
+        else originalScroll.call(this, options);
+      }`);
+  }
+  await publicPage.evaluate(`window.directoryRecords = [${JSON.stringify(commune)}]; window.fetch = async (input) => {
+    const url = new URL(input);
+    if (url.hostname === 'geo.api.gouv.fr') return new Response(JSON.stringify(window.directoryRecords));
+    if (url.hostname === 'tabular-api.data.gouv.fr') return new Response(JSON.stringify({data: [${JSON.stringify(nearby)}, ${JSON.stringify(outside)}], meta: {total: 26}}));
+    throw new Error('Requête inattendue');
+  }`);
+  for (const [page, results, city, radius, submit, status, cards, next, searchForm, start] of [
+    [local, '#commune-finder-results', '#source-commune', '#source-radius', '#source-submit', '#source-status', '#source-results', '#source-next', '#source-search', '#source-date-start'],
+    [publicPage, '#commune-results', '#national-city', '#national-radius', '#national-submit', '#national-status', '#national-results', '#national-next', '#national-form', '#date-start']
+  ]) {
+    for (const width of [1200, 390]) {
+      await page.viewport(width, 900);
+      const layout = await page.evaluate(`(() => {
+        const form = document.querySelector('${searchForm}');
+        const groups = [...form.querySelectorAll(':scope > .fields')];
+        const rects = groups.map(group => group.getBoundingClientRect());
+        const controls = [...groups.flatMap(group => [...group.querySelectorAll('input, select')])].map(control => control.getBoundingClientRect());
+        return {
+          gaps: rects.slice(1).map((rect, index) => rect.top - rects[index].bottom),
+          heights: controls.map(rect => rect.height),
+          first: {left: controls[0].left, top: controls[0].top, bottom: controls[0].bottom},
+          second: {left: controls[1].left, top: controls[1].top},
+          overflow: document.documentElement.scrollWidth > innerWidth
+        };
+      })()`);
+      assert.ok(layout.gaps.every(gap => gap >= 15), JSON.stringify(layout));
+      assert.ok(Math.max(...layout.heights) - Math.min(...layout.heights) <= 1, JSON.stringify(layout));
+      assert.equal(layout.overflow, false);
+      if (width < 600) {
+        assert.ok(Math.abs(layout.first.left - layout.second.left) < 1);
+        assert.ok(layout.second.top > layout.first.bottom);
+      } else {
+        assert.ok(layout.second.left > layout.first.left);
+        assert.ok(Math.abs(layout.first.top - layout.second.top) < 1);
+      }
+    }
+    await page.viewport(1200, 900);
+    assert.equal(await page.evaluate("document.querySelectorAll('.primary-search input[type=search]').length"), 1);
+    assert.equal(await page.evaluate("document.querySelector('.primary-search .commune-help')"), null);
+    assert.equal(await page.evaluate("document.querySelector('.primary-search').textContent.includes('La recherche propose aussi les communes correspondantes')"), false);
+    assert.equal(await page.evaluate("document.querySelector('.primary-search').textContent.includes('Pour un rayon, choisissez une commune')"), false);
+    assert.equal(await page.evaluate("document.querySelector('.primary-search .search-privacy')"), null);
+    assert.equal(await page.evaluate(`document.querySelectorAll('${searchForm} .search-step').length`), 0);
+    assert.equal(await page.evaluate(`document.querySelector('label[for="${start.slice(1)}"]').textContent`), 'À partir du (facultatif)');
+    assert.equal(await page.evaluate(`document.querySelector('${searchForm}').contains(document.querySelector('${start}'))`), true);
+    await page.fill(city, 'Saint-Martin');
+    await page.select(radius, '10');
+    await page.evaluate(`(() => { const input = document.querySelector('${start}'); input.value = '2027-06-15'; input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await page.click(submit);
+    await page.wait(`document.querySelectorAll('${cards} article').length === 1`);
+    const directoryStatus = results === '#commune-results' ? '#commune-status' : '#commune-finder-status';
+    assert.equal(await page.text(directoryStatus), '');
+    assert.match(await page.text('#commune-selected'), /65360.*sélectionné/u);
+    assert.equal(await page.evaluate(`document.querySelector('${start}').value`), '2027-06-15');
+    await page.wait(`document.querySelectorAll('${cards} article').length === 1`);
+    assert.deepEqual(await page.evaluate('window.searchScrolls'), [{ id: status.slice(1), behavior: 'smooth', block: 'start' }]);
+    assert.match(await page.text(cards), /À proximité/u);
+    assert.doesNotMatch(await page.text(cards), /Trop loin/u);
+    assert.match(await page.text(status), /10 km.*page/us);
+    await page.evaluate('window.testReducedMotion = true');
+    await page.click(next);
+    await page.wait(`document.querySelector('${status}').textContent.includes('Page 2')`);
+    assert.deepEqual(await page.evaluate('window.searchScrolls'), [
+      { id: status.slice(1), behavior: 'smooth', block: 'start' },
+      { id: status.slice(1), behavior: 'auto', block: 'start' }
+    ]);
+    await page.select(radius, '0');
+    assert.match(await page.text(status), /critères ont changé/u);
+    await page.click(submit);
+    await page.wait(`document.querySelector('${status}').textContent.includes('Page 1')`);
+    assert.doesNotMatch(await page.text(cards), /À proximité/u);
+    await page.select(radius, '10');
+    await page.fill(city, 'Autre');
+    await page.click(submit);
+    assert.match(await page.text(status), /[Cc]hoisissez une commune/u);
+    await page.fill(city, '65360');
+    await page.click(submit);
+    await page.wait(`document.querySelectorAll('${cards} article').length === 1`);
+    assert.match(await page.text('#commune-selected'), /65360.*sélectionné/u);
+
+    directoryRecords = [{ ...commune, codesPostaux: ['65360', '65361'] }];
+    await publicPage.evaluate(`window.directoryRecords = ${JSON.stringify([{ ...commune, codesPostaux: ['65360', '65361'] }])}`);
+    await page.fill(city, 'Saint-Martin');
+    await page.click(submit);
+    await page.wait(`document.querySelectorAll('${results} button').length === 2`);
+    assert.equal(await page.text('#commune-selected'), '');
+    assert.equal(await page.evaluate(`document.querySelectorAll('${cards} article').length`), 0);
+
+    directoryRecords = [];
+    await publicPage.evaluate('window.directoryRecords = []');
+    await page.fill(city, 'Inconnue');
+    await page.click(submit);
+    await page.wait(`document.querySelector('${status}').textContent.includes('Aucune commune utilisable')`);
+    assert.equal(await page.evaluate(`document.querySelectorAll('${cards} article').length`), 0);
+
+    directoryRecords = [communesFixture[1]];
+    await publicPage.evaluate(`window.directoryRecords = ${JSON.stringify([communesFixture[1]])}`);
+    await page.fill(city, 'Saint-Martin');
+    await page.click(submit);
+    await page.wait(`document.querySelectorAll('${results} button').length === 1`);
+    assert.equal(await page.text('#commune-selected'), '');
+    assert.match(await page.text(status), /Coordonnées indisponibles.*Commune uniquement/u);
+    await page.click(`${results} button`);
+    assert.match(await page.text(status), /coordonnées/u);
+    directoryRecords = [commune];
+    await publicPage.evaluate(`window.directoryRecords = [${JSON.stringify(commune)}]`);
+  }
+});
+
+test('one search combines events and commune choices without mixing homonyms', {
+  skip: !browserPath, timeout: 120000
+}, async t => {
+  let directoryUnavailable = false;
+  const records = [
+    { ...sourceRecord, Nom_du_POI: 'Événement du Gers', Code_postal_et_commune: '32300#Saint-Martin' },
+    { ...sourceRecord, Nom_du_POI: 'Événement des Pyrénées', Code_postal_et_commune: '65360#Saint-Martin' }
+  ];
+  const f = await fixture(t, {
+    fetchCommunes: async () => directoryUnavailable
+      ? new Response('', { status: 503 }) : new Response(JSON.stringify(communesFixture)),
+    fetchDatatourisme: async () => new Response(JSON.stringify({ data: records, meta: { total: 2 } }))
+  });
+  const publicDir = path.resolve(__dirname, '..', '..', 'docs');
+  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261210', 'public.js'], ['/consultation.css?v=20261210', 'consultation.css']]);
+  const server = http.createServer(async (req, res) => {
+    const filename = assets.get(req.url);
+    if (!filename) { res.writeHead(404); res.end(); return; }
+    const type = filename.endsWith('.html') ? 'text/html' : filename.endsWith('.js') ? 'text/javascript' : 'text/css';
+    res.writeHead(200, { 'Content-Type': `${type}; charset=utf-8` });
+    res.end(await fs.readFile(path.join(publicDir, filename)));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); });
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const local = await browser.page(f.base, "document.readyState === 'complete'");
+  const publicPage = await browser.page(`http://127.0.0.1:${server.address().port}/`, "document.readyState === 'complete'");
+  await publicPage.evaluate(`window.directoryUnavailable = false; window.fetch = async input => {
+    const url = new URL(input);
+    if (url.hostname === 'geo.api.gouv.fr') return window.directoryUnavailable
+      ? new Response('', {status: 503}) : new Response(JSON.stringify(${JSON.stringify(communesFixture)}));
+    if (url.hostname === 'tabular-api.data.gouv.fr') return new Response(JSON.stringify({data: ${JSON.stringify(records)}, meta: {total: 2}}));
+    throw new Error('Requête inattendue');
+  }`);
+  for (const [page, city, department, radius, submit, choices, directoryStatus, status, results] of [
+    [local, '#source-commune', '#commune-finder-department', '#source-radius', '#source-submit', '#commune-finder-results', '#commune-finder-status', '#source-status', '#source-results'],
+    [publicPage, '#national-city', '#commune-department', '#national-radius', '#national-submit', '#commune-results', '#commune-status', '#national-status', '#national-results']
+  ]) {
+    await page.evaluate(`window.resultScrolls = 0; const originalScroll = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = function(options) {
+        if (this.id === '${status.slice(1)}') window.resultScrolls++;
+        else originalScroll.call(this, options);
+      }`);
+    await page.fill(city, 'Saint-Martin');
+    await page.select(radius, '10');
+    await page.click(submit);
+    await page.wait(`document.querySelectorAll('${choices} button').length === 2`);
+    assert.equal(await page.evaluate(`document.querySelectorAll('${results} article').length`), 0);
+    assert.equal(await page.text('#commune-selected'), '');
+    await page.select(radius, '0');
+    await page.click(submit);
+    await page.wait(`document.querySelectorAll('${choices} button').length === 2`);
+    assert.equal(await page.text(directoryStatus), '');
+    await page.wait(`document.querySelectorAll('${results} article').length === 2`);
+    assert.equal(await page.evaluate('window.resultScrolls'), 0);
+    assert.match(await page.text(choices), /32300.*Gers.*65360.*Hautes-Pyrénées/us);
+    await page.click(`${choices} button:last-child`);
+    await page.wait(`document.querySelectorAll('${results} article').length === 1`);
+    assert.match(await page.text(results), /Événement des Pyrénées/u);
+    assert.doesNotMatch(await page.text(results), /Événement du Gers/u);
+    await page.select(radius, '10');
+    await page.click(submit);
+    assert.match(await page.text(status), /coordonnées/u);
+    await page.fill(city, 'Saint-Martin');
+    await page.select(department, '65');
+    directoryUnavailable = true;
+    await publicPage.evaluate('window.directoryUnavailable = true');
+    await page.click(submit);
+    await page.wait(`document.querySelector('${directoryStatus}').textContent.includes('indisponible')`);
+    assert.match(await page.text(status), /Répertoire des communes indisponible/u);
+    assert.equal(await page.evaluate(`document.querySelectorAll('${results} article').length`), 0);
+    await page.select(department, '');
+    await page.select(radius, '0');
+    await page.click(submit);
+    await page.wait(`document.querySelectorAll('${results} article').length === 2`);
+    await page.wait(`document.querySelector('${directoryStatus}').textContent.includes('indisponible')`);
+    assert.match(await page.text(directoryStatus), /indisponible/u);
+    assert.match(await page.text(status), /Page 1/u);
+    directoryUnavailable = false;
+    await publicPage.evaluate('window.directoryUnavailable = false');
+  }
+});
+
+test('local commune search ignores stale responses after a department change', {
+  skip: !browserPath, timeout: 120000
+}, async t => {
+  const f = await fixture(t);
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.page(f.base, "document.readyState === 'complete'");
+  await page.evaluate(`window.pendingDirectories = []; const originalFetch = window.fetch;
+    window.fetch = (input, options) => String(input).startsWith('/api/communes?')
+      ? new Promise(resolve => window.pendingDirectories.push({resolve, signal: options.signal}))
+      : originalFetch(input, options)`);
+  await page.fill('#source-commune', 'Saint-Martin');
+  await page.select('#commune-finder-department', '65');
+  await page.click('#source-submit');
+  await page.wait('window.pendingDirectories.length === 1');
+  await page.select('#commune-finder-department', '32');
+  assert.equal(await page.evaluate('window.pendingDirectories[0].signal.aborted'), true);
+  await page.click('#source-submit');
+  await page.wait('window.pendingDirectories.length === 2');
+  await page.evaluate("window.pendingDirectories[0].resolve(new Response('', {status: 400}))");
+  await page.evaluate('new Promise(resolve => setTimeout(resolve, 50))');
+  assert.match(await page.text('#commune-finder-status'), /Recherche des communes/u);
+  assert.equal(await page.evaluate("document.querySelectorAll('#commune-finder-results button').length"), 0);
+  await page.evaluate(`window.pendingDirectories[1].resolve(new Response(JSON.stringify({communes: [{
+    nom: 'Saint-Martin', codesPostaux: ['32300'], departement: 'Gers', codeDepartement: '32'
+  }]})))`);
+  await page.wait("document.querySelectorAll('#commune-finder-results button').length === 1");
+  assert.match(await page.text('#commune-finder-results'), /32300.*Gers/u);
+});
+
+test('public search places advertising placeholders after every ten visible results', {
+  skip: !browserPath, timeout: 120000
+}, async t => {
+  const publicDir = path.resolve(__dirname, '..', '..', 'docs');
+  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261210', 'public.js'], ['/consultation.css?v=20261210', 'consultation.css']]);
+  const server = http.createServer(async (req, res) => {
+    const filename = assets.get(req.url);
+    if (!filename) { res.writeHead(404); res.end(); return; }
+    const type = filename.endsWith('.html') ? 'text/html' : filename.endsWith('.js') ? 'text/javascript' : 'text/css';
+    res.writeHead(200, { 'Content-Type': `${type}; charset=utf-8` });
+    res.end(await fs.readFile(path.join(publicDir, filename)));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); });
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.page(`http://127.0.0.1:${server.address().port}/`, "document.readyState === 'complete'");
+  assert.equal(await page.evaluate("document.getElementById('agenda-links-panel').open"), false);
+  assert.equal(await page.evaluate("document.querySelector('section[aria-labelledby=autres]').textContent.includes('Ces liens ouvrent des sites tiers uniquement')"), false);
+  assert.equal(await page.evaluate("document.querySelector('section[aria-labelledby=collectivites]').textContent.includes('votre navigateur transmet votre recherche')"), false);
+  assert.equal(await page.evaluate("document.querySelector('section[aria-labelledby=collectivites]').textContent.includes('Le classement des brocantes peut être incomplet')"), false);
+  await page.evaluate(`window.searchScrolls = [];
+    const originalScroll = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function(options) {
+      if (['national-status', 'collectivite-status'].includes(this.id)) window.searchScrolls.push(this.id);
+      else originalScroll.call(this, options);
+    }`);
+  await page.evaluate(`window.resultCount = 0; window.requestedHosts = [];
+    window.fetch = async input => {
+      const url = new URL(input);
+      window.requestedHosts.push(url.hostname);
+      if (url.hostname === 'geo.api.gouv.fr') return new Response('[]');
+      if (url.hostname === 'tabular-api.data.gouv.fr') {
+        const data = Array.from({length: window.resultCount}, (_, i) => ({
+          ...${JSON.stringify(sourceRecord)}, Nom_du_POI: 'Événement ' + i,
+          Code_postal_et_commune: '75001#Paris',
+          Periodes_regroupees: i < 12 ? '2027-06-15<->2027-06-15' : '2027-06-16<->2027-06-16'
+        }));
+        return new Response(JSON.stringify({data, meta: {total: 26}}));
+      }
+      if (url.hostname === 'opendata.clermontmetropole.eu') {
+        const results = Array.from({length: window.resultCount}, (_, i) => ({
+          ...${JSON.stringify(collectiviteRecords.clermont)}, nom: 'Manifestation ' + i,
+          ouverture_datefin: '2027-06-15'
+        }));
+        return new Response(JSON.stringify({results, total_count: 26}));
+      }
+      throw new Error('Requête inattendue : ' + url.hostname);
+    }`);
+  const positions = selector => page.evaluate(`(() => {
+    const children = [...document.querySelector('${selector}').children];
+    return children.filter(e => e.classList.contains('result-ad')).map(ad => ({
+      position: children.slice(0, children.indexOf(ad)).filter(e => e.matches('article.event')).length,
+      previousIsEvent: ad.previousElementSibling.matches('article.event'),
+      label: ad.getAttribute('aria-label')
+    }));
+  })()`);
+  await page.fill('#national-city', 'Paris');
+  for (const count of [9, 10, 19, 20, 25]) {
+    await page.evaluate(`window.resultCount = ${count}`);
+    await page.click('#national-submit');
+    await page.wait(`document.querySelectorAll('#national-results article').length === ${count}`);
+    const expected = Array.from({ length: Math.floor(count / 10) }, (_, index) =>
+      ({ position: (index + 1) * 10, previousIsEvent: true, label: 'Publicité en préparation' }));
+    assert.deepEqual(await positions('#national-results'), expected);
+  }
+  await page.evaluate("(() => { const input = document.getElementById('date-start'); input.value = '2027-06-16'; input.dispatchEvent(new Event('input', { bubbles: true })); })()");
+  assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 13);
+  assert.deepEqual(await positions('#national-results'), [{ position: 10, previousIsEvent: true, label: 'Publicité en préparation' }]);
+  await page.click('#national-dates-clear');
+  await page.evaluate('window.resultCount = 9');
+  await page.click('#national-next');
+  await page.wait("document.getElementById('national-status').textContent.includes('Page 2')");
+  assert.deepEqual(await positions('#national-results'), []);
+
+  await page.select('#collectivite-source', 'clermont');
+  await page.fill('#collectivite-city', 'Clermont-Ferrand');
+  await page.evaluate('window.resultCount = 25');
+  await page.click('#collectivite-form button');
+  await page.wait("document.querySelectorAll('#collectivite-results article').length === 25");
+  assert.equal(await page.evaluate("window.searchScrolls.at(-1)"), 'collectivite-status');
+  assert.deepEqual(await positions('#collectivite-results'), [
+    { position: 10, previousIsEvent: true, label: 'Publicité en préparation' },
+    { position: 20, previousIsEvent: true, label: 'Publicité en préparation' }
+  ]);
+  assert.ok((await page.evaluate('window.requestedHosts')).every(host =>
+    ['geo.api.gouv.fr', 'tabular-api.data.gouv.fr', 'opendata.clermontmetropole.eu'].includes(host)));
+});
+
 test('browser can select a village without overwriting an event draft', {
   skip: !browserPath, timeout: 120000
 }, async t => {
@@ -334,7 +739,8 @@ test('browser can select a village without overwriting an event draft', {
   const f = await fixture(t, {
     fetchCommunes: async url => {
       communeRequests.push(url.searchParams.get('codeDepartement'));
-      return new Response(JSON.stringify(communesFixture));
+      const department = url.searchParams.get('codeDepartement');
+      return new Response(JSON.stringify(communesFixture.filter(item => !department || item.departement.code === department)));
     },
     fetchDatatourisme: async url => {
       requests.push(url.searchParams.get('Code_postal_et_commune__contains'));
@@ -351,7 +757,7 @@ test('browser can select a village without overwriting an event draft', {
   assert.equal(await page.evaluate("document.getElementById('agenda-links-panel').open"), false);
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-panel .agenda-links-group a').checkVisibility()"), false);
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-panel .agenda-links-group:last-of-type a').checkVisibility()"), false);
-  assert.equal(await page.evaluate("document.querySelectorAll('#agenda-links-panel .agenda-links-group a').length"), 578);
+  assert.equal(await page.evaluate("document.querySelectorAll('#agenda-links-panel .agenda-links-group a').length"), 587);
   await page.click('#agenda-links-panel summary');
   assert.equal(await page.evaluate("document.getElementById('agenda-links-panel').open"), true);
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-panel .agenda-links-group a').checkVisibility()"), true);
@@ -359,7 +765,7 @@ test('browser can select a village without overwriting an event draft', {
   await page.click('#agenda-links-panel summary');
   assert.equal(await page.evaluate("document.getElementById('agenda-links-panel').open"), false);
   await page.click('#agenda-links-panel summary');
-  assert.equal(await page.evaluate("document.querySelectorAll('section[aria-labelledby=\"titre-autres-agendas\"] a[target=\"_blank\"][rel=\"noopener noreferrer\"]').length"), 578);
+  assert.equal(await page.evaluate("document.querySelectorAll('section[aria-labelledby=\"titre-autres-agendas\"] a[target=\"_blank\"][rel=\"noopener noreferrer\"]').length"), 587);
   assert.equal(await page.evaluate("!!document.querySelector('section[aria-labelledby=\"titre-autres-agendas\"] a[href=\"https://allezonsort.fr/\"]')"), true);
   assert.equal(await page.evaluate("!!document.querySelector('section[aria-labelledby=\"titre-autres-agendas\"] a[href^=\"https://data.paysdelaloire.fr/explore/dataset/234400034_070-002\"]')"), true);
   assert.match(await page.text('section[aria-labelledby="titre-autres-agendas"]'), /Lille.*Lyon.*Marseille.*Rennes.*Strasbourg/us);
@@ -518,8 +924,8 @@ test('browser can select a village without overwriting an event draft', {
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), 'Occitanie');
   assert.match(await page.text('.agenda-links-group:not([hidden])'), /Lozère/u);
   await page.select('#agenda-links-group', '');
-  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 578);
-  assert.equal(await page.text('#agenda-links-status'), '578 liens affichés.');
+  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 587);
+  assert.equal(await page.text('#agenda-links-status'), '587 liens affichés.');
   await page.fill('#agenda-links-query', 'ile-de-france');
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-group').value"), 'Île-de-France');
   assert.match(await page.text('#agenda-links-status'), /^8 liens correspondants\.$/u);
@@ -835,6 +1241,15 @@ test('browser can select a village without overwriting an event draft', {
     ['31', 'https://destination-commingespyrenees.com/lagenda/'],
     ['32', 'https://www.tourisme-gers.com/destinations/auch/agenda-a-auch/lagenda/'],
     ['32', 'https://www.tourisme-gers.com/destinations/gers-armagnac/agenda/'],
+    ['32', 'https://www.gers.fr/information-transversale/agenda'],
+    ['32', 'https://www.tourisme-gers.com/destinations/bastides-de-lomagne/agenda/'],
+    ['32', 'https://www.tourisme-gers.com/destinations/astarac/agenda-en-astarac/'],
+    ['32', 'https://www.tourisme-gers.com/destinations/armagnac-dartagnan/agenda-en-armagnac-dartagnan/'],
+    ['32', 'https://www.tourisme-gers.com/destinations/cazaubon/agenda-cazaubon-barbotan-thermes/'],
+    ['32', 'https://www.tourisme-gers.com/destinations/coteaux-arrats-gimone/agenda/'],
+    ['32', 'https://www.tourisme-gers.com/destinations/gascogne-toulousaine/agenda-en-gascogne-toulousaine/tout-lagenda/'],
+    ['32', 'https://www.tourisme-gers.com/destinations/le-saves/agenda-dans-le-saves/agenda/'],
+    ['32', 'https://www.tourisme-gers.com/destinations/coeur-sud-ouest/sortir/agenda/'],
     ['33', 'https://bassin-arcachon.com/agenda-sorties-marches/agenda/'],
     ['34', 'https://www.beziers-mediterranee.com/agenda/nos-agendas-pratiques/tout-lagenda/'],
     ['34', 'https://www.capdagde.com/fr/agenda/'],
@@ -1016,20 +1431,20 @@ test('browser can select a village without overwriting an event draft', {
   assert.match(await page.text('#agenda-links-status'), /Aucun lien/u);
   assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group:not([hidden])').length"), 0);
   await page.click('#agenda-links-filter button[type=reset]');
-  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 578);
+  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 587);
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-group').value"), '');
-  assert.equal(await page.text('#agenda-links-status'), '578 liens affichés.');
+  assert.equal(await page.text('#agenda-links-status'), '587 liens affichés.');
   assert.equal(await page.evaluate("document.getElementById('titre').value"), 'Saisie conservée');
-  await page.click('.commune-help summary');
-  await page.fill('#commune-finder-query', 'Saint-Martin');
+  assert.equal(await page.evaluate("document.querySelectorAll('.primary-search input[type=search]').length"), 1);
+  await page.fill('#source-commune', 'Saint-Martin');
   assert.equal(await page.evaluate("document.querySelectorAll('#commune-finder-department option').length"), 102);
   assert.match(await page.evaluate("document.querySelector('#commune-finder-department option[value=\"2A\"]').textContent"), /Corse-du-Sud/u);
   assert.match(await page.evaluate("document.querySelector('#commune-finder-department option[value=\"976\"]').textContent"), /Mayotte/u);
   await page.select('#commune-finder-department', '65');
-  await page.click('#commune-finder-submit');
+  await page.click('#source-submit');
   await page.wait("document.querySelectorAll('#commune-finder-results button').length === 1");
   assert.deepEqual(communeRequests, ['65']);
-  await page.click('#commune-finder-results button:first-child');
+  await page.wait("document.querySelectorAll('#source-results article').length === 1");
   assert.match(await page.text('#commune-selected'), /65360.*Hautes-Pyrénées/u);
   assert.match(await page.text('#commune-selected'), /raccourci vers les liens du département/u);
   assert.equal(await page.evaluate("document.getElementById('commune-agenda-links').hidden"), false);
@@ -1043,8 +1458,8 @@ test('browser can select a village without overwriting an event draft', {
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), '65');
   await page.click('#agenda-links-restore');
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), '');
-  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 578);
-  assert.equal(await page.text('#agenda-links-status'), '578 liens affichés.');
+  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group li:not([hidden])').length"), 587);
+  assert.equal(await page.text('#agenda-links-status'), '587 liens affichés.');
   await page.fill('#agenda-links-query', 'Jura');
   await page.evaluate('window.confirm = () => false');
   await page.click('#commune-agenda-links');
@@ -1054,9 +1469,9 @@ test('browser can select a village without overwriting an event draft', {
   await page.evaluate('window.confirm = () => true');
   await page.click('#commune-agenda-links');
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), '65');
-  assert.match(await page.text('#agenda-links-status'), /^Département : Hautes-Pyrénées\. 2 liens correspondants\.$/u);
+  assert.match(await page.text('#agenda-links-status'), /^Département : Hautes-Pyrénées\. 3 liens correspondants\.$/u);
   assert.equal(await page.evaluate("document.activeElement.id"), 'agenda-links-query');
-  assert.deepEqual(requests, []);
+  assert.deepEqual(requests, ['65360']);
   assert.equal(await page.evaluate("document.getElementById('titre').value"), 'Saisie conservée');
   await page.click('#agenda-links-restore');
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-query').value"), 'Jura');
@@ -1064,7 +1479,6 @@ test('browser can select a village without overwriting an event draft', {
   await page.click('#commune-agenda-links');
   await page.fill('#agenda-links-query', 'Loire');
   assert.equal(await page.evaluate("document.getElementById('agenda-links-restore').hidden"), true);
-  await page.click('#source-submit');
   await page.wait("document.querySelectorAll('#source-results article').length === 1");
   assert.match(await page.text('#source-results'), /65360 Saint-Martin/u);
   assert.match(await page.text('#source-status'), /65360.*seul/u);
@@ -1082,7 +1496,8 @@ test('browser can select a village without overwriting an event draft', {
 test('commune shortcut uses the department code and supports older directory responses', {
   skip: !browserPath, timeout: 120000
 }, async t => {
-  const f = await fixture(t, { fetchCommunes: async url => new Response(JSON.stringify([
+  const f = await fixture(t, { fetchDatatourisme: async () => new Response(JSON.stringify({ data: [], meta: { total: 0 } })),
+    fetchCommunes: async url => new Response(JSON.stringify([
     url.searchParams.get('nom') === 'Inconnu'
       ? { ...communesFixture[1], departement: { nom: 'Territoire inconnu', code: '975' } }
       : url.searchParams.get('nom') === 'Ancien'
@@ -1092,18 +1507,18 @@ test('commune shortcut uses the department code and supports older directory res
   const browser = await launchBrowser();
   t.after(() => browser.close());
   const page = await browser.page(f.base, "document.readyState === 'complete' && document.getElementById('status').textContent.includes('Aucun')");
-  await page.click('.commune-help summary');
+  assert.equal(await page.evaluate("document.querySelectorAll('.primary-search input[type=search]').length"), 1);
   for (const query of ['Nouveau', 'Ancien']) {
-    await page.fill('#commune-finder-query', query);
-    await page.click('#commune-finder-submit');
+    await page.fill('#source-commune', query);
+    await page.click('#source-submit');
     await page.wait("document.querySelectorAll('#commune-finder-results button').length === 1");
     await page.click('#commune-finder-results button');
     assert.equal(await page.evaluate("document.getElementById('commune-agenda-links').hidden"), false);
     await page.click('#commune-agenda-links');
     assert.equal(await page.evaluate("document.getElementById('agenda-links-query').value"), '65');
   }
-  await page.fill('#commune-finder-query', 'Inconnu');
-  await page.click('#commune-finder-submit');
+  await page.fill('#source-commune', 'Inconnu');
+  await page.click('#source-submit');
   await page.wait("document.querySelectorAll('#commune-finder-results button').length === 1");
   await page.click('#commune-finder-results button');
   assert.equal(await page.evaluate("document.getElementById('commune-agenda-links').hidden"), true);
@@ -1117,8 +1532,8 @@ test('public site searches open sources without accessing or writing local data'
   const publicDir = path.resolve(__dirname, '..', '..', 'docs');
   const allowed = new Map([
     ['/', ['index.html', 'text/html; charset=utf-8']],
-    ['/public.js', ['public.js', 'text/javascript; charset=utf-8']],
-    ['/consultation.css', ['consultation.css', 'text/css; charset=utf-8']]
+    ['/public.js?v=20261210', ['public.js', 'text/javascript; charset=utf-8']],
+    ['/consultation.css?v=20261210', ['consultation.css', 'text/css; charset=utf-8']]
   ]);
   const requests = [];
   const server = http.createServer(async (req, res) => {
@@ -1141,7 +1556,7 @@ test('public site searches open sources without accessing or writing local data'
     "document.readyState === 'complete' && document.querySelectorAll('#links-group option').length > 1");
   assert.equal(await page.text('#agenda-links-panel > summary'), 'France entière');
   assert.equal(await page.evaluate("document.getElementById('agenda-links-panel').open"), false);
-  assert.equal(await page.evaluate("document.querySelectorAll('#agenda-links-panel .agenda-links-group a').length"), 578);
+  assert.equal(await page.evaluate("document.querySelectorAll('#agenda-links-panel .agenda-links-group a').length"), 587);
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-panel .agenda-links-group a').checkVisibility()"), false);
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-panel .agenda-links-group:last-of-type a').checkVisibility()"), false);
   await page.click('#agenda-links-panel summary');
@@ -1158,7 +1573,7 @@ test('public site searches open sources without accessing or writing local data'
   assert.equal(await page.evaluate("document.head.querySelector('meta[name=google-site-verification]').content"), 'ihMML2QQTh8hv83kEtm1gY7LrLhttkKtwCdTv42bsts');
   assert.equal(await page.evaluate("document.querySelector('link[rel=canonical]').href"), 'https://lmdjpa-create.github.io/generation-liaison/');
   assert.equal(await page.evaluate("document.querySelector('meta[name=robots]')?.content.includes('noindex') || false"), false);
-  await page.evaluate("document.getElementById('national-results').innerHTML = '<h3 class=\"date-heading\">Date</h3><article class=\"event\">Exemple 1</article><article class=\"event\">Exemple 2</article><details class=\"result-credits\"><summary>Sources</summary></details>'");
+  await page.evaluate("document.getElementById('national-results').innerHTML = '<h3 class=\"date-heading\">Date</h3><article class=\"event\">Exemple 1</article><article class=\"event\">Exemple 2</article>'");
   for (const width of [1200, 320]) {
     await page.viewport(width, 800);
     const layout = await page.evaluate(`(() => {
@@ -1177,11 +1592,11 @@ test('public site searches open sources without accessing or writing local data'
     assert.equal(layout.background, 'rgb(237, 240, 243)');
     assert.equal(layout.border, 'rgb(232, 222, 210)');
     assert.equal(layout.borderWidth, '5px');
-    const frames = await page.evaluate(`[...document.querySelectorAll('header, main > section, .commune-help, .ad-slot, #national-results .date-heading, #national-results .result-credits, #national-results .event')].map(element => {
+    const frames = await page.evaluate(`[...document.querySelectorAll('header, main > section, .ad-slot, #national-results .date-heading, #national-results .event')].map(element => {
       const style = getComputedStyle(element);
       return {width: style.borderRightWidth, color: style.borderRightColor, clip: style.backgroundClip};
     })`);
-    assert.ok(frames.length >= 10);
+    assert.ok(frames.length >= 8);
     for (const frame of frames) {
       assert.equal(frame.width, '5px');
       assert.equal(frame.color, 'rgb(232, 222, 210)');
@@ -1189,7 +1604,7 @@ test('public site searches open sources without accessing or writing local data'
     }
   }
   await page.evaluate("document.getElementById('national-results').replaceChildren()");
-  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group a').length"), 578);
+  assert.equal(await page.evaluate("document.querySelectorAll('.agenda-links-group a').length"), 587);
   for (const [code, city, url] of [
     ['02', 'Laon', 'https://www.laon.fr/VILLE_LAON_21_WEB/FR/Agenda.awp'],
     ['02', 'Saint-Quentin', 'https://www.saint-quentin.fr/264-tous-les-evenements.htm'],
@@ -1391,6 +1806,14 @@ test('public site searches open sources without accessing or writing local data'
     ['31', 'Saint-Gaudens', 'https://destination-commingespyrenees.com/lagenda/'],
     ['32', 'Auch', 'https://www.tourisme-gers.com/destinations/auch/agenda-a-auch/lagenda/'],
     ['32', 'Condom', 'https://www.tourisme-gers.com/destinations/gers-armagnac/agenda/'],
+    ['32', 'Mauvezin', 'https://www.tourisme-gers.com/destinations/bastides-de-lomagne/agenda/'],
+    ['32', 'Mirande', 'https://www.tourisme-gers.com/destinations/astarac/agenda-en-astarac/'],
+    ['32', 'Panjas', 'https://www.tourisme-gers.com/destinations/armagnac-dartagnan/agenda-en-armagnac-dartagnan/'],
+    ['32', 'Cazaubon', 'https://www.tourisme-gers.com/destinations/cazaubon/agenda-cazaubon-barbotan-thermes/'],
+    ['32', 'Simorre', 'https://www.tourisme-gers.com/destinations/coteaux-arrats-gimone/agenda/'],
+    ['32', 'Pujaudran', 'https://www.tourisme-gers.com/destinations/gascogne-toulousaine/agenda-en-gascogne-toulousaine/tout-lagenda/'],
+    ['32', 'Monblanc', 'https://www.tourisme-gers.com/destinations/le-saves/agenda-dans-le-saves/agenda/'],
+    ['32', 'Marciac', 'https://www.tourisme-gers.com/destinations/coeur-sud-ouest/sortir/agenda/'],
     ['33', 'Bordeaux', 'https://www.bordeaux-tourisme.com/agenda'],
     ['33', 'Arcachon', 'https://bassin-arcachon.com/agenda-sorties-marches/agenda/'],
     ['34', 'Montpellier', 'https://agenda.montpellier.fr/'],
@@ -1886,7 +2309,7 @@ test('public site searches open sources without accessing or writing local data'
   assert.equal(await page.evaluate("document.querySelector('section[aria-labelledby=collectivites]').nextElementSibling.id"), 'publicite-entre-agendas');
   assert.equal(await page.evaluate("document.getElementById('publicite-entre-agendas').nextElementSibling.getAttribute('aria-labelledby')"), 'autres');
   assert.equal(await page.evaluate("document.querySelector('section[aria-labelledby=autres]').nextElementSibling.className"), 'ad-slot');
-  assert.deepEqual(requests.filter(request => request.path !== '/favicon.ico').map(request => request.path).sort(), ['/', '/consultation.css', '/public.js']);
+  assert.deepEqual(requests.filter(request => request.path !== '/favicon.ico').map(request => request.path).sort(), ['/', '/consultation.css?v=20261210', '/public.js?v=20261210']);
   const national = { ...sourceRecord, Nom_du_POI: '<img src=x onerror=alert(1)>', Code_postal_et_commune: '65360#Saint-Martin',
     Periodes_regroupees: '2027-06-15<->2027-06-16|2027-02-29<->2027-03-01' };
   await page.evaluate(`window.publicRequests = []; window.fetch = async (input, options) => {
@@ -1903,14 +2326,12 @@ test('public site searches open sources without accessing or writing local data'
     throw new Error('Requête inattendue');
   }`);
   assert.equal(await page.evaluate('window.publicRequests.length'), 0);
-  await page.click('.commune-help summary');
-  await page.fill('#commune-query', 'Saint-Martin');
+  assert.equal(await page.evaluate("document.querySelectorAll('.primary-search input[type=search]').length"), 1);
+  await page.fill('#national-city', 'Saint-Martin');
   await page.select('#commune-department', '65');
-  await page.click('#commune-form button');
+  await page.click('#national-submit');
   await page.wait("document.querySelectorAll('#commune-results button').length === 1");
-  await page.click('#commune-results button');
   assert.match(await page.text('#commune-selected'), /65360/u);
-  await page.click('#national-form button');
   await page.wait("document.querySelectorAll('#national-results article').length === 4");
   assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#national-results .date-heading')].map(e => e.textContent)"),
     ['mardi 15 juin 2027', 'mercredi 16 juin 2027', 'Dates multiples ou à vérifier']);
@@ -1928,12 +2349,9 @@ test('public site searches open sources without accessing or writing local data'
   assert.equal(await page.evaluate("document.querySelector('#national-results h3 a').target"), '_blank');
   assert.equal(await page.evaluate("document.querySelector('#national-results h3 a').rel"), 'noopener noreferrer');
   assert.doesNotMatch(await page.text('#national-results'), /Voir la source/u);
-  assert.doesNotMatch(await page.text('#national-results article'), /Producteur fictif|Mise à jour|Licence Ouverte/u);
-  assert.equal(await page.evaluate("document.querySelector('#national-results .result-credits').open"), false);
-  assert.equal(await page.evaluate("document.querySelectorAll('#national-results .result-credits li').length"), 4);
-  await page.click('#national-results .result-credits summary');
-  assert.equal(await page.evaluate("document.querySelector('#national-results .result-credits').open"), true);
-  assert.match(await page.text('#national-results .result-credits'), /Premier jour.*Producteur fictif.*Licence Ouverte 2.0/us);
+  assert.match(await page.text('#national-results article .event-attribution'), /Producteur fictif.*Mise à jour.*Licence Ouverte 2.0/us);
+  assert.equal(await page.evaluate("document.querySelectorAll('#national-results article .event-attribution').length"), 4);
+  assert.equal(await page.evaluate("document.querySelector('#national-results .result-credits')"), null);
   assert.match(await page.text('#national-status'), /65360/u);
   await page.evaluate("(() => { const input = document.getElementById('date-start'); input.value = '9999-12-30'; input.dispatchEvent(new Event('input', { bubbles: true })); })()");
   assert.match(await page.text('#national-status'), /0 résultat\(s\).*filtre de dates/us);
@@ -2020,7 +2438,7 @@ test('public site searches open sources without accessing or writing local data'
   assert.equal(await page.evaluate("document.querySelector('#collectivite-results article').firstElementChild.className"), 'event-place');
   assert.equal(await page.evaluate("document.querySelector('#collectivite-results h3 a').textContent"), 'Marché exemple');
   assert.doesNotMatch(await page.text('#collectivite-results'), /Voir la source/u);
-  assert.doesNotMatch(await page.text('#collectivite-results article'), /Clermont Auvergne Volcans|Mise à jour|Licence Ouverte/u);
+  assert.match(await page.text('#collectivite-results article .event-attribution'), /Clermont Auvergne Volcans.*Mise à jour.*Licence Ouverte/u);
   assert.match(await page.text('#collectivite-results'), /Clermont Auvergne Volcans.*Licence Ouverte 2.0/us);
   await page.fill('#links-query', '973');
   assert.match(await page.text('#links-status'), /Guyane\. 3 lien/u);
@@ -2032,37 +2450,46 @@ test('public site searches open sources without accessing or writing local data'
   assert.ok(outgoing[1].query.includes('65360'));
   assert.ok(requests.every(request => request.method === 'GET' && (allowed.has(request.path) || request.path === '/favicon.ico')));
   await page.evaluate("window.fetch = async () => new Response('', { status: 503 })");
-  await page.click('#national-form button');
+  await page.click('#national-submit');
   await page.wait("document.getElementById('national-status').textContent.includes('indisponible')");
   assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 0);
   assert.equal(await page.evaluate("document.getElementById('national-pages').hidden"), true);
 
+  await page.select('#commune-department', '');
   await page.fill('#national-city', 'Saint-Martin');
-  await page.evaluate('window.fetch = () => new Promise(resolve => { window.finishOldNational = resolve; })');
-  await page.click('#national-form button');
+  await page.evaluate(`window.fetch = input => new URL(input).hostname === 'geo.api.gouv.fr'
+    ? Promise.resolve(new Response('[]'))
+    : new Promise(resolve => { window.finishOldNational = resolve; })`);
+  await page.click('#national-submit');
   await page.wait("typeof window.finishOldNational === 'function'");
   await page.fill('#national-city', 'Paris');
   assert.match(await page.text('#national-status'), /critères ont changé/u);
   await page.evaluate(`window.finishOldNational(new Response(JSON.stringify({data: [${JSON.stringify(national)}], meta: {total: 1}})))`);
-  await page.wait("!document.querySelector('#national-form button').disabled");
+  await page.wait("!document.querySelector('#national-submit').disabled");
   assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 0);
   assert.equal(await page.evaluate("document.getElementById('national-pages').hidden"), true);
-  await page.evaluate(`window.fetch = async () => new Response(JSON.stringify({data: [
-    {...${JSON.stringify(sourceRecord)}, Nom_du_POI: 'Événement parisien', Code_postal_et_commune: '75001#Paris'}
-  ], meta: {total: 1}}))`);
-  await page.click('#national-form button');
+  await page.evaluate(`window.fetch = async input => new URL(input).hostname === 'geo.api.gouv.fr'
+    ? new Response('[]') : new Response(JSON.stringify({data: [
+      {...${JSON.stringify(sourceRecord)}, Nom_du_POI: 'Événement parisien', Code_postal_et_commune: '75001#Paris'}
+    ], meta: {total: 1}}))`);
+  await page.click('#national-submit');
   await page.wait("document.querySelectorAll('#national-results article').length === 1");
   assert.match(await page.text('#national-results'), /Événement parisien/u);
-  await page.click('#commune-results button');
-  assert.match(await page.text('#national-status'), /critères ont changé/u);
+  assert.equal(await page.evaluate("document.querySelectorAll('#commune-results button').length"), 0);
+  await page.fill('#national-city', 'Saint-Martin');
+  await page.select('#commune-department', '65');
+  await page.evaluate(`window.fetch = input => new URL(input).hostname === 'geo.api.gouv.fr'
+    ? Promise.resolve(new Response(JSON.stringify([${JSON.stringify(communesFixture[1])}])))
+    : new Promise((resolve, reject) => { window.failOldNational = reject; })`);
+  await page.click('#national-submit');
+  await page.wait("document.querySelectorAll('#commune-results button').length === 1");
+  await page.wait("typeof window.failOldNational === 'function'");
+  assert.match(await page.text('#national-status'), /Recherche sur DATAtourisme/u);
   assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 0);
 
-  await page.evaluate('window.fetch = () => new Promise((resolve, reject) => { window.failOldNational = reject; })');
-  await page.click('#national-form button');
-  await page.wait("typeof window.failOldNational === 'function'");
   await page.select('#national-type', 'brocante');
   await page.evaluate("window.failOldNational(new Error('Ancienne recherche indisponible'))");
-  await page.wait("!document.querySelector('#national-form button').disabled");
+  await page.wait("!document.querySelector('#national-submit').disabled");
   assert.match(await page.text('#national-status'), /critères ont changé/u);
   assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 0);
 
@@ -2090,18 +2517,20 @@ test('public site searches open sources without accessing or writing local data'
   assert.equal(await page.evaluate("document.querySelectorAll('#collectivite-results article').length"), 0);
 
   await page.select('#national-type', 'tous');
+  await page.select('#commune-department', '');
   await page.fill('#national-city', 'Saint-Martin');
-  await page.evaluate(`window.pendingNational = []; window.fetch = (url, options) => new Promise(resolve => {
+  await page.evaluate(`window.pendingNational = []; window.fetch = (url, options) => new URL(url).hostname === 'geo.api.gouv.fr'
+    ? Promise.resolve(new Response('[]')) : new Promise(resolve => {
     window.pendingNational.push({resolve, signal: options.signal});
   })`);
-  await page.click('#national-form button');
+  await page.click('#national-submit');
   await page.wait('window.pendingNational.length === 1');
   await page.fill('#national-city', 'Paris');
-  assert.equal(await page.evaluate("document.querySelector('#national-form button').disabled"), false);
+  assert.equal(await page.evaluate("document.querySelector('#national-submit').disabled"), false);
   if (await page.evaluate("typeof AbortSignal.any === 'function'")) {
     assert.equal(await page.evaluate('window.pendingNational[0].signal.aborted'), true);
   }
-  await page.click('#national-form button');
+  await page.click('#national-submit');
   await page.wait('window.pendingNational.length === 2');
   await page.evaluate(`(() => {
     const end = document.getElementById('date-end');
@@ -2111,10 +2540,10 @@ test('public site searches open sources without accessing or writing local data'
   await page.click('#national-dates-clear');
   assert.equal(await page.evaluate("document.getElementById('date-end').value"), '');
   assert.equal(await page.evaluate('window.pendingNational.length'), 2);
-  assert.equal(await page.evaluate("document.querySelector('#national-form button').disabled"), true);
+  assert.equal(await page.evaluate("document.querySelector('#national-submit').disabled"), true);
   await page.evaluate(`window.pendingNational[0].resolve(new Response(JSON.stringify({data: [${JSON.stringify(national)}], meta: {total: 1}})))`);
   await page.evaluate('new Promise(resolve => setTimeout(resolve, 50))');
-  assert.equal(await page.evaluate("document.querySelector('#national-form button').disabled"), true);
+  assert.equal(await page.evaluate("document.querySelector('#national-submit').disabled"), true);
   assert.match(await page.text('#national-status'), /Recherche sur DATAtourisme/u);
   await page.evaluate(`window.pendingNational[1].resolve(new Response(JSON.stringify({data: [
     {...${JSON.stringify(sourceRecord)}, Nom_du_POI: 'Nouvelle recherche', Code_postal_et_commune: '75001#Paris'}
@@ -2144,33 +2573,35 @@ test('public site searches open sources without accessing or writing local data'
   await page.wait("document.querySelectorAll('#collectivite-results article').length === 1");
   assert.match(await page.text('#collectivite-results'), /Vide-grenier exemple/u);
 
+  await page.fill('#national-city', 'Saint-Martin');
+  await page.select('#commune-department', '65');
   await page.evaluate(`window.pendingCommunes = []; window.fetch = (url, options) => new Promise(resolve => {
     window.pendingCommunes.push({resolve, signal: options.signal});
   })`);
-  await page.click('#commune-form button');
+  await page.click('#national-submit');
   await page.wait('window.pendingCommunes.length === 1');
   assert.equal(await page.evaluate("document.getElementById('commune-department').disabled"), false);
   await page.select('#commune-department', '32');
-  assert.equal(await page.evaluate("document.querySelector('#commune-form button').disabled"), false);
+  assert.equal(await page.evaluate("document.querySelector('#national-submit').disabled"), false);
   if (await page.evaluate("typeof AbortSignal.any === 'function'")) {
     assert.equal(await page.evaluate('window.pendingCommunes[0].signal.aborted'), true);
   }
-  await page.click('#commune-form button');
+  await page.click('#national-submit');
   await page.wait('window.pendingCommunes.length === 2');
   await page.evaluate(`window.pendingCommunes[0].resolve(new Response(JSON.stringify([${JSON.stringify(communesFixture[1])}])))`);
   await page.evaluate('new Promise(resolve => setTimeout(resolve, 50))');
-  assert.equal(await page.evaluate("document.querySelector('#commune-form button').disabled"), true);
+  assert.equal(await page.evaluate("document.querySelector('#national-submit').disabled"), false);
   assert.match(await page.text('#commune-status'), /Recherche des communes/u);
   assert.equal(await page.evaluate("document.querySelectorAll('#commune-results button').length"), 0);
   await page.evaluate(`window.pendingCommunes[1].resolve(new Response(JSON.stringify([${JSON.stringify(communesFixture[0])}])))`);
   await page.wait("document.querySelectorAll('#commune-results button').length === 1");
   assert.match(await page.text('#commune-results'), /32300.*Gers/u);
-  await page.click('#commune-results button');
   assert.match(await page.text('#commune-selected'), /32300.*Gers/u);
+  await page.fill('#national-city', 'Autre');
   await page.evaluate('window.fetch = () => new Promise((resolve, reject) => { window.failOldCommune = reject; })');
-  await page.click('#commune-form button');
+  await page.click('#national-submit');
   await page.wait("typeof window.failOldCommune === 'function'");
-  await page.fill('#commune-query', 'Autre');
+  await page.fill('#national-city', 'Paris');
   await page.evaluate("window.failOldCommune(new Error('Ancienne recherche indisponible'))");
   await page.evaluate('new Promise(resolve => setTimeout(resolve, 50))');
   assert.match(await page.text('#commune-status'), /critères ont changé/u);
@@ -2185,6 +2616,14 @@ test('public site searches open sources without accessing or writing local data'
   assert.equal(await page.text('#collectivite-results .date-heading'), 'Dates multiples ou à vérifier');
   assert.match(await page.text('#collectivite-results'), /2027-06-15T25:00:00\+02:00/u);
 
+  await page.fill('#national-city', 'Saint-Martin');
+  await page.select('#commune-department', '65');
+  await page.evaluate(`window.fetch = async input => new URL(input).hostname === 'geo.api.gouv.fr'
+    ? new Response(JSON.stringify([${JSON.stringify(communesFixture[1])}]))
+    : new Response(JSON.stringify({data: [], meta: {total: 0}}))`);
+  await page.click('#national-submit');
+  await page.wait("document.querySelectorAll('#commune-results button').length === 1");
+  await page.wait("!document.querySelector('#national-submit').disabled");
   await page.evaluate(`window.originalAny = AbortSignal.any;
     window.originalTimeout = AbortSignal.timeout;
     window.originalSetTimeout = window.setTimeout;
@@ -2195,21 +2634,23 @@ test('public site searches open sources without accessing or writing local data'
       return window.originalSetTimeout(callback, delay, ...args);
     };
     window.fallbackRequests = [];
-    window.fetch = (url, options) => new Promise((resolve, reject) => {
+    window.fetch = (url, options) => new URL(url).hostname === 'geo.api.gouv.fr'
+      ? Promise.resolve(new Response('[]')) : new Promise((resolve, reject) => {
       window.fallbackRequests.push(options.signal);
       options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true });
     })`);
-  await page.click('#national-form button');
+  await page.click('#national-submit');
   await page.wait('window.fallbackRequests.length === 1');
   await page.fill('#national-city', 'Paris');
+  await page.select('#commune-department', '');
   assert.equal(await page.evaluate('window.fallbackRequests[0].aborted'), true);
   assert.match(await page.text('#national-status'), /critères ont changé/u);
-  await page.click('#national-form button');
+  await page.click('#national-submit');
   await page.wait('window.fallbackRequests.length === 2');
   await page.evaluate('window.expireSource()');
   await page.wait("document.getElementById('national-status').textContent.includes('indisponible')");
   assert.equal(await page.evaluate('window.fallbackRequests[1].aborted'), true);
-  assert.equal(await page.evaluate("document.querySelector('#national-form button').disabled"), false);
+  assert.equal(await page.evaluate("document.querySelector('#national-submit').disabled"), false);
   await page.evaluate(`window.compatibilityRequests = [];
     window.fetch = async (input, options) => {
       const url = new URL(input);
@@ -2221,16 +2662,17 @@ test('public site searches open sources without accessing or writing local data'
       if (url.hostname === 'opendata.paris.fr') return new Response(JSON.stringify({total_count: 1, results: [${JSON.stringify(collectiviteRecords.paris)}]}));
       throw new Error('Requête inattendue');
     }`);
-  await page.click('#national-form button');
+  await page.click('#national-submit');
   await page.wait("document.querySelector('#national-results h3')?.textContent === 'Recherche compatible'");
-  await page.fill('#commune-query', 'Saint-Martin');
-  await page.click('#commune-form button');
+  await page.fill('#national-city', 'Saint-Martin');
+  await page.select('#commune-department', '32');
+  await page.click('#national-submit');
   await page.wait("document.querySelectorAll('#commune-results button').length === 1");
   await page.click('#collectivite-form button');
   await page.wait("document.querySelector('#collectivite-results h3')?.textContent === 'Vide-grenier exemple'");
   const compatibilityRequests = await page.evaluate('window.compatibilityRequests');
   assert.deepEqual(compatibilityRequests.map(request => request.host),
-    ['tabular-api.data.gouv.fr', 'geo.api.gouv.fr', 'opendata.paris.fr']);
+    ['geo.api.gouv.fr', 'tabular-api.data.gouv.fr', 'geo.api.gouv.fr', 'tabular-api.data.gouv.fr', 'opendata.paris.fr']);
   assert.ok(compatibilityRequests.every(request => request.credentials === 'omit' && request.redirect === 'error'));
   await page.evaluate('AbortSignal.any = window.originalAny; AbortSignal.timeout = window.originalTimeout; window.setTimeout = window.originalSetTimeout');
 });
@@ -2470,8 +2912,9 @@ test('local browser groups saved and source results by their exact day', {
   assert.equal(await page.evaluate("document.querySelector('#source-results article').firstElementChild.className"), 'event-place');
   assert.equal(await page.evaluate("document.querySelector('#source-results h3 a').href"), sourceRecord.URI_ID_du_POI);
   assert.doesNotMatch(await page.text('#source-results'), /Voir la source/u);
-  assert.doesNotMatch(await page.text('#source-results article'), /Producteur fictif|Mise à jour|Licence Ouverte/u);
-  assert.equal(await page.evaluate("document.querySelectorAll('#source-results .result-credits li').length"), 3);
+  assert.match(await page.text('#source-results article .event-attribution'), /Producteur fictif.*Mise à jour.*Licence Ouverte/u);
+  assert.equal(await page.evaluate("document.querySelectorAll('#source-results article .event-attribution').length"), 3);
+  assert.equal(await page.evaluate("document.querySelector('#source-results .result-credits')"), null);
   assert.equal(await page.evaluate("document.querySelector('#source-results article:last-of-type button').disabled"), true);
 });
 
@@ -2514,7 +2957,7 @@ test('browser prepares an import without overwriting drafts and keeps attributio
   assert.match(await page.text('#results'), /Producteur fictif.*2026-12-01.*Licence Ouverte 2.0/u);
   assert.equal(await page.evaluate("document.querySelector('#results h3 a').href"), provenance.url);
   assert.doesNotMatch(await page.text('#results'), /Voir la source/u);
-  assert.doesNotMatch(await page.text('#results article'), /Producteur fictif|Mise à jour|Licence Ouverte/u);
+  assert.match(await page.text('#results article .event-attribution'), /Producteur fictif.*Mise à jour.*Licence Ouverte/u);
   await page.click('#results article button:first-child');
   await page.fill('#titre', 'Événement vérifié');
   await page.click('#save-event');
