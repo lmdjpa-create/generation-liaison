@@ -1511,6 +1511,8 @@
     'Pour trouver une plateforme en France, consultez l’annuaire public français :': 'To find a service in France, consult the French public directory:',
     'Trouver une plateforme d’accompagnement et de répit': 'Find a support and respite service',
     'Carnet de l’établissement': 'Facility journal',
+    'Actualiser le carnet': 'Refresh the journal',
+    'Actualiser mon accord et les transmissions': 'Refresh my consent and the handovers',
     'Chargement des résidents autorisés…': 'Loading authorized residents…',
     'Choisissez un résident.': 'Choose a resident.',
     'Aucun résident autorisé ou abonnement inactif.': 'No authorized resident or the subscription is inactive.',

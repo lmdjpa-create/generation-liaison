@@ -1736,9 +1736,14 @@
         </div>
         <section class="form-card" style="text-align:left;">
           <details class="senior-disclosure senior-tab-disclosure" id="senior-establishment-journal">
-            <summary>Carnet de mon établissement</summary>
-            <p>Ce carnet de liaison sert aux nouvelles du quotidien, pas aux informations de santé. Votre accord permet aux soignants de votre établissement de lire et d’écrire les nouvelles. Vos proches associés et les soignants peuvent aussi échanger des messages entre eux, sans que vous puissiez les consulter. Vos notes familiales privées ne leur sont pas ouvertes. Vous pouvez retirer cet accord à tout moment.</p>
-            <button type="button" onclick="chargerCarnetEtablissement('senior')">Afficher mon accord et les transmissions</button>
+            <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">📒</span>Carnet de mon établissement</summary>
+            <details class="senior-disclosure senior-explanation" data-help-for="#senior-care-refresh">
+              <summary>Explications</summary>
+              <div class="gl-help-bubble">
+                <p class="helper-text">Ce carnet de liaison sert aux nouvelles du quotidien, pas aux informations de santé. Votre accord permet aux soignants de votre établissement de lire et d’écrire les nouvelles. Vos proches associés et les soignants peuvent aussi échanger des messages entre eux, sans que vous puissiez les consulter. Vos notes familiales privées ne leur sont pas ouvertes. Vous pouvez retirer cet accord à tout moment.</p>
+              </div>
+            </details>
+            <button type="button" id="senior-care-refresh" onclick="chargerCarnetEtablissement('senior')">Actualiser mon accord et les transmissions</button>
             <div id="care-senior-consent"></div><p id="care-senior-status" role="status"></p><div id="care-senior-entries"></div>
             <details class="senior-disclosure">
                 <summary>QR du carnet de liaison</summary>
@@ -2524,10 +2529,15 @@
     </section>
     <div id="aidant-senior-content" style="display:none;">
     <section class="form-card">
-      <details class="senior-disclosure">
-        <summary>Carnet de l’établissement</summary>
-        <p>Ce carnet de liaison est réservé aux nouvelles du quotidien : ne saisissez pas de données de santé ou de traitement. Les messages sont visibles par les proches associés et tous les soignants autorisés, mais pas par le résident. Les nouvelles sont aussi visibles par le résident. Vos notes familiales privées restent séparées.</p>
-        <button type="button" onclick="chargerCarnetEtablissement('aidant')">Afficher l’accord et le carnet</button>
+      <details class="senior-disclosure" id="aidant-care-details">
+        <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">📒</span>Carnet de l’établissement</summary>
+        <details class="senior-disclosure senior-explanation" data-help-for="#aidant-care-refresh">
+          <summary>Explications</summary>
+          <div class="gl-help-bubble">
+            <p class="helper-text">Ce carnet de liaison est réservé aux nouvelles du quotidien : ne saisissez pas de données de santé ou de traitement. Les messages sont visibles par les proches associés et tous les soignants autorisés, mais pas par le résident. Les nouvelles sont aussi visibles par le résident. Vos notes familiales privées restent séparées.</p>
+          </div>
+        </details>
+        <button type="button" id="aidant-care-refresh" onclick="chargerCarnetEtablissement('aidant')">Actualiser le carnet</button>
         <label for="care-message-filter-aidant">Afficher les messages</label>
         <select id="care-message-filter-aidant"><option value="all">Tous les messages</option><option value="received">Messages reçus</option><option value="sent">Messages envoyés</option></select>
         <p class="helper-text">Les transmissions restent visibles quel que soit le filtre.</p>
@@ -16648,6 +16658,13 @@
         document.getElementById('care-staff-entries').replaceChildren();
         document.getElementById('care-staff-content').value = '';
         document.getElementById('care-staff-nonmedical').checked = false;
+    });
+
+    document.getElementById('senior-establishment-journal')?.addEventListener('toggle', event => {
+        if (event.target.open && event.target === event.currentTarget) chargerCarnetEtablissement('senior');
+    });
+    document.getElementById('aidant-care-details')?.addEventListener('toggle', event => {
+        if (event.target.open && event.target === event.currentTarget) chargerCarnetEtablissement('aidant');
     });
 
     async function chargerCarnetEtablissement(role, before = '') {
