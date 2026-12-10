@@ -75,7 +75,23 @@
     settings.motion || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
       ? 'instant' : 'smooth';
 
+  let renderSettings = () => {};
+  window.addEventListener('storage', event => {
+    if (event.key !== key && event.key !== null) return;
+    try {
+      if (event.storageArea !== localStorage) return;
+    } catch (error) {
+      console.warn('Unable to access display settings storage.', error);
+      return;
+    }
+    readSettings(event.newValue);
+    storageAvailable = true;
+    apply();
+    renderSettings();
+  });
+
   function init() {
+    if (document.body.hasAttribute('data-gl-hide-toolbar')) return;
     const toolbar = document.createElement('div');
     toolbar.className = 'gl-top-tools';
     const panel = document.createElement('details');
@@ -186,7 +202,7 @@
           rows[0].append(quickHelp);
         }
       };
-      new MutationObserver(updateNavigation).observe(appNavigation, { attributes: true, attributeFilter: ['style'] });
+      new MutationObserver(updateNavigation).observe(appNavigation, { attributes: true, subtree: true, attributeFilter: ['style'] });
       updateNavigation();
     }
     const adminNavigation = document.getElementById('admin-nav');
@@ -270,19 +286,7 @@
       }
     });
     window.addEventListener('generationliaisonlanguagechange', render);
-    window.addEventListener('storage', event => {
-      if (event.key !== key && event.key !== null) return;
-      try {
-        if (event.storageArea !== localStorage) return;
-      } catch (error) {
-        console.warn('Unable to access display settings storage.', error);
-        return;
-      }
-      readSettings(event.newValue);
-      storageAvailable = true;
-      apply();
-      render();
-    });
+    renderSettings = render;
     render();
   }
   if (document.readyState !== 'complete') document.addEventListener('DOMContentLoaded', init);

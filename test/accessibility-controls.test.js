@@ -35,7 +35,7 @@ test('display preferences apply, persist across pages, translate and reset', { s
       const styles = source.slice(source.indexOf('<style>'), source.indexOf('</style>') + '</style>'.length);
       const nav = source.slice(source.indexOf('<nav class="side-nav"'), source.indexOf('</nav>', source.indexOf('<nav class="side-nav"')) + '</nav>'.length);
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(`<!doctype html><html lang="fr"><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}<link rel="stylesheet" href="/accessibility.css"><script defer src="/language.js"></script><script defer src="/accessibility-controls.js"></script></head><body><section id="admin-view" hidden><div class="admin-body">${nav}<main style="height:1500px">Administration</main></div></section></body></html>`);
+      res.end(`<!doctype html><html lang="fr"><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}<link rel="stylesheet" href="/accessibility.css"><script defer src="/language.js"></script><script defer src="/accessibility-controls.js"></script></head><body data-gl-hide-toolbar><section id="admin-view" hidden><div class="admin-body">${nav}<main style="height:1500px">Administration</main></div></section></body></html>`);
     } else {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       const blockedStorage = req.url === '/blocked'
@@ -104,8 +104,9 @@ test('display preferences apply, persist across pages, translate and reset', { s
     assert.equal(await page.evaluate('getComputedStyle(document.documentElement).fontSize'), '20px');
     assert.match(await page.evaluate('getComputedStyle(document.querySelector("main a")).textDecorationLine'), /underline/);
     assert.equal(await page.evaluate('document.documentElement.dataset.glReduceMotion'), 'true');
-    for (const [file, expected] of [['cgu.html', '20px'], ['cgv.html', '20px'], ['aide-installation-android.html', '20px'], ['admin.html', '18.75px']]) {
+    for (const [file, expected] of [['cgu.html', '20px'], ['cgv.html', '20px'], ['aide-installation-android.html', '20px']]) {
       const actual = await browser.page(`${origin}/${file}`, ready);
+      await actual.wait(`getComputedStyle(document.body).fontSize === ${JSON.stringify(expected)}`);
       assert.equal(await actual.evaluate('getComputedStyle(document.body).fontSize'), expected, file);
       assert.equal(await actual.evaluate("[...document.querySelectorAll('.gl-links-row > a, .gl-cookie-settings')].every(element => getComputedStyle(element).fontSize === getComputedStyle(document.querySelector('.gl-display-settings summary')).fontSize)"), true);
       await actual.close();
@@ -194,27 +195,95 @@ test('display preferences apply, persist across pages, translate and reset', { s
     assert.equal(await layout.evaluate('window.lastScreen'), 'agenda');
     await layout.evaluate("document.body.classList.add('senior-large')");
     assert.equal(await layout.evaluate("document.querySelector('#content').getBoundingClientRect().height > 0"), true);
+    await layout.evaluate("document.body.classList.remove('senior-large', 'senior-mode')");
+    const roles = {
+      senior: ['senior', 'proche', 'contacts', 'agenda', 'settings'],
+      aidant: ['aidant', 'directory', 'contacts', 'agenda', 'notifications', 'settings'],
+      pro: ['pro', 'contacts', 'agenda', 'notifications', 'settings'],
+      staff: ['staff', 'settings'],
+      establishment: ['establishment', 'settings']
+    };
+    for (const [role, visible] of Object.entries(roles)) {
+      await layout.evaluate(`(() => {
+        const visible = ${JSON.stringify(visible)};
+        for (const button of document.querySelectorAll('#nav-bar .nav-item')) {
+          button.style.display = visible.includes(button.id.slice(4)) ? 'flex' : 'none';
+        }
+      })()`);
+      await layout.wait(`document.querySelector('#nav-${visible[0]}').nextElementSibling.matches('.gl-display-settings')`);
+      for (const [width, height] of [[320, 500], [768, 700], [1280, 800]]) {
+        await layout.viewport(width, height);
+        assert.equal(await layout.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `${role} ${width}px`);
+        assert.ok(await layout.evaluate("document.querySelector('#content').getBoundingClientRect().height >= 100"), `${role} ${width}px content`);
+        assert.equal(await layout.evaluate("document.querySelector('.gl-language-switch').getBoundingClientRect().right <= innerWidth"), true);
+        await layout.click('.gl-display-settings summary');
+        await layout.evaluate("document.querySelector('.gl-display-settings select').scrollIntoView({block:'nearest', inline:'nearest'})");
+        assert.equal(await layout.evaluate(`(() => {
+          const c = document.querySelector('.gl-display-settings select').getBoundingClientRect();
+          const n = document.querySelector('#nav-bar').getBoundingClientRect();
+          return c.left >= n.left - 1 && c.right <= n.right + 1 && c.top >= n.top - 1 && c.bottom <= n.bottom + 1;
+        })()`), true, `${role} ${width}px display control`);
+        await layout.click('.gl-display-settings summary');
+        await layout.click('.gl-quick-help summary');
+        await layout.evaluate("document.querySelector('.gl-quick-help a').scrollIntoView({block:'nearest', inline:'nearest'})");
+        assert.equal(await layout.evaluate(`(() => {
+          const c = document.querySelector('.gl-quick-help a').getBoundingClientRect();
+          const n = document.querySelector('#nav-bar').getBoundingClientRect();
+          return c.left >= n.left - 1 && c.right <= n.right + 1 && c.top >= n.top - 1 && c.bottom <= n.bottom + 1;
+        })()`), true, `${role} ${width}px help link`);
+        await layout.click('.gl-quick-help summary');
+      }
+    }
+    await layout.viewport(320, 500);
+    await layout.evaluate(`(() => {
+      document.body.classList.add('senior-mode', 'senior-large');
+      const visible = ${JSON.stringify(roles.senior)};
+      for (const button of document.querySelectorAll('#nav-bar .nav-item')) {
+        button.style.display = visible.includes(button.id.slice(4)) ? 'flex' : 'none';
+      }
+    })()`);
+    await layout.wait("document.querySelector('#nav-senior').nextElementSibling.matches('.gl-display-settings')");
+    assert.equal(await layout.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+    assert.ok(await layout.evaluate("document.querySelector('#content').getBoundingClientRect().height >= 100"));
+    await layout.click('.gl-display-settings summary');
+    await layout.evaluate("document.querySelector('.gl-display-settings select').scrollIntoView({block:'nearest', inline:'nearest'})");
+    const seniorBounds = await layout.evaluate(`(() => {
+      const c = document.querySelector('.gl-display-settings select').getBoundingClientRect();
+      const n = document.querySelector('#nav-bar').getBoundingClientRect();
+      return { c: c.toJSON(), n: n.toJSON(), fits: c.left >= n.left - 1 && c.right <= n.right + 1 && c.top >= n.top - 1 && c.bottom <= n.bottom + 1 };
+    })()`);
+    assert.equal(seniorBounds.fits, true, JSON.stringify(seniorBounds));
+    await layout.click('.gl-display-settings summary');
+    await layout.click('.gl-quick-help summary');
+    await layout.evaluate("document.querySelector('.gl-quick-help a').scrollIntoView({block:'nearest', inline:'nearest'})");
+    assert.equal(await layout.evaluate(`(() => {
+      const c = document.querySelector('.gl-quick-help a').getBoundingClientRect();
+      const n = document.querySelector('#nav-bar').getBoundingClientRect();
+      return c.left >= n.left - 1 && c.right <= n.right + 1 && c.top < n.bottom && c.bottom > n.top;
+    })()`), true, 'large senior help remains usable');
+    await layout.click('.gl-quick-help summary');
+    await layout.evaluate("document.body.classList.remove('senior-mode', 'senior-large')");
     await layout.evaluate("document.querySelector('#nav-bar').style.display='none'");
     await layout.wait("!document.querySelector('.gl-top-tools').classList.contains('gl-auth-navigation')");
     assert.notEqual(await layout.evaluate("getComputedStyle(document.querySelector('.gl-links-nav')).display"), 'none');
     assert.equal(await layout.evaluate("document.querySelector('.gl-links-nav').contains(document.querySelector('.gl-display-settings'))"), true);
     await layout.close();
-    const admin = await browser.page(`${origin}/admin-layout`, ready);
+    await page.select('.gl-display-settings select', 'extra');
+    const adminPage = await browser.page(`${origin}/admin.html`, "document.readyState === 'complete'");
+    assert.equal(await adminPage.evaluate("document.querySelector('.gl-top-tools')"), null);
+    assert.equal(await adminPage.evaluate("document.documentElement.dataset.glTextSize"), 'extra');
+    await adminPage.close();
+    const admin = await browser.page(`${origin}/admin-layout`, "document.readyState === 'complete'");
     await admin.viewport(320, 500);
-    assert.equal(await admin.evaluate("document.querySelector('#admin-nav').hidden"), true);
-    await admin.evaluate("document.querySelector('#admin-view').hidden = false");
-    await admin.wait("document.querySelector('.gl-top-tools').classList.contains('gl-auth-navigation')");
-    assert.equal(await admin.evaluate("document.querySelector('#admin-nav').contains(document.querySelector('.gl-display-settings'))"), true);
-    assert.ok(await admin.evaluate("Math.abs(document.querySelector('.gl-display-settings summary').getBoundingClientRect().height - document.querySelector('#admin-nav .nav-item:not([hidden])').getBoundingClientRect().height) < 1"));
-    await admin.click('.gl-display-settings summary');
-    await admin.select('.gl-display-settings select', 'extra');
+    assert.equal(await admin.evaluate("document.querySelector('.gl-top-tools')"), null);
     assert.equal(await admin.evaluate("document.documentElement.dataset.glTextSize"), 'extra');
-    await admin.click('.gl-display-settings summary');
-    await admin.evaluate("window.scrollTo(0, 500)");
-    assert.equal(await admin.evaluate("document.querySelector('.gl-top-tools').getBoundingClientRect().top"), 0);
+    await admin.evaluate("document.querySelector('#admin-view').hidden = false");
+    assert.equal(await admin.evaluate("document.querySelector('#admin-view .admin-body').contains(document.querySelector('#admin-nav'))"), true);
+    assert.equal(await admin.evaluate("getComputedStyle(document.querySelector('#admin-nav')).display !== 'none'"), true);
+    await page.select('.gl-display-settings select', 'large');
+    await admin.wait("document.documentElement.dataset.glTextSize === 'large'");
     await admin.evaluate("document.querySelector('#admin-view').hidden = true");
-    await admin.wait("!document.querySelector('.gl-top-tools').classList.contains('gl-auth-navigation')");
-    assert.equal(await admin.evaluate("document.querySelector('.gl-links-nav').contains(document.querySelector('.gl-display-settings'))"), true);
+    assert.equal(await admin.evaluate("document.querySelector('.gl-top-tools')"), null);
     await admin.close();
     await blocked.click('.gl-display-settings summary');
     await blocked.select('.gl-display-settings select', 'large');

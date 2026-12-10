@@ -158,6 +158,7 @@ html[data-gl-reduce-motion="true"] *::after {
   color: #173c30;
   font: 1rem/1.4 "Segoe UI", Arial, sans-serif;
 }
+.gl-useful-links { width: 100%; }
 .gl-display-settings summary, .gl-quick-help summary, .gl-links-row > a, .gl-useful-links .gl-cookie-settings {
   display: inline-block;
   box-sizing: border-box;
@@ -231,7 +232,7 @@ html[data-gl-reduce-motion="true"] *::after {
 .gl-links-bar {
   display: flex;
   align-items: flex-start;
-  width: min(1050px, calc(100vw - 32px));
+  width: 100%;
   box-sizing: border-box;
   border: 1px solid #a6d6c3;
   border-radius: 16px;
@@ -263,6 +264,19 @@ html[data-gl-reduce-motion="true"] *::after {
 }
 .gl-auth-navigation :is(#nav-bar, #admin-nav) :is(.gl-display-settings, .gl-quick-help):not([open]) > summary {
   height: 100%;
+}
+.gl-auth-navigation #nav-bar .gl-display-options {
+  grid-template-columns: minmax(0, 1fr);
+  width: min(340px, max(120px, calc(100vw - 160px)));
+  max-height: min(35vh, 20rem);
+}
+.gl-auth-navigation #nav-bar .gl-display-options label { min-width: 0; flex-wrap: wrap; overflow-wrap: anywhere; }
+.gl-auth-navigation #nav-bar .gl-display-options select { min-width: 0; max-width: 100%; }
+.gl-auth-navigation #nav-bar .gl-display-options :is(a, button, p) { min-width: 0; overflow-wrap: anywhere; }
+body.senior-large .gl-auth-navigation #nav-bar { max-height: min(22.5vh, 12rem); overflow-y: auto; }
+body.senior-large .gl-auth-navigation #nav-bar .gl-display-options {
+  width: min(170px, max(60px, calc((100vw - 160px) / 2)));
+  max-height: min(17vh, 10rem);
 }
 .gl-links-bar > #admin-nav {
   position: static;
