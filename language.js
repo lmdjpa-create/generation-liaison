@@ -4762,6 +4762,7 @@
     'Ajoutez la pièce d’identité et le Kbis pour soumettre votre dossier.':
       'Add your identity document and Kbis extract to submit your application.',
     'Action enregistrée': 'Action saved',
+    'Action déjà enregistrée': 'Action already saved',
     'Commande envoyée': 'Order sent',
     'Appel vidéo lancé': 'Video call started',
     'Appel vidéo lancé avec {name}': 'Video call started with {name}',

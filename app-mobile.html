@@ -18581,7 +18581,16 @@
             });
     }
 
+    const recentSeniorActions = new Map();
+
     function actionSenior(message, logType = 'medical_report') {
+        const key = `${logType}:${message}`;
+        const last = recentSeniorActions.get(key) || 0;
+        if (Date.now() - last < 10000) {
+            showToast('Action déjà enregistrée');
+            return;
+        }
+        recentSeniorActions.set(key, Date.now());
         fetch(`${SERVER_URL}/api/logs`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', ...authHeaders() },
@@ -18595,7 +18604,10 @@
                 return response.json();
             })
             .then(() => showToast('Action enregistrée'))
-            .catch(error => showToast(window.generationLiaisonTranslateError(error.message), false, false));
+            .catch(error => {
+                recentSeniorActions.delete(key);
+                showToast(window.generationLiaisonTranslateError(error.message), false, false);
+            });
     }
 
     function actionAidant(message, logType = 'family_note') {
