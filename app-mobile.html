@@ -9001,7 +9001,7 @@
     function proposerSuiteLouis(cycle) {
         if (!accueilLouisActif(cycle)) return;
         const text = ['senior', 'aidant', 'pro'].includes(cycle.user.role)
-            ? 'Que souhaitez-vous faire ? Dites carnet, messages, rendez-vous, contacts, répéter ou arrêter Lia.'
+            ? 'Que souhaitez-vous faire ? Dites carnet, messages, rendez-vous, contacts, courses, recette du jour, répéter ou arrêter Lia.'
             : 'Que souhaitez-vous faire ? Dites carnet, messages, répéter ou arrêter Lia.';
         repondreConversationLouis(cycle, text);
     }
@@ -9063,6 +9063,8 @@
         else if (request && /\b(contacts?|proches?)\b/.test(command)) action = 'contacts';
         else if (/\b(repete|repeter|repeat)\b/.test(command)) action = 'repeat';
         else if (request && /\b(passeport|passport)\b/.test(command)) action = 'passport';
+        else if (/\b(liste de courses|mes courses|les courses|shopping list)\b/.test(command)) action = 'shopping';
+        else if (/\b(recette|recipe)\b/.test(command)) action = 'recipe';
         else if (/\b(au secours|secours|urgence|urgences|samu|pompiers|ambulance|emergency)\b/.test(command)) action = 'emergency';
         else if (/\b(prochaine visite|prochain rendez vous|next visit)\b/.test(command)) action = 'next-visit';
         else if (request && /\b(reglages?|parametres|settings)\b/.test(command)) action = 'settings';
@@ -9192,8 +9194,18 @@
         } else if (action === 'next-visit') {
             const visit = document.getElementById(`${cycle.prefix}-next-visit-text`)?.textContent?.trim();
             repondreConversationLouis(cycle, visit && !/^Chargement/.test(visit) ? visit : 'Je n’ai pas trouvé de prochaine visite.');
-        } else if (action === 'settings') {
-            switchScreen('settings');
+        } else if (action === 'shopping' && cycle.user.role === 'senior') {
+            const items = (document.getElementById('senior-shopping-content')?.value || '').split(/\r?\n/).map(item => item.trim()).filter(Boolean);
+            repondreConversationLouis(cycle, items.length
+                ? `${window.generationLiaisonTranslate('Votre liste de courses :')} ${items.slice(0, 15).join(', ')}.`
+                : 'Votre liste de courses est vide.');
+        } else if (action === 'recipe' && ['senior', 'aidant'].includes(cycle.user.role)) {
+            const title = document.getElementById(`${cycle.prefix}-recipe-title`)?.textContent?.trim();
+            const content = document.getElementById(`${cycle.prefix}-recipe-content`)?.textContent?.trim();
+            repondreConversationLouis(cycle, title && content && !/^Chargement/.test(title)
+                ? `${window.generationLiaisonTranslate('Recette du jour :')} ${title}. ${content}`
+                : 'La recette du jour n’est pas encore disponible.');
+        } else if (action === 'settings') {            switchScreen('settings');
         } else if (action === 'weather') {
             const weather = document.getElementById(`${cycle.prefix}-weather-status`)?.textContent?.trim();
             const temperature = document.getElementById(`${cycle.prefix}-weather-temp`)?.textContent?.trim();
@@ -9237,7 +9249,7 @@
             repondreConversationLouis(cycle, 'Je peux vous guider dans l’application. Voulez-vous consulter votre carnet, vos messages ou vos rendez-vous ?');
         } else if (action === 'help') {
             repondreConversationLouis(cycle, ['senior', 'aidant', 'pro'].includes(cycle.user.role)
-                ? 'Vous pouvez me demander la météo, la date et l’heure, de lire votre carnet, lire les rendez-vous d’aujourd’hui, lire vos messages, ouvrir vos contacts, vos réglages, votre passeport d’urgence ou les jeux, connaître votre prochaine visite, ou dire au secours, parler plus vite ou moins vite, répéter ou arrêter Lia.'
+                ? 'Vous pouvez me demander la météo, la date et l’heure, de lire votre carnet, lire les rendez-vous d’aujourd’hui, lire vos messages, lire votre liste de courses ou la recette du jour, ouvrir vos contacts, vos réglages, votre passeport d’urgence ou les jeux, connaître votre prochaine visite, ou dire au secours, parler plus vite ou moins vite, répéter ou arrêter Lia.'
                 : 'Vous pouvez me demander de lire votre carnet, lire vos messages, parler plus vite ou moins vite, répéter ou arrêter Lia.');
         } else if (action === 'refuse' || /^(non|non merci|no|no thanks)$/.test(normaliserCommandeLouis(transcript))) {
             cycle.proposerAgenda = false;
