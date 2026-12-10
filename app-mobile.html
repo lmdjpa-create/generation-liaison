@@ -2006,7 +2006,7 @@
         <section class="form-card" id="senior-album-section" style="text-align:left;">
           <details class="senior-disclosure senior-tab-disclosure" id="senior-album-details">
             <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">📷</span><span>Album familial</span></summary>
-            <p class="helper-text">Les photos acceptées sont visibles par vos aidants associés. Une photo proposée par un aidant attend votre accord. Les photos peuvent contenir des informations de localisation.</p>
+            <details class="senior-disclosure senior-explanation"><summary>Explications</summary><div class="gl-help-bubble"><p class="helper-text">Les photos acceptées sont visibles par vos aidants associés. Une photo proposée par un aidant attend votre accord. Les photos peuvent contenir des informations de localisation.</p></div></details>
             <form id="senior-album-form" class="form-grid">
               <label for="senior-album-file">Choisir une photo à partager</label>
               <input id="senior-album-file" type="file" accept="image/jpeg,image/png" required>
@@ -2019,9 +2019,8 @@
         <section class="form-card" style="text-align:left;">
           <details class="senior-disclosure senior-tab-disclosure" id="senior-journal-details">
             <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">📰</span><span>Journal du quotidien</span></summary>
-            <p class="helper-text">Ce journal ne surveille pas votre sécurité.</p>
+            <details class="senior-disclosure senior-explanation"><summary>Explications</summary><div class="gl-help-bubble"><p class="helper-text">Ce journal ne surveille pas votre sécurité.</p><p class="helper-text">Avant d’imprimer, vérifiez le contenu : le papier peut être lu par d’autres personnes.</p></div></details>
             <button type="button" id="senior-weekly-prepare">Préparer la gazette de la semaine</button>
-            <p class="helper-text">Avant d’imprimer, vérifiez le contenu : le papier peut être lu par d’autres personnes.</p>
             <p id="senior-weekly-status" role="status" aria-live="polite"></p>
             <div id="senior-weekly-preview" class="weekly-preview"></div>
             <button type="button" id="senior-weekly-print" hidden>Imprimer la gazette</button>
