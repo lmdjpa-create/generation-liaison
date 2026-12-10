@@ -2630,7 +2630,7 @@
     <section class="form-card">
       <details class="senior-disclosure" id="aidant-album-details">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">📷</span><span>Album familial</span></summary>
-        <p class="helper-text">La personne accompagnée doit accepter chaque photo proposée avant son partage avec les aidants associés. Les photos peuvent contenir des informations de localisation.</p>
+        <details class="senior-disclosure senior-explanation"><summary>Explications</summary><div class="gl-help-bubble"><p class="helper-text">La personne accompagnée doit accepter chaque photo proposée avant son partage avec les aidants associés. Les photos peuvent contenir des informations de localisation.</p></div></details>
         <form id="aidant-album-form" class="form-grid">
           <label for="aidant-album-file">Choisir une photo à proposer</label>
           <input id="aidant-album-file" type="file" accept="image/jpeg,image/png" required>
@@ -2643,9 +2643,8 @@
     <section class="form-card">
       <details class="senior-disclosure" id="aidant-journal-details">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">📰</span><span>Journal du quotidien</span></summary>
-        <p class="helper-text">Ce journal ne surveille pas la sécurité de la personne accompagnée.</p>
+        <details class="senior-disclosure senior-explanation"><summary>Explications</summary><div class="gl-help-bubble"><p class="helper-text">Ce journal ne surveille pas la sécurité de la personne accompagnée.</p><p class="helper-text">Avant d’imprimer, vérifiez le contenu : le papier peut être lu par d’autres personnes.</p></div></details>
         <button type="button" id="aidant-weekly-prepare">Préparer la gazette de la semaine</button>
-        <p class="helper-text">Avant d’imprimer, vérifiez le contenu : le papier peut être lu par d’autres personnes.</p>
         <p id="aidant-weekly-status" role="status" aria-live="polite"></p>
         <div id="aidant-weekly-preview" class="weekly-preview"></div>
         <button type="button" id="aidant-weekly-print" hidden>Imprimer la gazette</button>
@@ -2661,7 +2660,7 @@
     <section class="form-card">
       <details class="senior-disclosure" id="aidant-checkins-details">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">💚</span>Vérifications de bien-être partagées</summary>
-        <p class="helper-text">Vous ne voyez ici que les réponses que la personne a choisi de vous transmettre. Ce partage n’est pas un service d’urgence ni une surveillance automatique.</p>
+        <details class="senior-disclosure senior-explanation"><summary>Explications</summary><div class="gl-help-bubble"><p class="helper-text">Vous ne voyez ici que les réponses que la personne a choisi de vous transmettre. Ce partage n’est pas un service d’urgence ni une surveillance automatique.</p></div></details>
         <div id="aidant-wellbeing-shared" aria-live="polite">Chargement des messages partagés…</div>
       </details>
     </section>
