@@ -308,6 +308,44 @@ test('Lia understands weather, time, passport and games requests', () => {
   assert.equal(context.comprendreCommandeLouis('Lis ma liste de courses'), 'shopping');
   assert.equal(context.comprendreCommandeLouis('Ajoute du lait à ma liste de courses'), 'shopping-add');
   assert.equal(context.comprendreCommandeLouis('Quelle est la recette du jour ?'), 'recipe');
+  assert.equal(context.comprendreCommandeLouis('Lia, appelle les secours'), 'emergency-call');
+  assert.equal(context.comprendreCommandeLouis('Lia, ne pas appeler les secours'), 'refuse');
+});
+
+test('Lia calls emergency services only after two explicit confirmations', () => {
+  const run = () => {
+    const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+    const calls = [];
+    view.context.confirmerAppelUrgence = method => calls.push(method);
+    view.element('senior-louis-welcome-response').value = 'Bien.';
+    return { view, calls };
+  };
+  const drive = async answers => {
+    const { view, calls } = run();
+    await view.context.saveResponse('senior-louis');
+    view.utterances[0].onend();
+    view.recognitions[0].respond('non');
+    view.utterances[1].onend();
+    view.recognitions[1].respond('non');
+    view.utterances[2].onend();
+    let n = 2;
+    for (const answer of answers) {
+      view.recognitions[n].respond(answer);
+      view.utterances[n + 1].onend();
+      n++;
+    }
+    return { view, calls, n };
+  };
+  return (async () => {
+    let r = await drive(['appelle les secours', 'oui', 'je confirme l’appel d’urgence']);
+    assert.deepEqual(r.calls, ['voice']);
+    r = await drive(['appelle les secours', 'oui', 'oui']);
+    assert.deepEqual(r.calls, []);
+    r = await drive(['appelle les secours', 'non']);
+    assert.deepEqual(r.calls, []);
+    r = await drive(['appelle les secours', 'oui', 'non']);
+    assert.deepEqual(r.calls, []);
+  })();
 });
 
 test('stopping Lia or changing session prevents a pending daily reading', async () => {

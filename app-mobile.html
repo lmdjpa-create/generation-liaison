@@ -9083,6 +9083,7 @@
         else if (request && /\b(passeport|passport)\b/.test(command)) action = 'passport';
         else if (/\b(liste de courses|mes courses|les courses|shopping list)\b/.test(command)) action = 'shopping';
         else if (/\b(recette|recipe)\b/.test(command)) action = 'recipe';
+        else if (/\b(appelle|appeler|appelez|call)\b/.test(command) && /\b(secours|samu|pompiers|ambulance|112|15|urgence|urgences|emergency)\b/.test(command)) action = 'emergency-call';
         else if (/\b(au secours|secours|urgence|urgences|samu|pompiers|ambulance|emergency)\b/.test(command)) action = 'emergency';
         else if (/\b(prochaine visite|prochain rendez vous|next visit)\b/.test(command)) action = 'next-visit';
         else if (request && /\b(reglages?|parametres|settings)\b/.test(command)) action = 'settings';
@@ -9190,6 +9191,30 @@
             }
             return;
         }
+        const pendingEmergency = /^emergency-(ask|confirm)-(112|15)$/.exec(cycle.pendingAction || '');
+        if (pendingEmergency && !['repeat', 'stop'].includes(action)) {
+            const [, step, number] = pendingEmergency;
+            if (step === 'ask' && accordLectureLouis(transcript)) {
+                cycle.pendingAction = `emergency-confirm-${number}`;
+                document.querySelector(`[data-emergency-number="${number}"]`)?.click?.();
+                repondreConversationLouis(cycle, 'Deuxième vérification. Vos aidants seront prévenus et le téléphone s’ouvrira. Pour confirmer, dites : Je confirme l’appel d’urgence. Dites non pour annuler.');
+                return;
+            }
+            if (step === 'confirm' && normaliserCommandeLouis(transcript) === 'je confirme l appel d urgence') {
+                cycle.pendingAction = null;
+                void confirmerAppelUrgence('voice');
+                repondreConversationLouis(cycle, `J’ouvre le téléphone pour le ${number}. Lancez l’appel. Je ne peux pas vérifier qu’il aboutit.`);
+                return;
+            }
+            if (step === 'confirm' && accordLectureLouis(transcript)) {
+                repondreConversationLouis(cycle, 'Pour confirmer, dites exactement : Je confirme l’appel d’urgence. Dites non pour annuler.');
+                return;
+            }
+            cycle.pendingAction = null;
+            if (step === 'confirm') document.getElementById('emergency-call-cancel')?.click?.();
+            repondreConversationLouis(cycle, 'Appel d’urgence annulé. Aucun aidant n’a été prévenu. Si vous êtes en danger, appelez le 112 ou le 15.');
+            return;
+        }
         if (cycle.pendingAction && accordLectureLouis(transcript)) {
             const pending = cycle.pendingAction;
             cycle.pendingAction = null;
@@ -9217,6 +9242,10 @@
             else switchScreen('agenda');
         } else if (action === 'contacts' && cycle.user.role !== 'staff') {
             switchScreen('contacts');
+        } else if (action === 'emergency-call' && cycle.user.role === 'senior') {
+            const number = /\b(samu|15)\b/.test(normaliserCommandeLouis(transcript)) ? '15' : '112';
+            cycle.pendingAction = `emergency-ask-${number}`;
+            repondreConversationLouis(cycle, `Voulez-vous que j’appelle le ${number} ? Dites oui ou non. Une deuxième vérification suivra.`);
         } else if (action === 'emergency') {
             const card = document.querySelector('.emergency-call-card');
             card?.scrollIntoView?.({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
