@@ -616,6 +616,7 @@
     'Votre liste de courses est vide.': 'Your shopping list is empty.',
     'Recette du jour :': 'Recipe of the day:',
     'La recette du jour n’est pas encore disponible.': 'The recipe of the day is not available yet.',
+    'Voulez-vous que je vous lise la recette du jour ? Dites oui ou non.': 'Would you like me to read you the recipe of the day? Say yes or no.',
     'Nous sommes': 'We are',
     'La météo n’est pas encore disponible. Choisissez votre commune dans les réglages.': 'The weather is not available yet. Choose your town in the settings.',
     'Vous pouvez me demander de lire votre carnet, lire les rendez-vous d’aujourd’hui, lire vos messages, ouvrir vos contacts, parler plus vite ou moins vite, répéter ou arrêter Lia.': 'You can ask me to read your journal, read today’s appointments, read your messages, open your contacts, speak faster or more slowly, repeat or stop Lia.',

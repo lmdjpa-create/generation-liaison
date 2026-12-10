@@ -8787,7 +8787,7 @@
                     statutAccueilLouis(cycle.prefix, 'Aucune réponse reconnue. Appuyez sur Reprendre l’écoute pour réessayer.');
                 } else if (action === 'stop') {
                     arreterAccueilLouis();
-                } else if (['reading', 'agenda-reading'].includes(stage)) {
+                } else if (['reading', 'agenda-reading', 'recipe-reading'].includes(stage)) {
                     executerCommandeLouis(cycle, transcript);
                 } else if (stage === 'wellbeing' && ['messages', 'read-journal', 'read-agenda', 'journal', 'agenda', 'contacts', 'greeting', 'repeat', 'speed-up', 'slow-down', 'help', 'identity', 'thanks', 'chat'].includes(action)) {
                     executerCommandeLouis(cycle, transcript);
@@ -8998,8 +8998,13 @@
         }
     }
 
-    function proposerSuiteLouis(cycle) {
+    function proposerSuiteLouis(cycle, { skipRecipe = false } = {}) {
         if (!accueilLouisActif(cycle)) return;
+        if (cycle.user.role === 'senior' && !skipRecipe && !cycle.recipeProposed) {
+            cycle.recipeProposed = true;
+            repondreConversationLouis(cycle, 'Voulez-vous que je vous lise la recette du jour ? Dites oui ou non.', 'recipe-reading');
+            return;
+        }
         const text = ['senior', 'aidant', 'pro'].includes(cycle.user.role)
             ? 'Que souhaitez-vous faire ? Dites carnet, messages, rendez-vous, contacts, courses, recette du jour, répéter ou arrêter Lia.'
             : 'Que souhaitez-vous faire ? Dites carnet, messages, répéter ou arrêter Lia.';
@@ -9134,12 +9139,24 @@
             const confirmation = nextIndex === index
                 ? (action === 'speed-up' ? 'Je parle déjà à la vitesse maximale.' : 'Je parle déjà à la vitesse minimale.')
                 : (action === 'speed-up' ? 'Je vais parler plus vite.' : 'Je vais parler moins vite.');
-            const question = cycle.pendingAction || ['wellbeing', 'reading', 'agenda-reading'].includes(cycle.stage)
+            const question = cycle.pendingAction || ['wellbeing', 'reading', 'agenda-reading', 'recipe-reading'].includes(cycle.stage)
                 ? cycle.lastSpokenText : '';
             if (question) {
                 statutAccueilLouis(cycle.prefix, confirmation);
                 parlerAccueilLouis(cycle, confirmation, () => repondreConversationLouis(cycle, question, cycle.stage));
             } else repondreConversationLouis(cycle, confirmation, cycle.stage || 'commands');
+            return;
+        }
+        if (cycle.stage === 'recipe-reading' && !['repeat', 'stop'].includes(action)) {
+            if (accordLectureLouis(transcript)) {
+                cycle.stage = 'commands';
+                executerCommandeLouis(cycle, 'recette du jour');
+            } else if (action === 'refuse' || /^(non|non merci|no|no thanks|no thank you|pas maintenant|not now)$/.test(normaliserCommandeLouis(transcript))) {
+                proposerSuiteLouis(cycle, { skipRecipe: true });
+            } else {
+                cycle.stage = 'commands';
+                executerCommandeLouis(cycle, transcript);
+            }
             return;
         }
         if (['reading', 'agenda-reading'].includes(cycle.stage) && !['repeat', 'stop'].includes(action)) {
@@ -9226,7 +9243,7 @@
         } else if (action === 'games' && cycle.user.role === 'senior') {
             ouvrirJeuxSenior();
         } else if (action === 'repeat') {
-            const repeatingQuestion = Boolean(cycle.pendingAction) || ['wellbeing', 'reading', 'agenda-reading'].includes(cycle.stage);
+            const repeatingQuestion = Boolean(cycle.pendingAction) || ['wellbeing', 'reading', 'agenda-reading', 'recipe-reading'].includes(cycle.stage);
             const text = repeatingQuestion ? cycle.lastSpokenText : cycle.lastReadText || cycle.lastSpokenText;
             repondreConversationLouis(cycle, text || 'Je peux vous aider avec votre carnet et vos messages.',
                 repeatingQuestion ? cycle.stage || 'commands' : 'commands');

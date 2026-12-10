@@ -1049,7 +1049,7 @@ test('long readings preserve text, wait for every segment and ignore stale speec
     assert.equal(view.utterances.length, count);
   }
   assert.equal(segments.join('').replace(/\s/g, ''), `Famille:${body}`);
-  assert.match(view.utterances.at(-1).text, /Que souhaitez-vous faire/);
+  assert.match(view.utterances.at(-1).text, /recette du jour/);
   assert.equal(view.recognitions.length, 0);
   view.utterances.at(-1).onend();
   assert.equal(view.recognitions.length, 1);
@@ -1232,7 +1232,7 @@ test('messages and today’s appointments each require their own agreement for a
         assert.match(view.utterances.at(-1).text, /Promenade/);
         view.utterances.at(-1).onend();
       }
-      assert.match(view.utterances.at(-1).text, /Que souhaitez-vous faire/);
+      assert.match(view.utterances.at(-1).text, /recette du jour/);
       assert.equal(view.utterances.some(utterance => /Visite annulée|Visite refusée/.test(utterance.text)), false);
       assert.equal(view.requests.filter(request => request.options.method === 'POST').length, 1);
       assert.deepEqual(view.screens, []);
@@ -2094,7 +2094,7 @@ test('the senior can continue the conversation with journal, agenda and contact 
     assert.match(view.utterances[1].text, /rendez-vous du jour/);
     view.utterances[1].onend();
     view.recognitions[1].respond('non');
-    assert.match(view.utterances[2].text, /Que souhaitez-vous faire/);
+    assert.match(view.utterances[2].text, /recette du jour/);
     view.utterances[2].onend();
     view.recognitions[2].respond(command);
     if (screen) assert.equal(view.screens.at(-1), screen);
@@ -2246,7 +2246,7 @@ test('resumed and typed welcome retries keep the separate appointment question b
     await flush();
     view.utterances[6].onend();
     view.utterances[7].onend();
-    assert.match(view.utterances[8].text, /Que souhaitez-vous faire/);
+    assert.match(view.utterances[8].text, /recette du jour/);
     assert.equal(view.requests.some(item => item.path.includes('/planning/calendar')), false);
     assert.equal(view.requests.filter(item => item.options.method === 'POST').length, 1);
   }
@@ -2298,7 +2298,7 @@ test('declining a failed welcome read or choosing another task clears its appoin
     await flush();
     view.utterances.at(-1).onend();
     view.utterances.at(-1).onend();
-    assert.match(view.utterances.at(-1).text, /Que souhaitez-vous faire/);
+    assert.match(view.utterances.at(-1).text, /recette du jour/);
     assert.doesNotMatch(view.utterances.at(-1).text, /rendez-vous du jour/);
   }
 });
