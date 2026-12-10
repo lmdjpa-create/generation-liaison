@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Génération Liaison - Mobile</title>
     <script src="/language.js"></script>
+    <script src="/accessibility-controls.js" defer></script>
     <script defer src="/help-bubbles.js"></script>
     <script src="/geolocation-client.js"></script>
     <script defer src="/qr-client.js"></script>
@@ -74,9 +75,10 @@
         .section-navigation button:focus-visible { outline: 3px solid #e8a400; outline-offset: 2px; }
         .public-agenda-link {
             display: inline-flex; align-items: center; min-height: 48px; padding: 10px 16px;
-            border: 2px solid #17684f; border-radius: 12px; background: #fff; color: #155e48;
+            border: 2px solid #17684f; border-radius: 12px; background: #17684f; color: #fff;
             font-weight: 700; text-decoration: underline; text-underline-offset: .2em;
         }
+        .public-agenda-link:hover { background: #10513c; }
         .card { background: white; padding: 25px; border-radius: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); margin-top: 20px; text-align: center; }
         input, select, textarea { width: 100%; padding: 15px; margin-bottom: 15px; border: 2px solid #ddd; border-radius: 8px; box-sizing: border-box; font-size: 1rem; }
         textarea { height: 100px; resize: none; }
@@ -94,7 +96,7 @@
         .btn-order { background: #3498db; color: white; border: none; padding: 10px; border-radius: 8px; font-weight: bold; width: 100%; cursor: pointer; }
         .btn-mic { background: #e84118; color: white; border: none; width: 70px; height: 70px; border-radius: 50%; font-size: 1.8rem; display: block; margin: 15px auto; cursor: pointer; }
         @keyframes pulse { 0% {transform: scale(1);} 50% {transform: scale(1.02);} 100% {transform: scale(1);} }
-        .nav-bar { display: flex; background: white; border-top: 1px solid #e0e0e0; min-height: 65px; justify-content: space-around; align-items: center; padding-bottom: calc(env(safe-area-inset-bottom) + 12px); flex-shrink: 0; overflow-x: auto; }
+        .nav-bar { display: flex; background: white; border-bottom: 1px solid #e0e0e0; min-height: 65px; justify-content: space-around; align-items: center; flex-shrink: 0; overflow-x: auto; }
         .nav-item { display: flex; flex: 1 0 64px; flex-direction: column; align-items: center; background: none; border: none; color: #8e8e93; font-size: 0.75rem; cursor: pointer; }
         .nav-item.active { color: #3498db; font-weight: bold; }
         .nav-icon { font-size: 1.6rem; margin-bottom: 2px; }
@@ -182,9 +184,18 @@
             min-height: 290px;
             position: relative;
             padding-bottom: 56px;
-            background-size: cover;
+            background-size: contain;
             background-position: center;
+            background-repeat: no-repeat;
+            background-color: #e5f4ed;
             line-height: 1.5;
+        }
+        .daily-photo {
+            display: block;
+            width: 100%;
+            height: auto;
+            max-height: min(50vh, 30rem);
+            object-fit: contain;
         }
         :is(#senior-today-card, #aidant-today-card).has-daily-photo > :is(h2, h3, p:not([hidden]):not(:empty), #aidant-daily-summary:not([hidden]), .today-inbox-list:not(:empty), #notification-opened-senior:not(:empty), #notifications-senior:not(:empty), #aidant-today-inbox:not(:empty), #notification-opened-aidant:not(:empty), #notifications-aidant:not(:empty), #senior-today-photo-credit:not([hidden]), #aidant-today-photo-credit:not([hidden])) {
             width: fit-content;
@@ -570,7 +581,7 @@
         .header-mobile span { color: #3f6a5c; }
         #professional-workspace > .header-mobile > h3,
         #professional-workspace > .header-mobile > span { color: #fff; }
-        .nav-bar { border-top: 0; border-radius: 22px 22px 0 0; box-shadow: 0 -6px 18px rgba(31, 58, 77, 0.08); }
+        .nav-bar { border-radius: 0 0 22px 22px; box-shadow: 0 6px 18px rgba(31, 58, 77, 0.08); }
         .nav-item { color: #7a8f9d; }
         .nav-item.active { color: var(--brand-dark); font-weight: 700; }
         .nav-item.active .nav-icon { background: var(--brand-soft); border-radius: 14px; padding: 2px 10px; }
@@ -816,28 +827,32 @@
             flex-wrap: nowrap;
             justify-content: flex-start;
             align-items: stretch;
-            gap: 0;
-            padding: 8px 8px calc(env(safe-area-inset-bottom) + 8px);
+            gap: 4px;
+            padding: 8px;
             overflow-x: auto;
             scrollbar-width: thin;
             scrollbar-color: #9ab9ac #f0f6f3;
+            background: #e5f4ed;
         }
         #nav-bar .nav-item {
             box-sizing: border-box;
-            flex: 1 0 76px;
-            min-width: 76px;
-            min-height: 64px;
+            flex: 0 0 auto;
+            flex-direction: row;
+            min-width: 56px;
+            min-height: 56px;
             justify-content: center;
-            gap: 2px;
-            padding: 4px 3px;
-            border-radius: 12px;
+            gap: 6px;
+            padding: 6px 12px;
+            border: 2px solid #91c9b3;
+            border-radius: 999px;
+            background: #fff;
             color: #435d69;
-            font-size: 0.875rem;
+            font-size: 1rem;
             line-height: 1.15;
             text-align: center;
         }
         #nav-bar .nav-item.active { background: #e6f4ee; color: #155e48; }
-        #nav-bar .nav-icon { display: grid; place-items: center; min-height: 27px; margin: 0; font-size: 1.45rem; line-height: 1; }
+        #nav-bar .nav-icon { display: grid; place-items: center; min-height: 27px; margin: 0; font-size: 1.25rem; line-height: 1; }
         #nav-bar .nav-item.active .nav-icon { padding: 0; background: transparent; }
         #notification-unread-count:not([hidden]) { color: #8b1e25; font-size: 0.75rem; font-weight: 700; }
         @media (max-width: 480px) {
@@ -1097,6 +1112,7 @@
         }
         body.senior-large :is(.action-tile, .senior-disclosure > summary) .tile-icon { flex: 0 0 52px; }
         body.senior-large #nav-bar .nav-item { flex-direction: row; gap: 4px; flex-basis: auto; }
+        body:is(.staff-mode, .establishment-mode) #screen-settings > :not(.section-navigation, h1, #settings-logout, p, #settings-account-examples, #louis-startup-settings) { display: none; }
         body.senior-large #wellbeing-checkin-panel .wellbeing-mood-choices button {
             display: flex; align-items: center; justify-content: flex-start; gap: 8px; text-align: left;
         }
@@ -1142,18 +1158,51 @@
 </head>
 <body>
 <section id="device-permission-intro" class="form-card" hidden>
-    <h2>Préparer cet appareil</h2>
-    <p>Choisissez les accès utiles. Chaque autorisation reste révocable dans les réglages de votre navigateur ou téléphone.</p>
+    <h2>Préparer Lia et cet appareil</h2>
+    <p>Une seule étape permet de demander le microphone, la caméra et la localisation. Le navigateur ou le téléphone peut demander votre accord séparément pour chaque accès ; vous pouvez les refuser. Le son reste à régler sur l’appareil.</p>
     <p>Autoriser le microphone pour Lia active le dialogue vocal et l’enregistrement de votre réponse dans un carnet privé conservé 30 jours, sans partage automatique. Le fournisseur du navigateur peut traiter votre voix ; l’application ne conserve pas l’audio. Les personnes à proximité peuvent entendre le son.</p>
-    <button type="button" onclick="testerAutorisationAppareil('camera')">Caméra</button>
-    <button type="button" onclick="reglerMicroLouis(true)">Microphone pour Lia</button>
-    <button type="button" onclick="testerAutorisationAppareil('son')">Activer et tester le son</button>
-    <button type="button" onclick="testerAutorisationAppareil('localisation')">Localisation</button>
-    <button type="button" onclick="document.getElementById('device-permission-photo').click()">Choisir une photo</button>
-    <button type="button" onclick="terminerAutorisationsAppareil()">Continuer — modifier plus tard dans Plus → Réglages</button>
+    <button id="device-permission-prepare" type="button" onclick="preparerAutorisationsAppareil()">Demander les accès</button>
+    <button type="button" onclick="terminerAutorisationsAppareil()">Continuer sans demander ou terminer</button>
+    <p>Les choix détaillés, la photo et le test du son sont disponibles dans Plus → Réglages. Chaque autorisation reste révocable dans les réglages du navigateur ou du téléphone.</p>
     <p id="device-permission-intro-status" role="status" aria-live="polite"></p>
 </section>
 <a class="skip-link" href="#main-content" onclick="allerAuContenu(event)">Aller au contenu principal</a>
+<!-- 🧭 BARRE DE NAVIGATION -->
+<nav class="nav-bar" id="nav-bar" aria-label="Navigation principale" style="display:none;">
+    <button id="nav-senior" class="nav-item active" onclick="switchScreen('senior')">
+        <span class="nav-icon" aria-hidden="true">🏠</span><span>Accueil</span>
+    </button>
+    <button id="nav-aidant" class="nav-item" onclick="switchScreen('aidant')">
+        <span class="nav-icon" aria-hidden="true">💚</span><span>Proches</span>
+    </button>
+    <button id="nav-pro" class="nav-item" onclick="switchScreen('pro')">
+        <span class="nav-icon" aria-hidden="true">🩺</span><span>Pro</span>
+    </button>
+    <button id="nav-staff" class="nav-item" onclick="switchScreen('staff')" style="display:none;">
+        <span class="nav-icon" aria-hidden="true">🏠</span><span>Accueil</span>
+    </button>
+    <button id="nav-establishment" class="nav-item" onclick="switchScreen('establishment')" style="display:none;">
+        <span class="nav-icon" aria-hidden="true">🏠</span><span>Accueil</span>
+    </button>
+    <button id="nav-directory" class="nav-item" onclick="switchScreen('directory')" style="display:none;">
+        <span class="nav-icon" aria-hidden="true">🔎</span><span>Annuaire</span>
+    </button>
+    <button id="nav-proche" class="nav-item" onclick="switchScreen('more')" style="display:none;">
+        <span class="nav-icon" aria-hidden="true">👥</span><span>Proche</span>
+    </button>
+    <button id="nav-contacts" class="nav-item" onclick="switchScreen('contacts')" style="display:none;">
+        <span class="nav-icon" aria-hidden="true">📞</span><span>Contacts</span>
+    </button>
+    <button id="nav-agenda" class="nav-item" onclick="ouvrirAgenda()" style="display:none;">
+        <span class="nav-icon" aria-hidden="true">🗓️</span><span>Agenda</span>
+    </button>
+    <button id="nav-notifications" class="nav-item" onclick="ouvrirNotifications()" style="display:none;">
+        <span class="nav-icon" aria-hidden="true">💬</span><span>Messages</span>
+    </button>
+    <button id="nav-settings" class="nav-item" onclick="switchScreen('settings')" style="display:none;">
+        <span class="nav-icon" aria-hidden="true">☰</span><span>Plus</span>
+    </button>
+</nav>
 <div id="weekly-print-root"></div>
 <div id="emergency-passport-print-root"></div>
 <div id="home-visit-qr-print-root"></div>
@@ -1197,6 +1246,7 @@
             <button id="login-submit" class="btn-submit" type="submit">Se connecter</button>
             <p class="helper-text">Après connexion, votre navigateur peut proposer d’enregistrer vos identifiants. Le site ne conserve pas votre mot de passe.</p>
             <p><a href="/reset-password.html">Mot de passe oublié ?</a></p>
+            <p><a href="/centre-aide.html" target="_blank" rel="noopener">Centre d’aide</a></p>
         </form>
 
         <form id="resident-login-section" class="form-grid" style="display:none;">
@@ -1208,6 +1258,8 @@
             <label for="resident-login-identifier">Identifiant unique</label><input id="resident-login-identifier" required maxlength="24" autocomplete="username">
             <label for="resident-login-password">Mot de passe</label><input id="resident-login-password" type="password" required autocomplete="current-password">
             <button type="submit">Se connecter</button>
+            <p class="helper-text">Pour un compte créé par un établissement sans adresse e-mail, contactez la direction de votre établissement.</p>
+            <p><a href="/centre-aide.html#help-password" target="_blank" rel="noopener noreferrer">Aide pour un mot de passe oublié (nouvel onglet)</a></p>
             <button type="button" onclick="document.getElementById('resident-login-section').style.display='none'; document.getElementById('login-section').style.display='block'">Retour</button>
             <p id="resident-login-status" role="status" aria-live="polite"></p>
         </form>
@@ -1243,6 +1295,9 @@
                 <option value="mr">Monsieur</option>
                 <option value="mrs">Madame</option>
             </select>
+            <label for="reg-birth-date">Date de naissance</label>
+            <input type="date" id="reg-birth-date" name="bday" autocomplete="bday" min="1900-01-01" required>
+            <p class="helper-text">Elle est ajoutée automatiquement à votre agenda comme anniversaire annuel et apparaît dans l’agenda partagé des personnes autorisées à le consulter.</p>
             <label for="reg-account-photo" id="reg-account-photo-label">Photo de profil (facultative)</label>
             <input id="reg-account-photo" type="file" accept="image/jpeg,image/png">
             <p class="helper-text">JPEG ou PNG, 2 Mo maximum. La photo est partagée par défaut avec les personnes qui vous ont ajouté à leurs contacts. Les intervenants doivent en ajouter une ; les autres peuvent désactiver le partage dans les réglages.</p>
@@ -1378,7 +1433,7 @@
 
     <section class="form-card" id="legal-guardian-verification-panel" style="display:none;">
         <h3>Vérification de votre tutelle légale</h3>
-        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties (site externe)</a>
+        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
         <p id="legal-guardian-verification-message" class="helper-text" aria-live="polite">L’accès aux profils des personnes accompagnées sera activé après validation par l’administration.</p>
         <p id="legal-guardian-documents-status" class="helper-text" aria-live="polite">Chargement des justificatifs…</p>
         <form id="legal-guardian-documents-form" class="form-grid">
@@ -1394,7 +1449,7 @@
     <div id="main-app-senior" style="display: none; text-align: center;">
         <div id="interests-onboarding-senior" hidden></div>
         <h1 aria-live="polite" style="font-size: 2.2rem; margin-top: 10px;">Bonjour <span id="welcome-senior-name">Personne accompagnée</span> ! <button type="button" class="account-avatar" aria-label="Ajouter ou modifier ma photo de profil" onclick="ouvrirPhotoProfil()"><img alt="" hidden><span aria-hidden="true">🧑</span></button></h1>
-        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties (site externe)</a>
+        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
         <div style="font-size: 1.2rem; color: #7f8c8d; margin-bottom: 25px; font-weight: bold;" id="date-senior">Chargement...</div>
         <div id="home-informations-senior" style="text-align:left;">
             <section class="form-card weather-widget" id="senior-weather-card" aria-labelledby="senior-weather-title">
@@ -2117,7 +2172,7 @@
 </div>
 <div id="screen-establishment" class="screen-container">
     <div class="header-mobile"><h2>Espace Directeur · Entreprise / Résidence</h2></div>
-    <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties (site externe)</a>
+    <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
     <div class="establishment-layout">
     <section class="form-card establishment-actions">
         <h3>Actions</h3>
@@ -2301,7 +2356,7 @@
 <div id="screen-staff" class="screen-container">
     <section class="form-card">
         <h2>Espace soignant</h2>
-        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties (site externe)</a>
+        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
         <button type="button" onclick="switchScreen('settings')">Plus — Réglages</button>
         <details class="senior-disclosure" data-close-on-mouse-leave>
             <summary>Informations sur le carnet et les messages</summary>
@@ -2386,7 +2441,7 @@
         <div>
             <h2>Bonjour <span id="welcome-aidant-name">!</span></h2>
         </div>
-        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties (site externe)</a>
+        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
     </div>
     <div id="home-informations-aidant">
         <section class="form-card">
@@ -2652,7 +2707,7 @@
 
 <!-- 🩺 3. INTERFACE PROFESSIONNEL -->
 <div id="screen-pro" class="screen-container" style="background-color: var(--pro-bg);">
-    <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties (site externe)</a>
+    <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
     <section class="form-card" id="professional-verification-panel" style="display:none;">
         <h3>Vérification de votre dossier intervenant</h3>
         <p id="professional-verification-message" class="helper-text" aria-live="polite">Votre dossier est en attente de vérification manuelle. L’accès à l’espace intervenant sera ouvert après validation.</p>
@@ -2843,6 +2898,7 @@
         <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">💬</span>Messages avec mes contacts</summary>
         <div id="messages-senior">
             <p class="message-urgent">Pour une urgence, appelez les secours.</p>
+            <p class="helper-text"><a href="/centre-aide.html#help-messages" target="_blank" rel="noopener noreferrer">Aide pour lire et envoyer des messages (nouvel onglet)</a></p>
             <label for="message-contact-senior">Correspondant</label>
             <select id="message-contact-senior" aria-label="Choisir un correspondant"></select>
             <button id="message-open-senior" type="button" onclick="ouvrirConversationSenior()">Ouvrir les messages</button>
@@ -3010,6 +3066,7 @@
     <nav class="section-navigation" aria-label="Navigation"><button type="button" onclick="switchScreen(connectedUser.role)">← Retour à l’accueil</button></nav>
     <h1>Réglages</h1>
     <button id="settings-logout" type="button" onclick="deconnecterUtilisateur()">Se déconnecter</button>
+    <p><a href="/centre-aide.html" target="_blank" rel="noopener">Centre d’aide</a></p>
     <div class="form-card" id="settings-account-examples">
         <h2>Comptes exemples</h2>
         <p>Découvrez les espaces à partir de profils fictifs, sans modifier votre compte.</p>
@@ -3173,6 +3230,9 @@
           </select>
           <label id="account-photo-sharing-label" class="notification-choice"><input id="account-photo-sharing" type="checkbox"> Partager ma photo avec les personnes qui m’ont ajouté à leurs contacts</label>
           <p id="account-photo-professional-note" class="helper-text" hidden>Pour les intervenants, une photo est obligatoire et visible par les personnes qui les ont ajoutés à leurs contacts. Vous pouvez la remplacer.</p>
+          <label for="account-birth-date">Date de naissance</label>
+          <input id="account-birth-date" type="date" min="1900-01-01" autocomplete="bday">
+          <p class="helper-text">Elle est ajoutée à votre agenda comme anniversaire.</p>
           <button type="submit">Enregistrer mon profil</button>
         </form>
         <form id="account-photo-form" class="form-grid">
@@ -3193,6 +3253,8 @@
             <select id="aidant-senior-select"></select>
         </div>
         <p id="aidant-link-help" class="helper-text">Saisissez l’adresse e-mail de la personne accompagnée pour lui envoyer une invitation à découvrir l’application. Si elle ne possède pas encore de compte, faites une nouvelle demande après son inscription. Elle devra l’accepter avant que vous puissiez consulter son profil.</p>
+        <p class="helper-text"><a href="/centre-aide.html#help-request" target="_blank" rel="noopener noreferrer">Aide pour demander l’accès à un profil (nouvel onglet)</a></p>
+        <p class="helper-text"><a href="/centre-aide.html#help-removal" target="_blank" rel="noopener noreferrer">Aide pour retirer un accès (nouvel onglet)</a></p>
         <form id="aidant-link-form" class="form-grid">
             <label for="aidant-link-email">Adresse e-mail de la personne accompagnée</label>
             <input id="aidant-link-email" type="email" autocomplete="off" maxlength="254" required>
@@ -3295,6 +3357,8 @@
             <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">👥</span>Accès des aidants à mon profil</summary>
             <p class="helper-text">Vous pouvez accepter ou refuser les demandes. Pour retirer un accès, il sera suspendu immédiatement ; l’administration vous enverra ensuite un code de confirmation par e-mail.</p>
             <p class="helper-text">Cette suspension ne supprime pas l’aidant de vos contacts et n’arrête pas les alertes d’urgence qui leur sont destinées. Si vous vous êtes ajoutés mutuellement dans Contacts, la messagerie reste accessible : retirez aussi ce contact pour l’interrompre.</p>
+            <p class="helper-text"><a href="/centre-aide.html#help-association" target="_blank" rel="noopener noreferrer">Aide pour répondre à une demande d’association (nouvel onglet)</a></p>
+            <p class="helper-text"><a href="/centre-aide.html#help-removal" target="_blank" rel="noopener noreferrer">Aide pour retirer un accès (nouvel onglet)</a></p>
             <div id="senior-link-management" aria-live="polite">Chargement des demandes…</div>
             <button type="button" id="senior-links-refresh">Actualiser</button>
           </details>
@@ -3570,10 +3634,10 @@
     <nav class="section-navigation" aria-label="Navigation"><button type="button" onclick="switchScreen(connectedUser.role)">← Retour à l’accueil</button></nav>
     <div class="header-mobile">
         <h3 style="margin:0;">Mes contacts</h3>
-        <span style="font-size:0.85rem;opacity:0.9;">La visio est gratuite.</span>
+        <span id="contacts-video-note" hidden style="font-size:0.85rem;opacity:0.9;">La visio est gratuite.</span>
     </div>
-    <p class="helper-text">La visio se fait à deux. Votre contact doit ouvrir l’application et rejoindre l’invitation dans les cinq minutes.</p>
-    <p class="helper-text">Daily transmet le son, la vidéo et les messages de la visio. L’appel se termine au plus tard après une heure.</p>
+    <p id="contacts-video-instructions" class="helper-text" hidden>La visio se fait à deux. Votre contact doit ouvrir l’application et rejoindre l’invitation dans les cinq minutes.</p>
+    <p id="contacts-video-privacy" class="helper-text" hidden>Daily transmet le son, la vidéo et les messages de la visio. L’appel se termine au plus tard après une heure.</p>
     <section class="form-card">
       <details class="senior-tab-disclosure">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">👤</span>Ajouter un contact</summary>
@@ -3671,37 +3735,6 @@
         </article>
     </div>
 </div>
-
-<!-- 🧭 BARRE DE NAVIGATION -->
-<nav class="nav-bar" id="nav-bar" aria-label="Navigation principale" style="display:none;">
-    <button id="nav-senior" class="nav-item active" onclick="switchScreen('senior')">
-        <span class="nav-icon" aria-hidden="true">🏠</span><span>Accueil</span>
-    </button>
-    <button id="nav-aidant" class="nav-item" onclick="switchScreen('aidant')">
-        <span class="nav-icon" aria-hidden="true">💚</span><span>Proches</span>
-    </button>
-    <button id="nav-pro" class="nav-item" onclick="switchScreen('pro')">
-        <span class="nav-icon" aria-hidden="true">🩺</span><span>Pro</span>
-    </button>
-    <button id="nav-directory" class="nav-item" onclick="switchScreen('directory')" style="display:none;">
-        <span class="nav-icon" aria-hidden="true">🔎</span><span>Annuaire</span>
-    </button>
-    <button id="nav-proche" class="nav-item" onclick="switchScreen('more')" style="display:none;">
-        <span class="nav-icon" aria-hidden="true">👥</span><span>Proche</span>
-    </button>
-    <button id="nav-contacts" class="nav-item" onclick="switchScreen('contacts')" style="display:none;">
-        <span class="nav-icon" aria-hidden="true">📞</span><span>Contacts</span>
-    </button>
-    <button id="nav-agenda" class="nav-item" onclick="ouvrirAgenda()" style="display:none;">
-        <span class="nav-icon" aria-hidden="true">🗓️</span><span>Agenda</span>
-    </button>
-    <button id="nav-notifications" class="nav-item" onclick="ouvrirNotifications()" style="display:none;">
-        <span class="nav-icon" aria-hidden="true">💬</span><span>Messages</span>
-    </button>
-    <button id="nav-settings" class="nav-item" onclick="switchScreen('settings')" style="display:none;">
-        <span class="nav-icon" aria-hidden="true">☰</span><span>Plus</span>
-    </button>
-</nav>
 
 <script>
     const SERVER_URL = window.APP_API_BASE_URL || window.location.origin;
@@ -4079,19 +4112,90 @@
                 header.append(info);
                 card.append(header);
 
-                if (contact.phone) {
-                    card.append(makeTextElement('p', window.generationLiaisonTranslate('Téléphone : {phone}')
-                        .replace('{phone}', contact.phone), 'helper-text'));
+                const phoneForm = document.createElement('form');
+                phoneForm.className = 'form-grid contact-phone-form';
+                const contactFields = [
+                    ['firstName', 'Prénom', 'text', 'given-name', contact.firstName],
+                    ['lastName', 'Nom', 'text', 'family-name', contact.lastName],
+                    ['phone', 'Numéro de téléphone dans vos contacts', 'tel', 'tel', contact.phone],
+                    ['email', 'Adresse e-mail', 'email', 'email', contact.email],
+                    ['birthDate', 'Date de naissance', 'date', 'off', contact.birthDate],
+                    ['city', 'Ville', 'text', 'address-level2', contact.city],
+                    ['postalCode', 'Code postal', 'text', 'postal-code', contact.postalCode]
+                ];
+                const contactInputs = {};
+                const photoLabel = document.createElement('label');
+                photoLabel.textContent = window.generationLiaisonTranslate('Photo (JPEG ou PNG, 2 Mo maximum)');
+                const photoInput = document.createElement('input');
+                photoInput.type = 'file';
+                photoInput.accept = 'image/jpeg,image/png';
+                photoLabel.htmlFor = photoInput.id = `contact-photo-${contact.id}`;
+                phoneForm.append(photoLabel, photoInput);
+                for (const [name, label, type, autocomplete, value] of contactFields) {
+                    const fieldLabel = document.createElement('label');
+                    fieldLabel.textContent = window.generationLiaisonTranslate(label);
+                    const input = document.createElement('input');
+                    input.type = type;
+                    input.name = name;
+                    input.autocomplete = autocomplete;
+                    input.maxLength = name === 'phone' ? 40 : name === 'postalCode' ? 20 : 120;
+                    if (type === 'tel') input.inputMode = 'tel';
+                    if (type === 'date') { input.min = '1900-01-01'; input.max = new Date().toLocaleDateString('en-CA'); }
+                    input.value = value || '';
+                    fieldLabel.htmlFor = input.id = `contact-${name}-${contact.id}`;
+                    contactInputs[name] = input;
+                    phoneForm.append(fieldLabel, input);
                 }
+                const phoneStatus = makeTextElement('p', '', 'helper-text');
+                phoneStatus.setAttribute('aria-live', 'polite');
+                const savePhone = makeTextElement('button', window.generationLiaisonTranslate('Enregistrer le contact'), 'btn-submit');
+                savePhone.type = 'submit';
+                phoneForm.append(savePhone, phoneStatus);
+                phoneForm.addEventListener('submit', async event => {
+                    event.preventDefault();
+                    savePhone.disabled = true;
+                    phoneStatus.textContent = '';
+                    try {
+                        const photo = photoInput.files[0];
+                        if (photo) verifierPhotoProfil(photo);
+                        const body = {};
+                        for (const [name] of contactFields) body[name] = contactInputs[name].value;
+                        const saved = await seniorLinksRequest(`/api/contacts/${encodeURIComponent(contact.id)}`, {
+                            method: 'PUT', body
+                        });
+                        for (const [name] of contactFields) contactInputs[name].value = saved[name] || '';
+                        if (photo) {
+                            const response = await fetch(`${SERVER_URL}/api/contacts/${encodeURIComponent(contact.id)}/photo`, {
+                                method: 'PUT', headers: { ...authHeaders(false), 'Content-Type': photo.type }, body: photo
+                            });
+                            await readResponse(response);
+                            photoInput.value = '';
+                            phoneStatus.textContent = window.generationLiaisonTranslate('Contact enregistré.');
+                            await chargerContacts();
+                            return;
+                        }
+                        phoneStatus.textContent = window.generationLiaisonTranslate('Contact enregistré.');
+                    } catch (error) {
+                        phoneStatus.textContent = window.generationLiaisonTranslateError(
+                            error.message, 'Impossible d’enregistrer le numéro de téléphone.'
+                        );
+                    } finally {
+                        savePhone.disabled = false;
+                    }
+                });
+                card.append(phoneForm);
 
-                const button = makeTextElement(
-                    'button',
-                    window.generationLiaisonTranslate('📞 Appeler en visio'),
-                    'btn-submit'
-                );
-                button.type = 'button';
-                button.addEventListener('click', () => appelerContactEnVisio(contact));
-                card.append(button);
+                if (['senior', 'aidant', 'pro'].includes(connectedUser?.role) &&
+                    ['senior', 'aidant', 'pro'].includes(contact.role)) {
+                    const button = makeTextElement(
+                        'button',
+                        window.generationLiaisonTranslate('📞 Appeler en visio'),
+                        'btn-submit'
+                    );
+                    button.type = 'button';
+                    button.addEventListener('click', () => appelerContactEnVisio(contact));
+                    card.append(button);
+                }
                 const remove = makeTextElement('button', window.generationLiaisonTranslate('Retirer ce contact'), 'visit-notes-button');
                 remove.type = 'button';
                 remove.addEventListener('click', async () => {
@@ -4311,7 +4415,7 @@
 
     function ouvrirSectionSenior(detailsId, targetId) {
         document.getElementById(detailsId).open = true;
-        document.getElementById(targetId).scrollIntoView({ behavior: 'smooth', block: 'start' });
+        document.getElementById(targetId).scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
     }
 
     function ouvrirJournalSenior() {
@@ -4348,7 +4452,7 @@
         const directoryAllowed = screenName === 'directory' &&
             ['senior', 'aidant'].includes(connectedUser?.role);
         const contactsAllowed = screenName === 'contacts' &&
-            ['senior', 'aidant', 'pro'].includes(connectedUser?.role);
+            ['senior', 'aidant', 'pro', 'staff', 'establishment'].includes(connectedUser?.role);
         const settingsAllowed = screenName === 'settings' &&
             ['senior', 'aidant', 'pro', 'staff', 'establishment'].includes(connectedUser?.role);
         const agendaAllowed = screenName === 'agenda' &&
@@ -4395,7 +4499,14 @@
             document.getElementById('screen-account-examples').scrollTop = 0;
             return;
         }
+        if (screenName === 'contacts') {
+            const videoAvailable = ['senior', 'aidant', 'pro'].includes(connectedUser.role);
+            document.getElementById('contacts-video-note').hidden = !videoAvailable;
+            document.getElementById('contacts-video-instructions').hidden = !videoAvailable;
+            document.getElementById('contacts-video-privacy').hidden = !videoAvailable;
+        }
         if (connectedUser.role === 'staff') {
+            if (screenName === 'contacts') chargerContacts();
             if (screenName === 'settings') {
                 document.getElementById('personal-louis-panel').hidden = true;
                 void chargerProfilLouisSoignant();
@@ -5292,9 +5403,27 @@
         document.getElementById('admin-announcements').hidden = false;
         void chargerMessagesAdministration();
         announcementRefreshTimer = setInterval(chargerMessagesAdministration, 60000);
+        const restrictedWorkspace = ['staff', 'establishment'].includes(user.role);
+        ['staff', 'establishment'].forEach(role => {
+            document.getElementById(`nav-${role}`).style.display = role === user.role ? 'flex' : 'none';
+        });
+        if (restrictedWorkspace) {
+            ['senior', 'aidant', 'pro', 'directory', 'proche', 'agenda', 'notifications'].forEach(name => {
+                document.getElementById(`nav-${name}`).style.display = 'none';
+            });
+            document.getElementById('nav-contacts').style.display = 'flex';
+            document.getElementById('nav-settings').style.display = 'flex';
+            document.querySelectorAll('.nav-item').forEach(item => {
+                item.classList.remove('active');
+                item.removeAttribute('aria-current');
+            });
+            const home = document.getElementById(`nav-${user.role}`);
+            home.classList.add('active');
+            home.setAttribute('aria-current', 'page');
+            document.getElementById('nav-bar').style.display = 'flex';
+        }
         if (user.role === 'establishment') {
             document.getElementById('auth-box').style.display = 'none';
-            document.getElementById('nav-bar').style.display = 'none';
             document.querySelectorAll('.screen-container').forEach(screen => screen.classList.remove('active'));
             document.getElementById('screen-establishment').classList.add('active');
             if (establishmentDocumentAuthorization !== authHeaders().Authorization) {
@@ -5314,7 +5443,6 @@
         }
         if (user.role === 'staff') {
             document.getElementById('auth-box').style.display = 'none';
-            document.getElementById('nav-bar').style.display = 'none';
             document.querySelectorAll('.screen-container').forEach(screen => screen.classList.remove('active'));
             document.getElementById('screen-staff').classList.add('active');
             if (openingAccountSession) ouvrirLouisAuDemarrage(user);
@@ -5381,7 +5509,7 @@
         document.getElementById('nav-proche').style.display =
             user.role === 'senior' && !pendingAccess ? 'flex' : 'none';
         document.getElementById('nav-contacts').style.display =
-            ['senior', 'aidant', 'pro'].includes(user.role) && !pendingAccess ? 'flex' : 'none';
+            ['senior', 'aidant', 'pro', 'staff', 'establishment'].includes(user.role) && !pendingAccess ? 'flex' : 'none';
         document.getElementById('nav-notifications').style.display =
             ['aidant', 'pro'].includes(user.role) && !pendingAccess ? 'flex' : 'none';
         document.getElementById('nav-agenda').style.display =
@@ -5714,6 +5842,7 @@
             <p class="helper-text">${t('N’indiquez pas d’informations médicales ou sensibles. Les propositions restent limitées aux thèmes disponibles.')}</p>
             <p class="helper-text">${t('Vous pouvez aussi continuer sans choisir.')}</p>
             <button type="submit">${t('Enregistrer mes choix')}</button>
+            ${onboarding ? `<button type="button" data-skip-interests onclick="enregistrerCentresInteret(this.form, true)">${t('Continuer sans choisir')}</button>` : ''}
             <p role="status" aria-live="polite"></p>
           </form>
         </section>`;
@@ -5753,14 +5882,17 @@
         }
     }
 
-    async function enregistrerCentresInteret(form) {
+    async function enregistrerCentresInteret(form, sansChoix = false) {
         const user = connectedUser;
         const revision = centresInteretRevision;
-        const interests = Array.from(form.querySelectorAll('input[name="interest"]:checked'), input => input.value);
-        const text = form.querySelector('textarea[name="interest-text"]').value;
         const button = form.querySelector('button[type="submit"]');
+        const skipButton = form.querySelector('[data-skip-interests]');
+        if (button.disabled) return;
+        const interests = sansChoix ? [] : Array.from(form.querySelectorAll('input[name="interest"]:checked'), input => input.value);
+        const text = sansChoix ? '' : form.querySelector('textarea[name="interest-text"]').value;
         const status = form.querySelector('[role="status"]');
         button.disabled = true;
+        if (skipButton) skipButton.disabled = true;
         status.textContent = window.generationLiaisonTranslate('Enregistrement…');
         try {
             const response = await fetch(`${SERVER_URL}/api/account/daily-interests`, {
@@ -5786,6 +5918,7 @@
             console.error('Enregistrement des centres d’intérêt impossible :', error);
             status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer vos choix. Réessayez.');
             button.disabled = false;
+            if (skipButton) skipButton.disabled = false;
         }
     }
 
@@ -5852,7 +5985,7 @@
         containers.forEach(container => {
           container.hidden = false;
           container.innerHTML = `
-          ${photo ? `<h3>${t('Photo du jour')}</h3><img src="/riddle-images/${photo[0]}.jpg" alt="${t(photo[1])}" style="max-width:100%;max-height:300px;"><p>${t(photo[1])} · <a class="daily-photo-credit" href="/riddle-images/credits.html">${t('Crédits des photos')}</a></p>` : ''}
+          ${photo ? `<h3>${t('Photo du jour')}</h3><img class="daily-photo" src="/riddle-images/${photo[0]}.jpg" alt="${t(photo[1])}"><p>${t(photo[1])} · <a class="daily-photo-credit" href="/riddle-images/credits.html">${t('Crédits des photos')}</a></p>` : ''}
           <h3>${t('Musique du jour')}</h3><p>${t(track[0])}</p><a href="${track[1]}" target="_blank" rel="noopener noreferrer">${t('Écouter sur Wikimedia Commons')}</a><p class="helper-text">${t('Le lien ouvre un autre site. Aucune musique ne démarre automatiquement dans l’application.')}</p>
           ${texteInteret ? `<p class="helper-text" data-interest-feedback></p>` : ''}`;
           if (texteInteret) {
@@ -5902,6 +6035,19 @@
             connectedUser?.role === 'pro' ? 'Photo de profil (obligatoire)' : 'Photo de profil (facultative)'
         );
         afficherAvatarProfil();
+        const birthInput = document.getElementById('account-birth-date');
+        birthInput.value = '';
+        delete birthInput.dataset.saved;
+        if (connectedUser) {
+            const revision = accountProfileRevision;
+            planningRequest('/api/account/birth-date').then(({ birthDate }) => {
+                if (revision !== accountProfileRevision) return;
+                birthInput.value = birthDate;
+                if (birthDate) birthInput.dataset.saved = '1';
+                else document.getElementById('account-profile-status').textContent =
+                    window.generationLiaisonTranslate('Renseignez votre date de naissance dans Mon profil.');
+            }).catch(() => {});
+        }
     }
 
     async function chargerPhotoProfil() {
@@ -5959,6 +6105,14 @@
                     }
                 });
                 if (revision !== accountProfileRevision || !connectedUser) return;
+                const birthInput = document.getElementById('account-birth-date');
+                if (birthInput.value) {
+                    await planningRequest('/api/account/birth-date', { method: 'PUT', body: { birthDate: birthInput.value } });
+                } else if (!birthInput.dataset.saved) {
+                    status.textContent = window.generationLiaisonTranslate('Saisissez votre date de naissance, qui ne peut pas être dans le futur.');
+                    return;
+                }
+                birthInput.dataset.saved = '1';
                 connectedUser.civility = civility;
                 connectedUser.shareAccountPhoto = shareAccountPhoto;
                 afficherAvatarProfil();
@@ -7292,7 +7446,7 @@
                     document.getElementById('emergency-call-status').textContent = '';
                     afficherArretConfirmationVocaleUrgence();
                     document.getElementById('emergency-call-confirmation')
-                        .scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        .scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'center' });
                 });
                 actions.append(button);
             });
@@ -7560,6 +7714,7 @@
     let louisStopGuardTimer = null;
     let louisStopGuardNotice = null;
     let louisPermissionRevision = 0;
+    let deviceIntroRevision = 0;
     let louisRenderedAccount = null;
     const louisProfileRevisions = Object.create(null);
     const louisProfileSaving = Object.create(null);
@@ -7672,10 +7827,7 @@
         const accepted = document.getElementById('reg-device-settings-accepted').checked;
         localStorage.setItem(`${LOUIS_AUTO_OPEN_STORAGE_PREFIX}${user.id}`, String(accepted));
         localStorage.setItem(`${LOUIS_MICRO_STORAGE_PREFIX}${user.id}`, String(accepted && accesAppareilInscription.microphone?.granted === true));
-        if (accepted && Object.keys(accesAppareilInscription).length === 4 &&
-            Object.values(accesAppareilInscription).every(result => result.granted)) {
-            localStorage.setItem(`generation-liaison-device-intro-${user.id}`, 'done');
-        }
+        localStorage.setItem(`generation-liaison-device-intro-${user.id}`, 'done');
     }
 
     function nommerEmojisLouis(text, language = window.generationLiaisonLocale()) {
@@ -8017,16 +8169,41 @@
     }
 
     function proposerAutorisationsAppareil(user) {
+        deviceIntroRevision++;
         const intro = document.getElementById('device-permission-intro');
         intro.hidden = !louisTargets[user.role] || user.passwordChangeRequired ||
             localStorage.getItem(`generation-liaison-device-intro-${user.id}`) === 'done';
+        document.getElementById('device-permission-prepare').disabled = false;
         document.getElementById('device-permission-intro-status').textContent = '';
     }
 
     function terminerAutorisationsAppareil() {
         if (!connectedUser) return;
+        if (document.getElementById('device-permission-prepare').disabled) louisPermissionRevision++;
+        deviceIntroRevision++;
+        document.getElementById('device-permission-prepare').disabled = false;
         localStorage.setItem(`generation-liaison-device-intro-${connectedUser.id}`, 'done');
         document.getElementById('device-permission-intro').hidden = true;
+    }
+
+    async function preparerAutorisationsAppareil() {
+        const userId = connectedUser?.id;
+        const button = document.getElementById('device-permission-prepare');
+        if (!userId || button.disabled) return;
+        const revision = ++deviceIntroRevision;
+        button.disabled = true;
+        statutAutorisationAppareil('Demandes d’accès en cours…');
+        const results = await Promise.all([
+            reglerMicroLouis(true),
+            testerAutorisationAppareil('camera'),
+            testerAutorisationAppareil('localisation')
+        ]);
+        if (revision !== deviceIntroRevision || connectedUser?.id !== userId) return;
+        button.disabled = false;
+        const labels = ['Microphone', 'Caméra', 'Localisation'];
+        statutAutorisationAppareil(results.map((result, index) =>
+            `${window.generationLiaisonTranslate(labels[index])} : ${window.generationLiaisonTranslate(result ? 'autorisé' : 'refusé ou indisponible')}`
+        ).join(' · ') + ' ' + window.generationLiaisonTranslate('Vous pouvez continuer et modifier les accès dans les réglages.'));
     }
 
     function statutAutorisationAppareil(text) {
@@ -8064,9 +8241,11 @@
             actualiserReglageOuvertureLouis(connectedUser);
             statutAutorisationAppareil('Microphone autorisé pour Lia. Votre réponse dictée sera enregistrée dans votre carnet personnel.');
             if (pendingOpening && louisAutoOpenEnabled(connectedUser)) ouvrirLouisAuDemarrage(connectedUser);
+            return true;
         } catch (error) {
             if (revision !== louisPermissionRevision || connectedUser?.id !== userId) return;
             statutAutorisationAppareil(window.generationLiaisonTranslateError(error.message, 'Microphone indisponible ou refusé. Vous pouvez écrire votre réponse.'));
+            return false;
         } finally {
             stream?.getTracks().forEach(track => track.stop());
         }
@@ -8123,13 +8302,17 @@
                 window.speechSynthesis.speak(utterance);
                 return;
             } else return;
-            if (connectedUser?.id === userId) statutAutorisationAppareil('Accès testé. Aucune image ni position n’a été conservée. Vérifiez le volume pour le son.');
+            if (connectedUser?.id === userId) {
+                statutAutorisationAppareil('Accès testé. Aucune image ni position n’a été conservée. Vérifiez le volume pour le son.');
+                return true;
+            }
         } catch (error) {
             if (kind === 'son' && louisSoundTest?.userId === userId) {
                 window.clearTimeout(louisSoundTest.timer);
                 louisSoundTest = null;
             }
             if (connectedUser?.id === userId) statutAutorisationAppareil(window.generationLiaisonTranslateError(error.message, 'Accès refusé ou indisponible. Vérifiez les autorisations de cet appareil.'));
+            return false;
         } finally {
             stream?.getTracks().forEach(track => track.stop());
         }
@@ -8437,7 +8620,7 @@
         }
         details.hidden = false;
         details.open = true;
-        details.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+        details.scrollIntoView?.({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
         document.getElementById(`${target.prefix}-written-controls`).open = false;
         const cycle = { user, prefix: target.prefix, controller: new AbortController(), stage: 'wellbeing' };
         louisAccueil = cycle;
@@ -8739,7 +8922,7 @@
         } else if (action === 'journal') {
             const journal = document.getElementById(`${cycle.prefix}-daily-journal`);
             journal.open = true;
-            journal.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+            journal.scrollIntoView?.({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
             void chargerCarnetLouis(cycle.prefix);
             proposerSuiteLouis(cycle);
         } else if (['read-agenda', 'agenda'].includes(action)) {
@@ -8984,7 +9167,7 @@
         const details = document.getElementById(id);
         if (!details) return;
         details.open = true;
-        details.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        details.scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
     }
 
     function actualiserDisponibiliteChatSenior(available) {
@@ -10941,7 +11124,7 @@
         if (message.safety) {
             const details = document.getElementById('safety-messages-details');
             details.open = true;
-            details.scrollIntoView({ behavior: 'smooth' });
+            details.scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth' });
             return;
         }
         sauvegarderBrouillonMessage(role);
@@ -10956,7 +11139,7 @@
             return;
         }
         if (await ouvrirConversation(role, role === 'senior' && message.unreadCount > 0 ? '' : message.id)) {
-            document.getElementById(`messages-${role}`).scrollIntoView({ behavior: 'smooth' });
+            document.getElementById(`messages-${role}`).scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth' });
         }
     }
 
@@ -16021,7 +16204,7 @@
         if (opening) {
             panel.hidden = false;
             button.setAttribute('aria-expanded', 'true');
-            panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            panel.scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
             const heading = panel.querySelector('h3');
             if (heading) {
                 heading.setAttribute('tabindex', '-1');
@@ -17328,7 +17511,7 @@
         document.getElementById('reg-first-name').value = '';
         document.getElementById('reg-last-name').value = '';
         document.getElementById('reg-civility').value = 'unspecified';
-        document.getElementById('reg-account-photo').value = '';
+        document.getElementById('reg-birth-date').value = '';
         document.getElementById('reg-email').value = '';
         document.getElementById('reg-senior-name').value = '';
         for (const id of ['reg-password', 'reg-confirm-password']) {
@@ -17445,7 +17628,7 @@
             termsError.hidden = false;
             const termsCheckbox = document.getElementById('reg-terms-accepted');
             termsCheckbox.focus();
-            termsCheckbox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            termsCheckbox.scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'center' });
             return;
         }
         termsError.hidden = true;
@@ -17456,6 +17639,7 @@
         const firstName = document.getElementById('reg-first-name').value.trim();
         const lastName = document.getElementById('reg-last-name').value.trim();
         const civility = document.getElementById('reg-civility').value;
+        const birthDate = document.getElementById('reg-birth-date').value;
         const accountPhoto = document.getElementById('reg-account-photo').files[0];
         const name = `${firstName} ${lastName}`;
         const email = document.getElementById('reg-email').value.trim();
@@ -17471,6 +17655,10 @@
 
         if (!firstName || !lastName || !email || password.length < 12) {
             showToast('Complétez les champs et choisissez un mot de passe de 12 caractères minimum.', false);
+            return;
+        }
+        if (!birthDate || birthDate < '1900-01-01' || birthDate > new Date().toLocaleDateString('en-CA')) {
+            showToast('Saisissez votre date de naissance, qui ne peut pas être dans le futur.', false);
             return;
         }
         if (role === 'pro' && !accountPhoto) {
@@ -17510,8 +17698,8 @@
                 firstName,
                 lastName,
                 civility,
+                birthDate,
                 email,
-                seniorName: role === 'senior' ? name : role === 'aidant' ? seniorName : '',
                 password,
                 role,
                 postalAddress: lireAdresseInscription(),
@@ -18615,7 +18803,7 @@
                 if (!isCurrentUser()) return;
                 if (announcements?.announcements.some(item => item.id === id)) {
                     document.getElementById('admin-announcements-details').open = true;
-                    document.getElementById('admin-announcements').scrollIntoView({ behavior: 'smooth' });
+                    document.getElementById('admin-announcements').scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth' });
                     pendingNotificationId = '';
                     clearNotificationLink();
                     return;
@@ -18664,11 +18852,11 @@
                     }
                     if (!await ouvrirConversation(role, notification.entityId, isCurrentUser) || !isCurrentUser()) return;
                     document.getElementById(`message-details-${role}`).open = true;
-                    document.getElementById(`messages-${role}`).scrollIntoView({ behavior: 'smooth' });
+                    document.getElementById(`messages-${role}`).scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth' });
                 } else if (connectedUser.role === 'aidant' && notification.safetyMessageId) {
                     switchScreen('messages');
                     document.getElementById('safety-messages-details').open = true;
-                    document.getElementById('safety-messages-details').scrollIntoView({ behavior: 'smooth' });
+                    document.getElementById('safety-messages-details').scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth' });
                     await notificationRequest(`/api/notifications/${encodeURIComponent(id)}`, {
                         method: 'PATCH', body: { read: true }
                     });
@@ -18678,7 +18866,7 @@
                 } else {
                     opened.replaceChildren(card);
                     switchScreen(`informations-${connectedUser.role}`);
-                    opened.scrollIntoView({ behavior: 'smooth' });
+                    opened.scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth' });
                     await notificationRequest(`/api/notifications/${encodeURIComponent(id)}`, {
                         method: 'PATCH', body: { read: true }
                     });

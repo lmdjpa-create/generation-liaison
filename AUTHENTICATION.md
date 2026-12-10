@@ -13,7 +13,7 @@ Database connection acquisition is limited to 10 seconds. If PostgreSQL is unrea
 
 Schema initialization limits each lock wait to 5 seconds and each SQL statement to 30 seconds. These limits apply only to the initialization batch's implicit transaction, not subsequent account operations. On failure, PostgreSQL rolls back the batch and the next request can retry initialization; the error is logged and returned without treating an existing session as expired. A lock timeout does not close the transaction holding the lock: identify that transaction before taking any recovery action.
 
-Registration supports senior, family caregiver, professional and establishment roles. Passwords must be at least 12 characters. Sessions expire after 30 days and are revoked when the user signs out.
+Registration supports senior, family caregiver, professional and establishment roles. A date of birth is required (YYYY-MM-DD, not in the future, from 1900); it creates a yearly personal agenda event "Anniversaire de …" that agenda partners with an accepted share can also see. Passwords must be at least 12 characters. Sessions expire after 30 days and are revoked when the user signs out. Any account can keep a private contact card per saved contact (first and last name, photo, phone, e-mail, date of birth, city, postal code), visible only to its owner via `PUT /api/contacts/:id` and `PUT/DELETE /api/contacts/:id/photo`.
 
 Public presentation links open registration with the corresponding profile preselected for visitors. The selection remains editable and does not change an authenticated account's role. An unavailable session check retains the existing token rather than opening registration.
 

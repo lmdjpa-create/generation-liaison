@@ -123,6 +123,59 @@ test('maintenance blocks all application routes while preserving the health chec
   assert.throws(() => readConfig({ ENTRAIDE_MAINTENANCE: 'yes' }), /true ou false/u);
 });
 
+test('configured gateway rejects direct and spoofed requests and preserves per-client quotas', async t => {
+  const secret = 'a'.repeat(64);
+  const f = await fixture(t, { gatewaySecret: secret });
+  const headers = { 'x-entraide-gateway-key': secret, 'x-entraide-client-ip': '203.0.113.1' };
+  assert.equal((await f.request('/health')).status, 200);
+  assert.equal((await f.request('/api/status')).status, 403);
+  assert.equal((await f.request('/api/status', null, 'GET', undefined,
+    { ...headers, 'x-entraide-gateway-key': 'b'.repeat(64) })).status, 403);
+  assert.equal((await f.request('/api/status', null, 'GET', undefined,
+    { ...headers, 'x-entraide-client-ip': '203.0.113.1, 203.0.113.2' })).status, 403);
+  assert.equal((await f.request('/api/status', null, 'GET', undefined, headers)).status, 200);
+  const { forward } = await import('../passerelle-cloudflare.mjs');
+  const browserRequest = new Request('https://example.workers.dev/api/status', { headers: {
+    'cf-connecting-ip': '203.0.113.1', 'x-entraide-client-ip': '203.0.113.99',
+    'x-entraide-gateway-key': 'forged'
+  } });
+  const proxied = await forward(browserRequest, { ENTRAIDE_GATEWAY_SECRET: secret }, upstream =>
+    fetch(new Request(f.base + new URL(upstream.url).pathname, upstream)));
+  assert.equal(proxied.status, 200);
+  const registration = new Request('https://example.workers.dev/api/auth/register', {
+    method: 'POST',
+    headers: { 'cf-connecting-ip': '203.0.113.3', 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'gateway@example.test', password: PASSWORD })
+  });
+  const registered = await forward(registration, { ENTRAIDE_GATEWAY_SECRET: secret }, upstream =>
+    fetch(new Request(f.base + new URL(upstream.url).pathname, upstream)));
+  assert.equal(registered.status, 201);
+  const loginThroughGateway = (clientIp, claimedIp, email) => forward(new Request(
+    'https://example.workers.dev/api/auth/login', {
+      method: 'POST',
+      headers: {
+        'cf-connecting-ip': clientIp, 'content-type': 'application/json',
+        'x-entraide-client-ip': claimedIp, 'x-forwarded-for': claimedIp
+      },
+      body: JSON.stringify({ email, password: PASSWORD })
+    }
+  ), { ENTRAIDE_GATEWAY_SECRET: secret }, upstream =>
+    fetch(new Request(f.base + new URL(upstream.url).pathname, upstream)));
+  for (let i = 0; i < 20; i++) {
+    const attempt = await loginThroughGateway('203.0.113.1', `192.0.2.${i + 1}`, `absent${i}@example.test`);
+    assert.equal(attempt.status, 401);
+  }
+  const limited = await loginThroughGateway('203.0.113.1', '192.0.2.21', 'other@example.test');
+  assert.equal(limited.status, 429);
+  const second = await loginThroughGateway('203.0.113.2', '192.0.2.21', 'other@example.test');
+  assert.equal(second.status, 401);
+  const maintenance = await fixture(t, { gatewaySecret: secret, maintenance: true });
+  assert.equal((await maintenance.request('/api/status', null, 'GET', undefined, headers)).status, 503);
+  assert.throws(() => readConfig({ ENTRAIDE_GATEWAY_SECRET: 'invalid' }), /GATEWAY_SECRET/u);
+  assert.throws(() => readConfig({ ENTRAIDE_GATEWAY_SECRET: '' }), /GATEWAY_SECRET/u);
+  assert.equal(readConfig({}).gatewaySecret, '');
+});
+
 test('required storage mount rejects missing or different mounts before creating a database', t => {
   const directory = fs.mkdtempSync(path.join(__dirname, 'mount test-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
@@ -1201,7 +1254,7 @@ test('portable CLI runs with only copied independent files, separate persistent 
     if (running) await running.close();
     fs.rmSync(directory, { recursive: true, force: true });
   });
-  for (const file of ['package.json', 'server.js', 'auth.js', 'store.js', 'exchange.js', 'validation.js', 'config.js', 'mail.js', 'create-admin.js', 'sauvegarde.js', 'preparer-restauration.js']) {
+  for (const file of ['package.json', 'server.js', 'auth.js', 'store.js', 'exchange.js', 'validation.js', 'config.js', 'mail.js', 'passerelle.js', 'create-admin.js', 'sauvegarde.js', 'preparer-restauration.js']) {
     fs.copyFileSync(path.join(__dirname, '..', file), path.join(directory, file));
   }
   const listener = net.createServer();

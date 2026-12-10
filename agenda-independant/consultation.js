@@ -17,6 +17,7 @@ const reloadButton = document.getElementById('reload');
 const sourceForm = document.getElementById('source-search');
 const sourceCity = document.getElementById('source-commune');
 const sourceType = document.getElementById('source-type');
+const sourceRadius = document.getElementById('source-radius');
 const sourceButton = document.getElementById('source-submit');
 const sourceStatus = document.getElementById('source-status');
 const sourceResults = document.getElementById('source-results');
@@ -26,10 +27,8 @@ const sourceDateEnd = document.getElementById('source-date-end');
 const sourcePages = document.getElementById('source-pages');
 const sourcePrevious = document.getElementById('source-previous');
 const sourceNext = document.getElementById('source-next');
-const communeFinder = document.getElementById('commune-finder');
-const communeFinderQuery = document.getElementById('commune-finder-query');
+const communeFinderQuery = sourceCity;
 const communeFinderDepartment = document.getElementById('commune-finder-department');
-const communeFinderButton = document.getElementById('commune-finder-submit');
 const communeFinderStatus = document.getElementById('commune-finder-status');
 const communeFinderResults = document.getElementById('commune-finder-results');
 const communeSelected = document.getElementById('commune-selected');
@@ -62,7 +61,11 @@ let formSource = null;
 let sourceQuery = null;
 let sourceLoading = false;
 let sourceData = null;
+let sourceRevision = 0;
+let sourceController = null;
 let selectedCommune = null;
+let communeRevision = 0;
+let communeController = null;
 let previousAgendaLinksQuery = null;
 
 function updateSaveButton() {
@@ -77,20 +80,9 @@ function dateHeading(parent, day) {
   parent.append(heading);
 }
 
-function appendCredits(parent, credits) {
-  if (!credits.length) return;
-  const details = document.createElement('details');
-  details.className = 'result-credits';
-  const summary = document.createElement('summary');
-  summary.textContent = 'Crédits et mises à jour des résultats';
-  const list = document.createElement('ul');
-  for (const credit of credits) {
-    const item = document.createElement('li');
-    item.textContent = credit;
-    list.append(item);
-  }
-  details.append(summary, list);
-  parent.append(details);
+function showSearchStatus(element) {
+  const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  element.scrollIntoView({ behavior, block: 'start' });
 }
 
 function sourceTitle(title, label, url) {
@@ -177,12 +169,16 @@ function render() {
       });
       actions.append(edit, remove);
       card.append(cityLine, title, details, location, description);
+      if (event.source) {
+        const attribution = document.createElement('p');
+        attribution.className = 'event-attribution';
+        attribution.textContent = `Informations adaptées de ${event.source.auteur} via DATAtourisme · Mise à jour : ${event.source.miseAJour} · Licence Ouverte 2.0`;
+        card.append(attribution);
+      }
       card.append(actions);
       results.append(card);
     }
   }
-  appendCredits(results, matches.filter(event => event.source).map(event =>
-    `${event.titre} (${event.commune}) : informations adaptées de ${event.source.auteur} via DATAtourisme · Mise à jour : ${event.source.miseAJour} · Licence Ouverte 2.0`));
 }
 
 function filterAgendaLinks() {
@@ -198,7 +194,8 @@ function filterAgendaLinks() {
     for (const item of group.querySelectorAll('li')) {
       const linkTerritory = normalizeAgendaLink(item.querySelector('a').textContent.split(':')[0]);
       const matchesDepartment = department && (linkTerritory === search || (item.dataset.departments || '').split(' ').includes(department.value));
-      item.hidden = department ? !matchesGroup && !matchesDepartment : !matchesGroup && !normalizeAgendaLink(item.textContent).includes(search);
+      item.hidden = department ? !matchesGroup && !matchesDepartment :
+        selectedGroup ? !matchesGroup : !normalizeAgendaLink(item.textContent).includes(search);
       if (!item.hidden) groupCount++;
     }
     group.hidden = groupCount === 0;
@@ -276,12 +273,28 @@ form.addEventListener('reset', event => {
   render();
 });
 reloadButton.addEventListener('click', load);
+function invalidateSource() {
+  if (!sourceLoading && !sourceQuery) return;
+  sourceRevision++;
+  if (sourceController) sourceController.abort();
+  sourceController = null;
+  sourceLoading = false;
+  sourceButton.disabled = false;
+  sourceQuery = null;
+  sourceData = null;
+  sourceResults.replaceChildren();
+  sourcePages.hidden = true;
+  sourceStatus.textContent = 'Les critères ont changé. Lancez une nouvelle recherche.';
+}
 sourceCity.addEventListener('input', () => {
+  invalidateSource();
   selectedCommune = null;
   communeSelected.textContent = '';
   communeAgendaLinks.hidden = true;
   communeAgendaLinksHelp.hidden = true;
 });
+sourceType.addEventListener('change', invalidateSource);
+sourceRadius.addEventListener('change', invalidateSource);
 communeAgendaLinks.addEventListener('click', () => {
   if (!selectedCommune || !selectedCommune.departement) return;
   const currentQuery = normalizeAgendaLink(agendaLinksQuery.value);
@@ -293,21 +306,27 @@ communeAgendaLinks.addEventListener('click', () => {
   }
   agendaLinksQuery.value = selectedCommune.departement;
   filterAgendaLinks();
+  document.getElementById('agenda-links-panel').open = true;
   agendaLinksQuery.focus();
 });
-for (const input of [communeFinderQuery, communeFinderDepartment]) {
-  input.addEventListener('input', () => {
-    communeFinderResults.replaceChildren();
-    communeFinderStatus.textContent = '';
-  });
-}
-communeFinderDepartment.addEventListener('change', () => {
+function invalidateCommuneSearch() {
+  communeRevision++;
+  if (communeController) communeController.abort();
+  communeController = null;
   communeFinderResults.replaceChildren();
   communeFinderStatus.textContent = '';
+}
+communeFinderQuery.addEventListener('input', invalidateCommuneSearch);
+communeFinderDepartment.addEventListener('change', () => {
+  invalidateCommuneSearch();
+  invalidateSource();
+  selectedCommune = null;
+  communeSelected.textContent = '';
+  communeAgendaLinks.hidden = true;
+  communeAgendaLinksHelp.hidden = true;
 });
-communeFinder.addEventListener('submit', async event => {
-  event.preventDefault();
-  if (communeFinderButton.disabled) return;
+async function findSourceCommunes(needsChoice) {
+  invalidateCommuneSearch();
   const query = communeFinderQuery.value.trim();
   const department = communeFinderDepartment.value.trim().toUpperCase();
   if (query.length < 2 || !/^[\p{L}\p{M}\p{N} '\u2019-]+$/u.test(query)) {
@@ -319,24 +338,40 @@ communeFinder.addEventListener('submit', async event => {
     communeFinderDepartment.focus();
     return;
   }
-  communeFinderButton.disabled = true;
-  communeFinderQuery.disabled = true;
-  communeFinderDepartment.disabled = true;
-  communeFinderResults.replaceChildren();
+  const revision = communeRevision;
+  const radius = sourceRadius.value;
+  const type = sourceType.value;
+  const reportChoiceProblem = message => {
+    if (revision === communeRevision && needsChoice && !selectedCommune &&
+        radius === sourceRadius.value && type === sourceType.value) {
+      sourceStatus.textContent = message;
+    }
+  };
+  const controller = new AbortController();
+  communeController = controller;
   communeFinderStatus.textContent = 'Recherche des communes…';
   try {
     const params = new URLSearchParams({ recherche: query });
     if (department) params.set('departement', department);
-    const response = await fetch(`/api/communes?${params}`, { cache: 'no-store' });
+    const response = await fetch(`/api/communes?${params}`, { cache: 'no-store', signal: controller.signal });
+    if (revision !== communeRevision) return;
     if (response.status === 400 && department) {
       communeFinderStatus.textContent = 'Le serveur local doit être redémarré pour utiliser le filtre par département. Conservez d’abord vos saisies en cours.';
+      reportChoiceProblem('Le serveur local doit être redémarré pour utiliser le filtre par département.');
       return;
     }
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
+    if (revision !== communeRevision) return;
     communeFinderStatus.textContent = data.communes.length
-      ? `${data.communes.length} commune(s) proposée(s), au maximum 10. Choisissez un code postal.${data.ignored ? ` ${data.ignored} résultat(s) incomplet(s) non affiché(s).` : ''}`
+      ? (data.ignored ? `${data.ignored} résultat(s) incomplet(s) non affiché(s).` : '')
       : `Aucune commune proposée. Vérifiez le nom ou le code postal.${data.ignored ? ` ${data.ignored} résultat(s) incomplet(s) non affiché(s).` : ''}`;
+    if (!data.communes.length) reportChoiceProblem('Aucune commune utilisable. Vérifiez le nom ou le code postal.');
+    const only = data.communes.length === 1 && !data.ignored ? data.communes[0] : null;
+    const postals = only ? [...new Set(only.codesPostaux)] : [];
+    const exactPostal = /^\d{5}$/u.test(query) && postals.includes(query) ? query
+      : only && normalizeAgendaLink(query) === normalizeAgendaLink(only.nom) && postals.length === 1 ? postals[0] : '';
+    let automaticChoice = null;
     for (const commune of data.communes) {
       for (const postal of new Set(commune.codesPostaux)) {
         const button = document.createElement('button');
@@ -344,33 +379,50 @@ communeFinder.addEventListener('submit', async event => {
         button.className = 'secondary';
         button.textContent = `${commune.nom} (${postal}, ${commune.departement})`;
         button.addEventListener('click', () => {
+          invalidateSource();
           const department = [...communeFinderDepartment.options].find(option => option.value &&
             (commune.codeDepartement
               ? option.value === commune.codeDepartement
               : normalizeAgendaLink(option.textContent.replace(/^[^—]+—\s*/u, '')) === normalizeAgendaLink(commune.departement)));
-          selectedCommune = { nom: commune.nom, postal, departement: department ? department.value : '' };
+          selectedCommune = { nom: commune.nom, postal, departement: department ? department.value : '',
+            latitude: commune.latitude, longitude: commune.longitude };
           sourceCity.value = commune.nom;
-          communeSelected.textContent = `${commune.nom} (${postal}, ${commune.departement}) sélectionné. Lancez la recherche DATAtourisme.` +
+          communeSelected.textContent = `${commune.nom} (${postal}, ${commune.departement}) sélectionné.` +
             (department ? ' Le raccourci vers les liens du département est disponible ci-dessous.'
               : ' Département non reconnu dans la liste locale : recherchez les liens par nom de territoire.');
           communeAgendaLinks.hidden = !department;
           communeAgendaLinksHelp.hidden = !department;
-          sourceButton.focus();
+          searchSelectedSource();
         });
         communeFinderResults.append(button);
+        if (commune === only && postal === exactPostal) automaticChoice = button;
+      }
+    }
+    if (needsChoice && radius === sourceRadius.value && type === sourceType.value) {
+      if (automaticChoice && (!Number(radius) || (Number.isFinite(only.latitude) && Number.isFinite(only.longitude)))) {
+        automaticChoice.click();
+      } else {
+        if (automaticChoice && Number(radius)) {
+          reportChoiceProblem('Coordonnées indisponibles pour cette commune. Choisissez une autre commune ou « Commune uniquement ».');
+        }
+        if (document.activeElement === sourceButton) communeFinderResults.querySelector('button')?.focus();
       }
     }
   } catch (error) {
-    console.error('Recherche de commune impossible.', error);
-    communeFinderStatus.textContent = 'Le répertoire des communes est indisponible. Vous pouvez saisir une commune directement ci-dessous.';
+    if (revision === communeRevision) {
+      console.error('Recherche de commune impossible.', error);
+      communeFinderStatus.textContent = 'Le répertoire des communes est indisponible. Sans département ni rayon, une recherche directe des événements reste possible.';
+      reportChoiceProblem('Répertoire des communes indisponible. Réessayez ou recherchez sans rayon ni département.');
+    }
   } finally {
-    communeFinderButton.disabled = false;
-    communeFinderQuery.disabled = false;
-    communeFinderDepartment.disabled = false;
+    if (revision === communeRevision) communeController = null;
   }
-});
+}
 async function searchSource(query) {
   if (sourceLoading) return;
+  const revision = sourceRevision;
+  const controller = new AbortController();
+  sourceController = controller;
   sourceLoading = true;
   sourceButton.disabled = true;
   sourcePages.hidden = true;
@@ -378,21 +430,29 @@ async function searchSource(query) {
   sourceData = null;
   sourceStatus.textContent = 'Recherche sur DATAtourisme…';
   try {
-    const response = await fetch(`/api/datatourisme?${new URLSearchParams(query)}`, { cache: 'no-store' });
+    const response = await fetch(`/api/datatourisme?${new URLSearchParams(query)}`, { cache: 'no-store', signal: controller.signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
+    if (revision !== sourceRevision) return;
     sourceQuery = query;
     sourceData = data;
     renderSource();
     sourcePrevious.disabled = data.page <= 1;
     sourceNext.disabled = data.page >= 100 || data.page * 25 >= data.total;
     sourcePages.hidden = data.total <= 25 && data.page === 1;
+    if (selectedCommune || (!communeController && !communeFinderResults.children.length)) showSearchStatus(sourceStatus);
   } catch (error) {
-    console.error('Recherche DATAtourisme impossible.', error);
-    sourceStatus.textContent = 'La recherche DATAtourisme est indisponible. Réessayez plus tard.';
+    if (revision === sourceRevision) {
+      console.error('Recherche DATAtourisme impossible.', error);
+      sourceStatus.textContent = 'La recherche DATAtourisme est indisponible. Réessayez plus tard.';
+      if (selectedCommune || (!communeController && !communeFinderResults.children.length)) showSearchStatus(sourceStatus);
+    }
   } finally {
-    sourceLoading = false;
-    sourceButton.disabled = false;
+    if (revision === sourceRevision) {
+      sourceController = null;
+      sourceLoading = false;
+      sourceButton.disabled = false;
+    }
   }
 }
 function showPreparedSource() {
@@ -447,11 +507,14 @@ function renderSource() {
     return matches;
   });
   const typeLabel = sourceQuery.type === 'brocante' ? 'brocantes et vide-greniers' : 'tous les événements';
-  const placeLabel = sourceQuery.postal
+  const placeLabel = sourceQuery.radius
+    ? `une zone approximative autour de ${sourceQuery.commune} ; seuls les événements à ${sourceQuery.radius} km maximum sont retenus sur cette page, depuis le centre de la commune`
+    : sourceQuery.postal
     ? `le code postal ${sourceQuery.postal} ; seul « ${sourceQuery.commune} » est retenu sur cette page`
     : `les communes ou codes postaux contenant « ${sourceQuery.commune} »`;
-  sourceStatus.textContent = `Page ${sourceData.page} · ${visible.length} résultat${visible.length > 1 ? 's' : ''} affiché${visible.length > 1 ? 's' : ''} sur ${sourceData.total} correspondance${sourceData.total > 1 ? 's' : ''} pour ${placeLabel} (${typeLabel}).${filteringDates ? ' Le filtre de dates ne concerne que cette page.' : ''}${unknown ? ` ${unknown} résultat(s) aux dates non interprétables masqué(s).` : ''}${sourceData.ignored ? ` ${sourceData.ignored} résultat(s) incomplet(s) non affiché(s).` : ''}${sourceData.nonMatching ? ` ${sourceData.nonMatching} résultat(s) sans correspondance avec la recherche non affiché(s).` : ''}${sourceData.total > 2500 ? ' Les 2 500 premières correspondances sont accessibles.' : ''}`;
+  sourceStatus.textContent = `Page ${sourceData.page} · ${visible.length} résultat${visible.length > 1 ? 's' : ''} affiché${visible.length > 1 ? 's' : ''} sur ${sourceData.total} correspondance${sourceData.total > 1 ? 's' : ''} pour ${placeLabel} (${typeLabel}).${filteringDates ? ' Le filtre de dates ne concerne que cette page.' : ''}${sourceQuery.radius ? ' Dans chaque journée, les événements sont classés du plus proche au plus éloigné.' : ''}${unknown ? ` ${unknown} résultat(s) aux dates non interprétables masqué(s).` : ''}${sourceData.ignored ? ` ${sourceData.ignored} résultat(s) incomplet(s) non affiché(s).` : ''}${sourceData.nonMatching ? ` ${sourceData.nonMatching} résultat(s) sans correspondance avec la recherche non affiché(s).` : ''}${sourceData.total > 2500 ? ' Les 2 500 premières correspondances sont accessibles.' : ''}`;
   for (const [day, items] of agendaPeriods.groupByDay(visible, item => agendaPeriods.periodDay(item.periodes))) {
+    if (sourceQuery.radius) items.sort((a, b) => a.distanceKm - b.distanceKm);
     dateHeading(sourceResults, day);
     for (const item of items) {
       const card = document.createElement('article');
@@ -463,8 +526,17 @@ function renderSource() {
       cityLine.textContent = [item.codePostal, item.commune].filter(Boolean).join(' ');
       const location = document.createElement('p');
       location.textContent = item.lieu ? `Lieu indiqué : ${item.lieu}` : 'Lieu précis à confirmer auprès de la source.';
+      card.append(cityLine, title);
+      if (sourceQuery.radius && Number.isFinite(item.distanceKm)) {
+        const distance = document.createElement('p');
+        distance.textContent = `À environ ${item.distanceKm.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} km de ${sourceQuery.commune} (à vol d’oiseau).`;
+        card.append(distance);
+      }
       const periods = document.createElement('p');
       periods.textContent = `Périodes indiquées : ${agendaPeriods.formatPeriods(item.periodes)}`;
+      const attribution = document.createElement('p');
+      attribution.className = 'event-attribution';
+      attribution.textContent = `${item.auteur} via DATAtourisme · Mise à jour : ${item.miseAJour} · Licence Ouverte 2.0`;
       const prepare = document.createElement('button');
       prepare.type = 'button';
       prepare.className = 'secondary';
@@ -476,7 +548,7 @@ function renderSource() {
       const actions = document.createElement('div');
       actions.className = 'actions';
       actions.append(prepare);
-      card.append(cityLine, title, location, periods, actions);
+      card.append(location, periods, attribution, actions);
       if (!ranges.length) {
         const unavailable = document.createElement('p');
         unavailable.textContent = 'Ajout indisponible : aucune période exploitable. Vérifiez la source.';
@@ -485,11 +557,8 @@ function renderSource() {
       sourceResults.append(card);
     }
   }
-  appendCredits(sourceResults, visible.map(item =>
-    `${item.titre} (${item.commune}) : ${item.auteur} via DATAtourisme · Mise à jour : ${item.miseAJour} · Licence Ouverte 2.0`));
 }
-sourceForm.addEventListener('submit', event => {
-  event.preventDefault();
+function searchSelectedSource() {
   const commune = sourceCity.value.trim();
   if (commune.length < 2 || commune.includes('#')) {
     sourceStatus.textContent = 'Indiquez au moins deux caractères, sans le signe #.';
@@ -497,8 +566,40 @@ sourceForm.addEventListener('submit', event => {
     return;
   }
   const query = { commune, type: sourceType.value, page: '1' };
-  if (selectedCommune && selectedCommune.nom === commune) query.postal = selectedCommune.postal;
+  const radius = Number(sourceRadius.value);
+  if (radius) {
+    if (!selectedCommune || selectedCommune.nom !== commune ||
+        !Number.isFinite(selectedCommune.latitude) || !Number.isFinite(selectedCommune.longitude)) {
+      sourceStatus.textContent = 'Pour utiliser un rayon, choisissez une commune disposant de coordonnées.';
+      communeFinderQuery.focus();
+      return;
+    }
+    query.radius = String(radius);
+    query.latitude = String(selectedCommune.latitude);
+    query.longitude = String(selectedCommune.longitude);
+  } else if (selectedCommune && selectedCommune.nom === commune) query.postal = selectedCommune.postal;
   searchSource(query);
+}
+sourceForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const commune = sourceCity.value.trim();
+  if (commune.length < 2 || !/^[\p{L}\p{M}\p{N} '\u2019-]+$/u.test(commune)) {
+    sourceStatus.textContent = 'Indiquez un nom de commune ou un code postal valide.';
+    sourceCity.focus();
+    return;
+  }
+  if (selectedCommune && selectedCommune.nom === commune) {
+    searchSelectedSource();
+    return;
+  }
+  const needsChoice = Boolean(Number(sourceRadius.value) || communeFinderDepartment.value);
+  findSourceCommunes(needsChoice);
+  if (!needsChoice) {
+    searchSelectedSource();
+  } else {
+    invalidateSource();
+    sourceStatus.textContent = 'Choisissez une commune dans les propositions pour afficher ses événements.';
+  }
 });
 sourcePrevious.addEventListener('click', () => searchSource({ ...sourceQuery, page: String(Number(sourceQuery.page) - 1) }));
 sourceNext.addEventListener('click', () => searchSource({ ...sourceQuery, page: String(Number(sourceQuery.page) + 1) }));
@@ -554,6 +655,7 @@ async function searchLocalSource(query) {
     const response = await fetch(`/api/collectivites?${new URLSearchParams(query)}`, { cache: 'no-store' });
     if (response.status === 400 && ['paysdelaloire', 'hautegaronne', 'auterivain', 'orleans', 'clermont'].includes(query.source)) {
       localSourceStatus.textContent = 'La recherche est invalide ou le serveur local doit être redémarré pour utiliser cette source. Conservez d’abord vos saisies en cours.';
+      showSearchStatus(localSourceStatus);
       return;
     }
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -575,18 +677,21 @@ async function searchLocalSource(query) {
         location.textContent = item.lieu ? `Lieu indiqué : ${item.lieu}` : 'Lieu précis à confirmer auprès de la source.';
         const dates = document.createElement('p');
         dates.textContent = item.debut === item.fin ? `Date indiquée : ${item.debut}` : `Première date indiquée : ${item.debut} · Dernière date indiquée : ${item.fin}. Les dates intermédiaires sont à vérifier.`;
-        card.append(cityLine, title, location, dates);
+        const attribution = document.createElement('p');
+        attribution.className = 'event-attribution';
+        attribution.textContent = `${item.auteur}${item.auteur === publisher ? '' : ` via ${publisher}`} · Mise à jour ${item.miseAJourDuJeu ? 'du jeu' : 'de l’événement'} : ${item.miseAJour} · ${license}`;
+        card.append(cityLine, title, location, dates, attribution);
         localSourceResults.append(card);
       }
     }
-    appendCredits(localSourceResults, data.results.map(item =>
-      `${item.titre} (${item.commune}) : ${item.auteur}${item.auteur === publisher ? '' : ` via ${publisher}`} · Mise à jour ${item.miseAJourDuJeu ? 'du jeu' : 'de l’événement'} : ${item.miseAJour} · ${license}`));
     localSourcePrevious.disabled = data.page <= 1;
     localSourceNext.disabled = data.page >= 100 || data.page * 25 >= data.total;
     localSourcePages.hidden = data.total <= 25 && data.page === 1;
+    showSearchStatus(localSourceStatus);
   } catch (error) {
     console.error('Recherche de collectivité impossible.', error);
     localSourceStatus.textContent = 'La source est indisponible ou la recherche est invalide. Vérifiez la commune et réessayez.';
+    showSearchStatus(localSourceStatus);
   } finally {
     localSourceLoading = false;
     localSourceButton.disabled = false;

@@ -20,9 +20,9 @@ test('inline UI compiles without external scripts or persistent credential stora
   assert.doesNotMatch(html, /<script[^>]+src=|localStorage|sessionStorage|document\.cookie|\.innerHTML\s*=/u);
 });
 
-async function fixture(t, enabled = true, mail = null, requireVerifiedEmail = false) {
+async function fixture(t, enabled = true, mail = null, requireVerifiedEmail = false, pilotCity = 'Lyon') {
   const store = openStore({ memory: true });
-  const app = createApplication({ config: { enabled, pilotCity: 'Lyon', publicOrigin: '', allowedOrigin: '', requireVerifiedEmail }, store, mail });
+  const app = createApplication({ config: { enabled, pilotCity, publicOrigin: '', allowedOrigin: '', requireVerifiedEmail }, store, mail });
   app.server.listen(0, '127.0.0.1');
   await once(app.server, 'listening');
   let browser;
@@ -193,6 +193,74 @@ test('real browser: verify email before participating and recover the independen
   assert.equal(f.store.db.prepare('SELECT account_id FROM participation WHERE account_id = ?').get(legacyId), undefined);
 });
 
+test('real browser: browse a listing city while keeping search and kind', {
+  skip: !browserPath, timeout: 120000
+}, async t => {
+  const f = await fixture(t, true, null, false, '');
+  await f.app.auth.createAdmin('city-ui@example.test', PASSWORD);
+  const owner = f.store.db.prepare('SELECT id FROM accounts WHERE email = ?').get('city-ui@example.test');
+  f.store.db.prepare('INSERT INTO participation(account_id, joined_at) VALUES (?, ?)').run(owner.id, '2026-01-01');
+  const insert = f.store.db.prepare(`INSERT INTO listings
+    (id, owner_id, kind, title, description, city, city_key, status, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const lyon = randomUUID();
+  insert.run(lyon, owner.id, 'troc', 'Livre local', 'Bon état', 'Lyon', 'lyon', 'published', '2026-01-01');
+  insert.run(randomUUID(), owner.id, 'don', 'Livre à donner', 'Bon état', 'Lyon', 'lyon', 'published', '2026-01-01');
+  insert.run(randomUUID(), owner.id, 'troc', 'Livre ailleurs', 'Bon état', 'Marseille', 'marseille', 'published', '2026-01-01');
+  const page = await f.open();
+  await page.viewport(320, 900);
+  await page.wait("document.querySelectorAll('#listings .listing').length === 3");
+  await page.fill('#listing-search', 'livre');
+  await page.select('#kind-filter', 'troc');
+  await page.click(`#listings [data-listing-id="${lyon}"] .listing-city-filter`);
+  await page.wait("document.querySelectorAll('#listings .listing').length === 1 && document.getElementById('listings').textContent.includes('Livre local')");
+  assert.equal(await page.evaluate("document.getElementById('city-filter').value"), 'Lyon');
+  assert.equal(await page.evaluate("document.getElementById('listing-search').value"), 'livre');
+  assert.equal(await page.evaluate("document.activeElement.id"), 'city-filter');
+  assert.equal(await page.evaluate("document.querySelector('[data-kind-shortcut=troc]').getAttribute('aria-pressed')"), 'true');
+  assert.equal(await page.evaluate("[...document.querySelectorAll('#listings button')].some(button => button.textContent === 'Demander un contact')"), false);
+  assert.equal(await page.evaluate('document.documentElement.scrollWidth > innerWidth'), false);
+  await page.click('#clear-listing-search');
+  await page.wait("document.querySelectorAll('#listings .listing').length === 3");
+});
+
+test('real browser: quick donation and barter filters combine with the search fields', {
+  skip: !browserPath, timeout: 120000
+}, async t => {
+  const f = await fixture(t);
+  await f.app.auth.createAdmin('shortcuts-ui@example.test', PASSWORD);
+  const owner = f.store.db.prepare('SELECT id FROM accounts WHERE email = ?').get('shortcuts-ui@example.test');
+  f.store.db.prepare('INSERT INTO participation(account_id, joined_at) VALUES (?, ?)').run(owner.id, '2026-01-01');
+  const insert = f.store.db.prepare(`INSERT INTO listings
+    (id, owner_id, kind, title, description, city, city_key, status, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  insert.run(randomUUID(), owner.id, 'don', 'Livre à donner', 'Bon état', 'Lyon', 'lyon', 'published', '2026-01-01');
+  insert.run(randomUUID(), owner.id, 'troc', 'Livre à échanger', 'Bon état', 'Lyon', 'lyon', 'published', '2026-01-01');
+  const page = await f.open();
+  await page.viewport(320, 900);
+  await page.wait("document.querySelectorAll('#listings .listing').length === 2");
+  await page.fill('#listing-search', 'livre');
+  await page.fill('#city-filter', 'LYON');
+  await page.click('[data-kind-shortcut="troc"]');
+  await page.wait("document.querySelectorAll('#listings .listing').length === 1 && document.getElementById('listings').textContent.includes('échanger')");
+  assert.equal(await page.evaluate("document.getElementById('kind-filter').value"), 'troc');
+  assert.equal(await page.evaluate("document.querySelector('[data-kind-shortcut=troc]').getAttribute('aria-pressed')"), 'true');
+  await page.click('[data-kind-shortcut="don"]');
+  await page.wait("document.querySelectorAll('#listings .listing').length === 1 && document.getElementById('listings').textContent.includes('donner')");
+  assert.equal(await page.evaluate("document.getElementById('listing-search').value"), 'livre');
+  assert.equal(await page.evaluate("document.getElementById('city-filter').value"), 'LYON');
+  await page.click('[data-kind-shortcut=""]');
+  await page.wait("document.querySelectorAll('#listings .listing').length === 2");
+  await page.select('#kind-filter', 'troc');
+  await page.click('#search-listings');
+  await page.wait("document.querySelectorAll('#listings .listing').length === 1");
+  assert.equal(await page.evaluate("document.querySelector('[data-kind-shortcut=troc]').getAttribute('aria-pressed')"), 'true');
+  await page.click('#clear-listing-search');
+  await page.wait("document.querySelectorAll('#listings .listing').length === 2");
+  assert.equal(await page.evaluate("document.querySelector('[data-kind-shortcut=\"\"]').getAttribute('aria-pressed')"), 'true');
+  assert.equal(await page.evaluate('document.documentElement.scrollWidth > innerWidth'), false);
+});
+
 test('real browser: search covers all public listings and ignores older responses', {
   skip: !browserPath, timeout: 120000
 }, async t => {
@@ -353,7 +421,7 @@ test('real browser: anonymous access, free accounts, human moderation, accepted 
   await anonymous.wait("document.querySelectorAll('#listings .listing').length === 1");
   assert.match(await anonymous.text(listingSelector), /Chaise pour le voisinage/u);
   assert.doesNotMatch(await anonymous.text('#listings'), /owner-ui@example\.test|moderator-ui@example\.test/u);
-  assert.equal(await anonymous.evaluate("document.querySelectorAll('#listings button').length"), 0);
+  assert.equal(await anonymous.evaluate("[...document.querySelectorAll('#listings button')].some(button => button.textContent === 'Demander un contact')"), false);
   assert.equal(await owner.evaluate("localStorage.length + sessionStorage.length"), 0);
   assert.equal(await owner.evaluate('document.cookie'), '');
   assert.equal(owner.requests.some(request => request.url.includes('/api/admin/')), false);
@@ -409,6 +477,7 @@ test('real browser: anonymous access, free accounts, human moderation, accepted 
   await requester.fill(control(messageForm, 'textarea'), 'Est-elle disponible samedi ?');
   await requester.click(control(messageForm, 'button[type="submit"]'));
   await requester.wait("document.getElementById('feedback').textContent.includes('Message envoyé')");
+  await requester.wait("document.querySelector('.messages')?.textContent.includes('Est-elle disponible samedi')");
   assert.match(await requester.text('.messages'), /Est-elle disponible samedi/u);
   await owner.click('#refresh-contacts');
   await owner.wait(`document.querySelector(${JSON.stringify(requestSelector + ' [data-unread]')})?.textContent.includes('1 message non lu')`);

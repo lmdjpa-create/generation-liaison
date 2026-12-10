@@ -22,3 +22,5 @@ services:
         value: /var/data
       - key: RESEAU_REQUIRE_MOUNT
         value: 'true'
+      - key: RESEAU_REQUIRE_EXISTING_DB
+        value: 'true'

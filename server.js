@@ -110,6 +110,7 @@ function canAccessAccountSettings(req) {
     (['GET', 'PUT'].includes(req.method) && req.path === '/api/notifications/preferences') ||
     (['POST', 'PATCH', 'DELETE'].includes(req.method) && req.path === '/api/notifications/push-subscriptions') ||
     (req.method === 'PUT' && req.path === '/api/account/profile') ||
+    (['GET', 'PUT'].includes(req.method) && req.path === '/api/account/birth-date') ||
     (['GET', 'PUT'].includes(req.method) && req.path === '/api/account/tablet-interest') ||
     (['GET', 'PUT', 'DELETE'].includes(req.method) && req.path === '/api/account/profile-photo') ||
     (req.method === 'POST' && req.path === '/api/account/closure-request');
@@ -236,6 +237,9 @@ function requireAuth(req, res, next) {
       if (user.role === 'establishment' && !(
         canAccessAnnouncements(req) ||
         (req.method === 'GET' && req.path === '/api/assistant/daily-journal') ||
+        (['GET', 'POST'].includes(req.method) && req.path === '/api/contacts') ||
+        (req.method === 'GET' && /^\/api\/contacts\/[0-9a-f-]+\/photo$/i.test(req.path)) ||
+        (['PUT', 'DELETE'].includes(req.method) && /^\/api\/contacts\/[0-9a-f-]+(\/photo)?$/i.test(req.path)) ||
         (req.method === 'GET' && hasActivePremium(req.authUser) && ['/api/notifications', '/api/messages/inbox'].includes(req.path)) ||
         (req.method === 'POST' && req.path === '/api/assistant/daily-journal') ||
         (['GET', 'PUT'].includes(req.method) && req.path === '/api/account/tablet-interest') ||
@@ -256,6 +260,9 @@ function requireAuth(req, res, next) {
       if (user.role === 'staff' && !(
         canAccessAnnouncements(req) ||
         (req.method === 'GET' && ['/api/notifications', '/api/messages/inbox', '/api/assistant/daily-journal'].includes(req.path)) ||
+        (['GET', 'POST'].includes(req.method) && req.path === '/api/contacts') ||
+        (req.method === 'GET' && /^\/api\/contacts\/[0-9a-f-]+\/photo$/i.test(req.path)) ||
+        (['PUT', 'DELETE'].includes(req.method) && /^\/api\/contacts\/[0-9a-f-]+(\/photo)?$/i.test(req.path)) ||
         (req.method === 'POST' && req.path === '/api/assistant/daily-journal') ||
         (req.method === 'GET' && ['/api/auth/me', '/api/care/residents', '/api/care/entries', '/api/assistant/context/today', '/api/assistant/profile', '/api/assistant/conversation'].includes(req.path)) ||
         (req.method === 'POST' && ['/api/auth/logout', '/api/auth/change-resident-password', '/api/care/entries', '/api/assistant/profile', '/api/assistant/message', '/api/assistant/handoff'].includes(req.path)) ||
@@ -1930,7 +1937,9 @@ app.get('/api/contacts', requireAuth, async (req, res) => {
   try {
     const { rows } = await pool.query(
       `SELECT c.id, c.contact_user_id, c.nickname,
-              u.name, u.email, u.role, u.notification_phone AS phone,
+              u.name, u.email, u.role, COALESCE(c.phone, u.notification_phone) AS phone,
+              c.first_name, c.last_name, c.email AS private_email, c.birth_date::text AS birth_date,
+              c.city, c.postal_code, (c.private_photo IS NOT NULL) AS has_private_photo,
               u.profile_photo_url AS photo_url,
               ((u.role = 'pro' OR u.share_account_photo) AND u.account_photo IS NOT NULL AND u.is_active) AS has_shared_photo,
               u.premium_status, u.premium_until
@@ -1944,11 +1953,17 @@ app.get('/api/contacts', requireAuth, async (req, res) => {
       contacts: rows.map(row => ({
         id: row.contact_user_id,
         contactId: row.contact_user_id,
-        name: row.nickname || row.name,
+        name: [row.first_name, row.last_name].filter(Boolean).join(' ') || row.nickname || row.name,
         role: row.role,
         phone: row.phone || null,
+        firstName: row.first_name || '',
+        lastName: row.last_name || '',
+        email: row.private_email || '',
+        birthDate: row.birth_date || '',
+        city: row.city || '',
+        postalCode: row.postal_code || '',
         photoUrl: row.photo_url || null,
-        hasSharedPhoto: row.has_shared_photo,
+        hasSharedPhoto: row.has_private_photo || row.has_shared_photo,
         premium: hasActivePremium(row)
       }))
     });
@@ -2001,20 +2016,131 @@ app.post('/api/contacts', requireAuth, async (req, res) => {
   }
 });
 
+const CONTACT_TEXT_FIELDS = { firstName: 'first_name', lastName: 'last_name', city: 'city' };
+
+app.put('/api/contacts/:contactId', requireAuth, async (req, res) => {
+  if (!isValidUuid(req.params.contactId)) return res.status(400).json({ error: 'Contact invalide.' });
+  const body = req.body || {};
+  const invalidDetails = { error: 'Vérifiez les informations du contact (nom, e-mail, date de naissance, code postal).' };
+  const sets = [];
+  const values = [req.authUser.id, req.params.contactId];
+  const assign = (column, value) => { values.push(value); sets.push(`${column} = $${values.length}`); };
+  if (body.phone !== undefined) {
+    if (typeof body.phone !== 'string' || body.phone.length > 40) {
+      return res.status(400).json({ error: 'Saisissez un numéro de téléphone valide.' });
+    }
+    const phone = body.phone.trim();
+    const digitCount = (phone.match(/\d/g) || []).length;
+    if (phone && (!/^\+?[0-9][0-9(). -]*$/.test(phone) || digitCount < 6 || digitCount > 15)) {
+      return res.status(400).json({ error: 'Saisissez un numéro de téléphone valide.' });
+    }
+    assign('phone', phone);
+  }
+  for (const [field, column] of Object.entries(CONTACT_TEXT_FIELDS)) {
+    if (body[field] === undefined) continue;
+    if (typeof body[field] !== 'string' || body[field].trim().length > 120) return res.status(400).json(invalidDetails);
+    assign(column, body[field].trim() || null);
+  }
+  if (body.email !== undefined) {
+    const email = typeof body.email === 'string' ? body.email.trim() : null;
+    if (email === null || email.length > 254 || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+      return res.status(400).json(invalidDetails);
+    }
+    assign('email', email || null);
+  }
+  if (body.postalCode !== undefined) {
+    const postalCode = typeof body.postalCode === 'string' ? body.postalCode.trim() : null;
+    if (postalCode === null || !/^[0-9A-Za-z -]{0,20}$/.test(postalCode)) return res.status(400).json(invalidDetails);
+    assign('postal_code', postalCode || null);
+  }
+  if (body.birthDate !== undefined) {
+    const birthDate = body.birthDate;
+    if (birthDate !== '' && (!isValidIsoDate(birthDate) || birthDate < '1900-01-01' ||
+        birthDate > dateInTimeZone(new Date(), 'Europe/Paris'))) {
+      return res.status(400).json(invalidDetails);
+    }
+    assign('birth_date', birthDate || null);
+  }
+  if (!sets.length) return res.status(400).json(invalidDetails);
+  try {
+    const { rows } = await pool.query(
+      `UPDATE app_user_contacts SET ${sets.join(', ')}
+       WHERE user_id = $1 AND contact_user_id = $2
+       RETURNING phone, first_name, last_name, email, birth_date::text AS birth_date, city, postal_code`,
+      values
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Contact introuvable.' });
+    const row = rows[0];
+    res.json({
+      phone: row.phone, firstName: row.first_name || '', lastName: row.last_name || '', email: row.email || '',
+      birthDate: row.birth_date || '', city: row.city || '', postalCode: row.postal_code || ''
+    });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible d’enregistrer le numéro de téléphone.');
+  }
+});
+
+const parseContactPhoto = express.raw({ type: ['image/jpeg', 'image/png'], limit: '2mb' });
+app.put('/api/contacts/:contactId/photo', requireAuth, (req, res, next) => {
+  parseContactPhoto(req, res, error => {
+    if (error?.type === 'entity.too.large') {
+      return res.status(413).json({ error: 'La photo ne doit pas dépasser 2 Mo.' });
+    }
+    if (error) return next(error);
+    next();
+  });
+}, async (req, res) => {
+  if (!isValidUuid(req.params.contactId)) return res.status(400).json({ error: 'Contact invalide.' });
+  const contentType = req.get('content-type')?.split(';')[0].trim().toLowerCase();
+  if (!['image/jpeg', 'image/png'].includes(contentType) || !matchesDocumentSignature(req.body, contentType)) {
+    return res.status(400).json({ error: 'Choisissez une image JPEG ou PNG valide (2 Mo maximum).' });
+  }
+  try {
+    const { rows } = await pool.query(
+      `UPDATE app_user_contacts SET private_photo = $3, private_photo_content_type = $4
+       WHERE user_id = $1 AND contact_user_id = $2 RETURNING id`,
+      [req.authUser.id, req.params.contactId, req.body, contentType]
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Contact introuvable.' });
+    res.json({ uploaded: true });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible d’enregistrer la photo du contact.');
+  }
+});
+
+app.delete('/api/contacts/:contactId/photo', requireAuth, async (req, res) => {
+  if (!isValidUuid(req.params.contactId)) return res.status(400).json({ error: 'Contact invalide.' });
+  try {
+    const { rows } = await pool.query(
+      `UPDATE app_user_contacts SET private_photo = NULL, private_photo_content_type = NULL
+       WHERE user_id = $1 AND contact_user_id = $2 RETURNING id`,
+      [req.authUser.id, req.params.contactId]
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Contact introuvable.' });
+    res.json({ deleted: true });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de supprimer la photo du contact.');
+  }
+});
+
 app.get('/api/contacts/:contactId/photo', requireAuth, async (req, res) => {
   if (!isValidUuid(req.params.contactId)) return res.status(400).json({ error: 'Contact invalide.' });
   try {
     const { rows } = await pool.query(
-      `SELECT u.account_photo, u.account_photo_content_type FROM app_user_contacts c
+      `SELECT COALESCE(c.private_photo, u.account_photo) AS photo,
+              CASE WHEN c.private_photo IS NOT NULL THEN c.private_photo_content_type
+                   ELSE u.account_photo_content_type END AS content_type
+       FROM app_user_contacts c
        JOIN app_users u ON u.id = c.contact_user_id
        WHERE c.user_id = $1 AND c.contact_user_id = $2 AND u.is_active = TRUE
-         AND (u.role = 'pro' OR u.share_account_photo = TRUE) AND u.account_photo IS NOT NULL`,
+         AND (c.private_photo IS NOT NULL
+              OR ((u.role = 'pro' OR u.share_account_photo = TRUE) AND u.account_photo IS NOT NULL))`,
       [req.authUser.id, req.params.contactId]
     );
     if (!rows.length) return res.status(404).json({ error: 'Photo de contact indisponible.' });
-    res.set({ 'Cache-Control': 'private, no-store', 'Content-Type': rows[0].account_photo_content_type,
+    res.set({ 'Cache-Control': 'private, no-store', 'Content-Type': rows[0].content_type,
       'X-Content-Type-Options': 'nosniff' });
-    res.send(rows[0].account_photo);
+    res.send(rows[0].photo);
   } catch (error) {
     sendApiError(res, error, 'Impossible de charger la photo du contact.');
   }
@@ -4832,6 +4958,54 @@ app.put('/api/account/profile', requireAuth, async (req, res) => {
     res.json({ civility, shareAccountPhoto: rows[0].share_account_photo });
   } catch (error) {
     sendApiError(res, error, 'Impossible de modifier votre profil.');
+  }
+});
+
+app.get('/api/account/birth-date', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query('SELECT birth_date::text AS birth_date FROM app_users WHERE id = $1', [req.authUser.id]);
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ birthDate: rows[0]?.birth_date || '' });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de charger votre date de naissance.');
+  }
+});
+
+app.put('/api/account/birth-date', requireAuth, async (req, res) => {
+  const birthDate = req.body?.birthDate;
+  if (!isValidIsoDate(birthDate) || birthDate < '1900-01-01' || birthDate > dateInTimeZone(new Date(), 'Europe/Paris')) {
+    return res.status(400).json({ error: 'Saisissez votre date de naissance, qui ne peut pas être dans le futur.' });
+  }
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      'UPDATE app_users SET birth_date = $2 WHERE id = $1 RETURNING name, birth_event_id', [req.authUser.id, birthDate]
+    );
+    const eventId = rows[0].birth_event_id;
+    const updated = eventId ? await client.query(
+      `UPDATE app_personal_events SET birth_date = $3::date, recurrence = 'yearly',
+         starts_at = ($3::date + TIME '09:00') AT TIME ZONE 'Europe/Paris'
+       WHERE id = $1 AND owner_user_id = $2 RETURNING id`, [eventId, req.authUser.id, birthDate]
+    ) : { rows: [] };
+    if (!updated.rows.length) {
+      const newId = randomUUID();
+      await client.query(
+        `INSERT INTO app_personal_events
+           (id, owner_user_id, title, starts_at, duration_minutes, recurrence, birth_date)
+         VALUES ($1, $2, $3, ($4::date + TIME '09:00') AT TIME ZONE 'Europe/Paris', 15, 'yearly', $4::date)`,
+        [newId, req.authUser.id, `Anniversaire de ${rows[0].name}`, birthDate]
+      );
+      await client.query('UPDATE app_users SET birth_event_id = $2 WHERE id = $1', [req.authUser.id, newId]);
+    }
+    await client.query('COMMIT');
+    res.json({ birthDate });
+  } catch (error) {
+    await client?.query('ROLLBACK').catch(() => {});
+    sendApiError(res, error, 'Impossible d’enregistrer votre date de naissance.');
+  } finally {
+    client?.release();
   }
 });
 

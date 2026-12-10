@@ -196,6 +196,8 @@ function createAuthService(pool) {
           ADD COLUMN IF NOT EXISTS account_photo_content_type VARCHAR(32),
           ADD COLUMN IF NOT EXISTS share_account_photo BOOLEAN NOT NULL DEFAULT TRUE;
         ALTER TABLE app_users ALTER COLUMN share_account_photo SET DEFAULT TRUE;
+        ALTER TABLE app_users ADD COLUMN IF NOT EXISTS birth_date DATE;
+        ALTER TABLE app_users ADD COLUMN IF NOT EXISTS birth_event_id UUID;
         ALTER TABLE app_users
           ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
         ALTER TABLE app_users
@@ -451,6 +453,16 @@ function createAuthService(pool) {
           UNIQUE (user_id, contact_user_id),
           CHECK (user_id <> contact_user_id)
         );
+        ALTER TABLE app_user_contacts ADD COLUMN IF NOT EXISTS phone VARCHAR(40);
+        ALTER TABLE app_user_contacts
+          ADD COLUMN IF NOT EXISTS first_name VARCHAR(120),
+          ADD COLUMN IF NOT EXISTS last_name VARCHAR(120),
+          ADD COLUMN IF NOT EXISTS email VARCHAR(254),
+          ADD COLUMN IF NOT EXISTS birth_date DATE,
+          ADD COLUMN IF NOT EXISTS city VARCHAR(120),
+          ADD COLUMN IF NOT EXISTS postal_code VARCHAR(20),
+          ADD COLUMN IF NOT EXISTS private_photo BYTEA,
+          ADD COLUMN IF NOT EXISTS private_photo_content_type VARCHAR(32);
         CREATE TABLE IF NOT EXISTS app_wellbeing_checkins (
           id UUID PRIMARY KEY,
           user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
@@ -1121,6 +1133,7 @@ function createAuthService(pool) {
     firstName,
     lastName,
     civility = 'unspecified',
+    birthDate,
     email,
     password,
     role,
@@ -1173,6 +1186,11 @@ function createAuthService(pool) {
     }
     if (!['mr', 'mrs', 'unspecified'].includes(civility)) {
       throw new AuthError(400, 'Sélectionnez une civilité valide.');
+    }
+    if (typeof birthDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(birthDate) ||
+        new Date(`${birthDate}T00:00:00Z`).toISOString().slice(0, 10) !== birthDate ||
+        birthDate < '1900-01-01' || birthDate > new Date().toISOString().slice(0, 10)) {
+      throw new AuthError(400, 'Saisissez votre date de naissance, qui ne peut pas être dans le futur.');
     }
     if (typeof isLegalGuardian !== 'boolean' || (isLegalGuardian && role !== 'aidant')) {
       throw new AuthError(400, 'Le statut de tuteur légal est réservé aux comptes aidants.');
@@ -1239,12 +1257,13 @@ function createAuthService(pool) {
             email_notifications_consent_at, sms_notifications_consent_at, terms_accepted_at, terms_version,
             first_name, last_name, civility, account_commune_name, account_commune_code,
             account_commune_latitude, account_commune_longitude,
-            delivery_street, delivery_postal_code, delivery_city, delivery_country, tablet_purchase_interest)
+            delivery_street, delivery_postal_code, delivery_city, delivery_country, tablet_purchase_interest,
+            birth_date)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
                  CASE WHEN $15 THEN 'pending' ELSE 'not_required' END,
                  CASE WHEN $13 THEN CURRENT_TIMESTAMP ELSE NULL END,
                  CASE WHEN $14 THEN CURRENT_TIMESTAMP ELSE NULL END,
-                 CURRENT_TIMESTAMP, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28)
+                 CURRENT_TIMESTAMP, $16, $17, $18, $19, $20,                  $21, $22, $23, $24, $25, $26, $27, $28, $29)
          RETURNING id, senior_id, name, first_name, last_name, civility, share_account_photo, email, role, verification_status,
                    home_latitude, home_longitude, service_radius_km,
                    is_legal_guardian, guardian_verification_status, account_commune_name, account_commune_code,
@@ -1277,9 +1296,18 @@ function createAuthService(pool) {
           deliveryAddress?.postalCode ?? null,
           deliveryAddress?.city ?? null,
           deliveryAddress?.country ?? null,
-          tabletInterest
+          tabletInterest,
+          birthDate
         ]
       );
+      const birthdayEventId = randomUUID();
+      await client.query(
+        `INSERT INTO app_personal_events
+           (id, owner_user_id, title, starts_at, duration_minutes, recurrence, birth_date)
+         VALUES ($1, $2, $3, ($4::date + TIME '09:00') AT TIME ZONE 'Europe/Paris', 15, 'yearly', $4::date)`,
+        [birthdayEventId, userId, `Anniversaire de ${normalizedName}`, birthDate]
+      );
+      await client.query('UPDATE app_users SET birth_event_id = $2 WHERE id = $1', [userId, birthdayEventId]);
       rows[0].senior_name = normalizedSeniorName || null;
       const token = await createSession(client, userId);
       await client.query('COMMIT');

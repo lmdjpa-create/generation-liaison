@@ -9,6 +9,7 @@
   <link rel="apple-touch-icon" href="/logo-generation-liaison.jpg">
   <title>Administration — Génération Liaison</title>
   <script src="/language.js"></script>
+  <script src="/accessibility-controls.js" defer></script>
   <style>
     :root {
       color-scheme: light;
@@ -28,7 +29,7 @@
       margin: 0;
       background: var(--background);
       color: var(--ink);
-      font: 15px/1.5 "Segoe UI", Arial, sans-serif;
+      font: 0.9375rem/1.5 "Segoe UI", Arial, sans-serif;
     }
 
     button, input, select { font: inherit; }
@@ -168,12 +169,16 @@
     .topbar .brand-mark { background: rgba(255, 255, 255, .18); }
     .topbar .button.secondary { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .45); color: #fff; }
     .topbar .button.secondary:hover { background: rgba(255, 255, 255, .26); }
+    .topbar .button.public-agenda-link { background: #17684f; border-color: #17684f; color: #fff; }
+    .topbar .button.public-agenda-link:hover { background: #10513c; }
     .shell { width: min(1800px, calc(100% - 32px)); }
-    .admin-body { display: block; }
-    .side-nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; padding: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
-    .nav-item { display: flex; flex: 1 1 auto; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 10px 16px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font-weight: 700; white-space: nowrap; }
+    .admin-body { display: grid; grid-template-columns: 250px minmax(0, 1fr); align-items: start; gap: 20px; margin-top: 16px; }
+    .side-nav { position: sticky; top: 16px; display: grid; gap: 4px; max-height: calc(100vh - 32px); overflow-y: auto; padding: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
+    .nav-item { display: flex; align-items: center; justify-content: flex-start; gap: 10px; min-width: 0; min-height: 48px; padding: 10px 12px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font-weight: 700; text-align: left; }
+    .nav-item span { flex: 0 0 24px; text-align: center; }
     .nav-item:hover { background: var(--mint); }
     .nav-item.active { background: var(--green); color: #fff; }
+    .nav-item:focus-visible { outline: 3px solid #163b72; outline-offset: -3px; }
     .admin-content { min-width: 0; }
     .admin-content .stats { margin-top: 0; grid-template-columns: repeat(6, minmax(0, 1fr)); }
     .stat-card { border-left: 5px solid var(--green); box-shadow: var(--shadow); }
@@ -191,6 +196,10 @@
     .account-line select { min-width: 170px; }
     .account-line .button { min-height: 40px; padding: 6px 14px; }
     @media (max-width: 1050px) { .admin-content .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 900px) {
+      .admin-body { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+      .side-nav { position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: none; overflow: visible; }
+    }
     @media (max-width: 700px) { .admin-content .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
     .panel { --accent: #147d5b; --tint: #edf8f1; border-top: 5px solid var(--accent); }
@@ -347,7 +356,7 @@
   </style>
   <link rel="stylesheet" href="/accessibility.css">
 </head>
-<body>
+<body data-gl-hide-toolbar>
   <main class="shell">
     <section id="login-view" class="login-card">
       <div class="brand"><span class="brand-mark" aria-hidden="true">🤝</span><span>Génération Liaison</span></div>
@@ -374,7 +383,7 @@
         <div class="brand"><span class="brand-mark" aria-hidden="true">🤝</span><span>Administration Génération Liaison</span></div>
         <div class="top-actions">
           <span id="admin-name" class="muted"></span>
-          <a class="button secondary" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer">Agenda des sorties (site externe)</a>
+          <a class="button secondary public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer">Agenda des sorties</a>
           <button id="refresh-button" class="button secondary" type="button">Actualiser</button>
           <button id="logout-button" class="button secondary" type="button">Déconnexion</button>
         </div>
@@ -1959,7 +1968,7 @@
       filter.value = state;
       renderAccounts(adminAccountsCache, adminLimitsCache);
       filter.focus({ preventScroll: true });
-      document.getElementById('accounts-body').closest('.table-wrap').scrollIntoView({ block: 'start', behavior: 'smooth' });
+      document.getElementById('accounts-body').closest('.table-wrap').scrollIntoView({ block: 'start', behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth' });
     }
 
     function renderRecentAdminAccounts(accounts) {

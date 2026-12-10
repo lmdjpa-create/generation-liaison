@@ -8,6 +8,7 @@ const { createExchange } = require('./exchange');
 const { ApiError, fail } = require('./validation');
 const { loadLocalEnvironment, readConfig } = require('./config');
 const { createMail } = require('./mail');
+const { gatewayClientIp } = require('./passerelle');
 
 const BODY_LIMIT = 16384;
 
@@ -138,6 +139,9 @@ function createApplication({ config = readConfig(), store = openStore({ dataDir:
         req.resume();
         return send(res, 503, { code: 'maintenance', message: 'Service temporairement indisponible.' });
       }
+      const health = req.method === 'GET' && pathname === '/health';
+      const ip = config.gatewaySecret && !health ?
+        gatewayClientIp(req.headers, config.gatewaySecret) : (req.socket.remoteAddress || 'unknown');
       const origin = req.headers.origin;
       const ownOrigin = config.publicOrigin || `http://${req.headers.host}`;
       if (origin) {
@@ -184,8 +188,7 @@ function createApplication({ config = readConfig(), store = openStore({ dataDir:
       if (config.promotionUrl && target.local) {
         res.setHeader('Link', `<${config.promotionUrl}>; rel="related"; title="Generation Liaison"`);
       }
-      const ctx = { search: url.searchParams, params: pathname.match(target.pattern).slice(1),
-        ip: req.socket.remoteAddress || 'unknown' };
+      const ctx = { search: url.searchParams, params: pathname.match(target.pattern).slice(1), ip };
       if (target.authenticated) Object.assign(ctx, auth.authenticate(req.headers.authorization));
       if (target.optionalAuth && req.headers.authorization) Object.assign(ctx, auth.authenticate(req.headers.authorization));
       if (target.admin) requireAdmin(ctx.account);

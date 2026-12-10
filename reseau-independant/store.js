@@ -29,15 +29,59 @@ function getDataDirectory() {
   return configured;
 }
 
-function openStore({ memory = false, now = () => Date.now() } = {}) {
+function getExpectedDatabaseId() {
+  const expectedId = process.env.RESEAU_EXPECTED_DATABASE_ID;
+  if (expectedId !== undefined && !/^[a-f0-9]{32}$/u.test(expectedId)) {
+    throw new Error('RESEAU_EXPECTED_DATABASE_ID doit contenir 32 caractères hexadécimaux minuscules.');
+  }
+  if (expectedId !== undefined && process.env.RESEAU_REQUIRE_EXISTING_DB !== 'true') {
+    throw new Error('RESEAU_EXPECTED_DATABASE_ID requiert RESEAU_REQUIRE_EXISTING_DB=true.');
+  }
+  return expectedId;
+}
+
+function checkExpectedDatabaseId(db, expectedId) {
+  if (expectedId === undefined) return;
+  const identity = db.prepare("SELECT value FROM settings WHERE key='database_id'").get();
+  if (!identity || identity.value !== expectedId) throw new Error('L’identité de la base ne correspond pas à celle attendue.');
+}
+
+function openStore({ memory = false, now = () => Date.now(), createNew = false } = {}) {
+  if (memory && createNew) throw new Error('Une base en mémoire ne peut pas être initialisée sur le disque.');
   let filename = ':memory:';
   if (!memory) {
+    const requireExisting = process.env.RESEAU_REQUIRE_EXISTING_DB;
+    if (requireExisting !== undefined && !['true', 'false'].includes(requireExisting)) {
+      throw new Error('RESEAU_REQUIRE_EXISTING_DB doit valoir true ou false.');
+    }
+    const expectedId = getExpectedDatabaseId();
+    if (createNew && expectedId !== undefined) {
+      throw new Error('Retirez RESEAU_EXPECTED_DATABASE_ID avant d’initialiser une nouvelle base.');
+    }
+    if (requireExisting === 'true' && process.env.RESEAU_DATA_DIR === undefined) {
+      throw new Error('RESEAU_DATA_DIR doit désigner le dossier de la base existante.');
+    }
     const dir = getDataDirectory();
     if (fs.existsSync(dir) && fs.lstatSync(dir).isSymbolicLink()) throw new Error('Le dossier de données ne doit pas être un lien symbolique.');
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     filename = path.join(dir, 'reseau.sqlite');
-    if (fs.existsSync(filename) && fs.lstatSync(filename).isSymbolicLink()) throw new Error('La base ne doit pas être un lien symbolique.');
-    const handle = fs.openSync(filename, 'a', 0o600);
+    const file = fs.lstatSync(filename, { throwIfNoEntry: false });
+    if (file && file.isSymbolicLink()) throw new Error('La base ne doit pas être un lien symbolique.');
+    if (createNew && ['-wal', '-shm', '-journal'].some(suffix => fs.lstatSync(filename + suffix, { throwIfNoEntry: false }))) {
+      throw new Error('Des fichiers associés à une base existent déjà ; vérifiez-les avant toute initialisation.');
+    }
+    if (requireExisting === 'true' && !createNew) {
+      if (!file || !file.isFile()) {
+        throw new Error('Une base du réseau existante est requise ; aucune base n’a été créée.');
+      }
+      const existing = new DatabaseSync(filename, { readOnly: true });
+      try {
+        const tables = existing.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name IN ('settings','accounts','sessions','posts')").all();
+        if (tables.length !== 4) throw new Error('La base existante ne contient pas les tables essentielles du réseau.');
+        checkExpectedDatabaseId(existing, expectedId);
+      } finally { existing.close(); }
+    }
+    const handle = fs.openSync(filename, createNew ? 'wx' : requireExisting === 'true' ? 'r+' : 'a', 0o600);
     fs.closeSync(handle);
     fs.chmodSync(filename, 0o600);
   }
@@ -65,6 +109,11 @@ function openStore({ memory = false, now = () => Date.now() } = {}) {
       status TEXT NOT NULL CHECK(status IN ('pending','published','removed')), created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS posts_status_idx ON posts(status, created_at);
+    CREATE INDEX IF NOT EXISTS posts_owner_idx ON posts(owner_id, created_at, id);
+    CREATE TABLE IF NOT EXISTS event_announcements (
+      post_id TEXT PRIMARY KEY REFERENCES posts(id) ON DELETE CASCADE,
+      event_date TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS service_drafts (
       account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
       kind TEXT NOT NULL CHECK(kind IN ('offer','request')),
@@ -86,6 +135,7 @@ function openStore({ memory = false, now = () => Date.now() } = {}) {
     db.exec("ALTER TABLE posts ADD COLUMN type TEXT NOT NULL DEFAULT 'local' CHECK(type IN ('local','professionnel'))");
   }
   db.prepare("INSERT OR IGNORE INTO settings(key,value) VALUES ('rate_secret',?)").run(randomBytes(32).toString('hex'));
+  db.prepare("INSERT OR IGNORE INTO settings(key,value) VALUES ('database_id',?)").run(randomBytes(16).toString('hex'));
   const rateSecret = db.prepare("SELECT value FROM settings WHERE key='rate_secret'").get().value;
   function transaction(fn) {
     db.exec('BEGIN IMMEDIATE');
@@ -100,4 +150,4 @@ function openStore({ memory = false, now = () => Date.now() } = {}) {
   return { db, now, rateSecret, transaction, purge, close: () => db.close() };
 }
 
-module.exports = { openStore, searchKey, getDataDirectory };
+module.exports = { openStore, searchKey, getDataDirectory, getExpectedDatabaseId, checkExpectedDatabaseId };

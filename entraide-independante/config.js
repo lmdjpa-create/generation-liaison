@@ -53,6 +53,11 @@ function readConfig(env = process.env) {
     throw new Error('ENTRAIDE_BACKUP_ENABLED doit valoir true ou false.');
   }
   const backupCredentials = env.ENTRAIDE_BACKUP_ENABLED === 'true' ? readBackupCredentials(env) : null;
+  const gatewaySecret = env.ENTRAIDE_GATEWAY_SECRET === undefined ? '' : env.ENTRAIDE_GATEWAY_SECRET;
+  if (env.ENTRAIDE_GATEWAY_SECRET !== undefined &&
+      (typeof gatewaySecret !== 'string' || !/^[a-f0-9]{64}$/u.test(gatewaySecret))) {
+    throw new Error('ENTRAIDE_GATEWAY_SECRET doit contenir 64 caractères hexadécimaux minuscules.');
+  }
   const origin = key => {
     const value = env[key] || '';
     if (!value) return '';
@@ -101,7 +106,7 @@ function readConfig(env = process.env) {
   }
   if (mailKey && (mailKey.length > 512 || /[\s\r\n]/u.test(mailKey))) throw new Error('ENTRAIDE_RESEND_API_KEY invalide.');
   const normalizedMailFrom = mailFrom ? email(mailFrom) : '';
-  return { host, port, dataDir, publicOrigin, allowedOrigin, pilotCity, promotionUrl, mailKey, mailFrom: normalizedMailFrom, requireVerifiedEmail, backupCredentials,
+  return { host, port, dataDir, publicOrigin, allowedOrigin, pilotCity, promotionUrl, mailKey, mailFrom: normalizedMailFrom, requireVerifiedEmail, backupCredentials, gatewaySecret,
     maintenance: env.ENTRAIDE_MAINTENANCE === 'true',
     enabled: env.ENABLE_LOCAL_EXCHANGE === 'true' };
 }

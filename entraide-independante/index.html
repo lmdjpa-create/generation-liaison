@@ -49,9 +49,12 @@
     #listing-search-form { display: grid; grid-template-columns: 2fr 1.4fr 1fr auto; align-items: end; gap: .75rem; padding: 1rem; background: #e7f0e8; border-radius: .8rem; }
     #listing-search-form .field { margin: 0; min-width: 0; }
     #listing-search-form .row { align-items: stretch; }
+    .kind-shortcuts { margin: 1rem 0 0; }
+    .kind-shortcuts button[aria-pressed="true"] { background: #166445; color: #fff; }
     #listings { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
     #listings .listing { box-shadow: 0 3px 12px rgba(24, 58, 50, .07); }
     #listings .listing h3 { font-size: 1.25rem; }
+    .listing-city-filter { margin: 0 0 .75rem; }
     .notice { border-left: 4px solid #6b876e; background: #edf3ee; padding: 1rem; border-radius: .5rem; margin: 1rem 0; }
     .warning { border-color: #a66007; background: #fff6e5; color: #654300; }
     #feedback { border: 1px solid #166445; padding: 1rem; border-radius: .6rem; margin: 1rem 0; background: #e6f3e9; overflow-wrap: anywhere; }
@@ -117,6 +120,12 @@
     <section class="panel" id="annonces" aria-labelledby="listings-title">
       <div class="row"><h2 id="listings-title">Les annonces locales</h2><a id="deposit-link" class="button" href="#compte" hidden>Déposer une annonce</a><button id="refresh-listings" class="secondary" type="button">Actualiser les annonces</button></div>
       <p class="notice warning"><strong>Ni vente ni paiement.</strong> Ne publiez aucun nom réel, email, téléphone, adresse précise ou information médicale. Les textes doivent être contrôlés par l’équipe avant publication. La commune est déclarative, pas une preuve de résidence.</p>
+      <div class="row kind-shortcuts" role="group" aria-label="Filtrer rapidement par type d’annonce">
+        <button type="button" class="secondary" data-kind-shortcut="" aria-pressed="true">Tout voir</button>
+        <button type="button" class="secondary" data-kind-shortcut="don" aria-pressed="false">Dons</button>
+        <button type="button" class="secondary" data-kind-shortcut="troc" aria-pressed="false">Troc</button>
+      </div>
+      <p class="muted">Ces raccourcis appliquent aussi les mots et la commune saisis ci-dessous.</p>
       <form id="listing-search-form">
         <div class="field"><label for="listing-search">Rechercher un objet ou un mot</label><input id="listing-search" type="search" maxlength="100" autocomplete="off"></div>
         <div class="field"><label for="city-filter">Commune</label><input id="city-filter" type="search" placeholder="Nom de la commune" maxlength="80" autocomplete="off"></div>
@@ -380,6 +389,7 @@
         for (const id of ['contacts', 'admin-listings', 'admin-reports']) $(id).replaceChildren();
         $('listing-search-form').reset();
         listingFilters = { q: '', city: '', kind: '' };
+        updateKindShortcuts();
         renderSession();
         renderListings();
       }
@@ -456,6 +466,15 @@
           listings.length ? `${listings.length} annonce(s) chargée(s) correspondant à votre recherche. Les annonces en attente ne sont visibles que par leur auteur.` : 'Aucune annonce correspondant à cette recherche.';
         for (const row of listings) {
           const article = listingBody(row);
+          const cityButton = button(`Voir les annonces vers ${row.city}`, async () => {
+            $('city-filter').value = row.city;
+            $('city-filter').focus();
+            await applyListingFilters({
+              q: $('listing-search').value.trim(), city: row.city, kind: $('kind-filter').value
+            });
+          });
+          cityButton.classList.add('listing-city-filter');
+          article.append(cityButton);
           const actions = node('div', undefined, { class: 'row' });
           if (user && row.own) {
             article.append(node('p', 'Votre annonce', { class: 'muted' }));
@@ -998,6 +1017,7 @@
       });
       async function applyListingFilters(filters) {
         listingFilters = filters;
+        updateKindShortcuts();
         listings = [];
         $('listings').replaceChildren();
         $('more-listings').hidden = true;
@@ -1009,6 +1029,18 @@
           throw error;
         }
       }
+      function updateKindShortcuts() {
+        document.querySelectorAll('[data-kind-shortcut]').forEach(control => {
+          control.setAttribute('aria-pressed', String(control.dataset.kindShortcut === listingFilters.kind));
+        });
+      }
+      document.querySelectorAll('[data-kind-shortcut]').forEach(control => control.addEventListener('click', () => {
+        if (!$('listing-search-form').reportValidity()) return;
+        $('kind-filter').value = control.dataset.kindShortcut;
+        run(control, () => applyListingFilters({
+          q: $('listing-search').value.trim(), city: $('city-filter').value.trim(), kind: control.dataset.kindShortcut
+        }));
+      }));
       $('listing-search-form').addEventListener('submit', event => {
         event.preventDefault();
         if (!$('listing-search-form').reportValidity()) return;

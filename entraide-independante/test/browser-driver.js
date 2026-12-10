@@ -36,7 +36,7 @@ async function launchBrowser() {
       child.kill('SIGTERM');
       await Promise.race([exit, pause(5000)]);
     }
-    fs.rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 });
+    fs.rmSync(directory, { recursive: true, force: true, maxRetries: 12, retryDelay: 150 });
   }
   try {
     const endpoint = await new Promise((resolve, reject) => {

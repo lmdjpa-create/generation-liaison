@@ -6,7 +6,7 @@ Les styles et scripts sont contenus dans `index.html` et utilisent les routes du
 
 ## Parcours
 
-- Annonces approuvées consultables sans compte, recherche par mots, commune et type sur l'ensemble des annonces visibles, pagination et actualisation. Les filtres sont regroupés et les annonces présentées en cartes adaptées aux petits écrans. Le bouton de dépôt dirige vers le compte tant que les conditions de participation ne sont pas remplies, puis vers le formulaire ; il disparaît lorsque le pilote est indisponible. Aucune identité de donneur n'est inférée depuis une annonce.
+- Annonces approuvées consultables sans compte, recherche par mots, commune et type sur l'ensemble des annonces visibles, pagination et actualisation. Les raccourcis « Tout voir », « Dons » et « Troc » appliquent aussi les mots et la commune saisis. Chaque carte permet de filtrer par sa commune, en conservant les mots et le type saisis ; la recherche de commune peut aussi inclure des noms proches. Les filtres sont regroupés et les annonces présentées en cartes adaptées aux petits écrans. Le bouton de dépôt dirige vers le compte tant que les conditions de participation ne sont pas remplies, puis vers le formulaire ; il disparaît lorsque le pilote est indisponible. Aucune identité de donneur n'est inférée depuis une annonce.
 - Inscription gratuite ou connexion à un compte **indépendant**. Consentement distinct pour l'inscription et la participation volontaire. Le mot de passe et l'email Génération Liaison ne sont jamais récupérés.
 - Changement du mot de passe indépendant après vérification de l'ancien ; confirmation du nouveau mot de passe et déconnexion de toutes les sessions. Si l'envoi est configuré, vérification de l'email puis récupération en cas d'oubli par code à usage unique ; seule une adresse déjà vérifiée est récupérable. Sans configuration d'envoi, ces fonctions restent indisponibles.
 - Dépôt après contrôle explicite des textes ; modification par l'auteur tant que l'annonce est en attente, retrait par auteur, signalement à l'équipe. Une modification concurrente impose une actualisation ; une annonce publiée ne peut être modifiée.
@@ -21,6 +21,10 @@ Les styles et scripts sont contenus dans `index.html` et utilisent les routes du
 Les jetons restent uniquement dans la mémoire de l'onglet : ni cookie, stockage navigateur, URL ni lien externe. Un rechargement nécessite une connexion. Déconnexion/expiration effacent immédiatement la vue et les brouillons privés ; une réponse arrivée tardivement ne peut pas repeupler une autre session. Les textes de l'API sont insérés par `textContent`, jamais comme HTML.
 
 Les trois rubriques comportent le lien demandé `https://generation-liaison.fr/`, distinct d'un emplacement **« Publicité · en préparation »**. Aucune publicité réelle, cookie, suivi ou fournisseur supposé. Réseau social et agenda restent indisponibles ; la fédération avec Génération Liaison est explicitement non opérationnelle.
+
+Les pages locales séparées `reseau-independant\index.html` et `agenda-independant\index.html` sont des maquettes non publiées. L'agenda propose une démonstration locale de recherche par commune fictive et catégorie : les trois exemples sont inventés, aucune saisie n'est transmise ou conservée et aucun événement réel ni inscription n'est disponible. Le réseau propose un fil fictif, un aperçu de texte et des réactions uniquement dans la page : rien n'est partagé ni conservé au rechargement.
+
+Un agenda local distinct permet également de consulter et d'ajouter des événements sur l'ordinateur, sans serveur accessible au public. Il n'implémente pas les comptes, le dépôt en ligne, la modération ou les inscriptions ; voir `agenda-independant\README.md`.
 
 ## Tests
 

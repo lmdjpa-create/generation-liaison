@@ -4,7 +4,7 @@ const http = require('node:http');
 const { createHash, randomUUID } = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { searchDatatourisme } = require('./datatourisme');
+const { searchDatatourisme, validRadius } = require('./datatourisme');
 const { searchCollectivite, sources: collectivites } = require('./collectivites');
 const { findCommunes } = require('./communes');
 const { validDate, parsePeriods } = require('./periodes');
@@ -168,18 +168,29 @@ function createServer(dataFile, options = {}) {
         const types = parsed.searchParams.getAll('type');
         const pages = parsed.searchParams.getAll('page');
         const postals = parsed.searchParams.getAll('postal');
+        const latitudes = parsed.searchParams.getAll('latitude');
+        const longitudes = parsed.searchParams.getAll('longitude');
+        const radiuses = parsed.searchParams.getAll('radius');
+        const hasRadius = latitudes.length + longitudes.length + radiuses.length > 0;
+        const radiusValid = latitudes.length === 1 && longitudes.length === 1 && radiuses.length === 1 &&
+          [latitudes[0], longitudes[0], radiuses[0]].every(value => /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/iu.test(value)) &&
+          validRadius(Number(latitudes[0]), Number(longitudes[0]), Number(radiuses[0]));
         const type = types[0] || 'tous';
         const pageText = pages[0] || '1';
-        if ([...parsed.searchParams.keys()].some(key => !['commune', 'type', 'page', 'postal'].includes(key)) ||
+        if ([...parsed.searchParams.keys()].some(key => !['commune', 'type', 'page', 'postal', 'latitude', 'longitude', 'radius'].includes(key)) ||
             communes.length !== 1 || communes[0].trim().length < 2 || communes[0].length > 80 ||
             /[#\u0000-\u001f\u007f]/u.test(communes[0]) || types.length > 1 || pages.length > 1 ||
             postals.length > 1 || (postals.length && !/^\d{5}$/u.test(postals[0])) ||
+            (hasRadius && (!radiusValid || postals.length)) ||
             !['tous', 'brocante'].includes(type) || !/^[1-9]\d{0,2}$/u.test(pageText) || Number(pageText) > 100) {
           respond(400, 'text/plain; charset=utf-8', 'Paramètres de recherche invalides.');
           return;
         }
         try {
-          const result = await searchDatatourisme(communes[0].trim(), { type, page: Number(pageText), postal: postals[0] || '', fetchImpl: options.fetchDatatourisme });
+          const result = await searchDatatourisme(communes[0].trim(), {
+            type, page: Number(pageText), postal: postals[0] || '', fetchImpl: options.fetchDatatourisme,
+            ...(hasRadius ? { latitude: Number(latitudes[0]), longitude: Number(longitudes[0]), radius: Number(radiuses[0]) } : {})
+          });
           respond(200, 'application/json; charset=utf-8', JSON.stringify(result));
         } catch (error) {
           console.error('Agenda local : recherche DATAtourisme impossible.', error.message);

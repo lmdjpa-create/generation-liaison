@@ -10,6 +10,8 @@ const { openStore, searchKey } = require('./store');
 
 const assets = new Map([
   ['/', ['application-v2.html', 'text/html; charset=utf-8']],
+  ['/evenements', ['evenements.html', 'text/html; charset=utf-8']],
+  ['/evenements.js', ['evenements.js', 'text/javascript; charset=utf-8']],
   ['/application.js', ['application-v2.js', 'text/javascript; charset=utf-8']],
   ['/application.css', ['application-v2.css', 'text/css; charset=utf-8']],
   ['/media/exemple-1.webm', ['media/exemple-1.webm', 'video/webm']],
@@ -19,10 +21,14 @@ const assets = new Map([
 const headers = {
   'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
-  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src 'self' blob:; frame-src https://lmdjpa-create.github.io/generation-liaison/; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 };
 
 const maxVideoBytes = 20 * 1024 * 1024;
+function logInternalError(error) {
+  const code = error && typeof error.code === 'string' && /^[A-Z0-9_]{1,60}$/u.test(error.code) ? error.code : 'INTERNAL';
+  console.error('Erreur interne du réseau local.', code);
+}
 async function videoBody(req) {
   const chunks = [];
   let length = 0;
@@ -118,6 +124,15 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
       if (!req.url.startsWith('/') || req.url.startsWith('//')) fail(400, 'url', 'Adresse invalide.');
       const url = new URL(req.url, `http://${host}`);
       if (req.method !== 'GET' && req.headers.origin !== `http://${host}`) fail(403, 'origin', 'Origine locale requise.');
+      if (url.pathname === '/health' && req.method === 'GET') {
+        try {
+          db.prepare('SELECT key FROM settings LIMIT 1').get();
+          return send(200, { status: 'ok' });
+        } catch (error) {
+          logInternalError(error);
+          return send(503, { status: 'unavailable' });
+        }
+      }
       const asset = assets.get(url.pathname);
       if (req.method === 'GET' && asset) {
         if (asset[1] !== 'video/webm') return send(200, await fs.readFile(path.join(__dirname, asset[0]), 'utf8'), asset[1]);
@@ -138,6 +153,41 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
       }
       if (url.pathname === '/api/me' && req.method === 'GET') {
         return send(200, publicUser(account(req).account));
+      }
+      if (url.pathname === '/api/my-posts' && req.method === 'GET') {
+        const { account: user } = account(req);
+        const cursors = url.searchParams.getAll('before');
+        const statuses = url.searchParams.getAll('status');
+        if ([...url.searchParams.keys()].some(key => !['before', 'status'].includes(key)) || cursors.length > 1 || statuses.length > 1 ||
+            (statuses.length && !['pending', 'published', 'removed'].includes(statuses[0])) ||
+            (cursors.length && !/^[a-zA-Z0-9-]{1,128}$/u.test(cursors[0]))) fail(400, 'filter', 'Recherche invalide.');
+        const selectedStatus = statuses[0] || '';
+        const cursor = cursors.length
+          ? db.prepare("SELECT id,created_at FROM posts WHERE owner_id=? AND id=? AND (?='' OR status=?)")
+            .get(user.id, cursors[0], selectedStatus, selectedStatus)
+          : null;
+        if (cursors.length && !cursor) fail(409, 'changed', 'La liste a changé. Actualisez vos publications.');
+        const posts = db.prepare(`SELECT id,alias,city,text,type,status,created_at,
+          EXISTS(SELECT 1 FROM event_announcements WHERE post_id=posts.id) AS is_event,
+          EXISTS(SELECT 1 FROM post_videos WHERE post_id=posts.id) AS has_video
+          FROM posts WHERE owner_id=? AND (?='' OR status=?)
+          AND (?='' OR created_at < ? OR (created_at = ? AND id < ?))
+          ORDER BY created_at DESC,id DESC LIMIT 21`).all(user.id, selectedStatus, selectedStatus, cursor ? cursor.id : '',
+          cursor ? cursor.created_at : '', cursor ? cursor.created_at : '', cursor ? cursor.id : '');
+        const hasMore = posts.length > 20;
+        if (hasMore) posts.pop();
+        return send(200, { posts, nextCursor: hasMore ? posts[posts.length - 1].id : null });
+      }
+      const withdraw = url.pathname.match(/^\/api\/my-posts\/([^/]+)\/withdraw$/u);
+      if (withdraw && req.method === 'POST') {
+        const { account: user } = account(req);
+        const id = uuid(withdraw[1]);
+        object(await body(req), []);
+        const post = db.prepare('SELECT status FROM posts WHERE id=? AND owner_id=?').get(id, user.id);
+        if (!post) fail(404, 'not_found', 'Publication introuvable.');
+        const result = db.prepare("UPDATE posts SET status='removed' WHERE id=? AND owner_id=? AND status IN ('pending','published')").run(id, user.id);
+        if (!result.changes) fail(409, 'changed', 'Cette publication a déjà été retirée.');
+        return send(200, { status: 'removed' });
       }
       if (url.pathname === '/api/logout' && req.method === 'POST') {
         await body(req);
@@ -194,6 +244,51 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
           return next;
         });
         return send(200, { revision: nextRevision });
+      }
+      if (url.pathname === '/api/events' && req.method === 'GET') {
+        const cursors = url.searchParams.getAll('before');
+        const cities = url.searchParams.getAll('city');
+        if ([...url.searchParams.keys()].some(key => !['before', 'city'].includes(key)) || cursors.length > 1 || cities.length > 1 ||
+            (cities.length && (cities[0].length > 80 || /[\u0000-\u001f\u007f]/u.test(cities[0]))) ||
+            (cursors.length && !/^[a-zA-Z0-9-]{1,128}$/u.test(cursors[0]))) fail(400, 'filter', 'Recherche invalide.');
+        const cursor = cursors.length ? db.prepare(`SELECT p.id,p.created_at FROM posts p
+          JOIN event_announcements e ON e.post_id=p.id WHERE p.id=? AND p.status='published'`).get(cursors[0]) : null;
+        if (cursors.length && !cursor) fail(409, 'changed', 'Les annonces ont changé. Actualisez la liste.');
+        const city = searchKey(cities[0] || '');
+        const posts = db.prepare(`SELECT p.id,p.alias,p.city,p.text,p.created_at,e.event_date FROM posts p
+          JOIN event_announcements e ON e.post_id=p.id WHERE p.status='published'
+          AND (?='' OR reseau_search_key(p.city)=?)
+          AND (?='' OR p.created_at < ? OR (p.created_at = ? AND p.id < ?))
+          ORDER BY p.created_at DESC,p.id DESC LIMIT 101`).all(city, city, cursor ? cursor.id : '',
+          cursor ? cursor.created_at : '', cursor ? cursor.created_at : '', cursor ? cursor.id : '');
+        const hasMore = posts.length > 100;
+        if (hasMore) posts.pop();
+        return send(200, { posts, nextCursor: hasMore ? posts[posts.length - 1].id : null });
+      }
+      if (url.pathname === '/api/events' && req.method === 'POST') {
+        const { account: user } = account(req, false, true);
+        const input = object(await body(req), ['alias', 'city', 'title', 'date', 'time', 'description']);
+        const alias = text(input.alias, 60, 'pseudo');
+        const city = text(input.city, 80, 'commune');
+        const title = text(input.title, 80, 'titre');
+        const description = text(input.description, 500, 'description');
+        const date = input.date;
+        if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(date) || date < '0001-01-01' ||
+            !Number.isFinite(Date.parse(`${date}T00:00:00Z`)) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date) {
+          fail(400, 'date', 'Date de l’événement invalide.');
+        }
+        const time = input.time === undefined ? '' : input.time;
+        if (typeof time !== 'string' || (time && !/^(?:[01]\d|2[0-3]):[0-5]\d$/u.test(time))) {
+          fail(400, 'time', 'Heure de début invalide.');
+        }
+        const id = randomUUID();
+        store.transaction(() => {
+          actionLimit(user.id, 'post', 10);
+          db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,type,status,created_at) VALUES (?,?,?,?,?,'local','pending',?)")
+            .run(id, user.id, alias, city, `Événement : ${title}\nDate : ${date}${time ? ` à ${time}` : ''}\n${description}`, timestamp());
+          db.prepare('INSERT INTO event_announcements(post_id,event_date) VALUES (?,?)').run(id, date);
+        });
+        return send(201, { id, status: 'pending' });
       }
       if (url.pathname === '/api/posts' && req.method === 'GET') {
         const types = url.searchParams.getAll('type');
@@ -273,9 +368,12 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
       const video = url.pathname.match(/^\/api\/posts\/([^/]+)\/video$/u);
       if (video && req.method === 'GET') {
         const id = uuid(video[1]);
-        const record = db.prepare('SELECT p.status,v.content_type,v.content FROM posts p JOIN post_videos v ON v.post_id=p.id WHERE p.id=?').get(id);
+        const record = db.prepare('SELECT p.status,p.owner_id,v.content_type,v.content FROM posts p JOIN post_videos v ON v.post_id=p.id WHERE p.id=?').get(id);
         if (!record || record.status === 'removed') fail(404, 'not_found', 'Vidéo introuvable.');
-        if (record.status !== 'published') account(req, true);
+        if (record.status !== 'published') {
+          const session = account(req);
+          if (session.account.id !== record.owner_id) account(req, true);
+        }
         return sendVideo(req, res, record.content, record.content_type);
       }
       const report = url.pathname.match(/^\/api\/posts\/([^/]+)\/report$/u);
@@ -321,8 +419,7 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
       fail(404, 'not_found', 'Adresse introuvable.');
     } catch (error) {
       if (!(error instanceof ApiError)) {
-        const code = typeof error.code === 'string' && /^[A-Z0-9_]{1,60}$/u.test(error.code) ? error.code : 'INTERNAL';
-        console.error('Erreur interne du réseau local.', code);
+        logInternalError(error);
       }
       if (!res.headersSent) send(error instanceof ApiError ? error.status : 500,
         { error: error instanceof ApiError ? error.message : 'Erreur interne du réseau local.',
