@@ -8102,6 +8102,10 @@
         return /^(oui|d accord|ok|yes|agreed|okay)( merci| thanks| please| s il (vous|te) plait| louis)?$/.test(normaliserCommandeLouis(text));
     }
 
+    function refusEstLimiteLouis(content, item) {
+        return `${content}\n${item}`.length > 1800;
+    }
+
     function normaliserCommandeLouis(text) {
         return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
             .toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim()
@@ -9002,7 +9006,15 @@
         if (!accueilLouisActif(cycle)) return;
         if (cycle.user.role === 'senior' && !skipRecipe && !cycle.recipeProposed) {
             cycle.recipeProposed = true;
+            cycle.offer = 'recipe';
             repondreConversationLouis(cycle, 'Voulez-vous que je vous lise la recette du jour ? Dites oui ou non.', 'recipe-reading');
+            return;
+        }
+        if (cycle.user.role === 'senior' && !cycle.shoppingProposed &&
+            document.getElementById('senior-shopping-content')?.value.trim()) {
+            cycle.shoppingProposed = true;
+            cycle.offer = 'shopping';
+            repondreConversationLouis(cycle, 'Voulez-vous que je vous lise votre liste de courses ? Dites oui ou non. Vous pouvez aussi dire : ajoute du lait à ma liste.', 'recipe-reading');
             return;
         }
         const text = ['senior', 'aidant', 'pro'].includes(cycle.user.role)
@@ -9062,7 +9074,8 @@
         const request = read || /\b(ouvrir|ouvre|affiche|montre|open|show|je veux|je voudrais|j aimerais|peux tu|pouvez vous|quels sont|quelles sont)\b/.test(command) ||
             /^(louis )?(messages?|notifications?|carnet|journal|contacts?|rendez vous|agenda|appointments?|calendar)$/.test(command);
         let action = '';
-        if (request && /\b(messages?|notifications?)\b/.test(command)) action = 'messages';
+        if (/\b(ajoute|ajouter|mets|mettre|add)\b/.test(command) && /\b(liste|courses|list)\b/.test(command)) action = 'shopping-add';
+        else if (request && /\b(messages?|notifications?)\b/.test(command)) action = 'messages';
         else if (request && /\b(carnet|journal)\b/.test(command)) action = read ? 'read-journal' : 'journal';
         else if (request && /\b(rendez vous|agenda|appointments?|calendar)\b/.test(command)) action = read ? 'read-agenda' : 'agenda';
         else if (request && /\b(contacts?|proches?)\b/.test(command)) action = 'contacts';
@@ -9150,7 +9163,7 @@
         if (cycle.stage === 'recipe-reading' && !['repeat', 'stop'].includes(action)) {
             if (accordLectureLouis(transcript)) {
                 cycle.stage = 'commands';
-                executerCommandeLouis(cycle, 'recette du jour');
+                executerCommandeLouis(cycle, cycle.offer === 'shopping' ? 'liste de courses' : 'recette du jour');
             } else if (action === 'refuse' || /^(non|non merci|no|no thanks|no thank you|pas maintenant|not now)$/.test(normaliserCommandeLouis(transcript))) {
                 proposerSuiteLouis(cycle, { skipRecipe: true });
             } else {
@@ -9211,6 +9224,21 @@
         } else if (action === 'next-visit') {
             const visit = document.getElementById(`${cycle.prefix}-next-visit-text`)?.textContent?.trim();
             repondreConversationLouis(cycle, visit && !/^Chargement/.test(visit) ? visit : 'Je n’ai pas trouvé de prochaine visite.');
+        } else if (action === 'shopping-add' && cycle.user.role === 'senior') {
+            const heard = transcript.trim();
+            const item = (heard.match(/(?:ajoute|ajouter|mets|mettre)\s+(.+?)\s+(?:à|a|sur|dans|en)\s+(?:ma|la|mes)\s+(?:liste|courses)/i) ||
+                heard.match(/(?:ajoute|ajouter|mets|mettre)\s+(?:à|a|sur|dans)\s+(?:ma|la)\s+liste(?: de courses)?\s*:?\s*(.+)/i) ||
+                heard.match(/\badd\s+(.+?)\s+to\s+(?:my|the)\s+(?:shopping\s+)?list/i))?.[1]?.replace(/[.!?]+$/, '').trim();
+            const field = document.getElementById('senior-shopping-content');
+            if (!item || !shoppingListLoaded || !field) {
+                repondreConversationLouis(cycle, 'Je n’ai pas pu ajouter à votre liste. Dites par exemple : ajoute du lait à ma liste de courses.');
+            } else if (refusEstLimiteLouis(field.value, item)) {
+                repondreConversationLouis(cycle, 'Votre liste est trop longue pour ajouter cet article.');
+            } else {
+                field.value = field.value.trim() ? `${field.value.replace(/\s+$/, '')}\n${item}` : item;
+                document.getElementById('senior-shopping-save').click();
+                repondreConversationLouis(cycle, `${window.generationLiaisonTranslate('J’ai ajouté à votre liste de courses :')} ${item}.`);
+            }
         } else if (action === 'shopping' && cycle.user.role === 'senior') {
             const items = (document.getElementById('senior-shopping-content')?.value || '').split(/\r?\n/).map(item => item.trim()).filter(Boolean);
             repondreConversationLouis(cycle, items.length

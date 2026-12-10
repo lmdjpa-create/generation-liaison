@@ -306,6 +306,7 @@ test('Lia understands weather, time, passport and games requests', () => {
   assert.equal(context.comprendreCommandeLouis('Lia, quelle est ma prochaine visite ?'), 'next-visit');
   assert.equal(context.comprendreCommandeLouis('Lia, ouvre les réglages'), 'settings');
   assert.equal(context.comprendreCommandeLouis('Lis ma liste de courses'), 'shopping');
+  assert.equal(context.comprendreCommandeLouis('Ajoute du lait à ma liste de courses'), 'shopping-add');
   assert.equal(context.comprendreCommandeLouis('Quelle est la recette du jour ?'), 'recipe');
 });
 
