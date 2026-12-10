@@ -2554,8 +2554,13 @@
     <section class="form-card">
       <details class="senior-disclosure" id="aidant-key-contacts-details">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🧑‍⚕️</span><span>Contacts utiles</span></summary>
-        <p class="helper-text">Ces contacts sont visibles et modifiables par la personne accompagnée et tous ses aidants associés. Vérifiez régulièrement les numéros. En cas d’urgence en France, appelez le 15 ou le 112. Dans un autre pays, contactez les secours locaux.</p>
-        <p class="helper-text">Vous pouvez enregistrer autant de numéros que nécessaire.</p>
+        <details class="senior-disclosure senior-explanation" data-help-for="#aidant-key-contacts-form">
+          <summary>Explications</summary>
+          <div class="gl-help-bubble">
+            <p class="helper-text">Ces contacts sont visibles et modifiables par la personne accompagnée et tous ses aidants associés. Vérifiez régulièrement les numéros. Vous pouvez enregistrer autant de numéros que nécessaire.</p>
+          </div>
+        </details>
+        <p class="helper-text">En cas d’urgence en France, appelez le 15 ou le 112. Dans un autre pays, contactez les secours locaux.</p>
         <form id="aidant-key-contacts-form" class="form-grid">
           <label for="aidant-key-contact-name">Nom</label>
           <input id="aidant-key-contact-name" maxlength="120" required>
@@ -2573,10 +2578,10 @@
       <details class="senior-disclosure" id="aidant-tasks-details">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">✅</span>Tâches du quotidien</summary>
         <p id="aidant-tasks-person" class="helper-text" role="status" aria-live="polite"></p>
-        <p class="helper-text">Ces tâches sont visibles et modifiables par la personne accompagnée et tous ses aidants associés. Un intervenant ne voit que les tâches que vous lui attribuez depuis l’annuaire partagé. Évitez les informations médicales.</p>
         <details class="senior-disclosure senior-explanation" data-help-for="#aidant-tasks-refresh">
           <summary>Explications</summary>
           <div class="gl-help-bubble">
+            <p class="helper-text">Ces tâches sont visibles et modifiables par la personne accompagnée et tous ses aidants associés. Un intervenant ne voit que les tâches que vous lui attribuez depuis l’annuaire partagé. Évitez les informations médicales.</p>
         <p class="helper-text">Vous pouvez vous proposer ou attribuer une tâche à un aidant associé ou à un intervenant enregistré dans l’annuaire partagé. L’aidant peut accepter ou refuser la proposition. L’attribution à un intervenant ne confirme pas son accord. Les notifications ne garantissent pas la réception.</p>
         <p class="helper-text">Dates selon l’heure de Paris. Les rappels facultatifs se règlent dans Réglages.</p>
           </div>
@@ -2696,8 +2701,12 @@
     <section class="form-card">
       <details class="senior-disclosure" id="aidant-services-details">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">🏠</span>Services du quotidien</summary>
-        <p class="helper-text">Repas, coiffure et ménage à domicile. Cet espace est distinct du suivi des soins et ne transmet aucune donnée médicale aux prestataires. Les demandes doivent être confirmées par le partenaire ; les tarifs et paiements restent à définir.</p>
-        <div id="aidant-service-area" aria-live="polite">Chargement des services…</div>
+        <details class="senior-disclosure senior-explanation" data-help-for="#aidant-services-details > summary">
+          <summary>Explications</summary>
+          <div class="gl-help-bubble">
+            <p class="helper-text">Repas, coiffure et ménage à domicile. Cet espace est distinct du suivi des soins et ne transmet aucune donnée médicale aux prestataires. Les demandes doivent être confirmées par le partenaire ; les tarifs et paiements restent à définir.</p>
+          </div>
+        </details> aria-live="polite">Chargement des services…</div>
       </details>
     </section>
     <section class="form-card" id="aidant-daily-recipe">
