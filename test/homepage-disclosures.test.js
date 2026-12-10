@@ -705,3 +705,11 @@ test('opening the app does not wait for a connection check', () => {
   assert.doesNotMatch(source, /Vérification de la connexion\.\.\./);
   assert.match(source, /<a class="landing-login" href="\/app-mobile\.html">Ouvrir l’application en ligne/);
 });
+
+test('readable app text and weather controls stay senior-friendly', () => {
+  const app = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  assert.match(app, /\.helper-text \{[^}]*font-size: 0\.9375rem/);
+  assert.match(app, /\.schedule-notice \{[^}]*font-size: 1rem/);
+  assert.match(app, /weather-widget button \{ min-height: 48px/);
+  assert.match(app, /weather-widget details > summary \{ min-height: 44px/);
+});
