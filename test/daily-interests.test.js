@@ -325,3 +325,15 @@ test('written ingredients select recipes containing the requested ingredient', (
   `, context);
   assert.match(nodes.get('senior-recipe-title').textContent.toLowerCase(), /pomme/);
 });
+
+test('limites, signalement, contraste et orientation sont présents et nettoyés à la déconnexion', () => {
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  for (const id of ['settings-limits', 'settings-concern-report', 'high-contrast-toggle', 'reg-guide-q3']) {
+    assert.ok(source.includes(`id="${id}"`), id);
+  }
+  assert.match(source, /appelez le 15 ou le 112/);
+  assert.match(source, /'senior-large', 'high-contrast'/);
+  assert.match(server, /app\.post\('\/api\/account\/concern-report', requireAuth/);
+  assert.match(server, /confirmed !== true/);
+  assert.match(server, /app\.get\('\/api\/admin\/concern-reports', requireAuth, requireAdmin/);
+});

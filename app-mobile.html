@@ -1153,6 +1153,12 @@
         #louis-automatic-panel :is(button, input, textarea) {
             width: 100%; min-height: 48px; box-sizing: border-box; font: inherit;
         }
+        body.high-contrast { --ink: #000; --primary: #000; --brand: #005a3c; --brand-dark: #003d29; --brand-soft: #fff; --blue-soft: #fff; background: #fff; color: #000; }
+        body.high-contrast :is(.form-card, .screen-container, details, summary, input, select, textarea) { color: #000; border-color: #000; }
+        body.high-contrast :is(input, select, textarea, .form-card) { background: #fff; border: 2px solid #000; }
+        body.high-contrast button { border: 2px solid #000; }
+        body.high-contrast a { color: #00308f; text-decoration: underline; }
+        body.high-contrast :focus-visible { outline: 4px solid #000; outline-offset: 2px; }
     </style>
     <link rel="stylesheet" href="/accessibility.css">
 </head>
@@ -1273,6 +1279,32 @@
             <h3 tabindex="-1">Votre profil</h3>
             <p class="helper-text"><strong class="registration-highlight">L’accès de base à l’application est gratuit.</strong></p>
             <p class="helper-text">Une option Premium payante pour un futur carnet de soins est envisagée ; elle n’est pas encore disponible. Le carnet actuel concerne le quotidien et ne doit pas contenir de données de santé.</p>
+            <details class="senior-disclosure" id="reg-guide">
+                <summary>Je ne sais pas quel profil choisir</summary>
+                <p class="helper-text">Répondez à trois questions courtes pour être orienté(e).</p>
+                <label for="reg-guide-q1">1. Qui utilisera surtout le compte ?</label>
+                <select id="reg-guide-q1">
+                    <option value="">Choisissez</option>
+                    <option value="self">Moi, pour mon propre quotidien</option>
+                    <option value="other">Moi, pour aider une personne</option>
+                    <option value="work">Mon activité professionnelle</option>
+                </select>
+                <label for="reg-guide-q2">2. Où se trouve la personne accompagnée ?</label>
+                <select id="reg-guide-q2">
+                    <option value="">Choisissez</option>
+                    <option value="home">À domicile</option>
+                    <option value="residence">Dans une résidence ou un établissement</option>
+                </select>
+                <label for="reg-guide-q3">3. Quel est votre rôle ?</label>
+                <select id="reg-guide-q3">
+                    <option value="">Choisissez</option>
+                    <option value="family">Famille, proche ou tuteur</option>
+                    <option value="service">Intervenant, soignant ou prestataire de services</option>
+                    <option value="manager">Direction d’une entreprise ou d’une résidence</option>
+                    <option value="none">Aucun : je suis la personne accompagnée</option>
+                </select>
+                <p id="reg-guide-result" class="helper-text" role="status" aria-live="polite"></p>
+            </details>
             <label for="reg-role">Type de compte</label>
             <select id="reg-role">
                 <option value="">Choisissez votre profil</option>
@@ -3085,6 +3117,39 @@
     <h1>Réglages</h1>
     <button id="settings-logout" type="button" onclick="deconnecterUtilisateur()">Se déconnecter</button>
     <p><a href="/centre-aide.html" target="_blank" rel="noopener">Centre d’aide</a></p>
+    <section class="form-card" id="settings-accessibility">
+      <details class="senior-tab-disclosure">
+        <summary>Accessibilité : contraste élevé</summary>
+        <p>Renforce le contraste des textes et des boutons. Ce réglage est mémorisé sur cet appareil.</p>
+        <button type="button" id="high-contrast-toggle" aria-pressed="false" onclick="changerContrasteEleve()">Activer le contraste élevé</button>
+      </details>
+    </section>
+    <section class="form-card" id="settings-limits">
+      <details class="senior-tab-disclosure">
+        <summary>Limites et sécurité</summary>
+        <p><strong>En cas de danger immédiat, appelez le 15 ou le 112.</strong> N’attendez pas une réponse dans l’application.</p>
+        <ul>
+          <li>Génération Liaison ne remplace ni un dossier médical, ni un plan de soins, ni un service d’urgence.</li>
+          <li>Le carnet est réservé aux nouvelles du quotidien : n’y saisissez aucune donnée de santé ni de traitement.</li>
+          <li>Les messages et les notifications ne sont pas surveillés et ne garantissent pas la réception.</li>
+          <li>La personne accompagnée, ou son représentant vérifié, décide qui voit ses informations. L’accès peut être retiré à tout moment.</li>
+          <li>Les comptes des intervenants sont vérifiés avant activation, mais l’application ne vérifie ni l’assurance, ni la qualité du service. Demandez les justificatifs et un devis écrit avant toute intervention.</li>
+        </ul>
+      </details>
+    </section>
+    <section class="form-card" id="settings-concern-report">
+      <details class="senior-tab-disclosure">
+        <summary>Signaler une préoccupation non urgente</summary>
+        <p>Utilisez ce formulaire pour une préoccupation sur le service ou son usage. Il n’est pas surveillé en temps réel : en cas de danger immédiat, appelez le 15 ou le 112.</p>
+        <form id="concern-report-form" class="form-grid" onsubmit="event.preventDefault(); envoyerSignalement(this);">
+          <label for="concern-report-message">Décrivez la préoccupation, sans donnée de santé</label>
+          <textarea id="concern-report-message" rows="4" maxlength="1200" required></textarea>
+          <label class="notification-choice"><input id="concern-report-confirm" type="checkbox" required> Je confirme que ce texte ne contient aucune donnée de santé.</label>
+          <button type="submit">Envoyer le signalement</button>
+          <p id="concern-report-status" role="status" aria-live="polite"></p>
+        </form>
+      </details>
+    </section>
     <div class="form-card" id="settings-account-examples">
         <h2>Comptes exemples</h2>
         <p>Découvrez les espaces à partir de profils fictifs, sans modifier votre compte.</p>
@@ -5304,6 +5369,66 @@
         document.getElementById('senior-large-status').textContent = window.generationLiaisonTranslate(
             enabled ? 'Affichage agrandi activé.' : 'Affichage agrandi désactivé.'
         );
+        initialiserContrasteEleve(user);
+    }
+
+    function initialiserContrasteEleve(user) {
+        const enabled = !!user && localStorage.getItem(`generation-liaison-high-contrast-${user.id}`) === 'true';
+        document.body.classList.toggle('high-contrast', enabled);
+        const button = document.getElementById('high-contrast-toggle');
+        if (!button) return;
+        button.setAttribute('aria-pressed', String(enabled));
+        button.textContent = window.generationLiaisonTranslate(
+            enabled ? 'Désactiver le contraste élevé' : 'Activer le contraste élevé'
+        );
+    }
+
+    function changerContrasteEleve() {
+        if (!connectedUser) return;
+        const key = `generation-liaison-high-contrast-${connectedUser.id}`;
+        localStorage.setItem(key, String(localStorage.getItem(key) !== 'true'));
+        initialiserContrasteEleve(connectedUser);
+    }
+
+    async function envoyerSignalement(form) {
+        const status = document.getElementById('concern-report-status');
+        const button = form.querySelector('button[type="submit"]');
+        if (!isCurrentSession()) return;
+        button.disabled = true;
+        status.textContent = '';
+        try {
+            await readResponse(await fetch(`${SERVER_URL}/api/account/concern-report`, {
+                method: 'POST', headers: { ...authHeaders(false), 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    message: document.getElementById('concern-report-message').value,
+                    confirmed: document.getElementById('concern-report-confirm').checked
+                })
+            }));
+            form.reset();
+            status.textContent = window.generationLiaisonTranslate('Signalement envoyé. Merci. En cas de danger, appelez le 15 ou le 112.');
+        } catch (error) {
+            status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’envoyer votre signalement.');
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    function orienterInscription() {
+        const q1 = document.getElementById('reg-guide-q1').value;
+        const q2 = document.getElementById('reg-guide-q2').value;
+        const q3 = document.getElementById('reg-guide-q3').value;
+        const result = document.getElementById('reg-guide-result');
+        if (!q1 || !q2 || !q3) { result.textContent = ''; return; }
+        let role = 'aidant';
+        if (q1 === 'self' || q3 === 'none') role = 'senior';
+        else if (q3 === 'service') role = 'pro';
+        else if (q3 === 'manager' || (q1 === 'work' && q2 === 'residence')) role = 'establishment';
+        const select = document.getElementById('reg-role');
+        if (![...select.options].some(option => option.value === role)) return;
+        select.value = role;
+        select.dispatchEvent(new Event('change'));
+        result.textContent = window.generationLiaisonTranslate('Profil conseillé : {profil}. Vous pouvez le modifier ci-dessous.')
+            .replace('{profil}', select.options[select.selectedIndex].textContent);
     }
 
     function changerTailleSenior() {
@@ -15650,6 +15775,7 @@
             }
         });
         document.getElementById('reg-role').addEventListener('change', afficherChampsInscriptionProfessionnel);
+        ['reg-guide-q1', 'reg-guide-q2', 'reg-guide-q3'].forEach(id => document.getElementById(id).addEventListener('change', orienterInscription));
         document.getElementById('reg-legal-guardian').addEventListener('change', afficherChampsTutelle);
         document.getElementById('aidant-link-form').addEventListener('submit', async event => {
             event.preventDefault();
@@ -17474,7 +17600,7 @@
         reinitialiserAnnuairePartage();
         directoryLoadId++;
         document.getElementById('directory-results').replaceChildren();
-        document.body.classList.remove('senior-mode', 'senior-simple', 'senior-large', 'soft-workspace', 'simple-mode');
+        document.body.classList.remove('senior-mode', 'senior-simple', 'senior-large', 'high-contrast', 'soft-workspace', 'simple-mode');
         activeSeniorProfileId = '';
         localStorage.removeItem('generation-liaison-active-senior');
         directoryLocation = null;

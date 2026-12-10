@@ -749,6 +749,14 @@ function createAuthService(pool) {
         INSERT INTO app_ai_settings (id, enabled)
         VALUES (1, TRUE)
         ON CONFLICT (id) DO NOTHING;
+        CREATE TABLE IF NOT EXISTS app_concern_reports (
+          id UUID PRIMARY KEY,
+          user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          message VARCHAR(1200) NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS app_concern_reports_created_idx
+          ON app_concern_reports (created_at DESC);
         CREATE TABLE IF NOT EXISTS app_ai_profiles (
           user_id UUID PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
           enabled BOOLEAN NOT NULL DEFAULT FALSE,

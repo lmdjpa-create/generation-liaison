@@ -113,7 +113,8 @@ function canAccessAccountSettings(req) {
     (['GET', 'PUT'].includes(req.method) && req.path === '/api/account/birth-date') ||
     (['GET', 'PUT'].includes(req.method) && req.path === '/api/account/tablet-interest') ||
     (['GET', 'PUT', 'DELETE'].includes(req.method) && req.path === '/api/account/profile-photo') ||
-    (req.method === 'POST' && req.path === '/api/account/closure-request');
+    (req.method === 'POST' && req.path === '/api/account/closure-request') ||
+    (req.method === 'POST' && req.path === '/api/account/concern-report');
 }
 
 function canPendingProfessionalAccess(req) {
@@ -4958,6 +4959,42 @@ app.put('/api/account/profile', requireAuth, async (req, res) => {
     res.json({ civility, shareAccountPhoto: rows[0].share_account_photo });
   } catch (error) {
     sendApiError(res, error, 'Impossible de modifier votre profil.');
+  }
+});
+
+app.post('/api/account/concern-report', requireAuth, async (req, res) => {
+  const { message, confirmed } = req.body || {};
+  if (confirmed !== true) {
+    return res.status(400).json({ error: 'Confirmez que votre signalement ne contient aucune donnée de santé.' });
+  }
+  if (typeof message !== 'string' || message.trim().length < 5 || message.length > 1200) {
+    return res.status(400).json({ error: 'Décrivez votre préoccupation en 5 à 1 200 caractères.' });
+  }
+  if (!limitAssistantMessages(req.authUser.id)) {
+    return res.status(429).json({ error: 'Vous avez fait plusieurs demandes. Réessayez dans une minute.' });
+  }
+  try {
+    await pool.query(
+      'INSERT INTO app_concern_reports (id, user_id, message) VALUES ($1, $2, $3)',
+      [randomUUID(), req.authUser.id, message.trim()]
+    );
+    res.status(201).json({ ok: true });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible d’envoyer votre signalement.');
+  }
+});
+
+app.get('/api/admin/concern-reports', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT r.id, r.message, r.created_at AS "createdAt", u.name, u.email, u.role
+       FROM app_concern_reports r JOIN app_users u ON u.id = r.user_id
+       ORDER BY r.created_at DESC LIMIT 100`
+    );
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ reports: rows });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de charger les signalements.');
   }
 });
 
