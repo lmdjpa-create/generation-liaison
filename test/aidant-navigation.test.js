@@ -1592,7 +1592,7 @@ test('example account workspace is read-only and reachable for every signed-in r
   assert.doesNotMatch(screen, /<form\b/);
   assert.equal((screen.match(/onclick=/g) || []).length, 1, 'only the return-to-home control is interactive');
 
-  for (const role of ['senior', 'aidant', 'pro', 'staff', 'establishment']) {
+  for (const role of ['senior', 'aidant', 'pro']) {
     const { context, element, calls } = createView({ seniors: [] });
     context.connectedUser = {
       id: `example-${role}`, role, verificationStatus: 'pending',
@@ -1648,7 +1648,7 @@ test('establishment accounts open only their dedicated workspace', async () => {
 });
 
 test('activating Premium schedules Lia once without repeating it on ordinary account refreshes', async () => {
-  for (const role of ['senior', 'aidant', 'pro', 'staff', 'establishment']) {
+  for (const role of ['senior', 'aidant', 'pro']) {
     const { context } = createView({ seniors: [] });
     const user = { id: `premium-${role}`, role, verificationStatus: 'approved', isPremium: false };
     await context.openView(user);
@@ -1693,8 +1693,7 @@ test('switching account roles updates the allowed navigation', async () => {
     }
     if (role === 'staff' || role === 'establishment') {
       for (const name of ['senior', 'aidant', 'pro', 'directory', 'proche', 'contacts', 'agenda', 'notifications']) {
-        assert.equal(element(`nav-${name}`).style.display,
-          name === 'contacts' ? 'flex' : 'none', `${role}: ${name}`);
+        assert.equal(element(`nav-${name}`).style.display, 'none', `${role}: ${name}`);
       }
       context.openScreen('settings');
       assert.ok(element('screen-settings').classList.contains('active'));
@@ -1808,8 +1807,8 @@ test('each approved role keeps sections and weather closed until selected', asyn
   }
 });
 
-test('senior, caregiver, professional, staff and establishment accounts can open contacts', async () => {
-  for (const role of ['senior', 'aidant', 'pro', 'staff', 'establishment']) {
+test('senior, caregiver and professional accounts can open contacts', async () => {
+  for (const role of ['senior', 'aidant', 'pro']) {
     const { context, element, calls } = createView({});
     await context.openView({
       id: `contacts-${role}`,

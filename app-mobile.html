@@ -5619,10 +5619,9 @@
             document.getElementById(`nav-${role}`).style.display = role === user.role ? 'flex' : 'none';
         });
         if (restrictedWorkspace) {
-            ['senior', 'aidant', 'pro', 'directory', 'proche', 'agenda', 'notifications'].forEach(name => {
+            ['senior', 'aidant', 'pro', 'directory', 'proche', 'contacts', 'agenda', 'notifications'].forEach(name => {
                 document.getElementById(`nav-${name}`).style.display = 'none';
             });
-            document.getElementById('nav-contacts').style.display = 'flex';
             document.getElementById('nav-settings').style.display = 'flex';
             document.querySelectorAll('.nav-item').forEach(item => {
                 item.classList.remove('active');
@@ -6197,7 +6196,7 @@
           container.hidden = false;
           container.innerHTML = `
           ${photo ? `<h3>${t('Photo du jour')}</h3><img class="daily-photo" src="/riddle-images/${photo[0]}.jpg" alt="${t(photo[1])}"><p>${t(photo[1])} · <a class="daily-photo-credit" href="/riddle-images/credits.html">${t('Crédits des photos')}</a></p>` : ''}
-          <h3>${t('Musique du jour')}</h3><p>${t(track[0])}</p><a href="${track[1]}" target="_blank" rel="noopener noreferrer">${t('Écouter sur Wikimedia Commons')}</a><details class="senior-disclosure senior-explanation"><summary>${t('Explications')}</summary><div class="gl-help-bubble"><p class="helper-text">${t('Le lien ouvre un autre site. Aucune musique ne démarre automatiquement dans l’application.')}</p></div></details>
+          <h3>${t('Musique du jour')}</h3><p>${t(track[0])}</p><a href="${track[1]}" target="_blank" rel="noopener noreferrer">${t('Écouter sur Wikimedia Commons')}</a><p class="helper-text">${t('Le lien ouvre un autre site. Aucune musique ne démarre automatiquement dans l’application.')}</p>
           ${texteInteret ? `<p class="helper-text" data-interest-feedback></p>` : ''}`;
           if (texteInteret) {
               const labels = questionsCentresInteret.filter(([value]) => typed.themes.includes(value)).map(([, label]) => t(label));
