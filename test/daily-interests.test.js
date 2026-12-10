@@ -355,3 +355,12 @@ test('le résumé du carnet est autorisé pour les comptes établissement et soi
   assert.equal(server.split("req.path === '/api/assistant/journal-summary'").length - 1, 2);
   assert.match(source, /resumerCarnetLouis\(prefix\)/);
 });
+
+test('daily digest setting is opt-in, loaded on demand and server-backed', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(html, /id="daily-digest-enabled"[^>]*disabled/);
+  assert.match(html, /\/api\/account\/daily-digest/);
+  assert.match(server, /app\.put\('\/api\/account\/daily-digest'/);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'auth.js'), 'utf8'), /daily_digest_enabled BOOLEAN NOT NULL DEFAULT FALSE/);
+});

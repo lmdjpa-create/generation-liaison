@@ -242,6 +242,9 @@ function createAuthService(pool) {
           ADD COLUMN IF NOT EXISTS sms_notifications_consent_at TIMESTAMPTZ;
         ALTER TABLE app_users ADD COLUMN IF NOT EXISTS task_reminders_enabled BOOLEAN NOT NULL DEFAULT FALSE;
         ALTER TABLE app_users
+          ADD COLUMN IF NOT EXISTS daily_digest_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+          ADD COLUMN IF NOT EXISTS daily_digest_last_sent DATE;
+        ALTER TABLE app_users
           ADD COLUMN IF NOT EXISTS planning_google_sync_enabled BOOLEAN NOT NULL DEFAULT FALSE;
         ALTER TABLE app_users
           ADD COLUMN IF NOT EXISTS premium_status VARCHAR(16) NOT NULL DEFAULT 'inactive'

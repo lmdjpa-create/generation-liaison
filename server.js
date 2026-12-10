@@ -11,6 +11,7 @@ const { isAllowedWebPushSubscription } = require('./push-subscriptions');
 const googleCalendar = require('./google-calendar');
 const { assertLegacyBookingsSafeForLink, assertScheduleAvailable, lockScheduleParticipants } = require('./schedule-conflicts');
 const { startTaskReminderWorker } = require('./task-reminders');
+const { startDailyDigestWorker } = require('./daily-digest');
 const { startBirthdayReminderWorker } = require('./birthday-reminders');
 const { createPlanningGoogleSync } = require('./planning-google-sync');
 const { searchGooglePlaces, mergeExternalProfessionals } = require('./google-directory');
@@ -113,6 +114,7 @@ function canAccessAccountSettings(req) {
     (req.method === 'PUT' && req.path === '/api/account/profile') ||
     (['GET', 'PUT'].includes(req.method) && req.path === '/api/account/birth-date') ||
     (['GET', 'PUT'].includes(req.method) && req.path === '/api/account/tablet-interest') ||
+    (['GET', 'PUT'].includes(req.method) && req.path === '/api/account/daily-digest') ||
     (['GET', 'PUT', 'DELETE'].includes(req.method) && req.path === '/api/account/profile-photo') ||
     (req.method === 'POST' && req.path === '/api/account/closure-request') ||
     (req.method === 'POST' && req.path === '/api/account/concern-report');
@@ -246,6 +248,7 @@ function requireAuth(req, res, next) {
         (req.method === 'POST' && req.path === '/api/assistant/daily-journal') ||
         (req.method === 'POST' && req.path === '/api/assistant/journal-summary') ||
         (['GET', 'PUT'].includes(req.method) && req.path === '/api/account/tablet-interest') ||
+        (['GET', 'PUT'].includes(req.method) && req.path === '/api/account/daily-digest') ||
         (req.method === 'GET' && req.path === '/api/auth/me') ||
         (req.method === 'POST' && ['/api/auth/logout', '/api/account/closure-request'].includes(req.path)) ||
         (['GET', 'PUT'].includes(req.method) && req.path === '/api/establishment') ||
@@ -9232,6 +9235,27 @@ app.put('/api/account/task-reminders', requireAuth, async (req, res) => {
   }
 });
 
+app.get('/api/account/daily-digest', requireAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query('SELECT daily_digest_enabled FROM app_users WHERE id = $1', [req.authUser.id]);
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ enabled: rows[0].daily_digest_enabled, available: notificationDelivery.isConfigured().email });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de charger le résumé quotidien.');
+  }
+});
+
+app.put('/api/account/daily-digest', requireAuth, async (req, res) => {
+  if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: 'Choisissez si le résumé quotidien est activé.' });
+  try {
+    await pool.query('UPDATE app_users SET daily_digest_enabled = $1, daily_digest_last_sent = NULL WHERE id = $2', [req.body.enabled, req.authUser.id]);
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ enabled: req.body.enabled });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de modifier le résumé quotidien.');
+  }
+});
+
 app.get('/api/shared-tasks/assignees', requireAuth, (req, res) => withSharedTasks(req, res, async (client, seniorId) => {
   const { rows } = await client.query(
     `SELECT account.id, account.name, account.role FROM app_users account
@@ -10839,6 +10863,9 @@ if (require.main === module) {
     .then(() => {
       notificationDelivery.startDeliveryWorker(pool);
       startTaskReminderWorker(pool, insertAppNotification);
+      if (notificationDelivery.isConfigured().email) {
+        startDailyDigestWorker(pool, notificationDelivery.sendDailyDigestEmail);
+      }
       startBirthdayReminderWorker(pool, insertAppNotification);
       startSiteAlertWorker(pool, siteMonitor, fullAdminEmails, insertAppNotification);
       startDirectoryBookingCleanup();

@@ -131,6 +131,23 @@ async function sendTabletStatusEmail(email, details) {
   if (!result.data?.id) throw new Error('Le service e-mail n’a pas confirmé la prise en charge.');
 }
 
+async function sendDailyDigestEmail(email, details) {
+  const count = Number(details.unread);
+  if (!Number.isInteger(count) || count < 1) throw new Error('Résumé quotidien sans contenu.');
+  const text = [
+    `Bonjour ${details.name},`,
+    `Vous avez ${count} notification${count > 1 ? 's' : ''} non lue${count > 1 ? 's' : ''} dans Génération Liaison.`,
+    'Ouvrez l’application pour les consulter. Ce résumé ne contient aucun détail de votre quotidien.',
+    'Vous pouvez arrêter ce résumé à tout moment dans les réglages de l’application.'
+  ].join('\n\n');
+  const result = await getResendClient().emails.send({
+    from: process.env.NOTIFICATIONS_FROM_EMAIL, to: email,
+    subject: 'Génération Liaison — votre résumé du jour', text
+  }, { idempotencyKey: details.idempotencyKey, signal: AbortSignal.timeout(30000) });
+  if (result.error) throw new Error(`Échec d’envoi e-mail Resend : ${result.error.message}`);
+  if (!result.data?.id) throw new Error('Le service e-mail n’a pas confirmé la prise en charge.');
+}
+
 function isConfigured() {
   const firebaseConfigured = Boolean(
     process.env.FIREBASE_SERVICE_ACCOUNT_JSON || process.env.GOOGLE_APPLICATION_CREDENTIALS
@@ -477,5 +494,6 @@ module.exports = {
   sendSeniorInvitation,
   sendRegistrationInvitation,
   sendTabletStatusEmail,
+  sendDailyDigestEmail,
   startDeliveryWorker
 };

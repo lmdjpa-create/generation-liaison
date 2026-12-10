@@ -3154,6 +3154,14 @@
         </form>
       </details>
     </section>
+    <section class="form-card" id="settings-daily-digest">
+      <details class="senior-tab-disclosure" id="daily-digest-details">
+        <summary>Résumé quotidien par e-mail</summary>
+        <p>Recevez chaque matin un e-mail indiquant seulement le nombre de notifications non lues, sans aucun détail. Désactivé par défaut.</p>
+        <label class="notification-choice"><input type="checkbox" id="daily-digest-enabled" disabled onchange="changerResumeQuotidien(this)"> Recevoir le résumé quotidien par e-mail</label>
+        <p id="daily-digest-status" class="helper-text" role="status" aria-live="polite"></p>
+      </details>
+    </section>
     <div class="form-card" id="settings-account-examples">
         <h2>Comptes exemples</h2>
         <p>Découvrez les espaces à partir de profils fictifs, sans modifier votre compte.</p>
@@ -5394,9 +5402,65 @@
         initialiserContrasteEleve(connectedUser);
     }
 
+    function creerVerificationSession() {
+        const userId = connectedUser?.id;
+        const authorization = authHeaders(false).Authorization;
+        return () => Boolean(userId && authorization && connectedUser?.id === userId &&
+            authHeaders(false).Authorization === authorization);
+    }
+
+    async function chargerResumeQuotidien() {
+        const box = document.getElementById('daily-digest-enabled');
+        const status = document.getElementById('daily-digest-status');
+        box.disabled = true;
+        box.checked = false;
+        status.textContent = '';
+        const isCurrentSession = creerVerificationSession();
+        if (!isCurrentSession()) return;
+        try {
+            const result = await readResponse(await fetch(`${SERVER_URL}/api/account/daily-digest`, { headers: authHeaders(false) }));
+            if (!isCurrentSession()) return;
+            box.checked = result.enabled;
+            box.disabled = !result.available;
+            if (!result.available) status.textContent = window.generationLiaisonTranslate('Les e-mails ne sont pas disponibles pour le moment.');
+        } catch (error) {
+            status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger le résumé quotidien.');
+        }
+    }
+
+    async function changerResumeQuotidien(box) {
+        const status = document.getElementById('daily-digest-status');
+        const isCurrentSession = creerVerificationSession();
+        if (!isCurrentSession()) return;
+        const wanted = box.checked;
+        box.disabled = true;
+        try {
+            const result = await readResponse(await fetch(`${SERVER_URL}/api/account/daily-digest`, {
+                method: 'PUT', headers: { ...authHeaders(false), 'Content-Type': 'application/json' },
+                body: JSON.stringify({ enabled: wanted })
+            }));
+            box.checked = result.enabled;
+            status.textContent = window.generationLiaisonTranslate(result.enabled ? 'Résumé quotidien activé.' : 'Résumé quotidien désactivé.');
+        } catch (error) {
+            box.checked = !wanted;
+            status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de modifier le résumé quotidien.');
+        } finally {
+            box.disabled = false;
+        }
+    }
+
+    document.getElementById('daily-digest-details').addEventListener('toggle', event => {
+        if (event.currentTarget.open) void chargerResumeQuotidien();
+        else {
+            document.getElementById('daily-digest-enabled').checked = false;
+            document.getElementById('daily-digest-status').textContent = '';
+        }
+    });
+
     async function envoyerSignalement(form) {
         const status = document.getElementById('concern-report-status');
         const button = form.querySelector('button[type="submit"]');
+        const isCurrentSession = creerVerificationSession();
         if (!isCurrentSession()) return;
         button.disabled = true;
         status.textContent = '';
@@ -8790,7 +8854,7 @@
     }
 
     async function resumerCarnetLouis(prefix) {
-        if (!connectedUser || !isCurrentSession()) return;
+        if (!connectedUser) return;
         const status = document.getElementById(`${prefix}-journal-summary-status`);
         const button = document.getElementById(`${prefix}-journal-summary-button`);
         if (!confirm(window.generationLiaisonTranslate('Vos notes des 7 derniers jours seront envoyées à OpenAI pour préparer un résumé. Confirmez que ce carnet ne contient aucune donnée de santé.'))) return;
