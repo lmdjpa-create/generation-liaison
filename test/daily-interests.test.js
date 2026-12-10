@@ -364,3 +364,30 @@ test('daily digest setting is opt-in, loaded on demand and server-backed', () =>
   assert.match(server, /app\.put\('\/api\/account\/daily-digest'/);
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'auth.js'), 'utf8'), /daily_digest_enabled BOOLEAN NOT NULL DEFAULT FALSE/);
 });
+
+test('daily digest sends only when unread notifications exist and marks the account served', async () => {
+  const { sendNextDailyDigest } = require('../daily-digest');
+  const run = async (row) => {
+    const queries = [];
+    const client = {
+      query: async (sql, params) => {
+        queries.push(sql.trim().split(/\s+/)[0]);
+        if (/^SELECT/.test(sql.trim())) return { rows: row ? [row] : [] };
+        return { rows: [] };
+      },
+      release() {}
+    };
+    const sent = [];
+    const result = await sendNextDailyDigest({ connect: async () => client }, async (email, data) => { sent.push({ email, data }); });
+    return { result, sent, queries };
+  };
+  const withUnread = await run({ id: 7, name: 'Ana', email: 'a@example.com', unread: 3, today: '2026-12-10' });
+  assert.equal(withUnread.result, true);
+  assert.equal(withUnread.sent[0].data.unread, 3);
+  assert.equal(withUnread.sent[0].data.idempotencyKey, 'daily-digest-7-2026-12-10');
+  assert.ok(withUnread.queries.includes('UPDATE'));
+  const none = await run({ id: 8, name: 'Bo', email: 'b@example.com', unread: 0, today: '2026-12-10' });
+  assert.equal(none.sent.length, 0);
+  assert.ok(none.queries.includes('UPDATE'));
+  assert.equal((await run(null)).result, false);
+});
