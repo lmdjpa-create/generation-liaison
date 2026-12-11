@@ -737,8 +737,11 @@ function createAuthService(pool) {
           conversation_id UUID NOT NULL REFERENCES app_ai_conversations(id) ON DELETE CASCADE,
           role VARCHAR(16) NOT NULL CHECK (role IN ('user', 'assistant', 'admin')),
           content VARCHAR(1200) NOT NULL,
+          sources JSONB NOT NULL DEFAULT '[]'::jsonb,
           created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
+        ALTER TABLE app_ai_messages
+          ADD COLUMN IF NOT EXISTS sources JSONB NOT NULL DEFAULT '[]'::jsonb;
         CREATE INDEX IF NOT EXISTS app_ai_messages_conversation_idx
           ON app_ai_messages (conversation_id, created_at DESC);
         CREATE TABLE IF NOT EXISTS app_ai_settings (
