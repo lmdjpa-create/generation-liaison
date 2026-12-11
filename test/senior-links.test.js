@@ -795,12 +795,38 @@ test('Lia shares daily context with AI only when requested and uses the selected
     assert.match(noSenior.data.text, /Aucune personne accompagnée sélectionnée/);
     assert.doesNotMatch(noSenior.data.text, /Courses autorisées/);
     const question = 'Aide-moi à préparer un message pour demain';
+    const noHistory = await request('/api/assistant/message', { user: aidant, seniorId,
+      body: { message: 'oui', includePreviousContext: true } });
+    assert.equal(noHistory.status, 409);
+    assert.match(noHistory.data.error, /Aucun échange récent de Lia/);
+    assert.equal(payload, undefined);
     const ordinary = await request('/api/assistant/message', { user: aidant, seniorId, body: { message: question } });
     assert.equal(ordinary.status, 200, JSON.stringify(ordinary.data));
     assert.equal(payload.input[0].content, question);
+    assert.match(payload.instructions, /suggère spontanément une seule prochaine étape/);
+    const invalidPreviousContext = await request('/api/assistant/message', { user: aidant, seniorId,
+      body: { message: 'oui', includePreviousContext: 'true' } });
+    assert.equal(invalidPreviousContext.status, 400);
+    const followup = await request('/api/assistant/message', { user: aidant, seniorId,
+      body: { message: 'oui', includePreviousContext: true } });
+    assert.equal(followup.status, 200, JSON.stringify(followup.data));
+    assert.deepEqual(payload.input.map(message => message.role), ['user', 'assistant', 'user']);
+    assert.equal(payload.input[0].content, question);
+    assert.equal(payload.input[1].content, 'Réponse de test.');
+    assert.equal(payload.input[2].content, 'oui');
+    assert.match(payload.instructions, /Un « oui » ne vaut accord que s’il répond directement/);
     const invalid = await request('/api/assistant/message', { user: aidant, seniorId,
       body: { message: question, includeTodayContext: 'true' } });
     assert.equal(invalid.status, 400);
+    const invalidSuggestion = await request('/api/assistant/message', { user: aidant, seniorId,
+      body: { message: question, suggestNextStep: 'true' } });
+    assert.equal(invalidSuggestion.status, 400);
+    const noSuggestion = await request('/api/assistant/message', { user: aidant, seniorId,
+      body: { message: question, suggestNextStep: false } });
+    assert.equal(noSuggestion.status, 200, JSON.stringify(noSuggestion.data));
+    assert.equal(payload.input.length, 1);
+    assert.equal(payload.input[0].content, question);
+    assert.match(payload.instructions, /without proactively suggesting a next step/);
     const shared = await request('/api/assistant/message', { user: aidant, seniorId,
       body: { message: question, includeTodayContext: true } });
     assert.equal(shared.status, 200, JSON.stringify(shared.data));
@@ -2342,6 +2368,33 @@ test('site diagnostics are restricted to administrators and share only anonymous
   assert.ok(metrics.data.byArea.messagerie.clientErrors >= 1);
   assert.doesNotMatch(JSON.stringify(metrics.data), /private-identifier/);
   assert.equal((await request(`${path}/review`, { user: admin, admin: true, body: {} })).status, 400);
+  const capacityPath = '/api/admin/resource-capacity';
+  assert.equal((await request(capacityPath)).status, 401);
+  assert.equal((await request(capacityPath, { user: senior, admin: true })).status, 403);
+  assert.equal((await request(capacityPath, { user: admin })).status, 403);
+  const previousDatabaseLimit = process.env.DATABASE_STORAGE_LIMIT_BYTES;
+  try {
+    delete process.env.DATABASE_STORAGE_LIMIT_BYTES;
+    const capacity = await request(capacityPath, { user: admin, admin: true });
+    assert.equal(capacity.status, 200);
+    assert.ok(Number.isFinite(Date.parse(capacity.data.sampledAt)));
+    assert.match(capacity.data.processMemory.rssBytes, /^\d+$/);
+    assert.match(capacity.data.processMemory.heapUsedBytes, /^\d+$/);
+    assert.match(capacity.data.processMemory.heapTotalBytes, /^\d+$/);
+    assert.match(capacity.data.database.usedBytes, /^\d+$/);
+    assert.equal(capacity.data.database.limitBytes, null);
+    assert.equal(capacity.data.database.availableBytes, null);
+
+    process.env.DATABASE_STORAGE_LIMIT_BYTES = String(BigInt(capacity.data.database.usedBytes) + 1000n);
+    const configuredCapacity = await request(capacityPath, { user: admin, admin: true });
+    assert.equal(configuredCapacity.status, 200);
+    assert.equal(configuredCapacity.data.database.limitBytes, process.env.DATABASE_STORAGE_LIMIT_BYTES);
+    assert.equal(configuredCapacity.data.database.availableBytes, '1000');
+  } finally {
+    if (previousDatabaseLimit === undefined) delete process.env.DATABASE_STORAGE_LIMIT_BYTES;
+    else process.env.DATABASE_STORAGE_LIMIT_BYTES = previousDatabaseLimit;
+  }
+
   const originalFetch = global.fetch;
   const oldKey = process.env.OPENAI_API_KEY;
   let payload;

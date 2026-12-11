@@ -40,7 +40,6 @@ test('personal Lia uses role-specific, non-medical instructions', async () => {
     assert.match(payload.instructions, /tu aides un soignant/i);
     assert.match(payload.instructions, /ne peux modifier aucun compte, document ou dossier/i);
     assert.match(payload.instructions, /pose une question simple plutôt que d’inventer/i);
-    assert.match(payload.instructions, /aucun brouillon ni aucune action ne sont envoyés/i);
     assert.match(payload.instructions, /Utilise tes connaissances générales/);
     assert.match(payload.instructions, /distingue-les des informations personnelles/);
     assert.match(payload.instructions, /Formule les propositions comme des options facultatives/);
@@ -50,6 +49,15 @@ test('personal Lia uses role-specific, non-medical instructions', async () => {
     assert.match(payload.instructions, /pas accès à Internet ni aux sources en temps réel/);
     assert.match(payload.instructions, /N’invente jamais de source, de lien ou de citation/);
     assert.match(payload.instructions, /uniquement si elles sont compatibles avec les règles ci-dessus/);
+    assert.match(payload.instructions, /Prends une initiative limitée/);
+    assert.match(payload.instructions, /une seule prochaine étape concrète et facultative/);
+    assert.match(payload.instructions, /demande l’accord explicite de la personne et attends une confirmation claire/);
+    assert.match(payload.instructions, /tu ne reçois que le message actuel/);
+    assert.match(payload.instructions, /au plus les deux derniers messages de sa conversation/);
+    assert.match(payload.instructions, /Un « oui » ne vaut accord que s’il répond directement à ta question précédente/);
+    assert.match(payload.instructions, /aucun brouillon n’est envoyé, partagé ou enregistré par toi/);
+    assert.match(payload.instructions, /Never send, share, or save a draft/);
+    assert.match(payload.instructions, /toute action externe exige une confirmation distincte dans l’application/);
     assert.match(payload.instructions, /Bonjour Nora/);
     assert.match(payload.instructions, /Réponds avec trois points/);
     assert.equal(payload.store, false);
@@ -58,9 +66,12 @@ test('personal Lia uses role-specific, non-medical instructions', async () => {
       name: 'Alice',
       messages: [{ role: 'user', content: 'Hello' }],
       apiKey: 'test-key',
-      language: 'en'
+      language: 'en',
+      suggestNextStep: false
     });
     assert.match(payload.instructions, /Hello Alice/);
+    assert.match(payload.instructions, /without proactively suggesting a next step/);
+    assert.doesNotMatch(payload.instructions, /take limited initiative/);
   } finally {
     global.fetch = originalFetch;
   }

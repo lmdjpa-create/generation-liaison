@@ -16,6 +16,10 @@
     'Impossible d’enregistrer la photo du contact.': 'Unable to save the contact photo.',
     'Impossible de supprimer la photo du contact.': 'Unable to delete the contact photo.',
     'Choix de partage du résumé invalide.': 'Invalid summary sharing choice.',
+    'Choix d’inclusion de l’échange invalide.': 'Invalid conversation-sharing choice.',
+    'Choix de suggestion de Lia invalide.': 'Invalid Lia suggestion choice.',
+    'Aucun échange récent de Lia n’est disponible. Décochez l’option ou envoyez votre question sans contexte précédent.':
+      'No recent Lia exchange is available. Uncheck the option or send your question without previous context.',
     'Ce profil senior n’est plus associé à votre compte.': 'This senior profile is no longer linked to your account.',
     'Proposition ou réponse invalide.': 'Invalid proposal or response.',
     'Cette proposition n’est plus disponible. Actualisez la liste.': 'This proposal is no longer available. Refresh the list.',
@@ -32,6 +36,7 @@
     'Vos droits administratifs ne permettent pas cette action.': 'Your administrative permissions do not allow this action.',
     'Choisissez une période mensuelle valide.': 'Choose a valid monthly period.',
     'Impossible d’exporter les statistiques mensuelles.': 'Unable to export monthly statistics.',
+    'Impossible de mesurer les ressources du serveur.': 'Unable to measure server resources.',
     'L’e-mail a été transmis mais la fiche a changé. Vérifiez le suivi avant de réessayer.': 'The email was accepted for delivery but the record changed. Check the tracking before trying again.',
     'Vérifiez le pays, la tablette et les dates réelles de réception ou de retour.': 'Check the country, tablet and actual receipt or return dates.',
     'Compte actif introuvable.': 'Active account not found.',
@@ -438,6 +443,8 @@
     'Réessayer': 'Try again',
     'Effacer mon texte': 'Clear my text',
     'Lia personnelle est disponible uniquement avec la version payante active.': 'Personal Lia is available only with an active paid version.',
+    'Lorsque vous envoyez une demande à Lia personnelle après confirmation, seul le message actuel est transmis à OpenAI par défaut. Vous pouvez choisir de joindre jusqu’aux deux derniers messages de la conversation ; cette option est rappelée dans la confirmation d’envoi. Le résumé du jour est un partage séparé, également facultatif. La conversation reste conservée dans l’application et expire après 30 jours d’inactivité. Lia peut préparer un texte dans sa réponse, mais ne l’envoie pas à un contact et ne crée aucune action à votre place : vous vérifiez et décidez vous-même de toute utilisation ou transmission.':
+      'When you send a request to personal Lia after confirmation, only the current message is sent to OpenAI by default. You can choose to include up to the last two messages from the conversation; this option is repeated in the send confirmation. Today’s summary is a separate, optional share. The conversation remains in the application and expires after 30 days of inactivity. Lia may prepare text in its reply, but does not send it to a contact or take any action for you: you review it and decide whether to use or transmit it.',
     'Votre profil personnel Lia est actif.': 'Your personal Lia profile is active.',
     'Le chat génératif de Lia est temporairement désactivé pour les comptes senior. Vous pouvez toujours lire vos rendez-vous, préparer une tâche ou contacter l’équipe.': 'Lia’s generative chat is temporarily unavailable for senior accounts. You can still read your appointments, prepare a task, or contact the team.',
     'Réglages personnels de Lia (Premium)': 'Personal Lia settings (Premium)',
@@ -1049,11 +1056,21 @@
     'Lecture annulée.': 'Reading cancelled.',
     'Réessayer de charger le profil Lia': 'Retry loading the Lia profile',
     'Joindre le résumé autorisé du jour à cette demande': 'Include today’s authorized summary with this request',
+    'Joindre jusqu’aux deux derniers messages de la conversation': 'Include up to the last two messages from the conversation',
+    'Facultatif : sans cette option, Lia ne reçoit que votre demande actuelle. Si vous la cochez, les messages précédents disponibles (jusqu’à deux) sont envoyés à OpenAI avec votre demande, après confirmation. Vérifiez qu’ils ne contiennent pas de données de santé ou sensibles. Un « oui » peut alors répondre à la question précédente de Lia.':
+      'Optional: without this option, Lia receives only your current request. If selected, up to the last two available messages are sent to OpenAI with your request, after confirmation. Check that they do not contain health or sensitive data. A “yes” can then answer Lia’s previous question.',
     'Facultatif : des noms, rendez-vous, interventions, tâches et nombres de messages ou notifications non lus peuvent être envoyés à OpenAI avec votre demande. Ne transmettez pas d’informations médicales ou sensibles.': 'Optional: names, appointments, visits, tasks and counts of unread messages or notifications may be sent to OpenAI with your request. Do not send medical or sensitive information.',
     'La réponse concerne la personne précédemment sélectionnée. Consultez la conversation pour la retrouver.': 'The response concerns the previously selected person. Open the conversation to find it.',
     'Votre demande est envoyée à OpenAI après confirmation. Ne renseignez pas de données de santé ou sensibles.': 'Your request is sent to OpenAI after confirmation. Do not enter health or sensitive information.',
+    'Lia peut proposer une prochaine étape facultative': 'Lia may suggest an optional next step',
+    'Décochez cette option pour limiter la réponse à votre demande. Lia demande votre accord avant de préparer un brouillon et ne l’envoie jamais sans votre choix.': 'Uncheck this option to limit the reply to your request. Lia asks for your approval before preparing a draft and never sends it without your choice.',
+    'Envoyer votre demande, jusqu’aux deux derniers messages et le résumé autorisé du jour à OpenAI ? Le résumé peut avoir changé depuis l’aperçu.':
+      'Send your request, up to the last two messages and today’s authorized summary to OpenAI? The summary may have changed since the preview.',
+    'Envoyer votre demande et jusqu’aux deux derniers messages de la conversation à OpenAI ?':
+      'Send your request and up to the last two messages from the conversation to OpenAI?',
     'Envoyer votre demande et le résumé autorisé du jour à OpenAI ? Le résumé peut avoir changé depuis l’aperçu.': 'Send your request and today’s authorized summary to OpenAI? The summary may have changed since the preview.',
-    'Envoyer votre demande à OpenAI sans le résumé du jour ?': 'Send your request to OpenAI without today’s summary?',
+    'Envoyer votre demande seule à OpenAI, sans résumé ni message précédent ?':
+      'Send your request alone to OpenAI, without today’s summary or previous messages?',
     'Envoi annulé. Votre demande est conservée.': 'Sending canceled. Your request has been kept.',
     'La demande ou la personne sélectionnée a changé. Vérifiez avant d’envoyer.': 'The request or selected person has changed. Check before sending.',
     'Voir le résumé sans l’envoyer à l’IA': 'View the summary without sending it to the AI',
@@ -3133,7 +3150,8 @@
     'Supabase :': 'Supabase:',
     'hébergement de la base de données de production ;': 'production database hosting;',
     'OpenAI :': 'OpenAI:',
-    'texte de la vérification de bien-être transmis pour préparer une réponse ; à votre demande et après confirmation, les notes de vos 7 derniers jours de journal pour en préparer un résumé (sans donnée de santé) ; pour le pré-examen des clôtures, rôle, catégorie de formule et décomptes par type de dossier uniquement ;': 'wellbeing check text sent to prepare a response; at your request and after confirmation, your journal notes from the last 7 days to prepare a summary (no health data); for preliminary closure review, only role, plan category and counts by record type;',
+    'texte de la vérification de bien-être transmis pour préparer une réponse ; à votre demande et après confirmation, les messages adressés à Lia personnelle (le message actuel seul par défaut ; jusqu’à deux messages précédents de la conversation uniquement si vous cochez cette option) ; les notes de vos 7 derniers jours de journal pour en préparer un résumé (sans donnée de santé) ; pour le pré-examen des clôtures, rôle, catégorie de formule et décomptes par type de dossier uniquement. L’API utilise le paramètre de non-stockage ;':
+      'wellbeing check text sent to prepare a response; at your request and after confirmation, messages sent to personal Lia (only the current message by default; up to two previous messages from the conversation only if you select this option); your journal notes from the last 7 days to prepare a summary (no health data); for preliminary closure review, only role, plan category and counts by record type. The API uses the non-storage setting;',
     'Google :': 'Google:',
     'connexion et échanges nécessaires à Google Calendar. Si l’intervenant active la synchronisation du planning, les dates et durées des prochaines visites et prestations confirmées sont copiées dans son agenda avec un titre générique, sans nom ni détail de soin, ainsi qu’un identifiant technique. Les modifications Google de ces événements nécessitent l’accord de l’intervenant et de la personne accompagnée ou de son aidant avant modification du planning partagé. La synchronisation de l’annuaire transmet séparément les données nécessaires aux réservations confirmées ;': 'connection and exchanges needed for Google Calendar. If the provider enables schedule synchronization, dates and durations of upcoming confirmed visits and services are copied to their calendar with a generic title, without names or care details, and a technical identifier. Changes to these events in Google require agreement from the provider and the person receiving support or their caregiver before the shared schedule is changed. Directory synchronization separately transmits data needed for confirmed bookings;',
     'Service public geo.api.gouv.fr :': 'geo.api.gouv.fr public service:',
@@ -4901,6 +4919,27 @@
     'Statut du rendez-vous : {status}.': 'Appointment status: {status}.',
     'Connectez-vous avec un compte autorisé par l’administrateur du serveur.':
       'Sign in with an account authorized by the server administrator.',
+    'Ressources du serveur': 'Server resources',
+    'Mesures actuelles de la mémoire et de la base de données. Le quota PostgreSQL n’est pas détecté automatiquement ; renseignez la variable DATABASE_STORAGE_LIMIT_BYTES avec la limite fiable du forfait pour calculer l’espace restant.':
+      'Current memory and database measurements. The PostgreSQL quota is not detected automatically; set the DATABASE_STORAGE_LIMIT_BYTES variable to the verified plan limit to calculate remaining capacity.',
+    'Actualiser les ressources': 'Refresh resources',
+    'Chargement des ressources…': 'Loading resource measurements…',
+    'La mémoire disponible n’est calculée que si l’hébergement expose une limite de conteneur. Le disque temporaire du service web n’est pas un stockage durable ; vérifiez le quota PostgreSQL dans Render pour connaître la capacité restante réelle.':
+      'Available memory is calculated only if the host exposes a container limit. The web service’s temporary disk is not durable storage; check the PostgreSQL quota in Render for the actual remaining capacity.',
+    'Processus Node.js : mémoire résidente {rss} ; tas JavaScript {heapUsed} / {heapTotal}.':
+      'Node.js process: resident memory {rss}; JavaScript heap {heapUsed} / {heapTotal}.',
+    'Conteneur : mémoire utilisée {used} / {limit} ({percent} du plafond) ; restante {available}.':
+      'Container: memory used {used} / {limit} ({percent} of limit); available {available}.',
+    'Base PostgreSQL : taille {used} / {limit} ({percent} du quota configuré) ; espace restant {available}.':
+      'PostgreSQL database: size {used} / {limit} ({percent} of configured quota); remaining space {available}.',
+    'Conteneur : mémoire utilisée {used} ; limite et mémoire disponible inconnues.':
+      'Container: memory used {used}; limit and available memory are unknown.',
+    'Limite mémoire du conteneur non exposée par l’hébergement ; mémoire disponible inconnue.':
+      'Container memory limit is not exposed by the host; available memory is unknown.',
+    'Base PostgreSQL : taille actuelle {used} ; quota et espace restant inconnus.':
+      'PostgreSQL database: current size {used}; quota and remaining capacity are unknown.',
+    'Mesure actualisée à {time}.': 'Measurement updated at {time}.',
+    'Indisponible': 'Unavailable',
     'Retour': 'Back',
     'Aller au contenu principal': 'Skip to main content'
   };

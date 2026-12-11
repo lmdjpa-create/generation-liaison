@@ -322,28 +322,36 @@ test('Lia keeps edits made during a request and ignores a response from an earli
   const end = source.indexOf('    async function chargerProfilLouisPersonnel()', start);
   vm.runInNewContext(source.slice(start, end), context);
   const input = element('personal-louis-message'), send = element('personal-louis-send');
+  element('personal-louis-suggest-next-step').checked = true;
   input.value = 'Première question';
   await context.envoyerLouis('personal-louis');
   assert.equal(pending.length, 0);
   assert.equal(input.value, 'Première question');
   assert.match(element('personal-louis-status').textContent, /Envoi annulé/);
-  assert.match(confirmations[0], /OpenAI sans le résumé/);
+  assert.match(confirmations[0], /OpenAI.*sans résumé ni message précédent/);
   accept = true;
   const first = context.envoyerLouis('personal-louis');
   assert.equal(pending[0].options.body.includeTodayContext, false);
+  assert.equal(pending[0].options.body.includePreviousContext, false);
+  assert.equal(pending[0].options.body.suggestNextStep, true);
   input.value = 'Autre question en préparation';
   pending[0].resolve({});
   await first;
   assert.equal(input.value, 'Autre question en préparation');
   assert.deepEqual(reloads, ['personal-louis']);
   element('personal-louis-share-today').checked = true;
+  element('personal-louis-include-previous').checked = true;
+  element('personal-louis-suggest-next-step').checked = false;
   const second = context.envoyerLouis('personal-louis');
-  assert.match(confirmations.at(-1), /demande et le résumé autorisé.*OpenAI/);
+  assert.match(confirmations.at(-1), /jusqu’aux deux derniers messages et le résumé autorisé.*OpenAI/);
   assert.equal(pending[1].options.body.includeTodayContext, true);
+  assert.equal(pending[1].options.body.includePreviousContext, true);
+  assert.equal(pending[1].options.body.suggestNextStep, false);
   context.activeSeniorProfileId = 'senior-2';
   pending[1].resolve({});
   await second;
   assert.equal(element('personal-louis-share-today').checked, false);
+  assert.equal(element('personal-louis-include-previous').checked, false);
   assert.match(element('personal-louis-status').textContent, /précédemment sélectionnée/);
   assert.equal(reloads.length, 1);
   input.value = 'Question précédente';
@@ -359,7 +367,7 @@ test('Lia keeps edits made during a request and ignores a response from an earli
   assert.equal(reloads.length, 1);
 });
 
-test('Lia does not send if the selected person or question changes during confirmation', async () => {
+test('Lia does not send if the selected person, question or initiative choice changes during confirmation', async () => {
   const elements = new Map(), requests = [];
   const element = id => {
     if (!elements.has(id)) elements.set(id, { value: '', textContent: '', disabled: false, checked: false });
@@ -383,6 +391,22 @@ test('Lia does not send if the selected person or question changes during confir
   await context.envoyerLouis('personal-louis');
   assert.equal(requests.length, 0);
   assert.equal(element('personal-louis-message').value, 'Nouvelle demande');
+  context.window.confirm = () => {
+    element('personal-louis-suggest-next-step').checked = true;
+    return true;
+  };
+  element('personal-louis-suggest-next-step').checked = false;
+  await context.envoyerLouis('personal-louis');
+  assert.equal(requests.length, 0);
+  assert.match(element('personal-louis-status').textContent, /personne sélectionnée a changé/);
+  context.window.confirm = () => {
+    element('personal-louis-include-previous').checked = true;
+    return true;
+  };
+  element('personal-louis-include-previous').checked = false;
+  await context.envoyerLouis('personal-louis');
+  assert.equal(requests.length, 0);
+  assert.match(element('personal-louis-status').textContent, /personne sélectionnée a changé/);
 });
 
 test('a late Lia conversation cannot reveal messages after a session change', async () => {
