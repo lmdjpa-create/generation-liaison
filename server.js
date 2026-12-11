@@ -1473,7 +1473,23 @@ app.get('/api/admin/site-monitor', requireAuth, requireAdmin, (req, res) => {
 app.get('/api/admin/resource-capacity', requireAuth, requireAdmin, async (req, res) => {
   try {
     const [{ rows }, containerMemory] = await Promise.all([
-      pool.query('SELECT pg_database_size(current_database())::text AS used_bytes'),
+      pool.query(`
+        WITH lia_storage AS (
+          SELECT
+            COALESCE(pg_total_relation_size(to_regclass('app_ai_conversations')), 0) +
+            COALESCE(pg_total_relation_size(to_regclass('app_ai_messages')), 0) +
+            COALESCE(pg_total_relation_size(to_regclass('app_ai_profiles')), 0) +
+            COALESCE(pg_total_relation_size(to_regclass('app_ai_settings')), 0) AS conversations_bytes,
+            COALESCE(pg_total_relation_size(to_regclass('app_louis_daily_entries')), 0) AS voice_journal_bytes,
+            COALESCE(pg_total_relation_size(to_regclass('app_wellbeing_checkins')), 0) +
+            COALESCE(pg_total_relation_size(to_regclass('app_safety_messages')), 0) AS wellbeing_bytes
+        )
+        SELECT pg_database_size(current_database())::text AS used_bytes,
+          conversations_bytes::text AS conversations_bytes,
+          voice_journal_bytes::text AS voice_journal_bytes,
+          wellbeing_bytes::text AS wellbeing_bytes,
+          (conversations_bytes + voice_journal_bytes + wellbeing_bytes)::text AS lia_used_bytes
+        FROM lia_storage`),
       readContainerMemory()
     ]);
     const processMemory = process.memoryUsage();
@@ -1486,7 +1502,13 @@ app.get('/api/admin/resource-capacity', requireAuth, requireAdmin, async (req, r
         heapTotalBytes: String(processMemory.heapTotal)
       },
       containerMemory,
-      database: databaseCapacity(rows[0]?.used_bytes)
+      database: databaseCapacity(rows[0]?.used_bytes),
+      liaStorage: {
+        usedBytes: rows[0]?.lia_used_bytes || '0',
+        conversationsBytes: rows[0]?.conversations_bytes || '0',
+        voiceJournalBytes: rows[0]?.voice_journal_bytes || '0',
+        wellbeingBytes: rows[0]?.wellbeing_bytes || '0'
+      }
     });
   } catch (error) {
     sendApiError(res, error, 'Impossible de mesurer les ressources du serveur.');

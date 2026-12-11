@@ -1352,6 +1352,19 @@
             'Base PostgreSQL : taille actuelle {used} ; quota et espace restant inconnus.'
           ).replace('{used}', formatCapacityBytes(capacity.database.usedBytes)));
         }
+        addRow(window.generationLiaisonTranslate(
+          'Tables Lia (conversations, profils, journal vocal et bien-être, index inclus) : {used}, soit {percent} de la base PostgreSQL.'
+        ).replace('{used}', formatCapacityBytes(capacity.liaStorage.usedBytes))
+          .replace('{percent}', formatCapacityPercent(capacity.liaStorage.usedBytes, capacity.database.usedBytes)));
+        addRow(window.generationLiaisonTranslate(
+          'Détail Lia — conversations et profils : {used}.'
+        ).replace('{used}', formatCapacityBytes(capacity.liaStorage.conversationsBytes)));
+        addRow(window.generationLiaisonTranslate(
+          'Détail Lia — journal vocal : {used}.'
+        ).replace('{used}', formatCapacityBytes(capacity.liaStorage.voiceJournalBytes)));
+        addRow(window.generationLiaisonTranslate(
+          'Détail Lia — bien-être et sécurité : {used}.'
+        ).replace('{used}', formatCapacityBytes(capacity.liaStorage.wellbeingBytes)));
         details.replaceChildren(...rows);
         status.textContent = window.generationLiaisonTranslate(
           'Mesure actualisée à {time}.'
@@ -1498,7 +1511,8 @@
                   link.href = url.href;
                   link.target = '_blank';
                   link.rel = 'noopener noreferrer';
-                  link.textContent = source.title.trim().slice(0, 200);
+                  const title = source.title.trim().slice(0, 200);
+                  link.textContent = title === url.hostname ? title : `${title} — ${url.hostname}`;
                   const sourceItem = document.createElement('li');
                   sourceItem.append(link);
                   sourceList.append(sourceItem);

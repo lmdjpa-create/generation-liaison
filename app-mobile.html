@@ -5918,7 +5918,11 @@
             if (isCurrentView()) activeSeniorProfileId = '';
             throw error;
         } finally {
-            if (isCurrentView() && activeSeniorProfileId !== previousProfileId) reinitialiserSuiviPartage();
+            if (isCurrentView() && activeSeniorProfileId !== previousProfileId) {
+                reinitialiserSuiviPartage();
+                const webSearch = document.getElementById('personal-louis-web-search');
+                if (webSearch) webSearch.checked = false;
+            }
         }
     }
 
@@ -9569,10 +9573,12 @@
         const send = document.getElementById('senior-louis-send');
         const shareToday = document.getElementById('senior-louis-share-today');
         const includePrevious = document.getElementById('senior-louis-include-previous');
+        const webSearch = document.getElementById('senior-louis-web-search');
         if (warning) warning.hidden = available;
         if (generativeControls) generativeControls.hidden = !available;
         if (shareToday && !available) shareToday.checked = false;
         if (includePrevious && !available) includePrevious.checked = false;
+        if (webSearch && !available) webSearch.checked = false;
         if (send) {
             send.hidden = !available;
             if (!available) send.disabled = true;
@@ -9596,7 +9602,9 @@
         const save = document.getElementById(`${prefix}-save`);
         const retry = document.getElementById(`${prefix}-retry`);
         const includePrevious = document.getElementById(`${prefix}-include-previous`);
+        const webSearch = document.getElementById(`${prefix}-web-search`);
         if (includePrevious) includePrevious.checked = false;
+        if (webSearch) webSearch.checked = false;
         if (retry) retry.hidden = true;
         if (!connectedUser.isPremium) {
             status.textContent = window.generationLiaisonTranslate('Lia personnelle est disponible uniquement avec la version payante active.');
@@ -9664,6 +9672,10 @@
                 method: 'PATCH', body
             });
             if (!current()) return;
+            if (!result.enabled) {
+                const webSearch = document.getElementById(`${prefix}-web-search`);
+                if (webSearch) webSearch.checked = false;
+            }
             const generativeChatAvailable = prefix !== 'senior-louis' || result.generativeChatAvailable === true;
             if (prefix === 'senior-louis') actualiserDisponibiliteChatSenior(generativeChatAvailable);
             status.textContent = result.enabled
@@ -9915,7 +9927,7 @@
         }
         send.disabled = true;
         try {
-            await planningRequest('/api/assistant/message', {
+            const response = await planningRequest('/api/assistant/message', {
                 method: 'POST', body: { message, includeTodayContext, includePreviousContext, suggestNextStep, webSearch }
             });
             if (!current()) return;
@@ -9930,8 +9942,12 @@
                 status.textContent = window.generationLiaisonTranslate('La réponse concerne la personne précédemment sélectionnée. Consultez la conversation pour la retrouver.');
                 return;
             }
-            status.textContent = window.generationLiaisonTranslate('Réponse de Lia reçue.');
             await chargerConversationLouis(prefix);
+            status.textContent = window.generationLiaisonTranslate(
+                webSearch && (!Array.isArray(response.sources) || response.sources.length === 0)
+                    ? 'Aucune source Internet n’a été fournie pour cette réponse. Vérifiez les informations actuelles auprès d’une source officielle.'
+                    : 'Réponse de Lia reçue.'
+            );
         } catch (error) {
             if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Lia n’a pas pu préparer de réponse.');
         } finally {
@@ -14766,7 +14782,8 @@
             link.href = source.url;
             link.target = '_blank';
             link.rel = 'noopener noreferrer';
-            link.textContent = source.title;
+            const host = new URL(source.url).hostname;
+            link.textContent = source.title === host ? source.title : `${source.title} — ${host}`;
             item.append(link);
             list.append(item);
         });
@@ -16134,6 +16151,7 @@
         document.getElementById('aidant-senior-select').addEventListener('change', event => {
             arreterLouisAvecConfirmation();
             document.getElementById('personal-louis-share-today').checked = false;
+            document.getElementById('personal-louis-web-search').checked = false;
             reinitialiserSuiviPartage();
             reinitialiserCarnetEtablissement();
             historyLoadId++;

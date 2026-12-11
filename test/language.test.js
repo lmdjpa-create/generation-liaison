@@ -61,6 +61,13 @@ test('administrator resource capacity labels explain unknown hosting quotas', ()
     'PostgreSQL database: current size {used}; quota and remaining capacity are unknown.'
   );
   assert.equal(
+    translate('Tables Lia (conversations, profils, journal vocal et bien-être, index inclus) : {used}, soit {percent} de la base PostgreSQL.'),
+    'Lia tables (conversations, profiles, voice journal and wellbeing, indexes included): {used}, or {percent} of the PostgreSQL database.'
+  );
+  assert.equal(translate('Détail Lia — conversations et profils : {used}.'), 'Lia breakdown — conversations and profiles: {used}.');
+  assert.equal(translate('Détail Lia — journal vocal : {used}.'), 'Lia breakdown — voice journal: {used}.');
+  assert.equal(translate('Détail Lia — bien-être et sécurité : {used}.'), 'Lia breakdown — wellbeing and safety: {used}.');
+  assert.equal(
     translate('Conteneur : mémoire utilisée {used} / {limit} ({percent} du plafond) ; restante {available}.'),
     'Container: memory used {used} / {limit} ({percent} of limit); available {available}.'
   );

@@ -10,6 +10,7 @@
     "ios:sync": "node scripts/build-web.js --ios && cap sync ios && node scripts/prepare-ios-entry.js",
     "android:release": "npm run android:sync && node scripts/build-android-release.js",
     "evaluate:wellbeing": "node scripts/evaluate-wellbeing-model.js",
+    "evaluate:lia-local": "node scripts/lia-local-evaluation.js",
     "test": "node --test"
   },
   "keywords": [],

@@ -2419,6 +2419,10 @@ test('site diagnostics are restricted to administrators and share only anonymous
     assert.match(capacity.data.processMemory.heapUsedBytes, /^\d+$/);
     assert.match(capacity.data.processMemory.heapTotalBytes, /^\d+$/);
     assert.match(capacity.data.database.usedBytes, /^\d+$/);
+    assert.match(capacity.data.liaStorage.usedBytes, /^\d+$/);
+    assert.match(capacity.data.liaStorage.conversationsBytes, /^\d+$/);
+    assert.match(capacity.data.liaStorage.voiceJournalBytes, /^\d+$/);
+    assert.match(capacity.data.liaStorage.wellbeingBytes, /^\d+$/);
     assert.equal(capacity.data.database.limitBytes, null);
     assert.equal(capacity.data.database.availableBytes, null);
 

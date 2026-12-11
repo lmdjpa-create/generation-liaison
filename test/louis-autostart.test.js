@@ -70,7 +70,9 @@ test('Lia profile requests cannot overwrite a newer account or profile save', as
   const start = source.indexOf('    async function chargerProfilLouis(prefix)');
   const end = source.indexOf('    async function chargerConversationLouis(prefix)', start);
   vm.runInNewContext(source.slice(start, end), context);
+  element('personal-louis-web-search').checked = true;
   const first = context.chargerProfilLouis('personal-louis');
+  assert.equal(element('personal-louis-web-search').checked, false);
   context.connectedUser = { id: 'bob', role: 'aidant', isPremium: true };
   context.authenticatedViewRevision++;
   const second = context.chargerProfilLouis('personal-louis');

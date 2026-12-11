@@ -215,8 +215,7 @@
           prestataire ne reçoit que les données nécessaires à la fonctionnalité concernée.
         </p>
         <ul>
-          <li><strong>Render :</strong> hébergement de l’application ;</li>
-          <li><strong>Supabase :</strong> hébergement de la base de données de production ;</li>
+          <li><strong>Render :</strong> hébergement de l’application et de la base de données PostgreSQL de production ;</li>
           <li><strong>OpenAI :</strong> texte de la vérification de bien-être transmis pour préparer une réponse ; à votre demande et après confirmation, les messages adressés à Lia personnelle (le message actuel seul par défaut ; jusqu’à deux messages précédents de la conversation uniquement si vous cochez cette option) ; les notes de vos 7 derniers jours de journal pour en préparer un résumé (sans donnée de santé) ; pour le pré-examen des clôtures, rôle, catégorie de formule et décomptes par type de dossier uniquement. L’API utilise le paramètre de non-stockage ;</li>
           <li><strong>Google :</strong> connexion et échanges nécessaires à Google Calendar. Si l’intervenant active la synchronisation du planning, les dates et durées des prochaines visites et prestations confirmées sont copiées dans son agenda avec un titre générique, sans nom ni détail de soin, ainsi qu’un identifiant technique. Les modifications Google de ces événements nécessitent l’accord de l’intervenant et de la personne accompagnée ou de son aidant avant modification du planning partagé. La synchronisation de l’annuaire transmet séparément les données nécessaires aux réservations confirmées ;</li>
           <li><strong>Service public geo.api.gouv.fr :</strong> ville ou code postal saisi pour trouver le centre d’une commune française lors d’une recherche, de l’inscription d’un professionnel ou du choix de la commune météo ; position GPS recherchée pour identifier la commune correspondante dans l’annuaire ;</li>
@@ -318,9 +317,9 @@
           leur fonctionnement.
         </p>
         <p>
-          L’application est hébergée sur Render et sa base de données de production sur Supabase.
-          La région utilisée et les conditions de chiffrement de cette base et de ses sauvegardes
-          dépendent des paramètres de ces prestataires. Aucune certification HDS n’est revendiquée. Ces informations ne constituent pas une garantie de
+          L’application et sa base PostgreSQL de production sont configurées sur Render.
+          La région utilisée, les conditions de chiffrement et la conservation des sauvegardes
+          dépendent de la configuration du service et des conditions de Render. Aucune certification HDS n’est revendiquée. Ces informations ne constituent pas une garantie de
           conformité HDS ; l’application facilite l’organisation du quotidien et ne remplace pas un dossier médical.
           Les carnets de liaison sont réservés aux nouvelles du quotidien : n’y saisissez pas de données de santé
           ou de traitement. Les textes libres ne sont pas filtrés automatiquement. Les conditions d’hébergement
