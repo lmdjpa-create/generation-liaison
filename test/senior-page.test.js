@@ -2343,7 +2343,8 @@ test('senior chat availability hides OpenAI controls but keeps local assistance 
     ['senior-louis-chat-unavailable', { hidden: true }],
     ['senior-louis-generative-controls', { hidden: true }],
     ['senior-louis-send', { hidden: false, disabled: false }],
-    ['senior-louis-share-today', { checked: true }]
+    ['senior-louis-share-today', { checked: true }],
+    ['senior-louis-web-search', { checked: true }]
   ]);
   const context = {
     document: { getElementById: id => elements.get(id) || null },
@@ -2360,6 +2361,7 @@ test('senior chat availability hides OpenAI controls but keeps local assistance 
   assert.equal(elements.get('senior-louis-send').hidden, true);
   assert.equal(elements.get('senior-louis-send').disabled, true);
   assert.equal(elements.get('senior-louis-share-today').checked, false);
+  assert.equal(elements.get('senior-louis-web-search').checked, false);
   context.updateAvailability(true);
   assert.equal(elements.get('senior-louis-chat-unavailable').hidden, true);
   assert.equal(elements.get('senior-louis-generative-controls').hidden, false);

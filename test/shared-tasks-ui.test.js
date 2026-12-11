@@ -242,6 +242,7 @@ test('Lia confirms optional web search and sends only the current request', asyn
     assert.doesNotMatch(checkbox[0], /\bchecked\b/);
   }
   const elements = new Map(), requests = [], confirmations = [];
+  let apiResult = { sources: [{ title: 'Source', url: 'https://example.test' }] };
   const element = id => {
     if (!elements.has(id)) elements.set(id, {
       value: '', textContent: '', checked: false, disabled: false
@@ -259,7 +260,7 @@ test('Lia confirms optional web search and sends only the current request', asyn
       generationLiaisonTranslateError: message => message,
       confirm: message => { confirmations.push(message); return true; }
     },
-    planningRequest: async (url, options) => { requests.push({ url, options }); return {}; },
+    planningRequest: async (url, options) => { requests.push({ url, options }); return apiResult; },
     effacerApercuLouis() {},
     chargerConversationLouis: async () => {}
   };
@@ -286,6 +287,7 @@ test('Lia confirms optional web search and sends only the current request', asyn
   });
   assert.equal(element('senior-louis-message').value, '');
   assert.equal(element('senior-louis-web-search').checked, false);
+  assert.equal(element('senior-louis-status').textContent, 'Réponse de Lia reçue.');
 
   element('senior-louis-message').value = 'Une autre demande';
   element('senior-louis-web-search').checked = true;
@@ -295,6 +297,13 @@ test('Lia confirms optional web search and sends only the current request', asyn
   assert.match(element('senior-louis-status').textContent, /décochez le résumé du jour/);
 
   element('senior-louis-include-previous').checked = false;
+  element('senior-louis-message').value = 'Réponse sans source';
+  element('senior-louis-web-search').checked = true;
+  apiResult = { sources: [] };
+  await context.sendPersonalRequest('senior-louis');
+  assert.equal(requests.length, 2);
+  assert.match(element('senior-louis-status').textContent, /Aucune source Internet/);
+
   element('senior-louis-message').value = 'Texte modifié pendant la confirmation';
   element('senior-louis-web-search').checked = true;
   context.window.confirm = () => {
@@ -302,7 +311,7 @@ test('Lia confirms optional web search and sends only the current request', asyn
     return true;
   };
   await context.sendPersonalRequest('senior-louis');
-  assert.equal(requests.length, 1);
+  assert.equal(requests.length, 2);
   assert.match(element('senior-louis-status').textContent, /a changé/);
 });
 
@@ -334,7 +343,7 @@ test('Lia renders only HTTPS sources as safe clickable text', () => {
   const links = section.children[1].children;
   assert.equal(links.length, 1);
   assert.equal(links[0].children[0].href, 'https://example.test/article');
-  assert.equal(links[0].children[0].textContent, '<img src=x onerror=alert(1)>');
+  assert.equal(links[0].children[0].textContent, '<img src=x onerror=alert(1)> — example.test');
   assert.equal(links[0].children[0].target, '_blank');
   assert.equal(links[0].children[0].rel, 'noopener noreferrer');
 });

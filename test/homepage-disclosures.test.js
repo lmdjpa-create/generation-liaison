@@ -508,8 +508,9 @@ test('privacy and health data information remains available near the top without
   assert.doesNotMatch(block, /Render|PostgreSQL|HDS|région.*confirmer/);
   assert.match(block, /<details class="landing-disclosure">\s*<summary id="privacy-title">/);
   assert.match(block, /<\/details>\s*<p>Bon à savoir :[\s\S]*15 ou le 112/);
-  assert.match(privacySource, /base de données de production sur Supabase/);
-  assert.match(privacySource, /conditions de chiffrement de cette base et de ses sauvegardes\s+dépendent des paramètres/);
+  assert.match(privacySource, /base PostgreSQL de production sont configurées sur Render/);
+  assert.doesNotMatch(privacySource, /Supabase/);
+  assert.match(privacySource, /conditions de chiffrement et la conservation des sauvegardes\s+dépendent de la configuration du service et des conditions de Render/);
   assert.match(privacySource, /Aucune certification HDS n’est revendiquée/);
 });
 

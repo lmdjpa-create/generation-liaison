@@ -480,6 +480,8 @@ test('personal Lia searches only when requested and returns safe, unique source 
     }]);
     assert.doesNotMatch(payload.instructions, /Private Name|Private saved preference/);
     assert.match(payload.instructions, /Fonde les requêtes uniquement sur la demande actuelle/);
+    assert.match(payload.instructions, /Privilégie d’abord les sources officielles ou primaires/);
+    assert.match(payload.instructions, /signale les divergences importantes/);
     assert.deepEqual(result, {
       reply: 'Les informations actuelles sont disponibles dans les sources.',
       sources: [

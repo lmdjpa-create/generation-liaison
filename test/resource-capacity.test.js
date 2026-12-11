@@ -100,7 +100,13 @@ test('admin resource display shows actual database use without inventing its quo
     sampledAt: '2026-01-01T10:00:00.000Z',
     processMemory: { rssBytes: '1048576', heapUsedBytes: '524288', heapTotalBytes: '1048576' },
     containerMemory: { source: 'cgroup-v2', usedBytes: '1048576', limitBytes: '4194304', availableBytes: '3145728' },
-    database: { usedBytes: '2097152', limitBytes: null, availableBytes: null }
+    database: { usedBytes: '2097152', limitBytes: null, availableBytes: null },
+    liaStorage: {
+      usedBytes: '1048576',
+      conversationsBytes: '524288',
+      voiceJournalBytes: '262144',
+      wellbeingBytes: '262144'
+    }
   };
   const context = {
     window: {
@@ -127,6 +133,10 @@ test('admin resource display shows actual database use without inventing its quo
   assert.equal(button.disabled, false);
   assert.match(status.textContent, /Mesure actualisée à/);
   assert.ok(details.children.some(row => /Base PostgreSQL : taille actuelle 2 MiB ; quota et espace restant inconnus\./.test(row.textContent)));
+  assert.ok(details.children.some(row => /Tables Lia .*1 MiB, soit 50% de la base PostgreSQL\./.test(row.textContent)));
+  assert.ok(details.children.some(row => /Détail Lia — conversations et profils : 512 KiB\./.test(row.textContent)));
+  assert.ok(details.children.some(row => /Détail Lia — journal vocal : 256 KiB\./.test(row.textContent)));
+  assert.ok(details.children.some(row => /Détail Lia — bien-être et sécurité : 256 KiB\./.test(row.textContent)));
   assert.ok(details.children.some(row => /25% du plafond/.test(row.textContent)));
 
   capacity.database = { usedBytes: '2097152', limitBytes: '4194304', availableBytes: '2097152' };
