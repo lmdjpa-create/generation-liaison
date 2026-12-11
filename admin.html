@@ -465,6 +465,13 @@
           </div>
           <p id="site-monitor-status" role="status" aria-live="polite">Chargement des compteurs…</p>
           <div id="site-monitor-areas" aria-live="polite"></div>
+          <hr>
+          <h3>Ressources du serveur</h3>
+          <p>Mesures actuelles de la mémoire et de la base de données. Le quota PostgreSQL n’est pas détecté automatiquement ; renseignez la variable DATABASE_STORAGE_LIMIT_BYTES avec la limite fiable du forfait pour calculer l’espace restant.</p>
+          <button id="resource-capacity-refresh" class="button secondary" type="button">Actualiser les ressources</button>
+          <p id="resource-capacity-status" role="status" aria-live="polite">Chargement des ressources…</p>
+          <div id="resource-capacity-details" aria-live="polite"></div>
+          <p class="hint">La mémoire disponible n’est calculée que si l’hébergement expose une limite de conteneur. Le disque temporaire du service web n’est pas un stockage durable ; vérifiez le quota PostgreSQL dans Render pour connaître la capacité restante réelle.</p>
           <p class="hint">Les réponses 4xx peuvent correspondre à des refus ou saisies normales. Aucun message, nom, adresse, chemin ou contenu client n’est collecté. Les demandes d’aide des seniors restent dans la rubrique ci-dessous.</p>
           <p class="hint">À partir de trois erreurs serveur dans une rubrique en 15 minutes, une notification est créée pour les administrateurs actifs, au maximum une fois par rubrique toutes les 30 minutes. La réception externe dépend des réglages de notification.</p>
           <button id="site-monitor-review" class="button secondary" type="button">Demander une analyse à Lia</button>
@@ -1269,6 +1276,97 @@
       }
     }
 
+    function formatCapacityBytes(value) {
+      if (typeof value !== 'string' || !/^\d+$/.test(value)) return window.generationLiaisonTranslate('Indisponible');
+      const bytes = Number(value);
+      if (!Number.isSafeInteger(bytes) || bytes < 0) return window.generationLiaisonTranslate('Indisponible');
+      const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+      let size = bytes;
+      let unit = 0;
+      while (size >= 1024 && unit < units.length - 1) {
+        size /= 1024;
+        unit++;
+      }
+      return `${size.toLocaleString(window.generationLiaisonLocale(), { maximumFractionDigits: 1 })} ${units[unit]}`;
+    }
+
+    function formatCapacityPercent(usedValue, limitValue) {
+      const used = Number(usedValue);
+      const limit = Number(limitValue);
+      if (!Number.isSafeInteger(used) || !Number.isSafeInteger(limit) || limit <= 0) {
+        return window.generationLiaisonTranslate('Indisponible');
+      }
+      return new Intl.NumberFormat(window.generationLiaisonLocale(), {
+        style: 'percent', maximumFractionDigits: 1
+      }).format(used / limit);
+    }
+
+    async function loadResourceCapacity() {
+      const button = document.getElementById('resource-capacity-refresh');
+      const status = document.getElementById('resource-capacity-status');
+      const details = document.getElementById('resource-capacity-details');
+      button.disabled = true;
+      try {
+        const capacity = await adminRequest('/api/admin/resource-capacity');
+        const rows = [];
+        const addRow = text => {
+          const row = document.createElement('p');
+          row.textContent = text;
+          rows.push(row);
+        };
+        const processMemory = capacity.processMemory;
+        addRow(window.generationLiaisonTranslate(
+          'Processus Node.js : mémoire résidente {rss} ; tas JavaScript {heapUsed} / {heapTotal}.'
+        ).replace('{rss}', formatCapacityBytes(processMemory.rssBytes))
+          .replace('{heapUsed}', formatCapacityBytes(processMemory.heapUsedBytes))
+          .replace('{heapTotal}', formatCapacityBytes(processMemory.heapTotalBytes)));
+
+        const containerMemory = capacity.containerMemory;
+        if (containerMemory.limitBytes) {
+          addRow(window.generationLiaisonTranslate(
+            'Conteneur : mémoire utilisée {used} / {limit} ({percent} du plafond) ; restante {available}.'
+          ).replace('{used}', formatCapacityBytes(containerMemory.usedBytes))
+            .replace('{limit}', formatCapacityBytes(containerMemory.limitBytes))
+            .replace('{percent}', formatCapacityPercent(containerMemory.usedBytes, containerMemory.limitBytes))
+            .replace('{available}', formatCapacityBytes(containerMemory.availableBytes)));
+        } else if (containerMemory.usedBytes) {
+          addRow(window.generationLiaisonTranslate(
+            'Conteneur : mémoire utilisée {used} ; limite et mémoire disponible inconnues.'
+          ).replace('{used}', formatCapacityBytes(containerMemory.usedBytes)));
+        } else {
+          addRow(window.generationLiaisonTranslate(
+            'Limite mémoire du conteneur non exposée par l’hébergement ; mémoire disponible inconnue.'
+          ));
+        }
+
+        if (capacity.database.limitBytes) {
+          addRow(window.generationLiaisonTranslate(
+            'Base PostgreSQL : taille {used} / {limit} ({percent} du quota configuré) ; espace restant {available}.'
+          ).replace('{used}', formatCapacityBytes(capacity.database.usedBytes))
+            .replace('{limit}', formatCapacityBytes(capacity.database.limitBytes))
+            .replace('{percent}', formatCapacityPercent(capacity.database.usedBytes, capacity.database.limitBytes))
+            .replace('{available}', formatCapacityBytes(capacity.database.availableBytes)));
+        } else {
+          addRow(window.generationLiaisonTranslate(
+            'Base PostgreSQL : taille actuelle {used} ; quota et espace restant inconnus.'
+          ).replace('{used}', formatCapacityBytes(capacity.database.usedBytes)));
+        }
+        details.replaceChildren(...rows);
+        status.textContent = window.generationLiaisonTranslate(
+          'Mesure actualisée à {time}.'
+        ).replace('{time}', new Date(capacity.sampledAt).toLocaleTimeString(window.generationLiaisonLocale(), {
+          hour: '2-digit', minute: '2-digit', second: '2-digit'
+        }));
+      } catch (error) {
+        details.replaceChildren();
+        status.textContent = window.generationLiaisonTranslateError(
+          error.message, 'Impossible de mesurer les ressources du serveur.'
+        );
+      } finally {
+        button.disabled = false;
+      }
+    }
+
     document.getElementById('site-monitor-review').addEventListener('click', async event => {
       if (!window.confirm(window.generationLiaisonTranslate('Envoyer uniquement les compteurs anonymes à Lia pour obtenir des pistes de vérification ?'))) return;
       const status = document.getElementById('site-monitor-review-status');
@@ -1288,6 +1386,7 @@
         event.currentTarget.disabled = false;
       }
     });
+    document.getElementById('resource-capacity-refresh').addEventListener('click', loadResourceCapacity);
     document.getElementById('assistant-settings-form').addEventListener('submit', async event => {
       event.preventDefault();
       const button = document.getElementById('assistant-settings-save');
@@ -3504,6 +3603,7 @@
         renderAdminMonthlyStatistics(result.monthlyStatistics);
         if (adminCan('full')) {
           await loadSiteMonitor();
+          await loadResourceCapacity();
           await loadAssistantHandoffs();
           await loadExternalPros();
         }

@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const { createHash, randomBytes, randomUUID, timingSafeEqual } = require('node:crypto');
+const { databaseCapacity, readContainerMemory } = require('./resource-capacity');
 const { Pool } = require('pg');
 const { AuthError, createAuthService, TERMS_VERSION, validateTabletSettings } = require('./auth');
 const { reviewAccountClosure } = require('./account-closure-review');
@@ -1305,6 +1306,12 @@ app.post('/api/assistant/message', requireAuth, async (req, res) => {
   if (req.body?.includeTodayContext !== undefined && typeof req.body.includeTodayContext !== 'boolean') {
     return res.status(400).json({ error: 'Choix de partage du résumé invalide.' });
   }
+  if (req.body?.includePreviousContext !== undefined && typeof req.body.includePreviousContext !== 'boolean') {
+    return res.status(400).json({ error: 'Choix d’inclusion de l’échange invalide.' });
+  }
+  if (req.body?.suggestNextStep !== undefined && typeof req.body.suggestNextStep !== 'boolean') {
+    return res.status(400).json({ error: 'Choix de suggestion de Lia invalide.' });
+  }
   if (!limitAssistantMessages(req.authUser.id)) {
     return res.status(429).json({ error: 'Vous avez fait plusieurs demandes. Réessayez dans une minute.' });
   }
@@ -1333,12 +1340,35 @@ app.post('/api/assistant/message', requireAuth, async (req, res) => {
       const context = await buildAssistantTodayContext(req.authUser, profile.language);
       prompt = `${context}\n\nDemande de l’utilisateur : ${content}`;
     }
+    const messages = [];
+    if (req.body?.includePreviousContext === true) {
+      const { rows: previousMessages } = await pool.query(
+        `SELECT message.role, message.content
+         FROM app_ai_conversations conversation
+         JOIN app_ai_messages message ON message.conversation_id = conversation.id
+         WHERE conversation.user_id = $1
+           AND conversation.status = 'open'
+           AND conversation.expires_at > CURRENT_TIMESTAMP
+           AND message.role IN ('user', 'assistant')
+         ORDER BY message.created_at DESC, message.id DESC
+         LIMIT 2`,
+        [req.authUser.id]
+      );
+      if (!previousMessages.length) {
+        return res.status(409).json({
+          error: 'Aucun échange récent de Lia n’est disponible. Décochez l’option ou envoyez votre question sans contexte précédent.'
+        });
+      }
+      messages.push(...previousMessages.reverse());
+    }
+    messages.push({ role: 'user', content: prompt });
     const reply = await generatePersonalReply({
       role: req.authUser.role,
       name: req.authUser.name,
-      messages: [{ role: 'user', content: prompt }],
+      messages,
       language: profile.language,
       customInstructions: profile.custom_instructions,
+      suggestNextStep: req.body?.suggestNextStep !== false,
       apiKey: process.env.OPENAI_API_KEY,
       model: process.env.OPENAI_MODEL || 'gpt-4.1-mini'
     });
@@ -1426,6 +1456,29 @@ app.post('/api/assistant/handoff', requireAuth, async (req, res) => {
 app.get('/api/admin/site-monitor', requireAuth, requireAdmin, (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   res.json(siteMonitor.snapshot());
+});
+
+app.get('/api/admin/resource-capacity', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const [{ rows }, containerMemory] = await Promise.all([
+      pool.query('SELECT pg_database_size(current_database())::text AS used_bytes'),
+      readContainerMemory()
+    ]);
+    const processMemory = process.memoryUsage();
+    res.set('Cache-Control', 'private, no-store');
+    res.json({
+      sampledAt: new Date().toISOString(),
+      processMemory: {
+        rssBytes: String(processMemory.rss),
+        heapUsedBytes: String(processMemory.heapUsed),
+        heapTotalBytes: String(processMemory.heapTotal)
+      },
+      containerMemory,
+      database: databaseCapacity(rows[0]?.used_bytes)
+    });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de mesurer les ressources du serveur.');
+  }
 });
 
 app.post('/api/admin/site-monitor/review', requireAuth, requireAdmin, async (req, res) => {

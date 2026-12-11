@@ -1611,6 +1611,10 @@
                 <label for="senior-louis-message">Votre demande à Lia</label>
                 <textarea id="senior-louis-message" maxlength="1200" required></textarea>
                 <p class="helper-text">Votre demande est envoyée à OpenAI après confirmation. Ne renseignez pas de données de santé ou sensibles.</p>
+                <label class="notification-choice"><input type="checkbox" id="senior-louis-suggest-next-step" checked> Lia peut proposer une prochaine étape facultative</label>
+                <p class="helper-text">Décochez cette option pour limiter la réponse à votre demande. Lia demande votre accord avant de préparer un brouillon et ne l’envoie jamais sans votre choix.</p>
+                <label class="notification-choice"><input type="checkbox" id="senior-louis-include-previous"> Joindre jusqu’aux deux derniers messages de la conversation</label>
+                <p class="helper-text">Facultatif : sans cette option, Lia ne reçoit que votre demande actuelle. Si vous la cochez, les messages précédents disponibles (jusqu’à deux) sont envoyés à OpenAI avec votre demande, après confirmation. Vérifiez qu’ils ne contiennent pas de données de santé ou sensibles. Un « oui » peut alors répondre à la question précédente de Lia.</p>
                 <div id="senior-louis-sharing-controls">
                   <label class="notification-choice"><input type="checkbox" id="senior-louis-share-today"> Joindre le résumé autorisé du jour à cette demande</label>
                   <p class="helper-text">Facultatif : des noms, rendez-vous, interventions, tâches et nombres de messages ou notifications non lus peuvent être envoyés à OpenAI avec votre demande. Ne transmettez pas d’informations médicales ou sensibles.</p>
@@ -2466,6 +2470,10 @@
                         <label for="staff-louis-message">Votre demande à Lia</label>
                         <textarea id="staff-louis-message" maxlength="1200" required></textarea>
                         <p class="helper-text">Votre demande est envoyée à OpenAI après confirmation. Ne renseignez pas de données de santé ou sensibles.</p>
+                        <label class="notification-choice"><input type="checkbox" id="staff-louis-suggest-next-step" checked> Lia peut proposer une prochaine étape facultative</label>
+                        <p class="helper-text">Décochez cette option pour limiter la réponse à votre demande. Lia demande votre accord avant de préparer un brouillon et ne l’envoie jamais sans votre choix.</p>
+                        <label class="notification-choice"><input type="checkbox" id="staff-louis-include-previous"> Joindre jusqu’aux deux derniers messages de la conversation</label>
+                        <p class="helper-text">Facultatif : sans cette option, Lia ne reçoit que votre demande actuelle. Si vous la cochez, les messages précédents disponibles (jusqu’à deux) sont envoyés à OpenAI avec votre demande, après confirmation. Vérifiez qu’ils ne contiennent pas de données de santé ou sensibles. Un « oui » peut alors répondre à la question précédente de Lia.</p>
                         <label class="notification-choice"><input type="checkbox" id="staff-louis-share-today"> Joindre le résumé autorisé du jour à cette demande</label>
                         <p class="helper-text">Facultatif : des noms, rendez-vous, interventions, tâches et nombres de messages ou notifications non lus peuvent être envoyés à OpenAI avec votre demande. Ne transmettez pas d’informations médicales ou sensibles.</p>
                         <button type="button" id="staff-louis-preview-today">Voir le résumé sans l’envoyer à l’IA</button>
@@ -3250,6 +3258,10 @@
             <label for="personal-louis-message">Votre demande à Lia</label>
             <textarea id="personal-louis-message" maxlength="1200" required></textarea>
             <p class="helper-text">Votre demande est envoyée à OpenAI après confirmation. Ne renseignez pas de données de santé ou sensibles.</p>
+            <label class="notification-choice"><input type="checkbox" id="personal-louis-suggest-next-step" checked> Lia peut proposer une prochaine étape facultative</label>
+            <p class="helper-text">Décochez cette option pour limiter la réponse à votre demande. Lia demande votre accord avant de préparer un brouillon et ne l’envoie jamais sans votre choix.</p>
+            <label class="notification-choice"><input type="checkbox" id="personal-louis-include-previous"> Joindre jusqu’aux deux derniers messages de la conversation</label>
+            <p class="helper-text">Facultatif : sans cette option, Lia ne reçoit que votre demande actuelle. Si vous la cochez, les messages précédents disponibles (jusqu’à deux) sont envoyés à OpenAI avec votre demande, après confirmation. Vérifiez qu’ils ne contiennent pas de données de santé ou sensibles. Un « oui » peut alors répondre à la question précédente de Lia.</p>
             <label class="notification-choice"><input type="checkbox" id="personal-louis-share-today"> Joindre le résumé autorisé du jour à cette demande</label>
             <p class="helper-text">Facultatif : des noms, rendez-vous, interventions, tâches et nombres de messages ou notifications non lus peuvent être envoyés à OpenAI avec votre demande. Ne transmettez pas d’informations médicales ou sensibles.</p>
             <button type="button" id="personal-louis-preview-today">Voir le résumé sans l’envoyer à l’IA</button>
@@ -8099,7 +8111,7 @@
     }
 
     function accordLectureLouis(text) {
-        return /^(oui|d accord|ok|yes|agreed|okay)( merci| thanks| please| s il (vous|te) plait| louis)?$/.test(normaliserCommandeLouis(text));
+        return /^(oui|d accord|ok|yes|agreed|okay)( merci| thanks| please| s il (vous|te) plait| lia)?$/.test(normaliserCommandeLouis(text));
     }
 
     function refusEstLimiteLouis(content, item) {
@@ -8108,12 +8120,11 @@
 
     function normaliserCommandeLouis(text) {
         return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-            .toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim()
-            .replace(/\blia\b/g, 'louis');
+            .toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
     }
 
     function classerReponseBienEtreLouis(text) {
-        const reply = normaliserCommandeLouis(text).replace(/ (merci(?: beaucoup)?(?: louis)?|thanks|thank you)$/, '');
+        const reply = normaliserCommandeLouis(text).replace(/ (merci(?: beaucoup)?(?: lia)?|thanks|thank you)$/, '');
         if (/^(?:(oui|yes) )?(?:(je vais|je me sens) (?:tres |plutot )?(bien|mieux)|ca va(?: (?:tres )?bien)?|tout va bien|(?:tres )?bien|(?:(i am|i m|i feel) )?(?:very )?(fine|well|good))$/.test(reply)) return 'positive';
         if (/^(?:(non|no) )?(?:ca(?: ne)? va pas(?: (?:tres )?bien)?|je(?: ne)? vais pas(?: tres)? bien|je(?: ne)? me sens pas(?: tres)? bien|je vais(?: tres)? mal|pas(?: tres)? bien|(?:tres )?mal|(?:(i am|i m|i feel) )?not(?: very)? (well|fine|good))$/.test(reply)) return 'negative';
         return '';
@@ -9061,18 +9072,18 @@
 
     function comprendreCommandeLouis(transcript) {
         const command = normaliserCommandeLouis(transcript);
-        if (/^(?:louis )?(?:(?:je n ai pas|j ai pas)(?: bien)? (?:compris|entendu)|j ai mal entendu|je ne comprends pas)(?: louis)?$/.test(command)) return 'repeat';
-        const speed = command.match(/^(?:louis )?(?:(?:peux tu|pouvez vous) )?(?:(?:parle|parlez|parler) )?(?:un peu )?(plus vite|moins vite|plus lentement)(?: s il (?:te|vous) plait| louis)?$/);
+        if (/^(?:lia )?(?:(?:je n ai pas|j ai pas)(?: bien)? (?:compris|entendu)|j ai mal entendu|je ne comprends pas)(?: lia)?$/.test(command)) return 'repeat';
+        const speed = command.match(/^(?:lia )?(?:(?:peux tu|pouvez vous) )?(?:(?:parle|parlez|parler) )?(?:un peu )?(plus vite|moins vite|plus lentement)(?: s il (?:te|vous) plait| lia)?$/);
         if (speed) return speed[1] === 'plus vite' ? 'speed-up' : 'slow-down';
-        const englishSpeed = command.match(/^(?:louis )?(?:(?:can you|could you) )?(?:(?:speak|talk) )?(?:a little )?(faster|slower|more slowly)(?: please| louis)?$/);
+        const englishSpeed = command.match(/^(?:lia )?(?:(?:can you|could you) )?(?:(?:speak|talk) )?(?:a little )?(faster|slower|more slowly)(?: please| lia)?$/);
         if (englishSpeed) return englishSpeed[1] === 'faster' ? 'speed-up' : 'slow-down';
-        const speedFeedback = command.match(/^(?:louis )?(?:(?:tu parles|vous parlez|c est) trop (vite|rapidement|lentement)|(?:tu es|vous etes|c est) trop (rapide|lent|lente)|(?:you speak|you talk) too (fast|slowly)|(?:you are|you re|it is|it s) too (fast|slow))(?: louis)?$/);
+        const speedFeedback = command.match(/^(?:lia )?(?:(?:tu parles|vous parlez|c est) trop (vite|rapidement|lentement)|(?:tu es|vous etes|c est) trop (rapide|lent|lente)|(?:you speak|you talk) too (fast|slowly)|(?:you are|you re|it is|it s) too (fast|slow))(?: lia)?$/);
         if (speedFeedback) return /^(lentement|lent|lente|slowly|slow)$/.test(speedFeedback.slice(1).find(Boolean)) ? 'speed-up' : 'slow-down';
         const refused = /\b(pas|non|jamais|not|never|don t)\b/.test(command);
-        if (!refused && /\b(stop|close louis|arrete|arreter|tais toi|silence|fermer louis|au revoir|goodbye)\b/.test(command)) return 'stop';
+        if (!refused && /\b(stop|close lia|arrete|arreter|tais toi|silence|fermer lia|au revoir|goodbye)\b/.test(command)) return 'stop';
         const read = /\b(lis|lire|lecture|ecoute|ecouter|read|hear)\b/.test(command);
         const request = read || /\b(ouvrir|ouvre|affiche|montre|open|show|je veux|je voudrais|j aimerais|peux tu|pouvez vous|quels sont|quelles sont)\b/.test(command) ||
-            /^(louis )?(messages?|notifications?|carnet|journal|contacts?|rendez vous|agenda|appointments?|calendar)$/.test(command);
+            /^(lia )?(messages?|notifications?|carnet|journal|contacts?|rendez vous|agenda|appointments?|calendar)$/.test(command);
         let action = '';
         if (/\b(ajoute|ajouter|mets|mettre|add)\b/.test(command) && /\b(liste|courses|list)\b/.test(command)) action = 'shopping-add';
         else if (request && /\b(messages?|notifications?)\b/.test(command)) action = 'messages';
@@ -9091,12 +9102,12 @@
         else if (/\b(quelle heure|quel jour|quelle date|what time|what day)\b/.test(command)) action = 'time';
         else if (request && /\b(jeux?|jouer|games?)\b/.test(command)) action = 'games';
         if (action) return refused ? 'refuse' : action;
-        if (/^(bonjour|bonsoir|hello|hi)( louis)?$/.test(command)) return 'greeting';
-        if (/^(merci|merci louis|merci beaucoup|thank you|thanks)$/.test(command)) return 'thanks';
+        if (/^(bonjour|bonsoir|hello|hi)( lia)?$/.test(command)) return 'greeting';
+        if (/^(merci|merci lia|merci beaucoup|thank you|thanks)$/.test(command)) return 'thanks';
         const wellbeing = classerReponseBienEtreLouis(transcript);
         if (wellbeing) return `wellbeing-${wellbeing}`;
-        if (/^(?:(?:je vais|je me sens|i am|i m) )?(?:(?:tres|plutot|very) )?(bien|mieux|mal|fatiguee?|good|well|fine|tired)(?: (merci(?: louis)?|thanks|thank you))?$/.test(command) ||
-            /^(ca va(?: bien)?|tout va bien|pas (?:tres )?bien|comme ci comme ca)(?: merci(?: louis)?)?$/.test(command)) return 'wellbeing';
+        if (/^(?:(?:je vais|je me sens|i am|i m) )?(?:(?:tres|plutot|very) )?(bien|mieux|mal|fatiguee?|good|well|fine|tired)(?: (merci(?: lia)?|thanks|thank you))?$/.test(command) ||
+            /^(ca va(?: bien)?|tout va bien|pas (?:tres )?bien|comme ci comme ca)(?: merci(?: lia)?)?$/.test(command)) return 'wellbeing';
         if (!refused && /\b(triste|seul|seule|ennuie|lonely|sad|bored)\b/.test(command)) return 'companionship';
         if (/\b(comment vas tu|comment allez vous|et toi|how are you)\b/.test(command)) return 'identity';
         if (/\b(parle avec moi|parler avec moi|discuter|discutons|talk to me|chat)\b/.test(command)) return 'chat';
@@ -9548,9 +9559,11 @@
         const generativeControls = document.getElementById('senior-louis-generative-controls');
         const send = document.getElementById('senior-louis-send');
         const shareToday = document.getElementById('senior-louis-share-today');
+        const includePrevious = document.getElementById('senior-louis-include-previous');
         if (warning) warning.hidden = available;
         if (generativeControls) generativeControls.hidden = !available;
         if (shareToday && !available) shareToday.checked = false;
+        if (includePrevious && !available) includePrevious.checked = false;
         if (send) {
             send.hidden = !available;
             if (!available) send.disabled = true;
@@ -9573,6 +9586,8 @@
         const send = document.getElementById(`${prefix}-send`);
         const save = document.getElementById(`${prefix}-save`);
         const retry = document.getElementById(`${prefix}-retry`);
+        const includePrevious = document.getElementById(`${prefix}-include-previous`);
+        if (includePrevious) includePrevious.checked = false;
         if (retry) retry.hidden = true;
         if (!connectedUser.isPremium) {
             status.textContent = window.generationLiaisonTranslate('Lia personnelle est disponible uniquement avec la version payante active.');
@@ -9838,6 +9853,8 @@
         const send = document.getElementById(`${prefix}-send`);
         const status = document.getElementById(`${prefix}-status`);
         const shareToday = document.getElementById(`${prefix}-share-today`);
+        const suggestNextStepControl = document.getElementById(`${prefix}-suggest-next-step`);
+        const includePreviousContextControl = document.getElementById(`${prefix}-include-previous`);
         if (send.disabled) return;
         const original = input.value;
         const message = original.trim();
@@ -9850,28 +9867,42 @@
         const profileRevision = louisProfileRevisions[prefix];
         const seniorId = activeSeniorProfileId;
         const includeTodayContext = shareToday.checked;
+        const includePreviousContext = includePreviousContextControl?.checked === true;
+        const suggestNextStep = suggestNextStepControl ? suggestNextStepControl.checked !== false : true;
         const role = connectedUser.role;
         const current = () => revision === authenticatedViewRevision && connectedUser?.id === userId && connectedUser?.role === role &&
             connectedUser?.isPremium && louisProfileRevisions[prefix] === profileRevision;
-        const confirmed = window.confirm(window.generationLiaisonTranslate(includeTodayContext
-            ? 'Envoyer votre demande et le résumé autorisé du jour à OpenAI ? Le résumé peut avoir changé depuis l’aperçu.'
-            : 'Envoyer votre demande à OpenAI sans le résumé du jour ?'));
+        const confirmationMessage = includePreviousContext
+            ? (includeTodayContext
+                ? 'Envoyer votre demande, jusqu’aux deux derniers messages et le résumé autorisé du jour à OpenAI ? Le résumé peut avoir changé depuis l’aperçu.'
+                : 'Envoyer votre demande et jusqu’aux deux derniers messages de la conversation à OpenAI ?')
+            : (includeTodayContext
+                ? 'Envoyer votre demande et le résumé autorisé du jour à OpenAI ? Le résumé peut avoir changé depuis l’aperçu.'
+                : 'Envoyer votre demande seule à OpenAI, sans résumé ni message précédent ?');
+        const confirmed = window.confirm(window.generationLiaisonTranslate(confirmationMessage));
         if (!current()) return;
         if (!confirmed) {
             status.textContent = window.generationLiaisonTranslate('Envoi annulé. Votre demande est conservée.');
             return;
         }
         if (input.value !== original || shareToday.checked !== includeTodayContext ||
+            (suggestNextStepControl && suggestNextStepControl.checked !== suggestNextStep) ||
+            (includePreviousContextControl && includePreviousContextControl.checked !== includePreviousContext) ||
             (role === 'aidant' && activeSeniorProfileId !== seniorId)) {
             status.textContent = window.generationLiaisonTranslate('La demande ou la personne sélectionnée a changé. Vérifiez avant d’envoyer.');
             return;
         }
         send.disabled = true;
         try {
-            await planningRequest('/api/assistant/message', { method: 'POST', body: { message, includeTodayContext } });
+            await planningRequest('/api/assistant/message', {
+                method: 'POST', body: { message, includeTodayContext, includePreviousContext, suggestNextStep }
+            });
             if (!current()) return;
             if (input.value === original) input.value = '';
             if (shareToday.checked === includeTodayContext) shareToday.checked = false;
+            if (includePreviousContextControl?.checked === includePreviousContext) {
+                includePreviousContextControl.checked = false;
+            }
             effacerApercuLouis();
             if (includeTodayContext && connectedUser.role === 'aidant' && activeSeniorProfileId !== seniorId) {
                 status.textContent = window.generationLiaisonTranslate('La réponse concerne la personne précédemment sélectionnée. Consultez la conversation pour la retrouver.');

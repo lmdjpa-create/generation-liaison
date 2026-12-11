@@ -48,6 +48,36 @@ test('sales and rental charts have English labels and states', () => {
   assert.match(translate('Diagrammes par mois de date confirmée : dossiers conservés non annulés, y compris les locations terminées. Les dossiers supprimés avec un compte et les mois sans dossier ne sont pas affichés.'), /completed rentals.*deleted with an account/);
 });
 
+test('administrator resource capacity labels explain unknown hosting quotas', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('Ressources du serveur'), 'Server resources');
+  assert.equal(translate('Actualiser les ressources'), 'Refresh resources');
+  assert.equal(
+    translate('Mesures actuelles de la mémoire et de la base de données. Le quota PostgreSQL n’est pas détecté automatiquement ; renseignez la variable DATABASE_STORAGE_LIMIT_BYTES avec la limite fiable du forfait pour calculer l’espace restant.'),
+    'Current memory and database measurements. The PostgreSQL quota is not detected automatically; set the DATABASE_STORAGE_LIMIT_BYTES variable to the verified plan limit to calculate remaining capacity.'
+  );
+  assert.equal(
+    translate('Base PostgreSQL : taille actuelle {used} ; quota et espace restant inconnus.'),
+    'PostgreSQL database: current size {used}; quota and remaining capacity are unknown.'
+  );
+  assert.equal(
+    translate('Conteneur : mémoire utilisée {used} / {limit} ({percent} du plafond) ; restante {available}.'),
+    'Container: memory used {used} / {limit} ({percent} of limit); available {available}.'
+  );
+  assert.equal(
+    translate('Base PostgreSQL : taille {used} / {limit} ({percent} du quota configuré) ; espace restant {available}.'),
+    'PostgreSQL database: size {used} / {limit} ({percent} of configured quota); remaining space {available}.'
+  );
+  assert.equal(
+    translate('Limite mémoire du conteneur non exposée par l’hébergement ; mémoire disponible inconnue.'),
+    'Container memory limit is not exposed by the host; available memory is unknown.'
+  );
+  assert.equal(
+    translate('Impossible de mesurer les ressources du serveur.'),
+    'Unable to measure server resources.'
+  );
+});
+
 test('notification count refresh failures are translated', () => {
   const translate = setup('en').window.generationLiaisonTranslate;
   assert.equal(translate('Impossible d’actualiser le compteur de notifications.'), 'Unable to refresh the notification count.');
@@ -111,6 +141,24 @@ test('Lia voice selection and its privacy notice translate to English', () => {
     'Wait for the microphone to stop before testing the voice. If it does not confirm it has stopped, disable the microphone in the browser and reload the page.');
   assert.equal(translate('Le microphone est arrêté. Vous pouvez tester la voix.'),
     'The microphone has stopped. You can test the voice.');
+});
+
+test('sharing earlier Lia context is optional and its confirmation is explicit', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('Joindre jusqu’aux deux derniers messages de la conversation'),
+    'Include up to the last two messages from the conversation');
+  assert.match(
+    translate('Facultatif : sans cette option, Lia ne reçoit que votre demande actuelle. Si vous la cochez, les messages précédents disponibles (jusqu’à deux) sont envoyés à OpenAI avec votre demande, après confirmation. Vérifiez qu’ils ne contiennent pas de données de santé ou sensibles. Un « oui » peut alors répondre à la question précédente de Lia.'),
+    /without this option.*only your current request.*up to the last two available messages.*after confirmation.*health or sensitive data/i
+  );
+  assert.equal(
+    translate('Envoyer votre demande et jusqu’aux deux derniers messages de la conversation à OpenAI ?'),
+    'Send your request and up to the last two messages from the conversation to OpenAI?'
+  );
+  assert.equal(
+    translate('Aucun échange récent de Lia n’est disponible. Décochez l’option ou envoyez votre question sans contexte précédent.'),
+    'No recent Lia exchange is available. Uncheck the option or send your question without previous context.'
+  );
 });
 
 test('daily reassurance explains that selecting a mood does not notify caregivers', () => {
@@ -3935,6 +3983,8 @@ test('privacy policy translates completely and preserves important safeguards', 
   assert.match(english, /does not itself contact emergency services/);
   assert.match(english, /at most 30 days/);
   assert.match(english, /only with your consent/);
+  assert.match(english, /up to the last two messages from the conversation/i);
+  assert.match(english, /only the current message is sent to OpenAI by default/i);
   app.window.generationLiaisonSetLanguage('fr');
   assert.deepEqual(app.nodes.map(node => node.textContent), texts);
 });

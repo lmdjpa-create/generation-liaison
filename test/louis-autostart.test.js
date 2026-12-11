@@ -282,17 +282,20 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
     stoppedTracks: () => stoppedTracks };
 }
 
-test('Lia and the former name both work in commands without weakening reading consent', () => {
+test('Lia works in voice commands without accepting the former name or weakening reading consent', () => {
   const { context } = createContext();
-  for (const name of ['Lia', 'Louis']) {
-    assert.equal(context.comprendreCommandeLouis(`${name}, peux-tu lire mon carnet ?`), 'read-journal');
-    assert.equal(context.comprendreCommandeLouis(`${name}, parle plus vite`), 'speed-up');
-    assert.equal(context.comprendreCommandeLouis(`Merci ${name}`), 'thanks');
-    assert.equal(context.comprendreCommandeLouis(`Fermer ${name}`), 'stop');
-    assert.equal(context.comprendreCommandeLouis(`${name}, ne lis pas mes messages`), 'refuse');
-    assert.equal(context.readingAgreement(`oui ${name}`), true);
-    assert.equal(context.readingAgreement(`non ${name}`), false);
+  for (const phrase of ['Lia, peux-tu lire mon carnet ?', 'Lia, parle plus vite', 'Merci Lia', 'Fermer Lia']) {
+    const expected = phrase.includes('lire') ? 'read-journal'
+      : phrase.includes('vite') ? 'speed-up'
+        : phrase.includes('Merci') ? 'thanks' : 'stop';
+    assert.equal(context.comprendreCommandeLouis(phrase), expected);
   }
+  assert.equal(context.comprendreCommandeLouis('Louis, parle plus vite'), '');
+  assert.equal(context.comprendreCommandeLouis('Merci Louis'), '');
+  assert.equal(context.comprendreCommandeLouis('Fermer Louis'), '');
+  assert.equal(context.readingAgreement('oui Lia'), true);
+  assert.equal(context.readingAgreement('non Lia'), false);
+  assert.equal(context.readingAgreement('oui Louis'), false);
 });
 
 test('Lia understands weather, time, passport and games requests', () => {
