@@ -773,14 +773,28 @@ test('Lia shares daily context with AI only when requested and uses the selected
   assert.equal((await request('/api/shared-tasks', { user: senior, body: { title: 'Courses autorisées' } })).status, 201);
   assert.equal((await request('/api/shared-tasks', { user: other, body: { title: 'Tâche privée autre personne' } })).status, 201);
   assert.equal((await request('/api/assistant/profile', { user: aidant, method: 'PATCH',
-    body: { enabled: true, consent: true, language: 'fr', customInstructions: '' } })).status, 200);
+    body: { enabled: true, consent: true, language: 'fr', customInstructions: 'Préférence privée de test.' } })).status, 200);
   const originalFetch = global.fetch, oldKey = process.env.OPENAI_API_KEY;
   const originalEnabled = (await db.query('SELECT enabled FROM app_ai_settings WHERE id = 1')).rows[0].enabled;
-  let payload;
+  let payload, openAiCalls = 0;
   global.fetch = async (url, options) => {
     if (url === 'https://api.openai.com/v1/responses') {
+      openAiCalls++;
       payload = JSON.parse(options.body);
-      return new Response(JSON.stringify({ output_text: 'Réponse de test.' }), { status: 200 });
+      return new Response(JSON.stringify({
+        output_text: 'Réponse de test.',
+        ...(payload.tools ? {
+          output: [{
+            content: [{
+              annotations: [{
+                type: 'url_citation',
+                url: 'https://example.test/actualites',
+                title: 'Source actuelle'
+              }]
+            }]
+          }]
+        } : {})
+      }), { status: 200 });
     }
     return originalFetch(url, options);
   };
@@ -832,6 +846,29 @@ test('Lia shares daily context with AI only when requested and uses the selected
     assert.equal(shared.status, 200, JSON.stringify(shared.data));
     assert.match(payload.input[0].content, /Courses autorisées/);
     assert.doesNotMatch(payload.input[0].content, /Tâche privée autre personne/);
+    const webQuestion = 'Quelle est la dernière information publique ?';
+    const webResponse = await request('/api/assistant/message', { user: aidant, seniorId,
+      body: { message: webQuestion, webSearch: true } });
+    assert.equal(webResponse.status, 200, JSON.stringify(webResponse.data));
+    assert.deepEqual(payload.tools, [{ type: 'web_search', search_context_size: 'low' }]);
+    assert.deepEqual(payload.input, [{ role: 'user', content: webQuestion }]);
+    assert.doesNotMatch(payload.instructions, /Préférence privée de test/);
+    assert.deepEqual(webResponse.data.sources, [
+      { title: 'Source actuelle', url: 'https://example.test/actualites' }
+    ]);
+    const conversation = await request('/api/assistant/conversation', { user: aidant, seniorId });
+    assert.deepEqual(conversation.data.messages.at(-1).sources, webResponse.data.sources);
+    const callsBeforeInvalidSearch = openAiCalls;
+    const conflictingSearch = await request('/api/assistant/message', { user: aidant, seniorId,
+      body: { message: webQuestion, webSearch: true, includePreviousContext: true } });
+    assert.equal(conflictingSearch.status, 400);
+    const conflictingSummarySearch = await request('/api/assistant/message', { user: aidant, seniorId,
+      body: { message: webQuestion, webSearch: true, includeTodayContext: true } });
+    assert.equal(conflictingSummarySearch.status, 400);
+    const invalidSearchChoice = await request('/api/assistant/message', { user: aidant, seniorId,
+      body: { message: webQuestion, webSearch: 'true' } });
+    assert.equal(invalidSearchChoice.status, 400);
+    assert.equal(openAiCalls, callsBeforeInvalidSearch);
     await db.query('UPDATE app_aidant_senior_links SET suspended_at = CURRENT_TIMESTAMP WHERE aidant_user_id = $1 AND senior_profile_id = $2', [aidant.user.id, seniorId]);
     assert.equal((await request('/api/assistant/context/today', { user: aidant, seniorId })).status, 403);
     assert.equal((await request('/api/assistant/message', { user: aidant, seniorId,

@@ -235,6 +235,110 @@ test('Lia copies a request only to an empty task note without sending or overwri
   }
 });
 
+test('Lia confirms optional web search and sends only the current request', async () => {
+  for (const prefix of ['senior-louis', 'staff-louis', 'personal-louis']) {
+    const checkbox = source.match(new RegExp(`<input[^>]*id="${prefix}-web-search"[^>]*>`));
+    assert.ok(checkbox, `Missing search choice for ${prefix}`);
+    assert.doesNotMatch(checkbox[0], /\bchecked\b/);
+  }
+  const elements = new Map(), requests = [], confirmations = [];
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {
+      value: '', textContent: '', checked: false, disabled: false
+    });
+    return elements.get(id);
+  };
+  const context = {
+    connectedUser: { id: 'alice', role: 'senior', isPremium: true },
+    authenticatedViewRevision: 1,
+    louisProfileRevisions: { 'senior-louis': 1 },
+    activeSeniorProfileId: '',
+    document: { getElementById: element },
+    window: {
+      generationLiaisonTranslate: text => text,
+      generationLiaisonTranslateError: message => message,
+      confirm: message => { confirmations.push(message); return true; }
+    },
+    planningRequest: async (url, options) => { requests.push({ url, options }); return {}; },
+    effacerApercuLouis() {},
+    chargerConversationLouis: async () => {}
+  };
+  element('senior-louis-message').value = 'Quelle est la dernière information publique ?';
+  element('senior-louis-web-search').checked = true;
+  element('senior-louis-suggest-next-step').checked = true;
+  const start = source.indexOf('    async function envoyerLouis(prefix)');
+  const end = source.indexOf('    async function chargerProfilLouisPersonnel()', start);
+  assert.ok(start >= 0 && end > start);
+  vm.runInNewContext(`${source.slice(start, end)}
+    globalThis.sendPersonalRequest = envoyerLouis;`, context);
+
+  await context.sendPersonalRequest('senior-louis');
+
+  assert.match(confirmations[0], /autoriser une recherche sur Internet/);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, '/api/assistant/message');
+  assert.deepEqual(JSON.parse(JSON.stringify(requests[0].options.body)), {
+    message: 'Quelle est la dernière information publique ?',
+    includeTodayContext: false,
+    includePreviousContext: false,
+    suggestNextStep: true,
+    webSearch: true
+  });
+  assert.equal(element('senior-louis-message').value, '');
+  assert.equal(element('senior-louis-web-search').checked, false);
+
+  element('senior-louis-message').value = 'Une autre demande';
+  element('senior-louis-web-search').checked = true;
+  element('senior-louis-include-previous').checked = true;
+  await context.sendPersonalRequest('senior-louis');
+  assert.equal(requests.length, 1);
+  assert.match(element('senior-louis-status').textContent, /décochez le résumé du jour/);
+
+  element('senior-louis-include-previous').checked = false;
+  element('senior-louis-message').value = 'Texte modifié pendant la confirmation';
+  element('senior-louis-web-search').checked = true;
+  context.window.confirm = () => {
+    element('senior-louis-web-search').checked = false;
+    return true;
+  };
+  await context.sendPersonalRequest('senior-louis');
+  assert.equal(requests.length, 1);
+  assert.match(element('senior-louis-status').textContent, /a changé/);
+});
+
+test('Lia renders only HTTPS sources as safe clickable text', () => {
+  const sourceStart = source.indexOf('    function ajouterSourcesAssistant(container, sources)');
+  const sourceEnd = source.indexOf('    function renderVisitProgress(container, progress)', sourceStart);
+  assert.ok(sourceStart >= 0 && sourceEnd > sourceStart);
+  const makeElement = tag => ({
+    tag,
+    children: [],
+    append(...children) { this.children.push(...children); }
+  });
+  const container = makeElement('container');
+  const context = {
+    document: { createElement: makeElement },
+    URL,
+    window: { generationLiaisonTranslate: text => text },
+    makeTextElement: (tag, text) => ({ tag, textContent: text })
+  };
+  vm.runInNewContext(`${source.slice(sourceStart, sourceEnd)}
+    globalThis.renderSources = ajouterSourcesAssistant;`, context);
+  context.renderSources(container, [
+    { title: '<img src=x onerror=alert(1)>', url: 'https://example.test/article' },
+    { title: 'Unsafe', url: 'javascript:alert(1)' },
+    { title: 'Credential URL', url: 'https://user:pass@example.test/private' },
+    { title: 'Insecure', url: 'http://example.test/article' }
+  ]);
+  const section = container.children[0];
+  const links = section.children[1].children;
+  assert.equal(links.length, 1);
+  assert.equal(links[0].children[0].href, 'https://example.test/article');
+  assert.equal(links[0].children[0].textContent, '<img src=x onerror=alert(1)>');
+  assert.equal(links[0].children[0].target, '_blank');
+  assert.equal(links[0].children[0].rel, 'noopener noreferrer');
+});
+
 test('caregiver task context shows only the current selected person', () => {
   const person = { textContent: '' };
   const select = { selectedOptions: [{ value: 'one', text: 'Anne <Dupont>' }] };

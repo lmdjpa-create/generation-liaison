@@ -1118,10 +1118,10 @@ app.get('/api/assistant/conversation', requireAuth, async (req, res) => {
     await pool.query(`DELETE FROM app_ai_conversations WHERE expires_at <= CURRENT_TIMESTAMP`);
     const { rows } = await pool.query(
         `SELECT conversation.id, conversation.status, conversation.expires_at,
-                message.role, message.content, message.created_at
+                message.role, message.content, message.sources, message.created_at
          FROM app_ai_conversations conversation
          LEFT JOIN LATERAL (
-           SELECT role, content, created_at
+           SELECT role, content, sources, created_at
            FROM app_ai_messages
            WHERE conversation_id = conversation.id
            ORDER BY created_at DESC
@@ -1151,6 +1151,7 @@ app.get('/api/assistant/conversation', requireAuth, async (req, res) => {
       messages: rows.filter(row => row.role).map(row => ({
         role: row.role === 'admin' ? 'team' : row.role,
         content: row.content,
+        sources: Array.isArray(row.sources) ? row.sources : [],
         createdAt: row.created_at
       }))
     });
@@ -1312,6 +1313,15 @@ app.post('/api/assistant/message', requireAuth, async (req, res) => {
   if (req.body?.suggestNextStep !== undefined && typeof req.body.suggestNextStep !== 'boolean') {
     return res.status(400).json({ error: 'Choix de suggestion de Lia invalide.' });
   }
+  if (req.body?.webSearch !== undefined && typeof req.body.webSearch !== 'boolean') {
+    return res.status(400).json({ error: 'Choix de recherche Internet invalide.' });
+  }
+  const webSearch = req.body?.webSearch === true;
+  if (webSearch && (req.body?.includeTodayContext === true || req.body?.includePreviousContext === true)) {
+    return res.status(400).json({
+      error: 'Pour rechercher sur Internet, décochez le résumé du jour et les messages précédents. La recherche utilise uniquement votre demande actuelle.'
+    });
+  }
   if (!limitAssistantMessages(req.authUser.id)) {
     return res.status(429).json({ error: 'Vous avez fait plusieurs demandes. Réessayez dans une minute.' });
   }
@@ -1362,16 +1372,18 @@ app.post('/api/assistant/message', requireAuth, async (req, res) => {
       messages.push(...previousMessages.reverse());
     }
     messages.push({ role: 'user', content: prompt });
-    const reply = await generatePersonalReply({
+    const generated = await generatePersonalReply({
       role: req.authUser.role,
       name: req.authUser.name,
       messages,
       language: profile.language,
       customInstructions: profile.custom_instructions,
       suggestNextStep: req.body?.suggestNextStep !== false,
+      webSearch,
       apiKey: process.env.OPENAI_API_KEY,
       model: process.env.OPENAI_MODEL || 'gpt-4.1-mini'
     });
+    const { reply, sources } = generated;
     let client;
     try {
       client = await pool.connect();
@@ -1390,9 +1402,9 @@ app.post('/api/assistant/message', requireAuth, async (req, res) => {
       );
       const conversationId = conversations[0].id;
       await client.query(
-        `INSERT INTO app_ai_messages (conversation_id, role, content)
-         VALUES ($1, 'user', $2), ($1, 'assistant', $3)`,
-        [conversationId, content, reply]
+        `INSERT INTO app_ai_messages (conversation_id, role, content, sources)
+         VALUES ($1, 'user', $2, '[]'::jsonb), ($1, 'assistant', $3, $4::jsonb)`,
+        [conversationId, content, reply, JSON.stringify(sources)]
       );
       await client.query('COMMIT');
     } catch (error) {
@@ -1402,7 +1414,7 @@ app.post('/api/assistant/message', requireAuth, async (req, res) => {
       client?.release();
     }
     res.set('Cache-Control', 'private, no-store');
-    res.json({ reply });
+    res.json({ reply, sources });
   } catch (error) {
     if (error.status) return res.status(error.status).json({ error: error.message });
     sendApiError(res, error, 'Lia n’a pas pu préparer de réponse.');
@@ -1579,11 +1591,11 @@ app.get('/api/admin/assistant/handoffs', requireAuth, requireAdmin, async (req, 
     await pool.query(`DELETE FROM app_ai_conversations WHERE expires_at <= CURRENT_TIMESTAMP`);
     const { rows } = await pool.query(
       `SELECT conversation.id, account.name, conversation.updated_at,
-              message.role, message.content, message.created_at
+              message.role, message.content, message.sources, message.created_at
        FROM app_ai_conversations conversation
        JOIN app_users account ON account.id = conversation.user_id AND account.role = 'senior'
        LEFT JOIN LATERAL (
-         SELECT role, content, created_at
+         SELECT role, content, sources, created_at
          FROM app_ai_messages
          WHERE conversation_id = conversation.id
          ORDER BY created_at DESC
@@ -1607,6 +1619,7 @@ app.get('/api/admin/assistant/handoffs', requireAuth, requireAdmin, async (req, 
         handoffs.get(row.id).messages.push({
           role: row.role,
           content: row.content,
+          sources: Array.isArray(row.sources) ? row.sources : [],
           createdAt: row.created_at
         });
       }

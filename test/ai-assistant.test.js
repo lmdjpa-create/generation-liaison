@@ -37,6 +37,7 @@ test('personal Lia uses role-specific, non-medical instructions', async () => {
       customInstructions: 'Réponds avec trois points.',
       language: 'fr'
     });
+    assert.equal(payload.tools, undefined);
     assert.match(payload.instructions, /tu aides un soignant/i);
     assert.match(payload.instructions, /ne peux modifier aucun compte, document ou dossier/i);
     assert.match(payload.instructions, /pose une question simple plutôt que d’inventer/i);
@@ -430,6 +431,65 @@ test('rejects malformed structured wellbeing safety assessments', async () => {
       generateWellbeingAssessment({ message: 'Je vais bien.', apiKey: 'test-key' }),
       error => error.status === 502
     );
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test('personal Lia searches only when requested and returns safe, unique source links', async () => {
+  const originalFetch = global.fetch;
+  let payload;
+  global.fetch = async (url, options) => {
+    payload = JSON.parse(options.body);
+    return new Response(JSON.stringify({
+      output_text: 'Les informations actuelles sont disponibles dans les sources.',
+      output: [{
+        content: [{
+          annotations: [
+            { type: 'url_citation', url: 'https://example.test/a', title: ' Source A ' },
+            { type: 'url_citation', url: 'https://example.test/a', title: 'Source A duplicate' },
+            { type: 'url_citation', url: 'http://example.test/insecure', title: 'Insecure' },
+            { type: 'url_citation', url: 'https://user:pass@example.test/private', title: 'Credential URL' },
+            { type: 'url_citation', url: 'javascript:alert(1)', title: 'Script URL' },
+            { type: 'url_citation', url: 'https://example.test/no-title', title: '  ' },
+            ...['b', 'c', 'd', 'e', 'f'].map(key => ({
+              type: 'url_citation',
+              url: `https://example.test/${key}`,
+              title: `Source ${key.toUpperCase()}`
+            }))
+          ]
+        }]
+      }]
+    }), { status: 200 });
+  };
+  try {
+    const result = await generatePersonalReply({
+      role: 'senior',
+      name: 'Private Name',
+      messages: [{ role: 'user', content: 'Quel est le dernier résultat public ?' }],
+      apiKey: 'test-key',
+      customInstructions: 'Private saved preference',
+      webSearch: true
+    });
+
+    assert.equal(payload.store, false);
+    assert.deepEqual(payload.tools, [{ type: 'web_search', search_context_size: 'low' }]);
+    assert.deepEqual(payload.input, [{
+      role: 'user',
+      content: 'Quel est le dernier résultat public ?'
+    }]);
+    assert.doesNotMatch(payload.instructions, /Private Name|Private saved preference/);
+    assert.match(payload.instructions, /Fonde les requêtes uniquement sur la demande actuelle/);
+    assert.deepEqual(result, {
+      reply: 'Les informations actuelles sont disponibles dans les sources.',
+      sources: [
+        { title: 'Source A', url: 'https://example.test/a' },
+        { title: 'example.test', url: 'https://example.test/no-title' },
+        { title: 'Source B', url: 'https://example.test/b' },
+        { title: 'Source C', url: 'https://example.test/c' },
+        { title: 'Source D', url: 'https://example.test/d' }
+      ]
+    });
   } finally {
     global.fetch = originalFetch;
   }

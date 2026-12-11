@@ -423,6 +423,9 @@
         .assistant-message { max-width: 90%; padding: 11px 13px; border-radius: 12px; background: #f0f4f8; white-space: pre-wrap; overflow-wrap: anywhere; }
         .assistant-message.user { justify-self: end; background: #e8f4ee; }
         .assistant-message.team { border: 1px solid #e8dfc7; background: #fffaf0; }
+        .assistant-sources { margin-top: 8px; padding-top: 6px; border-top: 1px solid #d8e0e5; font-size: .92em; }
+        .assistant-sources ul { margin: 4px 0 0; padding-left: 20px; }
+        .assistant-sources a { overflow-wrap: anywhere; }
         .assistant-chat-form { display: grid; gap: 8px; }
         .assistant-chat-form textarea { min-height: 80px; resize: vertical; }
         .assistant-chat-actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -1615,6 +1618,8 @@
                 <p class="helper-text">Décochez cette option pour limiter la réponse à votre demande. Lia demande votre accord avant de préparer un brouillon et ne l’envoie jamais sans votre choix.</p>
                 <label class="notification-choice"><input type="checkbox" id="senior-louis-include-previous"> Joindre jusqu’aux deux derniers messages de la conversation</label>
                 <p class="helper-text">Facultatif : sans cette option, Lia ne reçoit que votre demande actuelle. Si vous la cochez, les messages précédents disponibles (jusqu’à deux) sont envoyés à OpenAI avec votre demande, après confirmation. Vérifiez qu’ils ne contiennent pas de données de santé ou sensibles. Un « oui » peut alors répondre à la question précédente de Lia.</p>
+                <label class="notification-choice"><input type="checkbox" id="senior-louis-web-search"> Autoriser Lia à rechercher des informations actuelles sur Internet pour cette demande</label>
+                <p class="helper-text">Facultatif : seule votre demande actuelle sera utilisée pour la recherche. N’incluez pas d’informations personnelles, médicales ou sensibles. Cette option ne peut pas être combinée au partage du résumé du jour ou des messages précédents. Lia affichera les sources disponibles.</p>
                 <div id="senior-louis-sharing-controls">
                   <label class="notification-choice"><input type="checkbox" id="senior-louis-share-today"> Joindre le résumé autorisé du jour à cette demande</label>
                   <p class="helper-text">Facultatif : des noms, rendez-vous, interventions, tâches et nombres de messages ou notifications non lus peuvent être envoyés à OpenAI avec votre demande. Ne transmettez pas d’informations médicales ou sensibles.</p>
@@ -2474,6 +2479,8 @@
                         <p class="helper-text">Décochez cette option pour limiter la réponse à votre demande. Lia demande votre accord avant de préparer un brouillon et ne l’envoie jamais sans votre choix.</p>
                         <label class="notification-choice"><input type="checkbox" id="staff-louis-include-previous"> Joindre jusqu’aux deux derniers messages de la conversation</label>
                         <p class="helper-text">Facultatif : sans cette option, Lia ne reçoit que votre demande actuelle. Si vous la cochez, les messages précédents disponibles (jusqu’à deux) sont envoyés à OpenAI avec votre demande, après confirmation. Vérifiez qu’ils ne contiennent pas de données de santé ou sensibles. Un « oui » peut alors répondre à la question précédente de Lia.</p>
+                        <label class="notification-choice"><input type="checkbox" id="staff-louis-web-search"> Autoriser Lia à rechercher des informations actuelles sur Internet pour cette demande</label>
+                        <p class="helper-text">Facultatif : seule votre demande actuelle sera utilisée pour la recherche. N’incluez pas d’informations personnelles, médicales ou sensibles. Cette option ne peut pas être combinée au partage du résumé du jour ou des messages précédents. Lia affichera les sources disponibles.</p>
                         <label class="notification-choice"><input type="checkbox" id="staff-louis-share-today"> Joindre le résumé autorisé du jour à cette demande</label>
                         <p class="helper-text">Facultatif : des noms, rendez-vous, interventions, tâches et nombres de messages ou notifications non lus peuvent être envoyés à OpenAI avec votre demande. Ne transmettez pas d’informations médicales ou sensibles.</p>
                         <button type="button" id="staff-louis-preview-today">Voir le résumé sans l’envoyer à l’IA</button>
@@ -3262,6 +3269,8 @@
             <p class="helper-text">Décochez cette option pour limiter la réponse à votre demande. Lia demande votre accord avant de préparer un brouillon et ne l’envoie jamais sans votre choix.</p>
             <label class="notification-choice"><input type="checkbox" id="personal-louis-include-previous"> Joindre jusqu’aux deux derniers messages de la conversation</label>
             <p class="helper-text">Facultatif : sans cette option, Lia ne reçoit que votre demande actuelle. Si vous la cochez, les messages précédents disponibles (jusqu’à deux) sont envoyés à OpenAI avec votre demande, après confirmation. Vérifiez qu’ils ne contiennent pas de données de santé ou sensibles. Un « oui » peut alors répondre à la question précédente de Lia.</p>
+            <label class="notification-choice"><input type="checkbox" id="personal-louis-web-search"> Autoriser Lia à rechercher des informations actuelles sur Internet pour cette demande</label>
+            <p class="helper-text">Facultatif : seule votre demande actuelle sera utilisée pour la recherche. N’incluez pas d’informations personnelles, médicales ou sensibles. Cette option ne peut pas être combinée au partage du résumé du jour ou des messages précédents. Lia affichera les sources disponibles.</p>
             <label class="notification-choice"><input type="checkbox" id="personal-louis-share-today"> Joindre le résumé autorisé du jour à cette demande</label>
             <p class="helper-text">Facultatif : des noms, rendez-vous, interventions, tâches et nombres de messages ou notifications non lus peuvent être envoyés à OpenAI avec votre demande. Ne transmettez pas d’informations médicales ou sensibles.</p>
             <button type="button" id="personal-louis-preview-today">Voir le résumé sans l’envoyer à l’IA</button>
@@ -9691,6 +9700,7 @@
                 const item = document.createElement('div');
                 item.className = `assistant-message ${message.role}`;
                 item.append(makeTextElement('strong', `${window.generationLiaisonTranslate(message.role === 'user' ? 'Vous' : 'Lia')} : `), document.createTextNode(message.content));
+                ajouterSourcesAssistant(item, message.sources);
                 messages.append(item);
             });
             if (result.status === 'human_requested') {
@@ -9855,6 +9865,7 @@
         const shareToday = document.getElementById(`${prefix}-share-today`);
         const suggestNextStepControl = document.getElementById(`${prefix}-suggest-next-step`);
         const includePreviousContextControl = document.getElementById(`${prefix}-include-previous`);
+        const webSearchControl = document.getElementById(`${prefix}-web-search`);
         if (send.disabled) return;
         const original = input.value;
         const message = original.trim();
@@ -9868,17 +9879,26 @@
         const seniorId = activeSeniorProfileId;
         const includeTodayContext = shareToday.checked;
         const includePreviousContext = includePreviousContextControl?.checked === true;
+        const webSearch = webSearchControl?.checked === true;
         const suggestNextStep = suggestNextStepControl ? suggestNextStepControl.checked !== false : true;
         const role = connectedUser.role;
         const current = () => revision === authenticatedViewRevision && connectedUser?.id === userId && connectedUser?.role === role &&
             connectedUser?.isPremium && louisProfileRevisions[prefix] === profileRevision;
-        const confirmationMessage = includePreviousContext
-            ? (includeTodayContext
-                ? 'Envoyer votre demande, jusqu’aux deux derniers messages et le résumé autorisé du jour à OpenAI ? Le résumé peut avoir changé depuis l’aperçu.'
-                : 'Envoyer votre demande et jusqu’aux deux derniers messages de la conversation à OpenAI ?')
-            : (includeTodayContext
-                ? 'Envoyer votre demande et le résumé autorisé du jour à OpenAI ? Le résumé peut avoir changé depuis l’aperçu.'
-                : 'Envoyer votre demande seule à OpenAI, sans résumé ni message précédent ?');
+        if (webSearch && (includeTodayContext || includePreviousContext)) {
+            status.textContent = window.generationLiaisonTranslate(
+                'Pour rechercher sur Internet, décochez le résumé du jour et les messages précédents. La recherche utilise uniquement votre demande actuelle.'
+            );
+            return;
+        }
+        const confirmationMessage = webSearch
+            ? 'Envoyer votre demande à OpenAI et autoriser une recherche sur Internet pour cette demande ? Lia affichera les sources disponibles. Aucun résumé ni message précédent ne sera joint.'
+            : includePreviousContext
+                ? (includeTodayContext
+                    ? 'Envoyer votre demande, jusqu’aux deux derniers messages et le résumé autorisé du jour à OpenAI ? Le résumé peut avoir changé depuis l’aperçu.'
+                    : 'Envoyer votre demande et jusqu’aux deux derniers messages de la conversation à OpenAI ?')
+                : (includeTodayContext
+                    ? 'Envoyer votre demande et le résumé autorisé du jour à OpenAI ? Le résumé peut avoir changé depuis l’aperçu.'
+                    : 'Envoyer votre demande seule à OpenAI, sans résumé ni message précédent ?');
         const confirmed = window.confirm(window.generationLiaisonTranslate(confirmationMessage));
         if (!current()) return;
         if (!confirmed) {
@@ -9888,6 +9908,7 @@
         if (input.value !== original || shareToday.checked !== includeTodayContext ||
             (suggestNextStepControl && suggestNextStepControl.checked !== suggestNextStep) ||
             (includePreviousContextControl && includePreviousContextControl.checked !== includePreviousContext) ||
+            (webSearchControl && webSearchControl.checked !== webSearch) ||
             (role === 'aidant' && activeSeniorProfileId !== seniorId)) {
             status.textContent = window.generationLiaisonTranslate('La demande ou la personne sélectionnée a changé. Vérifiez avant d’envoyer.');
             return;
@@ -9895,7 +9916,7 @@
         send.disabled = true;
         try {
             await planningRequest('/api/assistant/message', {
-                method: 'POST', body: { message, includeTodayContext, includePreviousContext, suggestNextStep }
+                method: 'POST', body: { message, includeTodayContext, includePreviousContext, suggestNextStep, webSearch }
             });
             if (!current()) return;
             if (input.value === original) input.value = '';
@@ -9903,6 +9924,7 @@
             if (includePreviousContextControl?.checked === includePreviousContext) {
                 includePreviousContextControl.checked = false;
             }
+            if (webSearchControl?.checked === webSearch) webSearchControl.checked = false;
             effacerApercuLouis();
             if (includeTodayContext && connectedUser.role === 'aidant' && activeSeniorProfileId !== seniorId) {
                 status.textContent = window.generationLiaisonTranslate('La réponse concerne la personne précédemment sélectionnée. Consultez la conversation pour la retrouver.');
@@ -9955,6 +9977,7 @@
                     ? 'Vous'
                     : message.role === 'team' ? 'Équipe' : 'Assistant IA');
                 item.append(makeTextElement('strong', `${label} : `), document.createTextNode(message.content));
+                ajouterSourcesAssistant(item, message.sources);
                 messages.append(item);
             });
             if (result.status === 'human_requested') {
@@ -14715,6 +14738,40 @@
         element.textContent = text;
         if (className) element.className = className;
         return element;
+    }
+
+    function ajouterSourcesAssistant(container, sources) {
+        if (!Array.isArray(sources)) return;
+        const validSources = [];
+        for (const source of sources.slice(0, 5)) {
+            if (!source || typeof source.url !== 'string' || typeof source.title !== 'string') continue;
+            let url;
+            try {
+                url = new URL(source.url);
+            } catch {
+                continue;
+            }
+            if (url.protocol !== 'https:' || url.username || url.password) continue;
+            const title = source.title.trim().slice(0, 200);
+            if (title) validSources.push({ title, url: url.href });
+        }
+        if (!validSources.length) return;
+        const section = document.createElement('div');
+        section.className = 'assistant-sources';
+        section.append(makeTextElement('strong', window.generationLiaisonTranslate('Sources consultées par Lia :')));
+        const list = document.createElement('ul');
+        validSources.forEach(source => {
+            const item = document.createElement('li');
+            const link = document.createElement('a');
+            link.href = source.url;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.textContent = source.title;
+            item.append(link);
+            list.append(item);
+        });
+        section.append(list);
+        container.append(section);
     }
 
     function renderVisitProgress(container, progress) {
