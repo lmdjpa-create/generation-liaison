@@ -11,6 +11,7 @@
     "android:release": "npm run android:sync && node scripts/build-android-release.js",
     "evaluate:wellbeing": "node scripts/evaluate-wellbeing-model.js",
     "evaluate:lia-local": "node scripts/lia-local-evaluation.js",
+    "build:agenda": "node agenda-independant/construire-public.js",
     "test": "node --test"
   },
   "keywords": [],

@@ -514,6 +514,12 @@ test('privacy and health data information remains available near the top without
   assert.match(privacySource, /Aucune certification HDS n’est revendiquée/);
 });
 
+test('homepage exposes an indexable public agenda link', () => {
+  assert.match(source, /href="\/evenements">Agenda près de chez vous : sorties, brocantes et vide-greniers<\/a>/);
+  const sitemap = fs.readFileSync(path.join(__dirname, '..', 'sitemap.xml'), 'utf8');
+  assert.doesNotMatch(sitemap, /https:\/\/generation-liaison\.fr\/evenements/);
+});
+
 test('homepage metadata and reassurance match the updated presentation', () => {
   assert.match(source, /<title>Génération Liaison : carnet de liaison pour tous<\/title>/);
   assert.match(source, /<meta name="description" content="Un carnet de liaison gratuit pour les seniors et les personnes ayant besoin d'accompagnement/);
