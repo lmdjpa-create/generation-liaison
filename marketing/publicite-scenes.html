@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Scènes publicitaires — Génération Liaison</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #173a30; }
+    .scene { position: relative; width: 100%; height: 100%; background: #f6f9f4; overflow: hidden; }
+    .photo { position: absolute; object-fit: cover; }
+    .brand { position: absolute; display: flex; align-items: center; gap: 18px; color: #17684f; font-weight: 800; }
+    .brand img { border-radius: 50%; background: #fff; object-fit: contain; }
+    .content { position: absolute; }
+    .eyebrow { margin: 0 0 22px; color: #5f786a; font-weight: 800; text-transform: uppercase; letter-spacing: 3px; }
+    h1 { margin: 0; color: #17684f; line-height: 1.05; letter-spacing: -1px; }
+    .subtitle { margin: 28px 0 0; color: #3a5549; line-height: 1.28; }
+    .cta { display: inline-block; margin-top: 34px; padding: 21px 34px; border-radius: 100px; color: white; background: #17684f; font-weight: 800; }
+    .credit { position: absolute; color: #557064; }
+    body[data-format="tiktok"] .photo { left: 70px; top: 240px; width: 940px; height: 650px; border-radius: 38px; object-position: 55% center; }
+    body[data-format="tiktok"] .brand { left: 80px; top: 110px; font-size: 36px; }
+    body[data-format="tiktok"] .brand img { width: 85px; height: 85px; }
+    body[data-format="tiktok"] .content { left: 85px; right: 115px; top: 955px; }
+    body[data-format="tiktok"] .eyebrow { font-size: 27px; }
+    body[data-format="tiktok"] h1 { font-size: 80px; }
+    body[data-format="tiktok"] .subtitle { font-size: 42px; }
+    body[data-format="tiktok"] .cta { font-size: 35px; }
+    body[data-format="tiktok"] .credit { left: 85px; bottom: 250px; font-size: 22px; }
+    body[data-format="facebook"] .photo { left: 45px; top: 145px; width: 990px; height: 420px; border-radius: 30px; object-position: 55% center; }
+    body[data-format="facebook"] .brand { left: 55px; top: 36px; font-size: 30px; }
+    body[data-format="facebook"] .brand img { width: 70px; height: 70px; }
+    body[data-format="facebook"] .content { left: 60px; right: 60px; top: 600px; }
+    body[data-format="facebook"] .eyebrow { font-size: 21px; margin-bottom: 14px; }
+    body[data-format="facebook"] h1 { font-size: 60px; }
+    body[data-format="facebook"] .subtitle { font-size: 32px; margin-top: 18px; }
+    body[data-format="facebook"] .cta { font-size: 27px; margin-top: 22px; padding: 15px 25px; }
+    body[data-format="facebook"] .credit { left: 60px; bottom: 25px; font-size: 16px; }
+    body[data-format="youtube"] .photo { right: 60px; top: 70px; width: 890px; height: 940px; border-radius: 40px; object-position: 58% center; }
+    body[data-format="youtube"] .brand { left: 100px; top: 75px; font-size: 34px; }
+    body[data-format="youtube"] .brand img { width: 85px; height: 85px; }
+    body[data-format="youtube"] .content { left: 110px; width: 750px; top: 300px; }
+    body[data-format="youtube"] .eyebrow { font-size: 25px; }
+    body[data-format="youtube"] h1 { font-size: 76px; }
+    body[data-format="youtube"] .subtitle { font-size: 39px; }
+    body[data-format="youtube"] .cta { font-size: 31px; }
+    body[data-format="youtube"] .credit { left: 110px; bottom: 65px; font-size: 20px; }
+    body[data-scene="2"] .photo { object-position: center 43%; }
+  </style>
+</head>
+<body data-format="tiktok" data-scene="1">
+  <main class="scene">
+    <img class="photo" src="photo-liens-pexels-3768131.jpg" alt="">
+    <div class="brand"><img src="../logo-generation-liaison.jpg" alt="">Génération Liaison</div>
+    <div class="content">
+      <p class="eyebrow">Le lien au quotidien</p>
+      <h1>Rester proches,<br>même à distance.</h1>
+      <p class="subtitle">Pour les seniors et leurs proches.</p>
+      <div class="cta">Garder le lien</div>
+    </div>
+    <div class="credit">Photo d’illustration : Andrea Piacquadio / Pexels</div>
+  </main>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const format = params.get('format') || 'tiktok';
+    const scene = params.get('scene') || '1';
+    document.body.dataset.format = format;
+    document.body.dataset.scene = scene;
+    const title = document.querySelector('h1');
+    const subtitle = document.querySelector('.subtitle');
+    const cta = document.querySelector('.cta');
+    if (scene === '2') {
+      document.querySelector('.photo').src = '../homepage-images/senior-portrait.jpg';
+      document.querySelector('.credit').textContent = 'Photo d’illustration : Pham Huynh Tuan Vy / Pexels';
+      document.querySelector('.eyebrow').textContent = 'Simplement ensemble';
+      title.innerHTML = 'Échanger.<br>Organiser.';
+      subtitle.textContent = 'Messages, rendez-vous et tâches avec les personnes autorisées.';
+      cta.textContent = 'Au même endroit';
+    } else if (scene === '3') {
+      document.querySelector('.eyebrow').textContent = 'Découvrez l’application';
+      title.innerHTML = 'Le quotidien,<br>mieux partagé.';
+      subtitle.textContent = 'Génération Liaison vous accompagne pour garder le lien.';
+      cta.textContent = 'generation-liaison.fr';
+    }
+  </script>
+</body>
+</html>

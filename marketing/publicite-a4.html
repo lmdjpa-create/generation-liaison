@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Affiche A4 — Génération Liaison</title>
+  <style>
+    @page { size: A4 portrait; margin: 0; }
+    * { box-sizing: border-box; }
+    html, body { width: 210mm; height: 297mm; margin: 0; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #193b32; }
+    .poster { position: relative; width: 210mm; height: 297mm; overflow: hidden; background: #f7faf6; }
+    .header { position: absolute; top: 4mm; left: 13mm; right: 13mm; height: 29mm; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6mm; text-align: center; }
+    .logo { width: 14mm; height: 14mm; object-fit: contain; border-radius: 50%; }
+    .brand { font-size: 22pt; font-weight: 800; color: #17684f; }
+    .eyebrow { font-size: 7.5pt; font-weight: 700; color: #62786d; letter-spacing: 1pt; text-transform: uppercase; margin-top: 0.5mm; }
+    .hero { position: absolute; top: 36mm; left: 13mm; width: 184mm; height: 92mm; border-radius: 7mm; object-fit: cover; object-position: center 45%; }
+    .portrait { position: absolute; top: 92mm; right: 19mm; width: 36mm; height: 36mm; border: 2mm solid #fff; border-radius: 50%; object-fit: cover; object-position: center 42%; }
+    .title { position: absolute; top: 134mm; left: 14mm; right: 14mm; margin: 0; font-size: 30pt; line-height: 1.05; text-align: center; color: #17684f; }
+    .subtitle { position: absolute; top: 160mm; left: 14mm; right: 14mm; margin: 0; font-size: 14pt; line-height: 1.35; color: #354e43; }
+    .benefits { position: absolute; top: 183mm; left: 13mm; right: 13mm; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; }
+    .benefit { background: white; border: 1px solid #dce9df; border-radius: 4mm; padding: 5mm 4mm; min-height: 34mm; }
+    .benefit strong { display: block; font-size: 13pt; color: #17684f; margin-bottom: 2mm; }
+    .benefit span { display: block; font-size: 10pt; line-height: 1.25; color: #40594d; }
+    .cta { position: absolute; top: 225mm; left: 13mm; right: 13mm; padding: 7mm; border-radius: 5mm; background: #17684f; color: white; text-align: center; }
+    .cta strong { display: block; font-size: 18pt; }
+    .cta span { display: block; margin-top: 2mm; font-size: 15pt; }
+    .notice { position: absolute; left: 14mm; right: 14mm; bottom: 8mm; margin: 0; text-align: center; font-size: 7.5pt; line-height: 1.3; color: #40594d; }
+  </style>
+</head>
+<body>
+  <main class="poster">
+    <header class="header">
+      <img class="logo" src="../logo-generation-liaison.jpg" alt="">
+      <div><div class="brand">Génération Liaison</div><div class="eyebrow">Le lien au quotidien</div></div>
+    </header>
+    <img class="hero" src="photo-liens-pexels-3768131.jpg" alt="Deux proches partagent un moment ensemble.">
+    <img class="portrait" src="../homepage-images/senior-portrait.jpg" alt="">
+    <h1 class="title">Rester proches,<br>même à distance.</h1>
+    <p class="subtitle">Une application pour échanger et organiser le quotidien avec les personnes de votre choix.</p>
+    <section class="benefits" aria-label="Fonctions principales">
+      <article class="benefit"><strong>Messages</strong><span>Partager des nouvelles</span></article>
+      <article class="benefit"><strong>Rendez-vous</strong><span>Retrouver les visites</span></article>
+      <article class="benefit"><strong>Tâches</strong><span>Organiser le quotidien</span></article>
+    </section>
+    <section class="cta"><strong>Découvrez Génération Liaison</strong><span>generation-liaison.fr</span></section>
+    <p class="notice">Photos d’illustration : Andrea Piacquadio et Pham Huynh Tuan Vy / Pexels.<br>Ne remplace pas un dossier médical ni un service d’urgence. En France, en cas d’urgence : 15 ou 112.</p>
+  </main>
+</body>
+</html>
