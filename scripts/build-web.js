@@ -87,6 +87,17 @@ for (const page of pages) {
   fs.writeFileSync(path.join(output, page), content);
 }
 
+const agendaOutput = path.join(output, 'evenements');
+const agendaDocs = path.join(root, 'docs');
+fs.mkdirSync(agendaOutput, { recursive: true });
+let agendaPage = fs.readFileSync(path.join(agendaDocs, 'index.html'), 'utf8');
+agendaPage = agendaPage
+  .replace('href="consultation.css?v=20261210"', 'href="/evenements/consultation.css?v=20261210"')
+  .replace('src="public.js?v=20261210"', 'src="/evenements/public.js?v=20261210"');
+fs.writeFileSync(path.join(agendaOutput, 'index.html'), agendaPage);
+fs.copyFileSync(path.join(agendaDocs, 'consultation.css'), path.join(agendaOutput, 'consultation.css'));
+fs.copyFileSync(path.join(agendaDocs, 'public.js'), path.join(agendaOutput, 'public.js'));
+
 esbuild.buildSync({
   entryPoints: [path.join(root, 'scripts', 'push-client.js')],
   outfile: path.join(output, 'push-client.js'),

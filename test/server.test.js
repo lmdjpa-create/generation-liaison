@@ -24,7 +24,7 @@ before(async () => {
     'simulation-louis-autonome.html', 'maquette-carnet-sante.html',
     'presentation-senior.html', 'presentation-proches.html', 'presentation-intervenants.html', 'presentation-residences.html', 'presentation.css',
     'admin.html', 'privacy-policy.html', 'cgu.html', 'cgv.html',     'language.js', 'manifest.webmanifest',
-    'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'centre-aide.js', 'help-bubbles.js', 'push-service-worker.js', 'homepage-images', 'riddle-images', 'downloads', 'scripts'
+    'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'centre-aide.js', 'help-bubbles.js', 'push-service-worker.js', 'homepage-images', 'riddle-images', 'downloads', 'scripts', 'docs'
   ]) {
     fs.cpSync(path.join(projectRoot, entry), path.join(androidFixture, entry), { recursive: true });
   }
@@ -149,12 +149,24 @@ test('serves the application pages and legal documents', async () => {
     '/seniors',
     '/aidants-familiaux',
     '/intervenants-domicile',
-    '/residences-seniors'
+    '/residences-seniors',
+    '/evenements'
   ]) {
     const response = await fetch(`${baseUrl}${page}`);
     assert.equal(response.status, 200, `${page} should be served`);
     assert.match(response.headers.get('content-type'), /text\/html/);
     assert.match(await response.text(), /<!DOCTYPE html>/i);
+  }
+});
+
+test('public agenda exposes a single canonical URL and serves its resources', async () => {
+  const response = await fetch(`${baseUrl}/evenements`);
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /<link rel="canonical" href="https:\/\/lmdjpa-create\.github\.io\/generation-liaison\/">/);
+  assert.match(html, /<title>Agenda près de chez vous : événements, brocantes et vide-greniers<\/title>/);
+  for (const asset of ['/evenements/consultation.css?v=20261210', '/evenements/public.js?v=20261210']) {
+    assert.equal((await fetch(`${baseUrl}${asset}`)).status, 200, asset);
   }
 });
 

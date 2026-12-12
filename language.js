@@ -2790,6 +2790,7 @@
     'pour connaître vos droits et les prestataires concernés.': 'to learn about your rights and the providers involved.',
     'Météo': 'Weather',
     'Brocantes et vide-greniers': 'Flea markets and garage sales',
+    'Agenda près de chez vous : sorties, brocantes et vide-greniers': 'Local events calendar: outings, flea markets and garage sales',
     'Consultez les événements près de chez vous sur Vide-greniers.org.': 'Find events near you on Vide-greniers.org.',
     'Ouvrir Vide-greniers.org (site externe)': 'Open Vide-greniers.org (external site)',
     'Choisissez votre commune pour voir la météo.': 'Choose your municipality to see the weather.',

@@ -106,6 +106,7 @@ const audiencePages = {
 for (const [route, file] of Object.entries(audiencePages)) {
     app.get(route, (req, res) => res.sendFile(file, { root: path.join(__dirname, 'dist') }));
 }
+app.get('/evenements', (req, res) => res.sendFile('evenements/index.html', { root: path.join(__dirname, 'dist') }));
 app.use(express.static(path.join(__dirname, 'dist')));
 
 function sendApiError(res, error, fallbackMessage) {

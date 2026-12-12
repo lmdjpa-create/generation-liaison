@@ -1576,7 +1576,10 @@ test('public site searches open sources without accessing or writing local data'
   assert.equal(await fs.readFile(path.join(publicDir, 'consultation.css'), 'utf8'),
     await fs.readFile(path.resolve(__dirname, '..', 'consultation.css'), 'utf8'));
   assert.match(await page.evaluate('document.title'), /Agenda près de chez vous/u);
-  assert.match(await page.evaluate("document.querySelector('meta[name=description]').content"), /événements.*France et outre-mer/u);
+  assert.match(await page.evaluate("document.querySelector('meta[name=description]').content"), /sortie.*événements locaux, brocantes et vide-greniers en France et outre-mer.*annuaire/u);
+  assert.match(await page.evaluate("document.querySelector('header p').textContent"), /sortie.*annuaire d’agendas locaux/u);
+  assert.match(await page.evaluate("document.querySelector('meta[name=robots]').content"), /index.*follow/u);
+  assert.equal(await page.evaluate("document.querySelector('meta[property=\"og:url\"]').content"), 'https://lmdjpa-create.github.io/generation-liaison/');
   assert.equal(await page.evaluate("document.head.querySelector('meta[name=google-site-verification]').content"), 'ihMML2QQTh8hv83kEtm1gY7LrLhttkKtwCdTv42bsts');
   assert.equal(await page.evaluate("document.querySelector('link[rel=canonical]').href"), 'https://lmdjpa-create.github.io/generation-liaison/');
   assert.equal(await page.evaluate("document.querySelector('meta[name=robots]')?.content.includes('noindex') || false"), false);

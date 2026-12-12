@@ -14,7 +14,7 @@ test('Android web assets omit downloadable builds, including stale files from a 
       'presentation-senior.html', 'presentation-proches.html', 'presentation-intervenants.html', 'presentation-residences.html', 'presentation.css',
       'reset-password.html', 'admin.html', 'privacy-policy.html', 'cgu.html', 'cgv.html',
       'language.js', 'manifest.webmanifest', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'help-bubbles.js',
-      'homepage-images', 'riddle-images', 'push-service-worker.js', 'scripts'
+      'homepage-images', 'riddle-images', 'push-service-worker.js', 'scripts', 'docs'
     ]) {
       fs.cpSync(path.join(root, entry), path.join(fixture, entry), { recursive: true });
     }
