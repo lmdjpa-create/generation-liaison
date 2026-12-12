@@ -146,8 +146,9 @@
         <small id="commune-agenda-links-help" hidden>Ce raccourci remplace le filtre des liens après confirmation si celui-ci est déjà renseigné.</small>
         <div class="fields">
           <div><label for="source-type">Type d’événement</label><select id="source-type"><option value="tous">Tous les événements</option><option value="brocante">Brocantes et vide-greniers</option></select></div>
-          <div><label for="source-radius">Distance autour de la commune</label><select id="source-radius"><option value="0">Commune uniquement</option><option value="5">5 km</option><option value="10">10 km</option><option value="20">20 km</option><option value="30">30 km</option><option value="50">50 km</option></select></div>
+          <div><label for="source-radius">Distance autour de la commune</label><select id="source-radius" aria-describedby="source-radius-help"><option value="0">Commune uniquement</option><option value="5">5 km</option><option value="10">10 km</option><option value="20">20 km</option><option value="30">30 km</option><option value="50">50 km</option></select></div>
         </div>
+        <p id="source-radius-help">Pour un petit village, choisissez une distance pour chercher aussi autour. Avec une distance, la recherche est à vol d’oiseau et exclut les événements sans coordonnées.</p>
         <div class="fields">
           <div><label for="source-date-start">À partir du (facultatif)</label><input id="source-date-start" type="date" min="1900-01-01" max="9999-12-31"></div>
           <div><label for="source-date-end">Jusqu’au</label><input id="source-date-end" type="date" min="1900-01-01" max="9999-12-31"></div>
@@ -236,6 +237,23 @@
         <li><a href="https://samedis.fr/" target="_blank" rel="noopener noreferrer">France : carte indépendante Samedis</a> (utilise notamment DATAtourisme)</li>
         <li><a href="https://ouchiner.com/calendrier/" target="_blank" rel="noopener noreferrer">France : calendrier indépendant OuChiner, brocantes et vide-greniers</a> (utilise notamment DATAtourisme)</li>
         <li><a href="https://openagenda.com/fr/culture" target="_blank" rel="noopener noreferrer">France : manifestations nationales du ministère de la Culture</a></li>
+        <li><a href="https://www.lpo.fr/decouvrir-la-nature/loisirs-nature/agenda-nature" target="_blank" rel="noopener noreferrer">France : sorties nature et activités de la LPO</a></li>
+        <li><a href="https://www.onf.fr/vivre-la-foret/evenements-rendez-vous/+/2d91::agenda-evenements.html" target="_blank" rel="noopener noreferrer">France : sorties en forêt et événements de l’Office national des forêts</a></li>
+        <li><a href="https://www.monuments-nationaux.fr/agenda" target="_blank" rel="noopener noreferrer">France : visites et événements des Monuments nationaux</a></li>
+        <li><a href="https://www.fetedelascience.fr/" target="_blank" rel="noopener noreferrer">France : Fête de la science, manifestations annuelles</a></li>
+        <li><a href="https://www.entrepriseetdecouverte.fr/" target="_blank" rel="noopener noreferrer">France : visites d’entreprises et savoir-faire, Entreprise et Découverte</a></li>
+        <li><a href="https://www.agenda-animation.com/lecture-et-ecriture" target="_blank" rel="noopener noreferrer">France : lectures et ateliers d’écriture, agenda indépendant Agenda Animation</a></li>
+        <li><a href="https://www.afastronomie.fr/manifestations" target="_blank" rel="noopener noreferrer">France : animations et observations, Association française d’astronomie</a></li>
+        <li><a href="https://www.monparcourshandicap.gouv.fr/agenda" target="_blank" rel="noopener noreferrer">France : événements autour du handicap, Mon Parcours Handicap</a></li>
+        <li><a href="https://oazis.app/sorties/seniors" target="_blank" rel="noopener noreferrer">France : sorties pour seniors, agenda indépendant Oazis</a></li>
+        <li><a href="https://sortirpartout.com/" target="_blank" rel="noopener noreferrer">France : fêtes de village et brocantes, agenda indépendant SortirPartout</a> (utilise notamment DATAtourisme)</li>
+        <li><a href="https://www.monpatelin.fr/" target="_blank" rel="noopener noreferrer">France : événements des communes et villages, agenda indépendant MonPatelin</a></li>
+        <li><a href="https://app.panneaupocket.com/" target="_blank" rel="noopener noreferrer">France : informations des communes participantes, PanneauPocket</a> (peut inclure des événements)</li>
+        <li><a href="https://saveurmarche.app/marches-en-france.html" target="_blank" rel="noopener noreferrer">France : marchés par commune et département, annuaire indépendant Saveur Marché</a></li>
+        <li><a href="https://randopedestre.com/departements" target="_blank" rel="noopener noreferrer">France : randonnées par département, calendrier indépendant Randopedestre</a></li>
+        <li><a href="https://guidegaulois.com/categorie/fete-de-village" target="_blank" rel="noopener noreferrer">France : fêtes de village, agenda indépendant Guide Gaulois</a> (certaines dates affichées peuvent être passées)</li>
+        <li><a href="https://courseproche.fr/calendrier/marche" target="_blank" rel="noopener noreferrer">France : marches et randonnées, calendrier indépendant CourseProche</a> (certaines dates sont estimées ; vérifier auprès de l’organisateur)</li>
+        <li><a href="https://agendacountry.fr/?type=Bal" target="_blank" rel="noopener noreferrer">France : bals et soirées country, agenda indépendant Agenda Country</a></li>
       </ul>
       </div>
       <div class="agenda-links-group">

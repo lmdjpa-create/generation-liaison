@@ -15,7 +15,7 @@
   <title>Agenda près de chez vous : événements, brocantes et vide-greniers</title>
   <link rel="canonical" href="https://lmdjpa-create.github.io/generation-liaison/">
   <link rel="stylesheet" href="consultation.css?v=20261210">
-  <script src="public.js?v=20261210" defer></script>
+  <script src="public.js?v=20261212" defer></script>
 </head>
 <body>
   <main>
@@ -29,6 +29,7 @@
     </header>
     <section class="primary-search" aria-labelledby="national">
       <h2 id="national">Trouver des événements par commune</h2>
+      <p>Un aperçu national de DATAtourisme se charge automatiquement. La source reçoit votre adresse IP ; choisissez une commune pour rechercher près de chez vous. L’aperçu n’est pas exhaustif.</p>
       <form id="national-form">
         <div class="fields">
           <div><label for="national-city">Commune ou code postal</label><input id="national-city" type="search" minlength="2" maxlength="80" placeholder="Ex. Mirande ou 32300" required></div>
@@ -36,10 +37,12 @@
         </div>
         <p id="commune-status" role="status"></p><div id="commune-results" class="actions"></div>
         <p id="commune-selected" role="status"></p>
+        <button id="commune-agenda-links" type="button" class="secondary" hidden>Voir les liens du département de cette commune</button>
         <div class="fields">
           <div><label for="national-type">Type d’événement</label><select id="national-type"><option value="tous">Tous les événements</option><option value="brocante">Brocantes et vide-greniers</option></select></div>
-          <div><label for="national-radius">Distance autour de la commune</label><select id="national-radius"><option value="0">Commune uniquement</option><option value="5">5 km</option><option value="10">10 km</option><option value="20">20 km</option><option value="30">30 km</option><option value="50">50 km</option></select></div>
+          <div><label for="national-radius">Distance autour de la commune</label><select id="national-radius" aria-describedby="national-radius-help"><option value="0">Commune uniquement</option><option value="5">5 km</option><option value="10">10 km</option><option value="20">20 km</option><option value="30">30 km</option><option value="50">50 km</option></select></div>
         </div>
+        <p id="national-radius-help">Pour un petit village, choisissez une distance pour chercher aussi autour. Avec une distance, la recherche est à vol d’oiseau et exclut les événements sans coordonnées.</p>
         <div class="fields">
           <div><label for="date-start">À partir du (facultatif)</label><input id="date-start" type="date"></div>
           <div><label for="date-end">Jusqu’au</label><input id="date-end" type="date"></div>
@@ -79,13 +82,14 @@
     </aside>
     <section aria-labelledby="autres">
       <h2 id="autres">Consulter d’autres agendas</h2>
+      <p>Ces liens ouvrent d’autres sites et ne recherchent pas leurs événements ici. Vérifiez les dates, les tarifs, les réservations et l’accessibilité auprès des organisateurs.</p>
       <details id="agenda-links-panel" class="agenda-links-panel">
       <summary>France entière</summary>
       <label for="links-group">Choisir une région ou un groupe</label><select id="links-group"><option value="">Tous les liens</option></select>
       <label for="links-query">Filtrer les liens par territoire ou agenda</label>
       <p id="links-help">Cherchez un nom ou un numéro de département. Le choix d’un groupe remplace le filtre. Les accents, tirets et apostrophes sont facultatifs. Les liens ne couvrent pas nécessairement toutes les communes.</p>
       <input id="links-query" type="search" maxlength="100" placeholder="Ex. Bretagne, Jura, 63" aria-describedby="links-help">
-      <div class="actions"><button id="links-clear" type="button" class="secondary">Effacer le filtre</button></div>
+      <div class="actions"><button id="links-clear" type="button" class="secondary">Effacer le filtre</button><button id="links-restore" type="button" class="secondary" hidden>Rétablir le filtre précédent</button></div>
       <p id="links-status" role="status"></p>
       <!-- AGENDA GROUPS -->
       </details>

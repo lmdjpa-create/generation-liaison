@@ -15,7 +15,7 @@
   <title>Agenda près de chez vous : événements, brocantes et vide-greniers</title>
   <link rel="canonical" href="https://lmdjpa-create.github.io/generation-liaison/">
   <link rel="stylesheet" href="consultation.css?v=20261210">
-  <script src="public.js?v=20261210" defer></script>
+  <script src="public.js?v=20261212" defer></script>
 </head>
 <body>
   <main>
@@ -29,6 +29,7 @@
     </header>
     <section class="primary-search" aria-labelledby="national">
       <h2 id="national">Trouver des événements par commune</h2>
+      <p>Un aperçu national de DATAtourisme se charge automatiquement. La source reçoit votre adresse IP ; choisissez une commune pour rechercher près de chez vous. L’aperçu n’est pas exhaustif.</p>
       <form id="national-form">
         <div class="fields">
           <div><label for="national-city">Commune ou code postal</label><input id="national-city" type="search" minlength="2" maxlength="80" placeholder="Ex. Mirande ou 32300" required></div>
@@ -139,10 +140,12 @@
         </div>
         <p id="commune-status" role="status"></p><div id="commune-results" class="actions"></div>
         <p id="commune-selected" role="status"></p>
+        <button id="commune-agenda-links" type="button" class="secondary" hidden>Voir les liens du département de cette commune</button>
         <div class="fields">
           <div><label for="national-type">Type d’événement</label><select id="national-type"><option value="tous">Tous les événements</option><option value="brocante">Brocantes et vide-greniers</option></select></div>
-          <div><label for="national-radius">Distance autour de la commune</label><select id="national-radius"><option value="0">Commune uniquement</option><option value="5">5 km</option><option value="10">10 km</option><option value="20">20 km</option><option value="30">30 km</option><option value="50">50 km</option></select></div>
+          <div><label for="national-radius">Distance autour de la commune</label><select id="national-radius" aria-describedby="national-radius-help"><option value="0">Commune uniquement</option><option value="5">5 km</option><option value="10">10 km</option><option value="20">20 km</option><option value="30">30 km</option><option value="50">50 km</option></select></div>
         </div>
+        <p id="national-radius-help">Pour un petit village, choisissez une distance pour chercher aussi autour. Avec une distance, la recherche est à vol d’oiseau et exclut les événements sans coordonnées.</p>
         <div class="fields">
           <div><label for="date-start">À partir du (facultatif)</label><input id="date-start" type="date"></div>
           <div><label for="date-end">Jusqu’au</label><input id="date-end" type="date"></div>
@@ -182,13 +185,14 @@
     </aside>
     <section aria-labelledby="autres">
       <h2 id="autres">Consulter d’autres agendas</h2>
+      <p>Ces liens ouvrent d’autres sites et ne recherchent pas leurs événements ici. Vérifiez les dates, les tarifs, les réservations et l’accessibilité auprès des organisateurs.</p>
       <details id="agenda-links-panel" class="agenda-links-panel">
       <summary>France entière</summary>
       <label for="links-group">Choisir une région ou un groupe</label><select id="links-group"><option value="">Tous les liens</option></select>
       <label for="links-query">Filtrer les liens par territoire ou agenda</label>
       <p id="links-help">Cherchez un nom ou un numéro de département. Le choix d’un groupe remplace le filtre. Les accents, tirets et apostrophes sont facultatifs. Les liens ne couvrent pas nécessairement toutes les communes.</p>
       <input id="links-query" type="search" maxlength="100" placeholder="Ex. Bretagne, Jura, 63" aria-describedby="links-help">
-      <div class="actions"><button id="links-clear" type="button" class="secondary">Effacer le filtre</button></div>
+      <div class="actions"><button id="links-clear" type="button" class="secondary">Effacer le filtre</button><button id="links-restore" type="button" class="secondary" hidden>Rétablir le filtre précédent</button></div>
       <p id="links-status" role="status"></p>
             <div class="agenda-links-group">
       <h3>France entière</h3>
@@ -197,6 +201,23 @@
         <li><a href="https://samedis.fr/" target="_blank" rel="noopener noreferrer">France : carte indépendante Samedis</a> (utilise notamment DATAtourisme)</li>
         <li><a href="https://ouchiner.com/calendrier/" target="_blank" rel="noopener noreferrer">France : calendrier indépendant OuChiner, brocantes et vide-greniers</a> (utilise notamment DATAtourisme)</li>
         <li><a href="https://openagenda.com/fr/culture" target="_blank" rel="noopener noreferrer">France : manifestations nationales du ministère de la Culture</a></li>
+        <li><a href="https://www.lpo.fr/decouvrir-la-nature/loisirs-nature/agenda-nature" target="_blank" rel="noopener noreferrer">France : sorties nature et activités de la LPO</a></li>
+        <li><a href="https://www.onf.fr/vivre-la-foret/evenements-rendez-vous/+/2d91::agenda-evenements.html" target="_blank" rel="noopener noreferrer">France : sorties en forêt et événements de l’Office national des forêts</a></li>
+        <li><a href="https://www.monuments-nationaux.fr/agenda" target="_blank" rel="noopener noreferrer">France : visites et événements des Monuments nationaux</a></li>
+        <li><a href="https://www.fetedelascience.fr/" target="_blank" rel="noopener noreferrer">France : Fête de la science, manifestations annuelles</a></li>
+        <li><a href="https://www.entrepriseetdecouverte.fr/" target="_blank" rel="noopener noreferrer">France : visites d’entreprises et savoir-faire, Entreprise et Découverte</a></li>
+        <li><a href="https://www.agenda-animation.com/lecture-et-ecriture" target="_blank" rel="noopener noreferrer">France : lectures et ateliers d’écriture, agenda indépendant Agenda Animation</a></li>
+        <li><a href="https://www.afastronomie.fr/manifestations" target="_blank" rel="noopener noreferrer">France : animations et observations, Association française d’astronomie</a></li>
+        <li><a href="https://www.monparcourshandicap.gouv.fr/agenda" target="_blank" rel="noopener noreferrer">France : événements autour du handicap, Mon Parcours Handicap</a></li>
+        <li><a href="https://oazis.app/sorties/seniors" target="_blank" rel="noopener noreferrer">France : sorties pour seniors, agenda indépendant Oazis</a></li>
+        <li><a href="https://sortirpartout.com/" target="_blank" rel="noopener noreferrer">France : fêtes de village et brocantes, agenda indépendant SortirPartout</a> (utilise notamment DATAtourisme)</li>
+        <li><a href="https://www.monpatelin.fr/" target="_blank" rel="noopener noreferrer">France : événements des communes et villages, agenda indépendant MonPatelin</a></li>
+        <li><a href="https://app.panneaupocket.com/" target="_blank" rel="noopener noreferrer">France : informations des communes participantes, PanneauPocket</a> (peut inclure des événements)</li>
+        <li><a href="https://saveurmarche.app/marches-en-france.html" target="_blank" rel="noopener noreferrer">France : marchés par commune et département, annuaire indépendant Saveur Marché</a></li>
+        <li><a href="https://randopedestre.com/departements" target="_blank" rel="noopener noreferrer">France : randonnées par département, calendrier indépendant Randopedestre</a></li>
+        <li><a href="https://guidegaulois.com/categorie/fete-de-village" target="_blank" rel="noopener noreferrer">France : fêtes de village, agenda indépendant Guide Gaulois</a> (certaines dates affichées peuvent être passées)</li>
+        <li><a href="https://courseproche.fr/calendrier/marche" target="_blank" rel="noopener noreferrer">France : marches et randonnées, calendrier indépendant CourseProche</a> (certaines dates sont estimées ; vérifier auprès de l’organisateur)</li>
+        <li><a href="https://agendacountry.fr/?type=Bal" target="_blank" rel="noopener noreferrer">France : bals et soirées country, agenda indépendant Agenda Country</a></li>
       </ul>
       </div>
       <div class="agenda-links-group">
