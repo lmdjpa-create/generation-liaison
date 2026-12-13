@@ -312,7 +312,7 @@ test('a service draft can be saved, reloaded and deleted after reconnecting', { 
     await page.fill('#service-city', 'Lyon');
     await page.fill('#service-description', 'Aide fictive');
     await page.click('#service-draft-save');
-    await page.wait("document.getElementById('service-draft-status').textContent.includes('enregistré')");
+    await page.wait("document.getElementById('service-draft-status').textContent.includes('Brouillon privé enregistré')");
     assert.equal((await app.request('/api/posts')).body.posts.length, 0);
     await page.evaluate(`window.originalFetch = window.fetch;
       window.fetch = async (...args) => {

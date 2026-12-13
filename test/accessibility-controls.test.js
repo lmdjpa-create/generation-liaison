@@ -180,7 +180,7 @@ test('display preferences apply, persist across pages, translate and reset', { s
     await layout.click('.gl-display-settings summary');
     assert.equal(await layout.evaluate("document.querySelector('.gl-display-settings').open"), true);
     assert.equal(await layout.evaluate("document.querySelector('#content').getBoundingClientRect().height > 0"), true);
-    await layout.evaluate("document.querySelector('.gl-display-settings select').scrollIntoView({block:'nearest', inline:'nearest'})");
+    await layout.evaluate("document.querySelector('.gl-display-settings select').scrollIntoView({behavior:'instant', block:'nearest', inline:'nearest'})");
     const controlBounds = await layout.evaluate("(() => { const r = document.querySelector('.gl-display-settings select').getBoundingClientRect(); const n = document.querySelector('#nav-bar').getBoundingClientRect(); return {control: r.toJSON(), nav: n.toJSON()}; })()");
     assert.ok(controlBounds.control.left >= controlBounds.nav.left - 1 && controlBounds.control.right <= controlBounds.nav.right + 1 && controlBounds.control.top >= controlBounds.nav.top - 1 && controlBounds.control.bottom <= controlBounds.nav.bottom + 1, JSON.stringify(controlBounds));
     await layout.select('.gl-display-settings select', 'large');
@@ -219,7 +219,7 @@ test('display preferences apply, persist across pages, translate and reset', { s
         assert.ok(await layout.evaluate("document.querySelector('#content').getBoundingClientRect().height >= 100"), `${role} ${width}px content`);
         assert.equal(await layout.evaluate("document.querySelector('.gl-language-switch').getBoundingClientRect().right <= innerWidth"), true);
         await layout.click('.gl-display-settings summary');
-        await layout.evaluate("document.querySelector('.gl-display-settings select').scrollIntoView({block:'nearest', inline:'nearest'})");
+        await layout.evaluate("document.querySelector('.gl-display-settings select').scrollIntoView({behavior:'instant', block:'nearest', inline:'nearest'})");
         assert.equal(await layout.evaluate(`(() => {
           const c = document.querySelector('.gl-display-settings select').getBoundingClientRect();
           const n = document.querySelector('#nav-bar').getBoundingClientRect();
@@ -227,7 +227,7 @@ test('display preferences apply, persist across pages, translate and reset', { s
         })()`), true, `${role} ${width}px display control`);
         await layout.click('.gl-display-settings summary');
         await layout.click('.gl-quick-help summary');
-        await layout.evaluate("document.querySelector('.gl-quick-help a').scrollIntoView({block:'nearest', inline:'nearest'})");
+        await layout.evaluate("document.querySelector('.gl-quick-help a').scrollIntoView({behavior:'instant', block:'nearest', inline:'nearest'})");
         assert.equal(await layout.evaluate(`(() => {
           const c = document.querySelector('.gl-quick-help a').getBoundingClientRect();
           const n = document.querySelector('#nav-bar').getBoundingClientRect();
@@ -248,7 +248,7 @@ test('display preferences apply, persist across pages, translate and reset', { s
     assert.equal(await layout.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
     assert.ok(await layout.evaluate("document.querySelector('#content').getBoundingClientRect().height >= 100"));
     await layout.click('.gl-display-settings summary');
-    await layout.evaluate("document.querySelector('.gl-display-settings select').scrollIntoView({block:'nearest', inline:'nearest'})");
+    await layout.evaluate("document.querySelector('.gl-display-settings select').scrollIntoView({behavior:'instant', block:'nearest', inline:'nearest'})");
     const seniorBounds = await layout.evaluate(`(() => {
       const c = document.querySelector('.gl-display-settings select').getBoundingClientRect();
       const n = document.querySelector('#nav-bar').getBoundingClientRect();
@@ -257,7 +257,7 @@ test('display preferences apply, persist across pages, translate and reset', { s
     assert.equal(seniorBounds.fits, true, JSON.stringify(seniorBounds));
     await layout.click('.gl-display-settings summary');
     await layout.click('.gl-quick-help summary');
-    await layout.evaluate("document.querySelector('.gl-quick-help a').scrollIntoView({block:'nearest', inline:'nearest'})");
+    await layout.evaluate("document.querySelector('.gl-quick-help a').scrollIntoView({behavior:'instant', block:'nearest', inline:'nearest'})");
     assert.equal(await layout.evaluate(`(() => {
       const c = document.querySelector('.gl-quick-help a').getBoundingClientRect();
       const n = document.querySelector('#nav-bar').getBoundingClientRect();
