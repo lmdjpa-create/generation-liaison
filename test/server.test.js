@@ -450,9 +450,11 @@ test('residence privacy help stays readable and open across languages and screen
   assert.equal(await page.evaluate("document.querySelectorAll('#residence-privacy-help > details[open]').length"), 6);
   for (const language of ['English', 'French']) {
     await page.click(`.gl-language-switch button[aria-label="${language}"]`);
-    assert.equal(await page.text('#residence-privacy-help > summary'), language === 'English'
+    const title = language === 'English'
       ? 'Privacy, permissions and access for each person'
-      : 'Confidentialité, autorisations et accès de chacun');
+      : 'Confidentialité, autorisations et accès de chacun';
+    await page.wait(`document.querySelector('#residence-privacy-help > summary').textContent === ${JSON.stringify(title)}`);
+    assert.equal(await page.text('#residence-privacy-help > summary'), title);
     for (const width of [320, 768, 1280]) {
       await page.viewport(width, 844);
       assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true,

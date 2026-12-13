@@ -295,6 +295,7 @@ test('display preferences apply, persist across pages, translate and reset', { s
     await admin.close();
     await blocked.click('.gl-display-settings summary');
     await blocked.select('.gl-display-settings select', 'large');
+    await blocked.wait("getComputedStyle(document.documentElement).fontSize === '18px'");
     assert.equal(await blocked.evaluate('getComputedStyle(document.documentElement).fontSize'), '18px');
     assert.match(await blocked.text('.gl-display-settings [role=status]'), /ne peuvent pas être enregistrés/);
     await next.evaluate("localStorage.setItem('generation-liaison-display', '{broken')");
