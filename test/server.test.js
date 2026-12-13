@@ -10,6 +10,7 @@ const app = require('../server');
 const { createAuthService, hashPassword, verifyPassword } = require('../auth');
 const { getServiceDistance } = require('../distance');
 const { isAllowedWebPushSubscription } = require('../push-subscriptions');
+const { browserPath, launchBrowser } = require('../entraide-independante/test/browser-driver');
 
 const projectRoot = path.join(__dirname, '..');
 let server;
@@ -160,13 +161,27 @@ test('serves the application pages and legal documents', async () => {
 });
 
 test('public agenda exposes a single canonical URL and serves its resources', async () => {
-  const response = await fetch(`${baseUrl}/evenements`);
-  assert.equal(response.status, 200);
-  const html = await response.text();
-  assert.match(html, /<link rel="canonical" href="https:\/\/lmdjpa-create\.github\.io\/generation-liaison\/">/);
-  assert.match(html, /<title>Agenda près de chez vous : événements, brocantes et vide-greniers<\/title>/);
-  for (const asset of ['/evenements/consultation.css?v=20261210', '/evenements/public.js?v=20261210']) {
-    assert.equal((await fetch(`${baseUrl}${asset}`)).status, 200, asset);
+  const original = fs.readFileSync(path.join(projectRoot, 'docs', 'index.html'), 'utf8');
+  for (const route of ['/evenements', '/evenements/', '/evenements/index.html']) {
+    const response = await fetch(`${baseUrl}${route}`);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.match(html, /<link rel="canonical" href="https:\/\/lmdjpa-create\.github\.io\/generation-liaison\/">/);
+    assert.match(html, /<title>Agenda près de chez vous : événements, brocantes et vide-greniers<\/title>/);
+    for (const [file, attribute, contentType] of [
+      ['consultation.css', 'href', /text\/css/],
+      ['public.js', 'src', /javascript/]
+    ]) {
+      const sourceReference = new RegExp(`${attribute}="([^"]*${file.replace('.', '\\.')}[^"]*)"`);
+      const asset = html.match(sourceReference)?.[1];
+      assert.ok(asset, `${file} must be referenced by ${route}`);
+      const assetUrl = new URL(asset, response.url);
+      assert.equal(assetUrl.search, new URL(original.match(sourceReference)[1], baseUrl).search,
+        'The build must preserve the current cache version');
+      const resource = await fetch(assetUrl);
+      assert.equal(resource.status, 200, `${route} loads ${assetUrl}`);
+      assert.match(resource.headers.get('content-type'), contentType);
+    }
   }
 });
 
@@ -383,6 +398,71 @@ test('serves the homepage activity log preview', async () => {
   assert.match(response.headers.get('content-type'), /image\/png/);
   assert.deepEqual(Buffer.from(await response.arrayBuffer()),
     fs.readFileSync(path.join(projectRoot, 'homepage-images', 'apercu-carnet.png')));
+});
+
+test('homepage screenshots load only when their preview panels open', {
+  skip: !browserPath, timeout: 60000
+}, async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.page(baseUrl, "document.readyState === 'complete'");
+  await page.viewport(390, 844);
+  await page.reduceMotion();
+  const previewRequests = () => page.requests.filter(({ url }) =>
+    /\/homepage-images\/apercu-(?:espace-proche|accueil-senior)\.png$/.test(url));
+  assert.equal(previewRequests().length, 0, 'Closed previews must not download their screenshots');
+  assert.equal(await page.evaluate(
+    "document.querySelector('img[src=\"/homepage-images/senior-portrait.jpg\"]').naturalWidth > 0"
+  ), true, 'The main homepage photo must still load normally');
+  if (await page.evaluate("!document.getElementById('analytics-consent').hidden")) {
+    await page.click('#analytics-reject');
+  }
+  await page.click('details.landing-more:has(.landing-interface-preview) > summary');
+  await page.wait("document.querySelector('details.landing-more:has(.landing-interface-preview)').open");
+  await page.click('details.landing-disclosure:has(> .landing-interface-preview) > summary');
+  await page.wait(`(() => {
+    const image = document.querySelector('img[src="/homepage-images/apercu-espace-proche.png"]');
+    return image.checkVisibility() && image.complete && image.naturalWidth > 0;
+  })()`);
+  assert.equal(previewRequests().length, 1, 'The nested simplified preview must stay unloaded');
+  await page.click('details.landing-interface-details > summary');
+  await page.wait(`(() => {
+    const image = document.querySelector('img[src="/homepage-images/apercu-accueil-senior.png"]');
+    return image.checkVisibility() && image.complete && image.naturalWidth > 0;
+  })()`);
+  assert.equal(previewRequests().length, 2);
+});
+
+test('residence privacy help stays readable and open across languages and screen sizes', {
+  skip: !browserPath, timeout: 60000
+}, async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.page(`${baseUrl}/presentation-residences.html`, "document.readyState === 'complete'");
+  await page.viewport(320, 844);
+  await page.reduceMotion();
+  assert.equal(await page.evaluate("document.getElementById('residence-privacy-help').open"), false);
+  assert.equal(await page.evaluate("document.querySelector('.presentation-help > .presentation-actions a[href^=\"mailto:\"]').checkVisibility()"), true);
+  await page.click('#residence-privacy-help > summary');
+  for (let chapter = 1; chapter <= 6; chapter++) {
+    await page.click(`#residence-privacy-help > details:nth-of-type(${chapter}) > summary`);
+  }
+  assert.equal(await page.evaluate("document.querySelectorAll('#residence-privacy-help > details[open]').length"), 6);
+  for (const language of ['English', 'French']) {
+    await page.click(`.gl-language-switch button[aria-label="${language}"]`);
+    const title = language === 'English'
+      ? 'Privacy, permissions and access for each person'
+      : 'Confidentialité, autorisations et accès de chacun';
+    await page.wait(`document.querySelector('#residence-privacy-help > summary').textContent === ${JSON.stringify(title)}`);
+    assert.equal(await page.text('#residence-privacy-help > summary'), title);
+    for (const width of [320, 768, 1280]) {
+      await page.viewport(width, 844);
+      assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true,
+        `Residence privacy help must fit at ${width}px in ${language}`);
+    }
+    assert.equal(await page.evaluate("document.querySelectorAll('#residence-privacy-help > details[open]').length"), 6);
+  }
+  assert.deepEqual(page.errors, []);
 });
 
 test('public pages use the configured contact e-mail address', () => {

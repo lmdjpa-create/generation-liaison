@@ -111,10 +111,11 @@ async function launchBrowser() {
         throw new Error(`UI condition timed out: ${expression}`);
       };
       result.click = async selector => {
+        await send('Page.bringToFront', {}, sessionId);
         const point = await result.evaluate(`(() => {
           const element = document.querySelector(${JSON.stringify(selector)});
           if (!element) throw new Error('Missing control: ' + ${JSON.stringify(selector)});
-          element.scrollIntoView({block:'center'});
+          element.scrollIntoView({behavior:'instant',block:'center'});
           const rect = element.getBoundingClientRect();
           if (!rect.width || !rect.height || element.disabled) throw new Error('Control not available: ' + ${JSON.stringify(selector)});
           return {x:rect.x + rect.width / 2,y:rect.y + rect.height / 2};
@@ -123,20 +124,24 @@ async function launchBrowser() {
         await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point }, sessionId);
       };
       result.fill = async (selector, value) => {
+        await send('Page.bringToFront', {}, sessionId);
         await result.evaluate(`(() => {
           const element = document.querySelector(${JSON.stringify(selector)});
           if (!element) throw new Error('Missing input');
-          element.scrollIntoView({block:'center'});
+          element.scrollIntoView({behavior:'instant',block:'center'});
           element.focus(); element.value = '';
           element.dispatchEvent(new Event('input',{bubbles:true}));
         })()`);
         await send('Input.insertText', { text: value }, sessionId);
       };
-      result.select = async (selector, value) => result.evaluate(`(() => {
-        const element = document.querySelector(${JSON.stringify(selector)});
-        element.value = ${JSON.stringify(value)};
-        element.dispatchEvent(new Event('change',{bubbles:true}));
-      })()`);
+      result.select = async (selector, value) => {
+        await send('Page.bringToFront', {}, sessionId);
+        return result.evaluate(`(() => {
+          const element = document.querySelector(${JSON.stringify(selector)});
+          element.value = ${JSON.stringify(value)};
+          element.dispatchEvent(new Event('change',{bubbles:true}));
+        })()`);
+      };
       result.text = selector => result.evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent || ''`);
       result.check = async selector => {
         if (!await result.evaluate(`document.querySelector(${JSON.stringify(selector)}).checked`)) await result.click(selector);
@@ -153,6 +158,9 @@ async function launchBrowser() {
         await result.evaluate(`document.querySelector(${JSON.stringify(selector)})?.removeAttribute('data-browser-action')`);
       };
       result.viewport = (width, height) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 }, sessionId);
+      result.reduceMotion = (enabled = true) => send('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-reduced-motion', value: enabled ? 'reduce' : 'no-preference' }]
+      }, sessionId);
       result.close = async () => {
         pages.delete(sessionId);
         await send('Target.closeTarget', { targetId });

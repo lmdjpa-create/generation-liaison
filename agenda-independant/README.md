@@ -16,6 +16,8 @@ Chaque résultat peut être proposé à l'agenda personnel d'un compte senior, a
 
 Une fois le rendez-vous enregistré, la rubrique « Consulter l'agenda » s'ouvre sur la date choisie pour retrouver la sortie. Un échec d'enregistrement ne déclenche pas cette ouverture.
 
+Sur le site principal, le build web utilise des chemins de ressources absolus sous `/evenements/`, en conservant leur version de cache actuelle. La page fonctionne ainsi avec ou sans barre oblique finale ; aucun numéro de version des ressources ne doit être recopié dans le script de build.
+
 La page publique utilise `https://lmdjpa-create.github.io/generation-liaison/` comme adresse canonique, y compris sur sa copie du site principal, afin d'indiquer une seule adresse préférée aux moteurs de recherche. Le build web reprend les fichiers générés dans `docs` ; reconstruire l'agenda avant le build web. Les pages locales restent exclues de l'indexation. Après publication, le propriétaire peut vérifier une propriété de préfixe d'URL pour cette adresse dans [Google Search Console](https://search.google.com/search-console), soumettre `https://lmdjpa-create.github.io/generation-liaison/sitemap.xml` et demander l'indexation de la page. Google ne garantit ni l'indexation, ni le classement, ni un délai ; les recherches dynamiques par commune ne constituent pas des pages d'événements indexables.
 
 Les liens nationaux comprennent aussi les activités nature de la LPO, les événements en forêt de l'ONF et l'agenda des Monuments nationaux. Ces sources sont consultées sur leurs propres sites ; leurs couvertures sont partielles et les dates, tarifs et réservations doivent y être vérifiés.

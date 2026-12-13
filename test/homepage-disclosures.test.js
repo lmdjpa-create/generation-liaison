@@ -244,13 +244,47 @@ test('public presentations offer visible email help with sensitive-information w
     assert.ok(help, `Missing public help for ${audience}`);
     assert.match(help[1], /<h2 id="presentation-help-title">Besoin d’aide pour démarrer \?<\/h2>/);
     assert.match(help[1], /<a class="presentation-button secondary" href="mailto:mail@generation-liaison\.fr">mail@generation-liaison\.fr<\/a>/);
-    assert.doesNotMatch(help[1], /<(?:details|form)\b/);
+    assert.doesNotMatch(help[1], /<form\b/);
+    if (audience === 'residences') {
+      assert.ok(help[1].indexOf('href="mailto:') < help[1].indexOf('<details'));
+    } else {
+      assert.doesNotMatch(help[1], /<details\b/);
+    }
     const warning = help[1].match(/<p>([^<]+)<\/p>/);
     assert.ok(warning);
     assert.match(warning[1], /mot de passe[\s\S]*document d’identité[\s\S]*information de santé/);
     assert.equal(window.generationLiaisonTranslate(warning[1]), 'Do not email passwords, identity documents or health information.');
   }
   assert.equal(window.generationLiaisonTranslate('Besoin d’aide pour démarrer ?'), 'Need help getting started?');
+});
+
+test('residence help distinguishes role access, sharing, device permissions and privacy limits in both languages', () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'presentation-residences.html'), 'utf8');
+  const help = page.slice(page.indexOf('<details id="residence-privacy-help"'), page.indexOf('</section>', page.indexOf('<details id="residence-privacy-help"')));
+  assert.ok(help.startsWith('<details id="residence-privacy-help"'));
+  assert.doesNotMatch(help, /<details[^>]*(?:\bopen\b|data-close-on-mouse-leave)/);
+  assert.match(help, /Tous les aidants associés actifs et les soignants autorisés peuvent lire cette messagerie/);
+  assert.match(help, /Il ne voit pas la messagerie collective entre proches et soignants et ne peut pas y écrire/);
+  assert.match(help, /Seul le résident ou son représentant légal vérifié et associé par l’administration/);
+  assert.match(help, /pas sur un soignant choisi individuellement/);
+  assert.match(help, /Son espace ne permet pas de lire le carnet d’établissement ni les messages privés/);
+  assert.match(help, /toute personne connaissant le mot de passe temporaire peut activer le compte/);
+  assert.match(help, /Les refuser n’accorde ni ne retire un partage de carnet/);
+  assert.match(help, /sans effacer automatiquement les anciennes contributions/);
+  assert.match(help, /déjà lu, copié, photographié ou imprimé/);
+  assert.match(help, /Aucune certification HDS n’est revendiquée/);
+  assert.match(help, /confirmation avant envoi ne filtre pas automatiquement les textes/);
+  assert.match(help, /Il n’existe pas de délai automatique unique/);
+  assert.match(help, /href="\/privacy-policy\.html"/);
+  assert.match(help, /href="\/cgu\.html#mentions-legales"/);
+  const window = { localStorage: { getItem: () => 'en' } };
+  const document = { documentElement: {}, addEventListener() {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8'), { window, document });
+  const texts = [...help.matchAll(/<(?:summary|h3|p|li|a)(?:\s[^>]*)?>([^<]+)<\/(?:summary|h3|p|li|a)>/g)];
+  assert.ok(texts.length > 35);
+  for (const [, text] of texts) {
+    assert.notEqual(window.generationLiaisonTranslate(text), text, `Untranslated residence privacy help: ${text}`);
+  }
 });
 
 test('presentation examples stay fictional, optional and permission-aware in both languages', () => {

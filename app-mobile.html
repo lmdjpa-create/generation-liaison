@@ -19,7 +19,6 @@
     <link rel="apple-touch-icon" href="/logo-generation-liaison.jpg">
     <meta name="mobile-web-app-capable" content="yes">
     <script defer src="/push-client.js"></script>
-    <script src="https://unpkg.com/@daily-co/daily-js@0.72.0"></script>
 
     <style>
         :root {
@@ -1893,10 +1892,10 @@
               <p>Choisissez une photo. Vous pouvez essayer plusieurs fois.</p>
               <p id="riddle-game-question" aria-live="polite">Quel animal dit « miaou » ?</p>
               <div class="action-tiles" aria-label="Réponses à la devinette">
-                <button class="game-choice riddle-choice" id="riddle-game-choice-0" type="button" onclick="repondreDevinette(0)"><img id="riddle-game-image-0" src="riddle-images/chat.jpg" alt=""><span id="riddle-game-label-0">Le chat</span></button>
-                <button class="game-choice riddle-choice" id="riddle-game-choice-1" type="button" onclick="repondreDevinette(1)"><img id="riddle-game-image-1" src="riddle-images/chien.jpg" alt=""><span id="riddle-game-label-1">Le chien</span></button>
-                <button class="game-choice riddle-choice" id="riddle-game-choice-2" type="button" onclick="repondreDevinette(2)"><img id="riddle-game-image-2" src="riddle-images/cheval.jpg" alt=""><span id="riddle-game-label-2">Le cheval</span></button>
-                <button class="game-choice riddle-choice" id="riddle-game-choice-3" type="button" onclick="repondreDevinette(3)"><img id="riddle-game-image-3" src="riddle-images/mouton.jpg" alt=""><span id="riddle-game-label-3">Le mouton</span></button>
+                <button class="game-choice riddle-choice" id="riddle-game-choice-0" type="button" onclick="repondreDevinette(0)"><img id="riddle-game-image-0" src="riddle-images/chat.jpg" alt="" loading="lazy"><span id="riddle-game-label-0">Le chat</span></button>
+                <button class="game-choice riddle-choice" id="riddle-game-choice-1" type="button" onclick="repondreDevinette(1)"><img id="riddle-game-image-1" src="riddle-images/chien.jpg" alt="" loading="lazy"><span id="riddle-game-label-1">Le chien</span></button>
+                <button class="game-choice riddle-choice" id="riddle-game-choice-2" type="button" onclick="repondreDevinette(2)"><img id="riddle-game-image-2" src="riddle-images/cheval.jpg" alt="" loading="lazy"><span id="riddle-game-label-2">Le cheval</span></button>
+                <button class="game-choice riddle-choice" id="riddle-game-choice-3" type="button" onclick="repondreDevinette(3)"><img id="riddle-game-image-3" src="riddle-images/mouton.jpg" alt="" loading="lazy"><span id="riddle-game-label-3">Le mouton</span></button>
               </div>
               <p id="riddle-game-status" role="status" aria-live="polite"></p>
               <button type="button" onclick="indiceDevinette()">Montrer un indice</button>
@@ -4491,13 +4490,43 @@
         return demarrerAppelVideo(`/api/video/calls/${encodeURIComponent(callId)}/join`, {}, 'contact');
     }
 
+    let videoSdkLoading = null;
+
+    function chargerSdkVideo() {
+        if (typeof window.DailyIframe?.createFrame === 'function') return Promise.resolve(window.DailyIframe);
+        if (videoSdkLoading) return videoSdkLoading;
+        videoSdkLoading = new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            const cleanup = () => {
+                clearTimeout(timeout);
+                script.onload = null;
+                script.onerror = null;
+            };
+            const fail = () => {
+                cleanup();
+                script.remove();
+                reject(new Error(window.generationLiaisonTranslate('Le SDK Daily n’est pas disponible pour cette session.')));
+            };
+            const timeout = setTimeout(fail, 15000);
+            script.src = 'https://unpkg.com/@daily-co/daily-js@0.72.0';
+            script.async = true;
+            script.referrerPolicy = 'no-referrer';
+            script.onload = () => {
+                if (typeof window.DailyIframe?.createFrame !== 'function') {
+                    fail();
+                    return;
+                }
+                cleanup();
+                resolve(window.DailyIframe);
+            };
+            script.onerror = fail;
+            document.head.appendChild(script);
+        }).finally(() => { videoSdkLoading = null; });
+        return videoSdkLoading;
+    }
+
     async function demarrerAppelVideo(path, body, targetName) {
         if (!connectedUser || videoCallState.active) return;
-        const daily = window.DailyIframe;
-        if (!daily || typeof daily.createFrame !== 'function') {
-            showToast(window.generationLiaisonTranslate('Le SDK Daily n’est pas disponible pour cette session.'), false, false);
-            return;
-        }
         const userId = connectedUser.id;
         const authorization = authHeaders(false).Authorization;
         const revision = ++videoCallState.revision;
@@ -4513,6 +4542,8 @@
         setVideoCallPlaceholder(targetName, 'placeholder');
 
         try {
+            const daily = await chargerSdkVideo();
+            if (!isCurrent()) return;
             const result = await planningRequest(path, { method: 'POST', body, includeSenior: false });
             if (!isCurrent()) {
                 void fermerSalleVideo(result?.callId, authorization);

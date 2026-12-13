@@ -1155,7 +1155,7 @@ test('admin account creation sends no password and reports activation delivery f
 test('admin site monitor requests its review in the selected interface language', async () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
   const start = source.indexOf("    document.getElementById('site-monitor-review').addEventListener");
-  const end = source.indexOf("    document.getElementById('assistant-settings-form').addEventListener", start);
+  const end = source.indexOf("    document.getElementById('resource-capacity-refresh').addEventListener", start);
   assert.ok(start >= 0 && end > start);
   let handler;
   let sent;

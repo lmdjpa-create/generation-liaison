@@ -807,6 +807,7 @@ test('browser can select a village without overwriting an event draft', {
   const browser = await launchBrowser();
   t.after(() => browser.close());
   const page = await browser.page(f.base, "document.readyState === 'complete' && document.getElementById('status').textContent.includes('Aucun')");
+  await page.reduceMotion();
   assert.equal(await page.text('#agenda-links-panel > summary'), 'France entière');
   assert.equal(await page.evaluate("document.getElementById('agenda-links-panel').open"), false);
   assert.equal(await page.evaluate("document.querySelector('#agenda-links-panel .agenda-links-group a').checkVisibility()"), false);
@@ -1573,12 +1574,14 @@ test('commune shortcut uses the department code and supports older directory res
   const browser = await launchBrowser();
   t.after(() => browser.close());
   const page = await browser.page(f.base, "document.readyState === 'complete' && document.getElementById('status').textContent.includes('Aucun')");
+  await page.reduceMotion();
   assert.equal(await page.evaluate("document.querySelectorAll('.primary-search input[type=search]').length"), 1);
   for (const query of ['Nouveau', 'Ancien']) {
     await page.fill('#source-commune', query);
     await page.click('#source-submit');
     await page.wait("document.querySelectorAll('#commune-finder-results button').length === 1");
     await page.click('#commune-finder-results button');
+    await page.wait("!document.getElementById('source-submit').disabled && document.getElementById('source-status').textContent.startsWith('Page 1')");
     assert.equal(await page.evaluate("document.getElementById('commune-agenda-links').hidden"), false);
     await page.click('#commune-agenda-links');
     assert.equal(await page.evaluate("document.getElementById('agenda-links-query').value"), '65');
@@ -3131,6 +3134,8 @@ test('browser searches each municipal source without saving results', {
   const browser = await launchBrowser();
   t.after(() => browser.close());
   const page = await browser.page(f.base, "document.readyState === 'complete' && document.getElementById('status').textContent.includes('Aucun')");
+  // Keep the previous result's smooth scroll from moving the next click target.
+  await page.reduceMotion();
   for (const [source, city, title, license] of [
     ['nantes', 'Nantes', 'Brocante exemple', 'Licence Ouverte 2.0'],
     ['paris', 'Paris', 'Vide-grenier exemple', 'ODbL'],
