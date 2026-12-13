@@ -14,8 +14,8 @@
   <meta name="google-adsense-account" content="ca-pub-0597328941133117">
   <title>Agenda près de chez vous : événements, brocantes et vide-greniers</title>
   <link rel="canonical" href="https://lmdjpa-create.github.io/generation-liaison/">
-  <link rel="stylesheet" href="consultation.css?v=20261210">
-  <script src="public.js?v=20261210" defer></script>
+  <link rel="stylesheet" href="consultation.css?v=20261213f">
+  <script src="public.js?v=20261213i" defer></script>
 </head>
 <body>
   <main>
@@ -24,7 +24,7 @@
       <h1>Agenda près de chez vous</h1>
       <p>Recherchez une sortie, des événements locaux, brocantes et vide-greniers par commune ou code postal en France et outre-mer. Consultez aussi notre annuaire d’agendas locaux et vérifiez les dates auprès des sources.</p>
       <nav class="quick-links" aria-label="Accès rapides">
-        <a href="#national">Recherche nationale</a><a href="#collectivites">Collectivités</a><a href="#autres">Autres agendas</a>
+        <a href="#national">Recherche nationale</a><a href="#collectivites">Collectivités</a><a href="#autres">Autres agendas</a><a href="#proposer-evenement">Ajouter un événement</a>
       </nav>
     </header>
     <section class="primary-search" aria-labelledby="national">
@@ -36,6 +36,7 @@
         </div>
         <p id="commune-status" role="status"></p><div id="commune-results" class="actions"></div>
         <p id="commune-selected" role="status"></p>
+        <button id="commune-agenda-links" type="button" class="secondary" hidden>Voir les liens du département de cette commune</button>
         <div class="fields">
           <div><label for="national-type">Type d’événement</label><select id="national-type"><option value="tous">Tous les événements</option><option value="brocante">Brocantes et vide-greniers</option></select></div>
           <div><label for="national-radius">Distance autour de la commune</label><select id="national-radius"><option value="0">Commune uniquement</option><option value="5">5 km</option><option value="10">10 km</option><option value="20">20 km</option><option value="30">30 km</option><option value="50">50 km</option></select></div>
@@ -45,12 +46,12 @@
           <div><label for="date-end">Jusqu’au</label><input id="date-end" type="date"></div>
         </div>
         <label class="check" for="upcoming"><input id="upcoming" type="checkbox"> Afficher les dates en cours ou à venir</label>
-        <div class="actions" aria-label="Raccourcis de période">
+        <div class="actions">
           <button id="national-today" type="button" class="secondary">Aujourd’hui</button>
           <button id="national-weekend" type="button" class="secondary">Ce week-end</button>
+          <button id="national-submit" type="submit">Rechercher les événements</button>
+          <button type="button" class="secondary" id="national-dates-clear">Effacer les dates</button>
         </div>
-        <p>Les dates filtrent uniquement la page affichée. Vérifiez les jours exacts auprès de la source.</p>
-        <div class="actions"><button id="national-submit" type="submit">Rechercher les événements</button><button type="button" class="secondary" id="national-dates-clear">Effacer les dates</button></div>
       </form>
       <p id="national-status" role="status"></p><div id="national-results" class="results"></div>
       <nav id="national-pages" class="actions" aria-label="Pages des résultats nationaux" hidden><button type="button" class="secondary" id="national-previous">Page précédente</button><button type="button" class="secondary" id="national-next">Page suivante</button></nav>
@@ -85,7 +86,7 @@
       <label for="links-query">Filtrer les liens par territoire ou agenda</label>
       <p id="links-help">Cherchez un nom ou un numéro de département. Le choix d’un groupe remplace le filtre. Les accents, tirets et apostrophes sont facultatifs. Les liens ne couvrent pas nécessairement toutes les communes.</p>
       <input id="links-query" type="search" maxlength="100" placeholder="Ex. Bretagne, Jura, 63" aria-describedby="links-help">
-      <div class="actions"><button id="links-clear" type="button" class="secondary">Effacer le filtre</button></div>
+      <div class="actions"><button id="links-clear" type="button" class="secondary">Effacer le filtre</button><button id="links-restore" type="button" class="secondary" hidden>Rétablir le filtre précédent</button></div>
       <p id="links-status" role="status"></p>
       <!-- AGENDA GROUPS -->
       </details>
@@ -94,7 +95,26 @@
       <strong>Publicité · en préparation</strong>
       <p>Emplacement réservé : aucune publicité ni suivi publicitaire n’est activé.</p>
     </aside>
-    <footer><p>Un projet indépendant de <a href="https://generation-liaison.fr/" target="_blank" rel="noopener noreferrer">Génération Liaison</a>. Aucune donnée locale n’est publiée par ce site.</p></footer>
+    <section id="proposer-evenement" aria-labelledby="titre-proposer-evenement">
+      <details id="proposal-panel">
+      <summary id="titre-proposer-evenement">Ajouter un événement</summary>
+      <p>Préparez votre proposition, puis envoyez-la par e-mail. L’envoi ne publie pas automatiquement l’événement. N’indiquez pas d’informations sensibles.</p>
+      <form id="event-proposal">
+        <div class="fields">
+          <div><label for="proposal-title">Nom de l’événement</label><input id="proposal-title" maxlength="120" required></div>
+          <div><label for="proposal-city">Commune</label><input id="proposal-city" maxlength="80" required></div>
+          <div><label for="proposal-date">Date</label><input id="proposal-date" type="date" required></div>
+          <div><label for="proposal-place">Lieu et adresse</label><input id="proposal-place" maxlength="200" required></div>
+        </div>
+        <label for="proposal-description">Précisions (facultatif)</label>
+        <textarea id="proposal-description" maxlength="1000"></textarea>
+        <div class="actions"><button type="submit">Préparer l’e-mail</button></div>
+      </form>
+      <p id="proposal-status" role="status"></p>
+      <p id="proposal-send" hidden><a id="proposal-email" href="mailto:mail@generation-liaison.fr">Ouvrir mon logiciel de messagerie</a> : envoyez ensuite le message pour transmettre votre proposition.</p>
+      </details>
+    </section>
+    <footer><p>Les données affichées proviennent notamment de DATAtourisme, qui reçoit votre adresse IP ; leur couverture est partielle.</p><p>Un projet indépendant de <a href="https://generation-liaison.fr/" target="_blank" rel="noopener noreferrer">Génération Liaison</a>. Aucune donnée locale n’est publiée par ce site.</p></footer>
     <noscript><p>Activez JavaScript pour effectuer les recherches. Les liens d’agendas restent accessibles.</p></noscript>
   </main>
 </body>

@@ -32,7 +32,7 @@ function createApp(response) {
   const calls = [];
   const context = {
     document: { getElementById: element, addEventListener() {} },
-    window: { location: { search: '' }, addEventListener() {}, generationLiaisonTranslateError: (message, fallback) => message || fallback },
+    window: { location: { search: '', hash: '' }, addEventListener() {}, generationLiaisonTranslateError: (message, fallback) => message || fallback },
     navigator: {},
     localStorage: {
       getItem: key => storage.get(key) || null,
@@ -62,6 +62,8 @@ function createApp(response) {
     configurerProfil() {},
     configurerChoixTablette() {},
     configurerTuilesAidant() {},
+    preparerSortiePublique() {},
+    effacerPropositionSortie() {},
     configurerPreferencesNotification() {},
     configurerAnnuaire() {},
     configurerExplicationsSenior() {},
@@ -96,6 +98,19 @@ test('startup registers existing note forms and restores the authenticated sessi
   assert.equal(app.calls[0].options.headers.Authorization, 'Bearer valid-token');
   assert.deepEqual(app.calls[1].user, user);
   assert.equal(app.storage.get('generation-liaison-mobile-session'), 'valid-token');
+});
+
+test('a public outing link explains the sign-in step without changing the saved session', async () => {
+  const visitor = createApp();
+  visitor.storage.delete('generation-liaison-mobile-session');
+  visitor.context.window.location.hash = '#sortie=1&titre=Fete&commune=Auch&jour=';
+  await visitor.context.start();
+  assert.equal(visitor.element('public-event-login-hint').hidden, false);
+  assert.equal(visitor.storage.has('generation-liaison-mobile-session'), false);
+  const ordinary = createApp();
+  ordinary.storage.delete('generation-liaison-mobile-session');
+  await ordinary.context.start();
+  assert.equal(ordinary.element('public-event-login-hint').hidden, true);
 });
 
 test('audience links preselect a registration role without overriding a connected session', async () => {

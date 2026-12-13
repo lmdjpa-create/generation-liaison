@@ -53,11 +53,27 @@
     }
     return [...groups].sort(([a], [b]) => a === b ? 0 : !a ? 1 : !b ? -1 : a.localeCompare(b));
   }
+  function groupEventsByPeriod(items, start, end, filtering) {
+    const entries = [];
+    for (const item of items) {
+      const { ranges, unknown } = parsePeriods(item.periodes);
+      const days = new Set();
+      let uncertain = !filtering && unknown;
+      for (const [from, to] of ranges) {
+        if ((start && to < start) || (end && from > end)) continue;
+        if (from === to) days.add(from);
+        else uncertain = true;
+      }
+      for (const day of days) entries.push({ day, item });
+      if (uncertain) entries.push({ day: '', item });
+    }
+    return groupByDay(entries, entry => entry.day);
+  }
   function dayLabel(day) {
     if (!day) return 'Dates multiples ou à vérifier';
     return new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
   }
-  const api = { validDate, parsePeriods, periodDay, formatPeriods, boundsDay, groupByDay, dayLabel };
+  const api = { validDate, parsePeriods, periodDay, formatPeriods, boundsDay, groupByDay, groupEventsByPeriod, dayLabel };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.agendaPeriods = api;
 })(globalThis);

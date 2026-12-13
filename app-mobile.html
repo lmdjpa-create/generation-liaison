@@ -1255,6 +1255,7 @@
             <p class="brand-tagline">Mieux coordonner aujourd’hui pour demain</p>
             <h2 id="login-heading" tabindex="-1" style="color: var(--primary); margin: 0 0 10px 0;">Connexion Sécurisée</h2>
             <p style="font-size: 0.9rem; color: #7f8c8d; margin-bottom: 20px;">Entrez vos identifiants Génération Liaison</p>
+            <p id="public-event-login-hint" class="helper-text" hidden>Connectez-vous pour préparer la sortie choisie dans votre agenda. Vous pourrez vérifier les informations avant de l’ajouter.</p>
             <div id="self-registration-choice">
                 <p style="margin: 0 0 8px;">Pas encore de compte ?</p>
                 <button id="register-open" class="register-button" type="button" onclick="basculerFormulaire(true)">S’inscrire</button>
@@ -3659,6 +3660,22 @@
         <p class="helper-text">Si l’intervenant l’active, les visites et services confirmés sont synchronisés avec un titre privé et sans nom. Une modification depuis Google nécessite l’accord de l’intervenant et de la personne accompagnée ou de son aidant.</p>
         </div>
     </details>
+    <section class="form-card" id="public-event-offer" hidden aria-labelledby="public-event-offer-title">
+        <h3 id="public-event-offer-title">Ajouter une sortie à mon agenda</h3>
+        <p id="public-event-offer-description"></p>
+        <p class="helper-text">Vérifiez la date, l’heure et la durée auprès de l’organisateur. Votre agenda conserve le titre, la date et la durée, mais pas l’adresse.</p>
+        <form id="public-event-offer-form">
+            <label for="public-event-date">Date de la sortie</label>
+            <input id="public-event-date" type="date" required>
+            <label for="public-event-time">Heure de Paris</label>
+            <input id="public-event-time" type="time" required>
+            <label for="public-event-duration">Durée en minutes</label>
+            <input id="public-event-duration" type="number" min="5" max="1440" step="5" value="60" required>
+            <button type="submit">Préparer le rendez-vous</button>
+            <button id="public-event-cancel" type="button">Annuler</button>
+        </form>
+        <p id="public-event-offer-status" class="helper-text" role="status"></p>
+    </section>
     <section class="form-card" id="personal-event-card">
       <details class="senior-tab-disclosure">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">📅</span>Ajouter un rendez-vous</summary>
@@ -3870,6 +3887,13 @@
 <script>
     const SERVER_URL = window.APP_API_BASE_URL || window.location.origin;
     async function ouvrirAgendaPublic(event) {
+        const allowed = ['https://generation-liaison.fr', 'https://generation-liaison.onrender.com'];
+        const origin = allowed.includes(window.location.origin) ? window.location.origin
+            : allowed.includes(SERVER_URL) ? SERVER_URL : '';
+        const destination = new URL(event.currentTarget.href);
+        if (origin) destination.searchParams.set('application', origin);
+        else destination.searchParams.delete('application');
+        event.currentTarget.href = destination.href;
         if (!window.Capacitor?.isNativePlatform()) return;
         event.preventDefault();
         try {
@@ -5557,6 +5581,96 @@
         initialiserVueSenior(connectedUser);
     }
 
+    let propositionSortiePublique = null;
+    function dateSortieValide(value) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000-')) return false;
+        const date = new Date(`${value}T00:00:00Z`);
+        return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+    }
+
+    function effacerPropositionSortie() {
+        propositionSortiePublique = null;
+        document.getElementById('public-event-offer').hidden = true;
+        document.getElementById('public-event-login-hint').hidden = true;
+        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    }
+
+    function proposerSortiePublique() {
+        const hash = window.location.hash;
+        const params = new URLSearchParams(hash.slice(1));
+        if (params.get('sortie') !== '1') return;
+        if (!connectedUser || !['senior', 'aidant', 'pro'].includes(connectedUser.role)) {
+            showToast('Cet espace ne dispose pas d’un agenda personnel.', false);
+            return;
+        }
+        if ((connectedUser.role === 'pro' && connectedUser.verificationStatus !== 'approved') ||
+            (connectedUser.role === 'aidant' && connectedUser.isLegalGuardian &&
+             connectedUser.guardianVerificationStatus !== 'approved')) {
+            showToast('Votre accès à l’agenda doit être validé avant d’ajouter une sortie.', false);
+            return;
+        }
+        if (propositionSortiePublique?.hash === hash && propositionSortiePublique.userId === connectedUser.id) return;
+        const title = params.get('titre') || '';
+        const city = params.get('commune') || '';
+        const day = params.get('jour') || '';
+        if (['sortie', 'titre', 'commune', 'jour'].some(key => params.getAll(key).length !== 1) ||
+            !title.trim() || title.length > 2000 || city.length > 2000 ||
+            /[\u0000-\u001f\u007f]/u.test(title + city) || (day && !dateSortieValide(day))) {
+            effacerPropositionSortie();
+            showToast('Cette proposition de sortie est invalide.', false);
+            return;
+        }
+        propositionSortiePublique = { title: title.trim(), city: city.trim(), day, hash, userId: connectedUser.id };
+        document.getElementById('public-event-offer-description').textContent =
+            `${title.trim()}${city.trim() ? ` — ${city.trim()}` : ''}`;
+        document.getElementById('public-event-date').value = day;
+        document.getElementById('public-event-time').value = '';
+        document.getElementById('public-event-duration').value = '60';
+        document.getElementById('public-event-offer-status').textContent = '';
+        document.getElementById('public-event-offer').hidden = false;
+        switchScreen('agenda');
+        document.getElementById('public-event-offer').scrollIntoView({ block: 'center' });
+        document.getElementById(day ? 'public-event-time' : 'public-event-date').focus();
+    }
+
+    function preparerSortiePublique(event) {
+        event.preventDefault();
+        const proposal = propositionSortiePublique;
+        if (!proposal || !connectedUser || proposal.userId !== connectedUser.id ||
+            !['senior', 'aidant', 'pro'].includes(connectedUser.role)) {
+            document.getElementById('public-event-offer-status').textContent = 'Reconnectez-vous pour préparer cette sortie.';
+            return;
+        }
+        const day = document.getElementById('public-event-date').value;
+        const time = document.getElementById('public-event-time').value;
+        if (!dateSortieValide(day) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+            document.getElementById('public-event-offer-status').textContent = 'Choisissez une date et une heure valides.';
+            return;
+        }
+        const duration = Number(document.getElementById('public-event-duration').value);
+        if (!Number.isInteger(duration) || duration < 5 || duration > 1440 || duration % 5 !== 0) {
+            document.getElementById('public-event-offer-status').textContent = 'Choisissez une durée entre 5 minutes et 24 heures, par pas de 5 minutes.';
+            return;
+        }
+        const titleField = document.getElementById('personal-event-title');
+        const startField = document.getElementById('personal-event-start');
+        if ((titleField.value || startField.value) &&
+            !window.confirm('Remplacer le rendez-vous en cours de saisie ?')) return;
+        const titleWithCity = proposal.city ? `${proposal.title} — ${proposal.city}` : proposal.title;
+        titleField.value = (titleWithCity.length <= 120 ? titleWithCity : proposal.title).slice(0, 120).replace(/[\uD800-\uDBFF]$/u, '');
+        startField.value = `${day}T${time}`;
+        document.getElementById('personal-event-duration').value = String(duration);
+        document.getElementById('personal-event-recurrence').value = 'none';
+        const titleNotice = proposal.title.length > 120 ? ' Le titre a été raccourci à 120 caractères maximum.'
+            : proposal.city && titleWithCity.length > 120 ? ' La commune ne tient pas dans le titre.' : '';
+        document.getElementById('personal-event-message').textContent =
+            `Vérifiez le titre, la date, l’heure et la durée avant de cliquer sur Ajouter.${titleNotice}`;
+        effacerPropositionSortie();
+        document.querySelector('#personal-event-card details').open = true;
+        document.getElementById('personal-event-card').scrollIntoView({ block: 'center' });
+        titleField.focus();
+    }
+
     async function setAuthenticatedView(user) {
         const viewRevision = ++authenticatedViewRevision;
         const authorization = authHeaders(false).Authorization;
@@ -5683,6 +5797,7 @@
             if (openingAccountSession) ouvrirLouisAuDemarrage(user);
             await chargerEtablissement();
             if (!isCurrentView()) return;
+            proposerSortiePublique();
             window.handlePendingNotification?.();
             return;
         }
@@ -5694,6 +5809,7 @@
             await chargerResidentsSoignant();
             if (!isCurrentView()) return;
             if (typeof chargerProfilLouisSoignant === 'function') void chargerProfilLouisSoignant();
+            proposerSortiePublique();
             window.handlePendingNotification?.();
             return;
         }
@@ -5767,6 +5883,7 @@
             document.getElementById('screen-pro').classList.add('active');
             chargerProfessionalVerificationDocuments();
             chargerPreferencesNotification();
+            proposerSortiePublique();
             window.handlePendingNotification?.();
             return;
         }
@@ -5775,6 +5892,7 @@
             document.querySelectorAll('.screen-container').forEach(screen => screen.classList.remove('active'));
             document.getElementById('screen-senior').classList.add('active');
             chargerLegalGuardianDocuments();
+            proposerSortiePublique();
             window.handlePendingNotification?.();
             return;
         }
@@ -5828,6 +5946,7 @@
         switchScreen(user.role);
         if (openingAccountSession) ouvrirLouisAuDemarrage(user);
         window.handlePendingNotification?.();
+        proposerSortiePublique();
         clearInterval(planningRefreshTimer);
         planningRefreshTimer = setInterval(() => {
             if (!connectedUser) return;
@@ -19197,6 +19316,8 @@
     }
 
     async function initApp() {
+        document.getElementById('public-event-login-hint').hidden =
+            new URLSearchParams(window.location.hash.slice(1)).get('sortie') !== '1';
         configurerTuilesAidant();
         if (typeof configurerExplicationsTemporisees === 'function') {
             configurerExplicationsTemporisees();
@@ -19465,6 +19586,8 @@
             window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
         }
         document.getElementById('planning-previous-day').addEventListener('click', () => decalerJourPlanning(-1));
+        document.getElementById('public-event-offer-form').addEventListener('submit', preparerSortiePublique);
+        document.getElementById('public-event-cancel').addEventListener('click', effacerPropositionSortie);
         document.getElementById('personal-event-form').addEventListener('submit', async event => {
             event.preventDefault();
             const button = document.getElementById('personal-event-form').querySelector('button[type="submit"]');
@@ -19487,6 +19610,7 @@
                     document.getElementById('personal-event-title').value = '';
                 }
                 calendarDate = startValue.slice(0, 10);
+                document.getElementById('agenda-calendar-details').open = true;
                 chargerCalendrier();
             } catch (error) {
                 if (revision !== calendarRevision) return;

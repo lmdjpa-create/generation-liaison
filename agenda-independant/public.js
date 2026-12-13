@@ -3,7 +3,7 @@
 const { searchDatatourisme } = require('./datatourisme');
 const { searchCollectivite } = require('./collectivites');
 const { findCommunes } = require('./communes');
-const { validDate, parsePeriods, periodDay, formatPeriods, boundsDay, groupByDay, dayLabel } = require('./periodes');
+const { validDate, parsePeriods, formatPeriods, boundsDay, groupByDay, groupEventsByPeriod, dayLabel } = require('./periodes');
 
 const byId = id => document.getElementById(id);
 const fetchPublic = (url, options) => fetch(url, { ...options, credentials: 'omit', referrerPolicy: 'no-referrer' });
@@ -38,6 +38,7 @@ let selectedCommune = null;
 let nationalData = null;
 let nationalQuery = null;
 let nationalLoading = false;
+let nationalPreview = false;
 let nationalRevision = 0;
 let nationalController = null;
 let communeRevision = 0;
@@ -58,8 +59,73 @@ function line(parent, value) {
 function dateHeading(parent, day) {
   const heading = document.createElement('h2');
   heading.className = 'date-heading';
-  heading.textContent = dayLabel(day);
+  if (day) {
+    const date = new Date(`${day}T00:00:00Z`);
+    const badge = document.createElement('span');
+    badge.className = 'date-badge';
+    badge.setAttribute('aria-hidden', 'true');
+    const month = document.createElement('span');
+    month.textContent = new Intl.DateTimeFormat('fr-FR', { month: 'short', timeZone: 'UTC' }).format(date);
+    const number = document.createElement('strong');
+    number.textContent = String(date.getUTCDate());
+    badge.append(month, number);
+    heading.append(badge);
+  }
+  const label = document.createElement('span');
+  label.className = 'date-label';
+  const today = new Date();
+  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+  const relative = day === localDate(today) ? 'Aujourd’hui · ' : day === localDate(tomorrow) ? 'Demain · ' : '';
+  label.textContent = relative + dayLabel(day);
+  heading.append(label);
+  if (day && [0, 6].includes(new Date(`${day}T00:00:00Z`).getUTCDay())) {
+    const weekend = document.createElement('span');
+    weekend.className = 'date-weekend';
+    weekend.textContent = 'Week-end';
+    heading.append(weekend);
+  }
   parent.append(heading);
+}
+
+function resultCard(place, titleText) {
+  const card = document.createElement('article');
+  card.className = 'event';
+  const details = document.createElement('details');
+  details.className = 'event-details';
+  const summary = document.createElement('summary');
+  const title = document.createElement('h3');
+  title.textContent = titleText;
+  line(summary, place).className = 'event-place';
+  const action = document.createElement('span');
+  action.className = 'event-action';
+  const show = document.createElement('span');
+  show.className = 'event-action-show';
+  show.textContent = 'Voir les détails';
+  const hide = document.createElement('span');
+  hide.className = 'event-action-hide';
+  hide.textContent = 'Masquer les détails';
+  action.append(show, hide);
+  summary.append(title, action);
+  details.append(summary);
+  card.append(details);
+  return { card, details };
+}
+
+function addToPersonalAgenda(card, title, city, day) {
+  const allowed = ['https://generation-liaison.fr', 'https://generation-liaison.onrender.com'];
+  const incoming = new URLSearchParams(location.search).get('application');
+  const appOrigin = allowed.includes(location.origin) ? location.origin
+    : allowed.includes(incoming) ? incoming : 'https://generation-liaison.fr';
+  const destination = new URL('/app-mobile.html', appOrigin);
+  destination.hash = new URLSearchParams({ sortie: '1', titre: title, commune: city, jour: day }).toString();
+  const anchor = document.createElement('a');
+  anchor.className = 'event-save';
+  anchor.href = destination.href;
+  anchor.target = '_blank';
+  anchor.rel = 'noopener noreferrer';
+  anchor.textContent = 'Ajouter à mon agenda';
+  anchor.setAttribute('aria-label', `Ajouter ${title} à mon agenda (nouvelle fenêtre)`);
+  card.append(anchor);
 }
 
 function showSearchStatus(element) {
@@ -117,8 +183,9 @@ function renderNational() {
     byId('national-status').textContent = 'La date de fin est passée. Modifiez-la ou décochez « dates en cours ou à venir ».';
     return;
   }
-  const earliest = byId('upcoming').checked && (!start || today > start) ? today : start;
-  const filtering = Boolean(start || end || byId('upcoming').checked);
+  const upcoming = nationalQuery.national || byId('upcoming').checked;
+  const earliest = upcoming && (!start || today > start) ? today : start;
+  const filtering = Boolean(start || end || upcoming);
   let unknown = 0;
   const visible = nationalData.results.filter(item => {
     if (!filtering) return true;
@@ -128,34 +195,37 @@ function renderNational() {
     if (!matches && periods.unknown) unknown++;
     return matches;
   });
-  byId('national-status').textContent = nationalQuery.radius
-    ? `Page ${nationalData.page} · ${visible.length} résultat(s) affiché(s) à ${nationalQuery.radius} km maximum du centre de ${nationalQuery.commune}. Les ${nationalData.total} résultats de la zone approximative sont vérifiés page par page ; consultez les autres pages.`
-    : `Page ${nationalData.page} · ${visible.length} résultat(s) affiché(s) sur ${nationalData.total} correspondance(s) selon DATAtourisme.` +
-      (nationalQuery.postal ? ` Le total concerne le code postal ${nationalQuery.postal} ; seul « ${nationalQuery.commune} » est retenu sur cette page.` : '');
-  byId('national-status').textContent +=
-    (filtering ? ' Le filtre de dates ne concerne que cette page.' : '') +
-    (nationalQuery.radius ? ' Dans chaque journée, les événements sont classés du plus proche au plus éloigné.' : '') +
-    (unknown ? ` ${unknown} résultat(s) aux dates non interprétables masqué(s).` : '') +
-    (nationalData.ignored ? ` ${nationalData.ignored} résultat(s) incomplet(s) non affiché(s).` : '') +
-    (nationalData.nonMatching ? ` ${nationalData.nonMatching} résultat(s) sans correspondance non affiché(s).` : '') +
-    (nationalData.total > 2500 ? ' Les 2 500 premières correspondances sont accessibles.' : '');
+  if (nationalQuery.national) {
+    byId('national-status').textContent = visible.length ? '' : 'Aucun événement à afficher sur cette page. Essayez une autre page ou modifiez les dates.';
+    if (nationalData.ignored) byId('national-status').textContent += ` ${nationalData.ignored} résultat(s) incomplet(s) non affiché(s).`;
+  } else {
+    byId('national-status').textContent = nationalQuery.radius
+      ? `Page ${nationalData.page} · ${visible.length} résultat(s) affiché(s) à ${nationalQuery.radius} km maximum du centre de ${nationalQuery.commune}. Les ${nationalData.total} résultats de la zone approximative sont vérifiés page par page ; consultez les autres pages.`
+      : `Page ${nationalData.page} · ${visible.length} résultat(s) affiché(s) sur ${nationalData.total} correspondance(s) selon DATAtourisme.` +
+        (nationalQuery.postal ? ` Le total concerne le code postal ${nationalQuery.postal} ; seul « ${nationalQuery.commune} » est retenu sur cette page.` : '');
+    byId('national-status').textContent +=
+      (filtering ? ' Le filtre de dates ne concerne que cette page.' : '') +
+      ' Une annonce peut apparaître à plusieurs dates ; les périodes sans jour précis restent séparées.' +
+      (nationalQuery.radius ? ' Distance à vol d’oiseau ; événements sans coordonnées exclus. Dans chaque journée, les événements sont classés du plus proche au plus éloigné.' : '') +
+      (unknown ? ` ${unknown} résultat(s) aux dates non interprétables masqué(s).` : '') +
+      (nationalData.ignored ? ` ${nationalData.ignored} résultat(s) incomplet(s) non affiché(s).` : '') +
+      (nationalData.nonMatching ? ` ${nationalData.nonMatching} résultat(s) sans correspondance non affiché(s).` : '') +
+      (nationalData.total > 2500 ? ' Les 2 500 premières correspondances sont accessibles.' : '');
+  }
   let position = 0;
-  for (const [day, items] of groupByDay(visible, item => periodDay(item.periodes))) {
-    if (nationalQuery.radius) items.sort((a, b) => a.distanceKm - b.distanceKm);
+  for (const [day, entries] of groupEventsByPeriod(visible, earliest, end, filtering)) {
+    if (nationalQuery.radius) entries.sort((a, b) => a.item.distanceKm - b.item.distanceKm);
     dateHeading(results, day);
-    for (const item of items) {
-      const card = document.createElement('article');
-      card.className = 'event';
-      line(card, [item.codePostal, item.commune].filter(Boolean).join(' ')).className = 'event-place';
-      const title = document.createElement('h3');
-      link(title, item.source, item.titre);
-      card.append(title);
+    for (const { item } of entries) {
+      const { card, details } = resultCard([item.codePostal, item.commune].filter(Boolean).join(' '), item.titre);
       if (nationalQuery.radius && Number.isFinite(item.distanceKm)) {
-        line(card, `À environ ${item.distanceKm.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} km de ${nationalQuery.commune} (à vol d’oiseau).`);
+        line(details, `À environ ${item.distanceKm.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} km de ${nationalQuery.commune} (à vol d’oiseau).`);
       }
-      line(card, item.lieu ? `Lieu indiqué : ${item.lieu}` : 'Lieu précis à confirmer auprès de la source.');
-      line(card, `Périodes indiquées : ${formatPeriods(item.periodes)}`);
-      line(card, `${item.auteur} via DATAtourisme · Mise à jour : ${item.miseAJour} · Licence Ouverte 2.0`).className = 'event-attribution';
+      line(details, item.lieu ? `Lieu indiqué : ${item.lieu}` : 'Lieu précis à confirmer auprès de la source.');
+      line(details, `Périodes indiquées : ${formatPeriods(item.periodes)}`);
+      if (item.description) line(details, item.description);
+      line(details, `${item.auteur} via DATAtourisme · Mise à jour : ${item.miseAJour} · Licence Ouverte 2.0`).className = 'event-attribution';
+      addToPersonalAgenda(card, item.titre, item.commune, day);
       appendResult(results, card, ++position);
     }
   }
@@ -168,7 +238,8 @@ async function searchNational(query) {
   const controller = new AbortController();
   nationalController = controller;
   nationalLoading = true;
-  byId('national-submit').disabled = true;
+  nationalPreview = Boolean(query.national);
+  byId('national-submit').disabled = !nationalPreview;
   byId('national-pages').hidden = true;
   byId('national-results').replaceChildren();
   byId('national-status').textContent = 'Recherche sur DATAtourisme…';
@@ -180,17 +251,18 @@ async function searchNational(query) {
     nationalData = data;
     nationalQuery = query;
     renderNational();
-    if (selectedCommune || (!communeLoading && !byId('commune-results').children.length)) showSearchStatus(byId('national-status'));
+    if (!query.national && (selectedCommune || (!communeLoading && !byId('commune-results').children.length))) showSearchStatus(byId('national-status'));
   } catch (error) {
     if (revision === nationalRevision) {
       console.error('Recherche DATATourisme impossible.', error);
       byId('national-status').textContent = 'La source est indisponible ou inaccessible depuis ce navigateur. Réessayez plus tard.';
-      if (selectedCommune || (!communeLoading && !byId('commune-results').children.length)) showSearchStatus(byId('national-status'));
+      if (!query.national && (selectedCommune || (!communeLoading && !byId('commune-results').children.length))) showSearchStatus(byId('national-status'));
     }
   } finally {
     if (revision === nationalRevision) {
       nationalController = null;
       nationalLoading = false;
+      nationalPreview = false;
       byId('national-submit').disabled = false;
     }
   }
@@ -202,6 +274,7 @@ function invalidateNational() {
   if (nationalController) nationalController.abort();
   nationalController = null;
   nationalLoading = false;
+  nationalPreview = false;
   byId('national-submit').disabled = false;
   nationalData = null;
   nationalQuery = null;
@@ -214,6 +287,7 @@ byId('national-city').addEventListener('input', () => {
   invalidateNational();
   selectedCommune = null;
   byId('commune-selected').textContent = '';
+  byId('commune-agenda-links').hidden = true;
 });
 byId('national-type').addEventListener('change', invalidateNational);
 byId('national-radius').addEventListener('change', invalidateNational);
@@ -232,6 +306,7 @@ function searchSelectedNational() {
 }
 byId('national-form').addEventListener('submit', event => {
   event.preventDefault();
+  if (nationalPreview) invalidateNational();
   const commune = byId('national-city').value.trim();
   if (!validPlace(commune)) {
     byId('national-status').textContent = 'Indiquez un nom de commune ou un code postal valide.';
@@ -268,6 +343,8 @@ byId('national-dates-clear').addEventListener('click', () => {
 byId('national-previous').addEventListener('click', () => searchNational({ ...nationalQuery, page: nationalQuery.page - 1 }));
 byId('national-next').addEventListener('click', () => searchNational({ ...nationalQuery, page: nationalQuery.page + 1 }));
 
+searchNational({ commune: '', type: 'tous', page: 1, national: true });
+
 function invalidateCommunes() {
   const status = byId('commune-status');
   const changedMessage = 'Les critères ont changé. Lancez une nouvelle recherche.';
@@ -283,6 +360,7 @@ byId('national-city').addEventListener('input', invalidateCommunes);
 departments.addEventListener('change', () => {
   selectedCommune = null;
   byId('commune-selected').textContent = '';
+  byId('commune-agenda-links').hidden = true;
   invalidateNational();
   invalidateCommunes();
 });
@@ -327,9 +405,15 @@ async function findNationalCommunes(needsChoice) {
         button.textContent = `${commune.nom} (${postal}, ${commune.departement})`;
         button.addEventListener('click', () => {
           invalidateNational();
-          selectedCommune = { nom: commune.nom, postal, latitude: commune.latitude, longitude: commune.longitude };
+          const department = [...departments.options].find(option => option.value &&
+            (commune.codeDepartement ? option.value === commune.codeDepartement :
+              normalize(option.textContent.replace(/^[^—]+—\s*/u, '')) === normalize(commune.departement)));
+          selectedCommune = { nom: commune.nom, postal, departement: department ? department.value : '',
+            latitude: commune.latitude, longitude: commune.longitude };
           byId('national-city').value = commune.nom;
-          byId('commune-selected').textContent = `${commune.nom} (${postal}, ${commune.departement}) sélectionné.`;
+          byId('commune-selected').textContent = `${commune.nom} (${postal}, ${commune.departement}) sélectionné.` +
+            (department ? '' : ' Département non reconnu : recherchez les liens par nom de territoire.');
+          byId('commune-agenda-links').hidden = !department;
           searchSelectedNational();
         });
         byId('commune-results').append(button);
@@ -388,15 +472,13 @@ async function searchLocal(query) {
     for (const [day, items] of groupByDay(data.results, item => boundsDay(item.debut, item.fin))) {
       dateHeading(byId('collectivite-results'), day);
       for (const item of items) {
-        const card = document.createElement('article');
-        card.className = 'event';
-        line(card, item.commune).className = 'event-place';
-        const title = document.createElement('h3');
-        link(title, item.lien, item.titre);
-        card.append(title);
-        line(card, item.lieu ? `Lieu indiqué : ${item.lieu}` : 'Lieu précis à confirmer auprès de la source.');
-        line(card, `Bornes indiquées : ${item.debut} — ${item.fin}`);
-        line(card, `${item.auteur} · Mise à jour${item.miseAJourDuJeu ? ' du jeu' : ''} : ${item.miseAJour} · ${licenses[query.source]}`).className = 'event-attribution';
+        const { card, details } = resultCard(item.commune, item.titre);
+        line(details, item.lieu ? `Lieu indiqué : ${item.lieu}` : 'Lieu précis à confirmer auprès de la source.');
+        line(details, `Bornes indiquées : ${item.debut} — ${item.fin}`);
+        line(details, `${item.auteur} · Mise à jour${item.miseAJourDuJeu ? ' du jeu' : ''} : ${item.miseAJour} · ${licenses[query.source]}`).className = 'event-attribution';
+        const source = line(details, '');
+        link(source, item.lien, 'Consulter la source');
+        addToPersonalAgenda(card, item.titre, item.commune, day);
         appendResult(byId('collectivite-results'), card, ++position);
       }
     }
@@ -474,6 +556,72 @@ function filterLinks() {
   byId('links-status').textContent = !query ? `${count} liens affichés.` :
     `${department ? `Département : ${departmentName}. ` : ''}${count ? `${count} lien(s) correspondant(s).` : 'Aucun lien correspondant. Essayez un territoire plus large.'}`;
 }
-byId('links-query').addEventListener('input', filterLinks);
-byId('links-group').addEventListener('change', () => { byId('links-query').value = byId('links-group').value; filterLinks(); });
-byId('links-clear').addEventListener('click', () => { byId('links-query').value = ''; filterLinks(); });
+let previousLinksQuery = null;
+function forgetPreviousLinksQuery() {
+  previousLinksQuery = null;
+  byId('links-restore').hidden = true;
+}
+byId('commune-agenda-links').addEventListener('click', () => {
+  if (!selectedCommune || !selectedCommune.departement) return;
+  const query = byId('links-query');
+  if (normalize(query.value) && normalize(query.value) !== normalize(selectedCommune.departement) &&
+      !window.confirm('Remplacer le filtre des liens en cours par le département de cette commune ?')) return;
+  if (normalize(query.value) !== normalize(selectedCommune.departement)) {
+    previousLinksQuery = query.value;
+    byId('links-restore').hidden = false;
+  }
+  query.value = selectedCommune.departement;
+  filterLinks();
+  byId('agenda-links-panel').open = true;
+  query.focus();
+});
+byId('links-restore').addEventListener('click', () => {
+  if (previousLinksQuery === null) return;
+  byId('links-query').value = previousLinksQuery;
+  forgetPreviousLinksQuery();
+  filterLinks();
+  byId('links-query').focus();
+});
+byId('links-query').addEventListener('input', () => { forgetPreviousLinksQuery(); filterLinks(); });
+byId('links-group').addEventListener('change', () => {
+  forgetPreviousLinksQuery();
+  byId('links-query').value = byId('links-group').value;
+  filterLinks();
+});
+byId('links-clear').addEventListener('click', () => {
+  forgetPreviousLinksQuery();
+  byId('links-query').value = '';
+  filterLinks();
+});
+
+document.querySelector('a[href="#proposer-evenement"]').addEventListener('click', () => {
+  byId('proposal-panel').open = true;
+});
+byId('event-proposal').addEventListener('input', () => {
+  byId('proposal-send').hidden = true;
+  byId('proposal-status').textContent = '';
+});
+byId('event-proposal').addEventListener('submit', event => {
+  event.preventDefault();
+  const fields = ['proposal-title', 'proposal-city', 'proposal-date', 'proposal-place'];
+  const values = fields.map(id => byId(id).value.trim());
+  const missing = values.findIndex(value => !value);
+  if (missing !== -1) {
+    byId('proposal-status').textContent = 'Complétez les champs obligatoires.';
+    byId(fields[missing]).focus();
+    return;
+  }
+  const [title, city, date, place] = values;
+  if (!validDate(date)) {
+    byId('proposal-status').textContent = 'Indiquez une date valide.';
+    byId('proposal-date').focus();
+    return;
+  }
+  const description = byId('proposal-description').value.trim();
+  const body = [`Événement : ${title}`, `Commune : ${city}`, `Date : ${date}`, `Lieu : ${place}`,
+    ...(description ? [`Précisions : ${description}`] : [])].join('\r\n');
+  byId('proposal-email').href = `mailto:mail@generation-liaison.fr?subject=${encodeURIComponent('Proposition d’événement')}&body=${encodeURIComponent(body)}`;
+  byId('proposal-send').hidden = false;
+  byId('proposal-status').textContent = 'E-mail prêt à être ouvert.';
+  byId('proposal-email').focus();
+});

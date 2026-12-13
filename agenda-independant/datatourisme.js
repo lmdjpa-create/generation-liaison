@@ -26,7 +26,7 @@ function distanceKm(latitude, longitude, otherLatitude, otherLongitude) {
   return 2 * earthRadius * Math.asin(Math.sqrt(Math.min(1, a)));
 }
 
-async function searchDatatourisme(commune, { type = 'tous', page = 1, postal = '', latitude, longitude, radius, fetchImpl = fetch } = {}) {
+async function searchDatatourisme(commune, { type = 'tous', page = 1, postal = '', latitude, longitude, radius, national = false, fetchImpl = fetch } = {}) {
   const url = new URL(endpoint);
   const around = radius !== undefined;
   if (around) {
@@ -43,10 +43,10 @@ async function searchDatatourisme(commune, { type = 'tous', page = 1, postal = '
         url.searchParams.set('Longitude__less', String(longitude + longitudeDelta));
       }
     }
-  } else {
+  } else if (!national) {
     url.searchParams.set('Code_postal_et_commune__contains', postal || commune);
   }
-  url.searchParams.set('columns', [...fields, 'Adresse_postale', ...(around ? ['Latitude', 'Longitude'] : [])].join(','));
+  url.searchParams.set('columns', [...fields, 'Adresse_postale', 'Description', ...(around ? ['Latitude', 'Longitude'] : [])].join(','));
   url.searchParams.set('page_size', '25');
   url.searchParams.set('page', String(page));
   if (type === 'brocante') {
@@ -71,11 +71,11 @@ async function searchDatatourisme(commune, { type = 'tous', page = 1, postal = '
     const hasCoordinates = typeof lat === 'number' && typeof lon === 'number' &&
       Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
     const distance = around && hasCoordinates ? distanceKm(latitude, longitude, lat, lon) : null;
-    const matchingPlace = around
+    const matchingPlace = national || (around
       ? distance !== null && distance <= radius
       : postal
       ? postalCity.slice(0, separator).trim() === postal && normalize(postalCity.slice(separator + 1).trim()) === normalize(commune)
-      : normalize(postalCity).includes(normalize(commune));
+      : normalize(postalCity).includes(normalize(commune)));
     if (!matchingPlace || (type === 'brocante' && !brocante)) {
       nonMatching++;
       continue;
@@ -94,6 +94,7 @@ async function searchDatatourisme(commune, { type = 'tous', page = 1, postal = '
       codePostal: postalCity.slice(0, separator).trim(),
       periodes: periods.trim(),
       lieu: typeof record.Adresse_postale === 'string' && record.Adresse_postale.length <= 500 ? record.Adresse_postale.trim() : '',
+      description: typeof record.Description === 'string' && record.Description.length <= 5000 ? record.Description.trim() : '',
       ...(around ? { distanceKm: Number(distance.toFixed(1)) } : {}),
       brocante,
       auteur: creator.trim(),

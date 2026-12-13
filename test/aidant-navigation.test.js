@@ -1395,6 +1395,7 @@ function createView(response) {
     actualiserSessionPreferencesNotification() {},
     chargerProfilLouis() {},
     proposerAutorisationsAppareil() {},
+    proposerSortiePublique() {},
     ouvrirLouisAuDemarrage() {},
     ...Object.fromEntries([
       'chargerNotifications', 'chargerMessagesAdministration', 'chargerPreferencesNotification', 'chargerCorrespondants', 'chargerMessagesSecurite', 'chargerBoiteReception', 'chargerLogs', 'chargerSyntheseAidant', 'chargerSyntheseSenior', 'chargerSynthesePro',
@@ -1430,6 +1431,96 @@ function createView(response) {
   );
   return { context, element, calls, bodyClasses, tabDisclosures, featureDisclosures, weatherDisclosures, respite, explanation };
 }
+
+test('public outings require a confirmed date and time before preparing a personal appointment', () => {
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {
+      value: '', hidden: false, textContent: '', open: false,
+      scrollIntoView() {}, focus() {}
+    });
+    return elements.get(id);
+  };
+  const location = {
+    pathname: '/app-mobile.html', search: '',
+    hash: '#sortie=1&titre=Vide-grenier&commune=Auch&jour=2027-06-15'
+  };
+  const notices = [];
+  let allowed = false;
+  const context = {
+    connectedUser: { id: 'one', role: 'senior' },
+    document: { getElementById: element, querySelector: element },
+    window: {
+      location, history: { replaceState() { location.hash = ''; } },
+      confirm: () => allowed
+    },
+    URLSearchParams,
+    switchScreen: screen => { context.screen = screen; },
+    showToast: text => notices.push(text)
+  };
+  const start = source.indexOf('    let propositionSortiePublique = null;');
+  const end = source.indexOf('    async function setAuthenticatedView(user)', start);
+  assert.ok(start >= 0 && end > start);
+  vm.runInNewContext(source.slice(start, end), context);
+  context.proposerSortiePublique();
+  assert.equal(context.screen, 'agenda');
+  assert.equal(element('public-event-date').value, '2027-06-15');
+  assert.equal(element('public-event-time').value, '');
+  assert.equal(element('public-event-duration').value, '60');
+  assert.equal(element('public-event-offer').hidden, false);
+  assert.match(element('public-event-offer-description').textContent, /Vide-grenier — Auch/);
+  context.preparerSortiePublique({ preventDefault() {} });
+  assert.match(element('public-event-offer-status').textContent, /date et une heure valides/);
+  assert.equal(element('personal-event-title').value, '');
+  element('public-event-time').value = '14:30';
+  for (const duration of ['', '0', '4', '7', '90.5', '1445']) {
+    element('public-event-duration').value = duration;
+    context.preparerSortiePublique({ preventDefault() {} });
+    assert.match(element('public-event-offer-status').textContent, /Choisissez une durée/);
+    assert.equal(element('personal-event-title').value, '');
+    assert.equal(element('public-event-offer').hidden, false);
+  }
+  element('public-event-duration').value = '90';
+  element('personal-event-title').value = 'Brouillon existant';
+  context.preparerSortiePublique({ preventDefault() {} });
+  assert.equal(element('personal-event-title').value, 'Brouillon existant');
+  context.connectedUser = { id: 'two', role: 'senior' };
+  allowed = true;
+  context.preparerSortiePublique({ preventDefault() {} });
+  assert.equal(element('personal-event-title').value, 'Brouillon existant');
+  assert.match(element('public-event-offer-status').textContent, /Reconnectez-vous/);
+  context.connectedUser = { id: 'one', role: 'senior' };
+  context.preparerSortiePublique({ preventDefault() {} });
+  assert.equal(element('personal-event-title').value, 'Vide-grenier — Auch');
+  assert.equal(element('personal-event-start').value, '2027-06-15T14:30');
+  assert.equal(element('personal-event-recurrence').value, 'none');
+  assert.equal(element('personal-event-duration').value, '90');
+  assert.equal(element('public-event-offer').hidden, true);
+  assert.equal(location.hash, '');
+  assert.match(element('personal-event-message').textContent, /avant de cliquer sur Ajouter/);
+
+  location.hash = `#${new URLSearchParams({ sortie: '1', titre: 'x'.repeat(119) + '😀fin', commune: 'Auch', jour: '2027-06-15' })}`;
+  context.proposerSortiePublique();
+  element('public-event-time').value = '14:30';
+  assert.equal(element('public-event-duration').value, '60');
+  context.preparerSortiePublique({ preventDefault() {} });
+  assert.equal(element('personal-event-title').value, 'x'.repeat(119));
+  assert.match(element('personal-event-message').textContent, /raccourci/);
+  location.hash = '#sortie=1&titre=F%C3%AAte&commune=Auch&jour=2027-02-29';
+  context.proposerSortiePublique();
+  assert.match(notices.pop(), /invalide/);
+  assert.equal(location.hash, '');
+  location.hash = '#sortie=1&titre=F%C3%AAte&commune=Auch&jour=';
+  context.connectedUser = { id: 'pending', role: 'pro', verificationStatus: 'pending' };
+  context.proposerSortiePublique();
+  assert.match(notices.pop(), /validé/);
+  context.connectedUser = { id: 'one', role: 'senior' };
+  context.proposerSortiePublique();
+  assert.equal(element('public-event-date').value, '');
+  assert.equal(element('public-event-time').value, '');
+  context.effacerPropositionSortie();
+  assert.equal(element('public-event-offer').hidden, true);
+});
 
 test('public outings agenda is available from every account and pending verification screen', async () => {
   const linkPattern = /<a class="public-agenda-link" href="https:\/\/lmdjpa-create\.github\.io\/generation-liaison\/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic\(event\)">Agenda des sorties<\/a>/g;
@@ -1472,19 +1563,31 @@ test('public agenda opens normally on the web and uses the native browser withou
     preventDefault() { prevented = true; }
   };
   const context = {
-    window: {},
+    window: { location: { origin: 'https://generation-liaison.onrender.com' } },
+    SERVER_URL: 'https://generation-liaison.onrender.com',
+    URL,
     console: { error() {} },
     showToast: (...args) => messages.push(args)
   };
   vm.runInNewContext(source.slice(start, end), context);
   await context.ouvrirAgendaPublic(event);
   assert.equal(prevented, false);
+  const webUrl = new URL(event.currentTarget.href);
+  assert.equal(webUrl.origin, 'https://lmdjpa-create.github.io');
+  assert.deepEqual([...webUrl.searchParams.entries()], [['application', 'https://generation-liaison.onrender.com']]);
+  context.window.location.origin = 'https://generation-liaison.fr';
+  await context.ouvrirAgendaPublic(event);
+  assert.equal(new URL(event.currentTarget.href).searchParams.get('application'), 'https://generation-liaison.fr');
 
+  context.window.location.origin = 'capacitor://localhost';
   context.window.Capacitor = { isNativePlatform: () => true };
   context.window.openExternalPage = async url => opened.push(url);
   await context.ouvrirAgendaPublic(event);
   assert.equal(prevented, true);
-  assert.deepEqual(opened, ['https://lmdjpa-create.github.io/generation-liaison/']);
+  assert.equal(new URL(opened[0]).searchParams.get('application'), 'https://generation-liaison.onrender.com');
+  context.SERVER_URL = 'https://attacker.example';
+  await context.ouvrirAgendaPublic(event);
+  assert.equal(new URL(opened[1]).search, '');
 
   context.window.openExternalPage = async () => { throw new Error('unavailable'); };
   await context.ouvrirAgendaPublic(event);
