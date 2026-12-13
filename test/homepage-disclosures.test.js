@@ -245,11 +245,7 @@ test('public presentations offer visible email help with sensitive-information w
     assert.match(help[1], /<h2 id="presentation-help-title">Besoin d’aide pour démarrer \?<\/h2>/);
     assert.match(help[1], /<a class="presentation-button secondary" href="mailto:mail@generation-liaison\.fr">mail@generation-liaison\.fr<\/a>/);
     assert.doesNotMatch(help[1], /<form\b/);
-    if (audience === 'residences') {
-      assert.ok(help[1].indexOf('href="mailto:') < help[1].indexOf('<details'));
-    } else {
-      assert.doesNotMatch(help[1], /<details\b/);
-    }
+    assert.doesNotMatch(help[1], /<details\b/);
     const warning = help[1].match(/<p>([^<]+)<\/p>/);
     assert.ok(warning);
     assert.match(warning[1], /mot de passe[\s\S]*document d’identité[\s\S]*information de santé/);
@@ -260,6 +256,7 @@ test('public presentations offer visible email help with sensitive-information w
 
 test('residence help distinguishes role access, sharing, device permissions and privacy limits in both languages', () => {
   const page = fs.readFileSync(path.join(__dirname, '..', 'presentation-residences.html'), 'utf8');
+  assert.match(page, /<summary>Accès et tarifs<\/summary><p>[^<]+<\/p><\/details>\s*<details id="residence-privacy-help"/);
   const help = page.slice(page.indexOf('<details id="residence-privacy-help"'), page.indexOf('</section>', page.indexOf('<details id="residence-privacy-help"')));
   assert.ok(help.startsWith('<details id="residence-privacy-help"'));
   assert.doesNotMatch(help, /<details[^>]*(?:\bopen\b|data-close-on-mouse-leave)/);

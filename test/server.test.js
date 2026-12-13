@@ -442,6 +442,7 @@ test('residence privacy help stays readable and open across languages and screen
   await page.viewport(320, 844);
   await page.reduceMotion();
   assert.equal(await page.evaluate("document.getElementById('residence-privacy-help').open"), false);
+  assert.equal(await page.evaluate("document.getElementById('residence-privacy-help').previousElementSibling.querySelector('summary').textContent"), 'Accès et tarifs');
   assert.equal(await page.evaluate("document.querySelector('.presentation-help > .presentation-actions a[href^=\"mailto:\"]').checkVisibility()"), true);
   await page.click('#residence-privacy-help > summary');
   for (let chapter = 1; chapter <= 6; chapter++) {
