@@ -4098,6 +4098,42 @@ test('a public outing is confirmed and saved only to the signed-in personal agen
   }
 });
 
+test('unused game photos and video SDK do not load at sign-in', {
+  skip: !browserPath, timeout: 60000
+}, async t => {
+  await register('lazy-riddle-player@example.test', 'senior');
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
+  await page.viewport(390, 844);
+  await page.reduceMotion();
+  assert.equal(page.requests.filter(({ url }) =>
+    /\/riddle-images\/(?:chat|chien|cheval|mouton)\.jpg$/.test(url)).length, 0,
+  'Hidden game photos must not be downloaded on the sign-in screen');
+  assert.equal(page.requests.filter(({ url }) =>
+    url.startsWith('https://unpkg.com/@daily-co/daily-js@')).length, 0,
+  'The video SDK must not be downloaded on the sign-in screen');
+  await page.fill('#auth-email', 'lazy-riddle-player@example.test');
+  await page.fill('#auth-password', 'a-test-password-123');
+  await page.click('#login-submit');
+  await page.wait("document.getElementById('screen-senior').classList.contains('active') && getComputedStyle(document.getElementById('main-app-senior')).display !== 'none'", 30000);
+  if (await page.evaluate("!document.getElementById('device-permission-intro').hidden")) {
+    await page.click('#device-permission-intro button[onclick="terminerAutorisationsAppareil()"]');
+  }
+  await page.click('#screen-senior button[onclick="ouvrirJeuxSenior()"]');
+  await page.click('#senior-games-details .game-level-easy > summary');
+  await page.click('#senior-games-details .game-level-easy > details:nth-of-type(3) > summary');
+  await page.wait(`[...document.querySelectorAll('.riddle-choice img')]
+    .every(image => image.checkVisibility() && image.complete && image.naturalWidth > 0)`);
+  await page.click('#riddle-game-choice-0');
+  assert.match(await page.text('#riddle-game-status'), /Bravo/);
+  await page.click('#riddle-game-next');
+  await page.wait(`[...document.querySelectorAll('.riddle-choice img')]
+    .every(image => image.checkVisibility() && image.complete && image.naturalWidth > 0)`);
+  assert.equal(await page.text('#riddle-game-status'), '');
+  assert.ok(page.requests.some(({ url }) => /\/riddle-images\/chat\.jpg$/.test(url)));
+});
+
 test('personal agenda events can be compared only after the linked owner accepts', async () => {
   const senior = await register('agenda-senior@example.test', 'senior');
   const aidant = await register('agenda-aidant@example.test', 'aidant');

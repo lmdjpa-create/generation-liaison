@@ -1,0 +1,49 @@
+name: Site checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Builds and full test suite
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Install application dependencies
+        run: npm ci
+
+      - name: Install independent exchange dependencies
+        working-directory: entraide-independante
+        run: npm ci
+
+      - name: Require a browser for UI tests
+        run: >-
+          node -e "const { browserPath } = require('./entraide-independante/test/browser-driver'); if (!browserPath) throw new Error('Chromium/Edge is required for browser tests.'); console.log(browserPath);"
+
+      - name: Build public agenda
+        run: npm run build:agenda
+
+      - name: Build application
+        run: npm run build:web
+
+      - name: Run all tests
+        run: npm test -- --test-concurrency=1

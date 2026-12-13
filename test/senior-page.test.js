@@ -6592,13 +6592,66 @@ test('contact video calls use the selected contact and report failures without a
   assert.equal(context.videoCallState.active, true);
 });
 
+test('video SDK loading shares pending requests and retries failed, invalid or timed-out loads', async () => {
+  for (const failure of ['network', 'invalid', 'timeout']) {
+    const scripts = [];
+    const timers = new Map();
+    const context = {
+      window: { generationLiaisonTranslate: text => text },
+      document: {
+        createElement: () => ({ remove() { this.removed = true; } }),
+        head: { appendChild: script => scripts.push(script) }
+      },
+      setTimeout: callback => { timers.set(1, callback); return 1; },
+      clearTimeout: id => timers.delete(id)
+    };
+    vm.runInNewContext(
+      `${extract('    let videoSdkLoading = null;', '    async function demarrerAppelVideo(')}\n` +
+      'globalThis.loadSdk = chargerSdkVideo;', context
+    );
+    const first = context.loadSdk();
+    assert.equal(context.loadSdk(), first);
+    assert.equal(scripts.length, 1);
+    if (failure === 'network') scripts[0].onerror();
+    if (failure === 'invalid') {
+      context.window.DailyIframe = { createFrame: true };
+      scripts[0].onload();
+    }
+    if (failure === 'timeout') timers.get(1)();
+    await assert.rejects(first, /Le SDK Daily n’est pas disponible/);
+    assert.equal(scripts[0].removed, true);
+    assert.equal(scripts[0].onload, null);
+    assert.equal(scripts[0].onerror, null);
+    assert.equal(timers.size, 0);
+
+    const retry = context.loadSdk();
+    assert.equal(scripts.length, 2);
+    const sdk = { createFrame() {} };
+    context.window.DailyIframe = sdk;
+    scripts[1].onload();
+    assert.equal(await retry, sdk);
+    assert.equal(await context.loadSdk(), sdk);
+    assert.equal(scripts.length, 2);
+    assert.equal(timers.size, 0);
+  }
+});
+
 test('video calls do not create or accept an invitation when Daily is unavailable', async () => {
   const requests = [];
   const messages = [];
+  const element = () => ({ classList: { add() {}, remove() {} }, replaceChildren() {} });
   const context = {
     connectedUser: { id: 'senior' },
     videoCallState: { active: false, revision: 0 },
-    window: { generationLiaisonTranslate: text => text },
+    authHeaders: () => ({ Authorization: 'Bearer session' }),
+    document: {
+      getElementById: element, querySelectorAll: () => [],
+      createElement: () => ({ remove() {} }),
+      head: { appendChild: script => queueMicrotask(() => script.onerror()) }
+    },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: text => text },
+    setTimeout, clearTimeout, console: { warn() {} },
+    setVideoCallPlaceholder() {}, switchScreen() {},
     planningRequest: (...args) => { requests.push(args); },
     showToast: (...args) => messages.push(args)
   };
@@ -6616,6 +6669,60 @@ test('video calls do not create or accept an invitation when Daily is unavailabl
   assert.equal(messages.length, 4);
   for (const message of messages) {
     assert.equal(message[0], 'Le SDK Daily n’est pas disponible pour cette session.');
+  }
+});
+
+test('video SDK readiness gates invitations and rejects cancelled or changed sessions', async () => {
+  for (const change of ['none', 'cancel', 'logout', 'account', 'session']) {
+    const scripts = [];
+    const requests = [];
+    const messages = [];
+    let frames = 0;
+    let joins = 0;
+    let authorization = 'Bearer first-session';
+    const element = () => ({ classList: { add() {}, remove() {} }, replaceChildren() {} });
+    const context = {
+      connectedUser: { id: 'senior' },
+      videoCallState: { active: false, revision: 0 },
+      authHeaders: () => ({ Authorization: authorization }),
+      document: {
+        getElementById: element, querySelectorAll: () => [],
+        createElement: () => ({ remove() {} }),
+        head: { appendChild: script => scripts.push(script) }
+      },
+      window: { generationLiaisonTranslate: text => text },
+      setTimeout, clearTimeout, setVideoCallPlaceholder() {}, switchScreen() {},
+      planningRequest: async (...args) => {
+        requests.push(args);
+        return { callId: 'call', roomUrl: 'https://example.test/room', token: 'test-token' };
+      },
+      showToast: (...args) => messages.push(args)
+    };
+    vm.runInNewContext(
+      `${extract('    async function fermerSalleVideo(', "    document.getElementById('end-call-button')?.addEventListener")}\n` +
+      'globalThis.callContact = appelerContactEnVisio; globalThis.endCall = terminerAppelVideo;', context
+    );
+    const pending = context.callContact({ id: 'contact' });
+    await context.callContact({ id: 'another-contact' });
+    assert.equal(scripts.length, 1);
+    assert.equal(requests.length, 0);
+    if (change === 'cancel') context.endCall(false, false);
+    if (change === 'logout') context.connectedUser = null;
+    if (change === 'account') context.connectedUser = { id: 'another-user' };
+    if (change === 'session') authorization = 'Bearer next-session';
+    context.window.DailyIframe = {
+      createFrame() {
+        frames++;
+        return { on() {}, async join() { joins++; } };
+      }
+    };
+    scripts[0].onload();
+    await pending;
+    const expected = change === 'none' ? 1 : 0;
+    assert.equal(requests.length, expected);
+    assert.equal(frames, expected);
+    assert.equal(joins, expected);
+    assert.equal(messages.length, expected);
   }
 });
 
@@ -6673,6 +6780,7 @@ test('a late video invitation cannot reopen the camera after logout or cancellat
     'globalThis.callContact = appelerContactEnVisio; globalThis.endCall = terminerAppelVideo;', context
   );
   const pending = context.callContact({ id: 'contact', name: 'Contact' });
+  await new Promise(setImmediate);
   context.endCall(false, false);
   context.connectedUser = null;
   resolveCall({ callId: 'call-1', roomUrl: 'https://example.test/room', token: 'token' });
