@@ -236,6 +236,16 @@
     .accounting-chart-track { height: 14px; background: #e6eee9; border-radius: 7px; overflow: hidden; }
     .accounting-chart-bar { display: block; height: 100%; background: #24724e; border-radius: 7px; }
     .accounting-chart-rental .accounting-chart-bar { background: #315d96; }
+    .resource-capacity-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 14px; }
+    .resource-capacity-chart { min-width: 0; margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; }
+    .resource-capacity-chart h4 { margin: 0 0 12px; font-size: 1rem; }
+    .resource-capacity-chart ul { display: grid; gap: 12px; padding: 0; margin: 0; list-style: none; }
+    .resource-capacity-label { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-bottom: 5px; }
+    .resource-capacity-chart li:nth-child(2) .accounting-chart-bar { background: #315d96; }
+    .resource-capacity-chart li:nth-child(3) .accounting-chart-bar { background: #805399; }
+    .resource-capacity-chart .hint { margin: 12px 0 0; font-size: .85rem; }
+    .resource-capacity-measures { margin-top: 16px; }
+    .resource-capacity-measures summary { cursor: pointer; font-weight: 700; }
     .accounting-goals { display: grid; gap: 8px; padding-left: 0; list-style: none; }
     .accounting-goals li { position: relative; padding-left: 24px; }
     .accounting-goals li::before { position: absolute; left: 0; color: var(--green); font-weight: 800; content: "✓"; }
@@ -1302,6 +1312,50 @@
       }).format(used / limit);
     }
 
+    function resourceCapacityChart(title, series, maximum, note) {
+      const chart = document.createElement('figure');
+      chart.className = 'resource-capacity-chart';
+      const caption = document.createElement('figcaption');
+      const heading = document.createElement('h4');
+      heading.textContent = window.generationLiaisonTranslate(title);
+      caption.append(heading);
+      chart.append(caption);
+      const list = document.createElement('ul');
+      const max = typeof maximum === 'string' && /^\d+$/.test(maximum) ? Number(maximum) : NaN;
+      series.forEach(([label, value]) => {
+        const row = document.createElement('li');
+        const legend = document.createElement('div');
+        legend.className = 'resource-capacity-label';
+        const name = document.createElement('span');
+        name.textContent = window.generationLiaisonTranslate(label);
+        const amount = document.createElement('strong');
+        amount.textContent = formatCapacityBytes(value);
+        legend.append(name, amount);
+        row.append(legend);
+        const bytes = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : NaN;
+        if (Number.isSafeInteger(max) && max > 0 && Number.isSafeInteger(bytes) && bytes >= 0) {
+          const track = document.createElement('span');
+          track.className = 'accounting-chart-track';
+          track.style.display = 'block';
+          track.setAttribute('aria-hidden', 'true');
+          const bar = document.createElement('span');
+          bar.className = 'accounting-chart-bar';
+          bar.style.width = `${Math.min(bytes / max, 1) * 100}%`;
+          track.append(bar);
+          row.append(track);
+        }
+        list.append(row);
+      });
+      chart.append(list);
+      if (note) {
+        const description = document.createElement('p');
+        description.className = 'hint';
+        description.textContent = note;
+        chart.append(description);
+      }
+      return chart;
+    }
+
     async function loadResourceCapacity() {
       const button = document.getElementById('resource-capacity-refresh');
       const status = document.getElementById('resource-capacity-status');
@@ -1365,7 +1419,48 @@
         addRow(window.generationLiaisonTranslate(
           'Détail Lia — bien-être et sécurité : {used}.'
         ).replace('{used}', formatCapacityBytes(capacity.liaStorage.wellbeingBytes)));
-        details.replaceChildren(...rows);
+        const charts = document.createElement('div');
+        charts.className = 'resource-capacity-charts';
+        const processScale = [processMemory.rssBytes, processMemory.heapUsedBytes, processMemory.heapTotalBytes]
+          .filter(value => typeof value === 'string' && /^\d+$/.test(value) && Number.isSafeInteger(Number(value)));
+        charts.append(resourceCapacityChart('Processus Node.js', [
+          ['Mémoire résidente', processMemory.rssBytes],
+          ['Tas JavaScript utilisé', processMemory.heapUsedBytes],
+          ['Tas JavaScript alloué', processMemory.heapTotalBytes]
+        ], processScale.length ? String(Math.max(...processScale.map(Number))) : null,
+        window.generationLiaisonTranslate('Échelle commune en octets ; mesures non cumulables. Le tas alloué n’est pas un plafond mémoire.')));
+        const quotaNote = (memory, kind) => memory.limitBytes
+          ? window.generationLiaisonTranslate('{percent} utilisés · limite {limit}')
+            .replace('{percent}', formatCapacityPercent(memory.usedBytes, memory.limitBytes))
+            .replace('{limit}', formatCapacityBytes(memory.limitBytes))
+          : window.generationLiaisonTranslate(kind === 'container'
+            ? 'Limite du conteneur inconnue : aucun taux de remplissage calculé.'
+            : 'Quota PostgreSQL inconnu : aucun taux de remplissage calculé.');
+        charts.append(resourceCapacityChart('Mémoire du conteneur', [
+          ['Mémoire utilisée', containerMemory.usedBytes],
+          ['Mémoire restante', containerMemory.availableBytes]
+        ], containerMemory.limitBytes, quotaNote(containerMemory, 'container')));
+        charts.append(resourceCapacityChart('Base PostgreSQL', [
+          ['Taille actuelle', capacity.database.usedBytes],
+          ['Espace restant', capacity.database.availableBytes]
+        ], capacity.database.limitBytes, quotaNote(capacity.database, 'database')));
+        charts.append(resourceCapacityChart('Part de Lia dans PostgreSQL', [
+          ['Tables Lia', capacity.liaStorage.usedBytes],
+          ['Base PostgreSQL', capacity.database.usedBytes]
+        ], capacity.database.usedBytes, window.generationLiaisonTranslate('{percent} de la base PostgreSQL, index inclus.')
+          .replace('{percent}', formatCapacityPercent(capacity.liaStorage.usedBytes, capacity.database.usedBytes))));
+        charts.append(resourceCapacityChart('Répartition du stockage Lia', [
+          ['Conversations et profils', capacity.liaStorage.conversationsBytes],
+          ['Journal vocal', capacity.liaStorage.voiceJournalBytes],
+          ['Bien-être et sécurité', capacity.liaStorage.wellbeingBytes]
+        ], capacity.liaStorage.usedBytes, window.generationLiaisonTranslate('Échelle : stockage total Lia de {used}, index inclus.')
+          .replace('{used}', formatCapacityBytes(capacity.liaStorage.usedBytes))));
+        const measures = document.createElement('details');
+        measures.className = 'resource-capacity-measures';
+        const summary = document.createElement('summary');
+        summary.textContent = window.generationLiaisonTranslate('Mesures détaillées');
+        measures.append(summary, ...rows);
+        details.replaceChildren(charts, measures);
         status.textContent = window.generationLiaisonTranslate(
           'Mesure actualisée à {time}.'
         ).replace('{time}', new Date(capacity.sampledAt).toLocaleTimeString(window.generationLiaisonLocale(), {
