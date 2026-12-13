@@ -4939,6 +4939,32 @@
     'Mesures actuelles de la mémoire et de la base de données. Le quota PostgreSQL n’est pas détecté automatiquement ; renseignez la variable DATABASE_STORAGE_LIMIT_BYTES avec la limite fiable du forfait pour calculer l’espace restant.':
       'Current memory and database measurements. The PostgreSQL quota is not detected automatically; set the DATABASE_STORAGE_LIMIT_BYTES variable to the verified plan limit to calculate remaining capacity.',
     'Actualiser les ressources': 'Refresh resources',
+    'Processus Node.js': 'Node.js process',
+    'Mémoire résidente': 'Resident memory',
+    'Tas JavaScript utilisé': 'JavaScript heap used',
+    'Tas JavaScript alloué': 'JavaScript heap allocated',
+    'Échelle commune en octets ; mesures non cumulables. Le tas alloué n’est pas un plafond mémoire.':
+      'Shared scale in bytes; measurements must not be added together. The allocated heap is not a memory limit.',
+    '{percent} utilisés · limite {limit}': '{percent} used · limit {limit}',
+    'Limite du conteneur inconnue : aucun taux de remplissage calculé.':
+      'Container limit unknown: no utilization percentage calculated.',
+    'Quota PostgreSQL inconnu : aucun taux de remplissage calculé.':
+      'PostgreSQL quota unknown: no utilization percentage calculated.',
+    'Mémoire du conteneur': 'Container memory',
+    'Mémoire utilisée': 'Memory used',
+    'Mémoire restante': 'Memory remaining',
+    'Base PostgreSQL': 'PostgreSQL database',
+    'Taille actuelle': 'Current size',
+    'Espace restant': 'Remaining space',
+    'Part de Lia dans PostgreSQL': 'Lia share of PostgreSQL',
+    'Tables Lia': 'Lia tables',
+    '{percent} de la base PostgreSQL, index inclus.': '{percent} of the PostgreSQL database, indexes included.',
+    'Répartition du stockage Lia': 'Lia storage breakdown',
+    'Conversations et profils': 'Conversations and profiles',
+    'Journal vocal': 'Voice journal',
+    'Bien-être et sécurité': 'Wellbeing and safety',
+    'Échelle : stockage total Lia de {used}, index inclus.': 'Scale: total Lia storage of {used}, indexes included.',
+    'Mesures détaillées': 'Detailed measurements',
     'Chargement des ressources…': 'Loading resource measurements…',
     'La mémoire disponible n’est calculée que si l’hébergement expose une limite de conteneur. Le disque temporaire du service web n’est pas un stockage durable ; vérifiez le quota PostgreSQL dans Render pour connaître la capacité restante réelle.':
       'Available memory is calculated only if the host exposes a container limit. The web service’s temporary disk is not durable storage; check the PostgreSQL quota in Render for the actual remaining capacity.',
