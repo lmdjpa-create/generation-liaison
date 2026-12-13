@@ -153,8 +153,8 @@ async function launchBrowser() {
         await result.evaluate(`document.querySelector(${JSON.stringify(selector)})?.removeAttribute('data-browser-action')`);
       };
       result.viewport = (width, height) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 }, sessionId);
-      result.reduceMotion = () => send('Emulation.setEmulatedMedia', {
-        features: [{ name: 'prefers-reduced-motion', value: 'reduce' }]
+      result.reduceMotion = (enabled = true) => send('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-reduced-motion', value: enabled ? 'reduce' : 'no-preference' }]
       }, sessionId);
       result.close = async () => {
         pages.delete(sessionId);

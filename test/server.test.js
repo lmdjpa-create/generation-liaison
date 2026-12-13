@@ -433,6 +433,36 @@ test('homepage screenshots load only when their preview panels open', {
   assert.equal(previewRequests().length, 2);
 });
 
+test('residence privacy help stays readable and open across languages and screen sizes', {
+  skip: !browserPath, timeout: 60000
+}, async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.page(`${baseUrl}/presentation-residences.html`, "document.readyState === 'complete'");
+  await page.viewport(320, 844);
+  await page.reduceMotion();
+  assert.equal(await page.evaluate("document.getElementById('residence-privacy-help').open"), false);
+  assert.equal(await page.evaluate("document.querySelector('.presentation-help > .presentation-actions a[href^=\"mailto:\"]').checkVisibility()"), true);
+  await page.click('#residence-privacy-help > summary');
+  for (let chapter = 1; chapter <= 6; chapter++) {
+    await page.click(`#residence-privacy-help > details:nth-of-type(${chapter}) > summary`);
+  }
+  assert.equal(await page.evaluate("document.querySelectorAll('#residence-privacy-help > details[open]').length"), 6);
+  for (const language of ['English', 'French']) {
+    await page.click(`.gl-language-switch button[aria-label="${language}"]`);
+    assert.equal(await page.text('#residence-privacy-help > summary'), language === 'English'
+      ? 'Privacy, permissions and access for each person'
+      : 'Confidentialité, autorisations et accès de chacun');
+    for (const width of [320, 768, 1280]) {
+      await page.viewport(width, 844);
+      assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true,
+        `Residence privacy help must fit at ${width}px in ${language}`);
+    }
+    assert.equal(await page.evaluate("document.querySelectorAll('#residence-privacy-help > details[open]').length"), 6);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
 test('public pages use the configured contact e-mail address', () => {
   for (const page of ['index.html', 'cgu.html', 'cgv.html', 'aide-installation-android.html', 'privacy-policy.html']) {
     const html = fs.readFileSync(path.join(projectRoot, page), 'utf8');

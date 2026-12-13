@@ -54,6 +54,7 @@ test('display preferences apply, persist across pages, translate and reset', { s
     const origin = `http://127.0.0.1:${server.address().port}`;
     const ready = "document.readyState === 'complete' && !!document.querySelector('.gl-display-settings')";
     const page = await browser.page(origin, ready);
+    await page.reduceMotion(false);
     const appSource = fs.readFileSync(path.join(root, 'app-mobile.html'), 'utf8');
     const start = appSource.indexOf('    function ouvrirSectionSenior(detailsId, targetId)');
     const end = appSource.indexOf('    function ouvrirJournalSenior()', start);

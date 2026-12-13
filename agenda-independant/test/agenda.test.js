@@ -1574,6 +1574,7 @@ test('commune shortcut uses the department code and supports older directory res
   const browser = await launchBrowser();
   t.after(() => browser.close());
   const page = await browser.page(f.base, "document.readyState === 'complete' && document.getElementById('status').textContent.includes('Aucun')");
+  await page.reduceMotion();
   assert.equal(await page.evaluate("document.querySelectorAll('.primary-search input[type=search]').length"), 1);
   for (const query of ['Nouveau', 'Ancien']) {
     await page.fill('#source-commune', query);
