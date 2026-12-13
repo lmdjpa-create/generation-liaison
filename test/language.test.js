@@ -3628,6 +3628,7 @@ test('appointment and birthday messages translate without altering entered detai
   assert.equal(requests[0].options.body.recurrence, 'weekly');
   assert.equal(context.calendarDate, '2026-03-29');
   assert.equal(element('personal-event-message').textContent, 'Appointment added.');
+  assert.equal(element('agenda-calendar-details').open, true);
   await submit('birthday-form');
   assert.equal(requests[1].options.body.name, 'Votre réponse');
   assert.equal(requests[1].options.body.birthDate, '1950-02-28');
@@ -3649,6 +3650,11 @@ test('appointment and birthday messages translate without altering entered detai
   app.window.generationLiaisonSetLanguage('fr');
   context.actualiserLangueAgenda();
   assert.equal(element('birthday-message').textContent, 'Votre réponse');
+  assert.equal(refreshes, 2);
+  element('agenda-calendar-details').open = false;
+  failure = new Error('Impossible d’enregistrer le rendez-vous.');
+  await submit('personal-event-form');
+  assert.equal(element('agenda-calendar-details').open, false);
   assert.equal(refreshes, 2);
 });
 
@@ -3684,6 +3690,7 @@ test('late appointment and birthday submissions cannot update another calendar s
   }
   assert.equal(context.calendarDate, 'new-session');
   assert.equal(refreshes, 0);
+  assert.notEqual(element('agenda-calendar-details').open, true);
 });
 
 test('calendar forms avoid duplicate requests and preserve edits made while saving', async () => {

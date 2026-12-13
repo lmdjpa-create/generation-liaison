@@ -585,10 +585,34 @@
         const title = document.createElement("h3");
         title.textContent = titleText;
         line(summary, place).className = "event-place";
-        summary.append(title);
+        const action = document.createElement("span");
+        action.className = "event-action";
+        const show = document.createElement("span");
+        show.className = "event-action-show";
+        show.textContent = "Voir les détails";
+        const hide = document.createElement("span");
+        hide.className = "event-action-hide";
+        hide.textContent = "Masquer les détails";
+        action.append(show, hide);
+        summary.append(title, action);
         details.append(summary);
         card.append(details);
         return { card, details };
+      }
+      function addToPersonalAgenda(card, title, city, day) {
+        const allowed = ["https://generation-liaison.fr", "https://generation-liaison.onrender.com"];
+        const incoming = new URLSearchParams(location.search).get("application");
+        const appOrigin = allowed.includes(location.origin) ? location.origin : allowed.includes(incoming) ? incoming : "https://generation-liaison.fr";
+        const destination = new URL("/app-mobile.html", appOrigin);
+        destination.hash = new URLSearchParams({ sortie: "1", titre: title, commune: city, jour: day }).toString();
+        const anchor = document.createElement("a");
+        anchor.className = "event-save";
+        anchor.href = destination.href;
+        anchor.target = "_blank";
+        anchor.rel = "noopener noreferrer";
+        anchor.textContent = "Ajouter à mon agenda";
+        anchor.setAttribute("aria-label", `Ajouter ${title} à mon agenda (nouvelle fenêtre)`);
+        card.append(anchor);
       }
       function showSearchStatus(element) {
         const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
@@ -671,6 +695,7 @@
             line(details, `Périodes indiquées : ${formatPeriods(item.periodes)}`);
             if (item.description) line(details, item.description);
             line(details, `${item.auteur} via DATAtourisme · Mise à jour : ${item.miseAJour} · Licence Ouverte 2.0`).className = "event-attribution";
+            addToPersonalAgenda(card, item.titre, item.commune, day);
             appendResult(results, card, ++position);
           }
         }
@@ -921,6 +946,7 @@
               line(details, `${item.auteur} · Mise à jour${item.miseAJourDuJeu ? " du jeu" : ""} : ${item.miseAJour} · ${licenses[query.source]}`).className = "event-attribution";
               const source = line(details, "");
               link(source, item.lien, "Consulter la source");
+              addToPersonalAgenda(card, item.titre, item.commune, day);
               appendResult(byId("collectivite-results"), card, ++position);
             }
           }
@@ -1038,6 +1064,9 @@
         forgetPreviousLinksQuery();
         byId("links-query").value = "";
         filterLinks();
+      });
+      document.querySelector('a[href="#proposer-evenement"]').addEventListener("click", () => {
+        byId("proposal-panel").open = true;
       });
       byId("event-proposal").addEventListener("input", () => {
         byId("proposal-send").hidden = true;

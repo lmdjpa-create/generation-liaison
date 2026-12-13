@@ -13,6 +13,7 @@ const { createDueTaskReminder } = require('../task-reminders');
 const { createDueBirthdayReminder } = require('../birthday-reminders');
 const { createSiteMonitor } = require('../site-monitor');
 const { createSiteAlerts } = require('../site-monitor-alerts');
+const { browserPath, launchBrowser } = require('../entraide-independante/test/browser-driver');
 
 const adminCode = 'test-administrator-code-at-least-32-characters';
 let db;
@@ -4021,6 +4022,80 @@ test('next senior appointment uses confirmed own events without a 42-day limit',
   assert.equal((await request(path, { user: senior })).data.events[0].id, service);
   await db.query('UPDATE planning_recipients SET consent_revoked_at = CURRENT_TIMESTAMP WHERE id = $1', [recipient]);
   assert.equal((await request(path, { user: senior })).data.events[0].title, 'Plus tôt');
+});
+
+async function verifyPublicOutingSaved(t, role) {
+  const email = `outing-owner-${role}@example.test`;
+  const user = await register(email, role);
+  const other = await register(`outing-other-${role}@example.test`, 'senior');
+  if (role === 'pro') {
+    await db.query("UPDATE app_users SET verification_status = 'approved' WHERE id = $1", [user.user.id]);
+  }
+  if (role === 'aidant') {
+    await db.query(`INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
+      VALUES ($1, $2, $1)`, [user.user.id, other.user.seniorId]);
+  }
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const hash = new URLSearchParams({ sortie: '1', titre: 'Vide-grenier', commune: 'Auch', jour: '2099-06-15' }).toString();
+  const page = await browser.page(`${baseUrl}/app-mobile.html#${hash}`, "document.readyState === 'complete'");
+  await page.viewport(390, 844);
+  assert.equal(await page.evaluate("document.getElementById('public-event-login-hint').hidden"), false);
+  assert.match(await page.text('#public-event-login-hint'), /Connectez-vous.*sortie choisie/u);
+  await page.fill('#auth-email', email);
+  await page.fill('#auth-password', 'a-test-password-123');
+  await page.click('#login-submit');
+  await page.wait("document.getElementById('public-event-offer')?.hidden === false && document.getElementById('screen-agenda')?.classList.contains('active')", 30000);
+  if (await page.evaluate("!document.getElementById('device-permission-intro').hidden")) {
+    await page.click('#device-permission-intro button[onclick="terminerAutorisationsAppareil()"]');
+  }
+  assert.equal(await page.evaluate("document.getElementById('public-event-date').value"), '2099-06-15');
+  assert.equal(await page.evaluate("document.getElementById('public-event-time').value"), '');
+  const calendar = '/api/planning/calendar?start=2099-06-15&end=2099-06-16';
+  assert.equal((await request(calendar, { user })).data.events.length, 0);
+  await page.evaluate("document.getElementById('public-event-time').value = '14:30'");
+  await page.fill('#public-event-duration', '90');
+  await page.click('#public-event-offer-form button[type=submit]');
+  const prepared = await page.evaluate(`(() => ({
+    title: document.getElementById('personal-event-title').value,
+    status: document.getElementById('public-event-offer-status').textContent,
+    valid: document.getElementById('public-event-offer-form').checkValidity(),
+    date: document.getElementById('public-event-date').value,
+    time: document.getElementById('public-event-time').value,
+    hidden: document.getElementById('public-event-offer').hidden
+  }))()`);
+  assert.equal(prepared.title, 'Vide-grenier — Auch', JSON.stringify({ prepared, errors: page.errors }));
+  assert.equal(await page.evaluate("document.getElementById('personal-event-start').value"), '2099-06-15T14:30');
+  assert.equal(await page.evaluate("document.getElementById('personal-event-duration').value"), '90');
+  assert.equal((await request(calendar, { user })).data.events.length, 0);
+  assert.equal(await page.evaluate("document.getElementById('agenda-calendar-details').open"), false);
+  await page.click('#personal-event-form button[type=submit]');
+  await page.wait("document.getElementById('personal-event-message').textContent.includes('Rendez-vous ajouté')", 30000);
+  await page.wait("document.getElementById('agenda-calendar-details').open && document.getElementById('calendar-selected-day').textContent.includes('Vide-grenier — Auch')", 30000);
+  assert.match(await page.text('#calendar-selected-day'), /90 min/);
+  const saved = (await request(calendar, { user })).data.events;
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].title, 'Vide-grenier — Auch');
+  assert.equal(saved[0].scheduledAt, '2099-06-15T12:30:00.000Z');
+  assert.equal(saved[0].durationMinutes, 90);
+  assert.equal((await request(calendar, { user: other })).data.events.length, 0);
+  const returned = await browser.page(`${baseUrl}/app-mobile.html#${hash}`,
+    "document.getElementById('public-event-offer')?.hidden === false && document.getElementById('screen-agenda')?.classList.contains('active')");
+  await returned.viewport(390, 844);
+  assert.equal(await returned.evaluate("document.getElementById('auth-box').style.display"), 'none');
+  await returned.click('#public-event-cancel');
+  assert.equal(await returned.evaluate("document.getElementById('public-event-offer').hidden"), true);
+  assert.equal(await returned.evaluate('location.hash'), '');
+  assert.equal((await request(calendar, { user })).data.events.length, 1);
+  assert.equal((await request(calendar, { user: other })).data.events.length, 0);
+}
+
+test('a public outing is confirmed and saved only to the signed-in personal agenda', {
+  skip: !browserPath, timeout: 120000
+}, async t => {
+  for (const role of ['senior', 'aidant', 'pro']) {
+    await t.test(role, t => verifyPublicOutingSaved(t, role));
+  }
 });
 
 test('personal agenda events can be compared only after the linked owner accepts', async () => {

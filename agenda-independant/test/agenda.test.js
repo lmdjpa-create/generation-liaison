@@ -415,7 +415,7 @@ test('radius selection works on local and public agenda', { skip: !browserPath, 
     fetchDatatourisme: async () => new Response(JSON.stringify({ data: [further, nearby, outside], meta: { total: 26 } }))
   });
   const publicDir = path.resolve(__dirname, '..', '..', 'docs');
-  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261213e', 'public.js'], ['/consultation.css?v=20261213b', 'consultation.css']]);
+  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261213i', 'public.js'], ['/consultation.css?v=20261213f', 'consultation.css']]);
   const server = http.createServer(async (req, res) => {
     const filename = assets.get(req.url);
     if (!filename) { res.writeHead(404); res.end(); return; }
@@ -473,6 +473,20 @@ test('radius selection works on local and public agenda', { skip: !browserPath, 
       assert.ok(layout.gaps.every(gap => gap >= 15), JSON.stringify(layout));
       assert.ok(Math.max(...layout.heights) - Math.min(...layout.heights) <= 1, JSON.stringify(layout));
       assert.equal(layout.overflow, false);
+      if (page === publicPage) {
+        const actions = await page.evaluate(`(() => {
+          const buttons = [...document.querySelectorAll('#national-form > .actions button')];
+          return buttons.map(button => {
+            const rect = button.getBoundingClientRect();
+            return {id: button.id, top: rect.top, left: rect.left, right: rect.right};
+          });
+        })()`);
+        assert.deepEqual(actions.map(action => action.id), ['national-today', 'national-weekend', 'national-submit', 'national-dates-clear']);
+        if (width === 1200) {
+          assert.ok(actions.every(action => Math.abs(action.top - actions[0].top) < 1));
+          assert.ok(actions.slice(1).every((action, index) => action.left > actions[index].right));
+        }
+      }
       if (width < 600) {
         assert.ok(Math.abs(layout.first.left - layout.second.left) < 1);
         assert.ok(layout.second.top > layout.first.bottom);
@@ -580,7 +594,7 @@ test('one search combines events and commune choices without mixing homonyms', {
     fetchDatatourisme: async () => new Response(JSON.stringify({ data: records, meta: { total: 2 } }))
   });
   const publicDir = path.resolve(__dirname, '..', '..', 'docs');
-  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261213e', 'public.js'], ['/consultation.css?v=20261213b', 'consultation.css']]);
+  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261213i', 'public.js'], ['/consultation.css?v=20261213f', 'consultation.css']]);
   const server = http.createServer(async (req, res) => {
     const filename = assets.get(req.url);
     if (!filename) { res.writeHead(404); res.end(); return; }
@@ -685,7 +699,7 @@ test('public search places advertising placeholders after every ten visible resu
   skip: !browserPath, timeout: 120000
 }, async t => {
   const publicDir = path.resolve(__dirname, '..', '..', 'docs');
-  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261213e', 'public.js'], ['/consultation.css?v=20261213b', 'consultation.css']]);
+  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261213i', 'public.js'], ['/consultation.css?v=20261213f', 'consultation.css']]);
   const server = http.createServer(async (req, res) => {
     const filename = assets.get(req.url);
     if (!filename) { res.writeHead(404); res.end(); return; }
@@ -1624,6 +1638,23 @@ test('public site automatically displays and updates a bounded national preview'
   assert.match(await page.text('footer'), /DATAtourisme.*adresse IP.*couverture est partielle/u);
   assert.match(await page.text('#national-results'), /Une description accessible sur place/u);
   assert.equal(await page.evaluate("document.querySelectorAll('#national-results img').length"), 0);
+  for (const [incoming, expected] of [
+    ['https://generation-liaison.fr', 'https://generation-liaison.fr'],
+    ['https://generation-liaison.onrender.com', 'https://generation-liaison.onrender.com'],
+    ['https://generation-liaison.onrender.com.attacker.test', 'https://generation-liaison.fr'],
+    ['https://generation-liaison.onrender.com:444', 'https://generation-liaison.fr'],
+    ['https://generation-liaison.fr@attacker.test', 'https://generation-liaison.fr']
+  ]) {
+    const linked = await browser.page(`${base}?application=${encodeURIComponent(incoming)}`,
+      "document.querySelectorAll('#national-results .event-save').length === 1");
+    assert.equal(await linked.evaluate("new URL(document.querySelector('#national-results .event-save').href).origin"), expected);
+    await linked.evaluate("location.hash = '#national'");
+    assert.equal(await linked.evaluate("new URL(document.querySelector('#national-results .event-save').href).origin"), expected);
+    await linked.evaluate("document.documentElement.dataset.beforeReload = '1'; setTimeout(() => location.reload(), 0)");
+    await linked.wait("!document.documentElement.dataset.beforeReload && document.querySelectorAll('#national-results .event-save').length === 1");
+    assert.equal(await linked.evaluate("new URL(document.querySelector('#national-results .event-save').href).origin"), expected);
+    await linked.close();
+  }
   assert.deepEqual(await page.evaluate(`(() => {
     const request = window.previewRequests[0], url = new URL(request.url);
     return [url.searchParams.has('Code_postal_et_commune__contains'), request.credentials, request.referrerPolicy];
@@ -1645,6 +1676,13 @@ test('public site automatically displays and updates a bounded national preview'
   const multi = await browser.page(`${base}?multi`, "document.querySelectorAll('#national-results article').length === 3");
   assert.deepEqual(await multi.evaluate("[...document.querySelectorAll('#national-results .date-label')].map(e => e.textContent)"),
     ['lundi 15 juin 2099', 'mardi 16 juin 2099', 'Dates multiples ou à vérifier']);
+  const destinations = await multi.evaluate(`[...document.querySelectorAll('#national-results .event-save')].map(a => {
+    const url = new URL(a.href), data = new URLSearchParams(url.hash.slice(1));
+    return {origin: url.origin, path: url.pathname, day: data.get('jour'), title: data.get('titre'), city: data.get('commune'), target: a.target, rel: a.rel};
+  })`);
+  assert.deepEqual(destinations.map(item => item.day), ['2099-06-15', '2099-06-16', '']);
+  assert.ok(destinations.every(item => item.origin === 'https://generation-liaison.fr' && item.path === '/app-mobile.html' &&
+    item.title && item.city && item.target === '_blank' && item.rel.includes('noopener')));
   await multi.evaluate(`document.getElementById('date-start').value = '2099-06-16';
     document.getElementById('date-end').value = '2099-06-16';
     document.getElementById('date-end').dispatchEvent(new Event('input', {bubbles:true}))`);
@@ -1652,9 +1690,16 @@ test('public site automatically displays and updates a bounded national preview'
   assert.equal(await multi.text('#national-results .date-label'), 'mardi 16 juin 2099');
   assert.match(await multi.text('#national-results article'), /Producteur fictif.*Licence Ouverte 2.0/us);
   assert.equal(await multi.evaluate("document.querySelector('#national-results details').open"), false);
+  assert.equal(await multi.evaluate("document.querySelector('#national-results .event-action-show').checkVisibility()"), true);
+  assert.equal(await multi.evaluate("document.querySelector('#national-results .event-action-hide').checkVisibility()"), false);
   assert.equal(await multi.evaluate("document.querySelector('#national-results .event-attribution').checkVisibility()"), false);
   await multi.click('#national-results summary');
   assert.equal(await multi.evaluate("document.querySelector('#national-results .event-attribution').checkVisibility()"), true);
+  assert.equal(await multi.evaluate("document.querySelector('#national-results .event-action-show').checkVisibility()"), false);
+  assert.equal(await multi.evaluate("document.querySelector('#national-results .event-action-hide').checkVisibility()"), true);
+  await multi.click('#national-results summary');
+  assert.equal(await multi.evaluate("document.querySelector('#national-results details').open"), false);
+  assert.equal(await multi.evaluate("document.querySelector('#national-results .event-action-show').checkVisibility()"), true);
 });
 
 test('public site searches open sources without accessing or writing local data', {
@@ -1663,8 +1708,8 @@ test('public site searches open sources without accessing or writing local data'
   const publicDir = path.resolve(__dirname, '..', '..', 'docs');
   const allowed = new Map([
     ['/', ['index.html', 'text/html; charset=utf-8']],
-    ['/public.js?v=20261213e', ['public.js', 'text/javascript; charset=utf-8']],
-    ['/consultation.css?v=20261213b', ['consultation.css', 'text/css; charset=utf-8']]
+    ['/public.js?v=20261213i', ['public.js', 'text/javascript; charset=utf-8']],
+    ['/consultation.css?v=20261213f', ['consultation.css', 'text/css; charset=utf-8']]
   ]);
   const requests = [];
   const server = http.createServer(async (req, res) => {
@@ -1686,8 +1731,16 @@ test('public site searches open sources without accessing or writing local data'
   const page = await browser.page(`http://127.0.0.1:${server.address().port}/`,
     "document.readyState === 'complete' && document.querySelectorAll('#links-group option').length > 1");
   assert.equal(await page.text('a[href="#proposer-evenement"]'), 'Ajouter un événement');
+  assert.equal(await page.evaluate("document.getElementById('proposal-panel').open"), false);
+  assert.equal(await page.evaluate("document.getElementById('event-proposal').checkVisibility()"), false);
   await page.click('a[href="#proposer-evenement"]');
   assert.equal(await page.evaluate('location.hash'), '#proposer-evenement');
+  assert.equal(await page.evaluate("document.getElementById('proposal-panel').open"), true);
+  assert.equal(await page.evaluate("document.getElementById('event-proposal').checkVisibility()"), true);
+  await page.click('#proposal-panel > summary');
+  assert.equal(await page.evaluate("document.getElementById('proposal-panel').open"), false);
+  await page.click('#proposal-panel > summary');
+  assert.equal(await page.evaluate("document.getElementById('proposal-panel').open"), true);
   await page.evaluate(`(() => {
     for (const [id, value] of Object.entries({
       'proposal-title': '   ', 'proposal-city': 'Auch', 'proposal-date': '2027-06-15', 'proposal-place': 'Place du marché'
@@ -2485,11 +2538,11 @@ test('public site searches open sources without accessing or writing local data'
   assert.equal(await page.evaluate("document.querySelectorAll('input[name=titre], #save-event').length"), 0);
   assert.equal(await page.evaluate("document.querySelector('meta[name=google-adsense-account]').content"), 'ca-pub-0597328941133117');
   assert.match(await page.text('.ad-slot'), /Publicité · en préparation.*aucune publicité ni suivi publicitaire/us);
-  assert.equal(await page.evaluate("document.querySelectorAll('.ad-slot').length"), 3);
+  assert.equal(await page.evaluate("document.querySelectorAll('main > .ad-slot').length"), 3);
   assert.equal(await page.evaluate("document.querySelector('section[aria-labelledby=collectivites]').nextElementSibling.id"), 'publicite-entre-agendas');
   assert.equal(await page.evaluate("document.getElementById('publicite-entre-agendas').nextElementSibling.getAttribute('aria-labelledby')"), 'autres');
   assert.equal(await page.evaluate("document.querySelector('section[aria-labelledby=autres]').nextElementSibling.className"), 'ad-slot');
-  assert.deepEqual(requests.filter(request => request.path !== '/favicon.ico').map(request => request.path).sort(), ['/', '/consultation.css?v=20261213b', '/public.js?v=20261213e']);
+  assert.deepEqual(requests.filter(request => request.path !== '/favicon.ico').map(request => request.path).sort(), ['/', '/consultation.css?v=20261213f', '/public.js?v=20261213i']);
   const national = { ...sourceRecord, Nom_du_POI: '<img src=x onerror=alert(1)>', Code_postal_et_commune: '65360#Saint-Martin',
     Periodes_regroupees: '2027-06-15<->2027-06-16|2027-02-29<->2027-03-01' };
   await page.evaluate(`window.publicRequests = []; window.fetch = async (input, options) => {
@@ -2531,6 +2584,18 @@ test('public site searches open sources without accessing or writing local data'
   assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#national-results article h3')].map(e => e.textContent)"),
     ['Premier jour', 'Même jour', 'Deuxième jour', '<img src=x onerror=alert(1)>']);
   assert.equal(await page.evaluate("document.querySelector('#national-results article .event-place').textContent"), '65360 Saint-Martin');
+  for (const width of [1200, 320]) {
+    await page.viewport(width, 800);
+    const place = await page.evaluate(`(() => {
+      const element = document.querySelector('#national-results article .event-place');
+      const style = getComputedStyle(element);
+      return {border: style.borderTopWidth, background: style.backgroundColor, width: element.getBoundingClientRect().width, parentWidth: element.parentElement.getBoundingClientRect().width};
+    })()`);
+    assert.ok(parseFloat(place.border) > 0);
+    assert.notEqual(place.background, 'rgba(0, 0, 0, 0)');
+    assert.ok(place.width <= place.parentWidth);
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+  }
   assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
   await page.evaluate("document.getElementById('upcoming').checked = true");
   await page.click('#national-today');
@@ -2649,6 +2714,7 @@ test('public site searches open sources without accessing or writing local data'
   await page.click('#collectivite-form button');
   await page.wait("document.querySelectorAll('#collectivite-results article').length === 1");
   assert.equal(await page.evaluate("document.querySelector('#collectivite-results article summary .event-place').className"), 'event-place');
+  assert.equal(await page.evaluate("document.querySelectorAll('#collectivite-results article .event-save').length"), 1);
   assert.equal(await page.evaluate("document.querySelector('#collectivite-results h3').textContent"), 'Marché exemple');
   assert.equal(await page.evaluate("document.querySelector('#collectivite-results details a').textContent"), 'Consulter la source');
   assert.doesNotMatch(await page.text('#collectivite-results'), /Voir la source/u);

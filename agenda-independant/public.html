@@ -14,8 +14,8 @@
   <meta name="google-adsense-account" content="ca-pub-0597328941133117">
   <title>Agenda près de chez vous : événements, brocantes et vide-greniers</title>
   <link rel="canonical" href="https://lmdjpa-create.github.io/generation-liaison/">
-  <link rel="stylesheet" href="consultation.css?v=20261213b">
-  <script src="public.js?v=20261213e" defer></script>
+  <link rel="stylesheet" href="consultation.css?v=20261213f">
+  <script src="public.js?v=20261213i" defer></script>
 </head>
 <body>
   <main>
@@ -46,11 +46,12 @@
           <div><label for="date-end">Jusqu’au</label><input id="date-end" type="date"></div>
         </div>
         <label class="check" for="upcoming"><input id="upcoming" type="checkbox"> Afficher les dates en cours ou à venir</label>
-        <div class="actions" aria-label="Raccourcis de période">
+        <div class="actions">
           <button id="national-today" type="button" class="secondary">Aujourd’hui</button>
           <button id="national-weekend" type="button" class="secondary">Ce week-end</button>
+          <button id="national-submit" type="submit">Rechercher les événements</button>
+          <button type="button" class="secondary" id="national-dates-clear">Effacer les dates</button>
         </div>
-        <div class="actions"><button id="national-submit" type="submit">Rechercher les événements</button><button type="button" class="secondary" id="national-dates-clear">Effacer les dates</button></div>
       </form>
       <p id="national-status" role="status"></p><div id="national-results" class="results"></div>
       <nav id="national-pages" class="actions" aria-label="Pages des résultats nationaux" hidden><button type="button" class="secondary" id="national-previous">Page précédente</button><button type="button" class="secondary" id="national-next">Page suivante</button></nav>
@@ -79,7 +80,6 @@
     </aside>
     <section aria-labelledby="autres">
       <h2 id="autres">Consulter d’autres agendas</h2>
-      <p>Ces liens ouvrent d’autres sites et ne recherchent pas leurs événements ici. Vérifiez les dates, les tarifs, les réservations et l’accessibilité auprès des organisateurs.</p>
       <details id="agenda-links-panel" class="agenda-links-panel">
       <summary>France entière</summary>
       <label for="links-group">Choisir une région ou un groupe</label><select id="links-group"><option value="">Tous les liens</option></select>
@@ -96,7 +96,8 @@
       <p>Emplacement réservé : aucune publicité ni suivi publicitaire n’est activé.</p>
     </aside>
     <section id="proposer-evenement" aria-labelledby="titre-proposer-evenement">
-      <h2 id="titre-proposer-evenement">Ajouter un événement</h2>
+      <details id="proposal-panel">
+      <summary id="titre-proposer-evenement">Ajouter un événement</summary>
       <p>Préparez votre proposition, puis envoyez-la par e-mail. L’envoi ne publie pas automatiquement l’événement. N’indiquez pas d’informations sensibles.</p>
       <form id="event-proposal">
         <div class="fields">
@@ -111,6 +112,7 @@
       </form>
       <p id="proposal-status" role="status"></p>
       <p id="proposal-send" hidden><a id="proposal-email" href="mailto:mail@generation-liaison.fr">Ouvrir mon logiciel de messagerie</a> : envoyez ensuite le message pour transmettre votre proposition.</p>
+      </details>
     </section>
     <footer><p>Les données affichées proviennent notamment de DATAtourisme, qui reçoit votre adresse IP ; leur couverture est partielle.</p><p>Un projet indépendant de <a href="https://generation-liaison.fr/" target="_blank" rel="noopener noreferrer">Génération Liaison</a>. Aucune donnée locale n’est publiée par ce site.</p></footer>
     <noscript><p>Activez JavaScript pour effectuer les recherches. Les liens d’agendas restent accessibles.</p></noscript>
