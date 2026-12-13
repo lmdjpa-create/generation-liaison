@@ -1581,6 +1581,7 @@ test('commune shortcut uses the department code and supports older directory res
     await page.click('#source-submit');
     await page.wait("document.querySelectorAll('#commune-finder-results button').length === 1");
     await page.click('#commune-finder-results button');
+    await page.wait("!document.getElementById('source-submit').disabled && document.getElementById('source-status').textContent.startsWith('Page 1')");
     assert.equal(await page.evaluate("document.getElementById('commune-agenda-links').hidden"), false);
     await page.click('#commune-agenda-links');
     assert.equal(await page.evaluate("document.getElementById('agenda-links-query').value"), '65');

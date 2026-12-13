@@ -113,6 +113,7 @@ test('display preferences apply, persist across pages, translate and reset', { s
       await actual.close();
     }
     const next = await browser.page(`${origin}/other`, ready);
+    await next.reduceMotion(false);
     assert.equal(await next.evaluate('getComputedStyle(document.documentElement).fontSize'), '20px');
     assert.equal(await next.evaluate('document.querySelector("[data-setting=underline]").checked'), true);
     assert.equal(await next.evaluate('document.querySelector("[data-setting=contrast]").checked'), true);

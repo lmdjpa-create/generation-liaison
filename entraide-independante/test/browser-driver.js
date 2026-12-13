@@ -114,7 +114,7 @@ async function launchBrowser() {
         const point = await result.evaluate(`(() => {
           const element = document.querySelector(${JSON.stringify(selector)});
           if (!element) throw new Error('Missing control: ' + ${JSON.stringify(selector)});
-          element.scrollIntoView({block:'center'});
+          element.scrollIntoView({behavior:'instant',block:'center'});
           const rect = element.getBoundingClientRect();
           if (!rect.width || !rect.height || element.disabled) throw new Error('Control not available: ' + ${JSON.stringify(selector)});
           return {x:rect.x + rect.width / 2,y:rect.y + rect.height / 2};
@@ -126,7 +126,7 @@ async function launchBrowser() {
         await result.evaluate(`(() => {
           const element = document.querySelector(${JSON.stringify(selector)});
           if (!element) throw new Error('Missing input');
-          element.scrollIntoView({block:'center'});
+          element.scrollIntoView({behavior:'instant',block:'center'});
           element.focus(); element.value = '';
           element.dispatchEvent(new Event('input',{bubbles:true}));
         })()`);
