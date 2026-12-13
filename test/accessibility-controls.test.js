@@ -166,6 +166,7 @@ test('display preferences apply, persist across pages, translate and reset', { s
       await actual.close();
     }
     const layout = await browser.page(`${origin}/app-layout`, ready);
+    await layout.reduceMotion(false);
     await layout.viewport(320, 500);
     await layout.evaluate("document.body.classList.add('senior-mode'); document.querySelector('#nav-bar').style.display='flex'; for (const id of ['senior','proche','contacts','agenda','settings']) document.querySelector('#nav-'+id).style.display='flex'; for (const id of ['aidant','pro']) document.querySelector('#nav-'+id).style.display='none'");
     await layout.wait("document.querySelector('.gl-top-tools').classList.contains('gl-auth-navigation')");
@@ -180,7 +181,7 @@ test('display preferences apply, persist across pages, translate and reset', { s
     await layout.click('.gl-display-settings summary');
     assert.equal(await layout.evaluate("document.querySelector('.gl-display-settings').open"), true);
     assert.equal(await layout.evaluate("document.querySelector('#content').getBoundingClientRect().height > 0"), true);
-    await layout.evaluate("document.querySelector('.gl-display-settings select').scrollIntoView({behavior:'instant', block:'nearest', inline:'nearest'})");
+    await layout.evaluate("document.querySelector('.gl-display-settings select').scrollIntoView({behavior:'instant', block:'center', inline:'center'})");
     const controlBounds = await layout.evaluate("(() => { const r = document.querySelector('.gl-display-settings select').getBoundingClientRect(); const n = document.querySelector('#nav-bar').getBoundingClientRect(); return {control: r.toJSON(), nav: n.toJSON()}; })()");
     assert.ok(controlBounds.control.left >= controlBounds.nav.left - 1 && controlBounds.control.right <= controlBounds.nav.right + 1 && controlBounds.control.top >= controlBounds.nav.top - 1 && controlBounds.control.bottom <= controlBounds.nav.bottom + 1, JSON.stringify(controlBounds));
     await layout.select('.gl-display-settings select', 'large');
@@ -219,20 +220,20 @@ test('display preferences apply, persist across pages, translate and reset', { s
         assert.ok(await layout.evaluate("document.querySelector('#content').getBoundingClientRect().height >= 100"), `${role} ${width}px content`);
         assert.equal(await layout.evaluate("document.querySelector('.gl-language-switch').getBoundingClientRect().right <= innerWidth"), true);
         await layout.click('.gl-display-settings summary');
-        await layout.evaluate("document.querySelector('.gl-display-settings select').scrollIntoView({behavior:'instant', block:'nearest', inline:'nearest'})");
-        assert.equal(await layout.evaluate(`(() => {
+        await layout.evaluate("document.querySelector('.gl-display-settings select').scrollIntoView({behavior:'instant', block:'center', inline:'center'})");
+        await layout.wait(`(() => {
           const c = document.querySelector('.gl-display-settings select').getBoundingClientRect();
           const n = document.querySelector('#nav-bar').getBoundingClientRect();
           return c.left >= n.left - 1 && c.right <= n.right + 1 && c.top >= n.top - 1 && c.bottom <= n.bottom + 1;
-        })()`), true, `${role} ${width}px display control`);
+        })()`);
         await layout.click('.gl-display-settings summary');
         await layout.click('.gl-quick-help summary');
-        await layout.evaluate("document.querySelector('.gl-quick-help a').scrollIntoView({behavior:'instant', block:'nearest', inline:'nearest'})");
-        assert.equal(await layout.evaluate(`(() => {
+        await layout.evaluate("document.querySelector('.gl-quick-help a').scrollIntoView({behavior:'instant', block:'center', inline:'center'})");
+        await layout.wait(`(() => {
           const c = document.querySelector('.gl-quick-help a').getBoundingClientRect();
           const n = document.querySelector('#nav-bar').getBoundingClientRect();
           return c.left >= n.left - 1 && c.right <= n.right + 1 && c.top >= n.top - 1 && c.bottom <= n.bottom + 1;
-        })()`), true, `${role} ${width}px help link`);
+        })()`);
         await layout.click('.gl-quick-help summary');
       }
     }
@@ -248,7 +249,12 @@ test('display preferences apply, persist across pages, translate and reset', { s
     assert.equal(await layout.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
     assert.ok(await layout.evaluate("document.querySelector('#content').getBoundingClientRect().height >= 100"));
     await layout.click('.gl-display-settings summary');
-    await layout.evaluate("document.querySelector('.gl-display-settings select').scrollIntoView({behavior:'instant', block:'nearest', inline:'nearest'})");
+    await layout.evaluate("document.querySelector('.gl-display-settings select').scrollIntoView({behavior:'instant', block:'center', inline:'center'})");
+    await layout.wait(`(() => {
+      const c = document.querySelector('.gl-display-settings select').getBoundingClientRect();
+      const n = document.querySelector('#nav-bar').getBoundingClientRect();
+      return c.left >= n.left - 1 && c.right <= n.right + 1 && c.top >= n.top - 1 && c.bottom <= n.bottom + 1;
+    })()`);
     const seniorBounds = await layout.evaluate(`(() => {
       const c = document.querySelector('.gl-display-settings select').getBoundingClientRect();
       const n = document.querySelector('#nav-bar').getBoundingClientRect();
@@ -257,12 +263,12 @@ test('display preferences apply, persist across pages, translate and reset', { s
     assert.equal(seniorBounds.fits, true, JSON.stringify(seniorBounds));
     await layout.click('.gl-display-settings summary');
     await layout.click('.gl-quick-help summary');
-    await layout.evaluate("document.querySelector('.gl-quick-help a').scrollIntoView({behavior:'instant', block:'nearest', inline:'nearest'})");
-    assert.equal(await layout.evaluate(`(() => {
+    await layout.evaluate("document.querySelector('.gl-quick-help a').scrollIntoView({behavior:'instant', block:'center', inline:'center'})");
+    await layout.wait(`(() => {
       const c = document.querySelector('.gl-quick-help a').getBoundingClientRect();
       const n = document.querySelector('#nav-bar').getBoundingClientRect();
       return c.left >= n.left - 1 && c.right <= n.right + 1 && c.top < n.bottom && c.bottom > n.top;
-    })()`), true, 'large senior help remains usable');
+    })()`);
     await layout.click('.gl-quick-help summary');
     await layout.evaluate("document.body.classList.remove('senior-mode', 'senior-large')");
     await layout.evaluate("document.querySelector('#nav-bar').style.display='none'");

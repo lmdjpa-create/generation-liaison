@@ -4040,6 +4040,7 @@ async function verifyPublicOutingSaved(t, role) {
   const hash = new URLSearchParams({ sortie: '1', titre: 'Vide-grenier', commune: 'Auch', jour: '2099-06-15' }).toString();
   const page = await browser.page(`${baseUrl}/app-mobile.html#${hash}`, "document.readyState === 'complete'");
   await page.viewport(390, 844);
+  await page.reduceMotion();
   assert.equal(await page.evaluate("document.getElementById('public-event-login-hint').hidden"), false);
   assert.match(await page.text('#public-event-login-hint'), /Connectez-vous.*sortie choisie/u);
   await page.fill('#auth-email', email);
