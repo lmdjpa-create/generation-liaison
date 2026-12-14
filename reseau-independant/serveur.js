@@ -63,6 +63,22 @@ function eventLink(value, code = 'event_link') {
   }
   return url.href;
 }
+function eventInput(value) {
+  const input = object(value, ['alias', 'city', 'title', 'date', 'time', 'description', 'link', 'category']);
+  const alias = text(input.alias, 60, 'pseudo');
+  const city = text(input.city, 80, 'commune');
+  const title = text(input.title, 80, 'titre');
+  const description = text(input.description, 500, 'description');
+  const link = eventLink(input.link);
+  const category = postCategory(input.category);
+  const date = input.date;
+  if (!validDate(date)) fail(400, 'date', 'Date de l’événement invalide.');
+  const time = input.time === undefined ? '' : input.time;
+  if (typeof time !== 'string' || (time && !/^(?:[01]\d|2[0-3]):[0-5]\d$/u.test(time))) {
+    fail(400, 'time', 'Heure de début invalide.');
+  }
+  return { alias, city, title, description, link, category, date, time };
+}
 function omitEmptyEventLink(post) {
   if (post.event_link === null) delete post.event_link;
   if (post.source_link === null) delete post.source_link;
@@ -157,6 +173,11 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
       .get(accountId, action, now() - 3600000).n;
     if (count >= max) fail(429, 'rate_limit', 'Trop de demandes. Réessayez plus tard.');
     db.prepare('INSERT INTO action_events(account_id,action,created_at) VALUES (?,?,?)').run(accountId, action, now());
+  }
+  function insertEvent(id, owner, event) {
+    db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,type,status,created_at,category) VALUES (?,?,?,?,?,'local','pending',?,?)")
+      .run(id, owner, event.alias, event.city, `Événement : ${event.title}\nDate : ${event.date}${event.time ? ` à ${event.time}` : ''}\n${event.description}`, timestamp(), event.category);
+    db.prepare('INSERT INTO event_announcements(post_id,event_date,event_link) VALUES (?,?,?)').run(id, event.date, event.link);
   }
   const personalReaction = db.prepare(`SELECT
     EXISTS(SELECT 1 FROM post_likes WHERE account_id=? AND post_id=?) AS liked,
@@ -375,7 +396,9 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
         const direction = ascending ? 'ASC' : 'DESC';
         const field = sort.startsWith('event-date-') ? 'e.event_date' : 'p.created_at';
         const cursorDate = cursor ? (field === 'e.event_date' ? cursor.event_date : cursor.created_at) : '';
-        const posts = db.prepare(`SELECT p.id,p.alias,p.city,p.text,p.created_at,p.category,e.event_date,e.event_link FROM posts p
+        const posts = db.prepare(`SELECT p.id,p.alias,p.city,p.text,p.created_at,p.category,e.event_date,e.event_link,
+          EXISTS(SELECT 1 FROM post_images WHERE post_id=p.id) AS has_image,
+          EXISTS(SELECT 1 FROM post_videos WHERE post_id=p.id) AS has_video FROM posts p
           JOIN event_announcements e ON e.post_id=p.id WHERE p.status='published'
           AND (?='' OR reseau_search_key(p.city)=?)
           AND (?='' OR instr(reseau_search_key(p.alias || ' ' || p.city || ' ' || p.text), ?) > 0)
@@ -387,31 +410,18 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
             cursor ? cursor.created_at : '', cursor ? cursor.id : '');
         const hasMore = posts.length > 100;
         if (hasMore) posts.pop();
-        return send(200, { posts: posts.map(omitEmptyEventLink), nextCursor: hasMore ? posts[posts.length - 1].id : null });
+        return send(200, { posts: posts.map(post => {
+          if (!post.has_video) delete post.has_video;
+          return omitEmptyEventLink(post);
+        }), nextCursor: hasMore ? posts[posts.length - 1].id : null });
       }
       if (url.pathname === '/api/events' && req.method === 'POST') {
         const { account: user } = account(req, false, true);
-        const input = object(await body(req), ['alias', 'city', 'title', 'date', 'time', 'description', 'link', 'category']);
-        const alias = text(input.alias, 60, 'pseudo');
-        const city = text(input.city, 80, 'commune');
-        const title = text(input.title, 80, 'titre');
-        const description = text(input.description, 500, 'description');
-        const link = eventLink(input.link);
-        const category = postCategory(input.category);
-        const date = input.date;
-        if (!validDate(date)) {
-          fail(400, 'date', 'Date de l’événement invalide.');
-        }
-        const time = input.time === undefined ? '' : input.time;
-        if (typeof time !== 'string' || (time && !/^(?:[01]\d|2[0-3]):[0-5]\d$/u.test(time))) {
-          fail(400, 'time', 'Heure de début invalide.');
-        }
+        const event = eventInput(await body(req));
         const id = randomUUID();
         store.transaction(() => {
           actionLimit(user.id, 'post', 10);
-          db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,type,status,created_at,category) VALUES (?,?,?,?,?,'local','pending',?,?)")
-            .run(id, user.id, alias, city, `Événement : ${title}\nDate : ${date}${time ? ` à ${time}` : ''}\n${description}`, timestamp(), category);
-          db.prepare('INSERT INTO event_announcements(post_id,event_date,event_link) VALUES (?,?,?)').run(id, date, link);
+          insertEvent(id, user.id, event);
         });
         return send(201, { id, status: 'pending' });
       }
@@ -467,12 +477,15 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
         });
         return send(201, { id, status: 'pending' });
       }
-      if (['/api/videos', '/api/images'].includes(url.pathname) && req.method === 'POST') {
+      if (['/api/videos', '/api/images', '/api/events/media'].includes(url.pathname) && req.method === 'POST') {
         const { account: user } = account(req, false, true);
-        const isImage = url.pathname === '/api/images';
+        const isEvent = url.pathname === '/api/events/media';
         const contentType = req.headers['content-type'];
-        const allowed = isImage ? ['image/jpeg', 'image/png', 'image/webp'] : ['video/webm', 'video/mp4'];
-        if (!allowed.includes(contentType)) fail(415, 'content_type', isImage ? 'Choisissez une image JPEG, PNG ou WebP.' : 'Choisissez une vidéo WebM ou MP4.');
+        const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
+        const videoTypes = ['video/webm', 'video/mp4'];
+        const isImage = isEvent ? imageTypes.includes(contentType) : url.pathname === '/api/images';
+        const allowed = isEvent ? [...imageTypes, ...videoTypes] : isImage ? imageTypes : videoTypes;
+        if (!allowed.includes(contentType)) fail(415, 'content_type', isEvent ? 'Choisissez une photo JPEG, PNG ou WebP, ou une vidéo WebM ou MP4.' : isImage ? 'Choisissez une image JPEG, PNG ou WebP.' : 'Choisissez une vidéo WebM ou MP4.');
         if (Number(req.headers['content-length']) > maxVideoBytes) fail(413, 'too_large', 'Fichier trop volumineux (20 Mo maximum).');
         let metadata;
         try { metadata = JSON.parse(decodeURIComponent(req.headers['x-post-metadata'] || '')); }
@@ -480,14 +493,16 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
           if (error instanceof SyntaxError || error instanceof URIError) fail(400, 'metadata', 'Informations de publication invalides.');
           throw error;
         }
-        const input = object(metadata, ['alias', 'city', 'text', 'type', 'link', 'category']);
-        const alias = text(input.alias, 60, 'pseudo');
-        const city = text(input.city, 80, 'commune');
-        const description = text(input.text, 500, 'message');
-        const link = eventLink(input.link, 'source_link');
-        const category = postCategory(input.category);
-        if (!['local', 'professionnel'].includes(input.type)) fail(400, 'type', 'Type de publication invalide.');
+        const event = isEvent ? eventInput(metadata) : null;
+        const input = isEvent ? null : object(metadata, ['alias', 'city', 'text', 'type', 'link', 'category']);
+        const alias = isEvent ? null : text(input.alias, 60, 'pseudo');
+        const city = isEvent ? null : text(input.city, 80, 'commune');
+        const description = isEvent ? null : text(input.text, 500, 'message');
+        const link = isEvent ? null : eventLink(input.link, 'source_link');
+        const category = isEvent ? null : postCategory(input.category);
+        if (!isEvent && !['local', 'professionnel'].includes(input.type)) fail(400, 'type', 'Type de publication invalide.');
         const content = await mediaBody(req);
+        account(req, false, true);
         const valid = contentType === 'image/jpeg' ? content.length >= 3 && content.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))
           : contentType === 'image/png' ? content.length >= 8 && content.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
           : contentType === 'image/webp' ? content.length >= 12 && content.toString('ascii', 0, 4) === 'RIFF' && content.toString('ascii', 8, 12) === 'WEBP'
@@ -498,7 +513,8 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
         const id = randomUUID();
         store.transaction(() => {
           actionLimit(user.id, 'post', 10);
-          db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,type,status,created_at,source_link,category) VALUES (?,?,?,?,?,?,'pending',?,?,?)")
+          if (isEvent) insertEvent(id, user.id, event);
+          else db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,type,status,created_at,source_link,category) VALUES (?,?,?,?,?,?,'pending',?,?,?)")
             .run(id, user.id, alias, city, description, input.type, timestamp(), link, category);
           db.prepare(`INSERT INTO ${isImage ? 'post_images' : 'post_videos'}(post_id,content_type,content) VALUES (?,?,?)`).run(id, contentType, content);
         });

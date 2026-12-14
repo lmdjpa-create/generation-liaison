@@ -310,7 +310,7 @@ test('event-date menu sorts dates while preserving local filters', { skip: !brow
     const insert = app.store.db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,status,created_at,category) VALUES (?,?,?,?,?,'published',?,?)");
     const event = app.store.db.prepare('INSERT INTO event_announcements(post_id,event_date) VALUES (?,?)');
     for (const [id, text, sent, date, city, category] of [
-      ['a', 'Bal futur', '2027-01-01', '2028-03-01', 'Lyon', 'bal'],
+      ['a', 'Bal futur', '2027-01-01', '2028-02-29', 'Lyon', 'bal'],
       ['b', 'Bal passé', '2027-01-02', '2026-03-01', 'Lyon', 'bal'],
       ['c', 'Atelier', '2027-01-03', '2025-03-01', 'Lyon', 'atelier'],
       ['d', 'Bal ailleurs', '2027-01-04', '2024-03-01', 'Paris', 'bal']
@@ -328,10 +328,19 @@ test('event-date menu sorts dates while preserving local filters', { skip: !brow
     await page.select('#announcements-sort', 'event-date-asc');
     await page.wait("document.querySelector('#announcements-list .post p')?.textContent === 'Bal passé'");
     assert.equal(await page.evaluate("document.querySelectorAll('#announcements-list .post').length"), 2);
+    assert.equal(await page.text('#announcements-list .post .event-date'), 'Date de sortie : 01/03/2026');
+    assert.equal(await page.evaluate("document.querySelector('#announcements-list .post time').dateTime"), '2026-03-01');
+    assert.ok(await page.evaluate("Number(getComputedStyle(document.querySelector('#announcements-list .event-date')).fontWeight) >= 600"));
+    assert.ok(await page.evaluate("parseFloat(getComputedStyle(document.querySelector('#announcements-list .event-date')).marginTop) > 0"));
+    assert.equal(await page.evaluate("document.querySelector('a[href=\"/#feed-title\"]').textContent"), 'Aller au fil du réseau');
     await page.select('#announcements-sort', 'event-date-desc');
     await page.wait("document.querySelector('#announcements-list .post p')?.textContent === 'Bal futur'");
+    assert.equal(await page.text('#announcements-list .post .event-date'), 'Date de sortie : 29/02/2028');
+    assert.equal(await page.evaluate("document.querySelector('#announcements-list .post time').dateTime"), '2028-02-29');
     assert.equal(await page.evaluate("document.getElementById('announcements-city').value"), 'Lyon');
     assert.equal(await page.evaluate("document.getElementById('announcements-category').value"), 'bal');
+    await page.click('a[href="/#feed-title"]');
+    await page.wait("location.pathname === '/' && location.hash === '#feed-title' && !!document.getElementById('feed-title')");
     assert.deepEqual(page.errors, []);
   } finally { await browser.close(); await app.close(); }
 });
@@ -413,6 +422,7 @@ test('event date range controls combine filters and allow a safe reset', { skip:
     await page.evaluate("document.getElementById('announcements-from').value = '2028-03-01'; document.getElementById('announcements-from').dispatchEvent(new Event('change', { bubbles: true }))");
     await page.wait("document.getElementById('announcements-status').textContent.includes('période valide')");
     assert.match(await page.text('#announcements-count'), /Chargement impossible/);
+    assert.equal(await page.evaluate("document.getElementById('announcements-retry').hidden"), true);
     await page.click('#announcements-clear-dates');
     await page.wait("document.querySelectorAll('#announcements-list .post').length === 3");
     assert.equal(await page.evaluate("document.getElementById('announcements-from').value"), '');
@@ -495,6 +505,13 @@ test('event overview reports shown results and resets all filters without affect
     assert.equal(await page.evaluate("document.querySelectorAll('#announcements-list .post').length"), 101);
     await page.viewport(320, 700);
     assert.equal(await page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth'), true);
+    const requestCount = page.requests.filter(request => request.url.includes('/api/events')).length;
+    await page.click('#announcements-top');
+    assert.equal(await page.evaluate('document.activeElement.id'), 'announcements-title');
+    assert.equal(await page.evaluate("document.querySelectorAll('#announcements-list .post').length"), 101);
+    assert.equal(page.requests.filter(request => request.url.includes('/api/events')).length, requestCount);
+    assert.equal(await page.evaluate("document.getElementById('announcements-category').value"), 'bal');
+    assert.ok(await page.evaluate("document.getElementById('announcements-title').getBoundingClientRect().top >= 0 && document.getElementById('announcements-title').getBoundingClientRect().top < innerHeight"));
     const frame = await page.evaluate("document.querySelector('#events-content iframe').src");
     await page.click('#announcements-reset');
     await page.wait("document.getElementById('announcements-scope').textContent.startsWith('Toutes les communes') && document.getElementById('announcements-count').textContent.includes('100 annonces')");
@@ -519,6 +536,77 @@ test('event overview reports shown results and resets all filters without affect
     await page.evaluate('new Promise(resolve => setTimeout(resolve, 100))');
     assert.match(await page.text('#announcements-scope'), /Toutes les communes/);
     assert.match(await page.text('#announcements-count'), /100 annonces affichées/);
+    assert.deepEqual(page.errors, []);
+  } finally { await browser.close(); await app.close(); }
+});
+
+test('event search retries failed loads without losing applied filters or duplicating results', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    await app.request('/api/register', { method: 'POST', data: { email: 'reessai-evenements@example.test', password: 'mot-de-passe-valide' } });
+    const owner = app.store.db.prepare('SELECT id FROM accounts WHERE email=?').get('reessai-evenements@example.test').id;
+    const insert = app.store.db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,status,created_at,category) VALUES (?,?,?,?,?,'published',?,?)");
+    const event = app.store.db.prepare('INSERT INTO event_announcements(post_id,event_date) VALUES (?,?)');
+    for (let i = 0; i < 101; i++) {
+      const id = `retry-${String(i).padStart(3, '0')}`;
+      insert.run(id, owner, 'Camille', 'Lyon', `Bal ${i}`, '2027-01-01', 'bal');
+      event.run(id, '2027-03-12');
+    }
+    const page = await browser.page(`${app.origin}/evenements`, "document.readyState === 'complete'");
+    await page.wait("!document.getElementById('announcements-more').hidden");
+    await page.evaluate(`window.originalFetch = window.fetch;
+      window.failNext = 'network';
+      window.fetch = (...args) => {
+        const failure = window.failNext;
+        window.failNext = '';
+        if (failure === 'network') return Promise.reject(new TypeError('Failed to fetch'));
+        if (failure === 'cursor') return Promise.resolve(new Response(JSON.stringify({ error: 'Les annonces ont changé. Actualisez la liste.' }), { status: 409 }));
+        if (failure === 'server') return Promise.resolve(new Response('<html>indisponible</html>', { status: 503 }));
+        return window.originalFetch(...args);
+      };`);
+    await page.select('#announcements-category', 'bal');
+    await page.wait("!document.getElementById('announcements-retry').hidden");
+    assert.match(await page.text('#announcements-status'), /Vérifiez votre connexion/);
+    await page.fill('#announcements-city', 'Paris');
+    await page.evaluate("window.failNext = 'server'");
+    await page.click('#announcements-retry');
+    await page.wait("!document.getElementById('announcements-retry').hidden && document.getElementById('announcements-status').textContent.includes('Impossible de lire la réponse du serveur')");
+    await page.click('#announcements-retry');
+    await page.wait("document.querySelectorAll('#announcements-list .post').length === 100 && !document.getElementById('announcements-more').hidden");
+    assert.equal(await page.evaluate("document.getElementById('announcements-city').value"), 'Paris');
+    assert.match(await page.text('#announcements-scope'), /Toutes les communes.*Bals/);
+    assert.equal(await page.evaluate('document.activeElement.id'), 'announcements-status');
+    await page.evaluate("window.failNext = 'network'");
+    await page.click('#announcements-more');
+    await page.wait("!document.getElementById('announcements-retry').hidden");
+    assert.equal(await page.text('#announcements-retry'), 'Réessayer de charger la suite');
+    assert.equal(await page.evaluate('document.activeElement.id'), 'announcements-retry');
+    assert.equal(await page.evaluate("document.querySelectorAll('#announcements-list .post').length"), 100);
+    assert.equal(await page.evaluate("document.getElementById('announcements-link-prepare').disabled"), false);
+    await page.click('#announcements-retry');
+    await page.wait("document.querySelectorAll('#announcements-list .post').length === 101");
+    assert.equal(await page.evaluate("new Set([...document.querySelectorAll('#announcements-list .post p')].map(p => p.textContent)).size"), 101);
+    await page.select('#announcements-sort', 'oldest');
+    await page.wait("document.querySelectorAll('#announcements-list .post').length === 100 && !document.getElementById('announcements-more').hidden");
+    await page.evaluate("window.failNext = 'cursor'");
+    await page.click('#announcements-more');
+    await page.wait("!document.getElementById('announcements-retry').hidden");
+    assert.equal(await page.text('#announcements-retry'), 'Réessayer le chargement');
+    await page.click('#announcements-retry');
+    await page.wait("document.querySelectorAll('#announcements-list .post').length === 100 && !document.getElementById('announcements-more').hidden");
+    await page.click('#announcements-more');
+    await page.wait("document.querySelectorAll('#announcements-list .post').length === 101");
+    await page.evaluate(`window.fetch = (...args) => typeof args[0] === 'string' && args[0].includes('category=atelier')
+      ? new Promise((resolve, reject) => { window.rejectOldSearch = reject; })
+      : window.originalFetch(...args)`);
+    await page.select('#announcements-category', 'atelier');
+    await page.wait("typeof window.rejectOldSearch === 'function'");
+    await page.select('#announcements-category', 'bal');
+    await page.wait("document.querySelectorAll('#announcements-list .post').length === 100 && !document.getElementById('announcements-link-prepare').disabled");
+    await page.evaluate("window.rejectOldSearch(new TypeError('ancienne erreur')); new Promise(resolve => setTimeout(resolve, 50))");
+    assert.equal(await page.evaluate("document.getElementById('announcements-retry').hidden"), true);
+    assert.doesNotMatch(await page.text('#announcements-status'), /Impossible de charger/);
     assert.deepEqual(page.errors, []);
   } finally { await browser.close(); await app.close(); }
 });
@@ -599,6 +687,176 @@ test('event keyword controls apply and clear searches without losing other filte
     await page.wait("document.querySelectorAll('#announcements-list .post').length === 4");
     assert.equal(await page.evaluate("document.getElementById('announcements-query').value"), '');
     assert.equal(await page.evaluate("document.getElementById('announcements-city').value"), '');
+    assert.deepEqual(page.errors, []);
+  } finally { await browser.close(); await app.close(); }
+});
+
+test('local event search links restore only applied filters and reject invalid links', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    await app.request('/api/register', { method: 'POST', data: { email: 'lien-recherche@example.test', password: 'mot-de-passe-valide' } });
+    const owner = app.store.db.prepare('SELECT id FROM accounts WHERE email=?').get('lien-recherche@example.test').id;
+    const insert = app.store.db.prepare('INSERT INTO posts(id,owner_id,alias,city,text,status,created_at,category) VALUES (?,?,?,?,?,?,?,?)');
+    const event = app.store.db.prepare('INSERT INTO event_announcements(post_id,event_date) VALUES (?,?)');
+    for (const [id, city, text, status, category, date] of [
+      ['a', 'Lyon', 'Soirée dansante', 'published', 'bal', '2027-03-12'],
+      ['b', 'Lyon', 'Soirée atelier', 'published', 'atelier', '2027-03-12'],
+      ['c', 'Paris', 'Soirée ailleurs', 'published', 'bal', '2027-03-12'],
+      ['d', 'Lyon', 'Soirée ancienne', 'published', 'bal', '2026-03-12'],
+      ['e', 'Lyon', 'Soirée privée', 'pending', 'bal', '2027-03-12']
+    ]) {
+      insert.run(id, owner, 'Camille', city, text, status, '2027-01-01', category);
+      event.run(id, date);
+    }
+    const page = await browser.page(`${app.origin}/evenements`, "document.readyState === 'complete'");
+    await page.wait("!document.getElementById('announcements-link-prepare').disabled");
+    await page.fill('#announcements-city', 'Lyon');
+    await page.fill('#announcements-query', 'soirée');
+    await page.click('#announcements-filter button[type=submit]');
+    await page.wait("document.getElementById('announcements-scope').textContent.includes('Recherche : soirée') && !document.getElementById('announcements-link-prepare').disabled");
+    await page.select('#announcements-category', 'bal');
+    await page.wait("document.getElementById('announcements-scope').textContent.includes('Bals') && !document.getElementById('announcements-link-prepare').disabled");
+    await page.evaluate("document.getElementById('announcements-from').value = '2027-03-01'; document.getElementById('announcements-from').dispatchEvent(new Event('change', { bubbles: true }))");
+    await page.wait("document.querySelectorAll('#announcements-list .post').length === 1 && !document.getElementById('announcements-link-prepare').disabled");
+    await page.select('#announcements-sort', 'event-date-asc');
+    await page.wait("document.getElementById('announcements-scope').textContent.includes('Date de sortie') && !document.getElementById('announcements-link-prepare').disabled");
+    await page.fill('#announcements-query', 'texte non recherché');
+    await page.click('#announcements-link-prepare');
+    const link = await page.evaluate("document.getElementById('announcements-link').value");
+    const url = new URL(link);
+    assert.equal(url.origin, app.origin);
+    assert.equal(url.pathname, '/evenements');
+    assert.equal(url.search, '');
+    assert.ok(url.hash.startsWith('#recherche?'));
+    const params = new URLSearchParams(url.hash.slice('#recherche?'.length));
+    assert.equal(params.get('q'), 'soirée');
+    assert.equal(params.get('city'), 'Lyon');
+    assert.equal(params.get('category'), 'bal');
+    assert.equal(params.get('from'), '2027-03-01');
+    assert.equal(params.get('sort'), 'event-date-asc');
+    assert.equal(params.has('before'), false);
+    assert.doesNotMatch(link, /token|mot-de-passe|texte.non.recherch/);
+    assert.equal(await page.evaluate("document.getElementById('announcements-link-prepare').getAttribute('aria-expanded')"), 'true');
+    await page.click('#announcements-link-close');
+    assert.equal(await page.evaluate("document.getElementById('announcements-link-result').hidden"), true);
+    assert.equal(await page.evaluate("document.getElementById('announcements-link').value"), '');
+    assert.equal(await page.evaluate("document.getElementById('announcements-link-prepare').getAttribute('aria-expanded')"), 'false');
+    assert.equal(await page.evaluate('document.activeElement.id'), 'announcements-link-prepare');
+    assert.equal(await page.evaluate("document.getElementById('announcements-query').value"), 'texte non recherché');
+    assert.equal(await page.evaluate("document.querySelectorAll('#announcements-list .post').length"), 1);
+    await page.click('#announcements-link-prepare');
+    assert.equal(await page.evaluate("document.getElementById('announcements-link').value"), link);
+    const restored = await browser.page(link, "document.readyState === 'complete'");
+    await restored.wait("document.querySelectorAll('#announcements-list .post').length === 1 && !document.getElementById('announcements-link-prepare').disabled");
+    assert.match(await restored.text('#announcements-list'), /Soirée dansante/);
+    assert.doesNotMatch(await restored.text('#announcements-list'), /privée|ailleurs|ancienne/);
+    assert.equal(await restored.evaluate("document.getElementById('announcements-query').value"), 'soirée');
+    assert.equal(await restored.evaluate("document.getElementById('announcements-city').value"), 'Lyon');
+    assert.equal(await restored.evaluate("document.getElementById('announcements-category').value"), 'bal');
+    assert.equal(await restored.evaluate("document.getElementById('announcements-from').value"), '2027-03-01');
+    const restoredHash = await restored.evaluate('location.hash');
+    await restored.click('#announcements-top');
+    assert.equal(await restored.evaluate('location.hash'), restoredHash);
+    assert.equal(await restored.evaluate('document.activeElement.id'), 'announcements-title');
+    await restored.evaluate("location.hash = 'recherche?city=Lyon&category=atelier'");
+    await restored.wait("document.getElementById('announcements-list').textContent.includes('Soirée atelier')");
+    assert.equal(await restored.evaluate("document.getElementById('announcements-query').value"), '');
+    const count = restored.requests.filter(request => request.url.includes('/api/events')).length;
+    await restored.evaluate("location.hash = 'recherche?category=bal&category=atelier'");
+    await restored.wait("document.getElementById('announcements-status').textContent.includes('lien de recherche est invalide')");
+    assert.equal(await restored.evaluate("document.querySelectorAll('#announcements-list .post').length"), 0);
+    assert.equal(await restored.evaluate("document.getElementById('announcements-top').hidden"), true);
+    assert.equal(restored.requests.filter(request => request.url.includes('/api/events')).length, count);
+    await restored.click('#announcements-reset');
+    await restored.wait("document.querySelectorAll('#announcements-list .post').length === 4");
+    assert.equal(await restored.evaluate('location.hash'), '');
+    assert.equal(await restored.evaluate("document.getElementById('announcements-query').value"), '');
+    for (const hash of ['recherche?from=2023-02-29', 'recherche?sort=inconnu', 'recherche?city=Lyon%0AParis', 'recherche?token=secret']) {
+      const bad = await browser.page(`${app.origin}/evenements#${hash}`, "document.readyState === 'complete'");
+      assert.match(await bad.text('#announcements-status'), /lien de recherche est invalide/);
+      assert.equal(bad.requests.filter(request => request.url.includes('/api/events')).length, 0);
+      assert.equal(await bad.evaluate("document.getElementById('announcements-reset').hidden"), false);
+      await bad.close();
+    }
+    assert.deepEqual(page.errors, []);
+    assert.deepEqual(restored.errors, []);
+  } finally { await browser.close(); await app.close(); }
+});
+
+test('copying an event search link reports success, denial and late completion accurately', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    await app.request('/api/register', { method: 'POST', data: { email: 'copie-lien@example.test', password: 'mot-de-passe-valide' } });
+    const owner = app.store.db.prepare('SELECT id FROM accounts WHERE email=?').get('copie-lien@example.test').id;
+    app.store.db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,status,created_at,category) VALUES (?,?,?,?,?,'published',?,?)")
+      .run('copie-event', owner, 'Camille', 'Lyon', 'Bal', '2027-01-01', 'bal');
+    app.store.db.prepare('INSERT INTO event_announcements(post_id,event_date) VALUES (?,?)').run('copie-event', '2027-03-12');
+    const page = await browser.page(`${app.origin}/evenements`, "document.readyState === 'complete'");
+    await page.wait("!document.getElementById('announcements-link-prepare').disabled");
+    await page.evaluate(`Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: async value => { window.copiedText = value; }
+    } })`);
+    await page.click('#announcements-link-prepare');
+    const original = await page.evaluate("document.getElementById('announcements-link').value");
+    assert.equal(await page.evaluate("typeof window.copiedText"), 'undefined');
+    await page.click('#announcements-link-copy');
+    await page.wait("document.getElementById('announcements-link-status').textContent === 'Lien copié.'");
+    assert.equal(await page.evaluate('window.copiedText'), original);
+    await page.click('#announcements-link-close');
+    assert.equal(await page.evaluate('window.copiedText'), original);
+    assert.equal(await page.evaluate("document.getElementById('announcements-link-status').textContent"), '');
+    await page.click('#announcements-link-prepare');
+    await page.evaluate(`Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: async () => { throw new Error('refus'); }
+    } })`);
+    await page.click('#announcements-link-copy');
+    await page.wait("document.getElementById('announcements-link-status').textContent.includes('Copie automatique impossible')");
+    assert.equal(await page.evaluate("document.activeElement.id"), 'announcements-link');
+    assert.equal(await page.evaluate("document.getElementById('announcements-link').selectionEnd"), original.length);
+    await page.evaluate("Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })");
+    await page.evaluate("document.getElementById('announcements-link-status').textContent = ''");
+    await page.click('#announcements-link-copy');
+    await page.wait("document.getElementById('announcements-link-status').textContent.includes('Copie automatique impossible')");
+    assert.equal(await page.evaluate("document.activeElement.id"), 'announcements-link');
+    await page.evaluate(`Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: value => new Promise(resolve => { window.pendingCopiedText = value; window.finishCopy = resolve; })
+    } })`);
+    await page.click('#announcements-link-copy');
+    await page.wait("typeof window.finishCopy === 'function' && document.getElementById('announcements-link-copy').disabled");
+    assert.equal(await page.evaluate('window.pendingCopiedText'), original);
+    await page.select('#announcements-category', 'bal');
+    await page.wait("document.getElementById('announcements-link-result').hidden && !document.getElementById('announcements-link-prepare').disabled");
+    await page.click('#announcements-link-prepare');
+    assert.equal(await page.evaluate("document.getElementById('announcements-link-copy').disabled"), true);
+    assert.match(await page.evaluate("document.getElementById('announcements-link').value"), /category=bal/);
+    await page.evaluate('window.finishCopy()');
+    await page.wait("document.getElementById('announcements-link-status').textContent.includes('lien fermé ou remplacé')");
+    assert.equal(await page.evaluate("document.getElementById('announcements-link-copy').disabled"), false);
+    await page.evaluate(`Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: () => new Promise((resolve, reject) => { window.rejectCopy = reject; })
+    } })`);
+    await page.click('#announcements-link-copy');
+    await page.wait("typeof window.rejectCopy === 'function'");
+    await page.select('#announcements-category', '');
+    await page.wait("document.getElementById('announcements-link-result').hidden && !document.getElementById('announcements-link-prepare').disabled");
+    await page.evaluate("window.rejectCopy(new Error('refus tardif'))");
+    await page.wait("document.getElementById('announcements-link-status').textContent === 'La copie du lien fermé ou remplacé a échoué.'");
+    await page.click('#announcements-link-prepare');
+    await page.evaluate(`Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: value => new Promise(resolve => { window.closedCopiedText = value; window.finishClosedCopy = resolve; })
+    } })`);
+    await page.click('#announcements-link-copy');
+    await page.wait("typeof window.finishClosedCopy === 'function'");
+    const closedCopy = await page.evaluate('window.closedCopiedText');
+    await page.click('#announcements-link-close');
+    assert.equal(await page.evaluate("document.getElementById('announcements-link-result').hidden"), true);
+    assert.equal(await page.evaluate("document.getElementById('announcements-link-status').textContent"), 'Copie en cours…');
+    await page.evaluate('window.finishClosedCopy()');
+    await page.wait("document.getElementById('announcements-link-status').textContent.includes('lien fermé ou remplacé')");
+    assert.equal(await page.evaluate('window.closedCopiedText'), closedCopy);
+    assert.equal(await page.evaluate('document.activeElement.id'), 'announcements-link-prepare');
     assert.deepEqual(page.errors, []);
   } finally { await browser.close(); await app.close(); }
 });
@@ -839,7 +1097,7 @@ test('heart and favorites work in the local interface and remain private per acc
     await page.wait("document.querySelector('#feed .post-reactions [data-kind=like]').getAttribute('aria-pressed') === 'true'");
     assert.match(await page.text(like), /J’aime \(1\)/);
     await page.click(favorite);
-    await page.wait("document.querySelector('#feed .post-reactions [data-kind=favorite]').getAttribute('aria-pressed') === 'true'");
+    await page.wait("document.querySelector('#feed .post-reactions [data-kind=favorite]')?.getAttribute('aria-pressed') === 'true'");
     await page.click('#my-favorites summary');
     await page.wait("document.getElementById('favorites-list').textContent.includes('Nouvelle à aimer')");
     assert.equal(await page.evaluate("document.querySelector('#favorites-list [data-kind=like]').getAttribute('aria-pressed')"), 'true');
@@ -869,7 +1127,7 @@ test('heart and favorites work in the local interface and remain private per acc
     await page.fill('#email', 'coeur@example.test');
     await page.fill('#password', 'mot-de-passe-valide');
     await page.click('#account-form button[type=submit]');
-    await page.wait("document.querySelector('#feed .post-reactions [data-kind=favorite]').getAttribute('aria-pressed') === 'true'");
+    await page.wait("document.querySelector('#feed .post-reactions [data-kind=favorite]')?.getAttribute('aria-pressed') === 'true'");
     assert.equal(await page.evaluate("document.querySelector('#feed .post-reactions [data-kind=like]').getAttribute('aria-pressed')"), 'true');
     await page.click('#logout');
     await page.wait("document.getElementById('signed-in').hidden");
@@ -1951,7 +2209,110 @@ test('event announcements respect required email verification', async () => {
     } });
     assert.equal(response.status, 403);
     assert.equal(response.body.code, 'email_verification_required');
+    const upload = await fetch(`${app.origin}/api/events/media`, {
+      method: 'POST', headers: { Origin: app.origin, Authorization: `Bearer ${token}`, 'Content-Type': 'image/png',
+        'X-Post-Metadata': encodeURIComponent(JSON.stringify({ alias: 'Camille', city: 'Lyon', title: 'Rencontre', date: '2027-03-12', description: 'Un moment convivial.' })) },
+      body: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    });
+    assert.equal(upload.status, 403);
     assert.equal(app.store.db.prepare('SELECT count(*) AS count FROM event_announcements').get().count, 0);
+  } finally { await app.close(); }
+});
+
+test('event photos and videos remain private until moderation and disappear after removal', async () => {
+  const app = await setup();
+  try {
+    const signup = email => app.request('/api/register', { method: 'POST', data: { email, password: 'mot-de-passe-valide' } });
+    const member = (await signup('sortie-media@example.test')).body.token;
+    const other = (await signup('autre-media@example.test')).body.token;
+    const admin = (await signup('admin-media@example.test')).body.token;
+    app.store.db.prepare("UPDATE accounts SET role='admin' WHERE email=?").run('admin-media@example.test');
+    const metadata = { alias: 'Camille', city: 'Lyon', title: 'Bal', date: '2027-03-12', time: '14:30', description: 'Un moment convivial.', link: 'https://association.example/bal', category: 'bal' };
+    const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZQmcAAAAASUVORK5CYII=', 'base64');
+    const video = fs.readFileSync(path.join(__dirname, '..', 'media', 'exemple-1.webm'));
+    const upload = (token, type, content, info = metadata, origin = app.origin) => fetch(`${app.origin}/api/events/media`, {
+      method: 'POST', headers: { Origin: origin, ...(token ? { Authorization: `Bearer ${token}` } : {}), 'Content-Type': type,
+        'X-Post-Metadata': encodeURIComponent(JSON.stringify(info)) }, body: content
+    });
+    assert.equal((await upload('', 'image/png', photo)).status, 401);
+    assert.equal((await upload(member, 'image/png', photo, metadata, 'https://example.test')).status, 403);
+    assert.equal((await upload(member, 'image/svg+xml', photo)).status, 415);
+    assert.equal((await upload(member, 'image/png', Buffer.from('incorrect'))).status, 400);
+    assert.equal((await upload(member, 'image/png', Buffer.alloc(20 * 1024 * 1024 + 1))).status, 413);
+    assert.equal((await upload(member, 'image/png', photo, { ...metadata, date: '2027-02-29' })).status, 400);
+    assert.equal((await upload(member, 'image/png', photo, { ...metadata, link: 'https://localhost' })).status, 400);
+    assert.equal(app.store.db.prepare('SELECT count(*) AS n FROM posts').get().n, 0);
+    const ids = [];
+    for (const [type, bytes, kind] of [['image/png', photo, 'image'], ['video/webm', video, 'video']]) {
+      const response = await upload(member, type, bytes);
+      assert.equal(response.status, 201);
+      const { id, status } = await response.json();
+      assert.equal(status, 'pending');
+      ids.push(id);
+      const address = `${app.origin}/api/posts/${id}/${kind}`;
+      assert.equal((await fetch(address)).status, 401);
+      assert.equal((await fetch(address, { headers: { Authorization: `Bearer ${other}` } })).status, 403);
+      assert.equal((await fetch(address, { headers: { Authorization: `Bearer ${member}` } })).status, 200);
+      assert.equal((await fetch(address, { headers: { Authorization: `Bearer ${admin}` } })).status, 200);
+      const own = (await app.request('/api/my-posts', { token: member })).body.posts.find(post => post.id === id);
+      assert.equal(own[`has_${kind}`], 1);
+      const pending = (await app.request('/api/admin/posts', { token: admin })).body.posts.find(post => post.id === id);
+      assert.equal(pending[`has_${kind}`], 1);
+      assert.equal(pending.event_link, metadata.link);
+    }
+    assert.deepEqual((await app.request('/api/events')).body.posts, []);
+    assert.deepEqual((await app.request('/api/posts')).body.posts, []);
+    for (const [index, kind] of ['image', 'video'].entries()) {
+      const id = ids[index];
+      await app.request(`/api/admin/posts/${id}`, { method: 'POST', token: admin, data: { action: 'publish' } });
+      assert.equal((await fetch(`${app.origin}/api/posts/${id}/${kind}`)).status, 200);
+      const published = (await app.request('/api/events?category=bal')).body.posts.find(post => post.id === id);
+      assert.equal(published[`has_${kind}`], 1);
+      assert.equal(published.event_date, metadata.date);
+      assert.equal((await app.request('/api/posts')).body.posts.find(post => post.id === id)[`has_${kind}`], 1);
+      await app.request(`/api/admin/posts/${id}`, { method: 'POST', token: admin, data: { action: 'remove' } });
+      assert.equal((await fetch(`${app.origin}/api/posts/${id}/${kind}`, { headers: { Authorization: `Bearer ${member}` } })).status, 404);
+      assert.equal((await app.request('/api/events')).body.posts.some(post => post.id === id), false);
+    }
+  } finally { await app.close(); }
+});
+
+test('revoked or expired sessions during a media upload cannot save an event', { timeout: 30000 }, async () => {
+  let now = Date.parse('2027-01-01T00:00:00Z');
+  const app = await setup({ now: () => now });
+  try {
+    const metadata = { alias: 'Camille', city: 'Lyon', title: 'Bal', date: '2027-03-12', description: 'Un moment convivial.' };
+    const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZQmcAAAAASUVORK5CYII=', 'base64');
+    for (const mode of ['revoked', 'expired']) {
+      const token = (await app.request('/api/register', { method: 'POST', data: { email: `${mode}-upload@example.test`, password: 'mot-de-passe-valide' } })).body.token;
+      let release;
+      let observed;
+      const received = new Promise(resolve => { observed = resolve; });
+      const listener = req => { if (req.url === '/api/events/media') req.once('data', observed); };
+      app.server.on('request', listener);
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(photo.subarray(0, 8));
+          release = () => { controller.enqueue(photo.subarray(8)); controller.close(); };
+        }
+      });
+      const pending = fetch(`${app.origin}/api/events/media`, {
+        method: 'POST', duplex: 'half',
+        headers: { Origin: app.origin, Authorization: `Bearer ${token}`, 'Content-Type': 'image/png',
+          'X-Post-Metadata': encodeURIComponent(JSON.stringify(metadata)) }, body: stream
+      });
+      await received;
+      app.server.removeListener('request', listener);
+      if (mode === 'revoked') assert.equal((await app.request('/api/logout', { method: 'POST', token, data: {} })).status, 200);
+      else now += 8 * 86400000;
+      release();
+      const response = await pending;
+      assert.equal(response.status, 401);
+      assert.equal((await response.json()).code, 'invalid_session');
+      assert.equal(app.store.db.prepare('SELECT count(*) AS n FROM posts').get().n, 0);
+      assert.equal(app.store.db.prepare('SELECT count(*) AS n FROM event_announcements').get().n, 0);
+      assert.equal(app.store.db.prepare('SELECT count(*) AS n FROM post_images').get().n, 0);
+    }
   } finally { await app.close(); }
 });
 
@@ -1980,6 +2341,130 @@ test('moderation displays the proposed event link before it appears in the feed'
     await page.click('#moderation button');
     await page.wait("!!document.querySelector('#feed a[href=\"https://association.example/bal\"]')");
     assert.equal(await page.evaluate("document.querySelector('#feed a[href=\"https://association.example/bal\"]').target"), '_blank');
+  } finally { await browser.close(); await app.close(); }
+});
+
+test('event media preview and submission preserve edits and publish only after approval', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(`${app.origin}/#event-submit`, "document.readyState === 'complete'");
+    await page.click('#event-account-link');
+    await page.fill('#email', 'sortie-photo@example.test');
+    await page.fill('#password', 'mot-de-passe-valide');
+    await page.click('#register');
+    await page.wait("!document.getElementById('event-form').hidden");
+    const selectPhoto = `(async () => {
+      const canvas = document.createElement('canvas'); canvas.width = 2; canvas.height = 2;
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      const files = new DataTransfer(); files.items.add(new File([blob], 'photo.png', { type: 'image/png' }));
+      const input = document.getElementById('event-file'); input.files = files.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`;
+    const selectVideo = `(async () => {
+      const blob = await (await fetch('/media/exemple-1.webm')).blob();
+      const files = new DataTransfer(); files.items.add(new File([blob], 'video.webm', { type: 'video/webm' }));
+      const input = document.getElementById('event-file'); input.files = files.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`;
+    await page.evaluate(selectPhoto);
+    assert.equal(await page.evaluate(`(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; })()`), true);
+    await page.fill('#event-alias', 'Camille');
+    await page.fill('#event-title', 'Bal');
+    await page.fill('#event-city', 'Lyon');
+    await page.evaluate("document.getElementById('event-date').value = '2027-03-12'");
+    await page.fill('#event-description', 'Un moment convivial.');
+    await page.evaluate(`(() => {
+      const files = new DataTransfer(); files.items.add(new File(['x'], 'document.txt', { type: 'text/plain' }));
+      const input = document.getElementById('event-file'); input.files = files.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await page.click('#event-preview');
+    assert.match(await page.text('#event-status'), /Choisissez une photo/);
+    assert.equal(await page.evaluate("document.getElementById('event-preview-result').hidden"), true);
+    await page.evaluate(selectPhoto);
+    await page.click('#event-preview');
+    await page.wait("document.getElementById('event-preview-image').naturalWidth === 2");
+    assert.match(await page.text('#event-preview-media'), /photo\.png/);
+    assert.equal(app.store.db.prepare('SELECT count(*) AS n FROM posts').get().n, 0);
+    await page.evaluate("window.oldEventPreview = document.getElementById('event-preview-image').src");
+    await page.fill('#event-title', 'Bal du quartier');
+    assert.equal(await page.evaluate("document.getElementById('event-preview-result').hidden"), true);
+    assert.equal(await page.evaluate("fetch(window.oldEventPreview).then(() => false, () => true)"), true);
+    await page.evaluate(`window.originalFetch = window.fetch;
+      window.fetch = async (...args) => {
+        if (args[0] === '/api/events/media' && args[1]?.method === 'POST' && !window.eventMediaWaiting) {
+          window.eventMediaWaiting = true;
+          await new Promise(resolve => { window.releaseEventMedia = resolve; });
+        }
+        return window.originalFetch(...args);
+      };`);
+    await page.click('#event-form button[type=submit]');
+    await page.wait('window.eventMediaWaiting === true');
+    await page.evaluate(selectVideo);
+    await page.evaluate("document.getElementById('event-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))");
+    await page.evaluate('window.releaseEventMedia()');
+    await page.wait("document.getElementById('event-status').textContent.includes('nouvelle saisie est conservée')");
+    assert.equal(await page.evaluate("document.getElementById('event-file').files[0].name"), 'video.webm');
+    assert.equal(app.store.db.prepare('SELECT count(*) AS n FROM event_announcements').get().n, 1);
+    assert.equal(app.store.db.prepare('SELECT count(*) AS n FROM post_images').get().n, 1);
+    await page.click('#event-preview');
+    await page.wait("document.getElementById('event-preview-player').readyState >= 1");
+    await page.evaluate("window.oldEventVideo = document.getElementById('event-preview-player').src");
+    await page.click('#event-remove-media');
+    assert.equal(await page.evaluate("document.getElementById('event-file').files.length"), 0);
+    assert.equal(await page.evaluate("document.getElementById('event-title').value"), 'Bal du quartier');
+    assert.equal(await page.evaluate("fetch(window.oldEventVideo).then(() => false, () => true)"), true);
+    await page.evaluate(selectVideo);
+    await page.click('#event-form button[type=submit]');
+    await page.wait("document.getElementById('event-file').files.length === 0 && !document.querySelector('#event-form button[type=submit]').disabled");
+    assert.equal(app.store.db.prepare('SELECT count(*) AS n FROM post_videos').get().n, 1);
+    assert.equal((await app.request('/api/events')).body.posts.length, 0);
+    await page.click('#my-posts summary');
+    await page.wait("document.getElementById('my-posts-list').textContent.includes('Publication avec photo') && document.getElementById('my-posts-list').textContent.includes('Publication avec vidéo')");
+    const admin = (await app.request('/api/register', { method: 'POST', data: { email: 'validation-photo@example.test', password: 'mot-de-passe-valide' } })).body.token;
+    app.store.db.prepare("UPDATE accounts SET role='admin' WHERE email=?").run('validation-photo@example.test');
+    const moderator = await browser.page(app.origin, "document.readyState === 'complete'");
+    await moderator.click('#account-details summary');
+    await moderator.fill('#email', 'validation-photo@example.test');
+    await moderator.fill('#password', 'mot-de-passe-valide');
+    await moderator.click('#account-form button[type=submit]');
+    await moderator.wait("[...document.querySelectorAll('#moderation button')].some(button => button.textContent === 'Voir la photo')");
+    await moderator.clickText('#moderation', 'Voir la photo');
+    await moderator.wait("document.querySelector('#moderation img')?.naturalWidth === 2");
+    await moderator.clickText('#moderation', 'Voir la vidéo');
+    await moderator.wait("document.querySelector('#moderation video')?.readyState >= 1");
+    for (const { post_id: id } of app.store.db.prepare('SELECT post_id FROM event_announcements').all()) {
+      assert.equal((await app.request(`/api/admin/posts/${id}`, { method: 'POST', token: admin, data: { action: 'publish' } })).status, 200);
+    }
+    const events = await browser.page(`${app.origin}/evenements`, "document.readyState === 'complete'");
+    await events.wait("document.querySelectorAll('#announcements-list .post').length === 2");
+    assert.equal(await events.evaluate("document.querySelector('#announcements-list img').loading"), 'lazy');
+    await events.evaluate("document.querySelector('#announcements-list img').scrollIntoView()");
+    await events.wait("document.querySelector('#announcements-list img')?.naturalWidth === 2");
+    assert.match(await events.evaluate("document.querySelector('#announcements-list video').src"), /\/api\/posts\/[^/]+\/video$/);
+    assert.equal(await events.evaluate("document.querySelector('#announcements-list video').controls"), true);
+    assert.equal(await events.evaluate("document.querySelector('#announcements-list video').preload"), 'none');
+    await page.evaluate(selectPhoto);
+    await page.fill('#event-alias', 'Camille');
+    await page.fill('#event-title', 'Autre sortie');
+    await page.fill('#event-city', 'Lyon');
+    await page.evaluate("document.getElementById('event-date').value = '2027-03-12'");
+    await page.fill('#event-description', 'Autre activité.');
+    await page.click('#event-preview');
+    await page.wait("document.getElementById('event-preview-image').naturalWidth === 2");
+    await page.evaluate("window.expiredEventPreview = document.getElementById('event-preview-image').src");
+    app.store.db.prepare('DELETE FROM sessions WHERE account_id=(SELECT id FROM accounts WHERE email=?)').run('sortie-photo@example.test');
+    await page.click('#event-form button[type=submit]');
+    await page.wait("document.getElementById('event-form').hidden");
+    assert.equal(await page.evaluate("document.getElementById('event-file').files.length"), 0);
+    assert.equal(await page.evaluate("document.getElementById('event-preview-image').getAttribute('src')"), null);
+    assert.equal(await page.evaluate("fetch(window.expiredEventPreview).then(() => false, () => true)"), true);
+    assert.match(await page.text('#status'), /session a expiré/i);
+    assert.equal(app.store.db.prepare('SELECT count(*) AS n FROM event_announcements').get().n, 2);
+    assert.deepEqual(page.errors, []);
+    assert.deepEqual(events.errors, []);
+    assert.deepEqual(moderator.errors, []);
   } finally { await browser.close(); await app.close(); }
 });
 
@@ -2031,18 +2516,19 @@ test('members can submit an event from the events card', { skip: !browserPath, t
     })()`), true);
     await page.fill('#event-city', 'Lyon');
     await page.evaluate("document.getElementById('event-date').value = '2027-03-12'");
-    await page.evaluate("document.getElementById('event-time').value = '14:30'");
     await page.fill('#event-description', '<img src=x>');
     await page.click('#event-preview');
     assert.equal(await page.evaluate("document.getElementById('event-preview-result').hidden"), false);
-    assert.equal(await page.evaluate("document.querySelector('#event-preview-result img')"), null);
+    assert.equal(await page.text('#event-preview-date'), 'Date : 12/03/2027');
+    assert.equal(await page.evaluate("document.querySelector('#event-preview-result img').hidden"), true);
     assert.equal(app.store.db.prepare("SELECT count(*) AS count FROM event_announcements").get().count, 0);
+    await page.evaluate("document.getElementById('event-time').value = '14:30'");
     await page.fill('#event-description', 'Un moment convivial.');
     await page.fill('#event-link', 'https://association.example/evenement');
     assert.equal(await page.evaluate("document.getElementById('event-preview-result').hidden"), true);
     await page.click('#event-preview');
     assert.match(await page.text('#event-preview-result'), /Rencontre de quartier/);
-    assert.match(await page.text('#event-preview-result'), /2027-03-12 à 14:30/);
+    assert.match(await page.text('#event-preview-result'), /12\/03\/2027 à 14:30/);
     assert.match(await page.text('#event-preview-result'), /association\.example\/evenement/);
     await page.evaluate(`window.originalFetch = window.fetch;
       window.fetch = async (...args) => {

@@ -25,12 +25,13 @@ const reactionPending = new Map();
 const adminVideoUrls = new Set();
 const myVideoUrls = new Set();
 let postPreviewUrl = '';
+let eventPreviewUrl = '';
 const node = id => document.getElementById(id);
 const status = message => { node('status').textContent = message; };
 const categoryLabel = value => [...node('post-category').options].find(option => option.value === value)?.textContent || '';
 
 window.addEventListener('beforeunload', event => {
-  const unsent = node('message').value.trim() || node('post-link').value.trim() || node('post-category').value || node('video-file').files.length ||
+  const unsent = node('message').value.trim() || node('post-link').value.trim() || node('post-category').value || node('video-file').files.length || node('event-file').files.length ||
     ['event-alias', 'event-title', 'event-city', 'event-date', 'event-time', 'event-description', 'event-link', 'event-category']
       .some(id => node(id).value.trim());
   if (token && unsent) {
@@ -727,7 +728,7 @@ node('recovery-reset-form').addEventListener('submit', async event => {
 node('logout').addEventListener('click', async () => {
   const unsent = ['alias', 'city', 'message', 'post-link', 'post-category', 'event-alias', 'event-title', 'event-city', 'event-date', 'event-time',
     'event-description', 'event-link', 'event-category', 'service-title', 'service-city', 'service-description'].some(id => node(id).value.trim()) ||
-    node('video-file').files.length > 0;
+    node('video-file').files.length > 0 || node('event-file').files.length > 0;
   if (unsent && !confirm('Les saisies non envoyées seront effacées de cet onglet. Les brouillons enregistrés restent dans votre compte. Se déconnecter ?')) return;
   try {
     await request('/api/logout', { method: 'POST', body: {} });
@@ -779,12 +780,29 @@ node('post-remove-media').addEventListener('click', () => {
     : 'Photo ou vidéo retirée de la saisie.';
   node('video-file').focus();
 });
-function postMediaType(file) {
+function mediaType(file) {
   if (file.size > 20 * 1024 * 1024) throw new Error('Fichier trop volumineux (20 Mo maximum).');
   const contentType = file.type || (/\.webm$/i.test(file.name) ? 'video/webm' : /\.mp4$/i.test(file.name) ? 'video/mp4'
     : /\.jpe?g$/i.test(file.name) ? 'image/jpeg' : /\.png$/i.test(file.name) ? 'image/png' : /\.webp$/i.test(file.name) ? 'image/webp' : '');
   if (!['video/webm', 'video/mp4', 'image/jpeg', 'image/png', 'image/webp'].includes(contentType)) throw new Error('Choisissez une photo JPEG, PNG ou WebP, ou une vidéo WebM ou MP4.');
   return contentType;
+}
+function showSelectedMedia(file, prefix, setUrl, currentUrl) {
+  const contentType = mediaType(file);
+  const id = `${prefix}-preview-${contentType.startsWith('image/') ? 'image' : 'player'}`;
+  const previous = node(id);
+  const media = previous.cloneNode(false);
+  previous.replaceWith(media);
+  const url = URL.createObjectURL(file);
+  setUrl(url);
+  media.addEventListener('error', () => {
+    if (currentUrl() !== url || node(id) !== media) return;
+    media.hidden = true;
+    node(`${prefix}-preview-media-error`).textContent = 'Impossible d’afficher ce fichier sur cet appareil. Vérifiez le fichier ou choisissez-en un autre.';
+    node(`${prefix}-preview-media-error`).hidden = false;
+  }, { once: true });
+  media.src = url;
+  media.hidden = false;
 }
 node('post-form').addEventListener('input', clearPostPreview);
 node('post-form').addEventListener('change', clearPostPreview);
@@ -805,23 +823,8 @@ node('post-preview').addEventListener('click', () => {
   node('post-preview-link').textContent = link ? `Lien à vérifier : ${link}` : '';
   const file = node('video-file').files[0];
   if (file) {
-    let contentType;
-    try { contentType = postMediaType(file); }
+    try { showSelectedMedia(file, 'post', url => { postPreviewUrl = url; }, () => postPreviewUrl); }
     catch (error) { node('post-status').textContent = error.message; return; }
-    const id = contentType.startsWith('image/') ? 'post-preview-image' : 'post-preview-player';
-    const previous = node(id);
-    const media = previous.cloneNode(false);
-    previous.replaceWith(media);
-    const url = URL.createObjectURL(file);
-    postPreviewUrl = url;
-    media.addEventListener('error', () => {
-      if (postPreviewUrl !== url || node(id) !== media) return;
-      media.hidden = true;
-      node('post-preview-media-error').textContent = 'Impossible d’afficher ce fichier sur cet appareil. Vérifiez le fichier ou choisissez-en un autre.';
-      node('post-preview-media-error').hidden = false;
-    }, { once: true });
-    media.src = url;
-    media.hidden = false;
   }
   node('post-status').textContent = '';
   node('post-preview-video').hidden = !file;
@@ -840,7 +843,7 @@ node('post-form').addEventListener('submit', async event => {
   const file = node('video-file').files[0];
   try {
     if (file) {
-      const contentType = postMediaType(file);
+      const contentType = mediaType(file);
       await request(contentType.startsWith('image/') ? '/api/images' : '/api/videos', { method: 'POST', file, contentType, metadata });
     } else {
       await request('/api/posts', { method: 'POST', body: metadata });
@@ -873,14 +876,32 @@ function openEventFormFromHash() {
 window.addEventListener('hashchange', openEventFormFromHash);
 openEventFormFromHash();
 function clearEventPreview() {
+  node('event-remove-media').hidden = !node('event-file').files.length;
+  if (eventPreviewUrl) URL.revokeObjectURL(eventPreviewUrl);
+  eventPreviewUrl = '';
+  ['event-preview-image', 'event-preview-player'].forEach(id => {
+    node(id).hidden = true;
+    node(id).removeAttribute('src');
+  });
   node('event-preview-result').hidden = true;
-  ['event-preview-title', 'event-preview-date', 'event-preview-author', 'event-preview-description', 'event-preview-link']
+  ['event-preview-title', 'event-preview-date', 'event-preview-author', 'event-preview-description', 'event-preview-link', 'event-preview-media', 'event-preview-media-error']
     .forEach(id => { node(id).textContent = ''; });
   node('event-preview-link').hidden = true;
+  node('event-preview-media').hidden = true;
+  node('event-preview-media-error').hidden = true;
 }
+node('event-remove-media').addEventListener('click', () => {
+  node('event-file').value = '';
+  clearEventPreview();
+  node('event-status').textContent = node('event-form').querySelector('button[type="submit"]').disabled
+    ? 'Fichier retiré de la saisie. Un envoi déjà commencé ne peut pas être annulé ici.'
+    : 'Photo ou vidéo retirée de la saisie.';
+  node('event-file').focus();
+});
 node('event-form').addEventListener('input', clearEventPreview);
 node('event-form').addEventListener('change', clearEventPreview);
 node('event-preview').addEventListener('click', () => {
+  clearEventPreview();
   const form = node('event-form');
   if (!form.reportValidity()) return;
   const invalid = ['event-alias', 'event-title', 'event-city', 'event-description'].find(id => !node(id).value.trim());
@@ -891,12 +912,20 @@ node('event-preview').addEventListener('click', () => {
   }
   node('event-status').textContent = '';
   node('event-preview-title').textContent = node('event-title').value.trim();
-  node('event-preview-date').textContent = `Date : ${node('event-date').value}${node('event-time').value ? ` à ${node('event-time').value}` : ''}`;
+  const date = node('event-date').value.split('-').reverse().join('/');
+  node('event-preview-date').textContent = `Date : ${date}${node('event-time').value ? ` à ${node('event-time').value}` : ''}`;
   node('event-preview-author').textContent = `${node('event-alias').value.trim()} · ${node('event-city').value.trim()}${node('event-category').value ? ` · ${categoryLabel(node('event-category').value)}` : ''}`;
   node('event-preview-description').textContent = node('event-description').value.trim();
   const link = node('event-link').value.trim();
   node('event-preview-link').textContent = link ? `Lien proposé : ${link}` : '';
   node('event-preview-link').hidden = !link;
+  const file = node('event-file').files[0];
+  if (file) {
+    try { showSelectedMedia(file, 'event', url => { eventPreviewUrl = url; }, () => eventPreviewUrl); }
+    catch (error) { node('event-status').textContent = error.message; return; }
+    node('event-preview-media').textContent = `Fichier sélectionné : ${file.name} (vérifié après l’envoi)`;
+    node('event-preview-media').hidden = false;
+  }
   node('event-preview-result').hidden = false;
   node('event-preview-result').focus();
 });
@@ -913,10 +942,14 @@ node('event-form').addEventListener('submit', async event => {
     title: node('event-title').value, date: node('event-date').value,
     time: node('event-time').value, description: node('event-description').value, link: node('event-link').value, category: node('event-category').value
   };
+  const file = node('event-file').files[0];
   try {
-    await request('/api/events', { method: 'POST', body: values });
+    if (file) {
+      const contentType = mediaType(file);
+      await request('/api/events/media', { method: 'POST', file, contentType, metadata: values });
+    } else await request('/api/events', { method: 'POST', body: values });
     if (token !== session) return;
-    const changed = Object.entries(values).some(([field, value]) => node(`event-${field}`).value !== value);
+    const changed = Object.entries(values).some(([field, value]) => node(`event-${field}`).value !== value) || node('event-file').files[0] !== file;
     if (!changed) form.reset();
     clearEventPreview();
     node('event-status').textContent = `Annonce envoyée à la modération. Elle n’est pas encore publique.${changed ? ' Votre nouvelle saisie est conservée.' : ''}`;

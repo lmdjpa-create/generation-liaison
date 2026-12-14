@@ -16,8 +16,10 @@
   <main>
     <section class="event-announcements" aria-labelledby="announcements-title">
       <span class="eyebrow">LE RÉSEAU LOCAL</span>
-      <h2 id="announcements-title">Annonces d’événements</h2>
+      <h2 id="announcements-title" tabindex="-1">Annonces d’événements</h2>
       <p>Les annonces des membres sont vérifiées avant d’apparaître ici et dans le fil du réseau. Elles ne sont pas ajoutées à l’agenda public ci-dessous.</p>
+      <p>Pour aimer une annonce ou l’ajouter à vos favoris, retrouvez-la dans le fil du réseau et connectez-vous si nécessaire. Ces actions ne sont pas disponibles directement sur cette page.</p>
+      <a class="external-agenda-link" href="/#feed-title">Aller au fil du réseau</a>
       <a class="external-agenda-link" href="/#event-submit">Déposer une annonce d’événement</a>
       <form id="announcements-filter" class="feed-search">
         <label for="announcements-query">Mot-clé : titre, description ou pseudo</label>
@@ -62,9 +64,22 @@
         </div>
         <button type="button" class="secondary" id="announcements-reset" hidden>Réinitialiser les filtres et le tri</button>
       </div>
-      <p id="announcements-status" role="status" aria-live="polite">Chargement des annonces…</p>
+      <p id="announcements-status" role="status" aria-live="polite" tabindex="-1">Chargement des annonces…</p>
+      <button type="button" class="secondary" id="announcements-retry" hidden>Réessayer le chargement</button>
+      <button type="button" class="secondary" id="announcements-link-prepare" aria-expanded="false" aria-controls="announcements-link-result" disabled>Préparer le lien de cette recherche</button>
+      <div id="announcements-link-result" hidden>
+        <label for="announcements-link">Lien à copier</label>
+        <input id="announcements-link" type="text" readonly>
+        <button type="button" class="secondary" id="announcements-link-copy">Copier le lien</button>
+        <button type="button" class="secondary" id="announcements-link-close">Fermer le lien</button>
+        <p>Ce lien contient les critères appliqués, pas votre compte. En version locale, il fonctionne seulement sur cet appareil pendant que le réseau est lancé. Ne partagez pas de mots-clés confidentiels.</p>
+      </div>
+      <p id="announcements-link-status" role="status" aria-live="polite"></p>
       <div id="announcements-list"></div>
-      <button type="button" class="secondary" id="announcements-more" hidden>Afficher plus d’annonces</button>
+      <div class="feed-actions">
+        <button type="button" class="secondary" id="announcements-more" hidden>Afficher plus d’annonces</button>
+        <button type="button" class="secondary" id="announcements-top" hidden>Retour au début des annonces</button>
+      </div>
     </section>
     <section id="events" class="events" aria-labelledby="events-title">
       <span class="eyebrow">ÉVÉNEMENTS</span>

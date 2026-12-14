@@ -235,6 +235,10 @@
               <label for="event-description">Description</label><textarea id="event-description" maxlength="500" required></textarea>
               <label for="event-link">Lien HTTPS de l'événement (facultatif)</label><input id="event-link" type="url" maxlength="500" placeholder="https://exemple.fr/evenement">
               <p>Indiquez un lien public, sans données personnelles ni lien de connexion. Il sera soumis à modération.</p>
+              <label for="event-file">Photo ou vidéo facultative</label>
+              <input id="event-file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,.jpg,.jpeg,.png,.webp,.mp4,.webm">
+              <button type="button" class="secondary" id="event-remove-media" hidden>Enlever la photo ou la vidéo</button>
+              <p>Une photo JPEG, PNG ou WebP, ou une vidéo MP4 ou WebM ; 20 Mo maximum. Elle sera vérifiée avant publication.</p>
               <div class="actions">
                 <button type="button" class="secondary" id="event-preview">Voir mon aperçu</button>
                 <button type="submit">Envoyer l’annonce à la modération</button>
@@ -246,6 +250,10 @@
                 <p id="event-preview-author"></p>
                 <p id="event-preview-description"></p>
                 <p id="event-preview-link" hidden></p>
+                <p id="event-preview-media" hidden></p>
+                <img id="event-preview-image" alt="Aperçu de la photo sélectionnée" hidden>
+                <video id="event-preview-player" controls preload="metadata" aria-label="Aperçu de la vidéo sélectionnée" hidden></video>
+                <p id="event-preview-media-error" hidden></p>
               </article>
             </form>
             <p id="event-status" role="status" aria-live="polite"></p>

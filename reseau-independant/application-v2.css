@@ -39,7 +39,7 @@ section, .ad, .navigation { background: white; border: 1px solid #d5e0e3; border
 .local-intro button { margin: 0; }
 .local-city-form { margin: 1rem 0; padding: 0 1rem .7rem; border: 1px solid #d5e0e3; border-radius: .8rem; }
 .local-city-form p { margin: .5rem 0 0; color: #526a72; }
-#feed-title { scroll-margin-top: 1rem; }
+#feed-title, #announcements-title { scroll-margin-top: 1rem; }
 .feed-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: 1rem; }
 .feed-actions button { margin: 0; }
 .back-to-feed, .external-agenda-link { display: inline-flex; align-items: center; min-height: 44px; padding: .5rem 1rem; border: 1px solid #185b72; border-radius: .6rem; color: #185b72; background: white; text-decoration: none; font-weight: 650; }
@@ -90,6 +90,7 @@ button { min-height: 44px; margin-top: .8rem; padding: .5rem 1rem; border: 1px s
 button.secondary { color: #185b72; background: white; }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .post { margin-top: 1rem; padding: 1rem; border: 1px solid #d5e0e3; border-radius: .8rem; background: #f9fbfc; overflow-wrap: anywhere; }
+.event-date { margin-top: .5rem; font-weight: 650; }
 .post strong { display: block; margin-top: .5rem; }
 .post p { white-space: pre-wrap; }
 .post-reactions { display: flex; flex-wrap: wrap; gap: .5rem; }
