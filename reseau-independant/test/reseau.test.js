@@ -2560,6 +2560,7 @@ test('members can submit an event from the events card', { skip: !browserPath, t
     const admin = (await app.request('/api/register', { method: 'POST', data: { email: 'admin@example.test', password: 'mot-de-passe-valide' } })).body.token;
     app.store.db.prepare("UPDATE accounts SET role='admin' WHERE email=?").run('admin@example.test');
     const id = app.store.db.prepare('SELECT post_id FROM event_announcements').get().post_id;
+    app.store.db.prepare("UPDATE posts SET text = text || ? WHERE id = ?").run(' Repère : 2027-03-12', id);
     await app.request(`/api/admin/posts/${id}`, { method: 'POST', token: admin, data: { action: 'publish' } });
     await page.click('#logout');
     await page.wait("document.getElementById('event-form').hidden");
@@ -2567,6 +2568,8 @@ test('members can submit an event from the events card', { skip: !browserPath, t
     await page.wait("location.pathname === '/evenements' && document.querySelector('#announcements-list .post')");
     assert.match(await page.text('#announcements-list'), /Rencontre de quartier/);
     assert.match(await page.text('#announcements-list'), /14:30/);
+    assert.match(await page.text('#announcements-list .post > p'), /Date : 12\/03\/2027 à 14:30/);
+    assert.match(await page.text('#announcements-list .post > p'), /Repère : 2027-03-12/);
     assert.equal(await page.evaluate("document.querySelector('#announcements-list a').href"), 'https://association.example/evenement');
     assert.equal(await page.evaluate("document.querySelector('#announcements-list a').rel"), 'noopener noreferrer');
     await page.fill('#announcements-city', 'Marseille');
@@ -2579,6 +2582,25 @@ test('members can submit an event from the events card', { skip: !browserPath, t
     assert.match(await page.text('#announcements-list'), /Rencontre de quartier/);
     await page.click('#announcements-clear');
     await page.wait("document.getElementById('announcements-city').value === '' && document.querySelector('#announcements-list .post')");
+  } finally { await browser.close(); await app.close(); }
+});
+
+test('event list formats only matching generated dates', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    await app.request('/api/register', { method: 'POST', data: { email: 'dates@example.test', password: 'mot-de-passe-valide' } });
+    const owner = app.store.db.prepare('SELECT id FROM accounts WHERE email=?').get('dates@example.test').id;
+    const insert = app.store.db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,status,created_at) VALUES (?,?,?,?,?,'published',?)");
+    const event = app.store.db.prepare('INSERT INTO event_announcements(post_id,event_date) VALUES (?,?)');
+    insert.run('date-match', owner, 'Camille', 'Lyon', 'Événement : Bal\nDate : 2027-03-12\nRepère : 2027-03-12', '2026-01-01');
+    event.run('date-match', '2027-03-12');
+    insert.run('date-other', owner, 'Camille', 'Lyon', 'Événement : Atelier\nDate : 2027-03-13\nTexte ancien', '2026-01-02');
+    event.run('date-other', '2027-03-12');
+    const page = await browser.page(`${app.origin}/evenements`, "document.querySelectorAll('#announcements-list .post').length === 2");
+    const texts = await page.evaluate("[...document.querySelectorAll('#announcements-list .post > p')].map(item => item.textContent)");
+    assert.ok(texts.includes('Événement : Bal\nDate : 12/03/2027\nRepère : 2027-03-12'));
+    assert.ok(texts.includes('Événement : Atelier\nDate : 2027-03-13\nTexte ancien'));
   } finally { await browser.close(); await app.close(); }
 });
 
