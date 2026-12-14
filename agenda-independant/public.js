@@ -196,7 +196,7 @@ function renderNational() {
     return matches;
   });
   if (nationalQuery.national) {
-    byId('national-status').textContent = visible.length ? '' : 'Aucun événement à afficher sur cette page. Essayez une autre page ou modifiez les dates.';
+    byId('national-status').textContent = '';
     if (nationalData.ignored) byId('national-status').textContent += ` ${nationalData.ignored} résultat(s) incomplet(s) non affiché(s).`;
   } else {
     byId('national-status').textContent = nationalQuery.radius
@@ -211,6 +211,17 @@ function renderNational() {
       (nationalData.ignored ? ` ${nationalData.ignored} résultat(s) incomplet(s) non affiché(s).` : '') +
       (nationalData.nonMatching ? ` ${nationalData.nonMatching} résultat(s) sans correspondance non affiché(s).` : '') +
       (nationalData.total > 2500 ? ' Les 2 500 premières correspondances sont accessibles.' : '');
+  }
+  if (!visible.length) {
+    const suggestions = [];
+    if (start || end || byId('upcoming').checked) suggestions.push('modifiez ou effacez les dates');
+    if (nationalData.total > 25 && (nationalData.page > 1 ||
+        (nationalData.page < 100 && nationalData.page * 25 < nationalData.total))) {
+      suggestions.push('consultez les autres pages');
+    }
+    suggestions.push(nationalQuery.national ? 'recherchez une commune ou un code postal'
+      : 'essayez une autre commune, un autre type ou une autre distance');
+    byId('national-status').textContent += ` Aucun événement affiché sur cette page : ${suggestions.join(' ; ')}.`;
   }
   let position = 0;
   for (const [day, entries] of groupEventsByPeriod(visible, earliest, end, filtering)) {

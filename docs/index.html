@@ -5,17 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="index, follow, max-image-preview:large">
-  <meta name="description" content="Trouvez une sortie, des événements locaux, brocantes et vide-greniers en France et outre-mer. Consultez notre annuaire d’agendas locaux.">
-  <meta property="og:title" content="Agenda près de chez vous">
+  <meta name="description" content="Trouvez des sorties, brocantes et vide-greniers par commune ou code postal en France et outre-mer, et consultez les agendas locaux.">
+  <meta property="og:title" content="Agenda près de chez vous | Génération Liaison">
   <meta property="og:description" content="Trouvez une sortie, des brocantes et vide-greniers et consultez notre annuaire d’agendas locaux.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://lmdjpa-create.github.io/generation-liaison/">
   <meta name="google-site-verification" content="ihMML2QQTh8hv83kEtm1gY7LrLhttkKtwCdTv42bsts">
   <meta name="google-adsense-account" content="ca-pub-0597328941133117">
-  <title>Agenda près de chez vous : événements, brocantes et vide-greniers</title>
+  <title>Agenda près de chez vous : sorties et brocantes | Génération Liaison</title>
   <link rel="canonical" href="https://lmdjpa-create.github.io/generation-liaison/">
   <link rel="stylesheet" href="consultation.css?v=20261213f">
-  <script src="public.js?v=20261213i" defer></script>
+  <script src="public.js?v=20261214a" defer></script>
 </head>
 <body>
   <main>
@@ -137,9 +137,12 @@
                 <option value="976">976 — Mayotte</option>
               </select></div>
         </div>
+        <div class="actions"><button id="national-submit" type="submit">Rechercher les événements</button></div>
         <p id="commune-status" role="status"></p><div id="commune-results" class="actions"></div>
         <p id="commune-selected" role="status"></p>
         <button id="commune-agenda-links" type="button" class="secondary" hidden>Voir les liens du département de cette commune</button>
+        <h3>Affiner la recherche (facultatif)</h3>
+        <p>Après un changement de département, de type ou de distance, relancez la recherche. Les dates filtrent uniquement la page de résultats affichée.</p>
         <div class="fields">
           <div><label for="national-type">Type d’événement</label><select id="national-type"><option value="tous">Tous les événements</option><option value="brocante">Brocantes et vide-greniers</option></select></div>
           <div><label for="national-radius">Distance autour de la commune</label><select id="national-radius"><option value="0">Commune uniquement</option><option value="5">5 km</option><option value="10">10 km</option><option value="20">20 km</option><option value="30">30 km</option><option value="50">50 km</option></select></div>
@@ -152,9 +155,9 @@
         <div class="actions">
           <button id="national-today" type="button" class="secondary">Aujourd’hui</button>
           <button id="national-weekend" type="button" class="secondary">Ce week-end</button>
-          <button id="national-submit" type="submit">Rechercher les événements</button>
           <button type="button" class="secondary" id="national-dates-clear">Effacer les dates</button>
         </div>
+        <p><a href="#national-submit">Revenir au bouton de recherche</a></p>
       </form>
       <p id="national-status" role="status"></p><div id="national-results" class="results"></div>
       <nav id="national-pages" class="actions" aria-label="Pages des résultats nationaux" hidden><button type="button" class="secondary" id="national-previous">Page précédente</button><button type="button" class="secondary" id="national-next">Page suivante</button></nav>
@@ -927,6 +930,12 @@
       <strong>Publicité · en préparation</strong>
       <p>Emplacement réservé : aucune publicité ni suivi publicitaire n’est activé.</p>
     </aside>
+    <section aria-labelledby="comment-chercher">
+      <h2 id="comment-chercher">Comment trouver une sortie près de chez vous ?</h2>
+      <p>Saisissez une commune ou un code postal pour chercher des événements locaux, des brocantes et des vide-greniers. Vous pouvez aussi choisir un type d’événement, une distance ou des dates.</p>
+      <p>La recherche utilise notamment les données DATAtourisme. Leur couverture est partielle : consultez les autres pages de résultats et les agendas locaux proposés pour élargir vos recherches. Vérifiez les dates et le lieu auprès de la source avant de vous déplacer.</p>
+      <p><a href="#national">Rechercher une sortie par commune</a> · <a href="#autres">Consulter les agendas locaux</a></p>
+    </section>
     <section id="proposer-evenement" aria-labelledby="titre-proposer-evenement">
       <details id="proposal-panel">
       <summary id="titre-proposer-evenement">Ajouter un événement</summary>

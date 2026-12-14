@@ -1004,6 +1004,15 @@
   };
 
   const translations = {
+    'Gardez le lien avec vos proches, retrouvez vos rendez-vous et partagez des nouvelles du quotidien avec les personnes que vous autorisez.': 'Stay in touch with your loved ones, find your appointments and share everyday updates with the people you authorize.',
+    'Avec l’accord de votre proche, partagez des nouvelles et organisez les tâches et rendez-vous accessibles, même à distance.': 'With your loved one’s consent, share updates and organize the tasks and appointments you can access, even from a distance.',
+    'Après validation de votre compte, présentez votre activité, gérez vos disponibilités et retrouvez les demandes et tâches qui vous concernent.': 'Once your account is approved, present your services, manage your availability and find the requests and tasks that concern you.',
+    'La direction peut préparer des comptes individuels, y compris sans e-mail. Le partage du carnet avec les soignants demande l’accord du résident ou de son représentant légal vérifié.': 'Management can prepare individual accounts, including for people without email. Sharing the journal with care staff requires consent from the resident or their verified legal representative.',
+    'Comment organiser le quotidien avec un proche ?': 'How can you organize daily life with a loved one?',
+    'Discutez ensemble des besoins et des personnes avec qui partager les informations.': 'Discuss your needs together and decide whom to share information with.',
+    'Notez les rendez-vous et les tâches à organiser, puis répartissez-les selon les disponibilités de chacun.': 'Write down the appointments and tasks to organize, then share them according to everyone’s availability.',
+    'Gardez un moyen de contact adapté à votre proche et vérifiez régulièrement les informations importantes.': 'Keep a way to contact your loved one that suits them and regularly check important information.',
+    'Dans Génération Liaison, l’accès aux informations dépend des autorisations accordées. Le carnet est destiné aux nouvelles du quotidien, pas aux données de santé.': 'In Génération Liaison, access to information depends on the permissions granted. The journal is for everyday updates, not health data.',
     'Immatriculation de l’entreprise ou résidence': 'Company or facility registration',
     'Pays d’immatriculation': 'Country of registration',
     'Justificatif d’enregistrement (PDF, JPEG ou PNG, 10 Mo max.)': 'Registration document (PDF, JPEG or PNG, 10 MB max.)',
@@ -2385,6 +2394,10 @@
     'Impossible de confirmer la demande.': 'Unable to confirm the request.',
     'Impossible de charger les demandes d’accès.': 'Unable to load access requests.',
     'Découvrir la présentation': 'Explore the overview',
+    'Découvrir le carnet pour les seniors et personnes accompagnées': 'Explore the shared journal for older adults and people receiving support',
+    'Découvrir le carnet pour les proches et aidants': 'Explore the shared journal for family and caregivers',
+    'Découvrir le carnet pour les intervenants à domicile': 'Explore the shared journal for home service providers',
+    'Découvrir le carnet pour les entreprises et résidences': 'Explore the shared journal for businesses and residences',
     'Messages aux inscrits': 'Messages to registered users',
     'Destinataires': 'Recipients',
     'Titre': 'Title',

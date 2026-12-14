@@ -167,7 +167,7 @@ test('public agenda exposes a single canonical URL and serves its resources', as
     assert.equal(response.status, 200);
     const html = await response.text();
     assert.match(html, /<link rel="canonical" href="https:\/\/lmdjpa-create\.github\.io\/generation-liaison\/">/);
-    assert.match(html, /<title>Agenda près de chez vous : événements, brocantes et vide-greniers<\/title>/);
+    assert.match(html, /<title>Agenda près de chez vous : sorties et brocantes \| Génération Liaison<\/title>/);
     for (const [file, attribute, contentType] of [
       ['consultation.css', 'href', /text\/css/],
       ['public.js', 'src', /javascript/]
@@ -182,6 +182,71 @@ test('public agenda exposes a single canonical URL and serves its resources', as
       assert.equal(resource.status, 200, `${route} loads ${assetUrl}`);
       assert.match(resource.headers.get('content-type'), contentType);
     }
+  }
+});
+
+test('public profile pages describe their audiences and keep canonical URLs', async () => {
+  for (const [route, description, intro] of [
+    ['/seniors', /carnet de liaison gratuit pour les seniors/, /Gardez le lien avec vos proches/],
+    ['/aidants-familiaux', /carnet de liaison gratuit pour les aidants familiaux/, /Avec l’accord de votre proche/],
+    ['/intervenants-domicile', /Intervenants à domicile.*après validation/, /Après validation de votre compte/],
+    ['/residences-seniors', /Résidences seniors.*accord du résident/, /La direction peut préparer des comptes individuels/]
+  ]) {
+    const response = await fetch(`${baseUrl}${route}`);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.match(html, new RegExp(`<link rel="canonical" href="https://generation-liaison\\.fr${route}">`));
+    assert.match(html.match(/<meta name="description" content="([^"]+)">/)[1], description);
+    assert.match(html, intro);
+    if (route === '/aidants-familiaux') {
+      assert.match(html, /Comment organiser le quotidien avec un proche \?/);
+      assert.match(html, /pas aux données de santé/);
+    }
+  }
+});
+
+test('sitemap lists accessible canonical public pages without noindex directives', async () => {
+  const robots = await fetch(`${baseUrl}/robots.txt`);
+  assert.equal(robots.status, 200);
+  assert.match(await robots.text(), /Sitemap:\s*https:\/\/generation-liaison\.fr\/sitemap\.xml/i);
+
+  const sitemap = await fetch(`${baseUrl}/sitemap.xml`);
+  assert.equal(sitemap.status, 200);
+  const urls = Array.from((await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g), match => match[1]);
+  assert.ok(urls.includes('https://generation-liaison.fr/centre-aide.html'));
+  assert.equal(new Set(urls).size, urls.length);
+  for (const url of urls) {
+    const parsed = new URL(url);
+    assert.equal(parsed.origin, 'https://generation-liaison.fr');
+    const response = await fetch(`${baseUrl}${parsed.pathname}${parsed.search}`);
+    assert.equal(response.status, 200, url);
+    assert.doesNotMatch(response.headers.get('x-robots-tag') || '', /\bnoindex\b/i);
+    const html = await response.text();
+    assert.ok(html.includes(`rel="canonical" href="${url}"`), url);
+    assert.doesNotMatch(html, /<meta\s+name=["']robots["'][^>]*content=["'][^"']*\bnoindex\b/i);
+  }
+});
+
+test('public help page describes its content', async () => {
+  const response = await fetch(`${baseUrl}/centre-aide.html`);
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /<meta name="description" content="[^"]*compte[^"]*proches[^"]*messages/);
+  assert.match(html, /Comment demander l’accès au profil d’un proche/);
+});
+
+test('public page sharing metadata matches the page title, description and canonical URL', async () => {
+  for (const route of ['/seniors', '/aidants-familiaux', '/intervenants-domicile', '/residences-seniors', '/centre-aide.html']) {
+    const response = await fetch(`${baseUrl}${route}`);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    const title = html.match(/<title>([^<]+)<\/title>/)[1];
+    const description = html.match(/<meta name="description" content="([^"]+)">/)[1];
+    const canonical = html.match(/<link rel="canonical" href="([^"]+)">/)[1];
+    assert.ok(html.includes('<meta property="og:type" content="website">'));
+    assert.ok(html.includes(`<meta property="og:title" content="${title}">`));
+    assert.ok(html.includes(`<meta property="og:description" content="${description}">`));
+    assert.ok(html.includes(`<meta property="og:url" content="${canonical}">`));
   }
 });
 

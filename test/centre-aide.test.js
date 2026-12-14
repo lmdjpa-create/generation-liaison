@@ -7,7 +7,7 @@ const { browserPath, launchBrowser } = require('../entraide-independante/test/br
 
 test('help search, language, printable guide and no-script fallback', { skip: !browserPath }, async () => {
   const root = path.join(__dirname, '..');
-  const allowed = new Set(['centre-aide.html', 'centre-aide.js', 'language.js', 'presentation.css', 'accessibility.css', 'accessibility-controls.js', 'presentation-senior.html', 'presentation-proches.html', 'app-mobile.html', 'reset-password.html']);
+  const allowed = new Set(['centre-aide.html', 'centre-aide.js', 'language.js', 'presentation.css', 'accessibility.css', 'accessibility-controls.js', 'presentation-senior.html', 'presentation-proches.html', 'presentation-intervenants.html', 'presentation-residences.html', 'app-mobile.html', 'reset-password.html']);
   const server = http.createServer((req, res) => {
     const file = req.url === '/noscript' ? 'centre-aide.html' : req.url.slice(1);
     if (!allowed.has(file)) {
@@ -144,10 +144,26 @@ test('help search, language, printable guide and no-script fallback', { skip: !b
       await presentation.evaluate("window.generationLiaisonSetLanguage('en')");
       assert.equal(await presentation.text('.presentation-shell a[href="/centre-aide.html#help-association"]'), 'Help responding to a connection request');
       if (file === 'presentation-senior.html') {
+        assert.match(await presentation.text('.presentation-hero'), /Stay in touch with your loved ones/);
         assert.equal(await presentation.text('.presentation-shell a[href="/centre-aide.html#help-messages"]'), 'Help reading and sending messages');
       } else {
+        assert.equal(await presentation.text('#aidant-daily-guide'), 'How can you organize daily life with a loved one?');
+        assert.match(await presentation.text('section[aria-labelledby="aidant-daily-guide"]'), /permissions granted.*not health data/s);
         assert.equal(await presentation.text('.presentation-shell a[href="/centre-aide.html#help-request"]'), 'Help requesting access to a profile');
       }
+      await presentation.viewport(320, 800);
+      assert.equal(await presentation.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+      await presentation.close();
+    }
+    for (const [file, text] of [
+      ['presentation-intervenants.html', 'Once your account is approved'],
+      ['presentation-residences.html', 'Management can prepare individual accounts']
+    ]) {
+      const presentation = await browser.page(`${origin}/${file}`, "document.readyState === 'complete'");
+      await presentation.evaluate("window.generationLiaisonSetLanguage('en')");
+      assert.ok((await presentation.text('.presentation-hero')).includes(text));
+      await presentation.viewport(320, 800);
+      assert.equal(await presentation.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
       await presentation.close();
     }
     const app = await browser.page(`${origin}/app-mobile.html`, "document.readyState === 'complete' && !!window.generationLiaisonSetLanguage");

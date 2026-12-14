@@ -454,6 +454,21 @@ test('homepage proposals are individually collapsed and retain their description
   }
 });
 
+test('homepage presentation links describe each audience in French and English', () => {
+  const window = { localStorage: { getItem: () => 'en' } };
+  const document = { documentElement: {}, addEventListener() {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8'), { window, document });
+  for (const [page, text, english] of [
+    ['senior', 'Découvrir le carnet pour les seniors et personnes accompagnées', 'Explore the shared journal for older adults and people receiving support'],
+    ['proches', 'Découvrir le carnet pour les proches et aidants', 'Explore the shared journal for family and caregivers'],
+    ['intervenants', 'Découvrir le carnet pour les intervenants à domicile', 'Explore the shared journal for home service providers'],
+    ['residences', 'Découvrir le carnet pour les entreprises et résidences', 'Explore the shared journal for businesses and residences']
+  ]) {
+    assert.ok(source.includes(`<a href="/presentation-${page}.html">${text}</a>`));
+    assert.equal(window.generationLiaisonTranslate(text), english);
+  }
+});
+
 test('homepage explanations start closed while direct access and emergency information remain visible', () => {
   for (const summary of [
     'À qui s’adresse Génération Liaison ?', 'Voir les aperçus de l’interface senior',
@@ -546,7 +561,7 @@ test('privacy and health data information remains available near the top without
 });
 
 test('homepage exposes an indexable public agenda link', () => {
-  assert.match(source, /href="\/evenements">Agenda près de chez vous : sorties, brocantes et vide-greniers<\/a>/);
+  assert.match(source, /href="\/evenements">Agenda Génération Liaison : sorties, brocantes et vide-greniers près de chez vous<\/a>/);
   const sitemap = fs.readFileSync(path.join(__dirname, '..', 'sitemap.xml'), 'utf8');
   assert.doesNotMatch(sitemap, /https:\/\/generation-liaison\.fr\/evenements/);
 });

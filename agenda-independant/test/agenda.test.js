@@ -37,6 +37,12 @@ test('public sitemap lists only the canonical agenda page', async () => {
   const canonical = html.match(/<link rel="canonical" href="([^"]+)">/u);
   assert.ok(canonical);
   assert.deepEqual([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/gu)].map(match => match[1]), [canonical[1]]);
+  assert.match(html, /<title>Agenda près de chez vous : sorties et brocantes \| Génération Liaison<\/title>/u);
+  assert.match(html, /<meta property="og:title" content="Agenda près de chez vous \| Génération Liaison">/u);
+  assert.match(html, /<h2 id="comment-chercher">Comment trouver une sortie près de chez vous \?<\/h2>/u);
+  assert.match(html, /couverture est partielle.*Vérifiez les dates et le lieu auprès de la source/us);
+  assert.match(html, /href="#national">Rechercher une sortie par commune<\/a>/u);
+  assert.match(html, /href="#autres">Consulter les agendas locaux<\/a>/u);
 });
 
 test('date groups keep uncertain periods separate and order exact days', () => {
@@ -415,7 +421,7 @@ test('radius selection works on local and public agenda', { skip: !browserPath, 
     fetchDatatourisme: async () => new Response(JSON.stringify({ data: [further, nearby, outside], meta: { total: 26 } }))
   });
   const publicDir = path.resolve(__dirname, '..', '..', 'docs');
-  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261213i', 'public.js'], ['/consultation.css?v=20261213f', 'consultation.css']]);
+  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261214a', 'public.js'], ['/consultation.css?v=20261213f', 'consultation.css']]);
   const server = http.createServer(async (req, res) => {
     const filename = assets.get(req.url);
     if (!filename) { res.writeHead(404); res.end(); return; }
@@ -481,11 +487,13 @@ test('radius selection works on local and public agenda', { skip: !browserPath, 
             return {id: button.id, top: rect.top, left: rect.left, right: rect.right};
           });
         })()`);
-        assert.deepEqual(actions.map(action => action.id), ['national-today', 'national-weekend', 'national-submit', 'national-dates-clear']);
+        assert.deepEqual(actions.map(action => action.id), ['national-submit', 'national-today', 'national-weekend', 'national-dates-clear']);
+        assert.ok(actions[0].top < actions[1].top);
         if (width === 1200) {
-          assert.ok(actions.every(action => Math.abs(action.top - actions[0].top) < 1));
-          assert.ok(actions.slice(1).every((action, index) => action.left > actions[index].right));
+          assert.ok(actions.slice(1).every(action => Math.abs(action.top - actions[1].top) < 1));
+          assert.ok(actions.slice(2).every((action, index) => action.left > actions[index + 1].right));
         }
+        assert.match(await page.text('#national-form'), /Les dates filtrent uniquement la page de résultats affichée/u);
       }
       if (width < 600) {
         assert.ok(Math.abs(layout.first.left - layout.second.left) < 1);
@@ -496,6 +504,10 @@ test('radius selection works on local and public agenda', { skip: !browserPath, 
       }
     }
     await page.viewport(1200, 900);
+    if (page === publicPage) {
+      await page.click('#national-form a[href="#national-submit"]');
+      assert.equal(await page.evaluate('document.activeElement.id'), 'national-submit');
+    }
     assert.equal(await page.evaluate("document.querySelectorAll('.primary-search input[type=search]').length"), 1);
     assert.equal(await page.evaluate("document.querySelector('.primary-search .commune-help')"), null);
     assert.equal(await page.evaluate("document.querySelector('.primary-search').textContent.includes('La recherche propose aussi les communes correspondantes')"), false);
@@ -594,7 +606,7 @@ test('one search combines events and commune choices without mixing homonyms', {
     fetchDatatourisme: async () => new Response(JSON.stringify({ data: records, meta: { total: 2 } }))
   });
   const publicDir = path.resolve(__dirname, '..', '..', 'docs');
-  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261213i', 'public.js'], ['/consultation.css?v=20261213f', 'consultation.css']]);
+  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261214a', 'public.js'], ['/consultation.css?v=20261213f', 'consultation.css']]);
   const server = http.createServer(async (req, res) => {
     const filename = assets.get(req.url);
     if (!filename) { res.writeHead(404); res.end(); return; }
@@ -699,7 +711,7 @@ test('public search places advertising placeholders after every ten visible resu
   skip: !browserPath, timeout: 120000
 }, async t => {
   const publicDir = path.resolve(__dirname, '..', '..', 'docs');
-  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261213i', 'public.js'], ['/consultation.css?v=20261213f', 'consultation.css']]);
+  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261214a', 'public.js'], ['/consultation.css?v=20261213f', 'consultation.css']]);
   const server = http.createServer(async (req, res) => {
     const filename = assets.get(req.url);
     if (!filename) { res.writeHead(404); res.end(); return; }
@@ -1666,6 +1678,14 @@ test('public site automatically displays and updates a bounded national preview'
   await page.wait("window.previewRequests.length === 2 && document.querySelectorAll('#national-results article').length === 1");
   assert.equal(await page.text('#national-status'), '');
   assert.equal(await page.evaluate("new URL(window.previewRequests[1].url).searchParams.get('page')"), '2');
+  await page.evaluate(`(() => {
+    const start = document.getElementById('date-start');
+    start.value = '9999-12-30';
+    start.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  assert.match(await page.text('#national-status'), /modifiez ou effacez les dates ; consultez les autres pages ; recherchez une commune/u);
+  await page.click('#national-dates-clear');
+  assert.equal(await page.text('#national-status'), '');
   const pending = await browser.page(`${base}?pending`, "typeof window.finishPreview === 'function' && !!document.getElementById('national-submit')");
   assert.equal(await pending.evaluate("document.getElementById('national-submit').disabled"), false);
   await pending.fill('#national-city', 'Paris');
@@ -1676,6 +1696,8 @@ test('public site automatically displays and updates a bounded national preview'
   assert.equal(await error.evaluate("document.querySelectorAll('#national-results article').length"), 0);
   const empty = await browser.page(`${base}?empty`, "document.getElementById('national-status')?.textContent.includes('Aucun événement')");
   assert.equal(await empty.evaluate("document.querySelectorAll('#national-results article').length"), 0);
+  assert.match(await empty.text('#national-status'), /recherchez une commune ou un code postal/u);
+  assert.doesNotMatch(await empty.text('#national-status'), /autres pages|effacez les dates/u);
   const multi = await browser.page(`${base}?multi`, "document.querySelectorAll('#national-results article').length === 3");
   assert.deepEqual(await multi.evaluate("[...document.querySelectorAll('#national-results .date-label')].map(e => e.textContent)"),
     ['lundi 15 juin 2099', 'mardi 16 juin 2099', 'Dates multiples ou à vérifier']);
@@ -1711,7 +1733,7 @@ test('public site searches open sources without accessing or writing local data'
   const publicDir = path.resolve(__dirname, '..', '..', 'docs');
   const allowed = new Map([
     ['/', ['index.html', 'text/html; charset=utf-8']],
-    ['/public.js?v=20261213i', ['public.js', 'text/javascript; charset=utf-8']],
+    ['/public.js?v=20261214a', ['public.js', 'text/javascript; charset=utf-8']],
     ['/consultation.css?v=20261213f', ['consultation.css', 'text/css; charset=utf-8']]
   ]);
   const requests = [];
@@ -1780,7 +1802,7 @@ test('public site searches open sources without accessing or writing local data'
   assert.equal(await fs.readFile(path.join(publicDir, 'consultation.css'), 'utf8'),
     await fs.readFile(path.resolve(__dirname, '..', 'consultation.css'), 'utf8'));
   assert.match(await page.evaluate('document.title'), /Agenda près de chez vous/u);
-  assert.match(await page.evaluate("document.querySelector('meta[name=description]').content"), /sortie.*événements locaux, brocantes et vide-greniers en France et outre-mer.*annuaire/u);
+  assert.match(await page.evaluate("document.querySelector('meta[name=description]').content"), /sorties, brocantes et vide-greniers par commune ou code postal en France et outre-mer.*agendas locaux/u);
   assert.match(await page.evaluate("document.querySelector('header p').textContent"), /sortie.*annuaire d’agendas locaux/u);
   assert.match(await page.evaluate("document.querySelector('meta[name=robots]').content"), /index.*follow/u);
   assert.equal(await page.evaluate("document.querySelector('meta[property=\"og:url\"]').content"), 'https://lmdjpa-create.github.io/generation-liaison/');
@@ -2545,7 +2567,7 @@ test('public site searches open sources without accessing or writing local data'
   assert.equal(await page.evaluate("document.querySelector('section[aria-labelledby=collectivites]').nextElementSibling.id"), 'publicite-entre-agendas');
   assert.equal(await page.evaluate("document.getElementById('publicite-entre-agendas').nextElementSibling.getAttribute('aria-labelledby')"), 'autres');
   assert.equal(await page.evaluate("document.querySelector('section[aria-labelledby=autres]').nextElementSibling.className"), 'ad-slot');
-  assert.deepEqual(requests.filter(request => request.path !== '/favicon.ico').map(request => request.path).sort(), ['/', '/consultation.css?v=20261213f', '/public.js?v=20261213i']);
+  assert.deepEqual(requests.filter(request => request.path !== '/favicon.ico').map(request => request.path).sort(), ['/', '/consultation.css?v=20261213f', '/public.js?v=20261214a']);
   const national = { ...sourceRecord, Nom_du_POI: '<img src=x onerror=alert(1)>', Code_postal_et_commune: '65360#Saint-Martin',
     Periodes_regroupees: '2027-06-15<->2027-06-16|2027-02-29<->2027-03-01' };
   await page.evaluate(`window.publicRequests = []; window.fetch = async (input, options) => {
@@ -2636,9 +2658,11 @@ test('public site searches open sources without accessing or writing local data'
   assert.match(await page.text('#national-status'), /65360/u);
   await page.evaluate("(() => { const input = document.getElementById('date-start'); input.value = '9999-12-30'; input.dispatchEvent(new Event('input', { bubbles: true })); })()");
   assert.match(await page.text('#national-status'), /0 résultat\(s\).*filtre de dates/us);
+  assert.match(await page.text('#national-status'), /Aucun événement affiché sur cette page : modifiez ou effacez les dates ; consultez les autres pages ; essayez une autre commune/u);
   assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 0);
   await page.evaluate("(() => { const input = document.getElementById('date-start'); input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); })()");
   assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 4);
+  assert.doesNotMatch(await page.text('#national-status'), /Aucun événement affiché/u);
   assert.equal(await page.evaluate("document.getElementById('national-pages').hidden"), false);
   await page.evaluate(`(() => {
     document.getElementById('date-start').value = '2027-06-17';
@@ -2740,6 +2764,12 @@ test('public site searches open sources without accessing or writing local data'
 
   await page.select('#commune-department', '');
   await page.fill('#national-city', 'Saint-Martin');
+  await page.evaluate(`window.fetch = async input => new URL(input).hostname === 'geo.api.gouv.fr'
+    ? new Response('[]') : new Response(JSON.stringify({data: [], meta: {total: 0}}))`);
+  await page.click('#national-submit');
+  await page.wait("document.getElementById('national-status').textContent.includes('Aucun événement affiché')");
+  assert.match(await page.text('#national-status'), /essayez une autre commune, un autre type ou une autre distance/u);
+  assert.doesNotMatch(await page.text('#national-status'), /autres pages|effacez les dates/u);
   await page.evaluate(`window.fetch = input => new URL(input).hostname === 'geo.api.gouv.fr'
     ? Promise.resolve(new Response('[]'))
     : new Promise(resolve => { window.finishOldNational = resolve; })`);
