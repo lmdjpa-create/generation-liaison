@@ -625,7 +625,7 @@ async function refreshAdmin() {
     const card = document.createElement('article');
     card.className = 'post';
     const content = document.createElement('p');
-    content.textContent = `Message : ${report.text}\nMotif : ${report.reason}`;
+    content.textContent = `Message : ${formatEventText(report.text, report.event_date)}\nMotif : ${report.reason}`;
     card.append(content, button('Marquer comme traité', async () => {
       await request(`/api/admin/reports/${report.id}`, { method: 'POST', body: {} });
       status('Signalement marqué comme traité.');

@@ -553,7 +553,8 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
       if (url.pathname === '/api/admin/posts' && req.method === 'GET') {
         account(req, true);
         const posts = db.prepare("SELECT id,alias,city,text,type,status,created_at,source_link,category,EXISTS(SELECT 1 FROM post_videos WHERE post_id=posts.id) AS has_video,EXISTS(SELECT 1 FROM post_images WHERE post_id=posts.id) AS has_image,(SELECT event_link FROM event_announcements WHERE post_id=posts.id) AS event_link,(SELECT event_date FROM event_announcements WHERE post_id=posts.id) AS event_date FROM posts WHERE status IN ('pending','published') ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END,created_at DESC,id DESC LIMIT 100").all();
-        const reports = db.prepare("SELECT r.id,r.post_id,r.reason,r.created_at,p.text FROM reports r JOIN posts p ON p.id=r.post_id WHERE r.status='open' ORDER BY r.created_at LIMIT 100").all();
+        const reports = db.prepare("SELECT r.id,r.post_id,r.reason,r.created_at,p.text,(SELECT event_date FROM event_announcements WHERE post_id=p.id) AS event_date FROM reports r JOIN posts p ON p.id=r.post_id WHERE r.status='open' ORDER BY r.created_at LIMIT 100").all();
+        reports.forEach(report => { if (report.event_date === null) delete report.event_date; });
         return send(200, { posts: posts.map(omitEmptyEventLink), reports });
       }
       const moderation = url.pathname.match(/^\/api\/admin\/posts\/([^/]+)$/u);

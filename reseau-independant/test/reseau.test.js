@@ -2351,6 +2351,10 @@ test('moderation displays the proposed event link before it appears in the feed'
     await page.wait("document.querySelector('#feed .post-reactions [data-kind=favorite]')?.getAttribute('aria-pressed') === 'true'");
     await page.click('#my-favorites summary');
     await page.wait("document.getElementById('favorites-list').textContent.includes('Date : 12/03/2027')");
+    assert.equal((await app.request(`/api/posts/${event.body.id}/report`, { method: 'POST', token: member, data: { reason: 'À vérifier' } })).status, 201);
+    await page.click('#refresh-admin');
+    await page.wait("document.getElementById('reports').textContent.includes('Date : 12/03/2027')");
+    assert.match(await page.text('#reports'), /Motif : À vérifier/);
   } finally { await browser.close(); await app.close(); }
 });
 
@@ -2607,10 +2611,13 @@ test('event list formats only matching generated dates', { skip: !browserPath, t
     event.run('date-match', '2027-03-12');
     insert.run('date-other', owner, 'Camille', 'Lyon', 'Événement : Atelier\nDate : 2027-03-13\nTexte ancien', '2026-01-02');
     event.run('date-other', '2027-03-12');
-    const page = await browser.page(`${app.origin}/evenements`, "document.querySelectorAll('#announcements-list .post').length === 2");
+    insert.run('date-multiline', owner, 'Camille', 'Lyon', 'Événement : Une sortie\nsur deux lignes\nDate : 2027-03-12 à 14:30\nRepère : 2027-03-12', '2026-01-03');
+    event.run('date-multiline', '2027-03-12');
+    const page = await browser.page(`${app.origin}/evenements`, "document.querySelectorAll('#announcements-list .post').length === 3");
     const texts = await page.evaluate("[...document.querySelectorAll('#announcements-list .post > p')].map(item => item.textContent)");
     assert.ok(texts.includes('Événement : Bal\nDate : 12/03/2027\nRepère : 2027-03-12'));
     assert.ok(texts.includes('Événement : Atelier\nDate : 2027-03-13\nTexte ancien'));
+    assert.ok(texts.includes('Événement : Une sortie\nsur deux lignes\nDate : 12/03/2027 à 14:30\nRepère : 2027-03-12'));
   } finally { await browser.close(); await app.close(); }
 });
 
@@ -2745,6 +2752,7 @@ test('separate accounts, approval, reports and session expiry', async () => {
     assert.equal((await app.request(`/api/posts/${id}/report`, { method: 'POST', token: member, data: { reason: 'À vérifier' } })).status, 409);
     const reports = (await app.request('/api/admin/posts', { token: admin })).body.reports;
     assert.equal(reports.length, 1);
+    assert.equal('event_date' in reports[0], false);
     assert.equal((await app.request(`/api/admin/reports/${reports[0].id}`, { method: 'POST', token: admin })).status, 200);
     assert.equal((await app.request(`/api/admin/posts/${id}`, { method: 'POST', token: admin, data: { action: 'remove' } })).status, 200);
     assert.equal((await app.request('/api/posts')).body.posts.length, 1);
