@@ -8,6 +8,8 @@ let verificationRequired = false;
 let feedFilter = 'tous';
 let feedQuery = '';
 let feedCity = '';
+let feedCategory = '';
+let feedSort = 'recent';
 let feedRevision = 0;
 let nextCursor = null;
 let renderedPostCount = 0;
@@ -16,14 +18,20 @@ let serviceDraftRevision;
 let serviceDraftBusy = false;
 let myPostsRevision = 0;
 let myPostsCursor = null;
+let favoritesRevision = 0;
+let favoritesCursor = null;
+let reactionVersion = 0;
+const reactionPending = new Map();
 const adminVideoUrls = new Set();
 const myVideoUrls = new Set();
+let postPreviewUrl = '';
 const node = id => document.getElementById(id);
 const status = message => { node('status').textContent = message; };
+const categoryLabel = value => [...node('post-category').options].find(option => option.value === value)?.textContent || '';
 
 window.addEventListener('beforeunload', event => {
-  const unsent = node('message').value.trim() || node('video-file').files.length ||
-    ['event-alias', 'event-title', 'event-city', 'event-date', 'event-time', 'event-description']
+  const unsent = node('message').value.trim() || node('post-link').value.trim() || node('post-category').value || node('video-file').files.length ||
+    ['event-alias', 'event-title', 'event-city', 'event-date', 'event-time', 'event-description', 'event-link', 'event-category']
       .some(id => node(id).value.trim());
   if (token && unsent) {
     event.preventDefault();
@@ -65,6 +73,17 @@ function updateSession() {
     node('my-posts-status').textContent = '';
     node('my-posts-filter').value = '';
     node('my-posts-more').hidden = true;
+    favoritesRevision++;
+    favoritesCursor = null;
+    reactionPending.clear();
+    node('my-favorites').open = false;
+    node('favorites-list').replaceChildren();
+    node('favorites-status').textContent = '';
+    node('favorites-more').hidden = true;
+    document.querySelectorAll('.post-reactions').forEach(group => {
+      updateReactionGroup(group, { liked: false, favorite: false, likes_count: Number(group.dataset.likesCount) });
+      group.querySelectorAll('button').forEach(control => { control.disabled = false; });
+    });
     serviceDraftRevision = undefined;
     serviceDraftBusy = false;
     serviceSessionToken = token;
@@ -120,23 +139,23 @@ function releaseVideos(urls) {
   urls.clear();
 }
 
-async function showPrivateVideo(post, card, session, urls, allowed) {
-  if (card.querySelector('video')) return;
-  const response = await fetch(`/api/posts/${post.id}/video`, { headers: { Authorization: `Bearer ${session}` } });
+async function showPrivateMedia(post, card, session, urls, allowed, kind = 'video') {
+  const isImage = kind === 'image';
+  if (card.querySelector(isImage ? 'img' : 'video')) return;
+  const response = await fetch(`/api/posts/${post.id}/${kind}`, { headers: { Authorization: `Bearer ${session}` } });
   if (response.status === 401 && session && token === session) {
     token = ''; role = ''; updateSession();
     status('Votre session a expiré. Reconnectez-vous.');
   }
-  if (!response.ok) throw new Error('Impossible de charger la vidéo.');
+  if (!response.ok) throw new Error(isImage ? 'Impossible de charger la photo.' : 'Impossible de charger la vidéo.');
   const blob = await response.blob();
   if (!card.isConnected || token !== session || !allowed()) return;
   const url = URL.createObjectURL(blob);
   urls.add(url);
-  const player = document.createElement('video');
-  player.controls = true;
-  player.preload = 'metadata';
+  const player = document.createElement(isImage ? 'img' : 'video');
+  if (isImage) player.alt = `Photo de ${post.alias}`;
+  else { player.controls = true; player.preload = 'metadata'; player.setAttribute('aria-label', `Vidéo de ${post.alias}`); }
   player.src = url;
-  player.setAttribute('aria-label', `Vidéo de ${post.alias}`);
   card.append(player);
 }
 
@@ -168,12 +187,21 @@ async function refreshMyPosts({ append = false } = {}) {
       card.className = 'post';
       const kind = document.createElement('span');
       kind.className = 'post-category';
-      kind.textContent = post.is_event ? 'Événement' : post.type === 'professionnel' ? 'Professionnels' : 'Vie locale';
+      kind.textContent = `${post.is_event ? 'Événement' : post.type === 'professionnel' ? 'Professionnels' : 'Vie locale'}${post.category ? ` · ${categoryLabel(post.category)}` : ''}`;
       const state = document.createElement('strong');
       state.textContent = post.status === 'pending' ? 'En attente de validation' : post.status === 'published' ? 'Publiée' : 'Retirée';
+      const date = document.createElement('time');
+      date.dateTime = post.created_at;
+      date.textContent = `Envoyée le ${new Date(post.created_at).toLocaleString('fr-FR')}`;
       const details = document.createElement('p');
       details.textContent = `${post.alias} · ${post.city}\n${post.text}`;
-      card.append(kind, state, details);
+      card.append(kind, state, date, details);
+      const sourceLink = post.is_event ? post.event_link : post.source_link;
+      if (sourceLink) {
+        const source = document.createElement('p');
+        source.textContent = `${post.is_event ? 'Lien proposé' : 'Source proposée'} : ${sourceLink}`;
+        card.append(source);
+      }
       if (!post.is_event) {
         const reuse = document.createElement('button');
         reuse.type = 'button';
@@ -188,16 +216,18 @@ async function refreshMyPosts({ append = false } = {}) {
             node('my-posts-status').textContent = 'Attendez la fin de l’envoi avant de reprendre ce texte.';
             return;
           }
-          const hasDraft = ['alias', 'city', 'message'].some(id => node(id).value.trim()) || node('video-file').files.length > 0;
+          const hasDraft = ['alias', 'city', 'message', 'post-link', 'post-category'].some(id => node(id).value.trim()) || node('video-file').files.length > 0;
           if (hasDraft && !confirm('Remplacer la saisie en cours dans le formulaire ?')) return;
           node('post-type').value = post.type;
+          node('post-category').value = post.category || '';
           node('alias').value = post.alias;
           node('city').value = post.city;
           node('message').value = post.text;
+          node('post-link').value = post.source_link || '';
           node('video-file').value = '';
           clearPostPreview();
-          node('post-status').textContent = post.has_video
-            ? 'Texte repris, non envoyé. Sélectionnez à nouveau une vidéo si vous souhaitez en joindre une.'
+          node('post-status').textContent = post.has_video || post.has_image
+            ? post.has_image ? 'Texte repris, non envoyé. Sélectionnez à nouveau une photo si vous souhaitez en joindre une.' : 'Texte repris, non envoyé. Sélectionnez à nouveau une vidéo si vous souhaitez en joindre une.'
             : 'Texte repris, non envoyé. Vous pouvez le modifier avant de l’envoyer.';
           node('my-posts-status').textContent = node('post-status').textContent;
           node('message').focus();
@@ -215,7 +245,25 @@ async function refreshMyPosts({ append = false } = {}) {
           preview.textContent = 'Voir ma vidéo';
           preview.addEventListener('click', async () => {
             preview.disabled = true;
-            try { await showPrivateVideo(post, card, session, myVideoUrls, () => true); }
+            try { await showPrivateMedia(post, card, session, myVideoUrls, () => true); }
+            catch (error) { if (token === session) node('my-posts-status').textContent = error.message; }
+            finally { preview.disabled = false; }
+          });
+          card.append(preview);
+        }
+      }
+      if (post.has_image) {
+        const label = document.createElement('p');
+        label.textContent = 'Publication avec photo';
+        card.append(label);
+        if (post.status !== 'removed') {
+          const preview = document.createElement('button');
+          preview.type = 'button';
+          preview.className = 'secondary';
+          preview.textContent = 'Voir ma photo';
+          preview.addEventListener('click', async () => {
+            preview.disabled = true;
+            try { await showPrivateMedia(post, card, session, myVideoUrls, () => true, 'image'); }
             catch (error) { if (token === session) node('my-posts-status').textContent = error.message; }
             finally { preview.disabled = false; }
           });
@@ -235,6 +283,7 @@ async function refreshMyPosts({ append = false } = {}) {
             if (token !== session) return;
             node('my-posts-status').textContent = 'Publication retirée.';
             await refreshMyPosts();
+            if (node('my-favorites').open) refreshFavorites();
             refreshFeed().catch(error => status(error.message));
           } catch (error) {
             if (token === session) node('my-posts-status').textContent = error.message;
@@ -259,6 +308,111 @@ node('my-posts-filter').addEventListener('change', () => refreshMyPosts());
 node('my-posts-refresh').addEventListener('click', () => refreshMyPosts());
 node('my-posts-more').addEventListener('click', () => refreshMyPosts({ append: true }));
 
+async function refreshFavorites({ append = false } = {}) {
+  const session = token;
+  const cursor = append ? favoritesCursor : null;
+  if (!session || (append && !cursor)) return;
+  const revision = ++favoritesRevision;
+  const version = reactionVersion;
+  const list = node('favorites-list');
+  const more = node('favorites-more');
+  if (!append) {
+    list.replaceChildren();
+    favoritesCursor = null;
+    more.hidden = true;
+  }
+  more.disabled = true;
+  node('favorites-status').textContent = 'Chargement de vos favoris…';
+  try {
+    const result = await request(cursor ? `/api/favorites?before=${encodeURIComponent(cursor)}` : '/api/favorites');
+    if (revision !== favoritesRevision || token !== session) return;
+    if (version !== reactionVersion) return refreshFavorites();
+    result.posts.forEach(post => list.append(postCard(post)));
+    favoritesCursor = result.nextCursor;
+    more.hidden = !favoritesCursor;
+    node('favorites-status').textContent = list.childElementCount ? '' : 'Vous n’avez pas encore de favoris visibles.';
+  } catch (error) {
+    if (revision === favoritesRevision && token === session) node('favorites-status').textContent = error.message;
+  } finally {
+    if (revision === favoritesRevision && token === session) more.disabled = false;
+  }
+}
+node('my-favorites').addEventListener('toggle', () => { if (node('my-favorites').open) refreshFavorites(); });
+node('favorites-refresh').addEventListener('click', () => refreshFavorites());
+node('favorites-more').addEventListener('click', () => refreshFavorites({ append: true }));
+
+function updateReactionGroup(group, state) {
+  group.dataset.liked = String(state.liked);
+  group.dataset.favorite = String(state.favorite);
+  group.dataset.likesCount = String(state.likes_count);
+  const like = group.querySelector('[data-kind="like"]');
+  const favorite = group.querySelector('[data-kind="favorite"]');
+  like.setAttribute('aria-pressed', String(state.liked));
+  like.textContent = `${state.liked ? '♥' : '♡'} J’aime (${state.likes_count})`;
+  favorite.setAttribute('aria-pressed', String(state.favorite));
+  favorite.textContent = state.favorite ? '★ Retirer des favoris' : '☆ Ajouter aux favoris';
+}
+function reactionGroup(post) {
+  const group = document.createElement('div');
+  group.className = 'post-reactions';
+  group.dataset.postId = post.id;
+  for (const kind of ['like', 'favorite']) {
+    const control = document.createElement('button');
+    control.type = 'button';
+    control.className = 'secondary';
+    control.dataset.kind = kind;
+    control.disabled = reactionPending.has(post.id);
+    control.addEventListener('click', async () => {
+      if (reactionPending.has(post.id)) return;
+      if (!token) {
+        node('account-details').open = true;
+        node('email').focus();
+        status('Connectez-vous pour aimer ou enregistrer une publication.');
+        return;
+      }
+      if (verificationRequired && !emailVerified) {
+        node('account-details').open = true;
+        node('verify-email').open = true;
+        status('Vérifiez votre adresse e-mail avant cette action.');
+        return;
+      }
+      const session = token;
+      const active = kind === 'like' ? group.dataset.liked !== 'true' : group.dataset.favorite !== 'true';
+      const fromFavorites = Boolean(group.closest('#favorites-list'));
+      const operation = {};
+      reactionPending.set(post.id, operation);
+      const controls = [...document.querySelectorAll('.post-reactions')]
+        .filter(item => item.dataset.postId === post.id)
+        .flatMap(item => [...item.querySelectorAll('button')]);
+      controls.forEach(item => { item.disabled = true; });
+      try {
+        const state = await request(`/api/posts/${post.id}/reaction`, { method: 'POST', body: { kind, active } });
+        if (token !== session) return;
+        reactionVersion++;
+        document.querySelectorAll('.post-reactions').forEach(item => {
+          if (item.dataset.postId === post.id) updateReactionGroup(item, state);
+        });
+        if (kind === 'favorite' && node('my-favorites').open) {
+          await refreshFavorites();
+          if (!active && fromFavorites && token === session) node('my-favorites').querySelector('summary').focus();
+        }
+      } catch (error) {
+        if (token === session) status(error.message);
+      } finally {
+        if (reactionPending.get(post.id) === operation) {
+          reactionPending.delete(post.id);
+          document.querySelectorAll('.post-reactions').forEach(item => {
+            if (item.dataset.postId === post.id) item.querySelectorAll('button').forEach(button => { button.disabled = false; });
+          });
+        }
+      }
+    });
+    group.append(control);
+  }
+  updateReactionGroup(group, { liked: Boolean(post.liked), favorite: Boolean(post.favorite), likes_count: post.likes_count });
+  return group;
+}
+
 function postCard(post, admin = false) {
   const card = document.createElement('article');
   card.className = 'post';
@@ -270,8 +424,26 @@ function postCard(post, admin = false) {
   date.textContent = new Date(post.created_at).toLocaleString('fr-FR');
   const category = document.createElement('span');
   category.className = 'post-category';
-  category.textContent = post.type === 'professionnel' ? 'Professionnels' : 'Vie locale';
+  category.textContent = `${post.type === 'professionnel' ? 'Professionnels' : 'Vie locale'}${post.category ? ` · ${categoryLabel(post.category)}` : ''}`;
   card.append(category, title, content, date);
+  if (post.event_link) {
+    const link = document.createElement('a');
+    link.href = post.event_link;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.referrerPolicy = 'no-referrer';
+    link.textContent = admin ? `Lien à vérifier : ${post.event_link}` : 'Voir l’événement (site externe)';
+    card.append(link);
+  }
+  if (post.source_link) {
+    const link = document.createElement('a');
+    link.href = post.source_link;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.referrerPolicy = 'no-referrer';
+    link.textContent = admin ? `Lien à vérifier : ${post.source_link}` : `Voir la source : ${new URL(post.source_link).hostname} (site externe)`;
+    card.append(link);
+  }
   if (!admin && post.type === 'local') {
     const cityButton = button(`Voir les nouvelles de ${post.city}`, async () => {
       selectFeedFilter('local');
@@ -285,7 +457,7 @@ function postCard(post, admin = false) {
   if (post.has_video) {
     if (admin) {
       card.append(button('Voir la vidéo', async () => {
-        await showPrivateVideo(post, card, token, adminVideoUrls, () => role === 'admin');
+        await showPrivateMedia(post, card, token, adminVideoUrls, () => role === 'admin');
       }));
     } else {
       const player = document.createElement('video');
@@ -296,6 +468,19 @@ function postCard(post, admin = false) {
       card.append(player);
     }
   }
+  if (post.has_image) {
+    if (admin) {
+      card.append(button('Voir la photo', async () => {
+        await showPrivateMedia(post, card, token, adminVideoUrls, () => role === 'admin', 'image');
+      }));
+    } else {
+      const image = document.createElement('img');
+      image.src = `/api/posts/${post.id}/image`;
+      image.alt = `Photo de ${post.alias}`;
+      card.append(image);
+    }
+  }
+  if (!admin) card.append(reactionGroup(post));
   return card;
 }
 
@@ -316,8 +501,10 @@ function updateFeedOverview(state = 'ready') {
   const parts = [`Fil : ${labels[feedFilter]}`];
   if (feedCity) parts.push(`Commune : ${feedCity}`);
   if (feedQuery) parts.push(`Recherche : ${feedQuery}`);
+  if (feedCategory) parts.push(`Type : ${node('feed-category').selectedOptions[0].textContent}`);
+  if (feedSort === 'oldest') parts.push('Tri : plus anciennes d’abord');
   node('feed-scope').textContent = parts.join(' · ');
-  node('reset-feed').hidden = feedFilter === 'tous' && !feedCity && !feedQuery;
+  node('reset-feed').hidden = feedFilter === 'tous' && !feedCity && !feedQuery && !feedCategory && feedSort === 'recent';
   node('feed-count').textContent = state === 'loading' ? 'Chargement des publications…'
     : state === 'error' ? 'Impossible de charger les publications.'
       : `${renderedPostCount} publication${renderedPostCount === 1 ? '' : 's'} affichée${renderedPostCount === 1 ? '' : 's'}${nextCursor ? ' · D’autres publications sont disponibles.' : '.'}`;
@@ -325,9 +512,13 @@ function updateFeedOverview(state = 'ready') {
 
 async function refreshFeed({ append = false } = {}) {
   const revision = ++feedRevision;
+  const session = token;
+  const version = reactionVersion;
   const filter = feedFilter;
   const query = feedQuery;
   const city = feedCity;
+  const category = feedCategory;
+  const sort = feedSort;
   const first = node('feed-first');
   const rest = node('feed-rest');
   const more = node('load-more');
@@ -348,25 +539,30 @@ async function refreshFeed({ append = false } = {}) {
     if (filter !== 'tous') params.set('type', filter);
     if (query) params.set('q', query);
     if (city) params.set('city', city);
+    if (category) params.set('category', category);
+    if (sort !== 'recent') params.set('sort', sort);
     if (cursor) params.set('before', cursor);
     const suffix = params.toString();
     ({ posts, nextCursor: next } = await request(suffix ? `/api/posts?${suffix}` : '/api/posts'));
   } catch (error) {
     if (revision !== feedRevision) return;
+    if (token !== session) return token ? undefined : refreshFeed();
     if (!append) first.textContent = 'Impossible de charger les publications.';
     more.disabled = false;
     updateFeedOverview('error');
     throw error;
   }
   if (revision !== feedRevision) return;
+  if (token !== session) return token ? undefined : refreshFeed();
+  if (version !== reactionVersion) return refreshFeed();
   if (!append) first.replaceChildren();
   if (!append && !posts.length) {
     const empty = document.createElement('div');
     empty.className = 'empty-feed';
     const heading = document.createElement('strong');
-    heading.textContent = query || city ? 'Aucun résultat pour cette recherche' : filter === 'local' ? 'Pas encore de nouvelles locales' : 'Le fil attend ses premières nouvelles';
+    heading.textContent = query || city || category ? 'Aucun résultat pour cette recherche' : filter === 'local' ? 'Pas encore de nouvelles locales' : 'Le fil attend ses premières nouvelles';
     const description = document.createElement('p');
-    description.textContent = query || city ? 'Essayez un autre mot ou une autre commune.' : filter === 'local'
+    description.textContent = query || city || category ? 'Essayez un autre mot, une autre commune ou un autre type.' : filter === 'local'
       ? 'Partagez une nouvelle de votre commune après connexion.'
       : 'Partagez une nouvelle locale ou un projet professionnel après connexion.';
     empty.append(heading, description);
@@ -417,6 +613,7 @@ async function refreshAdmin() {
       await request(`/api/admin/posts/${post.id}`, { method: 'POST', body: { action: 'remove' } });
       status('Publication retirée.');
       await Promise.all([refreshAdmin(), refreshFeed()]);
+      if (node('my-favorites').open) await refreshFavorites();
     }));
     container.append(card);
   });
@@ -452,14 +649,26 @@ async function authenticate(url) {
   await Promise.all([refreshFeed(), refreshAdmin()]);
 }
 
+let authenticationPending = false;
+async function submitAuthentication(url) {
+  const form = node('account-form');
+  if (authenticationPending || !form.reportValidity()) return;
+  authenticationPending = true;
+  const controls = form.querySelectorAll('input, button');
+  controls.forEach(control => { control.disabled = true; });
+  status(url === '/api/register' ? 'Création du compte en cours…' : 'Connexion en cours…');
+  try { await authenticate(url); }
+  catch (error) { status(error.message); }
+  finally {
+    controls.forEach(control => { control.disabled = false; });
+    authenticationPending = false;
+  }
+}
 node('account-form').addEventListener('submit', event => {
   event.preventDefault();
-  authenticate('/api/login').catch(error => status(error.message));
+  submitAuthentication('/api/login');
 });
-node('register').addEventListener('click', () => {
-  if (!node('account-form').reportValidity()) return;
-  authenticate('/api/register').catch(error => status(error.message));
-});
+node('register').addEventListener('click', () => submitAuthentication('/api/register'));
 node('send-verification').addEventListener('click', async event => {
   const button = event.currentTarget;
   button.disabled = true;
@@ -516,8 +725,8 @@ node('recovery-reset-form').addEventListener('submit', async event => {
   finally { button.disabled = false; }
 });
 node('logout').addEventListener('click', async () => {
-  const unsent = ['alias', 'city', 'message', 'event-alias', 'event-title', 'event-city', 'event-date', 'event-time',
-    'event-description', 'service-title', 'service-city', 'service-description'].some(id => node(id).value.trim()) ||
+  const unsent = ['alias', 'city', 'message', 'post-link', 'post-category', 'event-alias', 'event-title', 'event-city', 'event-date', 'event-time',
+    'event-description', 'event-link', 'event-category', 'service-title', 'service-city', 'service-description'].some(id => node(id).value.trim()) ||
     node('video-file').files.length > 0;
   if (unsent && !confirm('Les saisies non envoyées seront effacées de cet onglet. Les brouillons enregistrés restent dans votre compte. Se déconnecter ?')) return;
   try {
@@ -548,14 +757,39 @@ node('password-change-form').addEventListener('submit', async event => {
   finally { submit.disabled = false; }
 });
 function clearPostPreview() {
+  node('post-remove-media').hidden = !node('video-file').files.length;
+  if (postPreviewUrl) URL.revokeObjectURL(postPreviewUrl);
+  postPreviewUrl = '';
+  ['post-preview-image', 'post-preview-player'].forEach(id => {
+    node(id).hidden = true;
+    node(id).removeAttribute('src');
+  });
   node('post-preview-result').hidden = true;
   node('post-preview-video').hidden = true;
-  ['post-preview-author', 'post-preview-type', 'post-preview-text', 'post-preview-video']
+  node('post-preview-link').hidden = true;
+  node('post-preview-media-error').hidden = true;
+  ['post-preview-author', 'post-preview-type', 'post-preview-text', 'post-preview-video', 'post-preview-link', 'post-preview-media-error']
     .forEach(id => { node(id).textContent = ''; });
+}
+node('post-remove-media').addEventListener('click', () => {
+  node('video-file').value = '';
+  clearPostPreview();
+  node('post-status').textContent = node('post-form').querySelector('button[type="submit"]').disabled
+    ? 'Fichier retiré de la saisie. Un envoi déjà commencé ne peut pas être annulé ici.'
+    : 'Photo ou vidéo retirée de la saisie.';
+  node('video-file').focus();
+});
+function postMediaType(file) {
+  if (file.size > 20 * 1024 * 1024) throw new Error('Fichier trop volumineux (20 Mo maximum).');
+  const contentType = file.type || (/\.webm$/i.test(file.name) ? 'video/webm' : /\.mp4$/i.test(file.name) ? 'video/mp4'
+    : /\.jpe?g$/i.test(file.name) ? 'image/jpeg' : /\.png$/i.test(file.name) ? 'image/png' : /\.webp$/i.test(file.name) ? 'image/webp' : '');
+  if (!['video/webm', 'video/mp4', 'image/jpeg', 'image/png', 'image/webp'].includes(contentType)) throw new Error('Choisissez une photo JPEG, PNG ou WebP, ou une vidéo WebM ou MP4.');
+  return contentType;
 }
 node('post-form').addEventListener('input', clearPostPreview);
 node('post-form').addEventListener('change', clearPostPreview);
 node('post-preview').addEventListener('click', () => {
+  clearPostPreview();
   if (!node('post-form').reportValidity()) return;
   const invalid = ['alias', 'city', 'message'].find(id => !node(id).value.trim());
   if (invalid) {
@@ -564,11 +798,34 @@ node('post-preview').addEventListener('click', () => {
     return;
   }
   node('post-preview-author').textContent = `${node('alias').value.trim()} · ${node('city').value.trim()}`;
-  node('post-preview-type').textContent = node('post-type').value === 'professionnel' ? 'Professionnels' : 'Vie locale';
+  node('post-preview-type').textContent = `${node('post-type').value === 'professionnel' ? 'Professionnels' : 'Vie locale'}${node('post-category').value ? ` · ${categoryLabel(node('post-category').value)}` : ''}`;
   node('post-preview-text').textContent = node('message').value.trim();
+  const link = node('post-link').value;
+  node('post-preview-link').hidden = !link;
+  node('post-preview-link').textContent = link ? `Lien à vérifier : ${link}` : '';
   const file = node('video-file').files[0];
+  if (file) {
+    let contentType;
+    try { contentType = postMediaType(file); }
+    catch (error) { node('post-status').textContent = error.message; return; }
+    const id = contentType.startsWith('image/') ? 'post-preview-image' : 'post-preview-player';
+    const previous = node(id);
+    const media = previous.cloneNode(false);
+    previous.replaceWith(media);
+    const url = URL.createObjectURL(file);
+    postPreviewUrl = url;
+    media.addEventListener('error', () => {
+      if (postPreviewUrl !== url || node(id) !== media) return;
+      media.hidden = true;
+      node('post-preview-media-error').textContent = 'Impossible d’afficher ce fichier sur cet appareil. Vérifiez le fichier ou choisissez-en un autre.';
+      node('post-preview-media-error').hidden = false;
+    }, { once: true });
+    media.src = url;
+    media.hidden = false;
+  }
+  node('post-status').textContent = '';
   node('post-preview-video').hidden = !file;
-  node('post-preview-video').textContent = file ? `Vidéo sélectionnée : ${file.name} (vérifiée après l’envoi)` : '';
+  node('post-preview-video').textContent = file ? `Fichier sélectionné : ${file.name} (vérifié après l’envoi)` : '';
   node('post-preview-result').hidden = false;
   node('post-preview-result').focus();
 });
@@ -579,24 +836,26 @@ node('post-form').addEventListener('submit', async event => {
   submit.disabled = true;
   node('post-status').textContent = 'Envoi en cours…';
   const session = token;
-  const metadata = { alias: node('alias').value, city: node('city').value, text: node('message').value, type: node('post-type').value };
+  const metadata = { alias: node('alias').value, city: node('city').value, text: node('message').value, type: node('post-type').value, link: node('post-link').value, category: node('post-category').value };
   const file = node('video-file').files[0];
   try {
     if (file) {
-      if (file.size > 20 * 1024 * 1024) throw new Error('Vidéo trop volumineuse (20 Mo maximum).');
-      const contentType = file.type || (/\.webm$/i.test(file.name) ? 'video/webm' : /\.mp4$/i.test(file.name) ? 'video/mp4' : '');
-      if (!['video/webm', 'video/mp4'].includes(contentType)) throw new Error('Choisissez une vidéo WebM ou MP4.');
-      await request('/api/videos', { method: 'POST', file, contentType, metadata });
+      const contentType = postMediaType(file);
+      await request(contentType.startsWith('image/') ? '/api/images' : '/api/videos', { method: 'POST', file, contentType, metadata });
     } else {
       await request('/api/posts', { method: 'POST', body: metadata });
     }
     if (token !== session) return;
     const textChanged = node('message').value !== metadata.text;
     const videoChanged = node('video-file').files[0] !== file;
+    const linkChanged = node('post-link').value !== metadata.link;
+    const categoryChanged = node('post-category').value !== metadata.category;
     if (!textChanged) node('message').value = '';
     if (!videoChanged) node('video-file').value = '';
+    if (!linkChanged) node('post-link').value = '';
+    if (!categoryChanged) node('post-category').value = '';
     clearPostPreview();
-    const message = `Message envoyé à la modération. Il n’est pas encore public.${textChanged || videoChanged ? ' Votre nouvelle saisie est conservée.' : ''}`;
+    const message = `Message envoyé à la modération. Il n’est pas encore public.${textChanged || videoChanged || linkChanged || categoryChanged ? ' Votre nouvelle saisie est conservée.' : ''}`;
     node('post-status').textContent = message;
     status(message);
     if (node('my-posts').open) refreshMyPosts();
@@ -615,10 +874,12 @@ window.addEventListener('hashchange', openEventFormFromHash);
 openEventFormFromHash();
 function clearEventPreview() {
   node('event-preview-result').hidden = true;
-  ['event-preview-title', 'event-preview-date', 'event-preview-author', 'event-preview-description']
+  ['event-preview-title', 'event-preview-date', 'event-preview-author', 'event-preview-description', 'event-preview-link']
     .forEach(id => { node(id).textContent = ''; });
+  node('event-preview-link').hidden = true;
 }
 node('event-form').addEventListener('input', clearEventPreview);
+node('event-form').addEventListener('change', clearEventPreview);
 node('event-preview').addEventListener('click', () => {
   const form = node('event-form');
   if (!form.reportValidity()) return;
@@ -631,8 +892,11 @@ node('event-preview').addEventListener('click', () => {
   node('event-status').textContent = '';
   node('event-preview-title').textContent = node('event-title').value.trim();
   node('event-preview-date').textContent = `Date : ${node('event-date').value}${node('event-time').value ? ` à ${node('event-time').value}` : ''}`;
-  node('event-preview-author').textContent = `${node('event-alias').value.trim()} · ${node('event-city').value.trim()}`;
+  node('event-preview-author').textContent = `${node('event-alias').value.trim()} · ${node('event-city').value.trim()}${node('event-category').value ? ` · ${categoryLabel(node('event-category').value)}` : ''}`;
   node('event-preview-description').textContent = node('event-description').value.trim();
+  const link = node('event-link').value.trim();
+  node('event-preview-link').textContent = link ? `Lien proposé : ${link}` : '';
+  node('event-preview-link').hidden = !link;
   node('event-preview-result').hidden = false;
   node('event-preview-result').focus();
 });
@@ -647,7 +911,7 @@ node('event-form').addEventListener('submit', async event => {
   const values = {
     alias: node('event-alias').value, city: node('event-city').value,
     title: node('event-title').value, date: node('event-date').value,
-    time: node('event-time').value, description: node('event-description').value
+    time: node('event-time').value, description: node('event-description').value, link: node('event-link').value, category: node('event-category').value
   };
   try {
     await request('/api/events', { method: 'POST', body: values });
@@ -681,9 +945,21 @@ node('clear-search').addEventListener('click', () => {
   feedQuery = '';
   refreshFeed().catch(error => status(error.message));
 });
+node('feed-category').addEventListener('change', () => {
+  feedCategory = node('feed-category').value;
+  refreshFeed().catch(error => status(error.message));
+});
+node('feed-sort').addEventListener('change', () => {
+  feedSort = node('feed-sort').value;
+  refreshFeed().catch(error => status(error.message));
+});
 node('reset-feed').addEventListener('click', () => {
   node('feed-query').value = '';
   feedQuery = '';
+  feedCategory = '';
+  node('feed-category').value = '';
+  feedSort = 'recent';
+  node('feed-sort').value = 'recent';
   selectFeedFilter('tous');
   refreshFeed().catch(error => status(error.message));
 });
@@ -739,7 +1015,7 @@ node('share-local').addEventListener('click', () => {
   openComposer();
 });
 node('share-feed').addEventListener('click', () => {
-  const hasDraft = ['alias', 'city', 'message'].some(id => node(id).value.trim()) || node('video-file').files.length > 0;
+  const hasDraft = ['alias', 'city', 'message', 'post-link', 'post-category'].some(id => node(id).value.trim()) || node('video-file').files.length > 0;
   if (!hasDraft && feedFilter !== 'tous') {
     node('post-type').value = feedFilter;
     clearPostPreview();

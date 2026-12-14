@@ -47,8 +47,8 @@ section, .ad, .navigation { background: white; border: 1px solid #d5e0e3; border
 .feed-search { margin: 1rem 0; }
 .feed-overview { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .8rem 1rem; border: 1px solid #d5e0e3; border-radius: .7rem; background: #f7fafb; overflow-wrap: anywhere; }
 .feed-overview p { margin: .15rem 0; }
-.feed-overview #feed-scope { font-weight: 650; }
-.feed-overview #feed-count { color: #526a72; font-size: .9rem; }
+.feed-overview #feed-scope, .feed-overview #announcements-scope { font-weight: 650; }
+.feed-overview #feed-count, .feed-overview #announcements-count { color: #526a72; font-size: .9rem; }
 .feed-overview button { margin: 0; }
 .search-controls { display: flex; flex-wrap: wrap; align-items: stretch; gap: .5rem; }
 .search-controls input { flex: 1 1 160px; min-width: 0; }
@@ -78,6 +78,7 @@ section, .ad, .navigation { background: white; border: 1px solid #d5e0e3; border
 .service-preview-result { margin-top: 1rem; padding: 1rem; border: 1px solid #bcdad3; border-radius: .7rem; background: white; overflow-wrap: anywhere; }
 .service-preview-result strong { display: block; margin-top: .6rem; }
 .service-preview-result h4 { margin: .3rem 0; }
+.service-preview-result img, .service-preview-result video { display: block; max-width: 100%; max-height: 520px; margin-top: .8rem; border-radius: .6rem; }
 #service-preview-description, #event-preview-description, #post-preview-text { white-space: pre-wrap; }
 #troc-dons, #services-voisins { scroll-margin-top: 1rem; }
 .ad { border-style: dashed; }
@@ -91,8 +92,11 @@ button.secondary { color: #185b72; background: white; }
 .post { margin-top: 1rem; padding: 1rem; border: 1px solid #d5e0e3; border-radius: .8rem; background: #f9fbfc; overflow-wrap: anywhere; }
 .post strong { display: block; margin-top: .5rem; }
 .post p { white-space: pre-wrap; }
+.post-reactions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.post-reactions button[aria-pressed="true"] { color: #8a1644; border-color: #8a1644; background: #fff0f5; }
 .post-city-button { display: block; max-width: 100%; margin-top: .75rem; overflow-wrap: anywhere; text-align: left; }
 .post video { display: block; width: min(100%, 560px); max-height: 520px; margin-top: .8rem; background: #102b31; border-radius: .6rem; }
+.post img { display: block; max-width: 100%; max-height: 520px; margin-top: .8rem; border-radius: .6rem; }
 .post-category { background: #e2f1ed; }
 .empty-feed { margin-top: 1rem; padding: 1.4rem; border: 1px dashed #aec8c9; border-radius: .8rem; background: #f4faf9; }
 .empty-feed p { margin-bottom: 0; }

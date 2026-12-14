@@ -71,7 +71,7 @@
               <h2 id="compose-title">Partager une nouvelle</h2>
               <p>Évitez les coordonnées, adresses précises et données personnelles. Le message sera vérifié avant affichage.</p>
               <p>La saisie non envoyée est effacée à la déconnexion ou à l’expiration de la session.</p>
-              <p>Un message, une vidéo ou une annonce d’événement non envoyés peuvent être perdus si vous quittez ou rechargez la page.</p>
+              <p>Un message, un média ou une annonce d’événement non envoyés peuvent être perdus si vous quittez ou rechargez la page.</p>
               <p id="post-status" role="status" aria-live="polite"></p>
               <p id="verification-notice" tabindex="-1" hidden>Vérifiez votre adresse e-mail avant de publier ou de signaler.</p>
               <form id="post-form">
@@ -80,9 +80,19 @@
                 <label for="alias">Pseudo public</label><input id="alias" maxlength="60" required>
                 <label for="city">Commune</label><input id="city" maxlength="80" required>
                 <label for="message">Message</label><textarea id="message" maxlength="500" required></textarea>
-                <label for="video-file">Vidéo facultative</label>
-                <input id="video-file" type="file" accept="video/mp4,video/webm,.mp4,.webm">
-                <p>MP4 ou WebM, 20 Mo maximum. La vidéo sera vérifiée avant publication.</p>
+                <label for="post-category">Type de sortie ou de nouvelle (facultatif)</label>
+                <select id="post-category">
+                  <option value="">Non précisé</option><option value="rencontre">Rencontre ou café</option><option value="bal">Bal</option>
+                  <option value="soiree">Soirée</option><option value="promenade">Promenade</option><option value="atelier">Atelier</option>
+                  <option value="nouvelle">Nouvelle locale</option><option value="autre">Autre sortie</option>
+                </select>
+                <label for="post-link">Lien vers la source (facultatif)</label>
+                <input id="post-link" type="url" maxlength="500" placeholder="https://exemple.fr">
+                <p>Indiquez un lien public HTTPS, sans coordonnées personnelles ni identifiant. Il sera vérifié avant publication.</p>
+                <label for="video-file">Photo ou vidéo facultative</label>
+                <input id="video-file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,.jpg,.jpeg,.png,.webp,.mp4,.webm">
+                <button type="button" class="secondary" id="post-remove-media" hidden>Enlever la photo ou la vidéo</button>
+                <p>Une photo JPEG, PNG ou WebP, ou une vidéo MP4 ou WebM ; 20 Mo maximum. Elle sera vérifiée avant publication.</p>
                 <div class="actions">
                   <button type="button" class="secondary" id="post-preview">Voir mon aperçu</button>
                   <button type="submit">Envoyer à la modération</button>
@@ -92,7 +102,11 @@
                   <strong id="post-preview-author"></strong>
                   <p id="post-preview-type"></p>
                   <p id="post-preview-text"></p>
+                  <p id="post-preview-link" hidden></p>
                   <p id="post-preview-video" hidden></p>
+                  <img id="post-preview-image" alt="Aperçu de la photo sélectionnée" hidden>
+                  <video id="post-preview-player" controls preload="metadata" aria-label="Aperçu de la vidéo sélectionnée" hidden></video>
+                  <p id="post-preview-media-error" hidden></p>
                 </article>
               </form>
               <details id="my-posts" class="account-subsection">
@@ -109,6 +123,14 @@
                 <p id="my-posts-status" role="status" aria-live="polite"></p>
                 <div id="my-posts-list"></div>
                 <button type="button" class="secondary" id="my-posts-more" hidden>Afficher plus de mes publications</button>
+              </details>
+              <details id="my-favorites" class="account-subsection">
+                <summary>Mes favoris</summary>
+                <p>Les favoris sont visibles uniquement par votre compte.</p>
+                <button type="button" class="secondary" id="favorites-refresh">Actualiser mes favoris</button>
+                <p id="favorites-status" role="status" aria-live="polite"></p>
+                <div id="favorites-list"></div>
+                <button type="button" class="secondary" id="favorites-more" hidden>Afficher plus de favoris</button>
               </details>
               <details id="password-change" class="account-subsection">
                 <summary>Changer mon mot de passe</summary>
@@ -167,14 +189,25 @@
           <label for="feed-query">Chercher dans les publications</label>
           <div class="search-controls"><input id="feed-query" type="search" maxlength="100" placeholder="Commune, pseudo ou mot-clé">
             <button type="submit">Rechercher</button><button type="button" class="secondary" id="clear-search">Effacer</button></div>
-          <p>Publications affichées par groupes de 100, des plus récentes aux plus anciennes.</p>
+          <p>Publications affichées par groupes de 100.</p>
         </form>
+        <label for="feed-category">Type de sortie</label>
+        <select id="feed-category">
+          <option value="">Toutes les publications</option><option value="rencontre">Rencontres et cafés</option><option value="bal">Bals</option>
+          <option value="soiree">Soirées</option><option value="promenade">Promenades</option><option value="atelier">Ateliers</option>
+          <option value="nouvelle">Nouvelles locales</option><option value="autre">Autres sorties</option><option value="non-classe">Type non précisé</option>
+        </select>
+        <label for="feed-sort">Trier par date d’envoi</label>
+        <select id="feed-sort">
+          <option value="recent">Plus récentes d’abord</option>
+          <option value="oldest">Plus anciennes d’abord</option>
+        </select>
         <div class="feed-overview">
           <div aria-live="polite">
             <p id="feed-scope">Fil : toutes les publications</p>
             <p id="feed-count">Chargement des publications…</p>
           </div>
-          <button type="button" class="secondary" id="reset-feed" hidden>Effacer tous les filtres</button>
+          <button type="button" class="secondary" id="reset-feed" hidden>Réinitialiser les filtres et le tri</button>
         </div>
         <section id="events" class="events events-card" aria-labelledby="events-title">
           <span class="eyebrow" id="events-title">SORTIR PRÈS DE CHEZ VOUS</span>
@@ -184,16 +217,24 @@
           <a class="external-agenda-link" id="events-card-link" href="/evenements">Découvrir l’agenda près de chez vous</a>
           <details id="event-submit" class="event-submit">
             <summary>Déposer une annonce d’événement</summary>
-            <p>Votre annonce sera vérifiée avant publication sur le réseau. Ne saisissez ni coordonnées, adresse précise ou lien, ni données personnelles.</p>
+            <p>Votre annonce sera vérifiée avant publication. Ne saisissez ni coordonnées, adresse précise ou données personnelles.</p>
             <p id="event-sign-in">Pour déposer une annonce, <a href="#account-details" id="event-account-link">connectez-vous ou créez un compte du réseau</a>.</p>
             <p id="event-verification" hidden>Vérifiez votre adresse e-mail dans votre compte avant de déposer une annonce.</p>
             <form id="event-form" hidden>
               <label for="event-alias">Pseudo public</label><input id="event-alias" maxlength="60" required>
               <label for="event-title">Titre de l’événement</label><input id="event-title" maxlength="80" required>
+              <label for="event-category">Type de sortie (facultatif)</label>
+              <select id="event-category">
+                <option value="">Non précisé</option><option value="rencontre">Rencontre ou café</option><option value="bal">Bal</option>
+                <option value="soiree">Soirée</option><option value="promenade">Promenade</option><option value="atelier">Atelier</option>
+                <option value="nouvelle">Nouvelle locale</option><option value="autre">Autre sortie</option>
+              </select>
               <label for="event-city">Commune</label><input id="event-city" maxlength="80" required>
               <label for="event-date">Date de l’événement</label><input id="event-date" type="date" min="0001-01-01" max="9999-12-31" required>
               <label for="event-time">Heure de début (facultative)</label><input id="event-time" type="time">
               <label for="event-description">Description</label><textarea id="event-description" maxlength="500" required></textarea>
+              <label for="event-link">Lien HTTPS de l'événement (facultatif)</label><input id="event-link" type="url" maxlength="500" placeholder="https://exemple.fr/evenement">
+              <p>Indiquez un lien public, sans données personnelles ni lien de connexion. Il sera soumis à modération.</p>
               <div class="actions">
                 <button type="button" class="secondary" id="event-preview">Voir mon aperçu</button>
                 <button type="submit">Envoyer l’annonce à la modération</button>
@@ -204,6 +245,7 @@
                 <p id="event-preview-date"></p>
                 <p id="event-preview-author"></p>
                 <p id="event-preview-description"></p>
+                <p id="event-preview-link" hidden></p>
               </article>
             </form>
             <p id="event-status" role="status" aria-live="polite"></p>

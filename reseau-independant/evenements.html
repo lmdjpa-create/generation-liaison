@@ -20,14 +20,48 @@
       <p>Les annonces des membres sont vérifiées avant d’apparaître ici et dans le fil du réseau. Elles ne sont pas ajoutées à l’agenda public ci-dessous.</p>
       <a class="external-agenda-link" href="/#event-submit">Déposer une annonce d’événement</a>
       <form id="announcements-filter" class="feed-search">
+        <label for="announcements-query">Mot-clé : titre, description ou pseudo</label>
+        <div class="search-controls">
+          <input id="announcements-query" type="search" maxlength="100" placeholder="Par exemple : danse">
+          <button type="button" class="secondary" id="announcements-clear-query">Effacer le mot-clé</button>
+        </div>
         <label for="announcements-city">Commune des annonces du réseau</label>
         <div class="search-controls">
           <input id="announcements-city" type="search" maxlength="80" placeholder="Nom complet, par exemple Marseille">
           <button type="submit">Rechercher</button>
           <button type="button" class="secondary" id="announcements-clear">Toutes les communes</button>
         </div>
-        <p>Ce filtre ne concerne pas l’agenda public ci-dessous.</p>
+        <label for="announcements-category">Type de sortie</label>
+        <select id="announcements-category">
+          <option value="">Toutes les annonces</option><option value="rencontre">Rencontres et cafés</option><option value="bal">Bals</option>
+          <option value="soiree">Soirées</option><option value="promenade">Promenades</option><option value="atelier">Ateliers</option>
+          <option value="nouvelle">Nouvelles locales</option><option value="autre">Autres sorties</option><option value="non-classe">Type non précisé</option>
+        </select>
+        <label for="announcements-from">Date de sortie à partir du</label>
+        <input id="announcements-from" type="date">
+        <label for="announcements-until">Date de sortie jusqu’au</label>
+        <input id="announcements-until" type="date">
+        <div class="search-controls">
+          <button type="button" class="secondary" id="announcements-upcoming">À venir dès aujourd’hui</button>
+          <button type="button" class="secondary" id="announcements-clear-dates">Toutes les dates</button>
+        </div>
+        <p>« À venir » utilise la date de cet appareil, inclut toute la journée et efface la date de fin.</p>
+        <label for="announcements-sort">Trier les annonces</label>
+        <select id="announcements-sort">
+          <option value="recent">Date d’envoi : plus récentes d’abord</option>
+          <option value="oldest">Date d’envoi : plus anciennes d’abord</option>
+          <option value="event-date-asc">Date de sortie : plus anciennes d’abord</option>
+          <option value="event-date-desc">Date de sortie : plus récentes d’abord</option>
+        </select>
+        <p>La période inclut les dates choisies. Ces choix ne concernent pas l’agenda public ci-dessous. Le tri par date de sortie ne tient pas compte de l’heure.</p>
       </form>
+      <div class="feed-overview">
+        <div aria-live="polite">
+          <p id="announcements-scope">Toutes les communes</p>
+          <p id="announcements-count">Chargement des annonces…</p>
+        </div>
+        <button type="button" class="secondary" id="announcements-reset" hidden>Réinitialiser les filtres et le tri</button>
+      </div>
       <p id="announcements-status" role="status" aria-live="polite">Chargement des annonces…</p>
       <div id="announcements-list"></div>
       <button type="button" class="secondary" id="announcements-more" hidden>Afficher plus d’annonces</button>

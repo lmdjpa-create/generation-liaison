@@ -3,6 +3,7 @@
 const http = require('node:http');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { isIP } = require('node:net');
 const { randomUUID } = require('node:crypto');
 const { createAuth } = require('../entraide-independante/auth');
 const { ApiError, fail, object, text, uuid } = require('../entraide-independante/validation');
@@ -21,20 +22,64 @@ const assets = new Map([
 const headers = {
   'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
-  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src 'self' blob:; frame-src https://lmdjpa-create.github.io/generation-liaison/; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' blob:; media-src 'self' blob:; frame-src https://lmdjpa-create.github.io/generation-liaison/; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 };
 
 const maxVideoBytes = 20 * 1024 * 1024;
+const categories = ['rencontre', 'bal', 'soiree', 'promenade', 'atelier', 'nouvelle', 'autre'];
+function postCategory(value) {
+  if (value === undefined || value === '') return null;
+  if (!categories.includes(value)) fail(400, 'category', 'Type de sortie invalide.');
+  return value;
+}
+function categoryFilter(values) {
+  if (values.length > 1 || (values.length && ![...categories, 'non-classe'].includes(values[0]))) {
+    fail(400, 'filter', 'Recherche invalide.');
+  }
+  return values[0] || '';
+}
+function sortOrder(values, allowed = ['recent', 'oldest']) {
+  if (values.length > 1 || (values.length && !allowed.includes(values[0]))) {
+    fail(400, 'filter', 'Tri invalide.');
+  }
+  return values[0] || 'recent';
+}
+function validDate(value) {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(value) && value >= '0001-01-01' &&
+    Number.isFinite(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+}
+function eventLink(value, code = 'event_link') {
+  if (value === undefined || value === '') return null;
+  if (typeof value !== 'string' || value.length > 500 || /[\s\u0000-\u001f\u007f]/u.test(value)) {
+    fail(400, code, 'Indiquez un lien HTTPS valide, sans identifiant ni mot de passe.');
+  }
+  let url;
+  try { url = new URL(value); }
+  catch { fail(400, code, 'Indiquez un lien HTTPS valide, sans identifiant ni mot de passe.'); }
+  const host = url.hostname.replace(/\.$/u, '');
+  if (url.protocol !== 'https:' || url.username || url.password || url.port || !host.includes('.') ||
+      isIP(host.replace(/^\[|\]$/gu, '')) || /(?:^|\.)(?:localhost|local|internal)$/iu.test(host)) {
+    fail(400, code, 'Indiquez un lien HTTPS public, sans identifiant ni mot de passe.');
+  }
+  return url.href;
+}
+function omitEmptyEventLink(post) {
+  if (post.event_link === null) delete post.event_link;
+  if (post.source_link === null) delete post.source_link;
+  if (post.category === null) delete post.category;
+  if (!post.has_image) delete post.has_image;
+  return post;
+}
 function logInternalError(error) {
   const code = error && typeof error.code === 'string' && /^[A-Z0-9_]{1,60}$/u.test(error.code) ? error.code : 'INTERNAL';
   console.error('Erreur interne du réseau local.', code);
 }
-async function videoBody(req) {
+async function mediaBody(req) {
   const chunks = [];
   let length = 0;
   for await (const chunk of req) {
     length += chunk.length;
-    if (length > maxVideoBytes) fail(413, 'too_large', 'Vidéo trop volumineuse (20 Mo maximum).');
+    if (length > maxVideoBytes) fail(413, 'too_large', 'Fichier trop volumineux (20 Mo maximum).');
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);
@@ -113,6 +158,21 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
     if (count >= max) fail(429, 'rate_limit', 'Trop de demandes. Réessayez plus tard.');
     db.prepare('INSERT INTO action_events(account_id,action,created_at) VALUES (?,?,?)').run(accountId, action, now());
   }
+  const personalReaction = db.prepare(`SELECT
+    EXISTS(SELECT 1 FROM post_likes WHERE account_id=? AND post_id=?) AS liked,
+    EXISTS(SELECT 1 FROM post_favorites WHERE account_id=? AND post_id=?) AS favorite`);
+  function withPersonalReactions(posts, accountId) {
+    if (!accountId) return posts;
+    return posts.map(post => {
+      const state = personalReaction.get(accountId, post.id, accountId, post.id);
+      return { ...post, liked: Boolean(state.liked), favorite: Boolean(state.favorite) };
+    });
+  }
+  const feedFields = `posts.id,posts.alias,posts.city,posts.text,posts.type,posts.created_at,posts.source_link,posts.category,
+    EXISTS(SELECT 1 FROM post_videos WHERE post_id=posts.id) AS has_video,
+    EXISTS(SELECT 1 FROM post_images WHERE post_id=posts.id) AS has_image,
+    (SELECT event_link FROM event_announcements WHERE post_id=posts.id) AS event_link,
+    (SELECT COUNT(*) FROM post_likes WHERE post_id=posts.id) AS likes_count`;
   const server = http.createServer(async (req, res) => {
     const send = (status, data, type = 'application/json; charset=utf-8') => {
       res.writeHead(status, { ...headers, 'Content-Type': type });
@@ -154,6 +214,47 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
       if (url.pathname === '/api/me' && req.method === 'GET') {
         return send(200, publicUser(account(req).account));
       }
+      if (url.pathname === '/api/favorites' && req.method === 'GET') {
+        const { account: user } = account(req);
+        const cursors = url.searchParams.getAll('before');
+        if ([...url.searchParams.keys()].some(key => key !== 'before') || cursors.length > 1 ||
+            (cursors.length && !/^[a-zA-Z0-9-]{1,128}$/u.test(cursors[0]))) fail(400, 'filter', 'Recherche invalide.');
+        const cursor = cursors.length ? db.prepare(`SELECT f.post_id,f.created_at FROM post_favorites f
+          JOIN posts p ON p.id=f.post_id WHERE f.account_id=? AND f.post_id=? AND p.status='published'`).get(user.id, cursors[0]) : null;
+        if (cursors.length && !cursor) fail(409, 'changed', 'Les favoris ont changé. Actualisez la liste.');
+        const posts = db.prepare(`SELECT ${feedFields} FROM posts JOIN post_favorites f ON f.post_id=posts.id
+          WHERE f.account_id=? AND posts.status='published'
+          AND (?='' OR f.created_at < ? OR (f.created_at = ? AND posts.id < ?))
+          ORDER BY f.created_at DESC,posts.id DESC LIMIT 21`).all(user.id, cursor ? cursor.post_id : '',
+          cursor ? cursor.created_at : '', cursor ? cursor.created_at : '', cursor ? cursor.post_id : '');
+        const hasMore = posts.length > 20;
+        if (hasMore) posts.pop();
+        return send(200, { posts: withPersonalReactions(posts.map(omitEmptyEventLink), user.id), nextCursor: hasMore ? posts[posts.length - 1].id : null });
+      }
+      const reaction = url.pathname.match(/^\/api\/posts\/([^/]+)\/reaction$/u);
+      if (reaction && req.method === 'POST') {
+        const { account: user } = account(req, false, true);
+        const id = uuid(reaction[1]);
+        const input = object(await body(req), ['kind', 'active']);
+        if (!['like', 'favorite'].includes(input.kind) || typeof input.active !== 'boolean') {
+          fail(400, 'invalid_input', 'Action invalide.');
+        }
+        const table = input.kind === 'like' ? 'post_likes' : 'post_favorites';
+        const result = store.transaction(() => {
+          if (!db.prepare("SELECT id FROM posts WHERE id=? AND status='published'").get(id)) fail(404, 'not_found', 'Publication introuvable.');
+          const exists = Boolean(db.prepare(`SELECT 1 FROM ${table} WHERE account_id=? AND post_id=?`).get(user.id, id));
+          if (input.active && !exists) {
+            actionLimit(user.id, `post_${input.kind}`, 180);
+            db.prepare(`INSERT INTO ${table}(account_id,post_id,created_at) VALUES (?,?,?)`).run(user.id, id, timestamp());
+          } else if (!input.active && exists) {
+            db.prepare(`DELETE FROM ${table} WHERE account_id=? AND post_id=?`).run(user.id, id);
+          }
+          const state = personalReaction.get(user.id, id, user.id, id);
+          return { liked: Boolean(state.liked), favorite: Boolean(state.favorite),
+            likes_count: db.prepare('SELECT COUNT(*) AS count FROM post_likes WHERE post_id=?').get(id).count };
+        });
+        return send(200, result);
+      }
       if (url.pathname === '/api/my-posts' && req.method === 'GET') {
         const { account: user } = account(req);
         const cursors = url.searchParams.getAll('before');
@@ -167,16 +268,18 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
             .get(user.id, cursors[0], selectedStatus, selectedStatus)
           : null;
         if (cursors.length && !cursor) fail(409, 'changed', 'La liste a changé. Actualisez vos publications.');
-        const posts = db.prepare(`SELECT id,alias,city,text,type,status,created_at,
+        const posts = db.prepare(`SELECT id,alias,city,text,type,status,created_at,source_link,category,
           EXISTS(SELECT 1 FROM event_announcements WHERE post_id=posts.id) AS is_event,
-          EXISTS(SELECT 1 FROM post_videos WHERE post_id=posts.id) AS has_video
+          (SELECT event_link FROM event_announcements WHERE post_id=posts.id) AS event_link,
+          EXISTS(SELECT 1 FROM post_videos WHERE post_id=posts.id) AS has_video,
+          EXISTS(SELECT 1 FROM post_images WHERE post_id=posts.id) AS has_image
           FROM posts WHERE owner_id=? AND (?='' OR status=?)
           AND (?='' OR created_at < ? OR (created_at = ? AND id < ?))
           ORDER BY created_at DESC,id DESC LIMIT 21`).all(user.id, selectedStatus, selectedStatus, cursor ? cursor.id : '',
           cursor ? cursor.created_at : '', cursor ? cursor.created_at : '', cursor ? cursor.id : '');
         const hasMore = posts.length > 20;
         if (hasMore) posts.pop();
-        return send(200, { posts, nextCursor: hasMore ? posts[posts.length - 1].id : null });
+        return send(200, { posts: posts.map(omitEmptyEventLink), nextCursor: hasMore ? posts[posts.length - 1].id : null });
       }
       const withdraw = url.pathname.match(/^\/api\/my-posts\/([^/]+)\/withdraw$/u);
       if (withdraw && req.method === 'POST') {
@@ -248,33 +351,55 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
       if (url.pathname === '/api/events' && req.method === 'GET') {
         const cursors = url.searchParams.getAll('before');
         const cities = url.searchParams.getAll('city');
-        if ([...url.searchParams.keys()].some(key => !['before', 'city'].includes(key)) || cursors.length > 1 || cities.length > 1 ||
+        const queries = url.searchParams.getAll('q');
+        const fromDates = url.searchParams.getAll('from');
+        const untilDates = url.searchParams.getAll('until');
+        const category = categoryFilter(url.searchParams.getAll('category'));
+        const sort = sortOrder(url.searchParams.getAll('sort'), ['recent', 'oldest', 'event-date-asc', 'event-date-desc']);
+        if ([...url.searchParams.keys()].some(key => !['before', 'city', 'q', 'category', 'sort', 'from', 'until'].includes(key)) || cursors.length > 1 || cities.length > 1 || queries.length > 1 ||
             (cities.length && (cities[0].length > 80 || /[\u0000-\u001f\u007f]/u.test(cities[0]))) ||
+            (queries.length && (queries[0].length > 100 || /[\u0000-\u001f\u007f]/u.test(queries[0]))) ||
             (cursors.length && !/^[a-zA-Z0-9-]{1,128}$/u.test(cursors[0]))) fail(400, 'filter', 'Recherche invalide.');
-        const cursor = cursors.length ? db.prepare(`SELECT p.id,p.created_at FROM posts p
+        if (fromDates.length > 1 || untilDates.length > 1 ||
+            (fromDates.length && !validDate(fromDates[0])) || (untilDates.length && !validDate(untilDates[0])) ||
+            (fromDates.length && untilDates.length && fromDates[0] > untilDates[0])) {
+          fail(400, 'date_filter', 'Indiquez une période valide : la date de début doit précéder ou égaler la date de fin.');
+        }
+        const cursor = cursors.length ? db.prepare(`SELECT p.id,p.created_at,e.event_date FROM posts p
           JOIN event_announcements e ON e.post_id=p.id WHERE p.id=? AND p.status='published'`).get(cursors[0]) : null;
         if (cursors.length && !cursor) fail(409, 'changed', 'Les annonces ont changé. Actualisez la liste.');
         const city = searchKey(cities[0] || '');
-        const posts = db.prepare(`SELECT p.id,p.alias,p.city,p.text,p.created_at,e.event_date FROM posts p
+        const query = searchKey(queries[0] || '');
+        const ascending = sort === 'oldest' || sort === 'event-date-asc';
+        const comparison = ascending ? '>' : '<';
+        const direction = ascending ? 'ASC' : 'DESC';
+        const field = sort.startsWith('event-date-') ? 'e.event_date' : 'p.created_at';
+        const cursorDate = cursor ? (field === 'e.event_date' ? cursor.event_date : cursor.created_at) : '';
+        const posts = db.prepare(`SELECT p.id,p.alias,p.city,p.text,p.created_at,p.category,e.event_date,e.event_link FROM posts p
           JOIN event_announcements e ON e.post_id=p.id WHERE p.status='published'
           AND (?='' OR reseau_search_key(p.city)=?)
-          AND (?='' OR p.created_at < ? OR (p.created_at = ? AND p.id < ?))
-          ORDER BY p.created_at DESC,p.id DESC LIMIT 101`).all(city, city, cursor ? cursor.id : '',
-          cursor ? cursor.created_at : '', cursor ? cursor.created_at : '', cursor ? cursor.id : '');
+          AND (?='' OR instr(reseau_search_key(p.alias || ' ' || p.city || ' ' || p.text), ?) > 0)
+          AND (?='' OR (?='non-classe' AND p.category IS NULL) OR p.category=?)
+          AND (?='' OR e.event_date>=?) AND (?='' OR e.event_date<=?)
+          AND (?='' OR (${field},p.created_at,p.id) ${comparison} (?,?,?))
+          ORDER BY ${field} ${direction},p.created_at ${direction},p.id ${direction} LIMIT 101`)
+          .all(city, city, query, query, category, category, category, fromDates[0] || '', fromDates[0] || '', untilDates[0] || '', untilDates[0] || '', cursor ? cursor.id : '', cursorDate,
+            cursor ? cursor.created_at : '', cursor ? cursor.id : '');
         const hasMore = posts.length > 100;
         if (hasMore) posts.pop();
-        return send(200, { posts, nextCursor: hasMore ? posts[posts.length - 1].id : null });
+        return send(200, { posts: posts.map(omitEmptyEventLink), nextCursor: hasMore ? posts[posts.length - 1].id : null });
       }
       if (url.pathname === '/api/events' && req.method === 'POST') {
         const { account: user } = account(req, false, true);
-        const input = object(await body(req), ['alias', 'city', 'title', 'date', 'time', 'description']);
+        const input = object(await body(req), ['alias', 'city', 'title', 'date', 'time', 'description', 'link', 'category']);
         const alias = text(input.alias, 60, 'pseudo');
         const city = text(input.city, 80, 'commune');
         const title = text(input.title, 80, 'titre');
         const description = text(input.description, 500, 'description');
+        const link = eventLink(input.link);
+        const category = postCategory(input.category);
         const date = input.date;
-        if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(date) || date < '0001-01-01' ||
-            !Number.isFinite(Date.parse(`${date}T00:00:00Z`)) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date) {
+        if (!validDate(date)) {
           fail(400, 'date', 'Date de l’événement invalide.');
         }
         const time = input.time === undefined ? '' : input.time;
@@ -284,9 +409,9 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
         const id = randomUUID();
         store.transaction(() => {
           actionLimit(user.id, 'post', 10);
-          db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,type,status,created_at) VALUES (?,?,?,?,?,'local','pending',?)")
-            .run(id, user.id, alias, city, `Événement : ${title}\nDate : ${date}${time ? ` à ${time}` : ''}\n${description}`, timestamp());
-          db.prepare('INSERT INTO event_announcements(post_id,event_date) VALUES (?,?)').run(id, date);
+          db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,type,status,created_at,category) VALUES (?,?,?,?,?,'local','pending',?,?)")
+            .run(id, user.id, alias, city, `Événement : ${title}\nDate : ${date}${time ? ` à ${time}` : ''}\n${description}`, timestamp(), category);
+          db.prepare('INSERT INTO event_announcements(post_id,event_date,event_link) VALUES (?,?,?)').run(id, date, link);
         });
         return send(201, { id, status: 'pending' });
       }
@@ -295,12 +420,14 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
         const queries = url.searchParams.getAll('q');
         const cities = url.searchParams.getAll('city');
         const cursors = url.searchParams.getAll('before');
-        if ([...url.searchParams.keys()].some(key => !['type', 'q', 'city', 'before'].includes(key)) || types.length > 1 || queries.length > 1 || cities.length > 1 || cursors.length > 1 ||
+        const category = categoryFilter(url.searchParams.getAll('category'));
+        const sort = sortOrder(url.searchParams.getAll('sort'));
+        if ([...url.searchParams.keys()].some(key => !['type', 'q', 'city', 'before', 'category', 'sort'].includes(key)) || types.length > 1 || queries.length > 1 || cities.length > 1 || cursors.length > 1 ||
             (queries.length && (queries[0].length > 100 || /[\u0000-\u001f\u007f]/u.test(queries[0]))) ||
             (cities.length && (cities[0].length > 80 || /[\u0000-\u001f\u007f]/u.test(cities[0]))) ||
             (cursors.length && !/^[a-zA-Z0-9-]{1,128}$/u.test(cursors[0])) ||
             (types.length && !['local', 'professionnel'].includes(types[0]))) fail(400, 'filter', 'Recherche ou filtre invalide.');
-        const fields = 'id,alias,city,text,type,created_at,EXISTS(SELECT 1 FROM post_videos WHERE post_id=posts.id) AS has_video';
+        const user = req.headers.authorization ? account(req).account : null;
         const type = types[0] || '';
         const query = searchKey(queries[0] || '');
         const city = searchKey(cities[0] || '');
@@ -308,68 +435,81 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
           ? db.prepare("SELECT id,created_at FROM posts WHERE id=? AND status='published'").get(cursors[0])
           : null;
         if (cursors.length && !cursor) fail(409, 'changed', 'Le fil a changé. Actualisez les publications.');
-        const posts = db.prepare(`SELECT ${fields} FROM posts WHERE status='published'
+        const comparison = sort === 'oldest' ? '>' : '<';
+        const direction = sort === 'oldest' ? 'ASC' : 'DESC';
+        const posts = db.prepare(`SELECT ${feedFields} FROM posts WHERE status='published'
           AND (?='' OR type=?)
           AND (?='' OR instr(reseau_search_key(alias || ' ' || city || ' ' || text), ?) > 0)
           AND (?='' OR reseau_search_key(city)=?)
-          AND (?='' OR created_at < ? OR (created_at = ? AND id < ?))
-          ORDER BY created_at DESC,id DESC LIMIT 101`).all(type, type, query, query, city, city,
+          AND (?='' OR (?='non-classe' AND category IS NULL) OR category=?)
+          AND (?='' OR created_at ${comparison} ? OR (created_at = ? AND id ${comparison} ?))
+          ORDER BY created_at ${direction},id ${direction} LIMIT 101`).all(type, type, query, query, city, city, category, category, category,
           cursor ? cursor.id : '', cursor ? cursor.created_at : '', cursor ? cursor.created_at : '', cursor ? cursor.id : '');
         const hasMore = posts.length > 100;
         if (hasMore) posts.pop();
-        return send(200, { posts, nextCursor: hasMore ? posts[posts.length - 1].id : null });
+        return send(200, { posts: withPersonalReactions(posts.map(omitEmptyEventLink), user && user.id), nextCursor: hasMore ? posts[posts.length - 1].id : null });
       }
       if (url.pathname === '/api/posts' && req.method === 'POST') {
         const { account: user } = account(req, false, true);
-        const input = object(await body(req), ['alias', 'city', 'text', 'type']);
+        const input = object(await body(req), ['alias', 'city', 'text', 'type', 'link', 'category']);
         const alias = text(input.alias, 60, 'pseudo');
         const city = text(input.city, 80, 'commune');
         const content = text(input.text, 500, 'message');
         const type = input.type === undefined ? 'local' : input.type;
+        const link = eventLink(input.link, 'source_link');
+        const category = postCategory(input.category);
         if (!['local', 'professionnel'].includes(type)) fail(400, 'type', 'Type de publication invalide.');
         const id = randomUUID();
         store.transaction(() => {
           actionLimit(user.id, 'post', 10);
-          db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,type,status,created_at) VALUES (?,?,?,?,?,?,'pending',?)")
-            .run(id, user.id, alias, city, content, type, timestamp());
+          db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,type,status,created_at,source_link,category) VALUES (?,?,?,?,?,?,'pending',?,?,?)")
+            .run(id, user.id, alias, city, content, type, timestamp(), link, category);
         });
         return send(201, { id, status: 'pending' });
       }
-      if (url.pathname === '/api/videos' && req.method === 'POST') {
+      if (['/api/videos', '/api/images'].includes(url.pathname) && req.method === 'POST') {
         const { account: user } = account(req, false, true);
+        const isImage = url.pathname === '/api/images';
         const contentType = req.headers['content-type'];
-        if (!['video/webm', 'video/mp4'].includes(contentType)) fail(415, 'content_type', 'Choisissez une vidéo WebM ou MP4.');
-        if (Number(req.headers['content-length']) > maxVideoBytes) fail(413, 'too_large', 'Vidéo trop volumineuse (20 Mo maximum).');
+        const allowed = isImage ? ['image/jpeg', 'image/png', 'image/webp'] : ['video/webm', 'video/mp4'];
+        if (!allowed.includes(contentType)) fail(415, 'content_type', isImage ? 'Choisissez une image JPEG, PNG ou WebP.' : 'Choisissez une vidéo WebM ou MP4.');
+        if (Number(req.headers['content-length']) > maxVideoBytes) fail(413, 'too_large', 'Fichier trop volumineux (20 Mo maximum).');
         let metadata;
         try { metadata = JSON.parse(decodeURIComponent(req.headers['x-post-metadata'] || '')); }
         catch (error) {
           if (error instanceof SyntaxError || error instanceof URIError) fail(400, 'metadata', 'Informations de publication invalides.');
           throw error;
         }
-        const input = object(metadata, ['alias', 'city', 'text', 'type']);
+        const input = object(metadata, ['alias', 'city', 'text', 'type', 'link', 'category']);
         const alias = text(input.alias, 60, 'pseudo');
         const city = text(input.city, 80, 'commune');
         const description = text(input.text, 500, 'message');
+        const link = eventLink(input.link, 'source_link');
+        const category = postCategory(input.category);
         if (!['local', 'professionnel'].includes(input.type)) fail(400, 'type', 'Type de publication invalide.');
-        const content = await videoBody(req);
-        const valid = contentType === 'video/webm'
+        const content = await mediaBody(req);
+        const valid = contentType === 'image/jpeg' ? content.length >= 3 && content.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))
+          : contentType === 'image/png' ? content.length >= 8 && content.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+          : contentType === 'image/webp' ? content.length >= 12 && content.toString('ascii', 0, 4) === 'RIFF' && content.toString('ascii', 8, 12) === 'WEBP'
+          : contentType === 'video/webm'
           ? content.length >= 4 && content.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))
           : content.length >= 12 && content.toString('ascii', 4, 8) === 'ftyp';
-        if (!valid) fail(400, 'video', 'Le fichier ne correspond pas au format vidéo indiqué.');
+        if (!valid) fail(400, isImage ? 'image' : 'video', 'Le fichier ne correspond pas au format indiqué.');
         const id = randomUUID();
         store.transaction(() => {
           actionLimit(user.id, 'post', 10);
-          db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,type,status,created_at) VALUES (?,?,?,?,?,?,'pending',?)")
-            .run(id, user.id, alias, city, description, input.type, timestamp());
-          db.prepare('INSERT INTO post_videos(post_id,content_type,content) VALUES (?,?,?)').run(id, contentType, content);
+          db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,type,status,created_at,source_link,category) VALUES (?,?,?,?,?,?,'pending',?,?,?)")
+            .run(id, user.id, alias, city, description, input.type, timestamp(), link, category);
+          db.prepare(`INSERT INTO ${isImage ? 'post_images' : 'post_videos'}(post_id,content_type,content) VALUES (?,?,?)`).run(id, contentType, content);
         });
         return send(201, { id, status: 'pending' });
       }
-      const video = url.pathname.match(/^\/api\/posts\/([^/]+)\/video$/u);
-      if (video && req.method === 'GET') {
-        const id = uuid(video[1]);
-        const record = db.prepare('SELECT p.status,p.owner_id,v.content_type,v.content FROM posts p JOIN post_videos v ON v.post_id=p.id WHERE p.id=?').get(id);
-        if (!record || record.status === 'removed') fail(404, 'not_found', 'Vidéo introuvable.');
+      const media = url.pathname.match(/^\/api\/posts\/([^/]+)\/(video|image)$/u);
+      if (media && req.method === 'GET') {
+        const id = uuid(media[1]);
+        const table = media[2] === 'image' ? 'post_images' : 'post_videos';
+        const record = db.prepare(`SELECT p.status,p.owner_id,v.content_type,v.content FROM posts p JOIN ${table} v ON v.post_id=p.id WHERE p.id=?`).get(id);
+        if (!record || record.status === 'removed') fail(404, 'not_found', 'Média introuvable.');
         if (record.status !== 'published') {
           const session = account(req);
           if (session.account.id !== record.owner_id) account(req, true);
@@ -392,9 +532,9 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
       }
       if (url.pathname === '/api/admin/posts' && req.method === 'GET') {
         account(req, true);
-        const posts = db.prepare("SELECT id,alias,city,text,type,status,created_at,EXISTS(SELECT 1 FROM post_videos WHERE post_id=posts.id) AS has_video FROM posts WHERE status IN ('pending','published') ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END,created_at DESC,id DESC LIMIT 100").all();
+        const posts = db.prepare("SELECT id,alias,city,text,type,status,created_at,source_link,category,EXISTS(SELECT 1 FROM post_videos WHERE post_id=posts.id) AS has_video,EXISTS(SELECT 1 FROM post_images WHERE post_id=posts.id) AS has_image,(SELECT event_link FROM event_announcements WHERE post_id=posts.id) AS event_link FROM posts WHERE status IN ('pending','published') ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END,created_at DESC,id DESC LIMIT 100").all();
         const reports = db.prepare("SELECT r.id,r.post_id,r.reason,r.created_at,p.text FROM reports r JOIN posts p ON p.id=r.post_id WHERE r.status='open' ORDER BY r.created_at LIMIT 100").all();
-        return send(200, { posts, reports });
+        return send(200, { posts: posts.map(omitEmptyEventLink), reports });
       }
       const moderation = url.pathname.match(/^\/api\/admin\/posts\/([^/]+)$/u);
       if (moderation && req.method === 'POST') {

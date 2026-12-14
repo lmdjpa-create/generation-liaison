@@ -112,7 +112,7 @@ function openStore({ memory = false, now = () => Date.now(), createNew = false }
     CREATE INDEX IF NOT EXISTS posts_owner_idx ON posts(owner_id, created_at, id);
     CREATE TABLE IF NOT EXISTS event_announcements (
       post_id TEXT PRIMARY KEY REFERENCES posts(id) ON DELETE CASCADE,
-      event_date TEXT NOT NULL
+      event_date TEXT NOT NULL, event_link TEXT
     );
     CREATE TABLE IF NOT EXISTS service_drafts (
       account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
@@ -124,6 +124,22 @@ function openStore({ memory = false, now = () => Date.now(), createNew = false }
       post_id TEXT PRIMARY KEY REFERENCES posts(id) ON DELETE CASCADE,
       content_type TEXT NOT NULL, content BLOB NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS post_images (
+      post_id TEXT PRIMARY KEY REFERENCES posts(id) ON DELETE CASCADE,
+      content_type TEXT NOT NULL, content BLOB NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS post_likes (
+      account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL, PRIMARY KEY(account_id, post_id)
+    );
+    CREATE INDEX IF NOT EXISTS post_likes_post_idx ON post_likes(post_id);
+    CREATE TABLE IF NOT EXISTS post_favorites (
+      account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL, PRIMARY KEY(account_id, post_id)
+    );
+    CREATE INDEX IF NOT EXISTS post_favorites_order_idx ON post_favorites(account_id, created_at DESC, post_id DESC);
     CREATE TABLE IF NOT EXISTS reports (
       id TEXT PRIMARY KEY, post_id TEXT NOT NULL REFERENCES posts(id), reporter_id TEXT NOT NULL REFERENCES accounts(id),
       reason TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','resolved')),
@@ -133,6 +149,15 @@ function openStore({ memory = false, now = () => Date.now(), createNew = false }
     CREATE INDEX IF NOT EXISTS action_events_idx ON action_events(account_id, action, created_at);`);
   if (!db.prepare('PRAGMA table_info(posts)').all().some(column => column.name === 'type')) {
     db.exec("ALTER TABLE posts ADD COLUMN type TEXT NOT NULL DEFAULT 'local' CHECK(type IN ('local','professionnel'))");
+  }
+  if (!db.prepare('PRAGMA table_info(posts)').all().some(column => column.name === 'source_link')) {
+    db.exec('ALTER TABLE posts ADD COLUMN source_link TEXT');
+  }
+  if (!db.prepare('PRAGMA table_info(posts)').all().some(column => column.name === 'category')) {
+    db.exec("ALTER TABLE posts ADD COLUMN category TEXT CHECK(category IS NULL OR category IN ('rencontre','bal','soiree','promenade','atelier','nouvelle','autre'))");
+  }
+  if (!db.prepare('PRAGMA table_info(event_announcements)').all().some(column => column.name === 'event_link')) {
+    db.exec('ALTER TABLE event_announcements ADD COLUMN event_link TEXT');
   }
   db.prepare("INSERT OR IGNORE INTO settings(key,value) VALUES ('rate_secret',?)").run(randomBytes(32).toString('hex'));
   db.prepare("INSERT OR IGNORE INTO settings(key,value) VALUES ('database_id',?)").run(randomBytes(16).toString('hex'));
