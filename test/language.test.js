@@ -3950,7 +3950,7 @@ test('draft sales terms translate completely and retain the French version', () 
   const html = fs.readFileSync(path.join(__dirname, '..', 'cgv.html'), 'utf8');
   assert.match(html, /<script src="\/language\.js" defer><\/script>/);
   const body = html.match(/<body>([\s\S]*?)<\/body>/)[1];
-  const unchanged = new Set(['← Génération Liaison', 'mail@generation-liaison.fr', 'M. Pina Pierre', '.', ';']);
+  const unchanged = new Set(['← Génération Liaison', 'mail@generation-liaison.fr', 'M. Pina Pierre', '133 545 038', 'R.C.S. Auch', 'FR3201.133545038', '.', ';']);
   const texts = body.split(/<[^>]*>/).map(text => text.trim()).filter(text => text && !unchanged.has(text));
   const app = setup('en', texts);
   for (let i = 0; i < texts.length; i++) {
@@ -3966,7 +3966,7 @@ test('draft terms of use translate completely and preserve safety limitations', 
   const html = fs.readFileSync(path.join(__dirname, '..', 'cgu.html'), 'utf8');
   assert.match(html, /<script src="\/language\.js" defer><\/script>/);
   const body = html.match(/<body>([\s\S]*?)<\/body>/)[1];
-  const unchanged = new Set(['← Génération Liaison', 'mail@generation-liaison.fr', 'M. Pina Pierre', '.', ';']);
+  const unchanged = new Set(['← Génération Liaison', 'mail@generation-liaison.fr', 'M. Pina Pierre', '133 545 038', 'R.C.S. Auch', 'FR3201.133545038', '.', ';']);
   const texts = body.split(/<[^>]*>/).map(text => text.trim()).filter(text => text && !unchanged.has(text));
   const app = setup('en', texts);
   for (let i = 0; i < texts.length; i++) {

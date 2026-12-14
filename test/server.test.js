@@ -360,7 +360,7 @@ test('privacy notice contains no internal draft notes', () => {
     .replace(/\s+/g, ' ');
   assert.doesNotMatch(policy, /Version de travail|Vérifiez que cette adresse|restent à (préciser|vérifier|établir|confirmer)|avant publication définitive/);
   assert.match(policy, /M\. Pina Pierre, également éditeur, directeur de la publication et vendeur du service/);
-  assert.match(policy, /46 rue de l’Église, 32290 Sabazan/);
+  assert.match(policy, /2632 route de l’Église de Fromentas, 32290 Aignan/);
   assert.match(policy, /ne définit pas de durée automatique de suppression pour ce registre/);
   assert.match(policy, /identifiant de session dans le stockage local du navigateur/);
 });
