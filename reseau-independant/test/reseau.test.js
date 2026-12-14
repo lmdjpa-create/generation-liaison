@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const { DatabaseSync } = require('node:sqlite');
+const { randomUUID } = require('node:crypto');
 const { createApplication } = require('../serveur');
 const { browserPath, launchBrowser } = require('../../entraide-independante/test/browser-driver');
 
@@ -2789,6 +2790,7 @@ test('email verification and password recovery work only with a configured sende
     assert.equal((await post()).body.code, 'email_verification_required');
     app.store.db.prepare("UPDATE accounts SET role='admin' WHERE email=?").run(email);
     assert.equal((await app.request('/api/admin/posts', { token })).body.code, 'email_verification_required');
+    assert.equal((await app.request('/api/admin/reports', { token })).body.code, 'email_verification_required');
     const unknown = await app.request('/api/password/request', { method: 'POST', data: { email: 'absent@example.test' } });
     const unverified = await app.request('/api/password/request', { method: 'POST', data: { email } });
     assert.deepEqual(unknown.body, unverified.body);
@@ -2842,6 +2844,162 @@ test('password change requires the current password and revokes every session', 
   } finally { await app.close(); }
 });
 
+async function seedModerationPages(app) {
+  const email = 'pages-moderation@example.test';
+  const password = 'mot-de-passe-valide';
+  const token = (await app.request('/api/register', { method: 'POST', data: { email, password } })).body.token;
+  app.store.db.prepare("UPDATE accounts SET role='admin' WHERE email=?").run(email);
+  const owner = app.store.db.prepare('SELECT id FROM accounts WHERE email=?').get(email).id;
+  const post = app.store.db.prepare('INSERT INTO posts(id,owner_id,alias,city,text,status,created_at) VALUES (?,?,?,?,?,?,?)');
+  const report = app.store.db.prepare('INSERT INTO reports(id,post_id,reporter_id,reason,created_at) VALUES (?,?,?,?,?)');
+  app.store.transaction(() => {
+    for (const state of ['pending', 'published']) {
+      for (let index = 0; index < 101; index++) {
+        const id = randomUUID();
+        post.run(id, owner, 'Camille', 'Lyon', `Annonce ${state} ${index}`, state, '2026-01-01T00:00:00.000Z');
+        if (state === 'published') report.run(randomUUID(), id, owner, `Motif ${index}`, '2026-01-01T00:00:00.000Z');
+      }
+    }
+  });
+  return { email, password, token };
+}
+
+test('moderation pages are complete, stable for equal dates and admin-only', async () => {
+  const app = await setup();
+  try {
+    const { token } = await seedModerationPages(app);
+    const member = (await app.request('/api/register', { method: 'POST',
+      data: { email: 'pages-membre@example.test', password: 'mot-de-passe-valide' } })).body.token;
+    assert.equal((await app.request('/api/admin/reports')).status, 401);
+    assert.equal((await app.request('/api/admin/reports', { token: member })).status, 403);
+    assert.equal((await app.request('/api/admin/posts?before=invalid', { token })).status, 400);
+    assert.equal((await app.request('/api/admin/reports?after=invalid%20id', { token })).status, 400);
+    assert.equal((await app.request('/api/admin/reports?after=x&after=y', { token })).status, 400);
+    const first = (await app.request('/api/admin/posts', { token })).body;
+    assert.equal(first.posts.length, 100);
+    assert.equal(first.reports.length, 100);
+    const second = (await app.request(`/api/admin/posts?before=${first.nextPostsCursor}`, { token })).body;
+    const third = (await app.request(`/api/admin/posts?before=${second.nextPostsCursor}`, { token })).body;
+    const posts = [...first.posts, ...second.posts, ...third.posts];
+    assert.equal(posts.length, 202);
+    assert.equal(new Set(posts.map(post => post.id)).size, 202);
+    assert.deepEqual(posts.map(post => post.status), [...Array(101).fill('pending'), ...Array(101).fill('published')]);
+    assert.equal(third.nextPostsCursor, null);
+    const moreReports = (await app.request(`/api/admin/reports?after=${first.nextReportsCursor}`, { token })).body;
+    assert.equal(moreReports.reports.length, 1);
+    assert.equal(new Set([...first.reports, ...moreReports.reports].map(report => report.id)).size, 101);
+    assert.equal(moreReports.nextCursor, null);
+    const postCursorId = first.nextPostsCursor.split('.')[1];
+    assert.equal((await app.request(`/api/admin/posts/${postCursorId}`, { method: 'POST', token, data: { action: 'publish' } })).status, 200);
+    assert.equal((await app.request(`/api/admin/posts?before=${first.nextPostsCursor}`, { token })).status, 409);
+    assert.equal((await app.request(`/api/admin/reports/${first.nextReportsCursor}`, { method: 'POST', token })).status, 200);
+    assert.equal((await app.request(`/api/admin/reports?after=${first.nextReportsCursor}`, { token })).status, 409);
+  } finally { await app.close(); }
+});
+
+test('moderation interface can load all posts and reports', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    const { email, password } = await seedModerationPages(app);
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.click('#account-details summary');
+    await page.fill('#email', email);
+    await page.fill('#password', password);
+    await page.click('#account-form button[type=submit]');
+    await page.wait("document.querySelectorAll('#moderation article').length === 100 && document.querySelectorAll('#reports article').length === 100");
+    await page.evaluate(`window.originalFetch = window.fetch; window.holdPage = true;
+      window.fetch = async (...args) => {
+        const response = await window.originalFetch(...args);
+        if (window.holdPage && args[0].startsWith('/api/admin/posts?before=')) {
+          window.holdPage = false; window.adminPageWaiting = true;
+          await new Promise(resolve => { window.releaseAdminPage = resolve; });
+        }
+        return response;
+      }`);
+    await page.click('#moderation-more');
+    await page.wait('window.adminPageWaiting === true');
+    await page.click('#refresh-admin');
+    await page.wait("!document.getElementById('moderation-more').disabled");
+    await page.evaluate('window.releaseAdminPage()');
+    await page.evaluate('new Promise(resolve => setTimeout(resolve, 100))');
+    assert.equal(await page.evaluate("document.querySelectorAll('#moderation article').length"), 100);
+    await page.click('#moderation-more');
+    await page.wait("document.querySelectorAll('#moderation article').length === 200");
+    await page.click('#moderation-more');
+    await page.wait("document.querySelectorAll('#moderation article').length === 202");
+    assert.equal(await page.evaluate("document.getElementById('moderation-more').hidden"), true);
+    await page.click('#reports-more');
+    await page.wait("document.querySelectorAll('#reports article').length === 101");
+    assert.equal(await page.evaluate("document.getElementById('reports-more').hidden"), true);
+    await page.click('#logout');
+    await page.wait("document.getElementById('admin').hidden");
+    assert.equal(await page.evaluate("document.querySelectorAll('#moderation article, #reports article').length"), 0);
+  } finally { await browser.close(); await app.close(); }
+});
+
+test('moderation ignores older refresh results and errors', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    const email = 'moderation-actualisation@example.test';
+    const password = 'mot-de-passe-valide';
+    const signup = await app.request('/api/register', { method: 'POST', data: { email, password } });
+    const adminToken = signup.body.token;
+    app.store.db.prepare("UPDATE accounts SET role='admin' WHERE email=?").run(email);
+    const created = await app.request('/api/posts', { method: 'POST', token: adminToken,
+      data: { alias: 'Camille', city: 'Lyon', text: 'Annonce à modérer' } });
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.click('#account-details summary');
+    await page.fill('#email', email);
+    await page.fill('#password', password);
+    await page.click('#account-form button[type=submit]');
+    await page.wait("!document.getElementById('admin').hidden && !document.querySelector('#account-form button[type=submit]').disabled");
+    await page.wait("document.getElementById('moderation').textContent.includes('En attente de validation')");
+    await page.evaluate(`window.originalFetch = window.fetch; window.adminRefreshCount = 0;
+      window.fetch = async (...args) => {
+        const count = args[0] === '/api/admin/posts' ? ++window.adminRefreshCount : 0;
+        const response = await window.originalFetch(...args);
+        if (count === 1 || count === 3) {
+          window['adminWaiting' + count] = true;
+          await new Promise(resolve => { window['releaseAdmin' + count] = resolve; });
+        }
+        if (count === 3) return new Response(JSON.stringify({ error: 'Ancienne erreur de modération' }),
+          { status: 500, headers: { 'Content-Type': 'application/json' } });
+        if (count === 4) window.adminRefresh4Finished = true;
+        if (count === 5) return new Response(JSON.stringify({ error: 'Erreur actuelle de modération' }),
+          { status: 500, headers: { 'Content-Type': 'application/json' } });
+        return response;
+      }`);
+    await page.click('#refresh-admin');
+    await page.wait('window.adminWaiting1 === true');
+    assert.equal((await app.request(`/api/admin/posts/${created.body.id}`, {
+      method: 'POST', token: adminToken, data: { action: 'publish' }
+    })).status, 200);
+    await page.click('#refresh-admin');
+    await page.wait("document.getElementById('moderation').textContent.includes('Publiée')");
+    await page.evaluate('window.releaseAdmin1()');
+    await page.evaluate('new Promise(resolve => setTimeout(resolve, 100))');
+    assert.equal(await page.evaluate("document.getElementById('moderation').textContent.includes('En attente de validation')"), false);
+    assert.equal(await page.evaluate("document.getElementById('moderation').textContent.includes('Publiée')"), true);
+
+    await page.click('#refresh-admin');
+    await page.wait('window.adminWaiting3 === true');
+    await page.click('#refresh-admin');
+    await page.wait('window.adminRefresh4Finished === true');
+    await page.evaluate("document.getElementById('status').textContent = 'Message actuel'; window.releaseAdmin3()");
+    await page.evaluate('new Promise(resolve => setTimeout(resolve, 100))');
+    assert.equal(await page.text('#status'), 'Message actuel');
+
+    await page.click('#refresh-admin');
+    await page.wait("document.getElementById('status').textContent.includes('Erreur actuelle de modération')");
+    app.store.db.prepare('DELETE FROM sessions').run();
+    await page.click('#refresh-admin');
+    await page.wait("document.getElementById('signed-in').hidden && document.getElementById('status').textContent.includes('Votre session a expiré')");
+    assert.equal(await page.evaluate("document.getElementById('moderation').childElementCount"), 0);
+  } finally { await browser.close(); await app.close(); }
+});
+
 test('email verification and recovery interface with a simulated sender', { skip: !browserPath, timeout: 60000 }, async () => {
   const messages = [];
   let resetSent;
@@ -2853,6 +3011,14 @@ test('email verification and recovery interface with a simulated sender', { skip
   const browser = await launchBrowser();
   try {
     const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    const pasteCode = (selector, text) => page.evaluate(`(() => {
+      const input = document.querySelector(${JSON.stringify(selector)});
+      const clipboard = new DataTransfer();
+      clipboard.setData('text/plain', ${JSON.stringify(text)});
+      const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: clipboard });
+      input.dispatchEvent(event);
+      return { prevented: event.defaultPrevented, value: input.value };
+    })()`);
     await page.click('#account-details summary');
     await page.fill('#email', 'navigateur@example.test');
     await page.fill('#password', 'mot-de-passe-valide');
@@ -2864,7 +3030,9 @@ test('email verification and recovery interface with a simulated sender', { skip
     assert.equal(await page.evaluate("document.getElementById('verify-email').open && document.activeElement.id === 'send-verification'"), true);
     await page.click('#send-verification');
     await page.wait("document.getElementById('status').textContent.includes('Code envoyé')");
-    await page.fill('#verification-code', messages[0].code);
+    assert.deepEqual(await pasteCode('#verification-code', ` \n${messages[0].code}\r\n `),
+      { prevented: true, value: messages[0].code });
+    assert.deepEqual(await pasteCode('#verification-code', 'pas un code'), { prevented: false, value: messages[0].code });
     await page.click('#verification-form button');
     await page.wait("!document.getElementById('post-form').hidden");
     await page.click('#logout');
@@ -2876,7 +3044,8 @@ test('email verification and recovery interface with a simulated sender', { skip
     await page.click('#recovery-request-form button');
     await page.wait("document.getElementById('status').textContent.includes('Si un compte vérifié')");
     await resetDelivery;
-    await page.fill('#recovery-code', messages[1].code);
+    assert.deepEqual(await pasteCode('#recovery-code', `\t${messages[1].code}\n`),
+      { prevented: true, value: messages[1].code });
     await page.fill('#recovery-password', 'nouveau-mot-de-passe');
     await page.fill('#recovery-confirm', 'nouveau-mot-de-passe');
     await page.click('#recovery-reset-form button');
@@ -2888,6 +3057,267 @@ test('email verification and recovery interface with a simulated sender', { skip
     await browser.close();
     await app.close();
   }
+});
+
+test('a late initial email status cannot change a newly signed-in account', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup({ requireVerifiedEmail: true, mail: { async sendCode() {} } });
+  const originalEmit = app.server.emit;
+  let releaseStatus;
+  let statusResponse;
+  let statusReceived;
+  const received = new Promise(resolve => { statusReceived = resolve; });
+  app.server.emit = function(event, ...args) {
+    if (event === 'request' && args[0].url === '/api/status') {
+      statusResponse = args[1];
+      releaseStatus = () => {
+        statusResponse.writeHead(200, { 'Content-Type': 'application/json' });
+        statusResponse.end(JSON.stringify({ emailAvailable: false, verificationRequired: false }));
+      };
+      statusReceived();
+      return true;
+    }
+    return originalEmit.call(this, event, ...args);
+  };
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await received;
+    await page.click('#account-details summary');
+    await page.fill('#email', 'initial@example.test');
+    await page.fill('#password', 'mot-de-passe-valide');
+    await page.click('#register');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    assert.equal(await page.evaluate("document.getElementById('post-form').hidden"), true);
+    releaseStatus();
+    await page.wait("performance.getEntriesByType('resource').some(entry => entry.name.endsWith('/api/status') && entry.responseEnd > 0)");
+    await page.evaluate('new Promise(resolve => setTimeout(resolve, 100))');
+    assert.equal(await page.evaluate("document.getElementById('post-form').hidden"), true);
+    assert.equal(await page.evaluate("document.getElementById('verify-email').hidden"), false);
+  } finally {
+    app.server.emit = originalEmit;
+    if (statusResponse && !statusResponse.writableEnded) statusResponse.destroy();
+    await browser.close();
+    await app.close();
+  }
+});
+
+test('recovery preserves later edits and ignores responses after a session change', { skip: !browserPath, timeout: 60000 }, async () => {
+  const messages = [];
+  let delivered;
+  let deliveredAgain;
+  const delivery = new Promise(resolve => { delivered = resolve; });
+  const secondDelivery = new Promise(resolve => { deliveredAgain = resolve; });
+  const app = await setup({ requireVerifiedEmail: true, mail: { async sendCode(to, purpose, code) {
+    messages.push({ to, purpose, code });
+    if (messages.length === 1) delivered();
+    else deliveredAgain();
+  } } });
+  const browser = await launchBrowser();
+  try {
+    await app.request('/api/register', { method: 'POST', data: { email: 'reprise@example.test', password: 'mot-de-passe-valide' } });
+    app.store.db.prepare('UPDATE accounts SET email_verified=1 WHERE email=?').run('reprise@example.test');
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.click('#account-details summary');
+    await page.wait("!document.getElementById('recovery').hidden");
+    await page.click('#recovery summary');
+    await page.evaluate(`window.originalFetch = window.fetch; window.recoveryRequests = 0; window.resetRequests = 0;
+      window.fetch = async (...args) => {
+        const count = args[0] === '/api/password/request' ? ++window.recoveryRequests : 0;
+        if (args[0] === '/api/password/reset') window.resetRequests++;
+        const response = await window.originalFetch(...args);
+        if (args[0] === '/api/password/request') {
+          window['recoveryWaiting' + count] = true;
+          await new Promise(resolve => { window['releaseRecovery' + count] = resolve; });
+        }
+        if (args[0] === '/api/password/reset') {
+          window.resetWaiting = true;
+          await new Promise(resolve => { window.releaseReset = resolve; });
+        }
+        return response;
+      }`);
+    await page.fill('#recovery-email', 'reprise@example.test');
+    await page.click('#recovery-request-form button');
+    await page.wait('window.recoveryWaiting1 === true');
+    await delivery;
+    assert.equal(await page.evaluate("document.querySelector('#recovery-request-form button').disabled"), true);
+    assert.equal(await page.evaluate("document.querySelector('#recovery-reset-form button').disabled"), true);
+    await page.evaluate("document.getElementById('recovery-request-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))");
+    await page.evaluate("document.getElementById('recovery-reset-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))");
+    assert.equal(await page.evaluate('window.recoveryRequests'), 1);
+    assert.equal(await page.evaluate('window.resetRequests'), 0);
+    await page.fill('#recovery-email', 'autre@example.test');
+    await page.evaluate('window.releaseRecovery1()');
+    await page.wait("document.getElementById('status').textContent.includes('adresse précédente')");
+    assert.equal(await page.evaluate("document.getElementById('recovery-email').value"), 'autre@example.test');
+
+    await page.fill('#recovery-email', 'reprise@example.test');
+    await page.fill('#recovery-code', messages[0].code);
+    await page.fill('#recovery-password', 'nouveau-mot-de-passe');
+    await page.fill('#recovery-confirm', 'nouveau-mot-de-passe');
+    await page.click('#recovery-reset-form button');
+    await page.wait('window.resetWaiting === true');
+    assert.equal(await page.evaluate("document.querySelector('#recovery-reset-form button').disabled"), true);
+    assert.equal(await page.evaluate("document.querySelector('#recovery-request-form button').disabled"), true);
+    await page.evaluate("document.getElementById('recovery-reset-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))");
+    await page.evaluate("document.getElementById('recovery-request-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))");
+    assert.equal(await page.evaluate('window.resetRequests'), 1);
+    assert.equal(await page.evaluate('window.recoveryRequests'), 1);
+    await page.fill('#recovery-password', 'autre-mot-de-passe');
+    await page.fill('#recovery-confirm', 'autre-mot-de-passe');
+    await page.evaluate('window.releaseReset()');
+    await page.wait("document.getElementById('status').textContent.includes('nouvelle saisie est conservée')");
+    assert.equal(await page.evaluate("document.getElementById('recovery-password').value"), 'autre-mot-de-passe');
+    assert.equal(await page.evaluate("document.getElementById('recovery').open"), true);
+
+    await page.fill('#recovery-email', 'absent@example.test');
+    await page.click('#recovery-request-form button');
+    await page.wait('window.recoveryWaiting2 === true');
+    await page.fill('#email', 'reprise@example.test');
+    await page.fill('#password', 'nouveau-mot-de-passe');
+    await page.click('#account-form button[type=submit]');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    const statusBefore = await page.text('#status');
+    await page.evaluate('window.releaseRecovery2()');
+    await page.evaluate('new Promise(resolve => setTimeout(resolve, 100))');
+    assert.equal(await page.text('#status'), statusBefore);
+    await page.click('#logout');
+    await page.wait("document.getElementById('signed-in').hidden");
+    assert.equal(await page.evaluate("document.querySelector('#recovery-request-form button').disabled"), false);
+
+    await app.request('/api/register', { method: 'POST', data: { email: 'autre@example.test', password: 'mot-de-passe-valide' } });
+    app.store.db.prepare('UPDATE accounts SET email_verified=1 WHERE email=?').run('autre@example.test');
+    await page.click('#recovery summary');
+    await page.fill('#recovery-email', 'autre@example.test');
+    await page.click('#recovery-request-form button');
+    await page.wait('window.recoveryWaiting3 === true');
+    await secondDelivery;
+    await page.evaluate('window.releaseRecovery3()');
+    await page.wait("document.getElementById('status').textContent.includes('Si un compte vérifié')");
+    await page.fill('#recovery-code', messages[1].code);
+    await page.fill('#recovery-password', 'autre-nouveau-mot-de-passe');
+    await page.fill('#recovery-confirm', 'autre-nouveau-mot-de-passe');
+    await page.evaluate('window.resetWaiting = false');
+    await page.click('#recovery-reset-form button');
+    await page.wait('window.resetWaiting === true');
+    await page.fill('#email', 'reprise@example.test');
+    await page.fill('#password', 'nouveau-mot-de-passe');
+    await page.click('#account-form button[type=submit]');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    const statusAfterLogin = await page.text('#status');
+    await page.evaluate('window.releaseReset()');
+    await page.evaluate('new Promise(resolve => setTimeout(resolve, 100))');
+    assert.equal(await page.text('#status'), statusAfterLogin);
+    assert.equal(await page.evaluate("document.querySelector('#recovery-reset-form button').disabled"), false);
+  } finally { await browser.close(); await app.close(); }
+});
+
+test('email verification ignores late responses after a session change', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup({ requireVerifiedEmail: true, mail: { async sendCode() {} } });
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.click('#account-details summary');
+    await page.fill('#email', 'premier@example.test');
+    await page.fill('#password', 'mot-de-passe-valide');
+    await page.click('#register');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    await page.evaluate(`window.originalFetch = window.fetch; window.sendCount = 0; window.verifyCount = 0;
+      window.fetch = async (...args) => {
+        const count = args[0] === '/api/email/send' ? ++window.sendCount : 0;
+        if (args[0] === '/api/email/verify') window.verifyCount++;
+        const response = await window.originalFetch(...args);
+        if (count && count <= 2) {
+          window['sendWaiting' + count] = true;
+          await new Promise(resolve => { window['releaseSend' + count] = resolve; });
+        }
+        if (args[0] === '/api/email/verify') {
+          window.verifyWaiting = true;
+          await new Promise(resolve => { window.releaseVerify = resolve; });
+        }
+        return response;
+      }`);
+    await page.click('#verify-email summary');
+    await page.click('#send-verification');
+    await page.wait('window.sendWaiting1 === true');
+    assert.equal(await page.evaluate("document.querySelector('#verification-form button').disabled"), true);
+    await page.evaluate("document.getElementById('verification-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))");
+    assert.equal(await page.evaluate('window.verifyCount'), 0);
+    await page.click('#logout');
+    await page.wait("document.getElementById('signed-in').hidden");
+    await page.fill('#email', 'deuxieme@example.test');
+    await page.fill('#password', 'mot-de-passe-valide');
+    await page.click('#register');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    await page.click('#verify-email summary');
+    await page.click('#send-verification');
+    await page.wait('window.sendWaiting2 === true');
+    const statusBefore = await page.text('#status');
+    await page.evaluate('window.releaseSend1()');
+    await page.evaluate('new Promise(resolve => setTimeout(resolve, 100))');
+    assert.equal(await page.text('#status'), statusBefore);
+    assert.equal(await page.evaluate("document.getElementById('send-verification').disabled"), true);
+    await page.evaluate('window.releaseSend2()');
+    await page.wait("document.getElementById('status').textContent.includes('Code envoyé')");
+    assert.equal(await page.evaluate("document.getElementById('send-verification').disabled"), false);
+    assert.equal(await page.evaluate("document.querySelector('#verification-form button').disabled"), false);
+
+    await page.fill('#verification-code', 'x'.repeat(43));
+    await page.click('#verification-form button');
+    await page.wait('window.verifyWaiting === true');
+    assert.equal(await page.evaluate("document.getElementById('send-verification').disabled"), true);
+    await page.evaluate("document.getElementById('send-verification').dispatchEvent(new MouseEvent('click', { bubbles: true }))");
+    assert.equal(await page.evaluate('window.sendCount'), 2);
+    await page.click('#logout');
+    await page.wait("document.getElementById('signed-in').hidden");
+    await page.fill('#email', 'troisieme@example.test');
+    await page.fill('#password', 'mot-de-passe-valide');
+    await page.click('#register');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    const newStatus = await page.text('#status');
+    await page.evaluate('window.releaseVerify()');
+    await page.evaluate('new Promise(resolve => setTimeout(resolve, 100))');
+    assert.equal(await page.text('#status'), newStatus);
+    assert.equal(await page.evaluate("document.querySelector('#verification-form button').disabled"), false);
+
+    app.store.db.prepare('DELETE FROM sessions').run();
+    await page.click('#verify-email summary');
+    await page.click('#send-verification');
+    await page.wait("document.getElementById('status').textContent.includes('Votre session a expiré')");
+    assert.equal(await page.evaluate("document.getElementById('signed-in').hidden"), true);
+  } finally { await browser.close(); await app.close(); }
+});
+
+test('verification and recovery controls become available after an invalid code', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup({ requireVerifiedEmail: true, mail: { async sendCode() {} } });
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.click('#account-details summary');
+    await page.fill('#email', 'code-invalide@example.test');
+    await page.fill('#password', 'mot-de-passe-valide');
+    await page.click('#register');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    await page.click('#verify-email summary');
+    await page.fill('#verification-code', 'x'.repeat(43));
+    await page.click('#verification-form button');
+    await page.wait("document.getElementById('status').textContent.includes('Code invalide ou expiré')");
+    assert.equal(await page.evaluate("document.getElementById('send-verification').disabled"), false);
+    assert.equal(await page.evaluate("document.querySelector('#verification-form button').disabled"), false);
+    assert.equal(await page.evaluate("document.getElementById('verification-code').value"), 'x'.repeat(43));
+
+    await page.click('#logout');
+    await page.wait("!document.getElementById('recovery').hidden");
+    await page.click('#recovery summary');
+    await page.fill('#recovery-email', 'code-invalide@example.test');
+    await page.fill('#recovery-code', 'x'.repeat(43));
+    await page.fill('#recovery-password', 'nouveau-mot-de-passe');
+    await page.fill('#recovery-confirm', 'nouveau-mot-de-passe');
+    await page.click('#recovery-reset-form button');
+    await page.wait("document.getElementById('status').textContent.includes('Code invalide ou expiré')");
+    assert.equal(await page.evaluate("document.querySelector('#recovery-request-form button').disabled"), false);
+    assert.equal(await page.evaluate("document.querySelector('#recovery-reset-form button').disabled"), false);
+    assert.equal(await page.evaluate("document.getElementById('recovery-code').value"), 'x'.repeat(43));
+  } finally { await browser.close(); await app.close(); }
 });
 
 test('password change in the interface keeps the session after an incorrect password', { skip: !browserPath, timeout: 60000 }, async () => {
@@ -2918,18 +3348,96 @@ test('password change in the interface keeps the session after an incorrect pass
     await page.wait("!document.getElementById('signed-out').hidden && document.getElementById('status').textContent.includes('Mot de passe modifié')");
     await page.fill('#password', 'nouveau-mot-de-passe');
     await page.click('#account-form button[type=submit]');
-    await page.wait("!document.getElementById('signed-in').hidden");
+    await page.wait("!document.getElementById('signed-in').hidden && !document.querySelector('#account-form button[type=submit]').disabled");
     app.store.db.prepare('DELETE FROM sessions').run();
     await page.click('#password-change summary');
     await page.fill('#current-password', 'nouveau-mot-de-passe');
     await page.fill('#new-password', 'troisieme-mot-de-passe');
     await page.fill('#confirm-password', 'troisieme-mot-de-passe');
     await page.click('#password-change-form button');
-    await page.wait("!document.getElementById('signed-out').hidden && document.getElementById('status').textContent.includes('Session expirée')");
+    await page.wait("!document.getElementById('signed-out').hidden && document.getElementById('status').textContent.includes('Votre session a expiré')");
   } finally {
     await browser.close();
     await app.close();
   }
+});
+
+test('late logout and password change responses do not affect a newer session', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    for (const email of ['premier-changement@example.test', 'second-changement@example.test']) {
+      await app.request('/api/register', { method: 'POST', data: { email, password: 'mot-de-passe-valide' } });
+    }
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.click('#account-details summary');
+    await page.fill('#email', 'premier-changement@example.test');
+    await page.fill('#password', 'mot-de-passe-valide');
+    await page.click('#account-form button[type=submit]');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    await page.evaluate(`window.originalFetch = window.fetch; window.passwordRequests = 0; window.logoutRequests = 0;
+      window.fetch = async (...args) => {
+        const passwordCount = args[0] === '/api/account/password' ? ++window.passwordRequests : 0;
+        if (args[0] === '/api/logout') window.logoutRequests++;
+        const response = await window.originalFetch(...args);
+        if (passwordCount && passwordCount <= 2) {
+          window['passwordWaiting' + passwordCount] = true;
+          await new Promise(resolve => { window['releasePassword' + passwordCount] = resolve; });
+        }
+        if (args[0] === '/api/logout' && window.holdLogout) {
+          window.logoutWaiting = true;
+          await new Promise(resolve => { window.releaseLogout = resolve; });
+        }
+        return response;
+      }`);
+    const fillPasswordChange = async () => {
+      await page.click('#password-change summary');
+      await page.fill('#current-password', 'mot-de-passe-incorrect');
+      await page.fill('#new-password', 'nouveau-mot-de-passe');
+      await page.fill('#confirm-password', 'nouveau-mot-de-passe');
+      await page.click('#password-change-form button');
+    };
+    await fillPasswordChange();
+    await page.wait('window.passwordWaiting1 === true');
+    await page.evaluate("document.getElementById('password-change-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))");
+    assert.equal(await page.evaluate('window.passwordRequests'), 1);
+    await page.click('#logout');
+    await page.wait("document.getElementById('signed-in').hidden");
+    await page.fill('#email', 'second-changement@example.test');
+    await page.fill('#password', 'mot-de-passe-valide');
+    await page.click('#account-form button[type=submit]');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    await fillPasswordChange();
+    await page.wait('window.passwordWaiting2 === true');
+    const statusBefore = await page.text('#status');
+    await page.evaluate('window.releasePassword1()');
+    await page.evaluate('new Promise(resolve => setTimeout(resolve, 100))');
+    assert.equal(await page.text('#status'), statusBefore);
+    assert.equal(await page.evaluate("document.querySelector('#password-change-form button').disabled"), true);
+    await page.evaluate('window.releasePassword2()');
+    await page.wait("document.getElementById('status').textContent.includes('actuel incorrect')");
+    assert.equal(await page.evaluate("document.querySelector('#password-change-form button').disabled"), false);
+
+    await page.evaluate('window.holdLogout = true');
+    await page.click('#logout');
+    await page.wait('window.logoutWaiting === true');
+    assert.equal(await page.evaluate("document.getElementById('logout').disabled"), true);
+    await page.evaluate("document.getElementById('logout').dispatchEvent(new MouseEvent('click', { bubbles: true }))");
+    assert.equal(await page.evaluate('window.logoutRequests'), 2);
+    await page.click('#password-change-form button');
+    await page.wait("document.getElementById('signed-in').hidden && document.getElementById('status').textContent.includes('Votre session a expiré')");
+    await page.fill('#email', 'premier-changement@example.test');
+    await page.fill('#password', 'mot-de-passe-valide');
+    await page.click('#account-form button[type=submit]');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    const newStatus = await page.text('#status');
+    await page.evaluate('window.releaseLogout()');
+    await page.evaluate('new Promise(resolve => setTimeout(resolve, 100))');
+    assert.equal(await page.text('#status'), newStatus);
+    assert.equal(await page.evaluate("document.getElementById('signed-in').hidden"), false);
+    assert.equal(await page.evaluate("document.getElementById('logout').disabled"), false);
+    assert.equal(await page.evaluate("request('/api/me').then(() => true)"), true);
+  } finally { await browser.close(); await app.close(); }
 });
 
 test('member and administrator use the local interface', { skip: !browserPath, timeout: 60000 }, async () => {

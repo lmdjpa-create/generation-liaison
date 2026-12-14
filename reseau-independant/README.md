@@ -95,11 +95,23 @@ La rubrique « Services entre voisins » permet d'essayer la présentation d'une
 Des emplacements publicitaires en préparation apparaissent au début du fil puis avant chaque publication suivant un groupe de dix. Ils ne diffusent aucune publicité et ne pratiquent aucun suivi.
 Un lien en bas du fil permet de revenir au début des publications sans les recharger.
 
-Les listes de modération affichent chacune au maximum 100 éléments, sans pagination. Les données restent locales, sans sauvegarde automatique. L'aperçu local ne propose ni vérification d'adresse e-mail, ni récupération du mot de passe, ni fédération de comptes, ni messagerie, ni suppression de compte ou de ses publications par leur auteur. Les contrôles de texte ne remplacent pas la modération humaine.
+Les listes de modération affichent les publications et les signalements par groupes de 100, avec un bouton pour en afficher davantage dans chaque liste. Les publications en attente apparaissent en premier et les signalements les plus anciens en premier. Si un élément servant de repère est modifié entre deux pages, actualiser la modération avant de continuer. Les données restent locales, sans sauvegarde automatique. L'aperçu local ne propose ni vérification d'adresse e-mail, ni récupération du mot de passe, ni fédération de comptes, ni messagerie, ni suppression de compte ou de ses publications par leur auteur. Les contrôles de texte ne remplacent pas la modération humaine.
+
+Si plusieurs actualisations de la modération se chevauchent, seule la plus récente met à jour les listes ; une ancienne réponse ou erreur ne les remplace pas.
 
 Les parcours de vérification d'e-mail et de récupération de mot de passe sont préparés et testés avec un expéditeur simulé. Par défaut, aucun service d'envoi réel n'est configuré : les commandes correspondantes sont masquées dans l'aperçu local et aucun e-mail n'est envoyé. Avant une utilisation réelle, il faudra choisir et configurer un prestataire, imposer la vérification des adresses et contrôler l'envoi réel ; ces essais simulés ne suffisent pas à autoriser l'ouverture au public.
 
 Une intégration facultative de Resend, déjà utilisée par le service d'entraide, est préparée mais désactivée par défaut. Pour un essai local volontaire, configurer `RESEAU_RESEND_API_KEY` et `RESEAU_MAIL_FROM` ; `RESEAU_EMAIL_VERIFICATION_REQUIRED=true` impose alors la vérification avant publication ou modération. La configuration incomplète ou invalide empêche le démarrage. L'envoi transmet l'adresse du destinataire et le code à Resend : choisir un expéditeur vérifié et examiner les conditions de confidentialité avant de l'activer. Ne jamais placer la clé dans le dépôt. Les essais automatisés simulent le transport et n'envoient aucun e-mail ; ils ne prouvent ni la délivrabilité ni la préparation à une ouverture publique.
+
+Si la session change pendant l'envoi ou la vérification d'un code, une réponse tardive ne modifie pas les messages ou les contrôles du nouveau compte. Une session réellement expirée reste déconnectée.
+
+La déconnexion et le changement de mot de passe évitent aussi les doubles demandes et ignorent les réponses arrivant après un changement de session.
+
+Lorsque l'envoi est configuré, la récupération est accessible dès l'ouverture de la page, sans connexion préalable. Une saisie modifiée pendant une demande ou une réinitialisation est conservée ; une réponse reçue après un changement de session ne modifie pas le nouveau compte.
+
+Les codes expirent après 15 minutes et un nouveau code remplace le précédent. Le collage accepte un code complet entouré d'espaces ou de retours à la ligne.
+
+Sur cet onglet, l'envoi et l'utilisation d'un même type de code ne peuvent pas être lancés simultanément ; un message indique l'opération en cours. Cela n'empêche pas une demande depuis un autre appareil ou un autre onglet.
 
 ## Sauvegarde locale et préparation d'une restauration
 
