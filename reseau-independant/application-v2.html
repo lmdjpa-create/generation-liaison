@@ -42,6 +42,7 @@
               </form>
               <details id="recovery" class="account-subsection" hidden>
                 <summary>Mot de passe oublié</summary>
+                <p id="recovery-code-help">Le code expire après 15 minutes. Un nouveau code remplace le précédent. Après réinitialisation, reconnectez-vous sur tous vos appareils.</p>
                 <form id="recovery-request-form">
                   <label for="recovery-email">Adresse e-mail du compte</label>
                   <input id="recovery-email" type="email" autocomplete="email" required>
@@ -49,7 +50,7 @@
                 </form>
                 <form id="recovery-reset-form">
                   <label for="recovery-code">Code reçu par e-mail</label>
-                  <input id="recovery-code" type="text" minlength="43" maxlength="43" autocomplete="one-time-code" required>
+                  <input id="recovery-code" type="text" minlength="43" maxlength="43" autocomplete="one-time-code" aria-describedby="recovery-code-help" required>
                   <label for="recovery-password">Nouveau mot de passe (12 caractères min.)</label>
                   <input id="recovery-password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
                   <label for="recovery-confirm">Confirmer le nouveau mot de passe</label>
@@ -61,11 +62,11 @@
             <section id="signed-in" hidden aria-labelledby="compose-title">
               <details id="verify-email" class="account-subsection" hidden>
                 <summary>Vérifier mon adresse e-mail</summary>
-                <p>Un code sera envoyé à l’adresse de votre compte.</p>
+                <p id="verification-code-help">Un code sera envoyé à l’adresse de votre compte. Il expire après 15 minutes. Un nouveau code remplace le précédent.</p>
                 <button type="button" id="send-verification">Envoyer un code</button>
                 <form id="verification-form">
                   <label for="verification-code">Code reçu par e-mail</label>
-                  <input id="verification-code" type="text" minlength="43" maxlength="43" autocomplete="one-time-code" required>
+                  <input id="verification-code" type="text" minlength="43" maxlength="43" autocomplete="one-time-code" aria-describedby="verification-code-help" required>
                   <button type="submit">Vérifier mon adresse</button>
                 </form>
               </details>
@@ -351,7 +352,9 @@
       <p>Vérifiez les messages avant publication et examinez les signalements.</p>
       <button type="button" class="secondary" id="refresh-admin">Actualiser la modération</button>
       <h3>Publications</h3><div id="moderation"></div>
+      <button type="button" class="secondary" id="moderation-more" hidden>Afficher plus de publications</button>
       <h3>Signalements</h3><div id="reports"></div>
+      <button type="button" class="secondary" id="reports-more" hidden>Afficher plus de signalements</button>
     </section>
   </main>
 </body>

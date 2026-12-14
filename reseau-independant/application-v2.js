@@ -5,6 +5,12 @@ let role = '';
 let emailAvailable = false;
 let emailVerified = false;
 let verificationRequired = false;
+let verificationSendOperation = null;
+let verificationCheckOperation = null;
+let recoveryRequestOperation = null;
+let recoveryResetOperation = null;
+let logoutOperation = null;
+let passwordChangeOperation = null;
 let feedFilter = 'tous';
 let feedQuery = '';
 let feedCity = '';
@@ -14,6 +20,7 @@ let feedRevision = 0;
 let nextCursor = null;
 let renderedPostCount = 0;
 let serviceSessionToken = '';
+let sessionRevision = 0;
 let serviceDraftRevision;
 let serviceDraftBusy = false;
 let myPostsRevision = 0;
@@ -21,6 +28,9 @@ let myPostsCursor = null;
 let favoritesRevision = 0;
 let favoritesCursor = null;
 let reactionVersion = 0;
+let adminRevision = 0;
+let adminPostsCursor = null;
+let adminReportsCursor = null;
 const reactionPending = new Map();
 const adminVideoUrls = new Set();
 const myVideoUrls = new Set();
@@ -29,6 +39,29 @@ let eventPreviewUrl = '';
 const node = id => document.getElementById(id);
 const status = message => { node('status').textContent = message; };
 const categoryLabel = value => [...node('post-category').options].find(option => option.value === value)?.textContent || '';
+
+function updateVerificationControls() {
+  const busy = Boolean(verificationSendOperation || verificationCheckOperation);
+  node('send-verification').disabled = busy;
+  node('verification-form').querySelector('button[type="submit"]').disabled = busy;
+}
+
+function updateRecoveryControls() {
+  const busy = Boolean(recoveryRequestOperation || recoveryResetOperation);
+  node('recovery-request-form').querySelector('button[type="submit"]').disabled = busy;
+  node('recovery-reset-form').querySelector('button[type="submit"]').disabled = busy;
+}
+
+['verification-code', 'recovery-code'].forEach(id => {
+  const input = node(id);
+  input.addEventListener('paste', event => {
+    const code = event.clipboardData?.getData('text').trim();
+    if (!code || !/^[A-Za-z0-9_-]{43}$/.test(code)) return;
+    event.preventDefault();
+    input.value = code;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+});
 
 window.addEventListener('beforeunload', event => {
   const unsent = node('message').value.trim() || node('post-link').value.trim() || node('post-category').value || node('video-file').files.length || node('event-file').files.length ||
@@ -61,6 +94,17 @@ async function request(url, options = {}) {
 
 function updateSession() {
   if (serviceSessionToken !== token) {
+    sessionRevision++;
+    verificationSendOperation = null;
+    verificationCheckOperation = null;
+    recoveryRequestOperation = null;
+    recoveryResetOperation = null;
+    logoutOperation = null;
+    passwordChangeOperation = null;
+    updateVerificationControls();
+    updateRecoveryControls();
+    node('logout').disabled = false;
+    node('password-change-form').querySelector('button[type="submit"]').disabled = false;
     if (serviceSessionToken) {
       clearServicePreview();
       node('post-form').reset();
@@ -115,6 +159,13 @@ function updateSession() {
     emailVerified = false;
   }
   if (!token || role !== 'admin' || needsVerification) {
+    adminRevision++;
+    adminPostsCursor = null;
+    adminReportsCursor = null;
+    node('moderation-more').hidden = true;
+    node('reports-more').hidden = true;
+    node('moderation-more').disabled = false;
+    node('reports-more').disabled = false;
     adminVideoUrls.forEach(url => URL.revokeObjectURL(url));
     adminVideoUrls.clear();
     node('moderation').replaceChildren();
@@ -592,13 +643,40 @@ async function refreshFeed({ append = false } = {}) {
 async function refreshAdmin() {
   if (!token || role !== 'admin' || (verificationRequired && !emailVerified)) return;
   const requestToken = token;
-  const { posts, reports } = await request('/api/admin/posts');
-  if (token !== requestToken || role !== 'admin') return;
-  const container = node('moderation');
+  const revision = ++adminRevision;
+  const postsMore = node('moderation-more');
+  const reportsMore = node('reports-more');
+  postsMore.disabled = true;
+  reportsMore.disabled = true;
+  let result;
+  try {
+    result = await request('/api/admin/posts');
+  } catch (error) {
+    if (revision === adminRevision && token === requestToken && role === 'admin') {
+      postsMore.disabled = false;
+      reportsMore.disabled = false;
+      throw error;
+    }
+    return;
+  }
+  if (revision !== adminRevision || token !== requestToken || role !== 'admin') return;
   adminVideoUrls.forEach(url => URL.revokeObjectURL(url));
   adminVideoUrls.clear();
-  container.replaceChildren();
-  if (!posts.length) container.textContent = 'Aucune publication à afficher.';
+  node('moderation').replaceChildren();
+  node('reports').replaceChildren();
+  if (!result.posts.length) node('moderation').textContent = 'Aucune publication à afficher.';
+  if (!result.reports.length) node('reports').textContent = 'Aucun signalement en attente.';
+  renderAdminPosts(result.posts);
+  renderAdminReports(result.reports);
+  adminPostsCursor = result.nextPostsCursor || null;
+  adminReportsCursor = result.nextReportsCursor || null;
+  postsMore.hidden = !adminPostsCursor;
+  reportsMore.hidden = !adminReportsCursor;
+  postsMore.disabled = false;
+  reportsMore.disabled = false;
+}
+
+function renderAdminPosts(posts) {
   posts.forEach(post => {
     const card = postCard(post, true);
     const state = document.createElement('p');
@@ -616,11 +694,11 @@ async function refreshAdmin() {
       await Promise.all([refreshAdmin(), refreshFeed()]);
       if (node('my-favorites').open) await refreshFavorites();
     }));
-    container.append(card);
+    node('moderation').append(card);
   });
-  const list = node('reports');
-  list.replaceChildren();
-  if (!reports.length) list.textContent = 'Aucun signalement en attente.';
+}
+
+function renderAdminReports(reports) {
   reports.forEach(report => {
     const card = document.createElement('article');
     card.className = 'post';
@@ -631,9 +709,41 @@ async function refreshAdmin() {
       status('Signalement marqué comme traité.');
       await refreshAdmin();
     }));
-    list.append(card);
+    node('reports').append(card);
   });
 }
+
+async function moreAdmin(kind) {
+  const posts = kind === 'posts';
+  const cursor = posts ? adminPostsCursor : adminReportsCursor;
+  const control = node(posts ? 'moderation-more' : 'reports-more');
+  if (!token || role !== 'admin' || !cursor || control.disabled) return;
+  const session = token;
+  const revision = adminRevision;
+  control.disabled = true;
+  try {
+    const url = posts ? `/api/admin/posts?before=${encodeURIComponent(cursor)}`
+      : `/api/admin/reports?after=${encodeURIComponent(cursor)}`;
+    const result = await request(url);
+    if (revision !== adminRevision || token !== session || role !== 'admin') return;
+    if (posts) {
+      renderAdminPosts(result.posts);
+      adminPostsCursor = result.nextPostsCursor;
+      control.hidden = !adminPostsCursor;
+    } else {
+      renderAdminReports(result.reports);
+      adminReportsCursor = result.nextCursor;
+      control.hidden = !adminReportsCursor;
+    }
+  } catch (error) {
+    if (revision === adminRevision && token === session && role === 'admin') status(error.message);
+  } finally {
+    if (revision === adminRevision && token === session && role === 'admin') control.disabled = false;
+  }
+}
+
+node('moderation-more').addEventListener('click', () => moreAdmin('posts'));
+node('reports-more').addEventListener('click', () => moreAdmin('reports'));
 
 async function authenticate(url) {
   const result = await request(url, { method: 'POST', body: { email: node('email').value, password: node('password').value } });
@@ -670,20 +780,33 @@ node('account-form').addEventListener('submit', event => {
   submitAuthentication('/api/login');
 });
 node('register').addEventListener('click', () => submitAuthentication('/api/register'));
-node('send-verification').addEventListener('click', async event => {
-  const button = event.currentTarget;
-  button.disabled = true;
+node('send-verification').addEventListener('click', async () => {
+  if (verificationSendOperation || verificationCheckOperation) return;
+  const operation = {};
+  const requestToken = token;
+  verificationSendOperation = operation;
+  updateVerificationControls();
+  status('Envoi du code en cours…');
   try {
     await request('/api/email/send', { method: 'POST', body: {} });
-    status('Code envoyé. Vérifiez votre boîte e-mail.');
-  } catch (error) { status(error.message); }
-  finally { button.disabled = false; }
+    if (token === requestToken) status('Code envoyé. Vérifiez votre boîte e-mail.');
+  } catch (error) {
+    if (token === requestToken) status(error.message);
+  } finally {
+    if (verificationSendOperation === operation) {
+      verificationSendOperation = null;
+      updateVerificationControls();
+    }
+  }
 });
 node('verification-form').addEventListener('submit', async event => {
   event.preventDefault();
+  if (verificationSendOperation || verificationCheckOperation) return;
   const requestToken = token;
-  const button = event.currentTarget.querySelector('button[type="submit"]');
-  button.disabled = true;
+  const operation = {};
+  verificationCheckOperation = operation;
+  updateVerificationControls();
+  status('Vérification du code en cours…');
   try {
     await request('/api/email/verify', { method: 'POST', body: { code: node('verification-code').value.trim() } });
     if (token !== requestToken) return;
@@ -692,70 +815,136 @@ node('verification-form').addEventListener('submit', async event => {
     updateSession();
     status('Adresse e-mail vérifiée.');
     await Promise.all([refreshFeed(), refreshAdmin()]);
-  } catch (error) { status(error.message); }
-  finally { button.disabled = false; }
+  } catch (error) {
+    if (token === requestToken) status(error.message);
+  } finally {
+    if (verificationCheckOperation === operation) {
+      verificationCheckOperation = null;
+      updateVerificationControls();
+    }
+  }
 });
 node('recovery-request-form').addEventListener('submit', async event => {
   event.preventDefault();
-  const button = event.currentTarget.querySelector('button[type="submit"]');
-  button.disabled = true;
+  if (recoveryRequestOperation || recoveryResetOperation) return;
+  const operation = {};
+  const email = node('recovery-email').value;
+  recoveryRequestOperation = operation;
+  updateRecoveryControls();
+  status('Demande de code en cours…');
   try {
-    await request('/api/password/request', { method: 'POST', body: { email: node('recovery-email').value } });
-    status('Si un compte vérifié correspond, un code sera envoyé à cette adresse.');
-  } catch (error) { status(error.message); }
-  finally { button.disabled = false; }
+    await request('/api/password/request', { method: 'POST', body: { email } });
+    if (recoveryRequestOperation !== operation) return;
+    status(node('recovery-email').value === email
+      ? 'Si un compte vérifié correspond, un code sera envoyé à cette adresse.'
+      : 'Si un compte vérifié correspond à l’adresse précédente, un code sera envoyé. Votre nouvelle adresse est conservée.');
+  } catch (error) {
+    if (recoveryRequestOperation === operation) status(error.message);
+  } finally {
+    if (recoveryRequestOperation === operation) {
+      recoveryRequestOperation = null;
+      updateRecoveryControls();
+    }
+  }
 });
 node('recovery-reset-form').addEventListener('submit', async event => {
   event.preventDefault();
+  if (recoveryRequestOperation || recoveryResetOperation) return;
   if (!node('recovery-email').reportValidity()) return;
   if (node('recovery-password').value !== node('recovery-confirm').value) {
     status('Les nouveaux mots de passe ne correspondent pas.');
     return;
   }
-  const button = event.currentTarget.querySelector('button[type="submit"]');
-  button.disabled = true;
+  const operation = {};
+  const values = {
+    email: node('recovery-email').value, code: node('recovery-code').value,
+    newPassword: node('recovery-password').value, confirm: node('recovery-confirm').value
+  };
+  recoveryResetOperation = operation;
+  updateRecoveryControls();
+  status('Réinitialisation du mot de passe en cours…');
   try {
     await request('/api/password/reset', { method: 'POST', body: {
-      email: node('recovery-email').value, code: node('recovery-code').value.trim(), newPassword: node('recovery-password').value
+      email: values.email, code: values.code.trim(), newPassword: values.newPassword
     } });
-    node('recovery-reset-form').reset();
-    node('recovery-request-form').reset();
-    node('recovery').open = false;
-    status('Mot de passe réinitialisé. Connectez-vous avec le nouveau.');
-  } catch (error) { status(error.message); }
-  finally { button.disabled = false; }
+    if (recoveryResetOperation !== operation) return;
+    const changed = node('recovery-email').value !== values.email || node('recovery-code').value !== values.code ||
+      node('recovery-password').value !== values.newPassword || node('recovery-confirm').value !== values.confirm;
+    if (!changed) {
+      node('recovery-reset-form').reset();
+      node('recovery-request-form').reset();
+      node('recovery').open = false;
+    }
+    status(changed ? 'Mot de passe réinitialisé pour la demande précédente. Votre nouvelle saisie est conservée.'
+      : 'Mot de passe réinitialisé. Connectez-vous avec le nouveau.');
+  } catch (error) {
+    if (recoveryResetOperation === operation) status(error.message);
+  } finally {
+    if (recoveryResetOperation === operation) {
+      recoveryResetOperation = null;
+      updateRecoveryControls();
+    }
+  }
 });
 node('logout').addEventListener('click', async () => {
+  if (logoutOperation) return;
   const unsent = ['alias', 'city', 'message', 'post-link', 'post-category', 'event-alias', 'event-title', 'event-city', 'event-date', 'event-time',
     'event-description', 'event-link', 'event-category', 'service-title', 'service-city', 'service-description'].some(id => node(id).value.trim()) ||
     node('video-file').files.length > 0 || node('event-file').files.length > 0;
   if (unsent && !confirm('Les saisies non envoyées seront effacées de cet onglet. Les brouillons enregistrés restent dans votre compte. Se déconnecter ?')) return;
+  const operation = {};
+  const requestToken = token;
+  logoutOperation = operation;
+  node('logout').disabled = true;
   try {
     await request('/api/logout', { method: 'POST', body: {} });
+    if (logoutOperation !== operation || token !== requestToken) return;
     token = ''; role = ''; updateSession();
     status('Déconnexion effectuée.');
-    await refreshFeed();
-  } catch (error) { status(error.message); }
+    const revision = sessionRevision;
+    await refreshFeed().catch(error => {
+      if (sessionRevision === revision) status(error.message);
+    });
+  } catch (error) {
+    if (logoutOperation === operation && token === requestToken) status(error.message);
+  } finally {
+    if (logoutOperation === operation) {
+      logoutOperation = null;
+      node('logout').disabled = false;
+    }
+  }
 });
 node('password-change-form').addEventListener('submit', async event => {
   event.preventDefault();
+  if (passwordChangeOperation) return;
   if (node('new-password').value !== node('confirm-password').value) {
     status('Les nouveaux mots de passe ne correspondent pas.');
     return;
   }
   const requestToken = token;
   const submit = event.currentTarget.querySelector('button[type="submit"]');
+  const operation = {};
+  passwordChangeOperation = operation;
   submit.disabled = true;
   try {
     await request('/api/account/password', { method: 'POST', body: {
       currentPassword: node('current-password').value, newPassword: node('new-password').value
     } });
-    if (token !== requestToken) return;
+    if (passwordChangeOperation !== operation || token !== requestToken) return;
     token = ''; role = ''; updateSession();
     status('Mot de passe modifié. Reconnectez-vous avec le nouveau.');
-    await refreshFeed();
-  } catch (error) { status(error.message); }
-  finally { submit.disabled = false; }
+    const revision = sessionRevision;
+    await refreshFeed().catch(error => {
+      if (sessionRevision === revision) status(error.message);
+    });
+  } catch (error) {
+    if (passwordChangeOperation === operation && token === requestToken) status(error.message);
+  } finally {
+    if (passwordChangeOperation === operation) {
+      passwordChangeOperation = null;
+      submit.disabled = false;
+    }
+  }
 });
 function clearPostPreview() {
   node('post-remove-media').hidden = !node('video-file').files.length;
@@ -967,11 +1156,6 @@ node('feed-search').addEventListener('submit', event => {
   event.preventDefault();
   feedQuery = node('feed-query').value.trim();
   refreshFeed().catch(error => status(error.message));
-  request('/api/status').then(result => {
-    emailAvailable = result.emailAvailable;
-    verificationRequired = result.verificationRequired;
-    updateSession();
-  }).catch(error => status(error.message));
 });
 node('clear-search').addEventListener('click', () => {
   node('feed-query').value = '';
@@ -1174,4 +1358,13 @@ if ('IntersectionObserver' in window) {
   }, { threshold: 0.1 });
   slides.forEach(slide => observer.observe(slide.querySelector('video')));
 }
+const initialSessionRevision = sessionRevision;
+request('/api/status').then(result => {
+  if (sessionRevision !== initialSessionRevision) return;
+  emailAvailable = result.emailAvailable;
+  verificationRequired = result.verificationRequired;
+  updateSession();
+}).catch(error => {
+  if (sessionRevision === initialSessionRevision) status(error.message);
+});
 refreshFeed().catch(error => status(error.message));

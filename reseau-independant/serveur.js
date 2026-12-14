@@ -199,6 +199,20 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
     (SELECT event_link FROM event_announcements WHERE post_id=posts.id) AS event_link,
     (SELECT event_date FROM event_announcements WHERE post_id=posts.id) AS event_date,
     (SELECT COUNT(*) FROM post_likes WHERE post_id=posts.id) AS likes_count`;
+  function adminReportsPage(after) {
+    const cursor = after ? db.prepare("SELECT id,created_at FROM reports WHERE id=? AND status='open'").get(after) : null;
+    if (after && !cursor) fail(409, 'changed', 'Les signalements ont changé. Actualisez la modération.');
+    const reports = db.prepare(`SELECT r.id,r.post_id,r.reason,r.created_at,p.text,
+      (SELECT event_date FROM event_announcements WHERE post_id=p.id) AS event_date
+      FROM reports r JOIN posts p ON p.id=r.post_id WHERE r.status='open'
+      AND (?='' OR (r.created_at,r.id) > (?,?))
+      ORDER BY r.created_at ASC,r.id ASC LIMIT 101`)
+      .all(after, cursor ? cursor.created_at : '', cursor ? cursor.id : '');
+    const hasMore = reports.length > 100;
+    if (hasMore) reports.pop();
+    reports.forEach(report => { if (report.event_date === null) delete report.event_date; });
+    return { reports, nextCursor: hasMore ? reports[reports.length - 1].id : null };
+  }
   const server = http.createServer(async (req, res) => {
     const send = (status, data, type = 'application/json; charset=utf-8') => {
       res.writeHead(status, { ...headers, 'Content-Type': type });
@@ -554,10 +568,38 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
       }
       if (url.pathname === '/api/admin/posts' && req.method === 'GET') {
         account(req, true);
-        const posts = db.prepare("SELECT id,alias,city,text,type,status,created_at,source_link,category,EXISTS(SELECT 1 FROM post_videos WHERE post_id=posts.id) AS has_video,EXISTS(SELECT 1 FROM post_images WHERE post_id=posts.id) AS has_image,(SELECT event_link FROM event_announcements WHERE post_id=posts.id) AS event_link,(SELECT event_date FROM event_announcements WHERE post_id=posts.id) AS event_date FROM posts WHERE status IN ('pending','published') ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END,created_at DESC,id DESC LIMIT 100").all();
-        const reports = db.prepare("SELECT r.id,r.post_id,r.reason,r.created_at,p.text,(SELECT event_date FROM event_announcements WHERE post_id=p.id) AS event_date FROM reports r JOIN posts p ON p.id=r.post_id WHERE r.status='open' ORDER BY r.created_at LIMIT 100").all();
-        reports.forEach(report => { if (report.event_date === null) delete report.event_date; });
-        return send(200, { posts: posts.map(omitEmptyEventLink), reports });
+        const values = url.searchParams.getAll('before');
+        if ([...url.searchParams.keys()].some(key => key !== 'before') || values.length > 1 ||
+            (values.length && !/^(?:pending|published)\.[a-zA-Z0-9-]{1,128}$/u.test(values[0]))) {
+          fail(400, 'filter', 'Recherche invalide.');
+        }
+        const [cursorStatus, cursorId] = values.length ? values[0].split('.') : ['', ''];
+        const cursor = cursorId ? db.prepare("SELECT id,status,created_at FROM posts WHERE id=? AND status=?").get(cursorId, cursorStatus) : null;
+        if (cursorId && !cursor) fail(409, 'changed', 'Les publications ont changé. Actualisez la modération.');
+        const rank = cursorStatus === 'published' ? 1 : 0;
+        const posts = db.prepare(`SELECT id,alias,city,text,type,status,created_at,source_link,category,
+          EXISTS(SELECT 1 FROM post_videos WHERE post_id=posts.id) AS has_video,
+          EXISTS(SELECT 1 FROM post_images WHERE post_id=posts.id) AS has_image,
+          (SELECT event_link FROM event_announcements WHERE post_id=posts.id) AS event_link,
+          (SELECT event_date FROM event_announcements WHERE post_id=posts.id) AS event_date
+          FROM posts WHERE status IN ('pending','published') AND (?='' OR
+          CASE status WHEN 'pending' THEN 0 ELSE 1 END > ? OR
+          (CASE status WHEN 'pending' THEN 0 ELSE 1 END = ? AND (created_at,id) < (?,?)))
+          ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END,created_at DESC,id DESC LIMIT 101`)
+          .all(cursorId, rank, rank, cursor ? cursor.created_at : '', cursorId);
+        const hasMore = posts.length > 100;
+        if (hasMore) posts.pop();
+        const reportPage = adminReportsPage('');
+        return send(200, { posts: posts.map(omitEmptyEventLink), reports: reportPage.reports,
+          nextPostsCursor: hasMore ? `${posts[posts.length - 1].status}.${posts[posts.length - 1].id}` : null,
+          nextReportsCursor: reportPage.nextCursor });
+      }
+      if (url.pathname === '/api/admin/reports' && req.method === 'GET') {
+        account(req, true);
+        const values = url.searchParams.getAll('after');
+        if ([...url.searchParams.keys()].some(key => key !== 'after') || values.length > 1 ||
+            (values.length && !/^[a-zA-Z0-9-]{1,128}$/u.test(values[0]))) fail(400, 'filter', 'Recherche invalide.');
+        return send(200, adminReportsPage(values[0] || ''));
       }
       const moderation = url.pathname.match(/^\/api\/admin\/posts\/([^/]+)$/u);
       if (moderation && req.method === 'POST') {
