@@ -11,6 +11,8 @@ let recoveryRequestOperation = null;
 let recoveryResetOperation = null;
 let logoutOperation = null;
 let passwordChangeOperation = null;
+let postSubmitOperation = null;
+let eventSubmitOperation = null;
 let feedFilter = 'tous';
 let feedQuery = '';
 let feedCity = '';
@@ -23,6 +25,7 @@ let serviceSessionToken = '';
 let sessionRevision = 0;
 let serviceDraftRevision;
 let serviceDraftBusy = false;
+let serviceDraftSavedSnapshot = null;
 let myPostsRevision = 0;
 let myPostsCursor = null;
 let favoritesRevision = 0;
@@ -67,7 +70,7 @@ window.addEventListener('beforeunload', event => {
   const unsent = node('message').value.trim() || node('post-link').value.trim() || node('post-category').value || node('video-file').files.length || node('event-file').files.length ||
     ['event-alias', 'event-title', 'event-city', 'event-date', 'event-time', 'event-description', 'event-link', 'event-category']
       .some(id => node(id).value.trim());
-  if (token && unsent) {
+  if ((token && unsent) || serviceDraftHasChanges()) {
     event.preventDefault();
     event.returnValue = '';
   }
@@ -101,10 +104,14 @@ function updateSession() {
     recoveryResetOperation = null;
     logoutOperation = null;
     passwordChangeOperation = null;
+    postSubmitOperation = null;
+    eventSubmitOperation = null;
     updateVerificationControls();
     updateRecoveryControls();
     node('logout').disabled = false;
     node('password-change-form').querySelector('button[type="submit"]').disabled = false;
+    node('post-form').querySelector('button[type="submit"]').disabled = false;
+    node('event-form').querySelector('button[type="submit"]').disabled = false;
     if (serviceSessionToken) {
       clearServicePreview();
       node('post-form').reset();
@@ -131,6 +138,7 @@ function updateSession() {
     });
     serviceDraftRevision = undefined;
     serviceDraftBusy = false;
+    serviceDraftSavedSnapshot = null;
     serviceSessionToken = token;
     node('service-draft-status').textContent = 'Chargez votre brouillon avant de l’enregistrer.';
   }
@@ -173,14 +181,15 @@ function updateSession() {
   }
 }
 
-function button(label, action) {
+function button(label, action, isAvailable = () => true) {
   const element = document.createElement('button');
   element.type = 'button';
   element.className = 'secondary';
   element.textContent = label;
   element.addEventListener('click', async () => {
+    if (element.disabled || !isAvailable()) return;
     element.disabled = true;
-    try { await action(); } catch (error) { status(error.message); }
+    try { await action(); } catch (error) { if (isAvailable()) status(error.message); }
     finally { element.disabled = false; }
   });
   return element;
@@ -335,8 +344,9 @@ async function refreshMyPosts({ append = false } = {}) {
             if (token !== session) return;
             node('my-posts-status').textContent = 'Publication retirée.';
             await refreshMyPosts();
+            if (token !== session) return;
             if (node('my-favorites').open) refreshFavorites();
-            refreshFeed().catch(error => status(error.message));
+            refreshFeed().catch(error => { if (token === session) status(error.message); });
           } catch (error) {
             if (token === session) node('my-posts-status').textContent = error.message;
           } finally { withdraw.disabled = false; }
@@ -466,6 +476,8 @@ function reactionGroup(post) {
 }
 
 function postCard(post, admin = false) {
+  const adminSession = admin ? token : '';
+  const adminAvailable = () => isAdminSession(adminSession);
   const card = document.createElement('article');
   card.className = 'post';
   const title = document.createElement('strong');
@@ -509,8 +521,8 @@ function postCard(post, admin = false) {
   if (post.has_video) {
     if (admin) {
       card.append(button('Voir la vidéo', async () => {
-        await showPrivateMedia(post, card, token, adminVideoUrls, () => role === 'admin');
-      }));
+        await showPrivateMedia(post, card, adminSession, adminVideoUrls, adminAvailable);
+      }, adminAvailable));
     } else {
       const player = document.createElement('video');
       player.controls = true;
@@ -523,8 +535,8 @@ function postCard(post, admin = false) {
   if (post.has_image) {
     if (admin) {
       card.append(button('Voir la photo', async () => {
-        await showPrivateMedia(post, card, token, adminVideoUrls, () => role === 'admin', 'image');
-      }));
+        await showPrivateMedia(post, card, adminSession, adminVideoUrls, adminAvailable, 'image');
+      }, adminAvailable));
     } else {
       const image = document.createElement('img');
       image.src = `/api/posts/${post.id}/image`;
@@ -624,12 +636,16 @@ async function refreshFeed({ append = false } = {}) {
     const container = append || index >= 2 ? rest : first;
     if (renderedPostCount && renderedPostCount % 10 === 0) container.append(adPlaceholder());
     const card = postCard(post);
-    if (token && (!verificationRequired || emailVerified)) card.append(button('Signaler', async () => {
-      const reason = prompt('Pourquoi souhaitez-vous signaler cette publication ?');
-      if (reason === null) return;
-      await request(`/api/posts/${post.id}/report`, { method: 'POST', body: { reason } });
-      status('Signalement transmis à l’administration.');
-    }));
+    if (token && (!verificationRequired || emailVerified)) {
+      const reportSession = token;
+      const available = () => Boolean(reportSession && token === reportSession && (!verificationRequired || emailVerified));
+      card.append(button('Signaler', async () => {
+        const reason = prompt('Pourquoi souhaitez-vous signaler cette publication ?');
+        if (reason === null || !available()) return;
+        await request(`/api/posts/${post.id}/report`, { method: 'POST', body: { reason } });
+        if (available()) status('Signalement transmis à l’administration.');
+      }, available));
+    }
     container.append(card);
     renderedPostCount++;
   });
@@ -638,6 +654,10 @@ async function refreshFeed({ append = false } = {}) {
   more.hidden = !nextCursor;
   more.disabled = false;
   if (next === undefined) status('Cet aperçu est ancien : ouvrez le nouvel aperçu pour afficher toutes les publications.');
+}
+
+function isAdminSession(session) {
+  return Boolean(session && token === session && role === 'admin' && (!verificationRequired || emailVerified));
 }
 
 async function refreshAdmin() {
@@ -677,6 +697,8 @@ async function refreshAdmin() {
 }
 
 function renderAdminPosts(posts) {
+  const session = token;
+  const available = () => isAdminSession(session);
   posts.forEach(post => {
     const card = postCard(post, true);
     const state = document.createElement('p');
@@ -684,21 +706,25 @@ function renderAdminPosts(posts) {
     card.append(state);
     if (post.status === 'pending') card.append(button('Valider', async () => {
       await request(`/api/admin/posts/${post.id}`, { method: 'POST', body: { action: 'publish' } });
+      if (!available()) return;
       status('Publication validée.');
       await Promise.all([refreshAdmin(), refreshFeed()]);
-    }));
+    }, available));
     card.append(button('Retirer', async () => {
       if (!confirm('Retirer cette publication ?')) return;
       await request(`/api/admin/posts/${post.id}`, { method: 'POST', body: { action: 'remove' } });
+      if (!available()) return;
       status('Publication retirée.');
       await Promise.all([refreshAdmin(), refreshFeed()]);
-      if (node('my-favorites').open) await refreshFavorites();
-    }));
+      if (available() && node('my-favorites').open) await refreshFavorites();
+    }, available));
     node('moderation').append(card);
   });
 }
 
 function renderAdminReports(reports) {
+  const session = token;
+  const available = () => isAdminSession(session);
   reports.forEach(report => {
     const card = document.createElement('article');
     card.className = 'post';
@@ -706,9 +732,10 @@ function renderAdminReports(reports) {
     content.textContent = `Message : ${formatEventText(report.text, report.event_date)}\nMotif : ${report.reason}`;
     card.append(content, button('Marquer comme traité', async () => {
       await request(`/api/admin/reports/${report.id}`, { method: 'POST', body: {} });
+      if (!available()) return;
       status('Signalement marqué comme traité.');
       await refreshAdmin();
-    }));
+    }, available));
     node('reports').append(card);
   });
 }
@@ -757,7 +784,6 @@ async function authenticate(url) {
   node('recovery').open = false;
   updateSession();
   status('Connexion au réseau local réussie.');
-  await Promise.all([refreshFeed(), refreshAdmin()]);
 }
 
 let authenticationPending = false;
@@ -768,11 +794,21 @@ async function submitAuthentication(url) {
   const controls = form.querySelectorAll('input, button');
   controls.forEach(control => { control.disabled = true; });
   status(url === '/api/register' ? 'Création du compte en cours…' : 'Connexion en cours…');
-  try { await authenticate(url); }
+  let authenticated = false;
+  try {
+    await authenticate(url);
+    authenticated = true;
+  }
   catch (error) { status(error.message); }
   finally {
     controls.forEach(control => { control.disabled = false; });
     authenticationPending = false;
+  }
+  if (authenticated) {
+    const revision = sessionRevision;
+    await Promise.all([refreshFeed(), refreshAdmin()]).catch(error => {
+      if (sessionRevision === revision) status(error.message);
+    });
   }
 }
 node('account-form').addEventListener('submit', event => {
@@ -1024,7 +1060,9 @@ node('post-preview').addEventListener('click', () => {
 node('post-form').addEventListener('submit', async event => {
   event.preventDefault();
   const submit = event.currentTarget.querySelector('button[type="submit"]');
-  if (submit.disabled) return;
+  if (postSubmitOperation || submit.disabled) return;
+  const operation = {};
+  postSubmitOperation = operation;
   submit.disabled = true;
   node('post-status').textContent = 'Envoi en cours…';
   const session = token;
@@ -1038,16 +1076,18 @@ node('post-form').addEventListener('submit', async event => {
       await request('/api/posts', { method: 'POST', body: metadata });
     }
     if (token !== session) return;
-    const textChanged = node('message').value !== metadata.text;
-    const videoChanged = node('video-file').files[0] !== file;
-    const linkChanged = node('post-link').value !== metadata.link;
-    const categoryChanged = node('post-category').value !== metadata.category;
-    if (!textChanged) node('message').value = '';
-    if (!videoChanged) node('video-file').value = '';
-    if (!linkChanged) node('post-link').value = '';
-    if (!categoryChanged) node('post-category').value = '';
-    clearPostPreview();
-    const message = `Message envoyé à la modération. Il n’est pas encore public.${textChanged || videoChanged || linkChanged || categoryChanged ? ' Votre nouvelle saisie est conservée.' : ''}`;
+    const changed = node('alias').value !== metadata.alias || node('city').value !== metadata.city ||
+      node('message').value !== metadata.text || node('post-type').value !== metadata.type ||
+      node('post-link').value !== metadata.link || node('post-category').value !== metadata.category ||
+      node('video-file').files[0] !== file;
+    if (!changed) {
+      node('message').value = '';
+      node('video-file').value = '';
+      node('post-link').value = '';
+      node('post-category').value = '';
+      clearPostPreview();
+    }
+    const message = `Message envoyé à la modération. Il n’est pas encore public.${changed ? ' Votre nouvelle saisie est conservée.' : ''}`;
     node('post-status').textContent = message;
     status(message);
     if (node('my-posts').open) refreshMyPosts();
@@ -1056,7 +1096,12 @@ node('post-form').addEventListener('submit', async event => {
     if (token !== session) return;
     node('post-status').textContent = error.message;
     status(error.message);
-  } finally { submit.disabled = false; }
+  } finally {
+    if (postSubmitOperation === operation) {
+      postSubmitOperation = null;
+      submit.disabled = false;
+    }
+  }
 });
 node('event-account-link').addEventListener('click', () => { node('account-details').open = true; });
 function openEventFormFromHash() {
@@ -1122,7 +1167,9 @@ node('event-form').addEventListener('submit', async event => {
   event.preventDefault();
   const form = event.currentTarget;
   const submit = form.querySelector('button[type="submit"]');
-  if (submit.disabled) return;
+  if (eventSubmitOperation || submit.disabled) return;
+  const operation = {};
+  eventSubmitOperation = operation;
   submit.disabled = true;
   node('event-status').textContent = 'Envoi en cours…';
   const session = token;
@@ -1139,15 +1186,22 @@ node('event-form').addEventListener('submit', async event => {
     } else await request('/api/events', { method: 'POST', body: values });
     if (token !== session) return;
     const changed = Object.entries(values).some(([field, value]) => node(`event-${field}`).value !== value) || node('event-file').files[0] !== file;
-    if (!changed) form.reset();
-    clearEventPreview();
+    if (!changed) {
+      form.reset();
+      clearEventPreview();
+    }
     node('event-status').textContent = `Annonce envoyée à la modération. Elle n’est pas encore publique.${changed ? ' Votre nouvelle saisie est conservée.' : ''}`;
     if (node('my-posts').open) refreshMyPosts();
     refreshAdmin().catch(error => status(error.message));
   } catch (error) {
     if (token !== session) return;
     node('event-status').textContent = error.message;
-  } finally { submit.disabled = false; }
+  } finally {
+    if (eventSubmitOperation === operation) {
+      eventSubmitOperation = null;
+      submit.disabled = false;
+    }
+  }
 });
 node('refresh-feed').addEventListener('click', () => refreshFeed().catch(error => status(error.message)));
 node('load-more').addEventListener('click', () => refreshFeed({ append: true }).catch(error => status(error.message)));
@@ -1239,6 +1293,13 @@ node('share-feed').addEventListener('click', () => {
   }
   openComposer();
 });
+function invalidateServicePreview() {
+  node('service-preview-result').hidden = true;
+  node('service-preview-feedback').textContent = '';
+  updateServiceDraftEditStatus();
+}
+node('service-preview-form').addEventListener('input', invalidateServicePreview);
+node('service-preview-form').addEventListener('change', invalidateServicePreview);
 node('service-preview-form').addEventListener('submit', event => {
   event.preventDefault();
   const fields = ['service-title', 'service-city', 'service-description'];
@@ -1257,7 +1318,9 @@ node('service-preview-form').addEventListener('submit', event => {
   node('service-preview-result').hidden = false;
 });
 node('service-preview-clear').addEventListener('click', () => {
+  if (serviceDraftHasChanges() && !confirm('Effacer la saisie non enregistrée ? Le brouillon enregistré, s’il existe, sera conservé.')) return;
   clearServicePreview();
+  updateServiceDraftEditStatus();
   node('service-kind').focus();
 });
 function clearServicePreview() {
@@ -1273,6 +1336,26 @@ function updateDraftControls() {
   node('service-draft-load').disabled = serviceDraftBusy;
   node('service-draft-save').disabled = serviceDraftBusy || serviceDraftRevision === undefined;
   node('service-draft-delete').disabled = serviceDraftBusy || !serviceDraftRevision;
+}
+function serviceDraftValues() {
+  return {
+    kind: node('service-kind').value, title: node('service-title').value,
+    city: node('service-city').value, description: node('service-description').value
+  };
+}
+function serviceDraftHasChanges() {
+  const values = serviceDraftValues();
+  return serviceDraftSavedSnapshot === null
+    ? Boolean(values.title.trim() || values.city.trim() || values.description.trim())
+    : JSON.stringify(values) !== serviceDraftSavedSnapshot;
+}
+function updateServiceDraftEditStatus() {
+  if (!token || serviceDraftBusy || serviceDraftRevision === undefined) return;
+  node('service-draft-status').textContent = serviceDraftHasChanges()
+    ? 'Saisie modifiée, non enregistrée. Le brouillon enregistré reste inchangé s’il existe.'
+    : serviceDraftSavedSnapshot === null
+      ? 'Aucun brouillon enregistré. Vous pouvez en créer un.'
+      : 'La saisie correspond au brouillon enregistré.';
 }
 async function draftAction(action) {
   const session = token;
@@ -1303,18 +1386,20 @@ node('service-draft-load').addEventListener('click', () => {
       node('service-description').value = draft.description;
       node('service-preview-result').hidden = true;
     }
+    serviceDraftSavedSnapshot = draft ? JSON.stringify(serviceDraftValues()) : null;
     node('service-draft-status').textContent = draft ? 'Brouillon chargé. Il reste privé.' : 'Aucun brouillon enregistré. Vous pouvez en créer un.';
   });
 });
 node('service-draft-save').addEventListener('click', () => {
   if (!node('service-preview-form').reportValidity()) return;
   draftAction(async session => {
+    const values = serviceDraftValues();
     const { revision } = await request('/api/service-draft', { method: 'PUT', body: {
-      kind: node('service-kind').value, title: node('service-title').value, city: node('service-city').value,
-      description: node('service-description').value, revision: serviceDraftRevision
+      ...values, revision: serviceDraftRevision
     } });
     if (token !== session) return;
     serviceDraftRevision = revision;
+    serviceDraftSavedSnapshot = JSON.stringify(values);
     node('service-draft-status').textContent = 'Brouillon privé enregistré sur cet ordinateur, sans publication.';
   });
 });
@@ -1323,9 +1408,13 @@ node('service-draft-delete').addEventListener('click', () => {
   draftAction(async session => {
     await request('/api/service-draft', { method: 'DELETE', body: { revision: serviceDraftRevision } });
     if (token !== session) return;
+    const changed = serviceDraftHasChanges();
     serviceDraftRevision = null;
-    clearServicePreview();
-    node('service-draft-status').textContent = 'Brouillon enregistré supprimé.';
+    serviceDraftSavedSnapshot = null;
+    if (!changed) clearServicePreview();
+    node('service-draft-status').textContent = changed
+      ? 'Brouillon enregistré supprimé. Votre saisie non enregistrée est conservée.'
+      : 'Brouillon enregistré supprimé.';
   });
 });
 const reel = node('video-reel');

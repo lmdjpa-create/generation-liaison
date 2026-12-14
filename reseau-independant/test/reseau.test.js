@@ -1216,6 +1216,56 @@ test('videos stay private until moderation and disappear when removed', async ()
   } finally { await app.close(); }
 });
 
+test('a late withdrawal refresh does not start requests for the next account', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    const password = 'mot-de-passe-valide';
+    const first = await app.request('/api/register', { method: 'POST', data: { email: 'retrait-premier@example.test', password } });
+    await app.request('/api/register', { method: 'POST', data: { email: 'retrait-second@example.test', password } });
+    const post = await app.request('/api/posts', { method: 'POST', token: first.body.token,
+      data: { alias: 'Camille', city: 'Lyon', text: 'Nouvelle à retirer', type: 'local' } });
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.click('#account-details summary');
+    await page.fill('#email', 'retrait-premier@example.test');
+    await page.fill('#password', password);
+    await page.click('#account-form button[type=submit]');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    await page.click('#my-posts summary');
+    await page.wait("document.getElementById('my-posts-list').textContent.includes('Nouvelle à retirer')");
+    await page.evaluate(`window.originalFetch = window.fetch;
+      window.followupRequests = [];
+      window.fetch = async (...args) => {
+        if (window.trackFollowup && (args[0].startsWith('/api/posts') || args[0].startsWith('/api/favorites'))) {
+          window.followupRequests.push(args[0]);
+        }
+        const response = await window.originalFetch(...args);
+        if (args[0] === '/api/my-posts' && !window.withdrawalRefreshWaiting) {
+          window.withdrawalRefreshWaiting = true;
+          await new Promise(resolve => { window.releaseWithdrawalRefresh = resolve; });
+        }
+        return response;
+      }`);
+    await page.clickText('#my-posts-list', 'Retirer ma publication');
+    await page.wait('window.withdrawalRefreshWaiting');
+    assert.equal(app.store.db.prepare('SELECT status FROM posts WHERE id=?').get(post.body.id).status, 'removed');
+    await page.click('#logout');
+    await page.wait("document.getElementById('signed-in').hidden");
+    await page.fill('#email', 'retrait-second@example.test');
+    await page.fill('#password', password);
+    await page.click('#account-form button[type=submit]');
+    await page.wait("!document.getElementById('signed-in').hidden && !document.getElementById('load-more').disabled");
+    await page.click('#my-favorites summary');
+    await page.wait("document.getElementById('favorites-status').textContent.includes('pas encore de favoris')");
+    const message = await page.text('#status');
+    await page.evaluate('window.trackFollowup = true; window.releaseWithdrawalRefresh()');
+    await page.evaluate('new Promise(resolve => setTimeout(resolve, 100))');
+    assert.deepEqual(await page.evaluate('window.followupRequests'), []);
+    assert.equal(await page.text('#status'), message);
+    assert.match(await page.text('#favorites-status'), /pas encore de favoris/);
+  } finally { await browser.close(); await app.close(); }
+});
+
 test('photos remain private until moderation and disappear when removed', async () => {
   const app = await setup();
   try {
@@ -1640,6 +1690,11 @@ test('neighbour services preview stays local and does not publish an announcemen
   const browser = await launchBrowser();
   try {
     const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    const wouldWarn = `(() => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event); return event.defaultPrevented;
+    })()`;
+    assert.equal(await page.evaluate(wouldWarn), false);
     for (const width of [320, 800, 1440]) {
       await page.viewport(width, 800);
       assert.equal(await page.evaluate(`(() => {
@@ -1657,6 +1712,7 @@ test('neighbour services preview stays local and does not publish an announcemen
     await page.fill('#service-title', '<img src=x onerror=alert(1)>');
     await page.fill('#service-city', 'Lyon');
     await page.fill('#service-description', 'Aide fictive au jardin');
+    assert.equal(await page.evaluate(wouldWarn), true);
     await page.click('#service-preview-form button[type=submit]');
     assert.equal(await page.text('#service-preview-kind'), 'Service recherché');
     assert.equal(await page.text('#service-preview-title'), '<img src=x onerror=alert(1)>');
@@ -1665,15 +1721,31 @@ test('neighbour services preview stays local and does not publish an announcemen
     assert.equal(await page.evaluate('document.documentElement.scrollWidth > innerWidth'), false);
     assert.equal(page.requests.filter(item => item.method !== 'GET').length, 0);
     assert.equal(app.store.db.prepare('SELECT count(*) AS total FROM posts').get().total, 0);
+    await page.fill('#service-description', 'Aide fictive modifiée');
+    assert.equal(await page.evaluate("document.getElementById('service-preview-result').hidden"), true);
+    await page.click('#service-preview-form button[type=submit]');
+    assert.equal(await page.text('#service-preview-description'), 'Aide fictive modifiée');
+    await page.select('#service-kind', 'offer');
+    assert.equal(await page.evaluate("document.getElementById('service-preview-result').hidden"), true);
+    await page.click('#service-preview-form button[type=submit]');
+    assert.equal(await page.text('#service-preview-kind'), 'Service proposé');
+    await page.evaluate('window.originalConfirm = window.confirm; window.confirm = () => false');
+    await page.click('#service-preview-clear');
+    assert.equal(await page.evaluate("document.getElementById('service-title').value"), '<img src=x onerror=alert(1)>');
+    assert.equal(await page.evaluate("document.getElementById('service-preview-result').hidden"), false);
+    await page.evaluate('window.confirm = window.originalConfirm');
     await page.click('#service-preview-clear');
     assert.equal(await page.evaluate("document.getElementById('service-preview-result').hidden"), true);
     assert.equal(await page.evaluate("document.getElementById('service-title').value"), '');
+    assert.equal(await page.evaluate(wouldWarn), false);
     await page.fill('#service-title', '   ');
     await page.fill('#service-city', 'Lyon');
     await page.fill('#service-description', 'Essai');
     await page.click('#service-preview-form button[type=submit]');
     assert.match(await page.text('#service-preview-feedback'), /Renseignez/);
     assert.equal(await page.evaluate("document.getElementById('service-preview-result').hidden"), true);
+    await page.fill('#service-title', 'Jardinage');
+    assert.equal(await page.text('#service-preview-feedback'), '');
     await page.evaluate('location.reload()');
     await page.wait("document.readyState === 'complete' && document.getElementById('service-title').value === ''");
     assert.equal(await page.evaluate("document.getElementById('service-preview-result').hidden"), true);
@@ -1723,11 +1795,70 @@ test('account creation prevents duplicate requests and allows retry after an err
   }
 });
 
+test('a slow feed after login does not block or interfere with the next authentication', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    const password = 'mot-de-passe-valide';
+    await app.request('/api/register', { method: 'POST', data: { email: 'connexion-premiere@example.test', password } });
+    await app.request('/api/register', { method: 'POST', data: { email: 'connexion-seconde@example.test', password } });
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.wait("!document.getElementById('load-more').disabled");
+    await page.click('#account-details summary');
+    await page.evaluate(`window.originalFetch = window.fetch;
+      window.loginCount = 0;
+      window.fetch = async (...args) => {
+        if (args[0] === '/api/login' && ++window.loginCount === 2) {
+          window.secondLoginStarted = true;
+          await new Promise(resolve => { window.releaseSecondLogin = resolve; });
+        }
+        if (args[0] === '/api/posts' && !window.firstFeedStarted) {
+          window.firstFeedStarted = true;
+          await new Promise(resolve => { window.releaseFirstFeed = resolve; });
+          return new Response(JSON.stringify({ error: 'Ancien chargement indisponible.' }), {
+            status: 503, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        if (args[0] === '/api/posts' && window.failNextFeed) {
+          window.failNextFeed = false;
+          return new Response(JSON.stringify({ error: 'Chargement actuel indisponible.' }), {
+            status: 503, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        return window.originalFetch(...args);
+      }`);
+    await page.fill('#email', 'connexion-premiere@example.test');
+    await page.fill('#password', password);
+    await page.click('#account-form button[type=submit]');
+    await page.wait("!document.getElementById('signed-in').hidden && window.firstFeedStarted");
+    assert.equal(await page.evaluate("[...document.querySelectorAll('#account-form input, #account-form button')].every(element => !element.disabled)"), true);
+    await page.click('#logout');
+    await page.wait("!document.getElementById('signed-out').hidden");
+    await page.fill('#email', 'connexion-seconde@example.test');
+    await page.fill('#password', password);
+    await page.click('#account-form button[type=submit]');
+    await page.wait('window.secondLoginStarted');
+    const message = await page.text('#status');
+    await page.evaluate('window.releaseFirstFeed()');
+    await page.evaluate('new Promise(resolve => setTimeout(resolve, 100))');
+    assert.equal(await page.text('#status'), message);
+    assert.equal(await page.evaluate("[...document.querySelectorAll('#account-form input, #account-form button')].every(element => element.disabled)"), true);
+    await page.evaluate("document.getElementById('account-form').dispatchEvent(new Event('submit', {bubbles:true, cancelable:true})); document.getElementById('register').click()");
+    assert.equal(await page.evaluate('window.loginCount'), 2);
+    await page.evaluate('window.failNextFeed = true; window.releaseSecondLogin()');
+    await page.wait("!document.getElementById('signed-in').hidden && !document.querySelector('#account-form button[type=submit]').disabled && document.getElementById('status').textContent.includes('Chargement actuel indisponible.')");
+  } finally { await browser.close(); await app.close(); }
+});
+
 test('a service draft can be saved, reloaded and deleted after reconnecting', { skip: !browserPath, timeout: 60000 }, async () => {
   const app = await setup();
   const browser = await launchBrowser();
   try {
     const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    const wouldWarn = `(() => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event); return event.defaultPrevented;
+    })()`;
     await page.click('#account-details summary');
     await page.fill('#email', 'brouillon@example.test');
     await page.fill('#password', 'mot-de-passe-valide');
@@ -1740,8 +1871,27 @@ test('a service draft can be saved, reloaded and deleted after reconnecting', { 
     await page.fill('#service-title', 'Jardinage');
     await page.fill('#service-city', 'Lyon');
     await page.fill('#service-description', 'Aide fictive');
+    assert.equal(await page.evaluate(wouldWarn), true);
+    assert.match(await page.text('#service-draft-status'), /non enregistrée/);
     await page.click('#service-draft-save');
     await page.wait("document.getElementById('service-draft-status').textContent.includes('Brouillon privé enregistré')");
+    assert.equal(await page.evaluate(wouldWarn), false);
+    await page.fill('#service-title', 'Courses');
+    assert.equal(await page.evaluate(wouldWarn), true);
+    assert.match(await page.text('#service-draft-status'), /non enregistrée/);
+    await page.evaluate(`window.originalSaveFetch = window.fetch;
+      window.fetch = (...args) => args[0] === '/api/service-draft' && args[1]?.method === 'PUT'
+        ? Promise.resolve(new Response(JSON.stringify({ error: 'Enregistrement indisponible.' }), {
+          status: 503, headers: { 'Content-Type': 'application/json' }
+        }))
+        : window.originalSaveFetch(...args)`);
+    await page.click('#service-draft-save');
+    await page.wait("document.getElementById('service-draft-status').textContent.includes('Enregistrement indisponible.') && !document.getElementById('service-draft-save').disabled");
+    assert.equal(await page.evaluate(wouldWarn), true);
+    await page.evaluate('window.fetch = window.originalSaveFetch');
+    await page.fill('#service-title', 'Jardinage');
+    assert.equal(await page.evaluate(wouldWarn), false);
+    assert.match(await page.text('#service-draft-status'), /correspond au brouillon enregistré/);
     assert.equal((await app.request('/api/posts')).body.posts.length, 0);
     await page.evaluate(`window.originalFetch = window.fetch;
       window.fetch = async (...args) => {
@@ -1759,16 +1909,42 @@ test('a service draft can be saved, reloaded and deleted after reconnecting', { 
     await page.evaluate("window.fetch = window.originalFetch; window.releaseDraft(); new Promise(resolve => setTimeout(resolve, 100))");
     assert.equal(await page.evaluate("document.getElementById('service-title').value"), '');
     assert.equal(await page.evaluate("document.getElementById('service-draft-controls').hidden"), true);
+    assert.equal(await page.evaluate(wouldWarn), false);
     await page.fill('#password', 'mot-de-passe-valide');
     await page.click('#account-form button[type=submit]');
     await page.wait("!document.getElementById('signed-in').hidden");
     await page.click('#service-draft-load');
     await page.wait("document.getElementById('service-title').value === 'Jardinage'");
     assert.equal(await page.evaluate("document.getElementById('service-description').value"), 'Aide fictive');
+    assert.equal(await page.evaluate(wouldWarn), false);
+    await page.fill('#service-description', 'Aide modifiée');
+    assert.equal(await page.evaluate(wouldWarn), true);
+    assert.match(await page.text('#service-draft-status'), /non enregistrée/);
+    await page.fill('#service-description', 'Aide fictive');
+    assert.equal(await page.evaluate(wouldWarn), false);
+    assert.match(await page.text('#service-draft-status'), /correspond au brouillon enregistré/);
     await page.click('#service-draft-delete');
     await page.wait("document.getElementById('service-draft-status').textContent.includes('supprimé')");
     assert.equal(await page.evaluate("document.getElementById('service-title').value"), '');
+    assert.equal(await page.evaluate(wouldWarn), false);
     assert.equal(app.store.db.prepare('SELECT count(*) AS total FROM service_drafts').get().total, 0);
+    await page.fill('#service-title', 'Jardinage');
+    await page.fill('#service-city', 'Lyon');
+    await page.fill('#service-description', 'Aide fictive');
+    await page.click('#service-draft-save');
+    await page.wait("document.getElementById('service-draft-status').textContent.includes('Brouillon privé enregistré')");
+    await page.fill('#service-title', 'Courses');
+    await page.click('#service-preview-form button[type=submit]');
+    await page.click('#service-draft-delete');
+    await page.wait("document.getElementById('service-draft-status').textContent.includes('Votre saisie non enregistrée est conservée')");
+    assert.equal(app.store.db.prepare('SELECT count(*) AS total FROM service_drafts').get().total, 0);
+    assert.equal(await page.evaluate("document.getElementById('service-title').value"), 'Courses');
+    assert.equal(await page.evaluate("document.getElementById('service-preview-result').hidden"), false);
+    assert.equal(await page.text('#service-preview-title'), 'Courses');
+    assert.equal(await page.evaluate(wouldWarn), true);
+    await page.click('#service-preview-clear');
+    assert.equal(await page.evaluate(wouldWarn), false);
+    assert.match(await page.text('#service-draft-status'), /Aucun brouillon enregistré/);
   } finally {
     await browser.close();
     await app.close();
@@ -1961,6 +2137,7 @@ test('post submission prevents duplicates and keeps edits made during the reques
     await page.fill('#city', 'Lyon');
     await page.fill('#message', 'Première nouvelle');
     await page.fill('#post-link', 'https://example.org/premiere');
+    await page.select('#post-category', 'bal');
     await page.evaluate(`window.originalFetch = window.fetch;
       window.fetch = async (...args) => {
         if (args[0] === '/api/posts' && args[1]?.method === 'POST') {
@@ -1975,19 +2152,104 @@ test('post submission prevents duplicates and keeps edits made during the reques
     await page.evaluate("document.getElementById('post-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))");
     await page.fill('#message', 'Nouvelle modification');
     await page.fill('#post-link', 'https://example.org/suivante');
+    await page.fill('#alias', 'Lou');
+    await page.click('#post-preview');
+    assert.equal(await page.evaluate("document.getElementById('post-preview-result').hidden"), false);
     await page.evaluate('window.releasePost()');
     await page.wait("document.getElementById('post-status').textContent.includes('modération')");
     assert.equal(await page.evaluate("document.getElementById('message').value"), 'Nouvelle modification');
     assert.equal(await page.evaluate("document.getElementById('post-link').value"), 'https://example.org/suivante');
+    assert.equal(await page.evaluate("document.getElementById('post-category').value"), 'bal');
+    assert.equal(await page.evaluate("document.getElementById('post-preview-result').hidden"), false);
+    assert.equal(await page.text('#post-preview-text'), 'Nouvelle modification');
     assert.equal(app.store.db.prepare('SELECT count(*) AS count FROM posts').get().count, 1);
     assert.equal(app.store.db.prepare('SELECT text FROM posts').get().text, 'Première nouvelle');
     assert.equal(app.store.db.prepare('SELECT source_link FROM posts').get().source_link, 'https://example.org/premiere');
     await page.evaluate('window.fetch = window.originalFetch');
+    await page.click('#post-form button[type=submit]');
+    await page.wait("document.getElementById('message').value === '' && !document.querySelector('#post-form button[type=submit]').disabled");
+    assert.equal(await page.evaluate("document.getElementById('post-preview-result').hidden"), true);
+    assert.equal(await page.evaluate("document.getElementById('post-category').value"), '');
     await page.fill('#message', 'contact@example.test');
     await page.click('#post-form button[type=submit]');
     await page.wait("document.getElementById('post-status').textContent.includes('coordonnées')");
     assert.equal(await page.evaluate("document.getElementById('message').value"), 'contact@example.test');
-    assert.equal(app.store.db.prepare('SELECT count(*) AS count FROM posts').get().count, 1);
+    assert.equal(app.store.db.prepare('SELECT count(*) AS count FROM posts').get().count, 2);
+  } finally { await browser.close(); await app.close(); }
+});
+
+test('post and event submissions remain isolated across session changes', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    const password = 'mot-de-passe-valide';
+    const firstEmail = 'envois-premier@example.test';
+    const secondEmail = 'envois-second@example.test';
+    await app.request('/api/register', { method: 'POST', data: { email: firstEmail, password } });
+    await app.request('/api/register', { method: 'POST', data: { email: secondEmail, password } });
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    const login = async email => {
+      await page.fill('#email', email);
+      await page.fill('#password', password);
+      await page.click('#account-form button[type=submit]');
+      await page.wait("!document.getElementById('signed-in').hidden && !document.querySelector('#account-form button[type=submit]').disabled");
+    };
+    const submitBoth = async label => {
+      await page.fill('#alias', 'Camille');
+      await page.fill('#city', 'Lyon');
+      await page.fill('#message', `Nouvelle ${label}`);
+      await page.click('#post-form button[type=submit]');
+      await page.fill('#event-alias', 'Camille');
+      await page.fill('#event-title', `Sortie ${label}`);
+      await page.fill('#event-city', 'Lyon');
+      await page.evaluate("document.getElementById('event-date').value = '2027-03-12'");
+      await page.fill('#event-description', 'Une sortie conviviale.');
+      await page.click('#event-form button[type=submit]');
+    };
+    await page.click('#account-details summary');
+    await login(firstEmail);
+    await page.click('#event-submit summary');
+    await page.evaluate(`window.originalFetch = window.fetch; window.postCount = 0; window.eventCount = 0;
+      window.fetch = async (...args) => {
+        const isPost = args[0] === '/api/posts' && args[1]?.method === 'POST';
+        const isEvent = args[0] === '/api/events' && args[1]?.method === 'POST';
+        const count = isPost ? ++window.postCount : isEvent ? ++window.eventCount : 0;
+        const response = await window.originalFetch(...args);
+        if (count) {
+          const key = (isPost ? 'Post' : 'Event') + count;
+          window['waiting' + key] = true;
+          await new Promise(resolve => { window['release' + key] = resolve; });
+        }
+        return response;
+      }`);
+    await submitBoth('première');
+    await page.wait('window.waitingPost1 && window.waitingEvent1');
+    await page.click('#logout');
+    await page.wait("document.getElementById('signed-in').hidden");
+    await login(secondEmail);
+    assert.equal(await page.evaluate("document.querySelector('#post-form button[type=submit]').disabled"), false);
+    assert.equal(await page.evaluate("document.querySelector('#event-form button[type=submit]').disabled"), false);
+    await submitBoth('seconde');
+    await page.wait('window.waitingPost2 && window.waitingEvent2');
+    const messages = await page.evaluate("['status', 'post-status', 'event-status'].map(id => document.getElementById(id).textContent)");
+    await page.evaluate('window.releasePost1(); window.releaseEvent1()');
+    await page.evaluate('new Promise(resolve => setTimeout(resolve, 100))');
+    assert.equal(await page.evaluate("document.querySelector('#post-form button[type=submit]').disabled"), true);
+    assert.equal(await page.evaluate("document.querySelector('#event-form button[type=submit]').disabled"), true);
+    assert.equal(await page.evaluate("document.getElementById('message').value"), 'Nouvelle seconde');
+    assert.equal(await page.evaluate("document.getElementById('event-title').value"), 'Sortie seconde');
+    assert.deepEqual(await page.evaluate("['status', 'post-status', 'event-status'].map(id => document.getElementById(id).textContent)"), messages);
+    await page.evaluate("document.getElementById('post-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); document.getElementById('event-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))");
+    assert.equal(await page.evaluate('window.postCount'), 2);
+    assert.equal(await page.evaluate('window.eventCount'), 2);
+    await page.evaluate('window.releasePost2(); window.releaseEvent2()');
+    await page.wait("document.getElementById('post-status').textContent.includes('modération') && document.getElementById('event-status').textContent.includes('modération')");
+    assert.equal(await page.evaluate("document.querySelector('#post-form button[type=submit]').disabled"), false);
+    assert.equal(await page.evaluate("document.querySelector('#event-form button[type=submit]').disabled"), false);
+    const posts = app.store.db.prepare(`SELECT p.text,a.email FROM posts p JOIN accounts a ON a.id=p.owner_id ORDER BY p.text`).all();
+    assert.equal(posts.length, 4);
+    assert.equal(posts.filter(post => post.email === firstEmail).length, 2);
+    assert.equal(posts.filter(post => post.email === secondEmail).length, 2);
   } finally { await browser.close(); await app.close(); }
 });
 
@@ -2417,10 +2679,15 @@ test('event media preview and submission preserve edits and publish only after a
     await page.click('#event-form button[type=submit]');
     await page.wait('window.eventMediaWaiting === true');
     await page.evaluate(selectVideo);
+    await page.click('#event-preview');
+    await page.wait("document.getElementById('event-preview-player').readyState >= 1");
+    const newPreview = await page.evaluate("document.getElementById('event-preview-player').src");
     await page.evaluate("document.getElementById('event-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))");
     await page.evaluate('window.releaseEventMedia()');
     await page.wait("document.getElementById('event-status').textContent.includes('nouvelle saisie est conservée')");
     assert.equal(await page.evaluate("document.getElementById('event-file').files[0].name"), 'video.webm');
+    assert.equal(await page.evaluate("document.getElementById('event-preview-result').hidden"), false);
+    assert.equal(await page.evaluate("document.getElementById('event-preview-player').src"), newPreview);
     assert.equal(app.store.db.prepare('SELECT count(*) AS n FROM event_announcements').get().n, 1);
     assert.equal(app.store.db.prepare('SELECT count(*) AS n FROM post_images').get().n, 1);
     await page.click('#event-preview');
@@ -2431,8 +2698,10 @@ test('event media preview and submission preserve edits and publish only after a
     assert.equal(await page.evaluate("document.getElementById('event-title').value"), 'Bal du quartier');
     assert.equal(await page.evaluate("fetch(window.oldEventVideo).then(() => false, () => true)"), true);
     await page.evaluate(selectVideo);
+    await page.click('#event-preview');
     await page.click('#event-form button[type=submit]');
     await page.wait("document.getElementById('event-file').files.length === 0 && !document.querySelector('#event-form button[type=submit]').disabled");
+    assert.equal(await page.evaluate("document.getElementById('event-preview-result').hidden"), true);
     assert.equal(app.store.db.prepare('SELECT count(*) AS n FROM post_videos').get().n, 1);
     assert.equal((await app.request('/api/events')).body.posts.length, 0);
     await page.click('#my-posts summary');
@@ -2997,6 +3266,179 @@ test('moderation ignores older refresh results and errors', { skip: !browserPath
     await page.click('#refresh-admin');
     await page.wait("document.getElementById('signed-in').hidden && document.getElementById('status').textContent.includes('Votre session a expiré')");
     assert.equal(await page.evaluate("document.getElementById('moderation').childElementCount"), 0);
+  } finally { await browser.close(); await app.close(); }
+});
+
+test('late moderation actions cannot affect a new session and expired media keeps the expiry message', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    const password = 'mot-de-passe-valide';
+    const firstEmail = 'admin-actions-un@example.test';
+    const secondEmail = 'admin-actions-deux@example.test';
+    const firstToken = (await app.request('/api/register', { method: 'POST', data: { email: firstEmail, password } })).body.token;
+    await app.request('/api/register', { method: 'POST', data: { email: secondEmail, password } });
+    const memberToken = (await app.request('/api/register', { method: 'POST',
+      data: { email: 'signalement-action@example.test', password } })).body.token;
+    app.store.db.prepare("UPDATE accounts SET role='admin' WHERE email IN (?,?)").run(firstEmail, secondEmail);
+    const createPost = async text => (await app.request('/api/posts', { method: 'POST', token: firstToken,
+      data: { alias: 'Camille', city: 'Lyon', text } })).body.id;
+    const publishId = await createPost('Validation différée');
+    await createPost('Retrait différé');
+    const reportedId = await createPost('Signalement différé');
+    const imageId = await createPost('Photo privée');
+    const changedId = await createPost('Action déjà traitée');
+    app.store.db.prepare('INSERT INTO post_images(post_id,content_type,content) VALUES (?,?,?)')
+      .run(imageId, 'image/png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZQmcAAAAASUVORK5CYII=', 'base64'));
+    await app.request(`/api/admin/posts/${reportedId}`, { method: 'POST', token: firstToken, data: { action: 'publish' } });
+    await app.request(`/api/posts/${reportedId}/report`, { method: 'POST', token: memberToken, data: { reason: 'À vérifier' } });
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    const login = async email => {
+      await page.fill('#email', email);
+      await page.fill('#password', password);
+      await page.click('#account-form button[type=submit]');
+      await page.wait("!document.getElementById('admin').hidden && !document.querySelector('#account-form button[type=submit]').disabled");
+    };
+    const logout = async () => {
+      await page.click('#logout');
+      await page.wait("document.getElementById('signed-in').hidden");
+    };
+    const clickPost = (text, label) => page.evaluate(`(() => {
+      const card = [...document.querySelectorAll('#moderation article')].find(item => item.textContent.includes(${JSON.stringify(text)}));
+      const control = card && [...card.querySelectorAll('button')].find(item => item.textContent === ${JSON.stringify(label)});
+      if (!control) throw new Error('Action de modération introuvable');
+      control.click();
+    })()`);
+    await page.click('#account-details summary');
+    await login(firstEmail);
+    await page.evaluate(`window.originalFetch = window.fetch; window.moderationActions = 0; window.moderationRefreshes = 0;
+      window.fetch = async (...args) => {
+        if (args[0] === '/api/admin/posts') window.moderationRefreshes++;
+        const action = /^\\/api\\/admin\\/(?:posts|reports)\\//.test(args[0]) && args[1]?.method === 'POST';
+        const response = await window.originalFetch(...args);
+        if (action) {
+          const count = ++window.moderationActions;
+          if (count <= 3) {
+            window['moderationActionWaiting' + count] = true;
+            await new Promise(resolve => { window['releaseModerationAction' + count] = resolve; });
+            if (count === 2) return new Response(JSON.stringify({ error: 'Ancienne erreur de modération' }),
+              { status: 500, headers: { 'Content-Type': 'application/json' } });
+          }
+        }
+        return response;
+      }`);
+    const releaseAfterSwitch = async (count, nextEmail) => {
+      await page.wait(`window.moderationActionWaiting${count} === true`);
+      await logout();
+      await login(nextEmail);
+      const currentStatus = await page.text('#status');
+      const refreshes = await page.evaluate('window.moderationRefreshes');
+      await page.evaluate(`window.releaseModerationAction${count}()`);
+      await page.evaluate('new Promise(resolve => setTimeout(resolve, 100))');
+      assert.equal(await page.text('#status'), currentStatus);
+      assert.equal(await page.evaluate('window.moderationRefreshes'), refreshes);
+      assert.equal(await page.evaluate("document.getElementById('admin').hidden"), false);
+    };
+    await clickPost('Validation différée', 'Valider');
+    await releaseAfterSwitch(1, secondEmail);
+    assert.equal(app.store.db.prepare('SELECT status FROM posts WHERE id=?').get(publishId).status, 'published');
+    await page.clickText('#reports', 'Marquer comme traité');
+    await releaseAfterSwitch(2, firstEmail);
+    await clickPost('Retrait différé', 'Retirer');
+    await releaseAfterSwitch(3, secondEmail);
+
+    await app.request(`/api/admin/posts/${changedId}`, { method: 'POST', token: firstToken, data: { action: 'publish' } });
+    await clickPost('Action déjà traitée', 'Valider');
+    await page.wait("document.getElementById('status').textContent.includes('Publication introuvable ou déjà modifiée')");
+    app.store.db.prepare('DELETE FROM sessions').run();
+    await clickPost('Photo privée', 'Voir la photo');
+    await page.wait("document.getElementById('signed-in').hidden && document.getElementById('status').textContent.includes('Votre session a expiré')");
+  } finally { await browser.close(); await app.close(); }
+});
+
+test('report responses and controls follow the originating session', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    const password = 'mot-de-passe-valide';
+    const adminEmail = 'admin-signalement@example.test';
+    const firstEmail = 'premier-signalement@example.test';
+    const secondEmail = 'second-signalement@example.test';
+    const adminToken = (await app.request('/api/register', { method: 'POST', data: { email: adminEmail, password } })).body.token;
+    await app.request('/api/register', { method: 'POST', data: { email: firstEmail, password } });
+    await app.request('/api/register', { method: 'POST', data: { email: secondEmail, password } });
+    app.store.db.prepare("UPDATE accounts SET role='admin' WHERE email=?").run(adminEmail);
+    const ids = [];
+    for (const text of ['Signalement un', 'Signalement deux', 'Signalement trois', 'Signalement quatre']) {
+      const created = await app.request('/api/posts', { method: 'POST', token: adminToken,
+        data: { alias: 'Camille', city: 'Lyon', text } });
+      ids.push(created.body.id);
+      await app.request(`/api/admin/posts/${created.body.id}`, { method: 'POST', token: adminToken, data: { action: 'publish' } });
+    }
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    const login = async email => {
+      await page.fill('#email', email);
+      await page.fill('#password', password);
+      await page.click('#account-form button[type=submit]');
+      await page.wait("!document.getElementById('signed-in').hidden && !document.querySelector('#account-form button[type=submit]').disabled");
+      await page.wait("document.querySelectorAll('#feed article.post button').length > 0");
+    };
+    const logout = async () => {
+      await page.click('#logout');
+      await page.wait("document.getElementById('signed-in').hidden");
+    };
+    const clickReport = text => page.evaluate(`(() => {
+      const card = [...document.querySelectorAll('#feed article.post')].find(item => item.textContent.includes(${JSON.stringify(text)}));
+      const control = card && [...card.querySelectorAll('button')].find(item => item.textContent === 'Signaler');
+      if (!control) throw new Error('Bouton de signalement introuvable');
+      control.click();
+    })()`);
+    await page.click('#account-details summary');
+    await login(firstEmail);
+    await page.evaluate(`window.prompt = () => 'À vérifier'; window.originalFetch = window.fetch; window.reportRequests = 0;
+      window.fetch = async (...args) => {
+        const report = /^\\/api\\/posts\\/[^/]+\\/report$/.test(args[0]);
+        const count = report ? ++window.reportRequests : 0;
+        const response = await window.originalFetch(...args);
+        if (count && count <= 2) {
+          window['reportWaiting' + count] = true;
+          await new Promise(resolve => { window['releaseReport' + count] = resolve; });
+          if (count === 2) return new Response(JSON.stringify({ error: 'Ancienne erreur de signalement' }),
+            { status: 500, headers: { 'Content-Type': 'application/json' } });
+        }
+        return response;
+      };
+      window.oldReportButton = [...[...document.querySelectorAll('#feed article.post')]
+        .find(item => item.textContent.includes('Signalement trois')).querySelectorAll('button')]
+        .find(item => item.textContent === 'Signaler');`);
+    await clickReport('Signalement un');
+    await page.wait('window.reportWaiting1 === true');
+    await clickReport('Signalement un');
+    assert.equal(await page.evaluate('window.reportRequests'), 1);
+    await logout();
+    await login(secondEmail);
+    const secondStatus = await page.text('#status');
+    await page.evaluate('window.oldReportButton.click(); window.releaseReport1()');
+    await page.evaluate('new Promise(resolve => setTimeout(resolve, 100))');
+    assert.equal(await page.text('#status'), secondStatus);
+    assert.equal(await page.evaluate('window.reportRequests'), 1);
+    assert.equal(app.store.db.prepare('SELECT count(*) AS n FROM reports WHERE post_id=?').get(ids[0]).n, 1);
+
+    await clickReport('Signalement deux');
+    await page.wait('window.reportWaiting2 === true');
+    await logout();
+    await login(firstEmail);
+    const firstStatus = await page.text('#status');
+    await page.evaluate('window.releaseReport2()');
+    await page.evaluate('new Promise(resolve => setTimeout(resolve, 100))');
+    assert.equal(await page.text('#status'), firstStatus);
+    await clickReport('Signalement trois');
+    await page.wait("document.getElementById('status').textContent.includes('Signalement transmis')");
+    await clickReport('Signalement trois');
+    await page.wait("document.getElementById('status').textContent.includes('Publication déjà signalée')");
+    app.store.db.prepare('DELETE FROM sessions').run();
+    await clickReport('Signalement quatre');
+    await page.wait("document.getElementById('signed-in').hidden && document.getElementById('status').textContent.includes('Votre session a expiré')");
   } finally { await browser.close(); await app.close(); }
 });
 

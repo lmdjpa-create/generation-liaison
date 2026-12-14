@@ -54,9 +54,11 @@ Le formulaire propose un aperçu non publié du texte et du nom du fichier séle
 
 Pour éviter qu'un autre utilisateur du même onglet voie une saisie non envoyée, le formulaire et le fichier sélectionné sont effacés à la déconnexion ou à l'expiration de la session. Si une saisie est présente, une confirmation est demandée avant une déconnexion volontaire ; les brouillons de service déjà enregistrés restent dans le compte.
 
-Lorsqu'un message, une vidéo ou une annonce d'événement est en cours de saisie, le navigateur peut avertir avant de quitter ou recharger la page. Cet avertissement dépend du navigateur et ne sauvegarde pas la saisie.
+Lorsqu'un message, une vidéo, une annonce d'événement ou un service non enregistré est en cours de saisie, le navigateur peut avertir avant de quitter ou recharger la page, même sans connexion pour les services. Un brouillon de service enregistré et inchangé ne déclenche pas cet avertissement. Celui-ci dépend du navigateur et ne sauvegarde pas la saisie.
 
-Pendant l'envoi d'une nouvelle, le bouton est désactivé pour éviter les doublons et le résultat est affiché près du formulaire. Une modification du texte pendant l'envoi reste dans le formulaire.
+Pendant l'envoi d'une nouvelle, le bouton est désactivé pour éviter les doublons et le résultat est affiché près du formulaire. Si la saisie est modifiée pendant l'envoi d'une nouvelle ou d'un événement, elle reste intacte, ainsi que son nouvel aperçu éventuel.
+
+Si la session change pendant l'envoi d'une nouvelle ou d'un événement, le compte suivant peut envoyer à son tour : une réponse tardive ne modifie pas sa saisie, ses messages ni l'état de son envoi. Un envoi déjà accepté par le serveur reste toutefois effectué.
 
 « Mes publications », dans le compte du réseau, permet de suivre et de filtrer ses propres nouvelles et annonces d'événements : en attente, publiées ou retirées. La liste indique la date d'envoi et le lien proposé, s'il y en a un. Elle est accessible uniquement au compte auteur et peut être actualisée.
 
@@ -92,12 +94,24 @@ En cas d'échec temporaire du chargement, un bouton permet de réessayer avec le
 
 La rubrique « Services entre voisins » permet d'essayer la présentation d'une annonce proposée ou recherchée. Sans sauvegarde volontaire, le texte reste dans l'onglet et disparaît au rechargement. Une personne connectée au réseau local peut charger, enregistrer ou supprimer un seul brouillon privé : celui-ci est conservé dans la base locale et ses sauvegardes, accessible uniquement à son compte et effacé de l'interface à la déconnexion. Un changement simultané dans un autre onglet exige de recharger le brouillon pour éviter l'écrasement. Utiliser exclusivement des exemples fictifs : ne pas saisir de coordonnées ni de données personnelles. Le brouillon ne crée pas d'annonce et ne détermine pas les modalités de paiement futures.
 
+Supprimer le brouillon enregistré conserve une saisie locale modifiée. Le bouton d'effacement de la saisie et de l'aperçu demande confirmation pour une saisie non enregistrée et ne supprime pas le brouillon enregistré.
+
+L'aperçu d'un service se masque dès qu'un champ change ; il faut le rouvrir pour afficher la saisie actuelle.
+
+Après chargement du brouillon, un message distingue les modifications non enregistrées de la saisie correspondant au brouillon sauvegardé.
+
 Des emplacements publicitaires en préparation apparaissent au début du fil puis avant chaque publication suivant un groupe de dix. Ils ne diffusent aucune publicité et ne pratiquent aucun suivi.
 Un lien en bas du fil permet de revenir au début des publications sans les recharger.
 
 Les listes de modération affichent les publications et les signalements par groupes de 100, avec un bouton pour en afficher davantage dans chaque liste. Les publications en attente apparaissent en premier et les signalements les plus anciens en premier. Si un élément servant de repère est modifié entre deux pages, actualiser la modération avant de continuer. Les données restent locales, sans sauvegarde automatique. L'aperçu local ne propose ni vérification d'adresse e-mail, ni récupération du mot de passe, ni fédération de comptes, ni messagerie, ni suppression de compte ou de ses publications par leur auteur. Les contrôles de texte ne remplacent pas la modération humaine.
 
 Si plusieurs actualisations de la modération se chevauchent, seule la plus récente met à jour les listes ; une ancienne réponse ou erreur ne les remplace pas.
+
+Si une action de modération ou le chargement d'un média privé se termine après un changement de session, sa réponse ne modifie pas les messages du compte suivant. Une action déjà acceptée par le serveur reste toutefois effectuée.
+
+Un signalement reste rattaché à la session qui l'a envoyé : une réponse tardive ne modifie pas le message d'un autre compte, mais ne peut pas annuler un signalement déjà transmis.
+
+Après le retrait d'une publication, un changement de session interrompt aussi les actualisations associées à l'ancien compte. Le retrait déjà accepté reste effectué.
 
 Les parcours de vérification d'e-mail et de récupération de mot de passe sont préparés et testés avec un expéditeur simulé. Par défaut, aucun service d'envoi réel n'est configuré : les commandes correspondantes sont masquées dans l'aperçu local et aucun e-mail n'est envoyé. Avant une utilisation réelle, il faudra choisir et configurer un prestataire, imposer la vérification des adresses et contrôler l'envoi réel ; ces essais simulés ne suffisent pas à autoriser l'ouverture au public.
 
@@ -106,6 +120,8 @@ Une intégration facultative de Resend, déjà utilisée par le service d'entrai
 Si la session change pendant l'envoi ou la vérification d'un code, une réponse tardive ne modifie pas les messages ou les contrôles du nouveau compte. Une session réellement expirée reste déconnectée.
 
 La déconnexion et le changement de mot de passe évitent aussi les doubles demandes et ignorent les réponses arrivant après un changement de session.
+
+Après la connexion, le chargement du fil et de la modération ne bloque pas une connexion ultérieure ; une erreur tardive de ce chargement ne remplace pas le message d'une autre session.
 
 Lorsque l'envoi est configuré, la récupération est accessible dès l'ouverture de la page, sans connexion préalable. Une saisie modifiée pendant une demande ou une réinitialisation est conservée ; une réponse reçue après un changement de session ne modifie pas le nouveau compte.
 
