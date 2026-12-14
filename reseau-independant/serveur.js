@@ -6,7 +6,9 @@ const path = require('node:path');
 const { isIP } = require('node:net');
 const { randomUUID } = require('node:crypto');
 const { createAuth } = require('../entraide-independante/auth');
+const { createMail } = require('../entraide-independante/mail');
 const { ApiError, fail, object, text, uuid } = require('../entraide-independante/validation');
+const { readMailConfig } = require('./mail');
 const { openStore, searchKey } = require('./store');
 
 const assets = new Map([
@@ -597,7 +599,8 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
 if (require.main === module) {
   const port = Number(process.env.RESEAU_PORT || 3220);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('RESEAU_PORT invalide.');
-  const app = createApplication();
+  const mailConfig = readMailConfig();
+  const app = createApplication({ mail: createMail(mailConfig), requireVerifiedEmail: mailConfig.requireVerifiedEmail });
   app.server.listen(port, '127.0.0.1', () => console.log(`Réseau local uniquement : http://127.0.0.1:${port}/`));
 }
 

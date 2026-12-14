@@ -1,12 +1,14 @@
 function createMail(config, send = fetch) {
   if (!config.mailKey || !config.mailFrom) return null;
+  const serviceName = config.serviceName || 'Entraide';
+  const accountNotice = config.accountNotice || 'Ce code ne donne aucun accès à Génération Liaison.';
   return {
     async sendCode(address, purpose, code) {
       const verifying = purpose === 'verify';
-      const subject = verifying ? 'Vérification de votre email Entraide' : 'Récupération de votre compte Entraide';
+      const subject = verifying ? `Vérification de votre email ${serviceName}` : `Récupération de votre compte ${serviceName}`;
       const text = `${verifying ? 'Pour vérifier votre email' : 'Pour choisir un nouveau mot de passe'}, ` +
-        `saisissez ce code dans le service Entraide dans les 15 minutes :\n\n${code}\n\n` +
-        'Ce code ne donne aucun accès à Génération Liaison. Si vous ne l’avez pas demandé, ignorez cet email.';
+        `saisissez ce code dans le service ${serviceName} dans les 15 minutes :\n\n${code}\n\n` +
+        `${accountNotice} Si vous ne l’avez pas demandé, ignorez cet email.`;
       const response = await send('https://api.resend.com/emails', {
         method: 'POST',
         headers: { Authorization: `Bearer ${config.mailKey}`, 'Content-Type': 'application/json' },

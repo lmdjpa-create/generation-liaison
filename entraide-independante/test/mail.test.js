@@ -14,7 +14,9 @@ test('independent email uses only its configured sender and rejects delivery fai
   const body = JSON.parse(calls[0].options.body);
   assert.equal(body.from, 'service@example.test');
   assert.deepEqual(body.to, ['user@example.test']);
+  assert.equal(body.subject, 'Vérification de votre email Entraide');
   assert.match(body.text, /test-code/);
+  assert.match(body.text, /Ce code ne donne aucun accès à Génération Liaison\./);
   assert.doesNotMatch(body.text, /https?:\/\//);
   const failing = createMail({ mailKey: 'key', mailFrom: 'service@example.test' }, async () => ({ ok: false }));
   await assert.rejects(failing.sendCode('user@example.test', 'reset', 'code'));
