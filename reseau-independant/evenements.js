@@ -159,10 +159,7 @@ async function loadAnnouncements(append = false, initial = false) {
       date.textContent = post.event_date.split('-').reverse().join('/');
       eventDate.append(date);
       const content = document.createElement('p');
-      content.textContent = post.text.replace(
-        /^(Événement : [^\n]*\nDate : )(\d{4}-\d{2}-\d{2})(?=(?: à \d{2}:\d{2})?\n)/u,
-        (match, prefix, value) => value === post.event_date ? prefix + date.textContent : match
-      );
+      content.textContent = formatEventText(post.text, post.event_date);
       card.append(author, eventDate, content);
       if (post.has_image) {
         const image = document.createElement('img');

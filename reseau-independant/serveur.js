@@ -13,6 +13,7 @@ const assets = new Map([
   ['/', ['application-v2.html', 'text/html; charset=utf-8']],
   ['/evenements', ['evenements.html', 'text/html; charset=utf-8']],
   ['/evenements.js', ['evenements.js', 'text/javascript; charset=utf-8']],
+  ['/dates-sorties.js', ['dates-sorties.js', 'text/javascript; charset=utf-8']],
   ['/application.js', ['application-v2.js', 'text/javascript; charset=utf-8']],
   ['/application.css', ['application-v2.css', 'text/css; charset=utf-8']],
   ['/media/exemple-1.webm', ['media/exemple-1.webm', 'video/webm']],
@@ -81,6 +82,7 @@ function eventInput(value) {
 }
 function omitEmptyEventLink(post) {
   if (post.event_link === null) delete post.event_link;
+  if (post.event_date === null) delete post.event_date;
   if (post.source_link === null) delete post.source_link;
   if (post.category === null) delete post.category;
   if (!post.has_image) delete post.has_image;
@@ -193,6 +195,7 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
     EXISTS(SELECT 1 FROM post_videos WHERE post_id=posts.id) AS has_video,
     EXISTS(SELECT 1 FROM post_images WHERE post_id=posts.id) AS has_image,
     (SELECT event_link FROM event_announcements WHERE post_id=posts.id) AS event_link,
+    (SELECT event_date FROM event_announcements WHERE post_id=posts.id) AS event_date,
     (SELECT COUNT(*) FROM post_likes WHERE post_id=posts.id) AS likes_count`;
   const server = http.createServer(async (req, res) => {
     const send = (status, data, type = 'application/json; charset=utf-8') => {
@@ -292,6 +295,7 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
         const posts = db.prepare(`SELECT id,alias,city,text,type,status,created_at,source_link,category,
           EXISTS(SELECT 1 FROM event_announcements WHERE post_id=posts.id) AS is_event,
           (SELECT event_link FROM event_announcements WHERE post_id=posts.id) AS event_link,
+          (SELECT event_date FROM event_announcements WHERE post_id=posts.id) AS event_date,
           EXISTS(SELECT 1 FROM post_videos WHERE post_id=posts.id) AS has_video,
           EXISTS(SELECT 1 FROM post_images WHERE post_id=posts.id) AS has_image
           FROM posts WHERE owner_id=? AND (?='' OR status=?)
@@ -548,7 +552,7 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
       }
       if (url.pathname === '/api/admin/posts' && req.method === 'GET') {
         account(req, true);
-        const posts = db.prepare("SELECT id,alias,city,text,type,status,created_at,source_link,category,EXISTS(SELECT 1 FROM post_videos WHERE post_id=posts.id) AS has_video,EXISTS(SELECT 1 FROM post_images WHERE post_id=posts.id) AS has_image,(SELECT event_link FROM event_announcements WHERE post_id=posts.id) AS event_link FROM posts WHERE status IN ('pending','published') ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END,created_at DESC,id DESC LIMIT 100").all();
+        const posts = db.prepare("SELECT id,alias,city,text,type,status,created_at,source_link,category,EXISTS(SELECT 1 FROM post_videos WHERE post_id=posts.id) AS has_video,EXISTS(SELECT 1 FROM post_images WHERE post_id=posts.id) AS has_image,(SELECT event_link FROM event_announcements WHERE post_id=posts.id) AS event_link,(SELECT event_date FROM event_announcements WHERE post_id=posts.id) AS event_date FROM posts WHERE status IN ('pending','published') ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END,created_at DESC,id DESC LIMIT 100").all();
         const reports = db.prepare("SELECT r.id,r.post_id,r.reason,r.created_at,p.text FROM reports r JOIN posts p ON p.id=r.post_id WHERE r.status='open' ORDER BY r.created_at LIMIT 100").all();
         return send(200, { posts: posts.map(omitEmptyEventLink), reports });
       }

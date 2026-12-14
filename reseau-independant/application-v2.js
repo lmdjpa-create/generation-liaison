@@ -195,7 +195,7 @@ async function refreshMyPosts({ append = false } = {}) {
       date.dateTime = post.created_at;
       date.textContent = `Envoyée le ${new Date(post.created_at).toLocaleString('fr-FR')}`;
       const details = document.createElement('p');
-      details.textContent = `${post.alias} · ${post.city}\n${post.text}`;
+      details.textContent = `${post.alias} · ${post.city}\n${formatEventText(post.text, post.event_date)}`;
       card.append(kind, state, date, details);
       const sourceLink = post.is_event ? post.event_link : post.source_link;
       if (sourceLink) {
@@ -420,7 +420,7 @@ function postCard(post, admin = false) {
   const title = document.createElement('strong');
   title.textContent = `${post.alias} · ${post.city}`;
   const content = document.createElement('p');
-  content.textContent = post.text;
+  content.textContent = formatEventText(post.text, post.event_date);
   const date = document.createElement('small');
   date.textContent = new Date(post.created_at).toLocaleString('fr-FR');
   const category = document.createElement('span');

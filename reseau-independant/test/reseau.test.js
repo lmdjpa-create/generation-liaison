@@ -2117,6 +2117,7 @@ test('members can follow and withdraw their publication and logout clears the li
     await page.click('#my-posts summary');
     await page.wait("document.getElementById('my-posts-list').textContent.includes('En attente de validation')");
     assert.match(await page.text('#my-posts-list'), /Événement/);
+    assert.match(await page.text('#my-posts-list'), /Date : 12\/03\/2027/);
     assert.match(await page.text('#my-posts-list'), /Lien proposé : https:\/\/association\.example\/evenement/);
     assert.match(await page.text('#my-posts-list'), /Envoyée le/);
     assert.match(await page.evaluate("document.querySelector('#my-posts-list time').dateTime"), /^\d{4}-\d{2}-\d{2}T/);
@@ -2179,10 +2180,12 @@ test('event announcements require authentication and moderation before publicati
     assert.deepEqual((await app.request('/api/events')).body.posts, []);
     assert.equal((await app.request('/api/posts')).body.posts.length, 0);
     assert.equal((await app.request('/api/my-posts', { token: member })).body.posts[0].event_link, data.link);
+    assert.equal((await app.request('/api/my-posts', { token: member })).body.posts[0].event_date, data.date);
     assert.deepEqual((await app.request('/api/my-posts', { token: other })).body.posts, []);
     const pending = (await app.request('/api/admin/posts', { token: admin })).body.posts.find(post => post.id === created.body.id);
     assert.match(pending.text, /Rencontre de quartier/);
     assert.match(pending.text, /2027-03-12 à 14:30/);
+    assert.equal(pending.event_date, data.date);
     assert.equal(pending.event_link, data.link);
     assert.equal((await app.request(`/api/admin/posts/${created.body.id}`, { method: 'POST', token: member, data: { action: 'publish' } })).status, 403);
     assert.equal((await app.request(`/api/admin/posts/${created.body.id}`, { method: 'POST', token: admin, data: { action: 'publish' } })).status, 200);
@@ -2191,6 +2194,7 @@ test('event announcements require authentication and moderation before publicati
     assert.equal((await app.request('/api/events')).body.posts[0].event_link, data.link);
     assert.equal((await app.request('/api/posts')).body.posts[0].id, created.body.id);
     assert.equal((await app.request('/api/posts')).body.posts[0].event_link, data.link);
+    assert.equal((await app.request('/api/posts')).body.posts[0].event_date, data.date);
     assert.equal((await app.request(`/api/admin/posts/${created.body.id}`, { method: 'POST', token: admin, data: { action: 'remove' } })).status, 200);
     assert.deepEqual((await app.request('/api/events')).body.posts, []);
     const { time, link, ...withoutTime } = data;
@@ -2337,10 +2341,16 @@ test('moderation displays the proposed event link before it appears in the feed'
     await page.click('#account-form button[type=submit]');
     await page.wait("!!document.querySelector('#moderation a[href=\"https://association.example/bal\"]')");
     assert.match(await page.text('#moderation'), /Lien à vérifier : https:\/\/association\.example\/bal/);
+    assert.match(await page.text('#moderation'), /Date : 12\/03\/2027/);
     assert.equal(await page.evaluate("document.querySelector('#moderation a').rel"), 'noopener noreferrer');
     await page.click('#moderation button');
     await page.wait("!!document.querySelector('#feed a[href=\"https://association.example/bal\"]')");
+    assert.match(await page.text('#feed'), /Date : 12\/03\/2027/);
     assert.equal(await page.evaluate("document.querySelector('#feed a[href=\"https://association.example/bal\"]').target"), '_blank');
+    await page.click('#feed .post-reactions [data-kind=favorite]');
+    await page.wait("document.querySelector('#feed .post-reactions [data-kind=favorite]')?.getAttribute('aria-pressed') === 'true'");
+    await page.click('#my-favorites summary');
+    await page.wait("document.getElementById('favorites-list').textContent.includes('Date : 12/03/2027')");
   } finally { await browser.close(); await app.close(); }
 });
 
