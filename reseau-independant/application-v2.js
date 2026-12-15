@@ -1346,7 +1346,7 @@ function serviceDraftValues() {
 function serviceDraftHasChanges() {
   const values = serviceDraftValues();
   return serviceDraftSavedSnapshot === null
-    ? Boolean(values.title.trim() || values.city.trim() || values.description.trim())
+    ? values.kind !== 'offer' || Boolean(values.title.trim() || values.city.trim() || values.description.trim())
     : JSON.stringify(values) !== serviceDraftSavedSnapshot;
 }
 function updateServiceDraftEditStatus() {
@@ -1373,8 +1373,7 @@ async function draftAction(action) {
   }
 }
 node('service-draft-load').addEventListener('click', () => {
-  const hasText = ['service-title', 'service-city', 'service-description'].some(id => node(id).value.trim());
-  if (hasText && !confirm('Charger le brouillon peut remplacer votre saisie actuelle. Continuer ?')) return;
+  if (serviceDraftHasChanges() && !confirm('Charger le brouillon peut remplacer votre saisie actuelle. Continuer ?')) return;
   draftAction(async session => {
     const { draft } = await request('/api/service-draft');
     if (token !== session) return;
@@ -1387,7 +1386,9 @@ node('service-draft-load').addEventListener('click', () => {
       node('service-preview-result').hidden = true;
     }
     serviceDraftSavedSnapshot = draft ? JSON.stringify(serviceDraftValues()) : null;
-    node('service-draft-status').textContent = draft ? 'Brouillon chargé. Il reste privé.' : 'Aucun brouillon enregistré. Vous pouvez en créer un.';
+    node('service-draft-status').textContent = draft
+      ? 'Brouillon chargé. Il reste privé et correspond à la saisie.'
+      : 'Aucun brouillon enregistré. Vous pouvez en créer un.';
   });
 });
 node('service-draft-save').addEventListener('click', () => {
