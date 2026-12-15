@@ -79,6 +79,11 @@ test('presentation pages let keyboard users skip the navigation in both language
   assert.equal(window.generationLiaisonTranslate('Aller au contenu principal'), 'Skip to main content');
 });
 
+test('homepage emergency numbers are direct telephone links', () => {
+  assert.equal((source.match(/href="tel:15"/g) || []).length >= 3, true);
+  assert.equal((source.match(/href="tel:112"/g) || []).length >= 3, true);
+});
+
 test('homepage introduces the service and offers clear entry points in both languages', () => {
   const header = source.slice(source.indexOf('<header class="audience-header">'), source.indexOf('</header>'));
   assert.match(header, /<a class="landing-login" href="\/app-mobile\.html#inscription">Créer un espace gratuitement<\/a>/);
@@ -481,7 +486,7 @@ test('homepage explanations start closed while direct access and emergency infor
     assert.match(source, new RegExp(`<details class="landing-disclosure"(?: id="[^"]+")?>\\s*<summary(?: id="[^"]+")?>${escaped}</summary>`));
   }
   assert.match(source, /<\/details>\s*<a class="landing-login" href="\/app-mobile\.html#inscription">/);
-  assert.match(source, /<\/details>\s*<p>Bon à savoir :[\s\S]*15 ou le 112/);
+  assert.match(source, /<\/details>\s*<p>Bon à savoir :[\s\S]*<a href="tel:15">15<\/a> ou le <a href="tel:112">112<\/a>/);
   const script = source.slice(source.lastIndexOf('<script>') + '<script>'.length, source.lastIndexOf('</script>'));
   const elements = { 'entreprises-details': { open: false }, 'exemple-carnet-details': { open: false } };
   const context = { document: { getElementById: id => elements[id] } };
@@ -501,7 +506,7 @@ test('homepage describes daily tasks and shopping list sharing accurately', () =
 
 test('homepage keeps direct application access and the emergency warning visible', () => {
   assert.match(source, /<a class="landing-login" href="\/app-mobile\.html#inscription">Créer un espace gratuitement/);
-  assert.match(source, /<\/div>\s*<p class="info-note">Génération Liaison ne remplace ni un professionnel de santé ni un service d’urgence\.[\s\S]*?15 ou le 112\.<\/p>/);
+  assert.match(source, /<\/div>\s*<p class="info-note">Génération Liaison ne remplace ni un professionnel de santé ni un service d’urgence\.[\s\S]*?<a href="tel:15">15<\/a> ou le <a href="tel:112">112<\/a>\.<\/p>/);
 });
 
 test('homepage speaks to families and uses practical family FAQs', () => {
@@ -553,7 +558,7 @@ test('privacy and health data information remains available near the top without
   assert.match(block, /href="\/privacy-policy\.html"/);
   assert.doesNotMatch(block, /Render|PostgreSQL|HDS|région.*confirmer/);
   assert.match(block, /<details class="landing-disclosure">\s*<summary id="privacy-title">/);
-  assert.match(block, /<\/details>\s*<p>Bon à savoir :[\s\S]*15 ou le 112/);
+  assert.match(block, /<\/details>\s*<p>Bon à savoir :[\s\S]*<a href="tel:15">15<\/a> ou le <a href="tel:112">112<\/a>/);
   assert.match(privacySource, /base PostgreSQL de production sont configurées sur Render/);
   assert.doesNotMatch(privacySource, /Supabase/);
   assert.match(privacySource, /conditions de chiffrement et la conservation des sauvegardes\s+dépendent de la configuration du service et des conditions de Render/);
@@ -574,7 +579,7 @@ test('homepage metadata and reassurance match the updated presentation', () => {
   const header = source.slice(source.indexOf('<header class="audience-header">'), source.indexOf('</header>'));
   assert.match(header, /L’application est gratuite\. Le futur carnet de soins Premium est envisagé à 9,90 € TTC par mois/);
   assert.match(header, /Aucun paiement n’est actuellement activé dans l’application/);
-  assert.match(source, /Bon à savoir :[\s\S]*?15 ou le 112/);
+  assert.match(source, /Bon à savoir :[\s\S]*?<a href="tel:15">15<\/a> ou le <a href="tel:112">112<\/a>/);
   assert.match(source, /href="mailto:mail@generation-liaison\.fr"/);
   assert.match(source, /id="analytics-settings">Gestion des cookies/);
 });
