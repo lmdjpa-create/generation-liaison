@@ -903,6 +903,7 @@ function createLogout(push) {
     SESSION_KEY: 'session', USER_KEY: 'user', PUSH_TOKEN_KEY: 'push', SERVER_URL: '',
     videoCallState: { active: false },
     connectedUser: { id: 'old-user', role: 'senior' },
+    urgentCallUi: { setSession() {} },
     notificationPreferencesSession: { userId: 'old-user', role: 'senior', authorization: 'Bearer old-token' },
     authHeaders: () => ({ Authorization: 'Bearer old-token' }),
     authenticatedViewRevision: 0, homeVisitQrRevision: 0, louisPermissionRevision: 0, louisProfileRevisions: {},
