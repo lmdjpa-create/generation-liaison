@@ -2004,12 +2004,14 @@ test('key contacts, daily journal and family album stack their icons above the l
   assert.match(source, /\.senior-mode #senior-album-details > summary,[\s\S]*?min-height: 132px;[\s\S]*?justify-content: center/);
 });
 
-test('aidant shortcuts pair notifications and agenda without duplicate controls', () => {
+test('aidant shortcuts pair notifications, agenda and accompanied profiles without duplicate controls', () => {
   const aidant = source.slice(source.indexOf('<div id="screen-aidant"'), source.indexOf('<!-- 🩺 3.'));
   const shortcuts = aidant.match(/<div id="aidant-shortcuts"[\s\S]*?<\/div>/);
   assert.ok(shortcuts);
   assert.match(shortcuts[0], /onclick="ouvrirNotifications\(\)"/);
   assert.match(shortcuts[0], /onclick="ouvrirAgenda\(\)"/);
+  assert.match(shortcuts[0], /onclick="switchScreen\('settings'\); document\.getElementById\('aidant-links-details'\)\.open = true"/);
+  assert.match(shortcuts[0], /<span>Profils accompagnés<\/span>/);
   assert.equal((aidant.match(/onclick="ouvrirAgenda\(\)"/g) || []).length, 1);
 });
 

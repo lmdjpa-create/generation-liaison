@@ -1261,9 +1261,9 @@
             </div>
             <p id="staff-login-help" class="helper-text" hidden>Votre établissement crée votre compte soignant. Pour une connexion sans e-mail, demandez-lui le lien et vos identifiants.</p>
             <label for="auth-email">Adresse e-mail</label>
-            <input type="email" id="auth-email" name="username" autocomplete="username" placeholder="Adresse e-mail" aria-describedby="login-status" required>
+            <input type="email" id="auth-email" name="username" autocomplete="username" placeholder="Adresse e-mail" aria-describedby="login-status" oninput="actualiserErreurConnexion()" required>
             <label for="auth-password">Mot de passe</label>
-            <input type="password" id="auth-password" name="password" autocomplete="current-password" placeholder="Mot de passe" aria-describedby="login-status" required>
+            <input type="password" id="auth-password" name="password" autocomplete="current-password" placeholder="Mot de passe" aria-describedby="login-status" oninput="actualiserErreurConnexion()" required>
             <button id="login-submit" class="btn-submit" type="submit">Se connecter</button>
             <p id="login-status" class="helper-text" role="status" aria-live="polite"></p>
             <p class="helper-text">Après connexion, votre navigateur peut proposer d’enregistrer vos identifiants. Le site ne conserve pas votre mot de passe.</p>
@@ -1535,6 +1535,7 @@
         <p id="senior-home-links-status" role="status" aria-live="polite"></p>
         <div class="senior-simple-only" id="senior-simple-actions">
             <button type="button" onclick="ouvrirNotifications()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18v13H3z M3 6l9 7 9-7"/></svg><span>Messages</span></button>
+            <button type="button" onclick="ouvrirSectionSecoursSenior()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h12v18H6z M9 7h6 M12 4v6 M9 14l3-2 3 2v4H9z"/></svg><span>Secours</span></button>
             <button type="button" onclick="ouvrirJournalSenior()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h14v18H5z M9 7h6 M9 11h6 M9 15h4"/></svg><span>Mon journal</span></button>
             <button type="button" onclick="ouvrirAgenda()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4 M8 14h2 M14 14h2 M8 18h2"/></svg><span>Mes rendez-vous</span></button>
             <button type="button" onclick="switchScreen('contacts')"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 3-7 8-7s8 2 8 7"/></svg><span>Mes contacts</span></button>
@@ -1653,7 +1654,7 @@
         </div>
         </section>
         <section class="form-card emergency-call-card" aria-labelledby="emergency-call-heading">
-            <h2 id="emergency-call-heading" style="margin:0 0 28px; color:#8b1e25; text-align:center;">Besoin d’appeler les secours ?</h2>
+            <h2 id="emergency-call-heading" tabindex="-1" style="margin:0 0 28px; color:#8b1e25; text-align:center;">Besoin d’appeler les secours ?</h2>
             <details class="senior-disclosure senior-explanation" data-help-for="[data-emergency-number]">
                 <summary>Explications sur l’appel</summary>
                 <div class="gl-help-bubble">
@@ -1669,7 +1670,7 @@
             <form id="local-emergency-form" class="form-grid">
                 <label for="local-emergency-number">Autre numéro de secours local</label>
                 <p class="helper-text">Saisissez le numéro de secours que vous connaissez pour l’endroit où vous êtes. L’application ne détermine pas votre position ni le numéro local. Cet appel ne prévient pas vos aidants : vous devrez lancer l’appel sur votre téléphone.</p>
-                <input id="local-emergency-number" type="tel" inputmode="tel" maxlength="16" autocomplete="off" aria-describedby="local-emergency-status">
+                <input id="local-emergency-number" type="tel" inputmode="tel" maxlength="16" autocomplete="off" aria-describedby="local-emergency-status" oninput="actualiserNumeroSecoursLocal()">
                 <button type="submit">Ouvrir le téléphone avec ce numéro</button>
                 <p id="local-emergency-status" class="helper-text" role="status" aria-live="polite"></p>
             </form>
@@ -2583,6 +2584,7 @@
     <div id="aidant-shortcuts" class="action-tiles">
         <button type="button" id="aidant-notifications-tile" class="action-tile" onclick="ouvrirNotifications()"><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">💬</span>Messages</button>
         <button type="button" class="action-tile" onclick="ouvrirAgenda()"><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">📅</span>Agenda</button>
+        <button type="button" class="action-tile" onclick="switchScreen('settings'); document.getElementById('aidant-links-details').open = true"><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">👥</span><span>Profils accompagnés</span></button>
     </div>
     <section class="form-card" id="aidant-respite">
       <details class="senior-disclosure">
@@ -2864,7 +2866,12 @@
         <p>Les proches autorisés à accéder au profil peuvent voir les étapes et les notes pratiques. Les coordonnées ne leur sont pas transmises dans ce suivi.</p>
       </details>
     </section>
-    <button type="button" id="pro-notifications-tile" class="action-tile" onclick="ouvrirNotifications()"><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">💬</span>Messages</button>
+    <div id="pro-shortcuts" class="action-tiles">
+        <button type="button" class="action-tile" onclick="ouvrirAgenda()"><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">📅</span><span>Agenda</span></button>
+        <button type="button" class="action-tile" onclick="document.getElementById('pro-intervention-tasks-details').open = true; document.getElementById('pro-intervention-tasks-details').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'})"><span class="tile-icon" aria-hidden="true" style="background:#fff1d8;">✅</span><span>Tâches</span></button>
+        <button type="button" class="action-tile" onclick="document.getElementById('pro-home-visit-qr-details').open = true; document.getElementById('pro-home-visit-qr-details').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'})"><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">▦</span><span>Arrivée QR</span></button>
+        <button type="button" id="pro-notifications-tile" class="action-tile" onclick="ouvrirNotifications()"><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">💬</span><span>Messages</span></button>
+    </div>
     <section class="form-card">
         <details class="senior-disclosure senior-tab-disclosure" id="pro-intervention-tasks-details">
             <summary><span class="tile-icon" aria-hidden="true" style="background:#fff1d8;">✅</span>Mes tâches confiées</summary>
@@ -4668,6 +4675,16 @@
         switchScreen('more');
         ouvrirSectionSenior('senior-games-details', 'senior-games-details');
         document.getElementById('senior-games-summary').focus({ preventScroll: true });
+    }
+
+    function ouvrirSectionSecoursSenior() {
+        if (connectedUser?.role !== 'senior') return;
+        const heading = document.getElementById('emergency-call-heading');
+        heading.focus({ preventScroll: true });
+        heading.closest('.emergency-call-card')?.scrollIntoView({
+            behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',
+            block: 'start'
+        });
     }
 
     function allerAuContenu(event) {
@@ -7487,14 +7504,26 @@
         }
     }
 
+    function actualiserNumeroSecoursLocal() {
+        const number = document.getElementById('local-emergency-number');
+        const status = document.getElementById('local-emergency-status');
+        number.removeAttribute?.('aria-invalid');
+        status.textContent = '';
+    }
+
     document.getElementById('local-emergency-form').addEventListener('submit', event => {
         event.preventDefault();
-        const number = document.getElementById('local-emergency-number').value.trim();
+        const numberInput = document.getElementById('local-emergency-number');
+        const number = numberInput.value.trim();
         const status = document.getElementById('local-emergency-status');
         if (!/^\+?\d{1,15}$/.test(number)) {
+            numberInput.setAttribute?.('aria-invalid', 'true');
             status.textContent = window.generationLiaisonTranslate('Saisissez le numéro local avec des chiffres uniquement, éventuellement précédés de +.');
+            numberInput.focus?.();
+            numberInput.scrollIntoView?.({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'center' });
             return;
         }
+        numberInput.removeAttribute?.('aria-invalid');
         status.textContent = window.generationLiaisonTranslate('Lancez l’appel sur votre téléphone. Aucun aidant n’a été prévenu par cette action.');
         window.location.href = `tel:${number}`;
     });
@@ -18289,6 +18318,15 @@
         );
     }
 
+    function actualiserErreurConnexion() {
+        const emailInput = document.getElementById('auth-email');
+        const passwordInput = document.getElementById('auth-password');
+        const status = document.getElementById('login-status');
+        emailInput.removeAttribute?.('aria-invalid');
+        passwordInput.removeAttribute?.('aria-invalid');
+        if (status) status.textContent = '';
+    }
+
     async function connecterUtilisateur() {
         const button = document.getElementById('login-submit');
         if (button.disabled) return;
@@ -18312,13 +18350,26 @@
         if (status) status.textContent = '';
 
         button.disabled = true;
+        const form = document.getElementById('login-section');
+        form?.setAttribute?.('aria-busy', 'true');
+        if (status) status.textContent = window.generationLiaisonTranslate?.('Connexion en cours…') || 'Connexion en cours…';
         try {
             await requestSession('/api/auth/login', { email, password });
+            if (status) status.textContent = '';
             showToast('Connexion réussie');
         } catch (error) {
-            showToast(window.generationLiaisonTranslateError(error.message, 'Connexion impossible. Vérifiez le serveur.'), false, false);
+            const message = window.generationLiaisonTranslateError(error.message, 'Connexion impossible. Vérifiez le serveur.');
+            if (status) status.textContent = message;
+            if (error.status === 401) {
+                emailInput.setAttribute?.('aria-invalid', 'true');
+                passwordInput.setAttribute?.('aria-invalid', 'true');
+                passwordInput.focus?.();
+                passwordInput.scrollIntoView?.({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'center' });
+            }
+            showToast(message, false, false);
         } finally {
             button.disabled = false;
+            form?.removeAttribute?.('aria-busy');
         }
     }
 
@@ -18326,7 +18377,11 @@
         const submit = document.getElementById('reg-submit');
         const previous = document.getElementById('reg-previous');
         if (registrationStep !== 4 || submit.disabled) return;
+        const status = document.getElementById('reg-step-status');
+        const section = document.getElementById('register-section');
         submit.disabled = previous.disabled = true;
+        section?.setAttribute?.('aria-busy', 'true');
+        if (status) status.textContent = window.generationLiaisonTranslate?.('Création du compte en cours…') || 'Création du compte en cours…';
         try {
             for (const step of [1, 2, 3]) {
                 const error = await validerEtapeInscription(step);
@@ -18339,6 +18394,8 @@
             await soumettreInscription();
         } finally {
             submit.disabled = previous.disabled = false;
+            section?.removeAttribute?.('aria-busy');
+            if (status) status.textContent = '';
         }
     }
 

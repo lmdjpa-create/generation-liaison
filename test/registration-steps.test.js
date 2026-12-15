@@ -20,6 +20,7 @@ test('registration discloses the current language of the terms and privacy polic
   assert.match(step, /leurs traductions anglaises sont provisoires\./);
   assert.match(step, /onchange="actualiserConsentementInscription\(this\)"/);
   assert.match(source, /function actualiserConsentementInscription\(checkbox\)[\s\S]*aria-invalid/);
+  assert.match(source, /Création du compte en cours…/);
 });
 
 test('tablet prices appear with each choice in registration and settings', () => {

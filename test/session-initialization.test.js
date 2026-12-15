@@ -6,6 +6,12 @@ const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
 
+test('editing login credentials clears the previous accessible error', () => {
+  assert.match(source, /id="auth-email"[^>]*oninput="actualiserErreurConnexion\(\)"/);
+  assert.match(source, /id="auth-password"[^>]*oninput="actualiserErreurConnexion\(\)"/);
+  assert.match(source, /function actualiserErreurConnexion\(\)[\s\S]*removeAttribute\?\.?\('aria-invalid'\)/);
+});
+
 function extract(start, end) {
   const first = source.indexOf(start);
   const last = source.indexOf(end, first);
@@ -285,9 +291,10 @@ test('sign-in prevents duplicate submissions and allows retry after failure', as
     const button = { disabled: false };
     const elements = {
       'login-submit': button,
-      'auth-email': { value: ' person@example.test ', setAttribute() {}, removeAttribute() {}, focus() {}, scrollIntoView() {} },
-      'auth-password': { value: 'password', setAttribute() {}, removeAttribute() {}, focus() {}, scrollIntoView() {} },
-      'login-status': { textContent: '' }
+      'auth-email': { value: ' person@example.test ', attributes: {}, setAttribute(name, value) { this.attributes[name] = value; }, removeAttribute(name) { delete this.attributes[name]; }, focus() {}, scrollIntoView() {} },
+      'auth-password': { value: 'password', attributes: {}, setAttribute(name, value) { this.attributes[name] = value; }, removeAttribute(name) { delete this.attributes[name]; }, focused: false, focus() { this.focused = true; }, scrollIntoView() {} },
+      'login-status': { textContent: '' },
+      'login-section': { attributes: {}, setAttribute(name, value) { this.attributes[name] = value; }, removeAttribute(name) { delete this.attributes[name]; } }
     };
     const requests = [];
     const toasts = [];
@@ -310,15 +317,27 @@ test('sign-in prevents duplicate submissions and allows retry after failure', as
     elements['auth-email'].value = ' person@example.test ';
     const first = context.login();
     assert.equal(button.disabled, true);
+    assert.equal(elements['login-status'].textContent, 'Connexion en cours…');
+    assert.equal(elements['login-section'].attributes['aria-busy'], 'true');
     await context.login();
     assert.equal(requests.length, 1);
     assert.equal(requests[0].credentials.email, 'person@example.test');
-    if (fail) reject(new Error('Connexion impossible'));
+    if (fail) reject(Object.assign(new Error('Connexion impossible'), { status: 401 }));
     else finish();
     await first;
     assert.equal(button.disabled, false);
+    assert.equal(elements['login-section'].attributes['aria-busy'], undefined);
     assert.equal(toasts.length, 1);
     assert.equal(toasts[0][0], fail ? 'Connexion impossible' : 'Connexion réussie');
+    assert.equal(elements['login-status'].textContent, fail ? 'Connexion impossible' : '');
+    if (fail) {
+      assert.equal(elements['auth-email'].attributes['aria-invalid'], 'true');
+      assert.equal(elements['auth-password'].attributes['aria-invalid'], 'true');
+      assert.equal(elements['auth-password'].focused, true);
+    } else {
+      assert.equal(elements['auth-email'].attributes['aria-invalid'], undefined);
+      assert.equal(elements['auth-password'].attributes['aria-invalid'], undefined);
+    }
   }
 });
 

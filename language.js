@@ -1354,6 +1354,8 @@
     'Chargement des accès impossible.': 'Unable to load access permissions.',
     'Connexion impossible.': 'Unable to sign in.',
     'Connexion impossible. Vérifiez le serveur.': 'Unable to sign in. Check the server.',
+    'Connexion en cours…': 'Signing in…',
+    'Création du compte en cours…': 'Creating account…',
     'Création du compte impossible.': 'Unable to create the account.',
     'Création impossible.': 'Unable to create.',
     'Décision non enregistrée. Réessayez.': 'Decision not saved. Please try again.',
