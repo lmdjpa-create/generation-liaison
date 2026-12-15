@@ -1868,6 +1868,16 @@ test('a service draft can be saved, reloaded and deleted after reconnecting', { 
     assert.equal(await page.evaluate("document.getElementById('service-draft-save').disabled"), true);
     await page.click('#service-draft-load');
     await page.wait("!document.getElementById('service-draft-save').disabled");
+    await page.select('#service-kind', 'request');
+    assert.equal(await page.evaluate(wouldWarn), true);
+    await page.evaluate('window.originalConfirm = window.confirm; window.confirm = () => false');
+    await page.click('#service-draft-load');
+    assert.equal(await page.evaluate("document.getElementById('service-kind').value"), 'request');
+    await page.evaluate('window.confirm = window.originalConfirm');
+    await page.click('#service-draft-load');
+    await page.wait("document.getElementById('service-draft-status').textContent.includes('Aucun brouillon enregistré')");
+    assert.equal(await page.evaluate("document.getElementById('service-kind').value"), 'request');
+    await page.select('#service-kind', 'offer');
     await page.fill('#service-title', 'Jardinage');
     await page.fill('#service-city', 'Lyon');
     await page.fill('#service-description', 'Aide fictive');
@@ -1923,6 +1933,17 @@ test('a service draft can be saved, reloaded and deleted after reconnecting', { 
     await page.fill('#service-description', 'Aide fictive');
     assert.equal(await page.evaluate(wouldWarn), false);
     assert.match(await page.text('#service-draft-status'), /correspond au brouillon enregistré/);
+    await page.select('#service-kind', 'request');
+    assert.equal(await page.evaluate(wouldWarn), true);
+    assert.match(await page.text('#service-draft-status'), /non enregistrée/);
+    await page.evaluate('window.originalConfirm = window.confirm; window.confirm = () => false');
+    await page.click('#service-draft-load');
+    assert.equal(await page.evaluate("document.getElementById('service-kind').value"), 'request');
+    await page.evaluate('window.confirm = window.originalConfirm');
+    await page.click('#service-draft-load');
+    await page.wait("document.getElementById('service-kind').value === 'offer'");
+    assert.equal(await page.evaluate(wouldWarn), false);
+    assert.match(await page.text('#service-draft-status'), /Brouillon chargé.*correspond à la saisie/);
     await page.click('#service-draft-delete');
     await page.wait("document.getElementById('service-draft-status').textContent.includes('supprimé')");
     assert.equal(await page.evaluate("document.getElementById('service-title').value"), '');
@@ -1943,6 +1964,7 @@ test('a service draft can be saved, reloaded and deleted after reconnecting', { 
     assert.equal(await page.text('#service-preview-title'), 'Courses');
     assert.equal(await page.evaluate(wouldWarn), true);
     await page.click('#service-preview-clear');
+    assert.equal(await page.evaluate(wouldWarn), false);
     assert.equal(await page.evaluate(wouldWarn), false);
     assert.match(await page.text('#service-draft-status'), /Aucun brouillon enregistré/);
   } finally {
@@ -3788,9 +3810,25 @@ test('password change in the interface keeps the session after an incorrect pass
     await page.fill('#current-password', 'mot-de-passe-valide');
     await page.click('#password-change-form button');
     await page.wait("!document.getElementById('signed-out').hidden && document.getElementById('status').textContent.includes('Mot de passe modifié')");
+    await page.evaluate(`window.originalFetch = window.fetch;
+      window.trackLoginFeed = false;
+      window.loginFeedRequests = 0;
+      window.pendingLoginFeed = 0;
+      window.fetch = async (...args) => {
+        const tracked = window.trackLoginFeed && args[0] === '/api/posts' &&
+          (!args[1] || !args[1].method || args[1].method === 'GET');
+        if (tracked) {
+          window.loginFeedRequests++;
+          window.pendingLoginFeed++;
+        }
+        try { return await window.originalFetch(...args); }
+        finally { if (tracked) window.pendingLoginFeed--; }
+      };
+      window.trackLoginFeed = true;`);
     await page.fill('#password', 'nouveau-mot-de-passe');
     await page.click('#account-form button[type=submit]');
-    await page.wait("!document.getElementById('signed-in').hidden && !document.querySelector('#account-form button[type=submit]').disabled");
+    await page.wait("!document.getElementById('signed-in').hidden && !document.querySelector('#account-form button[type=submit]').disabled && window.loginFeedRequests > 0 && window.pendingLoginFeed === 0");
+    await page.evaluate('window.trackLoginFeed = false');
     app.store.db.prepare('DELETE FROM sessions').run();
     await page.click('#password-change summary');
     await page.fill('#current-password', 'nouveau-mot-de-passe');
