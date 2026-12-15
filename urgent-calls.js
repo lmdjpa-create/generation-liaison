@@ -151,7 +151,8 @@ function registerUrgentCalls(app, { pool, requireAuth, sendApiError, env = proce
       await db.query(`DELETE FROM app_urgent_calls WHERE created_at < CURRENT_TIMESTAMP - INTERVAL '1 day'`);
       const recent = await db.query(`SELECT id FROM app_urgent_calls WHERE senior_user_id = $1
         AND (created_at > CURRENT_TIMESTAMP - INTERVAL '1 minute'
-          OR (created_at > CURRENT_TIMESTAMP - INTERVAL '10 minutes' AND status IN ('prepared', 'calling', 'accepted')))`,
+          OR (created_at > CURRENT_TIMESTAMP - INTERVAL '2 minutes' AND status = 'prepared')
+          OR (created_at > CURRENT_TIMESTAMP - INTERVAL '10 minutes' AND status IN ('calling', 'accepted')))`,
       [req.authUser.id]);
       const count = await db.query(`SELECT COUNT(*)::int AS count FROM app_urgent_calls
         WHERE senior_user_id = $1 AND created_at > CURRENT_TIMESTAMP - INTERVAL '1 hour'`, [req.authUser.id]);
@@ -184,6 +185,7 @@ function registerUrgentCalls(app, { pool, requireAuth, sendApiError, env = proce
     role(req, 'senior');
     if (!UUID.test(req.params.id)) throw new AuthError(400, 'Appel invalide.');
     const { rows } = await pool.query(`SELECT CASE
+      WHEN status = 'prepared' AND created_at <= CURRENT_TIMESTAMP - INTERVAL '2 minutes' THEN 'ended'
       WHEN created_at < CURRENT_TIMESTAMP - INTERVAL '10 minutes' THEN 'ended' ELSE status END AS status
       FROM app_urgent_calls WHERE id = $1 AND senior_user_id = $2`, [req.params.id, req.authUser.id]);
     if (!rows.length) throw new AuthError(404, 'Appel introuvable.');

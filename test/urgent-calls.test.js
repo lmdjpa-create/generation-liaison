@@ -229,6 +229,23 @@ test('expired preparations, revoked originating sessions and the hourly cap bloc
   assert.match((await hook(`/${otherId}/0/accept`, { Digits: '1', CallSid: sid() })).xml, /<Hangup/);
 });
 
+test('an expired unused preparation no longer prevents another urgent call', async () => {
+  const f = await fixture(), id = await prepare(f);
+  await db.query(`UPDATE app_urgent_calls SET created_at = CURRENT_TIMESTAMP - INTERVAL '3 minutes' WHERE id = $1`, [id]);
+  assert.equal((await api(`/${id}`, f.senior)).data.status, 'ended');
+  const next = await api('', f.senior, { aidantIds: [f.first.id], confirmed: true });
+  assert.equal(next.status, 201);
+  assert.notEqual(next.data.callId, id);
+});
+
+test('an ongoing call continues to block another urgent call after preparation expiry', async () => {
+  const f = await fixture(), id = await prepare(f), parent = sid();
+  await hook('/voice', { RequestId: id, From: `client:urgent-${f.senior.id}`, CallSid: parent });
+  await db.query(`UPDATE app_urgent_calls SET created_at = CURRENT_TIMESTAMP - INTERVAL '3 minutes' WHERE id = $1`, [id]);
+  assert.equal((await api(`/${id}`, f.senior)).data.status, 'calling');
+  assert.equal((await api('', f.senior, { aidantIds: [f.second.id], confirmed: true })).status, 429);
+});
+
 test('verification permits no more than five guesses or five sends within one hour', async () => {
   const aidant = await user('aidant');
   const sent = await api('/verification', aidant, { phone: '+33123456789', consent: true });
