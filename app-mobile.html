@@ -4705,7 +4705,7 @@
             return;
         }
 
-        window.generationLiaisonHideVisiblePasswords?.();
+        globalThis.generationLiaisonHideVisiblePasswords?.();
         if (connectedUser.role === 'staff' && screenName !== 'staff') {
             careQrRevision++;
             arreterScanQrCarnet();

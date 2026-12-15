@@ -5480,7 +5480,7 @@
       }
     }
 
-    window.generationLiaisonHideVisiblePasswords = hideVisiblePasswords;
+    globalThis.generationLiaisonHideVisiblePasswords = hideVisiblePasswords;
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) hideVisiblePasswords();
     });

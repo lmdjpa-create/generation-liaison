@@ -1746,7 +1746,7 @@ test('screen shortcuts move keyboard focus to the new screen heading', async () 
   const { context, element } = createView({ seniors: [] });
   context.connectedUser = { id: 'one', role: 'senior' };
   let passwordsHidden = false;
-  context.window.generationLiaisonHideVisiblePasswords = () => { passwordsHidden = true; };
+  context.generationLiaisonHideVisiblePasswords = () => { passwordsHidden = true; };
   const previousScreen = element('screen-senior');
   context.document.activeElement = { closest: selector => selector === '.screen-container' ? previousScreen : null };
   context.openScreen('contacts');
