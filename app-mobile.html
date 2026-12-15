@@ -2234,10 +2234,10 @@
         <h2>Choisissez votre mot de passe personnel</h2>
         <p>Le mot de passe provisoire a été remis par votre établissement. Choisissez un mot de passe différent et ne le partagez pas.</p>
         <form id="resident-password-form" class="form-grid">
-            <label for="resident-current-password">Mot de passe provisoire</label><input id="resident-current-password" type="password" required autocomplete="current-password">
-            <label for="resident-new-password">Nouveau mot de passe (12 caractères minimum)</label><input id="resident-new-password" type="password" minlength="12" maxlength="256" required autocomplete="new-password">
-            <label for="resident-confirm-password">Confirmer le nouveau mot de passe</label><input id="resident-confirm-password" type="password" minlength="12" maxlength="256" required autocomplete="new-password">
-            <label><input id="resident-accept-terms" type="checkbox" required> J’accepte les <a href="/cgu.html" target="_blank" rel="noopener">conditions générales d’utilisation</a> et la <a href="/privacy-policy.html" target="_blank" rel="noopener">politique de confidentialité</a>.</label>
+            <label for="resident-current-password">Mot de passe provisoire</label><input id="resident-current-password" type="password" required autocomplete="current-password" oninput="effacerErreurMotDePasseResident(this)">
+            <label for="resident-new-password">Nouveau mot de passe (12 caractères minimum)</label><input id="resident-new-password" type="password" minlength="12" maxlength="256" required autocomplete="new-password" oninput="effacerErreurMotDePasseResident(this)">
+            <label for="resident-confirm-password">Confirmer le nouveau mot de passe</label><input id="resident-confirm-password" type="password" minlength="12" maxlength="256" required autocomplete="new-password" oninput="effacerErreurMotDePasseResident(this)">
+            <label><input id="resident-accept-terms" type="checkbox" required onchange="effacerErreurMotDePasseResident(this)"> J’accepte les <a href="/cgu.html" target="_blank" rel="noopener">conditions générales d’utilisation</a> et la <a href="/privacy-policy.html" target="_blank" rel="noopener">politique de confidentialité</a>.</label>
             <button type="submit">Enregistrer et continuer</button>
             <p id="resident-password-status" role="status" aria-live="polite"></p>
         </form>
@@ -5665,6 +5665,8 @@
             status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’envoyer votre signalement.');
         } finally {
             button.disabled = false;
+            button.textContent = window.generationLiaisonTranslate('Enregistrer et continuer');
+            event.currentTarget.removeAttribute?.('aria-busy');
         }
     }
 
@@ -16762,6 +16764,12 @@
         }
     });
 
+    function effacerErreurMotDePasseResident(input) {
+        input?.removeAttribute?.('aria-invalid');
+        const status = document.getElementById('resident-password-status');
+        if (status) status.textContent = '';
+    }
+
     document.getElementById('resident-password-form').addEventListener('submit', async event => {
         event.preventDefault();
         const status = document.getElementById('resident-password-status');
@@ -16777,13 +16785,35 @@
             return;
         }
         const newPassword = document.getElementById('resident-new-password').value;
+        if (newPassword.length < 12) {
+            const newPasswordInput = document.getElementById('resident-new-password');
+            newPasswordInput.setAttribute?.('aria-invalid', 'true');
+            status.textContent = window.generationLiaisonTranslate('Choisissez un nouveau mot de passe de 12 caractères minimum.');
+            newPasswordInput.focus?.();
+            newPasswordInput.scrollIntoView?.({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'center' });
+            return;
+        }
         if (newPassword !== document.getElementById('resident-confirm-password').value) {
+            const confirmPasswordInput = document.getElementById('resident-confirm-password');
+            confirmPasswordInput.setAttribute?.('aria-invalid', 'true');
             status.textContent = window.generationLiaisonTranslate('Les deux nouveaux mots de passe ne correspondent pas.');
+            confirmPasswordInput.focus?.();
+            confirmPasswordInput.scrollIntoView?.({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'center' });
+            return;
+        }
+        if (!document.getElementById('resident-accept-terms').checked) {
+            const termsInput = document.getElementById('resident-accept-terms');
+            termsInput.setAttribute?.('aria-invalid', 'true');
+            status.textContent = window.generationLiaisonTranslate('Acceptez les conditions générales et la politique de confidentialité.');
+            termsInput.focus?.();
+            termsInput.scrollIntoView?.({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'center' });
             return;
         }
         const button = event.currentTarget.querySelector('[type="submit"]');
         if (button.disabled) return;
         button.disabled = true;
+        event.currentTarget.setAttribute?.('aria-busy', 'true');
+        button.textContent = window.generationLiaisonTranslate('Modification en cours…');
         let newSessionToken = null;
         const isCurrentResult = () => newSessionToken && localStorage.getItem(SESSION_KEY) === newSessionToken &&
             connectedUser?.id === userId && connectedUser?.role === role;
