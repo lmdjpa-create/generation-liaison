@@ -8,6 +8,7 @@ const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'u
 
 test('the close Lia button closes the Lia panels for every account', () => {
   assert.match(source, /<button type="button" onclick="fermerAccueilLouis\(\)">Fermer Lia<\/button>/);
+  assert.ok((source.match(/class="lia-close-button" onclick="fermerAccueilLouis\(\)">Fermer Lia<\/button>/g) || []).length >= 3);
   for (const id of [
     'senior-assistant-details', 'senior-louis-options',
     'personal-louis-details', 'staff-louis-details',

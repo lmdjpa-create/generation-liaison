@@ -1640,6 +1640,7 @@
               <p class="helper-text">La tâche sera créée uniquement lorsque vous choisirez « Ajouter » dans le formulaire.</p>
               <p class="helper-text">La copie reste dans le formulaire et n’est pas enregistrée avec la tâche. Vérifiez-la et évitez les données sensibles.</p>
               <button type="button" id="assistant-handoff-button">Contacter l’équipe</button>
+              <button type="button" class="lia-close-button" onclick="fermerAccueilLouis()">Fermer Lia</button>
             </form>
             </details>
             </div>
@@ -2522,6 +2523,7 @@
                         <button type="submit" id="staff-louis-send">Envoyer à Lia</button>
                     </form>
                 </div>
+                <button type="button" class="lia-close-button" onclick="fermerAccueilLouis()">Fermer Lia</button>
             </details>
         </section>
         <button type="button" onclick="deconnecterUtilisateur()">Déconnexion</button>
@@ -3323,6 +3325,7 @@
             <button type="button" id="personal-louis-task-copy" onclick="copierDemandeVersTacheLouis()" hidden>Copier ma demande dans une note de tâche</button>
             <p id="personal-louis-task-help" class="helper-text" hidden>La tâche sera créée uniquement lorsque vous choisirez « Ajouter » dans le formulaire.</p>
             <p id="personal-louis-task-copy-help" class="helper-text" hidden>La copie reste dans le formulaire et n’est pas enregistrée avec la tâche. Vérifiez-la et évitez les données sensibles.</p>
+            <button type="button" class="lia-close-button" onclick="fermerAccueilLouis()">Fermer Lia</button>
           </form>
         </div>
       </details>
