@@ -3810,9 +3810,25 @@ test('password change in the interface keeps the session after an incorrect pass
     await page.fill('#current-password', 'mot-de-passe-valide');
     await page.click('#password-change-form button');
     await page.wait("!document.getElementById('signed-out').hidden && document.getElementById('status').textContent.includes('Mot de passe modifié')");
+    await page.evaluate(`window.originalFetch = window.fetch;
+      window.trackLoginFeed = false;
+      window.loginFeedRequests = 0;
+      window.pendingLoginFeed = 0;
+      window.fetch = async (...args) => {
+        const tracked = window.trackLoginFeed && args[0] === '/api/posts' &&
+          (!args[1] || !args[1].method || args[1].method === 'GET');
+        if (tracked) {
+          window.loginFeedRequests++;
+          window.pendingLoginFeed++;
+        }
+        try { return await window.originalFetch(...args); }
+        finally { if (tracked) window.pendingLoginFeed--; }
+      };
+      window.trackLoginFeed = true;`);
     await page.fill('#password', 'nouveau-mot-de-passe');
     await page.click('#account-form button[type=submit]');
-    await page.wait("!document.getElementById('signed-in').hidden && !document.querySelector('#account-form button[type=submit]').disabled");
+    await page.wait("!document.getElementById('signed-in').hidden && !document.querySelector('#account-form button[type=submit]').disabled && window.loginFeedRequests > 0 && window.pendingLoginFeed === 0");
+    await page.evaluate('window.trackLoginFeed = false');
     app.store.db.prepare('DELETE FROM sessions').run();
     await page.click('#password-change summary');
     await page.fill('#current-password', 'nouveau-mot-de-passe');
