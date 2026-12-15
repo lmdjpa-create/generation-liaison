@@ -2442,6 +2442,12 @@
         <h2>Espace soignant</h2>
         <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
         <button type="button" onclick="switchScreen('settings')">Plus — Réglages</button>
+        <div id="staff-shortcuts" class="action-tiles">
+            <button type="button" class="action-tile" onclick="chargerResidentsSoignant(); document.getElementById('care-staff-resident').focus()"><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">👥</span><span>Résidents</span></button>
+            <button type="button" class="action-tile" onclick="chargerCarnetEtablissement('staff'); document.getElementById('care-staff-status').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'})"><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">📒</span><span>Carnet</span></button>
+            <button type="button" class="action-tile" onclick="document.getElementById('care-staff-qr-details').open = true; document.getElementById('care-staff-qr-details').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'})"><span class="tile-icon" aria-hidden="true" style="background:#fff1d8;">▦</span><span>QR carnet</span></button>
+            <button type="button" class="action-tile" onclick="document.getElementById('staff-louis-details').open = true; document.getElementById('staff-louis-details').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'})"><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span><span>Lia</span></button>
+        </div>
         <details class="senior-disclosure" data-close-on-mouse-leave>
             <summary>Informations sur le carnet et les messages</summary>
             <p>Ce carnet de liaison est réservé aux nouvelles du quotidien : ne saisissez pas de données de santé, de traitement ou de notes familiales privées. Les nouvelles sont visibles par le résident et ses proches associés. Les messages sont visibles par les proches associés et tous les soignants autorisés, mais pas par le résident.</p>
@@ -8590,9 +8596,20 @@
     }
 
     function fermerAccueilLouis() {
-        arreterLouisAvecConfirmation();
         effacerResumeLouis();
         document.getElementById('louis-automatic-panel').hidden = true;
+        for (const id of [
+            'senior-assistant-details',
+            'senior-louis-options',
+            'personal-louis-details',
+            'staff-louis-details',
+            'senior-auto-louis-details',
+            'personal-auto-louis-details',
+            'staff-auto-louis-details'
+        ]) {
+            const details = document.getElementById(id);
+            if (details) details.open = false;
+        }
         document.querySelectorAll('[data-louis-welcome]').forEach(container => {
             const prefix = container.dataset.louisWelcome;
             const heard = document.getElementById(`${prefix}-last-heard`);
@@ -8606,7 +8623,10 @@
     }
 
     function actualiserReglageOuvertureLouis(user) {
-        if (!user.isPremium) fermerAccueilLouis();
+        if (!user.isPremium) {
+            arreterLouisAvecConfirmation();
+            fermerAccueilLouis();
+        }
         document.getElementById('personal-louis-task-link').hidden = user.role !== 'aidant';
         document.getElementById('personal-louis-task-help').hidden = user.role !== 'aidant';
         document.getElementById('personal-louis-task-copy').hidden = user.role !== 'aidant';
@@ -8717,7 +8737,10 @@
     function reglerOuvertureLouis(enabled) {
         if (!connectedUser) return;
         localStorage.setItem(`${LOUIS_AUTO_OPEN_STORAGE_PREFIX}${connectedUser.id}`, String(Boolean(enabled)));
-        if (!enabled) fermerAccueilLouis();
+        if (!enabled) {
+            arreterLouisAvecConfirmation();
+            fermerAccueilLouis();
+        }
         actualiserReglageOuvertureLouis(connectedUser);
         if (enabled) ouvrirLouisAuDemarrage(connectedUser);
     }
@@ -18045,6 +18068,7 @@
         document.getElementById('senior-home-visit-qr-status').textContent = '';
         document.getElementById('pro-home-visit-qr-code').value = '';
         document.getElementById('pro-home-visit-qr-status').textContent = '';
+        arreterLouisAvecConfirmation();
         fermerAccueilLouis();
         annulerPreparationInscription();
         effacerApercuLouis();

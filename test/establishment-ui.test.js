@@ -4,6 +4,17 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 
+test('staff screen offers direct residents, journal, QR and Lia shortcuts', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const staff = source.slice(source.indexOf('<div id="screen-staff"'), source.indexOf('<div id="screen-aidant"'));
+  const shortcuts = staff.match(/<div id="staff-shortcuts"[\s\S]*?<\/div>/);
+  assert.ok(shortcuts);
+  assert.match(shortcuts[0], /chargerResidentsSoignant\(\)/);
+  assert.match(shortcuts[0], /chargerCarnetEtablissement\('staff'\)/);
+  assert.match(shortcuts[0], /getElementById\('care-staff-qr-details'\)/);
+  assert.match(shortcuts[0], /getElementById\('staff-louis-details'\)/);
+});
+
 test('establishment document retry uses the current session and preserves a replacement draft', async () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
   const start = source.indexOf('    let establishmentDocumentAuthorization = null;');

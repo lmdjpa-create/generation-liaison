@@ -6,6 +6,21 @@ const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
 
+test('the close Lia button closes the Lia panels for every account', () => {
+  assert.match(source, /<button type="button" onclick="fermerAccueilLouis\(\)">Fermer Lia<\/button>/);
+  for (const id of [
+    'senior-assistant-details', 'senior-louis-options',
+    'personal-louis-details', 'staff-louis-details',
+    'senior-auto-louis-details', 'personal-auto-louis-details', 'staff-auto-louis-details'
+  ]) {
+    assert.match(source, new RegExp(`id="${id}"`));
+  }
+  assert.match(source, /function fermerAccueilLouis\(\)[\s\S]*senior-assistant-details[\s\S]*personal-louis-details[\s\S]*staff-louis-details/);
+  const start = source.indexOf('    function fermerAccueilLouis()');
+  const end = source.indexOf('    function actualiserReglageOuvertureLouis', start);
+  assert.doesNotMatch(source.slice(start, end), /arreterLouisAvecConfirmation\(/);
+});
+
 test('daily recap is requested explicitly, limited to authorised data and ignores stale profiles', async () => {
   const elements = {
     'personal-louis-daily-recap': { textContent: '' },
