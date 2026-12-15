@@ -476,8 +476,10 @@ function createAuthService(pool) {
           status VARCHAR(24) NOT NULL DEFAULT 'prepared'
             CHECK (status IN ('prepared', 'calling', 'accepted', 'unanswered', 'ended')),
           accepted_by UUID REFERENCES app_users(id) ON DELETE SET NULL,
+          accepted_at TIMESTAMPTZ,
           created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
+        ALTER TABLE app_urgent_calls ADD COLUMN IF NOT EXISTS accepted_at TIMESTAMPTZ;
         CREATE INDEX IF NOT EXISTS app_urgent_calls_senior_date_idx
           ON app_urgent_calls (senior_user_id, created_at DESC);
         CREATE TABLE IF NOT EXISTS app_urgent_call_targets (

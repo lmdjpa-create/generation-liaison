@@ -246,6 +246,33 @@ test('an ongoing call continues to block another urgent call after preparation e
   assert.equal((await api('', f.senior, { aidantIds: [f.second.id], confirmed: true })).status, 429);
 });
 
+test('an accepted call remains active beyond ten minutes from preparation', async () => {
+  const f = await fixture(), id = await prepare(f), parent = sid();
+  await hook('/voice', { RequestId: id, From: `client:urgent-${f.senior.id}`, CallSid: parent });
+  assert.match((await hook(`/${id}/0/accept`, { Digits: '1', CallSid: sid() })).xml, /mis en relation/);
+  await db.query(`UPDATE app_urgent_calls SET created_at = CURRENT_TIMESTAMP - INTERVAL '22 minutes' WHERE id = $1`, [id]);
+  assert.equal((await api(`/${id}`, f.senior)).data.status, 'accepted');
+  assert.equal((await api('', f.senior, { aidantIds: [f.second.id], confirmed: true })).status, 429);
+  await hook(`/${id}/0/next`, { CallSid: parent });
+  assert.equal((await api(`/${id}`, f.senior)).data.status, 'ended');
+  assert.equal((await api('', f.senior, { aidantIds: [f.second.id], confirmed: true })).status, 201);
+});
+
+test('stale accepted calls expire using acceptance time, including legacy records', async () => {
+  const f = await fixture(), id = await prepare(f), parent = sid();
+  await hook('/voice', { RequestId: id, From: `client:urgent-${f.senior.id}`, CallSid: parent });
+  await hook(`/${id}/0/accept`, { Digits: '1', CallSid: sid() });
+  await db.query(`UPDATE app_urgent_calls SET created_at = CURRENT_TIMESTAMP - INTERVAL '12 minutes',
+    accepted_at = CURRENT_TIMESTAMP - INTERVAL '11 minutes 30 seconds' WHERE id = $1`, [id]);
+  assert.equal((await api(`/${id}`, f.senior)).data.status, 'ended');
+  await db.query(`UPDATE app_urgent_calls SET accepted_at = NULL WHERE id = $1`, [id]);
+  assert.equal((await api(`/${id}`, f.senior)).data.status, 'accepted');
+  assert.equal((await api('', f.senior, { aidantIds: [f.first.id], confirmed: true })).status, 429);
+  await db.query(`UPDATE app_urgent_calls SET created_at = CURRENT_TIMESTAMP - INTERVAL '22 minutes' WHERE id = $1`, [id]);
+  assert.equal((await api(`/${id}`, f.senior)).data.status, 'ended');
+  assert.equal((await api('', f.senior, { aidantIds: [f.first.id], confirmed: true })).status, 201);
+});
+
 test('verification permits no more than five guesses or five sends within one hour', async () => {
   const aidant = await user('aidant');
   const sent = await api('/verification', aidant, { phone: '+33123456789', consent: true });

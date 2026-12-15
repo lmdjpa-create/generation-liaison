@@ -152,7 +152,9 @@ function registerUrgentCalls(app, { pool, requireAuth, sendApiError, env = proce
       const recent = await db.query(`SELECT id FROM app_urgent_calls WHERE senior_user_id = $1
         AND (created_at > CURRENT_TIMESTAMP - INTERVAL '1 minute'
           OR (created_at > CURRENT_TIMESTAMP - INTERVAL '2 minutes' AND status = 'prepared')
-          OR (created_at > CURRENT_TIMESTAMP - INTERVAL '10 minutes' AND status IN ('calling', 'accepted')))`,
+          OR (created_at > CURRENT_TIMESTAMP - INTERVAL '10 minutes' AND status = 'calling')
+          OR (status = 'accepted' AND COALESCE(accepted_at, created_at + INTERVAL '10 minutes')
+            > CURRENT_TIMESTAMP - INTERVAL '11 minutes'))`,
       [req.authUser.id]);
       const count = await db.query(`SELECT COUNT(*)::int AS count FROM app_urgent_calls
         WHERE senior_user_id = $1 AND created_at > CURRENT_TIMESTAMP - INTERVAL '1 hour'`, [req.authUser.id]);
@@ -186,7 +188,10 @@ function registerUrgentCalls(app, { pool, requireAuth, sendApiError, env = proce
     if (!UUID.test(req.params.id)) throw new AuthError(400, 'Appel invalide.');
     const { rows } = await pool.query(`SELECT CASE
       WHEN status = 'prepared' AND created_at <= CURRENT_TIMESTAMP - INTERVAL '2 minutes' THEN 'ended'
-      WHEN created_at < CURRENT_TIMESTAMP - INTERVAL '10 minutes' THEN 'ended' ELSE status END AS status
+      WHEN status <> 'accepted' AND created_at < CURRENT_TIMESTAMP - INTERVAL '10 minutes' THEN 'ended'
+      WHEN status = 'accepted' AND COALESCE(accepted_at, created_at + INTERVAL '10 minutes')
+        <= CURRENT_TIMESTAMP - INTERVAL '11 minutes' THEN 'ended'
+      ELSE status END AS status
       FROM app_urgent_calls WHERE id = $1 AND senior_user_id = $2`, [req.params.id, req.authUser.id]);
     if (!rows.length) throw new AuthError(404, 'Appel introuvable.');
     res.json({ status: rows[0].status });
@@ -302,7 +307,8 @@ function registerUrgentCalls(app, { pool, requireAuth, sendApiError, env = proce
   webhook.post('/:id/:position/accept', hook(async (req, res) => {
     const target = await targetFor(req.params.id, req.params.position);
     if (!target || req.body.Digits !== '1') return stop(res);
-    const { rows } = await pool.query(`UPDATE app_urgent_calls SET status = 'accepted', accepted_by = $3
+    const { rows } = await pool.query(`UPDATE app_urgent_calls SET status = 'accepted', accepted_by = $3,
+      accepted_at = CURRENT_TIMESTAMP
       WHERE id = $1 AND status = 'calling' AND dial_position = $2
         AND EXISTS (SELECT 1 FROM (${targetSql}) eligible) RETURNING id`,
     [req.params.id, Number(req.params.position), target.aidant_user_id]);
