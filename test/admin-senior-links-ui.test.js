@@ -4,6 +4,17 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 
+test('admin login shows progress and marks a short secret code invalid', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  assert.match(source, /<button id="admin-login-submit"[^>]*type="submit">Se connecter<\/button>/);
+  assert.match(source, /button\.textContent = window\.generationLiaisonTranslate\('Connexion en cours…'\)/);
+  assert.match(source, /event\.currentTarget\.setAttribute\('aria-busy', 'true'\)/);
+  assert.match(source, /adminCodeInput\.setAttribute\('aria-invalid', 'true'\)/);
+  assert.match(source, /adminCodeInput\.focus\(\)/);
+  assert.match(source, /oninput="clearAdminLoginError\(this\)"/);
+  assert.match(source, /function clearAdminLoginError\(input\)[\s\S]*removeAttribute\?\.?\('aria-invalid'\)[\s\S]*showLoginError\(''\)/);
+});
+
 test('administrator confirms a pending request and refreshes without losing an unfinished note', async () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
   const start = source.indexOf('    async function loadSeniorLinkRequests()');
