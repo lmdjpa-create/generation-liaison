@@ -1261,10 +1261,11 @@
             </div>
             <p id="staff-login-help" class="helper-text" hidden>Votre établissement crée votre compte soignant. Pour une connexion sans e-mail, demandez-lui le lien et vos identifiants.</p>
             <label for="auth-email">Adresse e-mail</label>
-            <input type="email" id="auth-email" name="username" autocomplete="username" placeholder="Adresse e-mail" required>
+            <input type="email" id="auth-email" name="username" autocomplete="username" placeholder="Adresse e-mail" aria-describedby="login-status" oninput="actualiserErreurConnexion()" required>
             <label for="auth-password">Mot de passe</label>
-            <input type="password" id="auth-password" name="password" autocomplete="current-password" placeholder="Mot de passe" required>
+            <input type="password" id="auth-password" name="password" autocomplete="current-password" placeholder="Mot de passe" aria-describedby="login-status" oninput="actualiserErreurConnexion()" required>
             <button id="login-submit" class="btn-submit" type="submit">Se connecter</button>
+            <p id="login-status" class="helper-text" role="status" aria-live="polite"></p>
             <p class="helper-text">Après connexion, votre navigateur peut proposer d’enregistrer vos identifiants. Le site ne conserve pas votre mot de passe.</p>
             <p><a href="/reset-password.html">Mot de passe oublié ?</a></p>
             <p><a href="/centre-aide.html" target="_blank" rel="noopener">Centre d’aide</a></p>
@@ -1463,7 +1464,7 @@
                 <p id="reg-device-settings-status" role="status" aria-live="polite">Aucun accès demandé.</p>
             </section>
             <label class="terms-consent" for="reg-terms-accepted">
-                <input id="reg-terms-accepted" type="checkbox" required aria-describedby="reg-terms-error">
+                <input id="reg-terms-accepted" type="checkbox" required aria-describedby="reg-terms-error" onchange="actualiserConsentementInscription(this)">
                 <span>J’accepte les <a href="/cgu.html" target="_blank" rel="noopener">conditions générales d’utilisation</a> et confirme en avoir pris connaissance. <a href="/privacy-policy.html" target="_blank" rel="noopener">Lire la politique de confidentialité</a>.</span>
             </label>
             <p class="helper-text">Les versions françaises des conditions et de la politique de confidentialité restent disponibles ; leurs traductions anglaises sont provisoires.</p>
@@ -1534,6 +1535,7 @@
         <p id="senior-home-links-status" role="status" aria-live="polite"></p>
         <div class="senior-simple-only" id="senior-simple-actions">
             <button type="button" onclick="ouvrirNotifications()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18v13H3z M3 6l9 7 9-7"/></svg><span>Messages</span></button>
+            <button type="button" onclick="ouvrirSectionSecoursSenior()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h12v18H6z M9 7h6 M12 4v6 M9 14l3-2 3 2v4H9z"/></svg><span>Secours</span></button>
             <button type="button" onclick="ouvrirJournalSenior()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h14v18H5z M9 7h6 M9 11h6 M9 15h4"/></svg><span>Mon journal</span></button>
             <button type="button" onclick="ouvrirAgenda()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4 M8 14h2 M14 14h2 M8 18h2"/></svg><span>Mes rendez-vous</span></button>
             <button type="button" onclick="switchScreen('contacts')"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 3-7 8-7s8 2 8 7"/></svg><span>Mes contacts</span></button>
@@ -1587,7 +1589,7 @@
             <div class="assistant-chat">
             <details class="senior-disclosure" id="senior-louis-options">
             <summary>Réglages personnels de Lia (Premium)</summary>
-            <p class="helper-text" style="margin:0;">Lia peut lire vos rendez-vous du jour et vous aider à préparer une tâche. Elle ne surveille personne et ne contacte aucun proche ou secours automatiquement.</p>
+            <p class="helper-text" style="margin:0;">Lia ne surveille personne, n’appelle pas les secours et ne remplace pas un professionnel.</p>
             <label class="notification-choice"><input id="senior-louis-consent" type="checkbox"> J’autorise Lia à utiliser mes préférences personnelles.</label>
             <label for="senior-louis-language">Langue</label>
             <select id="senior-louis-language"><option value="fr">Français</option><option value="en">English</option></select>
@@ -1610,12 +1612,14 @@
               </select>
               <div id="senior-louis-generative-controls" hidden>
                 <button type="button" onclick="preparerQuestionLouis('senior-louis')">Préparer sans envoyer</button>
-                <p class="helper-text">Complétez et vérifiez la question avant de l’envoyer. Ne renseignez pas de données de santé ou sensibles. Lia peut se tromper : vérifiez auprès de l’organisme concerné.</p>
+                <p class="helper-text">Lia peut se tromper : vérifiez ses réponses.</p>
                 <label for="senior-louis-message">Votre demande à Lia</label>
                 <textarea id="senior-louis-message" maxlength="1200" required></textarea>
                 <p class="helper-text">Votre demande est envoyée à OpenAI après confirmation. Ne renseignez pas de données de santé ou sensibles.</p>
                 <label class="notification-choice"><input type="checkbox" id="senior-louis-suggest-next-step" checked> Lia peut proposer une prochaine étape facultative</label>
-                <p class="helper-text">Décochez cette option pour limiter la réponse à votre demande. Lia demande votre accord avant de préparer un brouillon et ne l’envoie jamais sans votre choix.</p>
+                <p class="helper-text">Lia demande votre accord avant de préparer ou d’envoyer un brouillon.</p>
+                <details class="senior-disclosure" id="senior-louis-sharing-options">
+                <summary>Options de partage facultatives</summary>
                 <label class="notification-choice"><input type="checkbox" id="senior-louis-include-previous"> Joindre jusqu’aux deux derniers messages de la conversation</label>
                 <p class="helper-text">Facultatif : sans cette option, Lia ne reçoit que votre demande actuelle. Si vous la cochez, les messages précédents disponibles (jusqu’à deux) sont envoyés à OpenAI avec votre demande, après confirmation. Vérifiez qu’ils ne contiennent pas de données de santé ou sensibles. Un « oui » peut alors répondre à la question précédente de Lia.</p>
                 <label class="notification-choice"><input type="checkbox" id="senior-louis-web-search"> Autoriser Lia à rechercher des informations actuelles sur Internet pour cette demande</label>
@@ -1628,6 +1632,7 @@
                   <p class="helper-text">Le résumé est actualisé au moment de l’envoi et peut avoir changé.</p>
                   <p id="senior-louis-today-preview" role="status" aria-live="polite"></p>
                 </div>
+                </details>
                 <button type="submit" id="senior-louis-send" disabled hidden>Envoyer à Lia</button>
               </div>
               <button type="button" onclick="ouvrirPreparationTacheLouis()">Préparer une tâche à vérifier</button>
@@ -1635,6 +1640,7 @@
               <p class="helper-text">La tâche sera créée uniquement lorsque vous choisirez « Ajouter » dans le formulaire.</p>
               <p class="helper-text">La copie reste dans le formulaire et n’est pas enregistrée avec la tâche. Vérifiez-la et évitez les données sensibles.</p>
               <button type="button" id="assistant-handoff-button">Contacter l’équipe</button>
+              <button type="button" class="lia-close-button" onclick="fermerAccueilLouis()">Fermer Lia</button>
             </form>
             </details>
             </div>
@@ -1649,7 +1655,7 @@
         </div>
         </section>
         <section class="form-card emergency-call-card" aria-labelledby="emergency-call-heading">
-            <h2 id="emergency-call-heading" style="margin:0 0 28px; color:#8b1e25; text-align:center;">Besoin d’appeler les secours ?</h2>
+            <h2 id="emergency-call-heading" tabindex="-1" style="margin:0 0 28px; color:#8b1e25; text-align:center;">Besoin d’appeler les secours ?</h2>
             <details class="senior-disclosure senior-explanation" data-help-for="[data-emergency-number]">
                 <summary>Explications sur l’appel</summary>
                 <div class="gl-help-bubble">
@@ -1665,7 +1671,7 @@
             <form id="local-emergency-form" class="form-grid">
                 <label for="local-emergency-number">Autre numéro de secours local</label>
                 <p class="helper-text">Saisissez le numéro de secours que vous connaissez pour l’endroit où vous êtes. L’application ne détermine pas votre position ni le numéro local. Cet appel ne prévient pas vos aidants : vous devrez lancer l’appel sur votre téléphone.</p>
-                <input id="local-emergency-number" type="tel" inputmode="tel" maxlength="16" autocomplete="off" aria-describedby="local-emergency-status">
+                <input id="local-emergency-number" type="tel" inputmode="tel" maxlength="16" autocomplete="off" aria-describedby="local-emergency-status" oninput="actualiserNumeroSecoursLocal()">
                 <button type="submit">Ouvrir le téléphone avec ce numéro</button>
                 <p id="local-emergency-status" class="helper-text" role="status" aria-live="polite"></p>
             </form>
@@ -1685,6 +1691,24 @@
                 </div>
             </div>
             <p id="emergency-call-status" class="helper-text" role="status" aria-live="polite"></p>
+            <section id="senior-urgent-aidant" hidden aria-labelledby="urgent-aidant-title">
+              <h3 id="urgent-aidant-title">Appel urgent à mon aidant</h3>
+              <details class="senior-disclosure senior-explanation" data-help-for="#urgent-aidant-start">
+                <summary>Explications</summary>
+                <div class="gl-help-bubble">
+                  <p>Parlez avec votre aidant depuis cet appareil, par Internet (Wi-Fi ou données mobiles). Son téléphone reçoit un appel du service ; il entend votre nom au décrochage et doit appuyer sur 1 pour accepter. Sans réponse, le prochain aidant choisi est appelé.</p>
+                  <p>Gardez cette page ouverte et autorisez le microphone. La connexion et la réception ne sont pas garanties.</p>
+                </div>
+              </details>
+              <p>En cas de danger immédiat en France, appelez le 15 ou le 112 ; ailleurs, contactez les secours locaux.</p>
+              <div id="urgent-aidant-list"></div>
+              <div class="emergency-call-actions">
+                <button type="button" id="urgent-aidant-start" disabled>Appel urgent à mon aidant</button>
+                <button type="button" id="urgent-aidant-end" hidden>Raccrocher</button>
+                <button type="button" id="urgent-aidant-refresh">Actualiser les aidants disponibles</button>
+              </div>
+              <p id="urgent-aidant-status" role="status" aria-live="polite"></p>
+            </section>
             <div id="emergency-call-next-action" class="emergency-confirmation" hidden>
                 <div class="emergency-call-actions">
                     <a id="emergency-call-link" href="tel:112">Ouvrir le composeur</a>
@@ -2419,6 +2443,12 @@
         <h2>Espace soignant</h2>
         <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
         <button type="button" onclick="switchScreen('settings')">Plus — Réglages</button>
+        <div id="staff-shortcuts" class="action-tiles">
+            <button type="button" class="action-tile" onclick="chargerResidentsSoignant(); document.getElementById('care-staff-resident').focus()"><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">👥</span><span>Résidents</span></button>
+            <button type="button" class="action-tile" onclick="chargerCarnetEtablissement('staff'); document.getElementById('care-staff-status').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'})"><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">📒</span><span>Carnet</span></button>
+            <button type="button" class="action-tile" onclick="document.getElementById('care-staff-qr-details').open = true; document.getElementById('care-staff-qr-details').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'})"><span class="tile-icon" aria-hidden="true" style="background:#fff1d8;">▦</span><span>QR carnet</span></button>
+            <button type="button" class="action-tile" onclick="document.getElementById('staff-louis-details').open = true; document.getElementById('staff-louis-details').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'})"><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span><span>Lia</span></button>
+        </div>
         <details class="senior-disclosure" data-close-on-mouse-leave>
             <summary>Informations sur le carnet et les messages</summary>
             <p>Ce carnet de liaison est réservé aux nouvelles du quotidien : ne saisissez pas de données de santé, de traitement ou de notes familiales privées. Les nouvelles sont visibles par le résident et ses proches associés. Les messages sont visibles par les proches associés et tous les soignants autorisés, mais pas par le résident.</p>
@@ -2451,7 +2481,7 @@
         <section class="form-card" id="staff-louis-panel">
             <details class="senior-tab-disclosure" id="staff-louis-details">
                 <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon assistant personnel Lia (version payante)</summary>
-                <p class="helper-text">Lia reste informative et ne remplace aucun jugement clinique. Elle ne modifie aucun dossier.</p>
+                <p class="helper-text">Lia ne remplace pas un professionnel et ne modifie aucun dossier.</p>
                 <label class="notification-choice"><input id="staff-louis-consent" type="checkbox"> J’autorise Lia à utiliser mes préférences personnelles.</label>
                 <label for="staff-louis-language">Langue</label>
                 <select id="staff-louis-language"><option value="fr">Français</option><option value="en">English</option></select>
@@ -2471,12 +2501,14 @@
                             <option value="message">Préparer un message</option>
                         </select>
                         <button type="button" onclick="preparerQuestionLouis('staff-louis')">Préparer sans envoyer</button>
-                        <p class="helper-text">Complétez et vérifiez la question avant de l’envoyer. Ne renseignez pas de données de santé ou sensibles. Lia peut se tromper : vérifiez auprès de l’organisme concerné.</p>
+                        <p class="helper-text">Lia peut se tromper : vérifiez ses réponses.</p>
                         <label for="staff-louis-message">Votre demande à Lia</label>
                         <textarea id="staff-louis-message" maxlength="1200" required></textarea>
                         <p class="helper-text">Votre demande est envoyée à OpenAI après confirmation. Ne renseignez pas de données de santé ou sensibles.</p>
                         <label class="notification-choice"><input type="checkbox" id="staff-louis-suggest-next-step" checked> Lia peut proposer une prochaine étape facultative</label>
-                        <p class="helper-text">Décochez cette option pour limiter la réponse à votre demande. Lia demande votre accord avant de préparer un brouillon et ne l’envoie jamais sans votre choix.</p>
+                        <p class="helper-text">Lia demande votre accord avant de préparer ou d’envoyer un brouillon.</p>
+                        <details class="senior-disclosure" id="staff-louis-sharing-options">
+                        <summary>Options de partage facultatives</summary>
                         <label class="notification-choice"><input type="checkbox" id="staff-louis-include-previous"> Joindre jusqu’aux deux derniers messages de la conversation</label>
                         <p class="helper-text">Facultatif : sans cette option, Lia ne reçoit que votre demande actuelle. Si vous la cochez, les messages précédents disponibles (jusqu’à deux) sont envoyés à OpenAI avec votre demande, après confirmation. Vérifiez qu’ils ne contiennent pas de données de santé ou sensibles. Un « oui » peut alors répondre à la question précédente de Lia.</p>
                         <label class="notification-choice"><input type="checkbox" id="staff-louis-web-search"> Autoriser Lia à rechercher des informations actuelles sur Internet pour cette demande</label>
@@ -2487,9 +2519,11 @@
                         <button type="button" id="staff-louis-hide-preview" hidden>Masquer le résumé</button>
                         <p class="helper-text">Le résumé est actualisé au moment de l’envoi et peut avoir changé.</p>
                         <p id="staff-louis-today-preview" role="status" aria-live="polite"></p>
+                        </details>
                         <button type="submit" id="staff-louis-send">Envoyer à Lia</button>
                     </form>
                 </div>
+                <button type="button" class="lia-close-button" onclick="fermerAccueilLouis()">Fermer Lia</button>
             </details>
         </section>
         <button type="button" onclick="deconnecterUtilisateur()">Déconnexion</button>
@@ -2546,7 +2580,7 @@
     </div>
     <section class="form-card" id="aidant-home-links" hidden>
         <h2>Lier mon compte à une personne accompagnée</h2>
-        <p>Si vous n’êtes pas tuteur légal, demandez l’accès avec son adresse e-mail. Votre demande marque votre accord ; la personne doit ensuite l’accepter pour lier vos comptes. Les tuteurs légaux doivent contacter l’administration.</p>
+        <p>Votre demande marque votre accord ; la personne doit l’accepter. Tuteur légal : contactez l’administration.</p>
         <button type="button" onclick="switchScreen('settings'); document.getElementById('aidant-links-details').open = true">Gérer mes profils accompagnés</button>
     </section>
     <div class="header-mobile next-visit-card" id="aidant-followed-person" style="flex-direction:row;">
@@ -2558,6 +2592,7 @@
     <div id="aidant-shortcuts" class="action-tiles">
         <button type="button" id="aidant-notifications-tile" class="action-tile" onclick="ouvrirNotifications()"><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">💬</span>Messages</button>
         <button type="button" class="action-tile" onclick="ouvrirAgenda()"><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">📅</span>Agenda</button>
+        <button type="button" class="action-tile" onclick="switchScreen('settings'); document.getElementById('aidant-links-details').open = true"><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">👥</span><span>Profils accompagnés</span></button>
     </div>
     <section class="form-card" id="aidant-respite">
       <details class="senior-disclosure">
@@ -2839,7 +2874,12 @@
         <p>Les proches autorisés à accéder au profil peuvent voir les étapes et les notes pratiques. Les coordonnées ne leur sont pas transmises dans ce suivi.</p>
       </details>
     </section>
-    <button type="button" id="pro-notifications-tile" class="action-tile" onclick="ouvrirNotifications()"><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">💬</span>Messages</button>
+    <div id="pro-shortcuts" class="action-tiles">
+        <button type="button" class="action-tile" onclick="ouvrirAgenda()"><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">📅</span><span>Agenda</span></button>
+        <button type="button" class="action-tile" onclick="document.getElementById('pro-intervention-tasks-details').open = true; document.getElementById('pro-intervention-tasks-details').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'})"><span class="tile-icon" aria-hidden="true" style="background:#fff1d8;">✅</span><span>Tâches</span></button>
+        <button type="button" class="action-tile" onclick="document.getElementById('pro-home-visit-qr-details').open = true; document.getElementById('pro-home-visit-qr-details').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'})"><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">▦</span><span>Arrivée QR</span></button>
+        <button type="button" id="pro-notifications-tile" class="action-tile" onclick="ouvrirNotifications()"><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">💬</span><span>Messages</span></button>
+    </div>
     <section class="form-card">
         <details class="senior-disclosure senior-tab-disclosure" id="pro-intervention-tasks-details">
             <summary><span class="tile-icon" aria-hidden="true" style="background:#fff1d8;">✅</span>Mes tâches confiées</summary>
@@ -3239,7 +3279,7 @@
     <section class="form-card" id="personal-louis-panel" hidden>
       <details class="senior-tab-disclosure" id="personal-louis-details">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon assistant personnel Lia (version payante)</summary>
-        <p class="helper-text">Lia reste une intelligence artificielle. Elle ne surveille personne, ne prend aucune décision administrative et ne remplace aucun professionnel. Vos préférences restent liées à ce compte.</p>
+        <p class="helper-text">Lia ne surveille personne et ne remplace pas un professionnel.</p>
         <label class="notification-choice"><input id="personal-louis-consent" type="checkbox"> J’autorise Lia à utiliser mes préférences personnelles pour répondre à mes demandes.</label>
         <label for="personal-louis-language">Langue de Lia</label>
         <select id="personal-louis-language"><option value="fr">Français</option><option value="en">English</option></select>
@@ -3261,12 +3301,14 @@
               <option value="verification">Préparer une liste de vérification</option>
             </select>
             <button type="button" onclick="preparerQuestionLouis('personal-louis')">Préparer sans envoyer</button>
-            <p class="helper-text">Complétez et vérifiez la question avant de l’envoyer. Ne renseignez pas de données de santé ou sensibles. Lia peut se tromper : vérifiez auprès de l’organisme concerné.</p>
+            <p class="helper-text">Lia peut se tromper : vérifiez ses réponses.</p>
             <label for="personal-louis-message">Votre demande à Lia</label>
             <textarea id="personal-louis-message" maxlength="1200" required></textarea>
             <p class="helper-text">Votre demande est envoyée à OpenAI après confirmation. Ne renseignez pas de données de santé ou sensibles.</p>
             <label class="notification-choice"><input type="checkbox" id="personal-louis-suggest-next-step" checked> Lia peut proposer une prochaine étape facultative</label>
-            <p class="helper-text">Décochez cette option pour limiter la réponse à votre demande. Lia demande votre accord avant de préparer un brouillon et ne l’envoie jamais sans votre choix.</p>
+            <p class="helper-text">Lia demande votre accord avant de préparer ou d’envoyer un brouillon.</p>
+            <details class="senior-disclosure" id="personal-louis-sharing-options">
+            <summary>Options de partage facultatives</summary>
             <label class="notification-choice"><input type="checkbox" id="personal-louis-include-previous"> Joindre jusqu’aux deux derniers messages de la conversation</label>
             <p class="helper-text">Facultatif : sans cette option, Lia ne reçoit que votre demande actuelle. Si vous la cochez, les messages précédents disponibles (jusqu’à deux) sont envoyés à OpenAI avec votre demande, après confirmation. Vérifiez qu’ils ne contiennent pas de données de santé ou sensibles. Un « oui » peut alors répondre à la question précédente de Lia.</p>
             <label class="notification-choice"><input type="checkbox" id="personal-louis-web-search"> Autoriser Lia à rechercher des informations actuelles sur Internet pour cette demande</label>
@@ -3277,11 +3319,13 @@
             <button type="button" id="personal-louis-hide-preview" hidden>Masquer le résumé</button>
             <p class="helper-text">Le résumé est actualisé au moment de l’envoi et peut avoir changé.</p>
             <p id="personal-louis-today-preview" role="status" aria-live="polite"></p>
+            </details>
             <button type="submit" id="personal-louis-send">Envoyer à Lia</button>
             <button type="button" id="personal-louis-task-link" onclick="ouvrirPreparationTacheLouis()" hidden>Préparer une tâche à vérifier</button>
             <button type="button" id="personal-louis-task-copy" onclick="copierDemandeVersTacheLouis()" hidden>Copier ma demande dans une note de tâche</button>
             <p id="personal-louis-task-help" class="helper-text" hidden>La tâche sera créée uniquement lorsque vous choisirez « Ajouter » dans le formulaire.</p>
             <p id="personal-louis-task-copy-help" class="helper-text" hidden>La copie reste dans le formulaire et n’est pas enregistrée avec la tâche. Vérifiez-la et évitez les données sensibles.</p>
+            <button type="button" class="lia-close-button" onclick="fermerAccueilLouis()">Fermer Lia</button>
           </form>
         </div>
       </details>
@@ -3383,16 +3427,19 @@
             <label for="aidant-senior-select">Changer de personne accompagnée</label>
             <select id="aidant-senior-select"></select>
         </div>
-        <p id="aidant-link-help" class="helper-text">Saisissez l’adresse e-mail de la personne accompagnée pour lui envoyer une invitation à découvrir l’application. Si elle ne possède pas encore de compte, faites une nouvelle demande après son inscription. Elle devra l’accepter avant que vous puissiez consulter son profil.</p>
-        <p class="helper-text"><a href="/centre-aide.html#help-request" target="_blank" rel="noopener noreferrer">Aide pour demander l’accès à un profil (nouvel onglet)</a></p>
-        <p class="helper-text"><a href="/centre-aide.html#help-removal" target="_blank" rel="noopener noreferrer">Aide pour retirer un accès (nouvel onglet)</a></p>
+        <p id="aidant-link-help" class="helper-text">La personne doit accepter votre demande. Si elle n’a pas encore de compte, réessayez après son inscription.</p>
+        <details class="senior-disclosure" id="aidant-link-help-details">
+          <summary>Besoin d’aide ?</summary>
+          <p class="helper-text"><a href="/centre-aide.html#help-request" target="_blank" rel="noopener noreferrer">Demander l’accès à un profil</a></p>
+          <p class="helper-text"><a href="/centre-aide.html#help-removal" target="_blank" rel="noopener noreferrer">Retirer un accès</a></p>
+        </details>
         <form id="aidant-link-form" class="form-grid">
             <label for="aidant-link-email">Adresse e-mail de la personne accompagnée</label>
             <input id="aidant-link-email" type="email" autocomplete="off" maxlength="254" required>
             <button type="submit">Demander l’accès</button>
         </form>
         <p id="aidant-link-status" class="helper-text" role="status" aria-live="polite"></p>
-        <p id="aidant-guardian-link-help" class="helper-text" style="display:none;">Pour un tuteur légal, l’administration vérifie les justificatifs et associe le profil de la personne accompagnée à son compte. Les autres proches n’obtiennent pas automatiquement l’accès.</p>
+        <p id="aidant-guardian-link-help" class="helper-text" style="display:none;">Tuteur légal : l’administration vérifie vos justificatifs et associe le profil. Les autres proches n’y ont pas automatiquement accès.</p>
         <div id="aidant-link-management" aria-live="polite">Chargement des profils…</div>
         <button type="button" id="aidant-links-refresh">Actualiser</button>
       </details>
@@ -3429,6 +3476,21 @@
       </details>
     </section>
 <section class="form-card notification-settings" id="notification-settings-aidant" style="display:none;">
+      <details id="aidant-urgent-settings" hidden>
+        <summary>Recevoir les appels urgents de mes seniors</summary>
+        <p>Le service peut appeler votre téléphone même si cette application est fermée. Au décrochage, il annonce « Appel urgent de [nom] ». Appuyez sur 1 pour accepter ; un répondeur ne confirme pas votre acceptation.</p>
+        <p>Votre numéro est transmis à Twilio pour la vérification et les appels. Le nom du senior est transmis pour l’annonce vocale. Ce service ne remplace pas les secours et ne garantit pas votre disponibilité.</p>
+        <p>L’application ne peut pas imposer le volume ni contourner le mode silencieux. Enregistrez le numéro du service et choisissez une sonnerie reconnaissable ; autorisez ce contact dans les réglages de silence si votre appareil le permet.</p>
+        <label for="urgent-aidant-phone">Mon téléphone au format international</label>
+        <input id="urgent-aidant-phone" type="tel" autocomplete="tel" maxlength="16" placeholder="+33612345678">
+        <label class="notification-choice"><input id="urgent-aidant-consent" type="checkbox"> J’accepte les appels urgents de mes seniors associés et la vérification de ce numéro par SMS.</label>
+        <button type="button" id="urgent-aidant-send-code" disabled>Recevoir le code de vérification</button>
+        <label for="urgent-aidant-code">Code reçu par SMS</label>
+        <input id="urgent-aidant-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+        <button type="button" id="urgent-aidant-confirm-code" disabled>Vérifier et autoriser les appels</button>
+        <button type="button" id="urgent-aidant-disable">Désactiver les appels urgents</button>
+        <p id="urgent-aidant-settings-status" role="status" aria-live="polite"></p>
+      </details>
       <details class="senior-tab-disclosure" id="aidant-notification-preferences">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">🔔</span>Mes préférences de notification</summary>
         <button type="button" class="enable-push-button" data-role="aidant" disabled>Activer les notifications sur cet appareil</button>
@@ -3480,9 +3542,9 @@
             <p>Votre carnet personnel Lia reste privé. Les photos que vous partagez sont visibles par vos aidants associés ; une photo proposée par un aidant attend votre accord.</p>
             <p>Le carnet de votre établissement est distinct : votre accord est nécessaire pour les transmissions. Les messages entre aidants et soignants ne sont pas visibles par le résident.</p>
             <p>La messagerie entre contacts mutuellement ajoutés peut rester accessible même après la suspension d’un aidant. Les alertes d’urgence ne sont pas arrêtées par cette suspension.</p>
-            <button type="button" onclick="document.getElementById('senior-links-details').open = true; document.getElementById('senior-links-details').scrollIntoView({block:'start'});">Voir les accès des aidants</button>
-            <button type="button" onclick="document.getElementById('senior-consents-details').open = true; document.getElementById('senior-consents-details').scrollIntoView({block:'start'});">Voir mes autorisations de partage</button>
-            <button type="button" onclick="switchScreen('more'); document.getElementById('senior-establishment-journal').open = true; document.getElementById('senior-establishment-journal').scrollIntoView({block:'start'});">Voir le carnet de mon établissement</button>
+            <button type="button" onclick="document.getElementById('senior-links-details').open = true; document.getElementById('senior-links-details').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'});">Voir les accès des aidants</button>
+            <button type="button" onclick="document.getElementById('senior-consents-details').open = true; document.getElementById('senior-consents-details').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'});">Voir mes autorisations de partage</button>
+            <button type="button" onclick="switchScreen('more'); document.getElementById('senior-establishment-journal').open = true; document.getElementById('senior-establishment-journal').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'});">Voir le carnet de mon établissement</button>
           </details>
           <details class="senior-tab-disclosure" id="senior-links-details">
             <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">👥</span>Accès des aidants à mon profil</summary>
@@ -3883,6 +3945,7 @@
     </div>
 </div>
 
+<script src="/urgent-call-client.js"></script>
 <script>
     const SERVER_URL = window.APP_API_BASE_URL || window.location.origin;
     async function ouvrirAgendaPublic(event) {
@@ -3907,6 +3970,12 @@
     const USER_KEY = 'generation-liaison-mobile-user';
     const PUSH_TOKEN_KEY = 'generation-liaison-push-token';
     let connectedUser = null;
+    const urgentCallUi = window.createUrgentCallUi?.({
+        request: (...args) => seniorLinksRequest(...args),
+        getSession: () => connectedUser ? {
+            id: connectedUser.id, role: connectedUser.role, authorization: authHeaders(false).Authorization
+        } : null
+    });
     let accountPhotoObjectUrl = null;
     let accountProfileRevision = 0;
     let accountPhotoLoadId = 0;
@@ -4617,6 +4686,16 @@
         document.getElementById('senior-games-summary').focus({ preventScroll: true });
     }
 
+    function ouvrirSectionSecoursSenior() {
+        if (connectedUser?.role !== 'senior') return;
+        const heading = document.getElementById('emergency-call-heading');
+        heading.focus({ preventScroll: true });
+        heading.closest('.emergency-call-card')?.scrollIntoView({
+            behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',
+            block: 'start'
+        });
+    }
+
     function allerAuContenu(event) {
         if (event) event.preventDefault();
         const activeScreen = document.querySelector('.screen-container.active');
@@ -4627,6 +4706,7 @@
     }
 
     function switchScreen(screenName, skipContacts = false) {
+        const focusedScreen = document.activeElement?.closest?.('.screen-container');
         if (connectedUser && screenName === `informations-${connectedUser.role}` &&
             ['senior', 'aidant', 'pro'].includes(connectedUser.role)) {
             screenName = connectedUser.role;
@@ -4652,6 +4732,7 @@
             return;
         }
 
+        globalThis.generationLiaisonHideVisiblePasswords?.();
         if (connectedUser.role === 'staff' && screenName !== 'staff') {
             careQrRevision++;
             arreterScanQrCarnet();
@@ -4675,11 +4756,18 @@
             if (typeof n.removeAttribute === 'function') n.removeAttribute('aria-current');
         });
         const screenId = pendingGuardian && screenName === 'aidant' ? 'senior' : screenName;
-        document.getElementById(`screen-${screenId}`).classList.add('active');
+        const activeScreen = document.getElementById(`screen-${screenId}`);
+        activeScreen.classList.add('active');
         const activeNav = document.getElementById(`nav-${screenName === 'account-examples' ? 'settings' : screenName === 'messages' ? 'notifications' : screenName === 'more' ? 'proche' : screenName === 'senior-pro' ? 'senior' : screenName}`);
         activeNav?.classList.add('active');
         if (activeNav && typeof activeNav.setAttribute === 'function') {
             activeNav.setAttribute('aria-current', 'page');
+        }
+        if (focusedScreen && focusedScreen !== activeScreen) {
+            const heading = activeScreen.querySelector('h1, h2');
+            const destination = heading || activeScreen;
+            if (!destination.hasAttribute('tabindex')) destination.setAttribute('tabindex', '-1');
+            destination.focus({ preventScroll: true });
         }
         if (screenName === 'account-examples') {
             document.getElementById('screen-account-examples').scrollTop = 0;
@@ -5009,7 +5097,15 @@
         const message = document.getElementById('reg-step-error');
         message.textContent = window.generationLiaisonTranslate(error.message);
         message.hidden = false;
-        document.getElementById(error.field).focus();
+        const field = document.getElementById(error.field);
+        field.setAttribute?.('aria-invalid', 'true');
+        field.focus();
+        field.scrollIntoView?.({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'center' });
+    }
+
+    function actualiserConsentementInscription(checkbox) {
+        checkbox.setAttribute('aria-invalid', String(!checkbox.checked));
+        document.getElementById('reg-terms-error').hidden = checkbox.checked;
     }
 
     function etapePrecedenteInscription() {
@@ -5660,7 +5756,7 @@
         document.getElementById('public-event-offer-status').textContent = '';
         document.getElementById('public-event-offer').hidden = false;
         switchScreen('agenda');
-        document.getElementById('public-event-offer').scrollIntoView({ block: 'center' });
+        document.getElementById('public-event-offer').scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'center' });
         document.getElementById(day ? 'public-event-time' : 'public-event-date').focus();
     }
 
@@ -5698,7 +5794,7 @@
             `Vérifiez le titre, la date, l’heure et la durée avant de cliquer sur Ajouter.${titleNotice}`;
         effacerPropositionSortie();
         document.querySelector('#personal-event-card details').open = true;
-        document.getElementById('personal-event-card').scrollIntoView({ block: 'center' });
+        document.getElementById('personal-event-card').scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'center' });
         titleField.focus();
     }
 
@@ -5776,6 +5872,7 @@
             document.getElementById('aidant-task-reminders-status').textContent = '';
         }
         connectedUser = user;
+        urgentCallUi?.setSession(user);
         currentUser = user;
         actualiserReglageOuvertureLouis(user);
         if (openingAccountSession) proposerAutorisationsAppareil(user);
@@ -6401,7 +6498,7 @@
         if (!document.getElementById('screen-settings').classList.contains('active')) switchScreen('settings');
         const profil = document.querySelector('#settings-account-profile details');
         profil.open = true;
-        profil.scrollIntoView({ block: 'start' });
+        profil.scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
         document.getElementById('account-photo-file').click();
     }
 
@@ -7416,14 +7513,26 @@
         }
     }
 
+    function actualiserNumeroSecoursLocal() {
+        const number = document.getElementById('local-emergency-number');
+        const status = document.getElementById('local-emergency-status');
+        number.removeAttribute?.('aria-invalid');
+        status.textContent = '';
+    }
+
     document.getElementById('local-emergency-form').addEventListener('submit', event => {
         event.preventDefault();
-        const number = document.getElementById('local-emergency-number').value.trim();
+        const numberInput = document.getElementById('local-emergency-number');
+        const number = numberInput.value.trim();
         const status = document.getElementById('local-emergency-status');
         if (!/^\+?\d{1,15}$/.test(number)) {
+            numberInput.setAttribute?.('aria-invalid', 'true');
             status.textContent = window.generationLiaisonTranslate('Saisissez le numéro local avec des chiffres uniquement, éventuellement précédés de +.');
+            numberInput.focus?.();
+            numberInput.scrollIntoView?.({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'center' });
             return;
         }
+        numberInput.removeAttribute?.('aria-invalid');
         status.textContent = window.generationLiaisonTranslate('Lancez l’appel sur votre téléphone. Aucun aidant n’a été prévenu par cette action.');
         window.location.href = `tel:${number}`;
     });
@@ -8490,9 +8599,20 @@
     }
 
     function fermerAccueilLouis() {
-        arreterLouisAvecConfirmation();
         effacerResumeLouis();
         document.getElementById('louis-automatic-panel').hidden = true;
+        for (const id of [
+            'senior-assistant-details',
+            'senior-louis-options',
+            'personal-louis-details',
+            'staff-louis-details',
+            'senior-auto-louis-details',
+            'personal-auto-louis-details',
+            'staff-auto-louis-details'
+        ]) {
+            const details = document.getElementById(id);
+            if (details) details.open = false;
+        }
         document.querySelectorAll('[data-louis-welcome]').forEach(container => {
             const prefix = container.dataset.louisWelcome;
             const heard = document.getElementById(`${prefix}-last-heard`);
@@ -8506,7 +8626,10 @@
     }
 
     function actualiserReglageOuvertureLouis(user) {
-        if (!user.isPremium) fermerAccueilLouis();
+        if (!user.isPremium) {
+            arreterLouisAvecConfirmation();
+            fermerAccueilLouis();
+        }
         document.getElementById('personal-louis-task-link').hidden = user.role !== 'aidant';
         document.getElementById('personal-louis-task-help').hidden = user.role !== 'aidant';
         document.getElementById('personal-louis-task-copy').hidden = user.role !== 'aidant';
@@ -8617,7 +8740,10 @@
     function reglerOuvertureLouis(enabled) {
         if (!connectedUser) return;
         localStorage.setItem(`${LOUIS_AUTO_OPEN_STORAGE_PREFIX}${connectedUser.id}`, String(Boolean(enabled)));
-        if (!enabled) fermerAccueilLouis();
+        if (!enabled) {
+            arreterLouisAvecConfirmation();
+            fermerAccueilLouis();
+        }
         actualiserReglageOuvertureLouis(connectedUser);
         if (enabled) ouvrirLouisAuDemarrage(connectedUser);
     }
@@ -9603,7 +9729,8 @@
         window.addEventListener('generationliaisonlanguagechange', afficherPreparationInscription);
         window.addEventListener('generationliaisonlanguagechange', () => actualiserVoixLouis());
         window.speechSynthesis?.addEventListener?.('voiceschanged', () => actualiserVoixLouis());
-        for (const id of ['senior-assistant-details', 'senior-louis-options', 'personal-louis-details', 'staff-louis-details']) {
+        for (const id of ['senior-assistant-details', 'senior-louis-options', 'personal-louis-details', 'staff-louis-details',
+            'senior-louis-sharing-options', 'personal-louis-sharing-options', 'staff-louis-sharing-options']) {
             const details = document.getElementById(id);
             details.addEventListener('toggle', () => {
                 if (!details.open) effacerApercuLouis();
@@ -14375,7 +14502,7 @@
             button.addEventListener('click', () => {
                 document.getElementById('planning-date').value = calendarDate;
                 switchScreen('pro');
-                document.getElementById('schedule-day-title').scrollIntoView();
+                document.getElementById('schedule-day-title').scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth' });
             });
             details.append(button);
         }
@@ -17944,6 +18071,7 @@
         document.getElementById('senior-home-visit-qr-status').textContent = '';
         document.getElementById('pro-home-visit-qr-code').value = '';
         document.getElementById('pro-home-visit-qr-status').textContent = '';
+        arreterLouisAvecConfirmation();
         fermerAccueilLouis();
         annulerPreparationInscription();
         effacerApercuLouis();
@@ -18040,6 +18168,7 @@
         document.getElementById('senior-home-links-status').textContent = '';
         document.getElementById('aidant-home-links').hidden = true;
         stopReadAloud();
+        urgentCallUi?.setSession(null);
         connectedUser = null;
         reinitialiserCalendrier(true);
         reinitialiserPartagesAgenda();
@@ -18216,25 +18345,58 @@
         );
     }
 
+    function actualiserErreurConnexion() {
+        const emailInput = document.getElementById('auth-email');
+        const passwordInput = document.getElementById('auth-password');
+        const status = document.getElementById('login-status');
+        emailInput.removeAttribute?.('aria-invalid');
+        passwordInput.removeAttribute?.('aria-invalid');
+        if (status) status.textContent = '';
+    }
+
     async function connecterUtilisateur() {
         const button = document.getElementById('login-submit');
         if (button.disabled) return;
-        const email = document.getElementById('auth-email').value.trim();
-        const password = document.getElementById('auth-password').value;
+        const emailInput = document.getElementById('auth-email');
+        const passwordInput = document.getElementById('auth-password');
+        const status = document.getElementById('login-status');
+        const email = emailInput.value.trim();
+        const password = passwordInput.value;
 
         if (!email || !password) {
-            showToast('Complétez votre e-mail et votre mot de passe', false);
+            emailInput.setAttribute?.('aria-invalid', String(!email));
+            passwordInput.setAttribute?.('aria-invalid', String(!password));
+            if (status) status.textContent = 'Complétez votre e-mail et votre mot de passe.';
+            const missingField = !email ? emailInput : passwordInput;
+            missingField.focus?.();
+            missingField.scrollIntoView?.({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'center' });
             return;
         }
+        emailInput.removeAttribute?.('aria-invalid');
+        passwordInput.removeAttribute?.('aria-invalid');
+        if (status) status.textContent = '';
 
         button.disabled = true;
+        const form = document.getElementById('login-section');
+        form?.setAttribute?.('aria-busy', 'true');
+        if (status) status.textContent = window.generationLiaisonTranslate?.('Connexion en cours…') || 'Connexion en cours…';
         try {
             await requestSession('/api/auth/login', { email, password });
+            if (status) status.textContent = '';
             showToast('Connexion réussie');
         } catch (error) {
-            showToast(window.generationLiaisonTranslateError(error.message, 'Connexion impossible. Vérifiez le serveur.'), false, false);
+            const message = window.generationLiaisonTranslateError(error.message, 'Connexion impossible. Vérifiez le serveur.');
+            if (status) status.textContent = message;
+            if (error.status === 401) {
+                emailInput.setAttribute?.('aria-invalid', 'true');
+                passwordInput.setAttribute?.('aria-invalid', 'true');
+                passwordInput.focus?.();
+                passwordInput.scrollIntoView?.({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'center' });
+            }
+            showToast(message, false, false);
         } finally {
             button.disabled = false;
+            form?.removeAttribute?.('aria-busy');
         }
     }
 
@@ -18242,7 +18404,11 @@
         const submit = document.getElementById('reg-submit');
         const previous = document.getElementById('reg-previous');
         if (registrationStep !== 4 || submit.disabled) return;
+        const status = document.getElementById('reg-step-status');
+        const section = document.getElementById('register-section');
         submit.disabled = previous.disabled = true;
+        section?.setAttribute?.('aria-busy', 'true');
+        if (status) status.textContent = window.generationLiaisonTranslate?.('Création du compte en cours…') || 'Création du compte en cours…';
         try {
             for (const step of [1, 2, 3]) {
                 const error = await validerEtapeInscription(step);
@@ -18255,6 +18421,8 @@
             await soumettreInscription();
         } finally {
             submit.disabled = previous.disabled = false;
+            section?.removeAttribute?.('aria-busy');
+            if (status) status.textContent = '';
         }
     }
 
@@ -18264,6 +18432,7 @@
         if (!termsAccepted) {
             termsError.hidden = false;
             const termsCheckbox = document.getElementById('reg-terms-accepted');
+            termsCheckbox.setAttribute('aria-invalid', 'true');
             termsCheckbox.focus();
             termsCheckbox.scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'center' });
             return;
@@ -19316,8 +19485,10 @@
     }
 
     function configurerExplicationsTemporisees() {
-        document.querySelectorAll('.senior-explanation').forEach(details => {
+        document.querySelectorAll('.senior-explanation:not([data-help-enhanced])').forEach(details => {
             let timer = null;
+            let pointerInside = false;
+            let restoringFocus = false;
             const clearTimer = () => {
                 if (timer !== null) {
                     clearTimeout(timer);
@@ -19325,24 +19496,54 @@
                 }
             };
             const ouvrirApresDelai = () => {
-                clearTimer();
+                if (restoringFocus || details.open || timer !== null) return;
                 timer = setTimeout(() => {
+                    timer = null;
                     if (details.open) return;
                     details.dataset.helpHoverOpen = 'true';
                     details.open = true;
                 }, 2000);
             };
-            const fermerApresSortie = () => {
+            const fermerApresSortie = (event = {}) => {
+                if (event.relatedTarget && details.contains(event.relatedTarget)) return;
+                if (event.type === 'pointerleave' && document.activeElement && details.contains(document.activeElement)) return;
+                if (event.type === 'focusout' && pointerInside) return;
                 clearTimer();
                 if (details.dataset.helpHoverOpen === 'true') {
                     details.open = false;
                     delete details.dataset.helpHoverOpen;
                 }
             };
-            details.addEventListener('pointerenter', ouvrirApresDelai);
-            details.addEventListener('pointerleave', fermerApresSortie);
+            const summary = details.querySelector('summary');
+            if (summary) summary.addEventListener('click', () => {
+                clearTimer();
+                delete details.dataset.helpHoverOpen;
+            });
+            details.addEventListener('pointerenter', (event = {}) => {
+                if (event.pointerType === 'touch') return;
+                pointerInside = true;
+                ouvrirApresDelai();
+            });
+            details.addEventListener('pointerleave', (event = {}) => {
+                if (event.pointerType === 'touch') return;
+                pointerInside = false;
+                fermerApresSortie(event);
+            });
             details.addEventListener('focusin', ouvrirApresDelai);
             details.addEventListener('focusout', fermerApresSortie);
+            document.addEventListener('keydown', event => {
+                if (event.key !== 'Escape') return;
+                clearTimer();
+                if (!details.open) return;
+                const restore = summary && document.activeElement !== summary && details.contains(document.activeElement);
+                details.open = false;
+                delete details.dataset.helpHoverOpen;
+                if (restore) {
+                    restoringFocus = true;
+                    try { summary.focus({ preventScroll: true }); }
+                    finally { restoringFocus = false; }
+                }
+            });
         });
     }
 

@@ -81,7 +81,8 @@ details.info-card[data-help-enhanced][open] > summary {
   align-items: center;
 }
 
-button:focus-visible, summary:focus-visible, a:focus-visible, .gl-help-bubble:focus-visible {
+button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visible,
+select:focus-visible, textarea:focus-visible, .gl-help-bubble:focus-visible {
   outline: 3px solid #163b72;
   outline-offset: 3px;
 }
@@ -117,14 +118,15 @@ html[data-gl-underline-links="true"] a { text-decoration: underline !important; 
     outline: 1px solid #000;
     outline-offset: -1px;
   }
-  html[data-gl-high-contrast="true"] :is(button, a, summary):focus-visible {
-    outline: 3px solid #003c91 !important;
-    outline-offset: 3px;
-  }
   html[data-gl-high-contrast="true"] :is(.nav-item.active, [aria-selected="true"], [aria-pressed="true"]) {
     outline: 3px solid #000;
     outline-offset: -3px;
     text-decoration: underline;
+  }
+  html[data-gl-high-contrast="true"] :is(button, a, summary, input, select, textarea):focus-visible,
+  html[data-gl-high-contrast="true"] :is(.nav-item.active, [aria-selected="true"], [aria-pressed="true"]):focus-visible {
+    outline: 3px solid #003c91 !important;
+    outline-offset: 3px;
   }
 }
 html[data-gl-reduce-motion="true"],

@@ -152,6 +152,10 @@ test('Lia voice selection and its privacy notice translate to English', () => {
 
 test('sharing earlier Lia context is optional and its confirmation is explicit', () => {
   const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('Options de partage facultatives'), 'Optional sharing settings');
+  assert.equal(translate('Lia peut se tromper : vérifiez ses réponses.'), 'Lia can make mistakes: check its answers.');
+  assert.equal(translate('La personne doit accepter votre demande. Si elle n’a pas encore de compte, réessayez après son inscription.'),
+    'The person must accept your request. If they do not have an account yet, try again after they register.');
   assert.equal(translate('Joindre jusqu’aux deux derniers messages de la conversation'),
     'Include up to the last two messages from the conversation');
   assert.match(

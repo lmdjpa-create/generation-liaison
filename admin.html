@@ -4119,7 +4119,7 @@
       document.getElementById('external-pro-save').textContent = window.generationLiaisonTranslate('Enregistrer les modifications');
       const editor = document.getElementById('external-pro-editor');
       editor.open = true;
-      editor.scrollIntoView({ block: 'nearest' });
+      editor.scrollIntoView({ block: 'nearest', behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth' });
       document.getElementById('ext-name').focus();
     }
 
@@ -4433,7 +4433,7 @@
                   event.preventDefault();
                   const target = rows.find(candidate => candidate.id === targetId);
                   if (target.hidden) { filter.value = 'all'; applyFilter(); }
-                  target.scrollIntoView({ block: 'center', inline: 'start' });
+                  target.scrollIntoView({ block: 'center', inline: 'start', behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth' });
                   target.focus({ preventScroll: true });
                 });
                 numbers.append(link);

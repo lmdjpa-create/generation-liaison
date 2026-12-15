@@ -456,6 +456,39 @@ function createAuthService(pool) {
           UNIQUE (user_id, contact_user_id),
           CHECK (user_id <> contact_user_id)
         );
+        CREATE TABLE IF NOT EXISTS app_urgent_call_preferences (
+          user_id UUID PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+          phone VARCHAR(16) NOT NULL,
+          enabled BOOLEAN NOT NULL DEFAULT FALSE,
+          verified_at TIMESTAMPTZ,
+          challenge_id UUID NOT NULL,
+          requested_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          verification_attempts INTEGER NOT NULL DEFAULT 0,
+          request_count INTEGER NOT NULL DEFAULT 1,
+          window_started_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS app_urgent_calls (
+          id UUID PRIMARY KEY,
+          senior_user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          session_token_hash CHAR(64) NOT NULL,
+          parent_sid VARCHAR(34) UNIQUE,
+          dial_position INTEGER NOT NULL DEFAULT -1,
+          status VARCHAR(24) NOT NULL DEFAULT 'prepared'
+            CHECK (status IN ('prepared', 'calling', 'accepted', 'unanswered', 'ended')),
+          accepted_by UUID REFERENCES app_users(id) ON DELETE SET NULL,
+          accepted_at TIMESTAMPTZ,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        ALTER TABLE app_urgent_calls ADD COLUMN IF NOT EXISTS accepted_at TIMESTAMPTZ;
+        CREATE INDEX IF NOT EXISTS app_urgent_calls_senior_date_idx
+          ON app_urgent_calls (senior_user_id, created_at DESC);
+        CREATE TABLE IF NOT EXISTS app_urgent_call_targets (
+          call_id UUID NOT NULL REFERENCES app_urgent_calls(id) ON DELETE CASCADE,
+          position INTEGER NOT NULL,
+          aidant_user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          phone VARCHAR(16) NOT NULL,
+          PRIMARY KEY (call_id, position)
+        );
         ALTER TABLE app_user_contacts ADD COLUMN IF NOT EXISTS phone VARCHAR(40);
         ALTER TABLE app_user_contacts
           ADD COLUMN IF NOT EXISTS first_name VARCHAR(120),

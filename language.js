@@ -1,6 +1,58 @@
 (() => {
   const storageKey = 'generation-liaison-language';
   const knownErrorTranslations = {
+    'L’appel urgent à un aidant, lorsqu’il est activé, est un service facultatif distinct des secours. Le senior confirme l’appel ; seuls les aidants associés ayant accepté et vérifié leur numéro peuvent le recevoir. La touche 1 confirme l’acceptation de la conversation, pas l’apport d’une aide. Ce service dépend d’Internet, de l’accès au microphone, du téléphone et de Twilio. Il ne peut pas imposer une sonnerie ou un volume, ni contourner le mode silencieux, et ne garantit pas la réception. En cas de danger immédiat, contactez directement les secours locaux.': 'When enabled, an urgent caregiver call is an optional service separate from emergency services. The senior confirms the call; only linked caregivers who agreed and verified their number can receive it. Pressing 1 confirms acceptance of the conversation, not that help was provided. This service depends on internet access, microphone access, the telephone and Twilio. It cannot force a ringtone or volume, bypass silent mode, or guarantee reception. In immediate danger, contact local emergency services directly.',
+    'Appels urgents à un aidant (facultatifs, désactivés par défaut) :': 'Urgent caregiver calls (optional, disabled by default):',
+    'Twilio reçoit le téléphone vérifié de l’aidant, le nom du senior pour l’annonce vocale et le son de la conversation. L’aidant doit donner son accord et vérifier son numéro par SMS. Aucun enregistrement de conversation n’est demandé par l’application. Les données conservées par Twilio dépendent de sa politique et de la configuration du service ;': 'Twilio receives the caregiver’s verified telephone number, the senior’s name for the spoken announcement and the conversation audio. The caregiver must agree and verify their number by text message. The app does not request conversation recording. Data retained by Twilio depends on its policy and the service configuration;',
+    'L’appel urgent à un aidant est distinct de l’appel aux secours : le senior le déclenche et confirme expressément. Seuls les aidants associés, actifs, ayant accepté les appels et vérifié leur téléphone peuvent être appelés. Ils doivent appuyer sur 1 pour accepter la conversation. L’aidant peut désactiver ce choix et effacer le numéro dans les réglages ; un appel déjà lancé peut encore sonner. Les traces et destinataires d’appel conservés dans l’application pendant au moins la période anti-abus sont supprimés lorsqu’une nouvelle préparation d’appel trouve des traces de plus d’un jour ; les sauvegardes suivent leur propre politique. La réception, le volume, la sonnerie et l’assistance ne sont pas garantis.': 'An urgent caregiver call is separate from a call to emergency services: the senior explicitly initiates and confirms it. Only active linked caregivers who agreed to receive calls and verified their telephone number can be called. They must press 1 to accept the conversation. A caregiver can disable this choice and clear the number in settings; a call already placed may still ring. Call records and recipients retained in the application for at least the abuse-prevention period are deleted when a new call preparation finds records older than one day; backups follow their own policy. Reception, volume, ringtone and assistance are not guaranteed.',
+    'Appel urgent à mon aidant': 'Urgent call to my caregiver',
+    'Recevoir les appels urgents de mes seniors': 'Receive urgent calls from my linked seniors',
+    'Actualiser les aidants disponibles': 'Refresh available caregivers',
+    'Mon téléphone au format international': 'My phone number in international format',
+    'Code reçu par SMS': 'Code received by text message',
+    'Recevoir le code de vérification': 'Receive a verification code',
+    'Vérifier et autoriser les appels': 'Verify and allow calls',
+    'Désactiver les appels urgents': 'Disable urgent calls',
+    'J’accepte les appels urgents de mes seniors associés et la vérification de ce numéro par SMS.': 'I agree to receive urgent calls from my linked seniors and verify this number by text message.',
+    'Vous pouvez choisir au maximum trois aidants.': 'You can select up to three caregivers.',
+    'Les appels urgents ne sont pas activés.': 'Urgent calls are not enabled.',
+    'Les appels urgents ne sont pas activés. Utilisez votre téléphone ou les secours.': 'Urgent calls are not enabled. Use your telephone or contact emergency services.',
+    'Les appels urgents ne sont pas activés. Appelez directement votre aidant ou les secours.': 'Urgent calls are not enabled. Call your caregiver or emergency services directly.',
+    'Aucun aidant associé n’a encore vérifié son numéro et accepté les appels.': 'No linked caregiver has verified their number and agreed to receive calls yet.',
+    'Cochez vos aidants dans l’ordre souhaité : le premier coché sera appelé en premier.': 'Select caregivers in your preferred order: the first selected will be called first.',
+    'Appels autorisés. Enregistrez le numéro du service {number} dans votre téléphone et choisissez sa sonnerie.': 'Calls are allowed. Save the service number {number} in your phone and choose its ringtone.',
+    'Vérifiez votre numéro pour recevoir les appels urgents de vos seniors associés.': 'Verify your number to receive urgent calls from your linked seniors.',
+    'Préparation de l’appel. Aucun aidant n’a encore accepté.': 'Preparing the call. No caregiver has accepted yet.',
+    'Appel des aidants en cours. Aucun aidant n’a encore accepté.': 'Calling caregivers. No caregiver has accepted yet.',
+    'Un aidant a accepté. Vérifiez que vous vous entendez.': 'A caregiver has accepted. Check that you can hear each other.',
+    'Aucun aidant n’a accepté. Appelez directement votre aidant ou les secours.': 'No caregiver accepted. Call your caregiver or emergency services directly.',
+    'Appel terminé. Cela ne confirme pas qu’une aide a été apportée.': 'Call ended. This does not confirm that help was provided.',
+    'La fermeture de l’appel n’a pas été confirmée. Vérifiez la situation avant de rappeler.': 'The call ending could not be confirmed. Check the situation before calling again.',
+    'Le suivi de l’appel est indisponible. La réception n’est pas confirmée.': 'Call tracking is unavailable. Reception is not confirmed.',
+    'Confirmer l’appel urgent aux aidants sélectionnés ? Leur téléphone peut sonner. Cette fonction ne remplace pas les secours.': 'Confirm the urgent call to the selected caregivers? Their phones may ring. This feature does not replace emergency services.',
+    'Préparation de l’appel. Autorisez le microphone si votre appareil le demande.': 'Preparing the call. Allow microphone access if your device asks.',
+    'La fermeture de l’appel annulé n’a pas été confirmée. Vérifiez avant de rappeler.': 'The cancelled call ending could not be confirmed. Check before calling again.',
+    'L’appel rencontre une erreur. Sa réception n’est pas confirmée. Raccrochez avant de réessayer.': 'The call has encountered an error. Reception is not confirmed. Hang up before trying again.',
+    'L’appel a rencontré une erreur. Raccrochez et appelez directement votre aidant si nécessaire.': 'The call encountered an error. Hang up and call your caregiver directly if necessary.',
+    'Impossible de lancer l’appel : {error} Appelez directement votre aidant ou les secours.': 'Unable to start the call: {error} Call your caregiver or emergency services directly.',
+    'Code envoyé par SMS. Les appels ne sont pas encore autorisés.': 'Verification code sent by text message. Calls are not allowed yet.',
+    'Appels désactivés. Un appel déjà lancé peut encore sonner.': 'Calls disabled. A call already placed may still ring.',
+    'Indiquez votre numéro international et acceptez les appels urgents.': 'Enter your international phone number and agree to receive urgent calls.',
+    'Attendez avant de demander un autre code.': 'Wait before requesting another code.',
+    'Saisissez les six chiffres reçus et confirmez votre accord.': 'Enter the six digits received and confirm your agreement.',
+    'Demandez un nouveau code de vérification.': 'Request a new verification code.',
+    'Code incorrect ou expiré.': 'Incorrect or expired code.',
+    'Votre choix a changé. Recommencez la vérification.': 'Your choice changed. Start verification again.',
+    'Choisissez de un à trois aidants dans l’ordre d’appel et confirmez.': 'Select one to three caregivers in call order and confirm.',
+    'Un appel est déjà en cours ou la limite est atteinte. Appelez directement votre aidant ou les secours.': 'A call is already in progress or the limit has been reached. Call your caregiver or emergency services directly.',
+    'Un aidant n’est plus disponible ou n’a pas accepté les appels.': 'A caregiver is no longer available or has not agreed to receive calls.',
+    'L’appel urgent n’a pas pu être confirmé. Vérifiez la situation avant de réessayer.': 'The urgent call could not be confirmed. Check the situation before trying again.',
+    'Parlez avec votre aidant depuis cet appareil, par Internet (Wi-Fi ou données mobiles). Son téléphone reçoit un appel du service ; il entend votre nom au décrochage et doit appuyer sur 1 pour accepter. Sans réponse, le prochain aidant choisi est appelé.': 'Talk to your caregiver from this device over the internet (Wi-Fi or mobile data). Their phone receives a service call; after answering they hear your name and must press 1 to accept. If there is no answer, the next selected caregiver is called.',
+    'Gardez cette page ouverte et autorisez le microphone. La connexion et la réception ne sont pas garanties.': 'Keep this page open and allow microphone access. Connection and reception are not guaranteed.',
+    'En cas de danger immédiat en France, appelez le 15 ou le 112 ; ailleurs, contactez les secours locaux.': 'In immediate danger in France, call 15 or 112; elsewhere, contact local emergency services.',
+    'Le service peut appeler votre téléphone même si cette application est fermée. Au décrochage, il annonce « Appel urgent de [nom] ». Appuyez sur 1 pour accepter ; un répondeur ne confirme pas votre acceptation.': 'The service can call your phone even when this app is closed. After answering it announces “Urgent call from [name]”. Press 1 to accept; voicemail does not confirm your acceptance.',
+    'Votre numéro est transmis à Twilio pour la vérification et les appels. Le nom du senior est transmis pour l’annonce vocale. Ce service ne remplace pas les secours et ne garantit pas votre disponibilité.': 'Your number is sent to Twilio for verification and calls. The senior’s name is sent for the spoken announcement. This service does not replace emergency services or guarantee your availability.',
+    'L’application ne peut pas imposer le volume ni contourner le mode silencieux. Enregistrez le numéro du service et choisissez une sonnerie reconnaissable ; autorisez ce contact dans les réglages de silence si votre appareil le permet.': 'The app cannot force the volume or bypass silent mode. Save the service number and choose a recognizable ringtone; allow this contact in your silence settings if your device supports it.',
     'Indiquez le pays et choisissez un fichier PDF, JPEG ou PNG valide (10 Mo maximum).': 'Enter the country and choose a valid PDF, JPEG or PNG file (10 MB maximum).',
     'Compte établissement indisponible.': 'The organization account is unavailable.',
     'Établissement invalide.': 'Invalid organization.',
@@ -1302,6 +1354,8 @@
     'Chargement des accès impossible.': 'Unable to load access permissions.',
     'Connexion impossible.': 'Unable to sign in.',
     'Connexion impossible. Vérifiez le serveur.': 'Unable to sign in. Check the server.',
+    'Connexion en cours…': 'Signing in…',
+    'Création du compte en cours…': 'Creating account…',
     'Création du compte impossible.': 'Unable to create the account.',
     'Création impossible.': 'Unable to create.',
     'Décision non enregistrée. Réessayez.': 'Decision not saved. Please try again.',
@@ -2735,6 +2789,20 @@
     'Actualiser les profils': 'Refresh profiles',
     'Gérer mes profils accompagnés': 'Manage my linked profiles',
     'Mes profils accompagnés': 'My linked profiles',
+    'Votre demande marque votre accord ; la personne doit l’accepter. Tuteur légal : contactez l’administration.':
+      'Your request confirms your agreement; the person must accept it. Legal guardian: contact the administration.',
+    'La personne doit accepter votre demande. Si elle n’a pas encore de compte, réessayez après son inscription.':
+      'The person must accept your request. If they do not have an account yet, try again after they register.',
+    'Tuteur légal : l’administration vérifie vos justificatifs et associe le profil. Les autres proches n’y ont pas automatiquement accès.':
+      'Legal guardian: the administration verifies your documents and links the profile. Other loved ones do not automatically gain access.',
+    'Options de partage facultatives': 'Optional sharing settings',
+    'Lia ne surveille personne, n’appelle pas les secours et ne remplace pas un professionnel.':
+      'Lia does not monitor anyone, call emergency services or replace a professional.',
+    'Lia ne remplace pas un professionnel et ne modifie aucun dossier.': 'Lia does not replace a professional or change any records.',
+    'Lia ne surveille personne et ne remplace pas un professionnel.': 'Lia does not monitor anyone or replace a professional.',
+    'Lia peut se tromper : vérifiez ses réponses.': 'Lia can make mistakes: check its answers.',
+    'Lia demande votre accord avant de préparer ou d’envoyer un brouillon.':
+      'Lia asks for your consent before preparing or sending a draft.',
     'Saisissez l’adresse e-mail de la personne accompagnée pour lui envoyer une invitation à découvrir l’application. Si elle ne possède pas encore de compte, faites une nouvelle demande après son inscription. Elle devra l’accepter avant que vous puissiez consulter son profil.':
       'Enter the email address of the person receiving support to invite them to discover the app. If they do not have an account yet, make a new request after they register. They must accept it before you can view their profile.',
     'Adresse e-mail de la personne accompagnée': 'Email address of the person receiving support',
@@ -5122,6 +5190,9 @@
     'Aide pour lire et envoyer des messages (nouvel onglet)': 'Help reading and sending messages (opens in a new tab)',
     'Aide pour répondre à une demande d’association (nouvel onglet)': 'Help responding to a connection request (opens in a new tab)',
     'Aide pour demander l’accès à un profil': 'Help requesting access to a profile',
+    'Demander l’accès à un profil': 'Help requesting access to a profile',
+    'Retirer un accès': 'Help removing access',
+    'Besoin d’aide ?': 'Need help?',
     'Aide pour demander l’accès à un profil (nouvel onglet)': 'Help requesting access to a profile (opens in a new tab)',
     'Aide pour retirer un accès (nouvel onglet)': 'Help removing access (opens in a new tab)',
     'Pour un compte créé par un établissement sans adresse e-mail, contactez la direction de votre établissement.': 'For an account without an email address created by an organization, contact its management.',
@@ -5400,6 +5471,22 @@
       wrapper.append(toggle);
       passwordToggles.push({ input, toggle });
     }
+
+    function hideVisiblePasswords() {
+      for (const { input, toggle } of passwordToggles) {
+        if (input.type !== 'text') continue;
+        input.type = 'password';
+        toggle.textContent = translated('Afficher');
+        toggle.setAttribute('aria-label', translated('Afficher le mot de passe'));
+        toggle.setAttribute('aria-pressed', 'false');
+      }
+    }
+
+    globalThis.generationLiaisonHideVisiblePasswords = hideVisiblePasswords;
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) hideVisiblePasswords();
+    });
+    window.addEventListener('pagehide', hideVisiblePasswords);
 
     window.addEventListener('generationliaisonlanguagechange', () => {
       for (const { input, toggle } of passwordToggles) {

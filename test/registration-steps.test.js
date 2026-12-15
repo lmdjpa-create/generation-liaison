@@ -18,6 +18,9 @@ test('login and registration identity fields have persistent visible labels', ()
 test('registration discloses the current language of the terms and privacy policy', () => {
   const step = source.slice(source.indexOf('id="reg-step-4"'), source.indexOf('id="reg-step-error"'));
   assert.match(step, /leurs traductions anglaises sont provisoires\./);
+  assert.match(step, /onchange="actualiserConsentementInscription\(this\)"/);
+  assert.match(source, /function actualiserConsentementInscription\(checkbox\)[\s\S]*aria-invalid/);
+  assert.match(source, /Création du compte en cours…/);
 });
 
 test('tablet prices appear with each choice in registration and settings', () => {
@@ -39,6 +42,9 @@ function createRegistration(role = 'aidant') {
     if (!elements.has(id)) elements.set(id, {
       value: '', hidden: false, disabled: false, checked: false, files: [],
       textContent: '', validity: { valid: true },
+      attributes: {},
+      setAttribute(name, value) { this.attributes[name] = value; },
+      removeAttribute(name) { delete this.attributes[name]; },
       focus() { focused = id; },
       querySelector() { return { focus() { focused = id; } }; }
     });

@@ -19,6 +19,7 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@twilio/voice-sdk": "^2.19.1",
     "@capacitor/android": "^8.5.3",
     "@capacitor/browser": "^8.0.5",
     "@capacitor/cli": "^8.5.3",

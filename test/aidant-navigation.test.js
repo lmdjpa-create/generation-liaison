@@ -1303,8 +1303,11 @@ function createView(response) {
         },
         reset() {},
         querySelector: element,
-        setAttribute() {},
+        attributes: {},
+        hasAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attributes, name); },
+        setAttribute(name, value) { this.attributes[name] = value; },
         removeAttribute() {},
+        focus(options) { this.focusOptions = options; },
         replaceChildren(...options) { this.options = options; }
       });
     }
@@ -1327,6 +1330,7 @@ function createView(response) {
         toggle(value, enabled) { if (enabled) bodyClasses.add(value); else bodyClasses.delete(value); },
         contains: value => bodyClasses.has(value)
       } },
+      activeElement: null,
       getElementById: element,
       querySelector: element,
       querySelectorAll: selector => {
@@ -1359,6 +1363,7 @@ function createView(response) {
     nextVisitEvent: null,
     nextVisitMessage: '',
     connectedUser: null,
+    urgentCallUi: { setSession() {} },
     videoCallState: { active: false },
     currentUser: null,
     activeSeniorProfileId: '',
@@ -1737,6 +1742,26 @@ test('leaving the senior screen interrupts emergency voice confirmation', async 
   assert.equal(interruptions, 1);
 });
 
+test('screen shortcuts move keyboard focus to the new screen heading', async () => {
+  const { context, element } = createView({ seniors: [] });
+  context.connectedUser = { id: 'one', role: 'senior' };
+  let passwordsHidden = false;
+  context.generationLiaisonHideVisiblePasswords = () => { passwordsHidden = true; };
+  const previousScreen = element('screen-senior');
+  context.document.activeElement = { closest: selector => selector === '.screen-container' ? previousScreen : null };
+  context.openScreen('contacts');
+  assert.equal(passwordsHidden, true);
+  const heading = element('h1, h2');
+  assert.equal(heading.attributes.tabindex, '-1');
+  assert.equal(heading.focusOptions.preventScroll, true);
+
+  const { context: navigationContext, element: navigationElement } = createView({ seniors: [] });
+  navigationContext.connectedUser = { id: 'one', role: 'senior' };
+  navigationContext.document.activeElement = { closest: () => null };
+  navigationContext.openScreen('contacts');
+  assert.equal(navigationElement('h1, h2').focusOptions, undefined);
+});
+
 test('establishment accounts open only their dedicated workspace', async () => {
   const { context, element, calls } = createView({ seniors: [] });
   await context.openView({ id: 'director', role: 'establishment' });
@@ -1979,12 +2004,14 @@ test('key contacts, daily journal and family album stack their icons above the l
   assert.match(source, /\.senior-mode #senior-album-details > summary,[\s\S]*?min-height: 132px;[\s\S]*?justify-content: center/);
 });
 
-test('aidant shortcuts pair notifications and agenda without duplicate controls', () => {
+test('aidant shortcuts pair notifications, agenda and accompanied profiles without duplicate controls', () => {
   const aidant = source.slice(source.indexOf('<div id="screen-aidant"'), source.indexOf('<!-- 🩺 3.'));
   const shortcuts = aidant.match(/<div id="aidant-shortcuts"[\s\S]*?<\/div>/);
   assert.ok(shortcuts);
   assert.match(shortcuts[0], /onclick="ouvrirNotifications\(\)"/);
   assert.match(shortcuts[0], /onclick="ouvrirAgenda\(\)"/);
+  assert.match(shortcuts[0], /onclick="switchScreen\('settings'\); document\.getElementById\('aidant-links-details'\)\.open = true"/);
+  assert.match(shortcuts[0], /<span>Profils accompagnés<\/span>/);
   assert.equal((aidant.match(/onclick="ouvrirAgenda\(\)"/g) || []).length, 1);
 });
 

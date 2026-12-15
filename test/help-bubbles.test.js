@@ -1,10 +1,112 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const http = require('node:http');
 const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
+const { browserPath, launchBrowser } = require('../entraide-independante/test/browser-driver');
 
 const script = fs.readFileSync(path.join(__dirname, '..', 'help-bubbles.js'), 'utf8');
+
+test('senior help uses one controller and remains open when focus enters its content', { skip: !browserPath }, async () => {
+  const app = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const start = app.indexOf('    function configurerExplicationsTemporisees()');
+  const end = app.indexOf('    async function initApp()', start);
+  assert.ok(start >= 0 && end > start);
+  const legacy = app.slice(start, end);
+  const server = http.createServer((req, res) => {
+    if (req.url === '/help-bubbles.js') {
+      res.writeHead(200, { 'Content-Type': 'text/javascript' });
+      res.end(script);
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(`<!doctype html><html><head><script defer src="/help-bubbles.js"></script>
+      <script>${legacy}window.addEventListener('DOMContentLoaded', configurerExplicationsTemporisees);</script></head>
+      <body><button id="action">Action</button><details class="senior-explanation" data-help-for="#action">
+      <summary>Explications</summary><div class="gl-help-bubble">Aide</div></details>
+      <details class="senior-explanation" id="legacy-help"><summary>Autres explications</summary>
+      <div class="gl-help-bubble">Autre aide <a href="#action">Action</a></div></details></body></html>`);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  let browser;
+  try {
+    browser = await launchBrowser();
+    const page = await browser.page(`http://127.0.0.1:${server.address().port}/`,
+      "document.readyState === 'complete' && !!document.querySelector('[data-help-enhanced]')");
+    await page.evaluate(`(() => {
+      const details = document.querySelector('.senior-explanation');
+      const summary = details.querySelector('summary');
+      for (const element of [details, summary]) {
+        element.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+      }
+    })()`);
+    await page.wait("document.querySelector('.senior-explanation').open", 5000);
+    await page.evaluate("document.querySelector('.senior-explanation summary').focus(); document.querySelector('.gl-help-bubble').focus()");
+    assert.equal(await page.evaluate("document.querySelector('.senior-explanation').open"), true);
+    assert.equal(await page.evaluate("document.activeElement.matches('.gl-help-bubble')"), true);
+    await page.evaluate(`(() => {
+      const summary = document.querySelector('#legacy-help summary');
+      summary.focus();
+      summary.click();
+      summary.click();
+    })()`);
+    assert.equal(await page.evaluate("document.querySelector('#legacy-help').open"), false);
+    await page.evaluate("new Promise(resolve => setTimeout(resolve, 2200))");
+    assert.equal(await page.evaluate("document.querySelector('#legacy-help').open"), false);
+    await page.evaluate("document.querySelector('#legacy-help summary').blur(); document.querySelector('#legacy-help summary').focus()");
+    await page.wait("document.querySelector('#legacy-help').open", 5000);
+    await page.evaluate("document.querySelector('#legacy-help').dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }))");
+    assert.equal(await page.evaluate("document.querySelector('#legacy-help').open"), true);
+    await page.evaluate(`(() => {
+      const details = document.querySelector('#legacy-help');
+      details.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+      details.querySelector('summary').blur();
+    })()`);
+    assert.equal(await page.evaluate("document.querySelector('#legacy-help').open"), true);
+    await page.evaluate("document.querySelector('#legacy-help').dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }))");
+    assert.equal(await page.evaluate("document.querySelector('#legacy-help').open"), false);
+    await page.evaluate("document.querySelector('#legacy-help summary').focus()");
+    await page.wait("document.querySelector('#legacy-help').open", 5000);
+    await page.evaluate(`(() => {
+      const details = document.querySelector('#legacy-help');
+      const summary = details.querySelector('summary');
+      summary.click();
+      summary.click();
+      details.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
+    })()`);
+    assert.equal(await page.evaluate("document.querySelector('#legacy-help').open"), true);
+    await page.evaluate(`(() => {
+      const details = document.querySelector('#legacy-help');
+      details.querySelector('summary').click();
+      details.querySelector('summary').blur();
+      details.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'touch' }));
+    })()`);
+    await page.evaluate("new Promise(resolve => setTimeout(resolve, 2200))");
+    assert.equal(await page.evaluate("document.querySelector('#legacy-help').open"), false);
+    await page.evaluate("document.querySelector('#legacy-help summary').focus()");
+    await page.wait("document.querySelector('#legacy-help').open", 5000);
+    await page.evaluate(`(() => {
+      document.querySelector('#legacy-help a').focus();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    })()`);
+    assert.equal(await page.evaluate("document.querySelector('#legacy-help').open"), false);
+    assert.equal(await page.evaluate("document.activeElement.matches('#legacy-help summary')"), true);
+    await page.evaluate("new Promise(resolve => setTimeout(resolve, 2200))");
+    assert.equal(await page.evaluate("document.querySelector('#legacy-help').open"), false);
+    await page.evaluate(`(() => {
+      const summary = document.querySelector('#legacy-help summary');
+      summary.blur();
+      summary.focus();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    })()`);
+    await page.evaluate("new Promise(resolve => setTimeout(resolve, 2200))");
+    assert.equal(await page.evaluate("document.querySelector('#legacy-help').open"), false);
+  } finally {
+    if (browser) await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
 
 function setup({ closedParent = false, homepage = false } = {}) {
   const timers = new Map();
@@ -150,6 +252,66 @@ test('a help bubble stays open while moving into it and cannot open inside a col
   const collapsed = setup({ closedParent: true });
   collapsed.button.events.pointerenter({ pointerType: 'mouse' });
   assert.equal(collapsed.timers.size, 0);
+});
+
+test('a pending help bubble does not reopen a section that was collapsed during the delay', () => {
+  const { button, details, timers } = setup();
+  button.events.pointerenter({ pointerType: 'mouse' });
+  details.parentElement.closest = () => ({});
+  timers.get(1).callback();
+  assert.equal(details.open, false);
+});
+
+test('help still appears when the pointer leaves a control that retains keyboard focus', () => {
+  const { button, details, document, timers } = setup();
+  button.events.pointerenter({ pointerType: 'mouse' });
+  const timer = [...timers.keys()][0];
+  document.activeElement = button;
+  button.events.focus();
+  assert.equal([...timers.keys()][0], timer);
+  button.events.pointerleave({ type: 'pointerleave', pointerType: 'mouse', relatedTarget: null });
+  assert.equal(timers.size, 1);
+  [...timers.values()][0].callback();
+  assert.equal(details.open, true);
+});
+
+test('help still appears when focus leaves a control that remains under the pointer', () => {
+  const { button, details, document, timers } = setup();
+  document.activeElement = button;
+  button.events.focus();
+  const timer = [...timers.keys()][0];
+  button.events.pointerenter({ pointerType: 'mouse' });
+  assert.equal([...timers.keys()][0], timer);
+  document.activeElement = null;
+  button.events.focusout({ type: 'focusout', relatedTarget: null });
+  assert.equal(timers.size, 1);
+  [...timers.values()][0].callback();
+  assert.equal(details.open, true);
+});
+
+test('pending help is cancelled when neither focus nor pointer remains', () => {
+  const { button, document, timers } = setup();
+  button.events.pointerenter({ pointerType: 'mouse' });
+  document.activeElement = button;
+  button.events.focus();
+  button.events.pointerleave({ type: 'pointerleave', pointerType: 'mouse', relatedTarget: null });
+  document.activeElement = null;
+  button.events.focusout({ type: 'focusout', relatedTarget: null });
+  assert.equal(timers.size, 0);
+});
+
+test('automatic help remains open when focus is inside the associated control', () => {
+  const { button, details, document, timers } = setup();
+  const field = {};
+  button.contains = node => node === button || node === field;
+  button.events.pointerenter({ pointerType: 'mouse' });
+  timers.get(1).callback();
+  document.activeElement = field;
+  button.events.pointerleave({ pointerType: 'mouse', relatedTarget: null });
+  assert.equal(details.open, true);
+  document.activeElement = null;
+  button.events.focusout({ relatedTarget: null });
+  assert.equal(details.open, false);
 });
 
 test('help remains visible when its trigger is above or below the viewport', () => {

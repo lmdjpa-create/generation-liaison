@@ -175,7 +175,7 @@ test('help search, language, printable guide and no-script fallback', { skip: !b
     await app.evaluate("window.generationLiaisonSetLanguage('en')");
     assert.equal(await app.text('#messages-senior a[href="/centre-aide.html#help-messages"]'), 'Help reading and sending messages (opens in a new tab)');
     assert.equal(await app.text('#senior-links-details a[href="/centre-aide.html#help-association"]'), 'Help responding to a connection request (opens in a new tab)');
-    assert.equal(await app.text('#aidant-links-details a[href="/centre-aide.html#help-request"]'), 'Help requesting access to a profile (opens in a new tab)');
+    assert.equal(await app.text('#aidant-links-details a[href="/centre-aide.html#help-request"]'), 'Help requesting access to a profile');
     assert.equal(await app.text('#senior-links-details a[href="/centre-aide.html#help-removal"]'), 'Help removing access (opens in a new tab)');
     assert.equal(await app.text('#resident-login-section a[href="/centre-aide.html#help-password"]'), 'Help with a forgotten password (opens in a new tab)');
     const resetRequest = await browser.page(`${origin}/reset-password.html`, "document.readyState === 'complete'");
@@ -218,6 +218,13 @@ test('help search, language, printable guide and no-script fallback', { skip: !b
     await resetConfirm.click('#password + .gl-password-toggle');
     await resetConfirm.click('#confirm-password + .gl-password-toggle');
     assert.equal(await resetConfirm.evaluate("document.getElementById('password').type"), 'text');
+    await resetConfirm.evaluate("window.dispatchEvent(new Event('pagehide'))");
+    for (const id of ['password', 'confirm-password']) {
+      assert.equal(await resetConfirm.evaluate(`document.getElementById('${id}').type`), 'password');
+      assert.equal(await resetConfirm.evaluate(`document.querySelector('#${id} + .gl-password-toggle').getAttribute('aria-pressed')`), 'false');
+    }
+    await resetConfirm.click('#password + .gl-password-toggle');
+    await resetConfirm.click('#confirm-password + .gl-password-toggle');
     await resetConfirm.evaluate(`window.resetCalls = 0;
       window.fetch = () => { window.resetCalls++; return new Promise(resolve => {
         window.finishReset = () => resolve({ ok: true, json: async () => ({ message: 'Votre mot de passe a été modifié. Vous pouvez vous connecter.' }) });

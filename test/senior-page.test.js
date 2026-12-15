@@ -6,6 +6,22 @@ const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
 
+test('professional account keeps agenda, tasks, QR arrival and messages in direct shortcuts', () => {
+  const professional = source.slice(source.indexOf('<div id="screen-pro"'), source.indexOf('<div id="screen-settings"'));
+  const shortcuts = professional.match(/<div id="pro-shortcuts"[\s\S]*?<\/div>/);
+  assert.ok(shortcuts);
+  assert.match(shortcuts[0], /onclick="ouvrirAgenda\(\)"/);
+  assert.match(shortcuts[0], /getElementById\('pro-intervention-tasks-details'\)/);
+  assert.match(shortcuts[0], /getElementById\('pro-home-visit-qr-details'\)/);
+  assert.match(shortcuts[0], /id="pro-notifications-tile"[^>]*onclick="ouvrirNotifications\(\)"/);
+});
+
+test('senior simple actions include a no-call shortcut to the emergency section', () => {
+  assert.match(source, /onclick="ouvrirSectionSecoursSenior\(\)"[^>]*>[\s\S]*?<span>Secours<\/span>/);
+  assert.match(source, /id="emergency-call-heading" tabindex="-1"/);
+  assert.match(source, /function ouvrirSectionSecoursSenior\(\)[\s\S]*emergency-call-heading[\s\S]*emergency-call-card/);
+});
+
 test('funeral wishes are a closed disclosure inside the senior establishment journal', () => {
   const more = source.slice(source.indexOf('<div id="screen-more"'), source.indexOf('<div id="screen-senior-pro"'));
   const details = [];
@@ -71,11 +87,18 @@ test('senior explanations stay closed until hover or focus lasts two seconds', (
     open: false,
     dataset: {},
     listeners: {},
+    querySelector() { return { addEventListener() {} }; },
     addEventListener(type, handler) { this.listeners[type] = handler; }
   };
   let timer;
   const context = {
-    document: { querySelectorAll: () => [details] },
+    document: {
+      querySelectorAll: selector => {
+        assert.equal(selector, '.senior-explanation:not([data-help-enhanced])');
+        return [details];
+      },
+      addEventListener() {}
+    },
     setTimeout(callback, delay) {
       assert.equal(delay, 2000);
       timer = callback;
@@ -2332,7 +2355,7 @@ test('senior feature sections retain their content and can open programmatically
 
 test('senior chat availability hides OpenAI controls but keeps local assistance available', () => {
   assert.match(source, /<summary>Réglages personnels de Lia \(Premium\)<\/summary>/);
-  assert.match(source, /Lia peut lire vos rendez-vous du jour et vous aider à préparer une tâche/);
+  assert.match(source, /Lia ne surveille personne, n’appelle pas les secours et ne remplace pas un professionnel/);
   const seniorForm = extract('<form id="senior-louis-form"', '</form>');
   const generativeControlsEnd = seniorForm.indexOf('</div>', seniorForm.indexOf('id="senior-louis-generative-controls"'));
   const taskPreparation = seniorForm.indexOf('onclick="ouvrirPreparationTacheLouis()"');
@@ -5429,7 +5452,13 @@ test('emergency details are optional while numbers, confirmation and status stay
 
 test('a known local emergency number opens the dialer without notifying caregivers', () => {
   const form = { addEventListener(type, handler) { this[type] = handler; } };
-  const number = { value: '' };
+  const number = {
+    value: '', attributes: {},
+    setAttribute(name, value) { this.attributes[name] = value; },
+    removeAttribute(name) { delete this.attributes[name]; },
+    focus() { this.focused = true; },
+    scrollIntoView() { this.scrolled = true; }
+  };
   const status = { textContent: '' };
   const elements = {
     'local-emergency-form': form,
@@ -5440,14 +5469,19 @@ test('a known local emergency number opens the dialer without notifying caregive
     document: { getElementById: id => elements[id] },
     window: { location: { href: '' }, generationLiaisonTranslate: text => text }
   };
-  vm.runInNewContext(extract("    document.getElementById('local-emergency-form')", '    let emergencyNumberSelected = null;'), context);
+  vm.runInNewContext(extract("    function actualiserNumeroSecoursLocal()", '    let emergencyNumberSelected = null;'), context);
   const event = { preventDefault() {} };
   for (const invalid of ['', '12#34', 'tel:112', '1234567890123456']) {
     number.value = invalid;
     form.submit(event);
     assert.equal(context.window.location.href, '');
     assert.match(status.textContent, /chiffres uniquement/);
+    assert.equal(number.attributes['aria-invalid'], 'true');
+    assert.equal(number.focused, true);
   }
+  context.actualiserNumeroSecoursLocal();
+  assert.equal(number.attributes['aria-invalid'], undefined);
+  assert.equal(status.textContent, '');
   number.value = ' 911 ';
   form.submit(event);
   assert.equal(context.window.location.href, 'tel:911');
