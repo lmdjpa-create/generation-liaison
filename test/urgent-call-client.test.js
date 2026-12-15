@@ -137,3 +137,44 @@ test('creation failures are explicit and never automatically retried', async () 
   assert.equal(f.requests.filter(row => row.url === '/api/urgent-calls').length, 1);
   assert.equal(f.element('urgent-aidant-start').disabled, false);
 });
+
+test('a failed connection cannot start another call while cancellation is pending', async () => {
+  const connection = deferred(), cancellation = deferred();
+  const f = setup(url => url.endsWith('/cancel') ? cancellation.promise : undefined);
+  f.setConnection(connection);
+  await f.select();
+  const starting = f.element('urgent-aidant-start').fire('click');
+  await flush();
+  connection.reject(new Error('Microphone indisponible'));
+  await flush();
+  assert.equal(f.element('urgent-aidant-start').disabled, true);
+  f.element('urgent-aidant-start').fire('click');
+  assert.equal(f.requests.filter(row => row.url === '/api/urgent-calls').length, 1);
+  cancellation.resolve({ ended: true });
+  await starting;
+  assert.equal(f.element('urgent-aidant-start').disabled, false);
+  assert.match(f.element('urgent-aidant-status').textContent, /Microphone indisponible.*secours/);
+});
+
+test('a failed cancellation after a connection error remains explicit and releases controls', async () => {
+  const connection = deferred(), cancellation = deferred();
+  let creations = 0;
+  const f = setup(url => {
+    if (url === '/api/urgent-calls' && ++creations > 1) return Promise.reject(new Error('Service indisponible'));
+    if (url.endsWith('/cancel')) return cancellation.promise;
+  });
+  f.setConnection(connection);
+  await f.select();
+  const starting = f.element('urgent-aidant-start').fire('click');
+  await flush();
+  connection.reject(new Error('Microphone indisponible'));
+  await flush();
+  cancellation.reject(new Error('Réseau indisponible'));
+  await starting;
+  assert.match(f.element('urgent-aidant-status').textContent, /fermeture.*pas été confirmée/);
+  assert.equal(f.element('urgent-aidant-start').disabled, false);
+  assert.equal(f.devices[0].destroyed, true);
+  await f.element('urgent-aidant-start').fire('click');
+  assert.equal(f.requests.filter(row => row.url.endsWith('/cancel')).length, 1);
+  assert.match(f.element('urgent-aidant-status').textContent, /Service indisponible/);
+});

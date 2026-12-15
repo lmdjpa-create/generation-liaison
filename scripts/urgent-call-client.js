@@ -209,15 +209,21 @@ function createUrgentCallUi({ request, getSession }) {
         const id = callId;
         closeDevice();
         if (id) {
+          busy = true;
+          start.disabled = true;
+          list.querySelectorAll('input').forEach(input => { input.disabled = true; });
           try {
             await request(`/api/urgent-calls/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
-            if (!current(version)) return;
+            if (!current(version) || operation !== attempt) return;
             callId = null;
           } catch (cleanupError) {
-            if (current(version)) {
+            if (current(version) && operation === attempt) {
+              callId = null;
               message(status, 'La fermeture de l’appel n’a pas été confirmée. Vérifiez avant de rappeler.');
-              return;
             }
+            return;
+          } finally {
+            if (current(version) && operation === attempt) closeDevice();
           }
         }
         message(status, translate('Impossible de lancer l’appel : {error} Appelez directement votre aidant ou les secours.')
