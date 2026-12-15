@@ -100,6 +100,14 @@ fs.copyFileSync(path.join(agendaDocs, 'consultation.css'), path.join(agendaOutpu
 fs.copyFileSync(path.join(agendaDocs, 'public.js'), path.join(agendaOutput, 'public.js'));
 
 esbuild.buildSync({
+  entryPoints: [path.join(root, 'scripts', 'urgent-call-client.js')],
+  outfile: path.join(output, 'urgent-call-client.js'),
+  bundle: true,
+  format: 'iife',
+  platform: 'browser',
+  target: ['es2020']
+});
+esbuild.buildSync({
   entryPoints: [path.join(root, 'scripts', 'push-client.js')],
   outfile: path.join(output, 'push-client.js'),
   bundle: true,

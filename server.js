@@ -8,6 +8,7 @@ const { AuthError, createAuthService, TERMS_VERSION, validateTabletSettings } = 
 const { reviewAccountClosure } = require('./account-closure-review');
 const { getServiceDistance } = require('./distance');
 const notificationDelivery = require('./notification-delivery');
+const { registerUrgentCalls } = require('./urgent-calls');
 const { isAllowedWebPushSubscription } = require('./push-subscriptions');
 const googleCalendar = require('./google-calendar');
 const { assertLegacyBookingsSafeForLink, assertScheduleAvailable, lockScheduleParticipants } = require('./schedule-conflicts');
@@ -337,6 +338,8 @@ function requireAidantSeniorContext(req, res, next) {
   }
   return next();
 }
+
+registerUrgentCalls(app, { pool, requireAuth, sendApiError });
 
 app.put('/api/weather/location', requireAuth, async (req, res) => {
   res.set('Cache-Control', 'private, no-store');

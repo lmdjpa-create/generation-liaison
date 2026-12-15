@@ -814,6 +814,12 @@ test('requires authentication for assistant chat and administrator controls', as
 test('requires authentication for wellbeing check-ins and shared responses', async () => {
   const checkinId = 'c5a5e07d-00e4-4c54-9863-d74a882902f4';
   const responses = await Promise.all([
+    fetch(`${baseUrl}/api/urgent-calls/config`),
+    fetch(`${baseUrl}/api/urgent-calls`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ aidantIds: [], confirmed: true })
+    }),
     fetch(`${baseUrl}/api/emergency-alert`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

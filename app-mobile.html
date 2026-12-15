@@ -1685,6 +1685,24 @@
                 </div>
             </div>
             <p id="emergency-call-status" class="helper-text" role="status" aria-live="polite"></p>
+            <section id="senior-urgent-aidant" hidden aria-labelledby="urgent-aidant-title">
+              <h3 id="urgent-aidant-title">Appel urgent à mon aidant</h3>
+              <details class="senior-disclosure senior-explanation" data-help-for="#urgent-aidant-start">
+                <summary>Explications</summary>
+                <div class="gl-help-bubble">
+                  <p>Parlez avec votre aidant depuis cet appareil, par Internet (Wi-Fi ou données mobiles). Son téléphone reçoit un appel du service ; il entend votre nom au décrochage et doit appuyer sur 1 pour accepter. Sans réponse, le prochain aidant choisi est appelé.</p>
+                  <p>Gardez cette page ouverte et autorisez le microphone. La connexion et la réception ne sont pas garanties.</p>
+                </div>
+              </details>
+              <p>En cas de danger immédiat en France, appelez le 15 ou le 112 ; ailleurs, contactez les secours locaux.</p>
+              <div id="urgent-aidant-list"></div>
+              <div class="emergency-call-actions">
+                <button type="button" id="urgent-aidant-start" disabled>Appel urgent à mon aidant</button>
+                <button type="button" id="urgent-aidant-end" hidden>Raccrocher</button>
+                <button type="button" id="urgent-aidant-refresh">Actualiser les aidants disponibles</button>
+              </div>
+              <p id="urgent-aidant-status" role="status" aria-live="polite"></p>
+            </section>
             <div id="emergency-call-next-action" class="emergency-confirmation" hidden>
                 <div class="emergency-call-actions">
                     <a id="emergency-call-link" href="tel:112">Ouvrir le composeur</a>
@@ -3429,6 +3447,21 @@
       </details>
     </section>
 <section class="form-card notification-settings" id="notification-settings-aidant" style="display:none;">
+      <details id="aidant-urgent-settings" hidden>
+        <summary>Recevoir les appels urgents de mes seniors</summary>
+        <p>Le service peut appeler votre téléphone même si cette application est fermée. Au décrochage, il annonce « Appel urgent de [nom] ». Appuyez sur 1 pour accepter ; un répondeur ne confirme pas votre acceptation.</p>
+        <p>Votre numéro est transmis à Twilio pour la vérification et les appels. Le nom du senior est transmis pour l’annonce vocale. Ce service ne remplace pas les secours et ne garantit pas votre disponibilité.</p>
+        <p>L’application ne peut pas imposer le volume ni contourner le mode silencieux. Enregistrez le numéro du service et choisissez une sonnerie reconnaissable ; autorisez ce contact dans les réglages de silence si votre appareil le permet.</p>
+        <label for="urgent-aidant-phone">Mon téléphone au format international</label>
+        <input id="urgent-aidant-phone" type="tel" autocomplete="tel" maxlength="16" placeholder="+33612345678">
+        <label class="notification-choice"><input id="urgent-aidant-consent" type="checkbox"> J’accepte les appels urgents de mes seniors associés et la vérification de ce numéro par SMS.</label>
+        <button type="button" id="urgent-aidant-send-code" disabled>Recevoir le code de vérification</button>
+        <label for="urgent-aidant-code">Code reçu par SMS</label>
+        <input id="urgent-aidant-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+        <button type="button" id="urgent-aidant-confirm-code" disabled>Vérifier et autoriser les appels</button>
+        <button type="button" id="urgent-aidant-disable">Désactiver les appels urgents</button>
+        <p id="urgent-aidant-settings-status" role="status" aria-live="polite"></p>
+      </details>
       <details class="senior-tab-disclosure" id="aidant-notification-preferences">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">🔔</span>Mes préférences de notification</summary>
         <button type="button" class="enable-push-button" data-role="aidant" disabled>Activer les notifications sur cet appareil</button>
@@ -3883,6 +3916,7 @@
     </div>
 </div>
 
+<script src="/urgent-call-client.js"></script>
 <script>
     const SERVER_URL = window.APP_API_BASE_URL || window.location.origin;
     async function ouvrirAgendaPublic(event) {
@@ -3907,6 +3941,12 @@
     const USER_KEY = 'generation-liaison-mobile-user';
     const PUSH_TOKEN_KEY = 'generation-liaison-push-token';
     let connectedUser = null;
+    const urgentCallUi = window.createUrgentCallUi?.({
+        request: (...args) => seniorLinksRequest(...args),
+        getSession: () => connectedUser ? {
+            id: connectedUser.id, role: connectedUser.role, authorization: authHeaders(false).Authorization
+        } : null
+    });
     let accountPhotoObjectUrl = null;
     let accountProfileRevision = 0;
     let accountPhotoLoadId = 0;
@@ -5776,6 +5816,7 @@
             document.getElementById('aidant-task-reminders-status').textContent = '';
         }
         connectedUser = user;
+        urgentCallUi?.setSession(user);
         currentUser = user;
         actualiserReglageOuvertureLouis(user);
         if (openingAccountSession) proposerAutorisationsAppareil(user);
@@ -18040,6 +18081,7 @@
         document.getElementById('senior-home-links-status').textContent = '';
         document.getElementById('aidant-home-links').hidden = true;
         stopReadAloud();
+        urgentCallUi?.setSession(null);
         connectedUser = null;
         reinitialiserCalendrier(true);
         reinitialiserPartagesAgenda();

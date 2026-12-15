@@ -224,6 +224,7 @@
           <li><strong>Daily.co :</strong> création des salles et jetons nécessaires aux visioconférences ;</li>
           <li><strong>Firebase :</strong> notifications push sur les appareils Android, si cette fonction est activée ;</li>
           <li><strong>Resend et Twilio :</strong> acheminement des e-mails et SMS de notification et, si vous l’activez, du résumé quotidien par e-mail, selon vos préférences ;</li>
+          <li><strong>Appels urgents à un aidant (facultatifs, désactivés par défaut) :</strong> Twilio reçoit le téléphone vérifié de l’aidant, le nom du senior pour l’annonce vocale et le son de la conversation. L’aidant doit donner son accord et vérifier son numéro par SMS. Aucun enregistrement de conversation n’est demandé par l’application. Les données conservées par Twilio dépendent de sa politique et de la configuration du service ;</li>
           <li><strong>Services de push du navigateur :</strong> acheminement des notifications web lorsque vous les activez.</li>
         </ul>
         <p>
@@ -292,6 +293,7 @@
           texte de la vérification de bien-être. L’application ouvre le composeur du téléphone, mais ne contacte pas elle-même les
           secours et ne peut pas vérifier l’aboutissement de l’appel ni la réception de l’alerte.
         </p>
+        <p>L’appel urgent à un aidant est distinct de l’appel aux secours : le senior le déclenche et confirme expressément. Seuls les aidants associés, actifs, ayant accepté les appels et vérifié leur téléphone peuvent être appelés. Ils doivent appuyer sur 1 pour accepter la conversation. L’aidant peut désactiver ce choix et effacer le numéro dans les réglages ; un appel déjà lancé peut encore sonner. Les traces et destinataires d’appel conservés dans l’application pendant au moins la période anti-abus sont supprimés lorsqu’une nouvelle préparation d’appel trouve des traces de plus d’un jour ; les sauvegardes suivent leur propre politique. La réception, le volume, la sonnerie et l’assistance ne sont pas garantis.</p>
         <p>
           Pour préparer l’examen d’une demande de clôture, OpenAI reçoit le rôle du compte, sa catégorie de
           formule gratuite, Premium ou d’essai, lorsqu’elle est enregistrée, et des décomptes de dossiers associés

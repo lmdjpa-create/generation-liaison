@@ -140,6 +140,40 @@ async function register(email, role, isLegalGuardian = false) {
   return result.data;
 }
 
+test('urgent calls remain disabled until the provider is enabled in the real application', async () => {
+  const senior = await register('urgent-disabled-senior@example.test', 'senior');
+  const aidant = await register('urgent-disabled-aidant@example.test', 'aidant');
+  const previous = process.env.URGENT_CALLS_ENABLED;
+  process.env.URGENT_CALLS_ENABLED = 'false';
+  try {
+    const config = await request('/api/urgent-calls/config', { user: senior });
+    assert.equal(config.status, 200);
+    assert.equal(config.data.enabled, false);
+    assert.deepEqual(config.data.aidants, []);
+    assert.equal((await request('/api/urgent-calls/config', { user: aidant })).data.consent, false);
+    assert.equal((await request('/api/urgent-calls', {
+      user: senior, body: { aidantIds: [aidant.user.id], confirmed: true }
+    })).status, 503);
+  } finally {
+    if (previous === undefined) delete process.env.URGENT_CALLS_ENABLED;
+    else process.env.URGENT_CALLS_ENABLED = previous;
+  }
+});
+
+test('senior urgent-call controls report disabled service in a real browser',
+  { skip: !browserPath, timeout: 60000 }, async t => {
+    const account = await register('urgent-browser-senior@example.test', 'senior');
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const page = await browser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
+    await page.fill('#auth-email', account.user.email);
+    await page.fill('#auth-password', 'a-test-password-123');
+    await page.click('#login-submit');
+    await page.wait("!document.getElementById('senior-urgent-aidant').hidden && document.getElementById('urgent-aidant-status').textContent.includes('ne sont pas activés')", 30000);
+    assert.equal(await page.evaluate("document.getElementById('urgent-aidant-start').disabled"), true);
+    assert.equal(await page.evaluate("document.getElementById('urgent-aidant-end').hidden"), true);
+  });
+
 test('independent administration links require full admin rights and a safe configured URL', async () => {
   const adminUser = await register('independent-admin@example.test', 'senior');
   const member = await register('independent-member@example.test', 'senior');
