@@ -5,6 +5,17 @@ const path = require('node:path');
 const { test } = require('node:test');
 const { browserPath, launchBrowser } = require('../entraide-independante/test/browser-driver');
 
+test('app, help and admin scroll shortcuts respect reduced-motion preferences', () => {
+  for (const file of ['app-mobile.html', 'admin.html', 'centre-aide.js']) {
+    const source = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+    const calls = [...source.matchAll(/\.scrollIntoView(?:\?\.)?\(\s*(\{[^}]*\})?\s*\)/g)];
+    assert.ok(calls.length > 0, `${file} includes scroll actions`);
+    for (const [, options] of calls) {
+      assert.match(options || '', /\bbehavior\s*:/, `${file}: scrollIntoView must specify motion behavior`);
+    }
+  }
+});
+
 test('display preferences apply, persist across pages, translate and reset', { skip: !browserPath }, async () => {
   const root = path.join(__dirname, '..');
   const server = http.createServer((req, res) => {

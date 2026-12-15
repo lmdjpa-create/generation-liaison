@@ -218,6 +218,13 @@ test('help search, language, printable guide and no-script fallback', { skip: !b
     await resetConfirm.click('#password + .gl-password-toggle');
     await resetConfirm.click('#confirm-password + .gl-password-toggle');
     assert.equal(await resetConfirm.evaluate("document.getElementById('password').type"), 'text');
+    await resetConfirm.evaluate("window.dispatchEvent(new Event('pagehide'))");
+    for (const id of ['password', 'confirm-password']) {
+      assert.equal(await resetConfirm.evaluate(`document.getElementById('${id}').type`), 'password');
+      assert.equal(await resetConfirm.evaluate(`document.querySelector('#${id} + .gl-password-toggle').getAttribute('aria-pressed')`), 'false');
+    }
+    await resetConfirm.click('#password + .gl-password-toggle');
+    await resetConfirm.click('#confirm-password + .gl-password-toggle');
     await resetConfirm.evaluate(`window.resetCalls = 0;
       window.fetch = () => { window.resetCalls++; return new Promise(resolve => {
         window.finishReset = () => resolve({ ok: true, json: async () => ({ message: 'Votre mot de passe a été modifié. Vous pouvez vous connecter.' }) });

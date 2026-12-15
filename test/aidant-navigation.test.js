@@ -1303,8 +1303,11 @@ function createView(response) {
         },
         reset() {},
         querySelector: element,
-        setAttribute() {},
+        attributes: {},
+        hasAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attributes, name); },
+        setAttribute(name, value) { this.attributes[name] = value; },
         removeAttribute() {},
+        focus(options) { this.focusOptions = options; },
         replaceChildren(...options) { this.options = options; }
       });
     }
@@ -1327,6 +1330,7 @@ function createView(response) {
         toggle(value, enabled) { if (enabled) bodyClasses.add(value); else bodyClasses.delete(value); },
         contains: value => bodyClasses.has(value)
       } },
+      activeElement: null,
       getElementById: element,
       querySelector: element,
       querySelectorAll: selector => {
@@ -1736,6 +1740,26 @@ test('leaving the senior screen interrupts emergency voice confirmation', async 
   assert.equal(interruptions, 0);
   context.openScreen('settings');
   assert.equal(interruptions, 1);
+});
+
+test('screen shortcuts move keyboard focus to the new screen heading', async () => {
+  const { context, element } = createView({ seniors: [] });
+  context.connectedUser = { id: 'one', role: 'senior' };
+  let passwordsHidden = false;
+  context.window.generationLiaisonHideVisiblePasswords = () => { passwordsHidden = true; };
+  const previousScreen = element('screen-senior');
+  context.document.activeElement = { closest: selector => selector === '.screen-container' ? previousScreen : null };
+  context.openScreen('contacts');
+  assert.equal(passwordsHidden, true);
+  const heading = element('h1, h2');
+  assert.equal(heading.attributes.tabindex, '-1');
+  assert.equal(heading.focusOptions.preventScroll, true);
+
+  const { context: navigationContext, element: navigationElement } = createView({ seniors: [] });
+  navigationContext.connectedUser = { id: 'one', role: 'senior' };
+  navigationContext.document.activeElement = { closest: () => null };
+  navigationContext.openScreen('contacts');
+  assert.equal(navigationElement('h1, h2').focusOptions, undefined);
 });
 
 test('establishment accounts open only their dedicated workspace', async () => {

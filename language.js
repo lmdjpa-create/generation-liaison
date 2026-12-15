@@ -5470,6 +5470,22 @@
       passwordToggles.push({ input, toggle });
     }
 
+    function hideVisiblePasswords() {
+      for (const { input, toggle } of passwordToggles) {
+        if (input.type !== 'text') continue;
+        input.type = 'password';
+        toggle.textContent = translated('Afficher');
+        toggle.setAttribute('aria-label', translated('Afficher le mot de passe'));
+        toggle.setAttribute('aria-pressed', 'false');
+      }
+    }
+
+    window.generationLiaisonHideVisiblePasswords = hideVisiblePasswords;
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) hideVisiblePasswords();
+    });
+    window.addEventListener('pagehide', hideVisiblePasswords);
+
     window.addEventListener('generationliaisonlanguagechange', () => {
       for (const { input, toggle } of passwordToggles) {
         const isVisible = input.type === 'text';

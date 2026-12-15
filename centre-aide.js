@@ -46,7 +46,7 @@
     }
     topic.open = true;
     topic.querySelector('summary').focus({ preventScroll: true });
-    topic.scrollIntoView({ block: 'start' });
+    topic.scrollIntoView({ block: 'start', behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth' });
   }
 
   function updateConnection() {

@@ -3525,9 +3525,9 @@
             <p>Votre carnet personnel Lia reste privé. Les photos que vous partagez sont visibles par vos aidants associés ; une photo proposée par un aidant attend votre accord.</p>
             <p>Le carnet de votre établissement est distinct : votre accord est nécessaire pour les transmissions. Les messages entre aidants et soignants ne sont pas visibles par le résident.</p>
             <p>La messagerie entre contacts mutuellement ajoutés peut rester accessible même après la suspension d’un aidant. Les alertes d’urgence ne sont pas arrêtées par cette suspension.</p>
-            <button type="button" onclick="document.getElementById('senior-links-details').open = true; document.getElementById('senior-links-details').scrollIntoView({block:'start'});">Voir les accès des aidants</button>
-            <button type="button" onclick="document.getElementById('senior-consents-details').open = true; document.getElementById('senior-consents-details').scrollIntoView({block:'start'});">Voir mes autorisations de partage</button>
-            <button type="button" onclick="switchScreen('more'); document.getElementById('senior-establishment-journal').open = true; document.getElementById('senior-establishment-journal').scrollIntoView({block:'start'});">Voir le carnet de mon établissement</button>
+            <button type="button" onclick="document.getElementById('senior-links-details').open = true; document.getElementById('senior-links-details').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'});">Voir les accès des aidants</button>
+            <button type="button" onclick="document.getElementById('senior-consents-details').open = true; document.getElementById('senior-consents-details').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'});">Voir mes autorisations de partage</button>
+            <button type="button" onclick="switchScreen('more'); document.getElementById('senior-establishment-journal').open = true; document.getElementById('senior-establishment-journal').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'});">Voir le carnet de mon établissement</button>
           </details>
           <details class="senior-tab-disclosure" id="senior-links-details">
             <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">👥</span>Accès des aidants à mon profil</summary>
@@ -4679,6 +4679,7 @@
     }
 
     function switchScreen(screenName, skipContacts = false) {
+        const focusedScreen = document.activeElement?.closest?.('.screen-container');
         if (connectedUser && screenName === `informations-${connectedUser.role}` &&
             ['senior', 'aidant', 'pro'].includes(connectedUser.role)) {
             screenName = connectedUser.role;
@@ -4704,6 +4705,7 @@
             return;
         }
 
+        window.generationLiaisonHideVisiblePasswords?.();
         if (connectedUser.role === 'staff' && screenName !== 'staff') {
             careQrRevision++;
             arreterScanQrCarnet();
@@ -4727,11 +4729,18 @@
             if (typeof n.removeAttribute === 'function') n.removeAttribute('aria-current');
         });
         const screenId = pendingGuardian && screenName === 'aidant' ? 'senior' : screenName;
-        document.getElementById(`screen-${screenId}`).classList.add('active');
+        const activeScreen = document.getElementById(`screen-${screenId}`);
+        activeScreen.classList.add('active');
         const activeNav = document.getElementById(`nav-${screenName === 'account-examples' ? 'settings' : screenName === 'messages' ? 'notifications' : screenName === 'more' ? 'proche' : screenName === 'senior-pro' ? 'senior' : screenName}`);
         activeNav?.classList.add('active');
         if (activeNav && typeof activeNav.setAttribute === 'function') {
             activeNav.setAttribute('aria-current', 'page');
+        }
+        if (focusedScreen && focusedScreen !== activeScreen) {
+            const heading = activeScreen.querySelector('h1, h2');
+            const destination = heading || activeScreen;
+            if (!destination.hasAttribute('tabindex')) destination.setAttribute('tabindex', '-1');
+            destination.focus({ preventScroll: true });
         }
         if (screenName === 'account-examples') {
             document.getElementById('screen-account-examples').scrollTop = 0;
@@ -5712,7 +5721,7 @@
         document.getElementById('public-event-offer-status').textContent = '';
         document.getElementById('public-event-offer').hidden = false;
         switchScreen('agenda');
-        document.getElementById('public-event-offer').scrollIntoView({ block: 'center' });
+        document.getElementById('public-event-offer').scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'center' });
         document.getElementById(day ? 'public-event-time' : 'public-event-date').focus();
     }
 
@@ -5750,7 +5759,7 @@
             `Vérifiez le titre, la date, l’heure et la durée avant de cliquer sur Ajouter.${titleNotice}`;
         effacerPropositionSortie();
         document.querySelector('#personal-event-card details').open = true;
-        document.getElementById('personal-event-card').scrollIntoView({ block: 'center' });
+        document.getElementById('personal-event-card').scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'center' });
         titleField.focus();
     }
 
@@ -6454,7 +6463,7 @@
         if (!document.getElementById('screen-settings').classList.contains('active')) switchScreen('settings');
         const profil = document.querySelector('#settings-account-profile details');
         profil.open = true;
-        profil.scrollIntoView({ block: 'start' });
+        profil.scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
         document.getElementById('account-photo-file').click();
     }
 
@@ -14429,7 +14438,7 @@
             button.addEventListener('click', () => {
                 document.getElementById('planning-date').value = calendarDate;
                 switchScreen('pro');
-                document.getElementById('schedule-day-title').scrollIntoView();
+                document.getElementById('schedule-day-title').scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth' });
             });
             details.append(button);
         }
