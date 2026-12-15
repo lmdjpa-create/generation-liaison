@@ -1359,6 +1359,7 @@ function createView(response) {
     nextVisitEvent: null,
     nextVisitMessage: '',
     connectedUser: null,
+    urgentCallUi: { setSession() {} },
     videoCallState: { active: false },
     currentUser: null,
     activeSeniorProfileId: '',
