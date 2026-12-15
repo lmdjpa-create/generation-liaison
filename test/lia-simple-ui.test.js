@@ -34,13 +34,17 @@ test('Lia sharing options are compact and access requests retain essential infor
         help: doc.getElementById('aidant-link-help').textContent,
         guardian: doc.getElementById('aidant-guardian-link-help').textContent,
         hasEmail: !!doc.querySelector('#aidant-link-form input[type=email][required]'),
-        hasSubmit: !!doc.querySelector('#aidant-link-form button[type=submit]')
+        hasSubmit: !!doc.querySelector('#aidant-link-form button[type=submit]'),
+        helpPanelClosed: !doc.getElementById('aidant-link-help-details').open,
+        helpLinks: [...doc.querySelectorAll('#aidant-link-help-details a')].map(link => link.textContent)
       };
     })()`);
     assert.match(access.help, /accepter.*inscription/);
     assert.match(access.guardian, /vérifie.*autres proches/);
     assert.equal(access.hasEmail, true);
     assert.equal(access.hasSubmit, true);
+    assert.equal(access.helpPanelClosed, true);
+    assert.deepEqual(access.helpLinks, ['Demander l’accès à un profil', 'Retirer un accès']);
     for (const prefix of ['senior-louis', 'personal-louis', 'staff-louis']) {
       const options = `#${prefix}-sharing-options`;
       assert.equal(await page.evaluate(`document.querySelector('${options}').open`), false);

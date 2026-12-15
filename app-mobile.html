@@ -3411,8 +3411,11 @@
             <select id="aidant-senior-select"></select>
         </div>
         <p id="aidant-link-help" class="helper-text">La personne doit accepter votre demande. Si elle n’a pas encore de compte, réessayez après son inscription.</p>
-        <p class="helper-text"><a href="/centre-aide.html#help-request" target="_blank" rel="noopener noreferrer">Aide pour demander l’accès à un profil (nouvel onglet)</a></p>
-        <p class="helper-text"><a href="/centre-aide.html#help-removal" target="_blank" rel="noopener noreferrer">Aide pour retirer un accès (nouvel onglet)</a></p>
+        <details class="senior-disclosure" id="aidant-link-help-details">
+          <summary>Besoin d’aide ?</summary>
+          <p class="helper-text"><a href="/centre-aide.html#help-request" target="_blank" rel="noopener noreferrer">Demander l’accès à un profil</a></p>
+          <p class="helper-text"><a href="/centre-aide.html#help-removal" target="_blank" rel="noopener noreferrer">Retirer un accès</a></p>
+        </details>
         <form id="aidant-link-form" class="form-grid">
             <label for="aidant-link-email">Adresse e-mail de la personne accompagnée</label>
             <input id="aidant-link-email" type="email" autocomplete="off" maxlength="254" required>
