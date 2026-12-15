@@ -897,7 +897,7 @@ function createLogout(push) {
   const calls = [];
   const noops = [
     'actualiserSessionDemandeAssociation', 'actualiserSessionPreferencesNotification', 'reinitialiserConfirmationUrgence', 'arreterScanQrVisite',
-    'fermerAccueilLouis', 'annulerPreparationInscription', 'reinitialiserChoixTablette', 'effacerApercuLouis',
+    'arreterLouisAvecConfirmation', 'fermerAccueilLouis', 'annulerPreparationInscription', 'reinitialiserChoixTablette', 'effacerApercuLouis',
     'effacerBrouillonsMessages', 'actualiserFiltreMessagesNonLusSenior', 'stopReadAloud',
     'reinitialiserCalendrier', 'reinitialiserPartagesAgenda', 'reinitialiserSuiviPartage',
     'reinitialiserCheckinBienEtre', 'reinitialiserCentresInteret', 'reinitialiserCarnetEtablissement',
