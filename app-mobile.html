@@ -1261,10 +1261,11 @@
             </div>
             <p id="staff-login-help" class="helper-text" hidden>Votre établissement crée votre compte soignant. Pour une connexion sans e-mail, demandez-lui le lien et vos identifiants.</p>
             <label for="auth-email">Adresse e-mail</label>
-            <input type="email" id="auth-email" name="username" autocomplete="username" placeholder="Adresse e-mail" required>
+            <input type="email" id="auth-email" name="username" autocomplete="username" placeholder="Adresse e-mail" aria-describedby="login-status" required>
             <label for="auth-password">Mot de passe</label>
-            <input type="password" id="auth-password" name="password" autocomplete="current-password" placeholder="Mot de passe" required>
+            <input type="password" id="auth-password" name="password" autocomplete="current-password" placeholder="Mot de passe" aria-describedby="login-status" required>
             <button id="login-submit" class="btn-submit" type="submit">Se connecter</button>
+            <p id="login-status" class="helper-text" role="status" aria-live="polite"></p>
             <p class="helper-text">Après connexion, votre navigateur peut proposer d’enregistrer vos identifiants. Le site ne conserve pas votre mot de passe.</p>
             <p><a href="/reset-password.html">Mot de passe oublié ?</a></p>
             <p><a href="/centre-aide.html" target="_blank" rel="noopener">Centre d’aide</a></p>
@@ -1463,7 +1464,7 @@
                 <p id="reg-device-settings-status" role="status" aria-live="polite">Aucun accès demandé.</p>
             </section>
             <label class="terms-consent" for="reg-terms-accepted">
-                <input id="reg-terms-accepted" type="checkbox" required aria-describedby="reg-terms-error">
+                <input id="reg-terms-accepted" type="checkbox" required aria-describedby="reg-terms-error" onchange="actualiserConsentementInscription(this)">
                 <span>J’accepte les <a href="/cgu.html" target="_blank" rel="noopener">conditions générales d’utilisation</a> et confirme en avoir pris connaissance. <a href="/privacy-policy.html" target="_blank" rel="noopener">Lire la politique de confidentialité</a>.</span>
             </label>
             <p class="helper-text">Les versions françaises des conditions et de la politique de confidentialité restent disponibles ; leurs traductions anglaises sont provisoires.</p>
@@ -5070,7 +5071,15 @@
         const message = document.getElementById('reg-step-error');
         message.textContent = window.generationLiaisonTranslate(error.message);
         message.hidden = false;
-        document.getElementById(error.field).focus();
+        const field = document.getElementById(error.field);
+        field.setAttribute?.('aria-invalid', 'true');
+        field.focus();
+        field.scrollIntoView?.({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'center' });
+    }
+
+    function actualiserConsentementInscription(checkbox) {
+        checkbox.setAttribute('aria-invalid', String(!checkbox.checked));
+        document.getElementById('reg-terms-error').hidden = checkbox.checked;
     }
 
     function etapePrecedenteInscription() {
@@ -18283,13 +18292,24 @@
     async function connecterUtilisateur() {
         const button = document.getElementById('login-submit');
         if (button.disabled) return;
-        const email = document.getElementById('auth-email').value.trim();
-        const password = document.getElementById('auth-password').value;
+        const emailInput = document.getElementById('auth-email');
+        const passwordInput = document.getElementById('auth-password');
+        const status = document.getElementById('login-status');
+        const email = emailInput.value.trim();
+        const password = passwordInput.value;
 
         if (!email || !password) {
-            showToast('Complétez votre e-mail et votre mot de passe', false);
+            emailInput.setAttribute?.('aria-invalid', String(!email));
+            passwordInput.setAttribute?.('aria-invalid', String(!password));
+            if (status) status.textContent = 'Complétez votre e-mail et votre mot de passe.';
+            const missingField = !email ? emailInput : passwordInput;
+            missingField.focus?.();
+            missingField.scrollIntoView?.({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'center' });
             return;
         }
+        emailInput.removeAttribute?.('aria-invalid');
+        passwordInput.removeAttribute?.('aria-invalid');
+        if (status) status.textContent = '';
 
         button.disabled = true;
         try {
@@ -18328,6 +18348,7 @@
         if (!termsAccepted) {
             termsError.hidden = false;
             const termsCheckbox = document.getElementById('reg-terms-accepted');
+            termsCheckbox.setAttribute('aria-invalid', 'true');
             termsCheckbox.focus();
             termsCheckbox.scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'center' });
             return;

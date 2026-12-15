@@ -284,7 +284,10 @@ test('sign-in prevents duplicate submissions and allows retry after failure', as
     const pending = new Promise((resolve, rejectRequest) => { finish = resolve; reject = rejectRequest; });
     const button = { disabled: false };
     const elements = {
-      'login-submit': button, 'auth-email': { value: ' person@example.test ' }, 'auth-password': { value: 'password' }
+      'login-submit': button,
+      'auth-email': { value: ' person@example.test ', setAttribute() {}, removeAttribute() {}, focus() {}, scrollIntoView() {} },
+      'auth-password': { value: 'password', setAttribute() {}, removeAttribute() {}, focus() {}, scrollIntoView() {} },
+      'login-status': { textContent: '' }
     };
     const requests = [];
     const toasts = [];
@@ -301,7 +304,8 @@ test('sign-in prevents duplicate submissions and allows retry after failure', as
     await context.login();
     assert.equal(button.disabled, false);
     assert.equal(requests.length, 0);
-    assert.equal(toasts.length, 1);
+    assert.equal(toasts.length, 0);
+    assert.equal(elements['login-status'].textContent, 'Complétez votre e-mail et votre mot de passe.');
     toasts.length = 0;
     elements['auth-email'].value = ' person@example.test ';
     const first = context.login();
