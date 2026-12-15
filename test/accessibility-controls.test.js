@@ -55,6 +55,26 @@ test('display preferences apply, persist across pages, translate and reset', { s
     const ready = "document.readyState === 'complete' && !!document.querySelector('.gl-display-settings')";
     const page = await browser.page(origin, ready);
     await page.reduceMotion(false);
+    await page.evaluate(`document.querySelector('main').insertAdjacentHTML('beforeend',
+      '<div id="focus-test"><input type="text"><input type="checkbox"><select><option>Choix</option></select><textarea></textarea><button aria-pressed="true">Activé</button><button role="tab" aria-selected="true">Sélectionné</button><button class="nav-item active">Navigation</button></div>')`);
+    for (const contrast of [false, true]) {
+      await page.evaluate(`document.documentElement.dataset.glHighContrast = '${contrast}'`);
+      for (const selector of ['input[type=text]', 'input[type=checkbox]', 'select', 'textarea',
+        'button[aria-pressed]', 'button[aria-selected]', 'button.nav-item.active']) {
+        const focus = await page.evaluate(`(() => {
+          const element = document.querySelector('#focus-test ${selector}');
+          element.focus({ focusVisible: true });
+          const style = getComputedStyle(element);
+          return { visible: element.matches(':focus-visible'), width: style.outlineWidth,
+            offset: style.outlineOffset, color: style.outlineColor };
+        })()`);
+        assert.deepEqual(focus, { visible: true, width: '3px', offset: '3px',
+          color: contrast ? 'rgb(0, 60, 145)' : 'rgb(22, 59, 114)' }, `${selector}, contrast=${contrast}`);
+      }
+    }
+    await page.evaluate("document.querySelector('#focus-test button.nav-item.active').blur()");
+    assert.equal(await page.evaluate("getComputedStyle(document.querySelector('#focus-test button.nav-item.active')).outlineColor"), 'rgb(0, 0, 0)');
+    await page.evaluate("document.querySelector('#focus-test').remove(); document.documentElement.dataset.glHighContrast = 'false'");
     const appSource = fs.readFileSync(path.join(root, 'app-mobile.html'), 'utf8');
     const start = appSource.indexOf('    function ouvrirSectionSenior(detailsId, targetId)');
     const end = appSource.indexOf('    function ouvrirJournalSenior()', start);

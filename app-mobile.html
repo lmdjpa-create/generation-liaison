@@ -1587,7 +1587,7 @@
             <div class="assistant-chat">
             <details class="senior-disclosure" id="senior-louis-options">
             <summary>Réglages personnels de Lia (Premium)</summary>
-            <p class="helper-text" style="margin:0;">Lia peut lire vos rendez-vous du jour et vous aider à préparer une tâche. Elle ne surveille personne et ne contacte aucun proche ou secours automatiquement.</p>
+            <p class="helper-text" style="margin:0;">Lia ne surveille personne, n’appelle pas les secours et ne remplace pas un professionnel.</p>
             <label class="notification-choice"><input id="senior-louis-consent" type="checkbox"> J’autorise Lia à utiliser mes préférences personnelles.</label>
             <label for="senior-louis-language">Langue</label>
             <select id="senior-louis-language"><option value="fr">Français</option><option value="en">English</option></select>
@@ -1610,12 +1610,14 @@
               </select>
               <div id="senior-louis-generative-controls" hidden>
                 <button type="button" onclick="preparerQuestionLouis('senior-louis')">Préparer sans envoyer</button>
-                <p class="helper-text">Complétez et vérifiez la question avant de l’envoyer. Ne renseignez pas de données de santé ou sensibles. Lia peut se tromper : vérifiez auprès de l’organisme concerné.</p>
+                <p class="helper-text">Lia peut se tromper : vérifiez ses réponses.</p>
                 <label for="senior-louis-message">Votre demande à Lia</label>
                 <textarea id="senior-louis-message" maxlength="1200" required></textarea>
                 <p class="helper-text">Votre demande est envoyée à OpenAI après confirmation. Ne renseignez pas de données de santé ou sensibles.</p>
                 <label class="notification-choice"><input type="checkbox" id="senior-louis-suggest-next-step" checked> Lia peut proposer une prochaine étape facultative</label>
-                <p class="helper-text">Décochez cette option pour limiter la réponse à votre demande. Lia demande votre accord avant de préparer un brouillon et ne l’envoie jamais sans votre choix.</p>
+                <p class="helper-text">Lia demande votre accord avant de préparer ou d’envoyer un brouillon.</p>
+                <details class="senior-disclosure" id="senior-louis-sharing-options">
+                <summary>Options de partage facultatives</summary>
                 <label class="notification-choice"><input type="checkbox" id="senior-louis-include-previous"> Joindre jusqu’aux deux derniers messages de la conversation</label>
                 <p class="helper-text">Facultatif : sans cette option, Lia ne reçoit que votre demande actuelle. Si vous la cochez, les messages précédents disponibles (jusqu’à deux) sont envoyés à OpenAI avec votre demande, après confirmation. Vérifiez qu’ils ne contiennent pas de données de santé ou sensibles. Un « oui » peut alors répondre à la question précédente de Lia.</p>
                 <label class="notification-choice"><input type="checkbox" id="senior-louis-web-search"> Autoriser Lia à rechercher des informations actuelles sur Internet pour cette demande</label>
@@ -1628,6 +1630,7 @@
                   <p class="helper-text">Le résumé est actualisé au moment de l’envoi et peut avoir changé.</p>
                   <p id="senior-louis-today-preview" role="status" aria-live="polite"></p>
                 </div>
+                </details>
                 <button type="submit" id="senior-louis-send" disabled hidden>Envoyer à Lia</button>
               </div>
               <button type="button" onclick="ouvrirPreparationTacheLouis()">Préparer une tâche à vérifier</button>
@@ -2469,7 +2472,7 @@
         <section class="form-card" id="staff-louis-panel">
             <details class="senior-tab-disclosure" id="staff-louis-details">
                 <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon assistant personnel Lia (version payante)</summary>
-                <p class="helper-text">Lia reste informative et ne remplace aucun jugement clinique. Elle ne modifie aucun dossier.</p>
+                <p class="helper-text">Lia ne remplace pas un professionnel et ne modifie aucun dossier.</p>
                 <label class="notification-choice"><input id="staff-louis-consent" type="checkbox"> J’autorise Lia à utiliser mes préférences personnelles.</label>
                 <label for="staff-louis-language">Langue</label>
                 <select id="staff-louis-language"><option value="fr">Français</option><option value="en">English</option></select>
@@ -2489,12 +2492,14 @@
                             <option value="message">Préparer un message</option>
                         </select>
                         <button type="button" onclick="preparerQuestionLouis('staff-louis')">Préparer sans envoyer</button>
-                        <p class="helper-text">Complétez et vérifiez la question avant de l’envoyer. Ne renseignez pas de données de santé ou sensibles. Lia peut se tromper : vérifiez auprès de l’organisme concerné.</p>
+                        <p class="helper-text">Lia peut se tromper : vérifiez ses réponses.</p>
                         <label for="staff-louis-message">Votre demande à Lia</label>
                         <textarea id="staff-louis-message" maxlength="1200" required></textarea>
                         <p class="helper-text">Votre demande est envoyée à OpenAI après confirmation. Ne renseignez pas de données de santé ou sensibles.</p>
                         <label class="notification-choice"><input type="checkbox" id="staff-louis-suggest-next-step" checked> Lia peut proposer une prochaine étape facultative</label>
-                        <p class="helper-text">Décochez cette option pour limiter la réponse à votre demande. Lia demande votre accord avant de préparer un brouillon et ne l’envoie jamais sans votre choix.</p>
+                        <p class="helper-text">Lia demande votre accord avant de préparer ou d’envoyer un brouillon.</p>
+                        <details class="senior-disclosure" id="staff-louis-sharing-options">
+                        <summary>Options de partage facultatives</summary>
                         <label class="notification-choice"><input type="checkbox" id="staff-louis-include-previous"> Joindre jusqu’aux deux derniers messages de la conversation</label>
                         <p class="helper-text">Facultatif : sans cette option, Lia ne reçoit que votre demande actuelle. Si vous la cochez, les messages précédents disponibles (jusqu’à deux) sont envoyés à OpenAI avec votre demande, après confirmation. Vérifiez qu’ils ne contiennent pas de données de santé ou sensibles. Un « oui » peut alors répondre à la question précédente de Lia.</p>
                         <label class="notification-choice"><input type="checkbox" id="staff-louis-web-search"> Autoriser Lia à rechercher des informations actuelles sur Internet pour cette demande</label>
@@ -2505,6 +2510,7 @@
                         <button type="button" id="staff-louis-hide-preview" hidden>Masquer le résumé</button>
                         <p class="helper-text">Le résumé est actualisé au moment de l’envoi et peut avoir changé.</p>
                         <p id="staff-louis-today-preview" role="status" aria-live="polite"></p>
+                        </details>
                         <button type="submit" id="staff-louis-send">Envoyer à Lia</button>
                     </form>
                 </div>
@@ -2564,7 +2570,7 @@
     </div>
     <section class="form-card" id="aidant-home-links" hidden>
         <h2>Lier mon compte à une personne accompagnée</h2>
-        <p>Si vous n’êtes pas tuteur légal, demandez l’accès avec son adresse e-mail. Votre demande marque votre accord ; la personne doit ensuite l’accepter pour lier vos comptes. Les tuteurs légaux doivent contacter l’administration.</p>
+        <p>Votre demande marque votre accord ; la personne doit l’accepter. Tuteur légal : contactez l’administration.</p>
         <button type="button" onclick="switchScreen('settings'); document.getElementById('aidant-links-details').open = true">Gérer mes profils accompagnés</button>
     </section>
     <div class="header-mobile next-visit-card" id="aidant-followed-person" style="flex-direction:row;">
@@ -3257,7 +3263,7 @@
     <section class="form-card" id="personal-louis-panel" hidden>
       <details class="senior-tab-disclosure" id="personal-louis-details">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon assistant personnel Lia (version payante)</summary>
-        <p class="helper-text">Lia reste une intelligence artificielle. Elle ne surveille personne, ne prend aucune décision administrative et ne remplace aucun professionnel. Vos préférences restent liées à ce compte.</p>
+        <p class="helper-text">Lia ne surveille personne et ne remplace pas un professionnel.</p>
         <label class="notification-choice"><input id="personal-louis-consent" type="checkbox"> J’autorise Lia à utiliser mes préférences personnelles pour répondre à mes demandes.</label>
         <label for="personal-louis-language">Langue de Lia</label>
         <select id="personal-louis-language"><option value="fr">Français</option><option value="en">English</option></select>
@@ -3279,12 +3285,14 @@
               <option value="verification">Préparer une liste de vérification</option>
             </select>
             <button type="button" onclick="preparerQuestionLouis('personal-louis')">Préparer sans envoyer</button>
-            <p class="helper-text">Complétez et vérifiez la question avant de l’envoyer. Ne renseignez pas de données de santé ou sensibles. Lia peut se tromper : vérifiez auprès de l’organisme concerné.</p>
+            <p class="helper-text">Lia peut se tromper : vérifiez ses réponses.</p>
             <label for="personal-louis-message">Votre demande à Lia</label>
             <textarea id="personal-louis-message" maxlength="1200" required></textarea>
             <p class="helper-text">Votre demande est envoyée à OpenAI après confirmation. Ne renseignez pas de données de santé ou sensibles.</p>
             <label class="notification-choice"><input type="checkbox" id="personal-louis-suggest-next-step" checked> Lia peut proposer une prochaine étape facultative</label>
-            <p class="helper-text">Décochez cette option pour limiter la réponse à votre demande. Lia demande votre accord avant de préparer un brouillon et ne l’envoie jamais sans votre choix.</p>
+            <p class="helper-text">Lia demande votre accord avant de préparer ou d’envoyer un brouillon.</p>
+            <details class="senior-disclosure" id="personal-louis-sharing-options">
+            <summary>Options de partage facultatives</summary>
             <label class="notification-choice"><input type="checkbox" id="personal-louis-include-previous"> Joindre jusqu’aux deux derniers messages de la conversation</label>
             <p class="helper-text">Facultatif : sans cette option, Lia ne reçoit que votre demande actuelle. Si vous la cochez, les messages précédents disponibles (jusqu’à deux) sont envoyés à OpenAI avec votre demande, après confirmation. Vérifiez qu’ils ne contiennent pas de données de santé ou sensibles. Un « oui » peut alors répondre à la question précédente de Lia.</p>
             <label class="notification-choice"><input type="checkbox" id="personal-louis-web-search"> Autoriser Lia à rechercher des informations actuelles sur Internet pour cette demande</label>
@@ -3295,6 +3303,7 @@
             <button type="button" id="personal-louis-hide-preview" hidden>Masquer le résumé</button>
             <p class="helper-text">Le résumé est actualisé au moment de l’envoi et peut avoir changé.</p>
             <p id="personal-louis-today-preview" role="status" aria-live="polite"></p>
+            </details>
             <button type="submit" id="personal-louis-send">Envoyer à Lia</button>
             <button type="button" id="personal-louis-task-link" onclick="ouvrirPreparationTacheLouis()" hidden>Préparer une tâche à vérifier</button>
             <button type="button" id="personal-louis-task-copy" onclick="copierDemandeVersTacheLouis()" hidden>Copier ma demande dans une note de tâche</button>
@@ -3401,7 +3410,7 @@
             <label for="aidant-senior-select">Changer de personne accompagnée</label>
             <select id="aidant-senior-select"></select>
         </div>
-        <p id="aidant-link-help" class="helper-text">Saisissez l’adresse e-mail de la personne accompagnée pour lui envoyer une invitation à découvrir l’application. Si elle ne possède pas encore de compte, faites une nouvelle demande après son inscription. Elle devra l’accepter avant que vous puissiez consulter son profil.</p>
+        <p id="aidant-link-help" class="helper-text">La personne doit accepter votre demande. Si elle n’a pas encore de compte, réessayez après son inscription.</p>
         <p class="helper-text"><a href="/centre-aide.html#help-request" target="_blank" rel="noopener noreferrer">Aide pour demander l’accès à un profil (nouvel onglet)</a></p>
         <p class="helper-text"><a href="/centre-aide.html#help-removal" target="_blank" rel="noopener noreferrer">Aide pour retirer un accès (nouvel onglet)</a></p>
         <form id="aidant-link-form" class="form-grid">
@@ -3410,7 +3419,7 @@
             <button type="submit">Demander l’accès</button>
         </form>
         <p id="aidant-link-status" class="helper-text" role="status" aria-live="polite"></p>
-        <p id="aidant-guardian-link-help" class="helper-text" style="display:none;">Pour un tuteur légal, l’administration vérifie les justificatifs et associe le profil de la personne accompagnée à son compte. Les autres proches n’obtiennent pas automatiquement l’accès.</p>
+        <p id="aidant-guardian-link-help" class="helper-text" style="display:none;">Tuteur légal : l’administration vérifie vos justificatifs et associe le profil. Les autres proches n’y ont pas automatiquement accès.</p>
         <div id="aidant-link-management" aria-live="polite">Chargement des profils…</div>
         <button type="button" id="aidant-links-refresh">Actualiser</button>
       </details>
@@ -9644,7 +9653,8 @@
         window.addEventListener('generationliaisonlanguagechange', afficherPreparationInscription);
         window.addEventListener('generationliaisonlanguagechange', () => actualiserVoixLouis());
         window.speechSynthesis?.addEventListener?.('voiceschanged', () => actualiserVoixLouis());
-        for (const id of ['senior-assistant-details', 'senior-louis-options', 'personal-louis-details', 'staff-louis-details']) {
+        for (const id of ['senior-assistant-details', 'senior-louis-options', 'personal-louis-details', 'staff-louis-details',
+            'senior-louis-sharing-options', 'personal-louis-sharing-options', 'staff-louis-sharing-options']) {
             const details = document.getElementById(id);
             details.addEventListener('toggle', () => {
                 if (!details.open) effacerApercuLouis();
@@ -19358,8 +19368,10 @@
     }
 
     function configurerExplicationsTemporisees() {
-        document.querySelectorAll('.senior-explanation').forEach(details => {
+        document.querySelectorAll('.senior-explanation:not([data-help-enhanced])').forEach(details => {
             let timer = null;
+            let pointerInside = false;
+            let restoringFocus = false;
             const clearTimer = () => {
                 if (timer !== null) {
                     clearTimeout(timer);
@@ -19367,24 +19379,54 @@
                 }
             };
             const ouvrirApresDelai = () => {
-                clearTimer();
+                if (restoringFocus || details.open || timer !== null) return;
                 timer = setTimeout(() => {
+                    timer = null;
                     if (details.open) return;
                     details.dataset.helpHoverOpen = 'true';
                     details.open = true;
                 }, 2000);
             };
-            const fermerApresSortie = () => {
+            const fermerApresSortie = (event = {}) => {
+                if (event.relatedTarget && details.contains(event.relatedTarget)) return;
+                if (event.type === 'pointerleave' && document.activeElement && details.contains(document.activeElement)) return;
+                if (event.type === 'focusout' && pointerInside) return;
                 clearTimer();
                 if (details.dataset.helpHoverOpen === 'true') {
                     details.open = false;
                     delete details.dataset.helpHoverOpen;
                 }
             };
-            details.addEventListener('pointerenter', ouvrirApresDelai);
-            details.addEventListener('pointerleave', fermerApresSortie);
+            const summary = details.querySelector('summary');
+            if (summary) summary.addEventListener('click', () => {
+                clearTimer();
+                delete details.dataset.helpHoverOpen;
+            });
+            details.addEventListener('pointerenter', (event = {}) => {
+                if (event.pointerType === 'touch') return;
+                pointerInside = true;
+                ouvrirApresDelai();
+            });
+            details.addEventListener('pointerleave', (event = {}) => {
+                if (event.pointerType === 'touch') return;
+                pointerInside = false;
+                fermerApresSortie(event);
+            });
             details.addEventListener('focusin', ouvrirApresDelai);
             details.addEventListener('focusout', fermerApresSortie);
+            document.addEventListener('keydown', event => {
+                if (event.key !== 'Escape') return;
+                clearTimer();
+                if (!details.open) return;
+                const restore = summary && document.activeElement !== summary && details.contains(document.activeElement);
+                details.open = false;
+                delete details.dataset.helpHoverOpen;
+                if (restore) {
+                    restoringFocus = true;
+                    try { summary.focus({ preventScroll: true }); }
+                    finally { restoringFocus = false; }
+                }
+            });
         });
     }
 

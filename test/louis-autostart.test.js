@@ -452,7 +452,8 @@ test('hiding a daily preview cancels a pending result without changing sharing c
 });
 
 test('closing Lia options clears the preview and discards a pending response', async () => {
-  for (const id of ['senior-assistant-details', 'senior-louis-options', 'personal-louis-details', 'staff-louis-details']) {
+  for (const id of ['senior-assistant-details', 'senior-louis-options', 'personal-louis-details', 'staff-louis-details',
+    'senior-louis-sharing-options', 'personal-louis-sharing-options', 'staff-louis-sharing-options']) {
     const view = createContext();
     let resolve;
     view.context.planningRequest = () => new Promise(done => { resolve = done; });

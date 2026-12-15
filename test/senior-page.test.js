@@ -71,11 +71,18 @@ test('senior explanations stay closed until hover or focus lasts two seconds', (
     open: false,
     dataset: {},
     listeners: {},
+    querySelector() { return { addEventListener() {} }; },
     addEventListener(type, handler) { this.listeners[type] = handler; }
   };
   let timer;
   const context = {
-    document: { querySelectorAll: () => [details] },
+    document: {
+      querySelectorAll: selector => {
+        assert.equal(selector, '.senior-explanation:not([data-help-enhanced])');
+        return [details];
+      },
+      addEventListener() {}
+    },
     setTimeout(callback, delay) {
       assert.equal(delay, 2000);
       timer = callback;
@@ -2332,7 +2339,7 @@ test('senior feature sections retain their content and can open programmatically
 
 test('senior chat availability hides OpenAI controls but keeps local assistance available', () => {
   assert.match(source, /<summary>Réglages personnels de Lia \(Premium\)<\/summary>/);
-  assert.match(source, /Lia peut lire vos rendez-vous du jour et vous aider à préparer une tâche/);
+  assert.match(source, /Lia ne surveille personne, n’appelle pas les secours et ne remplace pas un professionnel/);
   const seniorForm = extract('<form id="senior-louis-form"', '</form>');
   const generativeControlsEnd = seniorForm.indexOf('</div>', seniorForm.indexOf('id="senior-louis-generative-controls"'));
   const taskPreparation = seniorForm.indexOf('onclick="ouvrirPreparationTacheLouis()"');

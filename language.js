@@ -2787,6 +2787,20 @@
     'Actualiser les profils': 'Refresh profiles',
     'Gérer mes profils accompagnés': 'Manage my linked profiles',
     'Mes profils accompagnés': 'My linked profiles',
+    'Votre demande marque votre accord ; la personne doit l’accepter. Tuteur légal : contactez l’administration.':
+      'Your request confirms your agreement; the person must accept it. Legal guardian: contact the administration.',
+    'La personne doit accepter votre demande. Si elle n’a pas encore de compte, réessayez après son inscription.':
+      'The person must accept your request. If they do not have an account yet, try again after they register.',
+    'Tuteur légal : l’administration vérifie vos justificatifs et associe le profil. Les autres proches n’y ont pas automatiquement accès.':
+      'Legal guardian: the administration verifies your documents and links the profile. Other loved ones do not automatically gain access.',
+    'Options de partage facultatives': 'Optional sharing settings',
+    'Lia ne surveille personne, n’appelle pas les secours et ne remplace pas un professionnel.':
+      'Lia does not monitor anyone, call emergency services or replace a professional.',
+    'Lia ne remplace pas un professionnel et ne modifie aucun dossier.': 'Lia does not replace a professional or change any records.',
+    'Lia ne surveille personne et ne remplace pas un professionnel.': 'Lia does not monitor anyone or replace a professional.',
+    'Lia peut se tromper : vérifiez ses réponses.': 'Lia can make mistakes: check its answers.',
+    'Lia demande votre accord avant de préparer ou d’envoyer un brouillon.':
+      'Lia asks for your consent before preparing or sending a draft.',
     'Saisissez l’adresse e-mail de la personne accompagnée pour lui envoyer une invitation à découvrir l’application. Si elle ne possède pas encore de compte, faites une nouvelle demande après son inscription. Elle devra l’accepter avant que vous puissiez consulter son profil.':
       'Enter the email address of the person receiving support to invite them to discover the app. If they do not have an account yet, make a new request after they register. They must accept it before you can view their profile.',
     'Adresse e-mail de la personne accompagnée': 'Email address of the person receiving support',

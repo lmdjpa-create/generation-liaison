@@ -6,6 +6,7 @@
       if (!summary || !bubble) return;
       const selector = details.getAttribute('data-help-for');
       const targets = selector ? [...document.querySelectorAll(selector)] : [summary];
+      const triggers = [...new Set([...targets, summary])];
       if (!bubble.id) bubble.id = `gl-help-description-${index + 1}`;
       if (!bubble.hasAttribute('tabindex')) bubble.setAttribute('tabindex', '0');
       for (const target of targets) {
@@ -15,6 +16,8 @@
         }
       }
       let timer = null;
+      let timerTarget = null;
+      const hovering = new Set();
       let automatic = false;
       let mouseOpened = false;
       let lastPointerType = null;
@@ -24,6 +27,7 @@
       function cancelTimer() {
         clearTimeout(timer);
         timer = null;
+        timerTarget = null;
       }
 
       function position() {
@@ -44,20 +48,29 @@
       }
 
       function schedule(target) {
+        if (details.open || details.parentElement.closest('details:not([open])')) {
+          cancelTimer();
+          return;
+        }
+        if (timer !== null && timerTarget === target) return;
         cancelTimer();
-        if (details.open || details.parentElement.closest('details:not([open])')) return;
+        timerTarget = target;
         timer = setTimeout(() => {
+          timer = null;
+          timerTarget = null;
+          if (details.open || details.parentElement.closest('details:not([open])')) return;
           anchor = target;
           automatic = true;
           details.open = true;
           position();
-          timer = null;
         }, 2000);
       }
 
       function leave(event) {
-        cancelTimer();
         const next = event.relatedTarget;
+        const focused = event.type === 'focusout' ? next : document.activeElement;
+        if (timer !== null && (hovering.size || triggers.some(target => target.contains(focused)))) return;
+        cancelTimer();
         if (next && (details.contains(next) || targets.some(target => target.contains(next)))) return;
         const focusInsideContent = details.contains(document.activeElement) && document.activeElement !== summary;
         if (mouseOpened && event.pointerType === 'mouse' && !focusInsideContent) {
@@ -65,21 +78,27 @@
           mouseOpened = false;
           automatic = false;
         } else if (automatic && !details.contains(document.activeElement) &&
-                   !targets.some(target => target === document.activeElement)) {
+                   !targets.some(target => target.contains(document.activeElement))) {
           details.open = false;
           automatic = false;
         }
       }
 
-      for (const target of new Set([...targets, summary])) {
+      for (const target of triggers) {
         target.addEventListener('pointerenter', event => {
-          if (event.pointerType !== 'touch') schedule(target);
+          if (event.pointerType !== 'touch') {
+            hovering.add(target);
+            schedule(target);
+          }
         });
-        target.addEventListener('pointerleave', leave);
+        target.addEventListener('pointerleave', event => {
+          hovering.delete(target);
+          leave(event);
+        });
         target.addEventListener('focus', () => {
           if (!restoringFocus) schedule(target);
         });
-        target.addEventListener('blur', leave);
+        target.addEventListener('focusout', leave);
         if (target !== summary) target.addEventListener('click', () => {
           cancelTimer();
           if (automatic) details.open = false;
