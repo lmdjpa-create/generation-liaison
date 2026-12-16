@@ -1751,6 +1751,7 @@ test('English safety inbox translates the known automatic alert but not personal
   const alert = 'Le senior n’a pas répondu à la question de sécurité après sa vérification de bien-être. Veuillez essayer de le joindre. L’application n’a pas appelé les secours et ne peut pas vérifier son état.';
   const translated = 'The senior did not answer the safety question after their wellbeing check-in. Please try to contact them. The app did not call emergency services and cannot verify their condition.';
   const context = {
+    mettreAJourAccueilPersonnalise() {},
     window: app.window, connectedUser: { id: 'alice', role: 'aidant' }, inboxLoadId: 0,
     document: { getElementById: element, createElement: node },
     makeTextElement: (tag, text) => ({ tag, textContent: text }),

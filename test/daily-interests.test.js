@@ -33,6 +33,9 @@ function setup() {
     return nodes.get(id);
   }
   const context = {
+    etatAccueilPersonnalise: new Map(),
+    revisionRappelDecouverte: 0,
+    enregistrementRappelDecouverte: false,
     document: { getElementById: node },
     window: { generationLiaisonTranslate: value => value, generationLiaisonTranslateError: (message, fallback) => message || fallback },
     connectedUser: { id: 'one', role: 'senior' },

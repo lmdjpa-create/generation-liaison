@@ -540,6 +540,7 @@ test('daily caregiver summary shows only current profile data and reports partia
   };
   const firstResolvers = [];
   const context = {
+    mettreAJourAccueilPersonnalise() {},
     connectedUser: { id: 'user', role: 'aidant' }, activeSeniorProfileId: 'old', aidantSummaryLoadId: 0, aidantSummaryContext: '',
     document: { getElementById },
     window: { generationLiaisonTranslate: value => value, generationLiaisonLocale: () => 'fr-FR' },
@@ -606,6 +607,7 @@ test('senior summary uses the calendar and accessible updates without requesting
   const elements = new Map();
   const paths = [];
   const context = {
+    mettreAJourAccueilPersonnalise() {},
     connectedUser: { id: 'senior', role: 'senior', seniorId: 'profile' },
     activeSeniorProfileId: '', aidantSummaryLoadId: 0, aidantSummaryContext: '',
     document: { getElementById(id) { if (!elements.has(id)) elements.set(id, { textContent: '' }); return elements.get(id); } },
@@ -669,6 +671,7 @@ test('senior today summary removes past dates without deleting data and refreshe
     { title: 'Demain à Paris', scheduledAt: '2028-02-29T23:30:00Z' }
   ];
   const context = {
+    mettreAJourAccueilPersonnalise() {},
     connectedUser: { id: 'senior', role: 'senior', seniorId: 'profile' },
     activeSeniorProfileId: '', aidantSummaryLoadId: 0, aidantSummaryContext: '',
     document: { getElementById }, window: { generationLiaisonTranslate: value => value, generationLiaisonLocale: () => 'fr-FR' },

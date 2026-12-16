@@ -370,7 +370,9 @@ test('external notifications use fixed text across channels while keeping urgent
     } },
     module: { exports: {} }, URL, console
   };
-  vm.runInNewContext(`${source}\nglobalThis.testDeliver = deliver;`, context);
+  vm.runInNewContext(`${source}\nglobalThis.testDeliver = deliver; globalThis.testExternalNotification = externalNotification;`, context);
+  assert.match(context.testExternalNotification('discovery_reminder', 'fr').body, /rappel pour découvrir/);
+  assert.match(context.testExternalNotification('discovery_reminder', 'en').body, /reminder to explore/);
   const delivery = {
     title: 'Secret personnel : Alice',
     notification_id: 'notification-id',

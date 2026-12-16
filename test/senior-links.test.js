@@ -174,6 +174,74 @@ test('senior urgent-call controls report disabled service in a real browser',
     assert.equal(await page.evaluate("document.getElementById('urgent-aidant-end').hidden"), true);
   });
 
+test('senior discovers an activity, prepares sharing and controls reminders in a real browser',
+  { skip: !browserPath, timeout: 60000 }, async t => {
+    const account = await register('discovery-browser-senior@example.test', 'senior');
+    const close = await register('discovery-browser-aidant@example.test', 'aidant');
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const page = await browser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
+    await page.viewport(375, 750);
+    await page.fill('#auth-email', account.user.email);
+    await page.fill('#auth-password', 'a-test-password-123');
+    await page.click('#login-submit');
+    await page.wait("document.querySelector('#screen-senior.active') && document.querySelector('#senior-discovery-choices button')", 30000);
+    await page.click('#device-permission-intro [onclick="terminerAutorisationsAppareil()"]');
+    await page.click("#senior-discovery-choices button[onclick=\"choisirDecouverte('recette')\"]");
+    assert.match(await page.text('#senior-discovery-result'), /allergies/);
+    await page.clickText('#senior-discovery-result', 'Partager avec un proche');
+    assert.equal(await page.evaluate("document.getElementById('message-discovery-senior').hidden"), false);
+    await page.wait("document.getElementById('message-status-senior').textContent.includes('Aucun contact')");
+    await page.evaluate("document.getElementById('message-discovery-senior').scrollIntoView({block:'center',behavior:'instant'})");
+    await page.click('#message-discovery-senior');
+    assert.match(await page.text('#message-status-senior'), /Choisissez un correspondant/);
+    assert.equal(await page.evaluate("document.getElementById('message-text-senior').value"), '');
+    await db.query(`INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
+      VALUES ($1, $2, $1)`, [close.user.id, account.user.seniorId]);
+    assert.equal(await page.evaluate("chargerCorrespondants('senior')"), true);
+    await page.select('#message-contact-senior', close.user.id);
+    await page.fill('#message-text-senior', 'Bonjour');
+    await page.click('#message-discovery-senior');
+    assert.match(await page.evaluate("document.getElementById('message-text-senior').value"), /^Bonjour\n\nUne recette à découvrir/);
+    assert.equal((await request(`/api/messages/${account.user.id}`, { user: close })).data.messages.length, 0);
+    assert.equal((await request('/api/account/discovery-reminder', { user: account })).data.frequency, 'off');
+    await page.evaluate("switchScreen('senior')");
+    await page.click('[onclick="ouvrirReglagesDecouvertes()"]');
+    await page.wait("!document.getElementById('discovery-reminder-save').disabled");
+    await page.select('#discovery-reminder-frequency', 'weekly');
+    await page.evaluate("document.getElementById('discovery-reminder-save').scrollIntoView({block:'center',behavior:'instant'})");
+    await page.wait("(() => { const e=document.getElementById('discovery-reminder-save'),r=e.getBoundingClientRect(); return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2) === e; })()");
+    await page.click('#discovery-reminder-save');
+    await page.wait("document.getElementById('discovery-reminder-status').textContent.includes('enregistré')");
+    assert.equal((await request('/api/account/discovery-reminder', { user: account })).data.frequency, 'weekly');
+    await page.select('#discovery-reminder-frequency', 'off');
+    await page.click('#discovery-reminder-save');
+    await page.wait("document.getElementById('discovery-reminder-status').textContent.includes('enregistré')");
+    assert.equal((await request('/api/account/discovery-reminder', { user: account })).data.frequency, 'off');
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+  });
+
+test('caregiver shortcuts open authorized tasks and shared updates in a real browser',
+  { skip: !browserPath, timeout: 60000 }, async t => {
+    const senior = await register('discovery-shortcuts-senior@example.test', 'senior');
+    const aidant = await register('discovery-shortcuts-aidant@example.test', 'aidant');
+    await db.query(`INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
+      VALUES ($1, $2, $1)`, [aidant.user.id, senior.user.seniorId]);
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const page = await browser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
+    await page.viewport(375, 750);
+    await page.fill('#auth-email', aidant.user.email);
+    await page.fill('#auth-password', 'a-test-password-123');
+    await page.click('#login-submit');
+    await page.wait("document.querySelector('#screen-aidant.active') && !document.getElementById('aidant-tasks-shortcut').hidden", 30000);
+    await page.click('#device-permission-intro [onclick="terminerAutorisationsAppareil()"]');
+    await page.click('#aidant-tasks-shortcut');
+    assert.equal(await page.evaluate("document.getElementById('aidant-tasks-details').open"), true);
+    await page.click('#aidant-news-shortcut');
+    assert.equal(await page.evaluate("document.getElementById('aidant-checkins-details').open"), true);
+  });
+
 test('independent administration links require full admin rights and a safe configured URL', async () => {
   const adminUser = await register('independent-admin@example.test', 'senior');
   const member = await register('independent-member@example.test', 'senior');

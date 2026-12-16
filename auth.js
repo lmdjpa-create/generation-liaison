@@ -242,6 +242,13 @@ function createAuthService(pool) {
           ADD COLUMN IF NOT EXISTS sms_notifications_consent_at TIMESTAMPTZ;
         ALTER TABLE app_users ADD COLUMN IF NOT EXISTS task_reminders_enabled BOOLEAN NOT NULL DEFAULT FALSE;
         ALTER TABLE app_users
+          ADD COLUMN IF NOT EXISTS discovery_reminder_frequency VARCHAR(8) NOT NULL DEFAULT 'off'
+            CHECK (discovery_reminder_frequency IN ('off', 'daily', 'weekly')),
+          ADD COLUMN IF NOT EXISTS discovery_reminder_next_date DATE;
+        CREATE INDEX IF NOT EXISTS app_users_discovery_reminder_due_idx
+          ON app_users (discovery_reminder_next_date, id)
+          WHERE discovery_reminder_frequency IN ('daily', 'weekly') AND is_active = TRUE;
+        ALTER TABLE app_users
           ADD COLUMN IF NOT EXISTS daily_digest_enabled BOOLEAN NOT NULL DEFAULT FALSE,
           ADD COLUMN IF NOT EXISTS daily_digest_last_sent DATE;
         ALTER TABLE app_users
