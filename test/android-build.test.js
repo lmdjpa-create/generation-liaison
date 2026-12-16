@@ -31,6 +31,9 @@ test('Android web assets omit downloadable builds, including stale files from a 
     assert.equal(fs.existsSync(path.join(fixture, 'dist', 'manifest.webmanifest')), true);
     assert.equal(fs.readFileSync(path.join(fixture, 'dist', 'ads.txt'), 'utf8'),
       fs.readFileSync(path.join(root, 'ads.txt'), 'utf8'));
+    const webAgenda = fs.readFileSync(path.join(fixture, 'dist', 'evenements', 'index.html'), 'utf8');
+    assert.match(webAgenda, /<meta name="referrer" content="strict-origin">/);
+    assert.match(webAgenda, /<a href="https:\/\/generation-liaison\.fr\/privacy-policy\.html">Politique de confidentialité<\/a>/);
     for (const file of ['centre-aide.html', 'centre-aide.js']) {
       assert.equal(fs.existsSync(path.join(fixture, 'dist', file)), true);
     }
@@ -45,12 +48,18 @@ test('Android web assets omit downloadable builds, including stale files from a 
     }
     const android = build(['--android']);
     assert.equal(android.status, 0, android.stderr);
+    const androidAgenda = fs.readFileSync(path.join(fixture, 'dist', 'evenements', 'index.html'), 'utf8');
+    assert.match(androidAgenda, /<meta name="referrer" content="no-referrer">/);
+    assert.match(androidAgenda, /<a href="https:\/\/generation-liaison\.fr\/privacy-policy\.html">Politique de confidentialité<\/a>/);
     for (const file of ['app-generation-liaison.apk', 'app-generation-liaison.aab']) {
       assert.equal(fs.existsSync(path.join(fixture, 'dist', file)), false);
     }
     assert.match(fs.readFileSync(path.join(fixture, 'dist', 'app-mobile.html'), 'utf8'), /generation-liaison\.onrender\.com/);
     const ios = build(['--ios']);
     assert.equal(ios.status, 0, ios.stderr);
+    const iosAgenda = fs.readFileSync(path.join(fixture, 'dist', 'evenements', 'index.html'), 'utf8');
+    assert.match(iosAgenda, /<meta name="referrer" content="no-referrer">/);
+    assert.match(iosAgenda, /<a href="https:\/\/generation-liaison\.fr\/privacy-policy\.html">Politique de confidentialité<\/a>/);
     for (const file of ['app-generation-liaison.apk', 'app-generation-liaison.aab']) {
       assert.equal(fs.existsSync(path.join(fixture, 'dist', file)), false);
     }
