@@ -123,6 +123,12 @@ async function launchBrowser() {
         await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point }, sessionId);
         await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point }, sessionId);
       };
+      result.pressKey = async (key, windowsVirtualKeyCode) => {
+        await send('Page.bringToFront', {}, sessionId);
+        const event = { key, code: key, windowsVirtualKeyCode };
+        await send('Input.dispatchKeyEvent', { type: 'keyDown', ...event }, sessionId);
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', ...event }, sessionId);
+      };
       result.fill = async (selector, value) => {
         await send('Page.bringToFront', {}, sessionId);
         await result.evaluate(`(() => {

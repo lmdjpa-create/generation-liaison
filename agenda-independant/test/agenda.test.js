@@ -40,6 +40,10 @@ test('public sitemap lists only the canonical agenda page', async () => {
   assert.match(html, /<title>Agenda près de chez vous : sorties et brocantes \| Génération Liaison<\/title>/u);
   assert.match(html, /<meta property="og:title" content="Agenda près de chez vous \| Génération Liaison">/u);
   assert.match(html, /<h2 id="comment-chercher">Comment trouver une sortie près de chez vous \?<\/h2>/u);
+  assert.match(html, /<nav class="quick-links"[^>]*>[\s\S]*?<a href="#comment-chercher">Comment chercher<\/a>[\s\S]*?<\/nav>/u);
+  assert.match(html, /choisissez une distance puis relancez la recherche avec « Rechercher les événements »/u);
+  assert.match(html, /Si vous modifiez le type d’événement, relancez également la recherche\. Les dates s’appliquent immédiatement, mais seulement à la page affichée/u);
+  assert.match(html, /Un lien direct vers l’événement n’est pas toujours disponible/u);
   assert.match(html, /couverture est partielle.*Vérifiez les dates et le lieu auprès de la source/us);
   assert.match(html, /href="#national">Rechercher une sortie par commune<\/a>/u);
   assert.match(html, /href="#autres">Consulter les agendas locaux<\/a>/u);
@@ -1648,11 +1652,33 @@ test('public site automatically displays and updates a bounded national preview'
   t.after(() => browser.close());
   const base = `http://127.0.0.1:${server.address().port}/`;
   const page = await browser.page(base, "document.querySelectorAll('#national-results article').length === 1");
+  await page.viewport(320, 800);
+  assert.equal(await page.evaluate(`(() => {
+    const nav = document.querySelector('.quick-links');
+    return [...nav.querySelectorAll('a')].every(link => {
+      const rect = link.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= document.documentElement.clientWidth;
+    });
+  })()`), true);
+  await page.evaluate("document.querySelector('.quick-links a[href=\"#autres\"]').focus()");
+  await page.pressKey('Tab', 9);
+  assert.equal(await page.evaluate("document.activeElement.matches('.quick-links a[href=\"#comment-chercher\"]:focus-visible') && getComputedStyle(document.activeElement).outlineStyle !== 'none'"), true);
+  await page.pressKey('Enter', 13);
+  await page.wait("location.hash === '#comment-chercher'");
+  const guidePosition = await page.evaluate(`(() => {
+    const rect = document.querySelector('#comment-chercher').getBoundingClientRect();
+    return { top: rect.top, bottom: rect.bottom, height: innerHeight, scrollY };
+  })()`);
+  assert.ok(guidePosition.bottom > 0 && guidePosition.top < guidePosition.height, JSON.stringify(guidePosition));
+  await page.pressKey('Tab', 9);
+  assert.equal(await page.evaluate("document.activeElement.matches('section[aria-labelledby=\"comment-chercher\"] a[href=\"#national\"]')"), true);
+  await page.viewport(1200, 900);
   assert.equal(await page.text('#national-status'), '');
   assert.doesNotMatch(await page.text('.primary-search'), /Un aperçu national de DATAtourisme se charge automatiquement/u);
   assert.match(await page.text('footer'), /DATAtourisme.*adresse IP.*couverture est partielle/u);
   assert.match(await page.text('#national-results'), /Une description accessible sur place/u);
   assert.equal(await page.evaluate("document.querySelectorAll('#national-results img').length"), 0);
+  assert.equal(await page.evaluate("document.querySelectorAll('#national-results .event-details a').length"), 0);
   for (const [incoming, expected] of [
     ['https://generation-liaison.fr', 'https://generation-liaison.fr'],
     ['https://generation-liaison.onrender.com', 'https://generation-liaison.onrender.com'],
