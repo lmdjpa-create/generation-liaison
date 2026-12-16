@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const net = require('node:net');
+const http = require('node:http');
 const { Pool } = require('pg');
 const { after, before, test } = require('node:test');
 const app = require('../server');
@@ -166,6 +167,7 @@ test('public agenda exposes a single canonical URL and serves its resources', as
     const response = await fetch(`${baseUrl}${route}`);
     assert.equal(response.status, 200);
     const html = await response.text();
+    assert.match(html, /<meta name="referrer" content="strict-origin">/);
     assert.match(html, /<link rel="canonical" href="https:\/\/lmdjpa-create\.github\.io\/generation-liaison\/">/);
     assert.match(html, /<title>Agenda près de chez vous : sorties et brocantes \| Génération Liaison<\/title>/);
     for (const [file, attribute, contentType] of [
@@ -183,6 +185,28 @@ test('public agenda exposes a single canonical URL and serves its resources', as
       assert.match(resource.headers.get('content-type'), contentType);
     }
   }
+});
+
+test('public agenda sends only its origin by default and omits referrers for protected requests', {
+  skip: !browserPath, timeout: 60000
+}, async t => {
+  const referrers = [];
+  const receiver = http.createServer((req, res) => {
+    referrers.push(req.headers.referer || '');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.end('ok');
+  });
+  await new Promise(resolve => receiver.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => receiver.close(resolve)));
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.page(`${baseUrl}/evenements/?example=private-value`, "document.readyState === 'complete'");
+  const url = `http://127.0.0.1:${receiver.address().port}/probe`;
+  await page.evaluate(`(async () => {
+    await fetch(${JSON.stringify(url)});
+    await fetch(${JSON.stringify(url)}, { referrerPolicy: 'no-referrer' });
+  })()`);
+  assert.deepEqual(referrers, [`${baseUrl}/`, '']);
 });
 
 test('public profile pages describe their audiences and keep canonical URLs', async () => {

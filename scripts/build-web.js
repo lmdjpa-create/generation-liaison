@@ -91,6 +91,13 @@ const agendaOutput = path.join(output, 'evenements');
 const agendaDocs = path.join(root, 'docs');
 fs.mkdirSync(agendaOutput, { recursive: true });
 let agendaPage = fs.readFileSync(path.join(agendaDocs, 'index.html'), 'utf8');
+if (!buildNative) {
+  const referrer = '<meta name="referrer" content="no-referrer">';
+  if (agendaPage.split(referrer).length !== 2) {
+    throw new Error('Public agenda referrer policy is missing or duplicated.');
+  }
+  agendaPage = agendaPage.replace(referrer, '<meta name="referrer" content="strict-origin">');
+}
 agendaPage = agendaPage.replace(
   /(href|src)="(consultation\.css|public\.js)(\?[^"]*)?"/g,
   '$1="/evenements/$2$3"'
