@@ -25,7 +25,7 @@ before(async () => {
     'simulation-louis-autonome.html', 'maquette-carnet-sante.html',
     'presentation-senior.html', 'presentation-proches.html', 'presentation-intervenants.html', 'presentation-residences.html', 'presentation.css',
     'admin.html', 'privacy-policy.html', 'cgu.html', 'cgv.html',     'language.js', 'manifest.webmanifest',
-    'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'centre-aide.js', 'help-bubbles.js', 'push-service-worker.js', 'homepage-images', 'riddle-images', 'downloads', 'scripts', 'docs'
+    'ads.txt', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'centre-aide.js', 'help-bubbles.js', 'push-service-worker.js', 'homepage-images', 'riddle-images', 'downloads', 'scripts', 'docs'
   ]) {
     fs.cpSync(path.join(projectRoot, entry), path.join(androidFixture, entry), { recursive: true });
   }
@@ -203,6 +203,13 @@ test('public profile pages describe their audiences and keep canonical URLs', as
       assert.match(html, /pas aux données de santé/);
     }
   }
+});
+
+test('serves the authorized advertising sellers file at the domain root', async () => {
+  const response = await fetch(`${baseUrl}/ads.txt`);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /text\/plain/);
+  assert.equal(await response.text(), fs.readFileSync(path.join(projectRoot, 'ads.txt'), 'utf8'));
 });
 
 test('sitemap lists accessible canonical public pages without noindex directives', async () => {
