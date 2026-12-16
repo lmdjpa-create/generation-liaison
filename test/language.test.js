@@ -3954,8 +3954,9 @@ test('visit progress translates labels without changing personal notes', () => {
 test('draft sales terms translate completely and retain the French version', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'cgv.html'), 'utf8');
   assert.match(html, /<script src="\/language\.js" defer><\/script>/);
+  assert.match(html, /Numéro SIRET : <strong>133 545 038 00019<\/strong>/);
   const body = html.match(/<body>([\s\S]*?)<\/body>/)[1];
-  const unchanged = new Set(['← Génération Liaison', 'mail@generation-liaison.fr', 'M. Pina Pierre', '133 545 038', 'R.C.S. Auch', 'FR3201.133545038', '.', ';']);
+  const unchanged = new Set(['← Génération Liaison', 'mail@generation-liaison.fr', 'M. Pina Pierre', '133 545 038', '133 545 038 00019', 'R.C.S. Auch', 'FR3201.133545038', '.', ';']);
   const texts = body.split(/<[^>]*>/).map(text => text.trim()).filter(text => text && !unchanged.has(text));
   const app = setup('en', texts);
   for (let i = 0; i < texts.length; i++) {
@@ -3970,8 +3971,9 @@ test('draft sales terms translate completely and retain the French version', () 
 test('draft terms of use translate completely and preserve safety limitations', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'cgu.html'), 'utf8');
   assert.match(html, /<script src="\/language\.js" defer><\/script>/);
+  assert.match(html, /Numéro SIRET : <strong>133 545 038 00019<\/strong>/);
   const body = html.match(/<body>([\s\S]*?)<\/body>/)[1];
-  const unchanged = new Set(['← Génération Liaison', 'mail@generation-liaison.fr', 'M. Pina Pierre', '133 545 038', 'R.C.S. Auch', 'FR3201.133545038', '.', ';']);
+  const unchanged = new Set(['← Génération Liaison', 'mail@generation-liaison.fr', 'M. Pina Pierre', '133 545 038', '133 545 038 00019', 'R.C.S. Auch', 'FR3201.133545038', '.', ';']);
   const texts = body.split(/<[^>]*>/).map(text => text.trim()).filter(text => text && !unchanged.has(text));
   const app = setup('en', texts);
   for (let i = 0; i < texts.length; i++) {
