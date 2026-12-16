@@ -6345,7 +6345,7 @@ test('today inbox shows received messages and opens the selected conversation', 
     ouvrirConversation: async (role, id) => { opened.push([role, id]); return true; },
     showToast: message => { throw new Error(message); }
   };
-  vm.runInNewContext(extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role,'), context);
+  vm.runInNewContext(`function mettreAJourAccueilPersonnalise() {}\n${extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role,')}`, context);
   await context.chargerBoiteReception('aidant');
   const [card, safety, other, limitNotice] = element('aidant-today-inbox').children;
   assert.equal(safety.children[0].textContent, 'Message automatique pour Marie');
@@ -6418,7 +6418,7 @@ test('senior inbox filters unread conversations without hiding older-message lim
     makeTextElement: (tag, text) => ({ tag, textContent: text }),
     formatDateTime: value => value
   };
-  vm.runInNewContext(extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role,'), context);
+  vm.runInNewContext(`function mettreAJourAccueilPersonnalise() {}\n${extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role,')}`, context);
   await context.chargerBoiteReception('senior');
   let cards = element('senior-today-inbox').children.filter(card =>
     typeof card.className === 'string' && card.className.includes('today-inbox-item'));
@@ -6464,7 +6464,7 @@ test('today inbox distinguishes failed conversations from automatic messages', a
     },
     makeTextElement: (tag, text) => ({ tag, textContent: text })
   };
-  vm.runInNewContext(extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role,'), context);
+  vm.runInNewContext(`function mettreAJourAccueilPersonnalise() {}\n${extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role,')}`, context);
   await context.chargerBoiteReception('aidant');
   const children = element('aidant-today-inbox').children;
   assert.equal(children[0].textContent, 'Les conversations n’ont pas pu être chargées.');
@@ -6496,7 +6496,7 @@ test('English inbox translates interface text without changing message content',
     traduireMessageSecurite: text => text,
     formatDateTime: value => value
   };
-  vm.runInNewContext(extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role,'), context);
+  vm.runInNewContext(`function mettreAJourAccueilPersonnalise() {}\n${extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role,')}`, context);
   await context.chargerBoiteReception('aidant');
   const [conversation, automatic] = element('aidant-today-inbox').children;
   assert.equal(conversation.children[1].textContent, 'Bonjour');
@@ -6533,7 +6533,7 @@ test('SMS-style inbox groups private messages by correspondent for every messagi
       ouvrirConversation: async () => true,
       showToast() {}
     };
-    vm.runInNewContext(extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role,'), context);
+    vm.runInNewContext(`function mettreAJourAccueilPersonnalise() {}\n${extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role,')}`, context);
     await context.chargerBoiteReception(role);
     const inbox = element(`${role}-today-inbox`);
     assert.equal(inbox.children.length, 1, `${role} should show one thread per correspondent`);

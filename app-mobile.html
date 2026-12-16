@@ -624,6 +624,10 @@
         .account-example-preview-task > span:first-child { color: #438260; font-weight: 700; }
         .account-example-preview-task .account-example-preview-lines i { height: 6px; }
         .action-tile { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 8px; border: 1px solid #e3eee9; border-radius: 18px; background: white; color: var(--ink); font-size: 0.95rem; font-weight: 700; box-shadow: 0 6px 18px rgba(31, 58, 77, 0.07); cursor: pointer; }
+        .action-tile[hidden] { display: none; }
+        #senior-welcome-action:not(:empty), #aidant-welcome-action:not(:empty) {
+            padding: 12px; border-radius: 12px; background: #fff; color: #20313c;
+        }
         #pro-notifications-tile { width: 100%; }
         .tile-icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; font-size: 1.6rem; }
         .aidant-greeting { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; }
@@ -1511,6 +1515,7 @@
             <h2>Mes informations du jour</h2>
             <section class="form-card" id="senior-today-card">
                 <h2>Aujourd’hui</h2>
+                <div id="senior-welcome-action" aria-live="polite"></div>
                 <p id="senior-today-visit" role="status">Chargement des rendez-vous…</p>
                 <p id="senior-today-tasks" role="status" hidden></p>
                 <h3>Messages reçus</h3>
@@ -1533,6 +1538,14 @@
             <button type="button" onclick="switchScreen('settings'); document.getElementById('senior-links-details').open = true">Voir les demandes des aidants</button>
         </section>
         <p id="senior-home-links-status" role="status" aria-live="polite"></p>
+        <section class="form-card" aria-labelledby="senior-discovery-choice-title">
+            <h2 id="senior-discovery-choice-title">Une idée pour vous</h2>
+            <p>Choisissez librement une activité ou préparez un message à un proche.</p>
+            <div id="senior-discovery-choices"></div>
+            <div id="senior-discovery-result" aria-live="polite"></div>
+            <button type="button" onclick="ouvrirNotifications()">Écrire à un proche</button>
+            <button type="button" onclick="ouvrirReglagesDecouvertes()">Modifier mes centres d’intérêt</button>
+        </section>
         <div class="senior-simple-only" id="senior-simple-actions">
             <button type="button" onclick="ouvrirNotifications()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18v13H3z M3 6l9 7 9-7"/></svg><span>Messages</span></button>
             <button type="button" onclick="ouvrirSectionSecoursSenior()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h12v18H6z M9 7h6 M12 4v6 M9 14l3-2 3 2v4H9z"/></svg><span>Secours</span></button>
@@ -2564,6 +2577,7 @@
         <h2>Mes informations du jour</h2>
         <section class="form-card" id="aidant-today-card" aria-labelledby="aidant-daily-summary-title">
             <h3 id="aidant-daily-summary-title">Aujourd’hui</h3>
+            <div id="aidant-welcome-action" aria-live="polite"></div>
             <div id="aidant-daily-summary" hidden>
             <p id="aidant-summary-visit" role="status">Chargement du prochain rendez-vous…</p>
             <p id="aidant-summary-tasks" role="status">Chargement des tâches…</p>
@@ -2578,6 +2592,14 @@
             <a id="aidant-today-photo-credit" href="/riddle-images/credits.html" target="_blank" rel="noopener noreferrer" aria-label="Crédits des photos" hidden>Crédits</a>
         </section>
     </div>
+    <section class="form-card" aria-labelledby="aidant-discovery-choice-title">
+        <h2 id="aidant-discovery-choice-title">Une idée pour vous</h2>
+        <p>Choisissez librement une activité ou préparez un message à un proche.</p>
+        <div id="aidant-discovery-choices"></div>
+        <div id="aidant-discovery-result" aria-live="polite"></div>
+        <button type="button" onclick="ouvrirNotifications()">Écrire à un proche</button>
+        <button type="button" onclick="ouvrirReglagesDecouvertes()">Modifier mes centres d’intérêt</button>
+    </section>
     <section class="form-card" id="aidant-home-links" hidden>
         <h2>Lier mon compte à une personne accompagnée</h2>
         <p>Votre demande marque votre accord ; la personne doit l’accepter. Tuteur légal : contactez l’administration.</p>
@@ -2593,6 +2615,8 @@
         <button type="button" id="aidant-notifications-tile" class="action-tile" onclick="ouvrirNotifications()"><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">💬</span>Messages</button>
         <button type="button" class="action-tile" onclick="ouvrirAgenda()"><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">📅</span>Agenda</button>
         <button type="button" class="action-tile" onclick="switchScreen('settings'); document.getElementById('aidant-links-details').open = true"><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">👥</span><span>Profils accompagnés</span></button>
+        <button type="button" id="aidant-tasks-shortcut" class="action-tile" hidden onclick="ouvrirRaccourciAidant('aidant-tasks-details')">Tâches partagées</button>
+        <button type="button" id="aidant-news-shortcut" class="action-tile" hidden onclick="ouvrirRaccourciAidant('aidant-checkins-details')">Nouvelles partagées</button>
     </div>
     <section class="form-card" id="aidant-respite">
       <details class="senior-disclosure">
@@ -3047,6 +3071,7 @@
             <form id="message-form-senior">
                 <label for="message-text-senior">Votre message</label>
                 <textarea id="message-text-senior" maxlength="2000" required></textarea>
+                <button type="button" id="message-discovery-senior" hidden onclick="ajouterDecouverteAuMessage()">Ajouter la découverte choisie au brouillon</button>
                 <p class="helper-text">Votre brouillon reste temporairement dans cet onglet, même sans connexion. Il peut être visible sur un appareil partagé. Il n’est jamais envoyé automatiquement ; vérifiez la conversation avant de réessayer un envoi non confirmé.</p>
                 <p id="message-network-senior" class="helper-text" role="status" aria-live="polite"></p>
                 <div class="message-emoji-bar" id="message-emojis-senior" aria-label="Ajouter un emoji">
@@ -3111,6 +3136,7 @@
             <form id="message-form-aidant">
                 <label for="message-text-aidant">Votre message</label>
                 <textarea id="message-text-aidant" maxlength="2000" required></textarea>
+                <button type="button" id="message-discovery-aidant" hidden onclick="ajouterDecouverteAuMessage()">Ajouter la découverte choisie au brouillon</button>
                 <p class="helper-text">Votre brouillon reste temporairement dans cet onglet, même sans connexion. Il peut être visible sur un appareil partagé. Il n’est jamais envoyé automatiquement ; vérifiez la conversation avant de réessayer un envoi non confirmé.</p>
                 <p id="message-network-aidant" class="helper-text" role="status" aria-live="polite"></p>
                 <div class="message-emoji-bar" id="message-emojis-aidant" aria-label="Ajouter un emoji">
@@ -3333,9 +3359,21 @@
     </section>
     <div id="account-tablet-settings"></div>
     <section class="form-card" id="settings-interests" hidden>
-      <details class="senior-tab-disclosure">
+      <details class="senior-tab-disclosure" ontoggle="if (this.open) chargerRappelDecouverte()">
         <summary>Mes centres d’intérêt</summary>
         <div id="interests-settings-form"></div>
+        <form id="discovery-reminder-form" onsubmit="event.preventDefault(); enregistrerRappelDecouverte()">
+          <label for="discovery-reminder-frequency">Rappel pour découvrir l’application</label>
+          <select id="discovery-reminder-frequency" disabled>
+            <option value="off">Désactivé</option>
+            <option value="daily">Chaque jour</option>
+            <option value="weekly">Chaque semaine</option>
+          </select>
+          <p>Facultatif. Le rappel est préparé entre 10 h et 18 h, heure de Paris. Sa réception hors de l’application dépend des notifications activées et n’est pas garantie. Un rappel déjà en cours peut encore arriver après désactivation.</p>
+          <button type="submit" id="discovery-reminder-save" disabled>Enregistrer le rappel</button>
+          <button type="button" onclick="chargerRappelDecouverte()">Recharger le réglage</button>
+          <p id="discovery-reminder-status" role="status" aria-live="polite"></p>
+        </form>
       </details>
     </section>
     <section class="form-card" id="settings-senior-display" style="display:none;">
@@ -4923,6 +4961,112 @@
         switchScreen('agenda');
     }
 
+    const etatAccueilPersonnalise = new Map();
+    function mettreAJourAccueilPersonnalise(role, changements) {
+        if (connectedUser?.role !== role || !['senior', 'aidant'].includes(role)) return;
+        const key = `${connectedUser.id}:${role}:${role === 'aidant' ? activeSeniorProfileId || '' : ''}`;
+        const state = etatAccueilPersonnalise.get(key) || {};
+        Object.assign(state, changements);
+        etatAccueilPersonnalise.clear();
+        etatAccueilPersonnalise.set(key, state);
+        const container = document.getElementById(`${role}-welcome-action`);
+        if (!container) return;
+        const signature = JSON.stringify([state.message?.id, state.message?.senderName, state.hasVisit,
+            window.generationLiaisonLocale?.()]);
+        if (state.rendered === signature) return;
+        state.rendered = signature;
+        container.replaceChildren();
+        const text = document.createElement('p');
+        const button = document.createElement('button');
+        button.type = 'button';
+        const t = window.generationLiaisonTranslate;
+        if (state.message) {
+            text.textContent = t('Un message vous attend.');
+            button.textContent = t('Lire le message de {name}').replace('{name}', state.message.senderName);
+            button.addEventListener('click', () => ouvrirMessageDepuisBoite(role, state.message));
+        } else if (state.hasVisit) {
+            text.textContent = t('Un rendez-vous est prévu aujourd’hui.');
+            button.textContent = t('Voir mon rendez-vous');
+            button.addEventListener('click', ouvrirAgenda);
+        } else {
+            text.textContent = t('Bienvenue ! Prenez le temps de découvrir ce qui vous fait plaisir.');
+            button.textContent = t('Écrire à un proche');
+            button.addEventListener('click', () => ouvrirNotifications());
+        }
+        container.append(text, button);
+    }
+
+    function ouvrirRaccourciAidant(id) {
+        if (connectedUser?.role !== 'aidant' || !activeSeniorProfileId ||
+            !['aidant-tasks-details', 'aidant-checkins-details'].includes(id)) return;
+        const details = document.getElementById(id);
+        details.open = true;
+        details.scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
+        details.querySelector('summary')?.focus({ preventScroll: true });
+    }
+
+    function ouvrirReglagesDecouvertes() {
+        if (!['senior', 'aidant'].includes(connectedUser?.role)) return;
+        switchScreen('settings');
+        const details = document.querySelector('#settings-interests details');
+        details.open = true;
+        details.scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
+    }
+
+    let revisionRappelDecouverte = 0;
+    let enregistrementRappelDecouverte = false;
+    async function chargerRappelDecouverte() {
+        const user = connectedUser;
+        if (!user || !['senior', 'aidant'].includes(user.role) || enregistrementRappelDecouverte) return;
+        const revision = ++revisionRappelDecouverte;
+        const select = document.getElementById('discovery-reminder-frequency');
+        const button = document.getElementById('discovery-reminder-save');
+        const status = document.getElementById('discovery-reminder-status');
+        select.disabled = button.disabled = true;
+        status.textContent = window.generationLiaisonTranslate('Chargement du rappel…');
+        try {
+            const result = await planningRequest('/api/account/discovery-reminder', { includeSenior: false });
+            if (connectedUser?.id !== user.id || revision !== revisionRappelDecouverte) return;
+            if (!['off', 'daily', 'weekly'].includes(result.frequency)) throw new Error('Fréquence de rappel invalide.');
+            select.value = result.frequency;
+            select.disabled = button.disabled = false;
+            status.textContent = '';
+        } catch (error) {
+            if (connectedUser?.id !== user.id || revision !== revisionRappelDecouverte) return;
+            console.error('Chargement du rappel impossible :', error);
+            status.textContent = window.generationLiaisonTranslate('Impossible de charger le rappel. Réessayez.');
+        }
+    }
+
+    async function enregistrerRappelDecouverte() {
+        const user = connectedUser;
+        if (!user || !['senior', 'aidant'].includes(user.role) || enregistrementRappelDecouverte) return;
+        const select = document.getElementById('discovery-reminder-frequency');
+        const button = document.getElementById('discovery-reminder-save');
+        const status = document.getElementById('discovery-reminder-status');
+        if (button.disabled || !['off', 'daily', 'weekly'].includes(select.value)) return;
+        const revision = ++revisionRappelDecouverte;
+        enregistrementRappelDecouverte = true;
+        select.disabled = button.disabled = true;
+        status.textContent = window.generationLiaisonTranslate('Enregistrement…');
+        try {
+            const result = await planningRequest('/api/account/discovery-reminder', {
+                includeSenior: false, method: 'PUT', body: { frequency: select.value }
+            });
+            if (connectedUser?.id !== user.id || revision !== revisionRappelDecouverte) return;
+            if (!['off', 'daily', 'weekly'].includes(result.frequency)) throw new Error('Fréquence de rappel invalide.');
+            select.value = result.frequency;
+            select.disabled = button.disabled = false;
+            status.textContent = window.generationLiaisonTranslate('Votre rappel est enregistré.');
+        } catch (error) {
+            if (connectedUser?.id !== user.id || revision !== revisionRappelDecouverte) return;
+            console.error('Enregistrement du rappel impossible :', error);
+            status.textContent = window.generationLiaisonTranslate('Impossible d’enregistrer le rappel. Rechargez le réglage.');
+        } finally {
+            if (revision === revisionRappelDecouverte) enregistrementRappelDecouverte = false;
+        }
+    }
+
     function basculerFormulaire(estInscription) {
         const preparation = document.getElementById('reg-device-settings-accepted');
         if (!estInscription && preparation.checked) {
@@ -6046,6 +6190,8 @@
             document.getElementById('aidant-home-links').hidden = !!loadError || hasSenior;
             document.getElementById('aidant-senior-selector').style.display = hasSenior ? 'block' : 'none';
             document.getElementById('aidant-daily-summary').hidden = !hasSenior;
+            document.getElementById('aidant-tasks-shortcut').hidden = !hasSenior;
+            document.getElementById('aidant-news-shortcut').hidden = !hasSenior;
             document.getElementById('aidant-no-senior-panel').style.display = hasSenior ? 'none' : 'block';
             document.getElementById('aidant-senior-content').style.display = hasSenior ? 'grid' : 'none';
             document.querySelector('#aidant-no-senior-panel h3').textContent = window.generationLiaisonTranslate(
@@ -6302,13 +6448,27 @@
         ['sucre', 'Des recettes sucrées'],
         ['nature', 'Des photos de paysages et de nature'],
         ['animaux', 'Des photos d’animaux'],
-        ['musique', 'De la musique au piano']
+        ['musique', 'De la musique au piano'],
+        ['jeux', 'Des jeux']
     ];
 
     function reinitialiserCentresInteret() {
         centresInteretRevision++;
         centresInteret = null;
         texteInteret = '';
+        decouverteAPartager = null;
+        etatAccueilPersonnalise.clear();
+        revisionRappelDecouverte++;
+        enregistrementRappelDecouverte = false;
+        document.getElementById('discovery-reminder-frequency').disabled = true;
+        document.getElementById('discovery-reminder-save').disabled = true;
+        document.getElementById('discovery-reminder-status').textContent = '';
+        ['senior', 'aidant'].forEach(role => {
+            document.getElementById(`${role}-discovery-choices`).replaceChildren();
+            document.getElementById(`${role}-discovery-result`).replaceChildren();
+            document.getElementById(`${role}-welcome-action`).replaceChildren();
+            document.getElementById(`message-discovery-${role}`).hidden = true;
+        });
         appliquerPhotoAujourdHui(null, 'senior');
         appliquerPhotoAujourdHui(null, 'aidant');
         ['senior', 'aidant'].forEach(role => {
@@ -6333,7 +6493,7 @@
             <h2>${t(onboarding ? 'Que souhaitez-vous découvrir ?' : 'Modifier mes centres d’intérêt')}</h2>
             <p>${t('Choisissez librement. Ces choix restent privés et peuvent être modifiés dans les réglages.')}</p>
             <fieldset><legend>${t('Qu’aimez-vous ?')}</legend>
-              ${questionsCentresInteret.map(([value, label]) => `<label class="notification-choice"><input type="checkbox" name="interest" value="${value}"> ${t(label)}</label>`).join('')}
+              ${questionsCentresInteret.filter(([value]) => value !== 'jeux' || connectedUser?.role === 'senior').map(([value, label]) => `<label class="notification-choice"><input type="checkbox" name="interest" value="${value}"> ${t(label)}</label>`).join('')}
             </fieldset>
             <label>${t('Vous pouvez aussi écrire des mots que vous aimez, par exemple : chat, pomme, piano.')}
               <textarea name="interest-text" maxlength="200" rows="3"></textarea>
@@ -6356,6 +6516,7 @@
         const onboarding = document.getElementById(`interests-onboarding-${user.role}`);
         const settings = document.getElementById('settings-interests');
         settings.hidden = false;
+        afficherChoixDecouvertes();
         onboarding.hidden = false;
         onboarding.innerHTML = `<p role="status">${window.generationLiaisonTranslate('Chargement de vos centres d’intérêt…')}</p>`;
         try {
@@ -6494,6 +6655,111 @@
                   : t('Nous ne proposons pas encore de découverte pour votre texte.');
           }
         });
+        afficherChoixDecouvertes();
+    }
+
+    let decouverteAPartager = null;
+    function afficherChoixDecouvertes() {
+        const role = connectedUser?.role;
+        if (!['senior', 'aidant'].includes(role)) return;
+        const choices = document.getElementById(`${role}-discovery-choices`);
+        if (!choices) return;
+        const interests = centresInteretEffectifs() || [];
+        const options = [
+            ['recette', 'Voir la recette', interests.includes('sale') || interests.includes('sucre')],
+            ['photo', 'Voir la photo', interests.includes('nature') || interests.includes('animaux')],
+            ['musique', 'Écouter une musique', interests.includes('musique')],
+            ...(role === 'senior' ? [['jeux', 'Choisir un jeu', interests.includes('jeux')]] : [])
+        ];
+        options.sort((a, b) => Number(b[2]) - Number(a[2]));
+        const markup = options.map(([value, label]) =>
+            `<button type="button" onclick="choisirDecouverte('${value}')">${window.generationLiaisonTranslate(label)}</button>`
+        ).join(' ');
+        if (choices.innerHTML !== markup) choices.innerHTML = markup;
+    }
+
+    function choisirDecouverte(type) {
+        const role = connectedUser?.role;
+        if (!['senior', 'aidant'].includes(role)) return;
+        if (type === 'jeux' && role === 'senior') return ouvrirJeuxSenior();
+        if (!['recette', 'photo', 'musique'].includes(type)) return;
+        const result = document.getElementById(`${role}-discovery-result`);
+        result.replaceChildren();
+        const t = window.generationLiaisonTranslate;
+        const sourceRole = role === 'aidant' && !activeSeniorProfileId ? 'aidant-no-senior' : role;
+        let texte = '';
+        if (type === 'recette') {
+            const title = document.getElementById(`${sourceRole}-recipe-title`).textContent;
+            const content = document.getElementById(`${sourceRole}-recipe-content`).textContent;
+            const heading = document.createElement('h3');
+            heading.textContent = title;
+            const paragraph = document.createElement('p');
+            paragraph.className = 'daily-recipe-content';
+            paragraph.textContent = content;
+            const safety = document.createElement('p');
+            safety.textContent = t('Adaptez les ingrédients à vos allergies et à vos besoins.');
+            result.append(heading, paragraph, safety);
+            texte = `${t('Une recette à découvrir')} : ${title}\n${content}`;
+        } else {
+            const source = document.getElementById(`daily-discoveries-${sourceRole}`);
+            const item = source.querySelector(type === 'photo' ? 'img.daily-photo' : 'a[href^="https://commons.wikimedia.org/"]');
+            if (item) {
+                if (type === 'musique' && item.previousElementSibling) {
+                    result.append(item.previousElementSibling.cloneNode(true));
+                }
+                result.append(item.cloneNode(true));
+                if (type === 'photo' && item.nextElementSibling) {
+                    result.append(item.nextElementSibling.cloneNode(true));
+                }
+                if (type === 'musique') {
+                    const notice = document.createElement('p');
+                    notice.textContent = t('Le lien ouvre un autre site. Aucune musique ne démarre automatiquement dans l’application.');
+                    result.append(notice);
+                }
+                texte = type === 'photo' ? `${t('Une photo à découvrir')} : ${item.alt}\n${item.src}`
+                    : `${t('Une musique à découvrir')} : ${item.href}`;
+            } else {
+                const message = document.createElement('p');
+                message.textContent = t('Aucune découverte disponible pour ce choix. Vous pouvez modifier vos centres d’intérêt.');
+                result.append(message);
+            }
+        }
+        decouverteAPartager = texte ? { userId: connectedUser.id, role, texte } : null;
+        if (decouverteAPartager) {
+            const share = document.createElement('button');
+            share.type = 'button';
+            share.textContent = t('Partager avec un proche');
+            share.addEventListener('click', () => {
+                if (connectedUser?.id !== decouverteAPartager?.userId || connectedUser?.role !== role) return;
+                ouvrirNotifications();
+                document.getElementById(`message-discovery-${role}`).hidden = false;
+            });
+            result.append(share);
+        }
+    }
+
+    function ajouterDecouverteAuMessage() {
+        const role = connectedUser?.role;
+        if (!decouverteAPartager || decouverteAPartager.userId !== connectedUser?.id ||
+            decouverteAPartager.role !== role) return;
+        const input = document.getElementById(`message-text-${role}`);
+        const select = document.getElementById(`message-contact-${role}`);
+        const status = document.getElementById(`message-status-${role}`);
+        if (!select.value) {
+            status.textContent = window.generationLiaisonTranslate('Choisissez un correspondant avant d’ajouter la découverte.');
+            return;
+        }
+        const texte = `${input.value}${input.value ? '\n\n' : ''}${decouverteAPartager.texte}`;
+        if (texte.length > input.maxLength) {
+            status.textContent = window.generationLiaisonTranslate('Le brouillon est trop long pour ajouter cette découverte.');
+            return;
+        }
+        input.value = texte;
+        sauvegarderBrouillonMessage(role);
+        mettreAJourCompteurMessage(role);
+        document.getElementById(`message-discovery-${role}`).hidden = true;
+        decouverteAPartager = null;
+        input.focus();
     }
 
     function ouvrirPhotoProfil() {
@@ -11938,6 +12204,11 @@
             if (connectedUser?.id !== userId || connectedUser?.role !== role || loadId !== inboxLoadId) return;
             container.replaceChildren();
             const messages = inbox.status === 'fulfilled' ? inbox.value.messages : [];
+            if (['senior', 'aidant'].includes(role)) {
+                mettreAJourAccueilPersonnalise(role, {
+                    message: inbox.status === 'fulfilled' ? messages.find(message => message.unreadCount > 0) || null : null
+                });
+            }
             if (role === 'senior') {
                 messagesRecusSeniorCharges = inbox.status === 'fulfilled';
                 messagesRecusSeniorHasMore = inbox.status === 'fulfilled' && inbox.value.hasMore;
@@ -14221,11 +14492,13 @@
         const todayDate = value => value && Number.isFinite(new Date(value).getTime()) && calendarEventDate(value) === today;
         if (results.visit.status === 'fulfilled') {
             const events = results.visit.value.events.filter(event => todayDate(event.scheduledAt));
+            if (role !== 'pro') mettreAJourAccueilPersonnalise(role, { hasVisit: events.length > 0 });
             const labels = events.map(event => calendarEventLabel(event));
             fields.visit.textContent = events.length
                 ? `${t('Rendez-vous')} :\n${labels.join('\n')}`
                 : `${t('Rendez-vous')} : ${t('Aucun aujourd’hui.')}`;
         } else {
+            if (role !== 'pro') mettreAJourAccueilPersonnalise(role, { hasVisit: false });
             fields.visit.textContent = t('Impossible de charger les rendez-vous.');
         }
         if (role === 'senior') document.getElementById('senior-today-visit').textContent = fields.visit.textContent;
@@ -19642,6 +19915,14 @@
             const unchanged = { title: notification.title, message: notification.message };
             if (notification.type === 'care_visit_changed') {
                 return window.generationLiaisonTranslateVisitNotice(notification);
+            }
+            if (notification.type === 'discovery_reminder' &&
+                notification.title === 'Découvrir l’application' &&
+                notification.message === 'Prenez un moment pour découvrir l’application, si vous le souhaitez.') {
+                return {
+                    title: window.generationLiaisonTranslate(notification.title),
+                    message: window.generationLiaisonTranslate(notification.message)
+                };
             }
             if (notification.type !== 'birthday_reminder' || typeof notification.message !== 'string') return unchanged;
             const birthday = notification.message.match(/^([\s\S]+) : (\d+) ans aujourd’hui\.$/u);

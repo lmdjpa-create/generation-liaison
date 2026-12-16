@@ -13,6 +13,7 @@ const { isAllowedWebPushSubscription } = require('./push-subscriptions');
 const googleCalendar = require('./google-calendar');
 const { assertLegacyBookingsSafeForLink, assertScheduleAvailable, lockScheduleParticipants } = require('./schedule-conflicts');
 const { startTaskReminderWorker } = require('./task-reminders');
+const { startDiscoveryReminderWorker } = require('./discovery-reminders');
 const { startDailyDigestWorker } = require('./daily-digest');
 const { startBirthdayReminderWorker } = require('./birthday-reminders');
 const { createPlanningGoogleSync } = require('./planning-google-sync');
@@ -127,6 +128,7 @@ function canAccessAccountSettings(req) {
     (['GET', 'PUT'].includes(req.method) && req.path === '/api/account/birth-date') ||
     (['GET', 'PUT'].includes(req.method) && req.path === '/api/account/tablet-interest') ||
     (['GET', 'PUT'].includes(req.method) && req.path === '/api/account/daily-digest') ||
+    (['GET', 'PUT'].includes(req.method) && req.path === '/api/account/discovery-reminder') ||
     (['GET', 'PUT', 'DELETE'].includes(req.method) && req.path === '/api/account/profile-photo') ||
     (req.method === 'POST' && req.path === '/api/account/closure-request') ||
     (req.method === 'POST' && req.path === '/api/account/concern-report');
@@ -5153,7 +5155,7 @@ app.put('/api/account/birth-date', requireAuth, async (req, res) => {
   }
 });
 
-const dailyInterestChoices = new Set(['sale', 'sucre', 'nature', 'animaux', 'musique']);
+const dailyInterestChoices = new Set(['sale', 'sucre', 'nature', 'animaux', 'musique', 'jeux']);
 
 app.get('/api/account/daily-interests', requireAuth, async (req, res) => {
   if (!['senior', 'aidant'].includes(req.authUser.role)) {
@@ -9313,6 +9315,67 @@ app.delete('/api/shared-directory/:id', requireAuth, (req, res) => {
   }, 'annuaire partagé');
 });
 
+app.get('/api/account/discovery-reminder', requireAuth, async (req, res) => {
+  if (!['senior', 'aidant'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Réglage réservé aux seniors et aux aidants.' });
+  }
+  try {
+    const { rows } = await pool.query('SELECT discovery_reminder_frequency FROM app_users WHERE id = $1', [req.authUser.id]);
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ frequency: rows[0].discovery_reminder_frequency });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de charger le rappel.');
+  }
+});
+
+app.put('/api/account/discovery-reminder', requireAuth, async (req, res) => {
+  if (!['senior', 'aidant'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Réglage réservé aux seniors et aux aidants.' });
+  }
+  const frequency = req.body?.frequency;
+  if (!['off', 'daily', 'weekly'].includes(frequency)) {
+    return res.status(400).json({ error: 'Choisissez off, daily ou weekly.' });
+  }
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      'SELECT discovery_reminder_frequency FROM app_users WHERE id = $1 AND is_active = TRUE FOR UPDATE',
+      [req.authUser.id]
+    );
+    if (!rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(401).json({ error: 'Votre session a expiré. Reconnectez-vous.' });
+    }
+    if (rows[0].discovery_reminder_frequency !== frequency) {
+      await client.query(
+        `UPDATE app_users SET discovery_reminder_frequency = $2::varchar,
+           discovery_reminder_next_date = CASE WHEN $2::varchar = 'off' THEN NULL
+             ELSE (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Paris')::date +
+               CASE WHEN $2::varchar = 'daily' THEN 1 ELSE 7 END END
+         WHERE id = $1`,
+        [req.authUser.id, frequency]
+      );
+      await client.query(
+        `DELETE FROM app_notifications notification
+         WHERE notification.user_id = $1 AND notification.notification_type = 'discovery_reminder'
+           AND EXISTS (SELECT 1 FROM app_notification_deliveries delivery
+             WHERE delivery.notification_id = notification.id AND delivery.status IN ('queued', 'processing'))`,
+        [req.authUser.id]
+      );
+    }
+    await client.query('COMMIT');
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ frequency });
+  } catch (error) {
+    await client?.query('ROLLBACK').catch(() => {});
+    sendApiError(res, error, 'Impossible de modifier le rappel.');
+  } finally {
+    client?.release();
+  }
+});
+
 app.get('/api/account/task-reminders', requireAuth, async (req, res) => {
   if (req.authUser.role !== 'aidant') return res.status(403).json({ error: 'Réglage réservé aux aidants.' });
   try {
@@ -10964,6 +11027,7 @@ if (require.main === module) {
     .then(() => {
       notificationDelivery.startDeliveryWorker(pool);
       startTaskReminderWorker(pool, insertAppNotification);
+      startDiscoveryReminderWorker(pool, insertAppNotification);
       if (notificationDelivery.isConfigured().email) {
         startDailyDigestWorker(pool, notificationDelivery.sendDailyDigestEmail);
       }

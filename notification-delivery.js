@@ -173,6 +173,12 @@ function publicConfiguration() {
 
 function externalNotification(notificationType, language = 'fr') {
   const english = language === 'en';
+  if (notificationType === 'discovery_reminder') {
+    return {
+      title: 'Génération Liaison',
+      body: english ? 'A reminder to explore the app, if you wish.' : 'Un rappel pour découvrir l’application, si vous le souhaitez.'
+    };
+  }
   const title = notificationType === 'emergency_alert'
     ? english ? 'Emergency alert' : 'Alerte d’urgence'
     : notificationType === 'wellbeing_safety_check'
