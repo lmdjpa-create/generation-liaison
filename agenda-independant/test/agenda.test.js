@@ -425,7 +425,7 @@ test('radius selection works on local and public agenda', { skip: !browserPath, 
     fetchDatatourisme: async () => new Response(JSON.stringify({ data: [further, nearby, outside], meta: { total: 26 } }))
   });
   const publicDir = path.resolve(__dirname, '..', '..', 'docs');
-  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261214a', 'public.js'], ['/consultation.css?v=20261213f', 'consultation.css']]);
+  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261214a', 'public.js'], ['/consultation.css?v=20261213g', 'consultation.css']]);
   const server = http.createServer(async (req, res) => {
     const filename = assets.get(req.url);
     if (!filename) { res.writeHead(404); res.end(); return; }
@@ -610,7 +610,7 @@ test('one search combines events and commune choices without mixing homonyms', {
     fetchDatatourisme: async () => new Response(JSON.stringify({ data: records, meta: { total: 2 } }))
   });
   const publicDir = path.resolve(__dirname, '..', '..', 'docs');
-  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261214a', 'public.js'], ['/consultation.css?v=20261213f', 'consultation.css']]);
+  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261214a', 'public.js'], ['/consultation.css?v=20261213g', 'consultation.css']]);
   const server = http.createServer(async (req, res) => {
     const filename = assets.get(req.url);
     if (!filename) { res.writeHead(404); res.end(); return; }
@@ -715,7 +715,7 @@ test('public search places advertising placeholders after every ten visible resu
   skip: !browserPath, timeout: 120000
 }, async t => {
   const publicDir = path.resolve(__dirname, '..', '..', 'docs');
-  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261214a', 'public.js'], ['/consultation.css?v=20261213f', 'consultation.css']]);
+  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261214a', 'public.js'], ['/consultation.css?v=20261213g', 'consultation.css']]);
   const server = http.createServer(async (req, res) => {
     const filename = assets.get(req.url);
     if (!filename) { res.writeHead(404); res.end(); return; }
@@ -1660,6 +1660,33 @@ test('public site automatically displays and updates a bounded national preview'
       return rect.left >= 0 && rect.right <= document.documentElement.clientWidth;
     });
   })()`), true);
+  const quickLinkHeights = await page.evaluate("[...document.querySelectorAll('.quick-links a')].map(link => ({ label: link.textContent, height: link.getBoundingClientRect().height }))");
+  assert.ok(quickLinkHeights.every(link => link.height >= 44), JSON.stringify(quickLinkHeights));
+  await page.evaluate("document.documentElement.style.fontSize = '200%'");
+  const enlargedLinks = await page.evaluate(`(() => [...document.querySelectorAll('.quick-links a')].map(link => {
+    const rect = link.getBoundingClientRect();
+    return { label: link.textContent, left: rect.left, right: rect.right, width: document.documentElement.clientWidth };
+  }))()`);
+  assert.ok(enlargedLinks.every(link => link.left >= 0 && link.right <= link.width), JSON.stringify(enlargedLinks));
+  await page.evaluate("document.getElementById('agenda-links-panel').open = true");
+  await page.evaluate("document.getElementById('date-start').value = '2099-06-15'; document.getElementById('date-end').value = '2099-06-16'");
+  const dateFields = await page.evaluate("['date-start', 'date-end'].map(id => { const input = document.getElementById(id); return { id, width: input.clientWidth, scrollWidth: input.scrollWidth }; })");
+  assert.ok(dateFields.every(input => input.scrollWidth <= input.width), JSON.stringify(dateFields));
+  const enlargedLayout = await page.evaluate(`(() => ({
+    width: document.documentElement.clientWidth,
+    scrollWidth: document.documentElement.scrollWidth,
+    overflowing: [...document.querySelectorAll('body *')].filter(element => {
+      const rect = element.getBoundingClientRect();
+      return rect.width && (rect.left < 0 || rect.right > document.documentElement.clientWidth);
+    }).slice(0, 15).map(element => ({ tag: element.tagName, id: element.id, className: element.className })),
+    wideContents: [...document.querySelectorAll('body *')].filter(element =>
+      element.clientWidth > 0 && element.scrollWidth > element.clientWidth
+    ).slice(0, 15).map(element => ({ tag: element.tagName, id: element.id, className: element.className, width: element.clientWidth, scrollWidth: element.scrollWidth }))
+  }))()`);
+  assert.ok(enlargedLayout.scrollWidth <= enlargedLayout.width, JSON.stringify(enlargedLayout));
+  await page.evaluate("document.getElementById('date-start').value = ''; document.getElementById('date-end').value = ''");
+  await page.evaluate("document.getElementById('agenda-links-panel').open = false");
+  await page.evaluate("document.documentElement.style.fontSize = ''");
   await page.evaluate("document.querySelector('.quick-links a[href=\"#autres\"]').focus()");
   await page.pressKey('Tab', 9);
   assert.equal(await page.evaluate("document.activeElement.matches('.quick-links a[href=\"#comment-chercher\"]:focus-visible') && getComputedStyle(document.activeElement).outlineStyle !== 'none'"), true);
@@ -1760,7 +1787,7 @@ test('public site searches open sources without accessing or writing local data'
   const allowed = new Map([
     ['/', ['index.html', 'text/html; charset=utf-8']],
     ['/public.js?v=20261214a', ['public.js', 'text/javascript; charset=utf-8']],
-    ['/consultation.css?v=20261213f', ['consultation.css', 'text/css; charset=utf-8']]
+    ['/consultation.css?v=20261213g', ['consultation.css', 'text/css; charset=utf-8']]
   ]);
   const requests = [];
   const server = http.createServer(async (req, res) => {
@@ -2593,7 +2620,7 @@ test('public site searches open sources without accessing or writing local data'
   assert.equal(await page.evaluate("document.querySelector('section[aria-labelledby=collectivites]').nextElementSibling.id"), 'publicite-entre-agendas');
   assert.equal(await page.evaluate("document.getElementById('publicite-entre-agendas').nextElementSibling.getAttribute('aria-labelledby')"), 'autres');
   assert.equal(await page.evaluate("document.querySelector('section[aria-labelledby=autres]').nextElementSibling.className"), 'ad-slot');
-  assert.deepEqual(requests.filter(request => request.path !== '/favicon.ico').map(request => request.path).sort(), ['/', '/consultation.css?v=20261213f', '/public.js?v=20261214a']);
+  assert.deepEqual(requests.filter(request => request.path !== '/favicon.ico').map(request => request.path).sort(), ['/', '/consultation.css?v=20261213g', '/public.js?v=20261214a']);
   const national = { ...sourceRecord, Nom_du_POI: '<img src=x onerror=alert(1)>', Code_postal_et_commune: '65360#Saint-Martin',
     Periodes_regroupees: '2027-06-15<->2027-06-16|2027-02-29<->2027-03-01' };
   await page.evaluate(`window.publicRequests = []; window.fetch = async (input, options) => {
