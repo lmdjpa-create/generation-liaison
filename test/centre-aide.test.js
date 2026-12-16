@@ -51,7 +51,7 @@ test('help search, language, printable guide and no-script fallback', { skip: !b
     await page.click('#help-clear');
     assert.equal(await page.evaluate("document.activeElement.id === 'help-query' && document.getElementById('help-query').value === ''"), true);
     assert.equal(await page.evaluate("document.getElementById('help-clear').hidden && document.getElementById('help-no-results-contact').hidden"), true);
-    assert.equal(await page.evaluate("document.querySelectorAll('.help-topics details:not([hidden])').length"), 13);
+    assert.equal(await page.evaluate("document.querySelectorAll('.help-topics details:not([hidden])').length"), 14);
     await page.fill('#help-query', 'accepter demande proche');
     assert.equal(await page.evaluate("!document.getElementById('help-association').hidden"), true);
     assert.match(await page.text('#help-association'), /Vérifiez l’identité/);
@@ -71,7 +71,10 @@ test('help search, language, printable guide and no-script fallback', { skip: !b
     await page.fill('#help-query', 'messages non lus ?');
     assert.equal(await page.evaluate("!document.getElementById('help-messages').hidden"), true);
     await page.fill('#help-query', '?!');
-    assert.equal(await page.evaluate("document.querySelectorAll('.help-topics details:not([hidden])').length"), 13);
+    assert.equal(await page.evaluate("document.querySelectorAll('.help-topics details:not([hidden])').length"), 14);
+    await page.fill('#help-query', 'découvertes rappel');
+    assert.equal(await page.evaluate("!document.getElementById('help-discoveries').hidden"), true);
+    assert.match(await page.text('#help-discoveries'), /désactivé par défaut/);
     assert.equal(await page.evaluate("!document.getElementById('help-clear').hidden"), true);
     await page.fill('#help-query', 'microphone');
     assert.equal(await page.evaluate("!document.getElementById('help-permissions').hidden"), true);
@@ -79,6 +82,8 @@ test('help search, language, printable guide and no-script fallback', { skip: !b
     await page.fill('#help-query', 'introuvablexyz');
     await page.evaluate("window.generationLiaisonSetLanguage('en')");
     assert.equal(await page.text('h1'), 'Help centre');
+    assert.match(await page.text('#help-discoveries'), /Nothing is sent automatically/);
+    assert.match(await page.text('#help-discoveries'), /reminders are off by default/);
     assert.match(await page.text('#help-password'), /valid for 15 minutes after the request\. Wait at least one minute/);
     assert.match(await page.text('#help-offline'), /device is offline/);
     await page.evaluate("Object.defineProperty(navigator, 'onLine', { configurable: true, value: true }); window.dispatchEvent(new Event('online'))");
@@ -122,7 +127,7 @@ test('help search, language, printable guide and no-script fallback', { skip: !b
     await page.click('#print-guide');
     assert.equal(await page.evaluate('window.guidePrintRequested'), true);
     const noScript = await browser.page(`${origin}/noscript`, "document.readyState === 'complete'");
-    assert.equal(await noScript.evaluate("document.querySelector('.help-search').hidden && document.querySelectorAll('.help-topics details:not([hidden])').length === 13 && !document.querySelector('.help-guide').hidden"), true);
+    assert.equal(await noScript.evaluate("document.querySelector('.help-search').hidden && document.querySelectorAll('.help-topics details:not([hidden])').length === 14 && !document.querySelector('.help-guide').hidden"), true);
     assert.match(await noScript.text('#guide'), /Vérifiez l’identité de votre proche/);
     assert.match(await noScript.text('#guide'), /La messagerie nécessite des contacts mutuels/);
     const linked = await browser.page(`${origin}/centre-aide.html#help-association`, "document.readyState === 'complete' && document.getElementById('help-association').open");
