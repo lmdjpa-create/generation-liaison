@@ -252,6 +252,8 @@
     'Indiquez un titre de 120 caractères maximum.': 'Enter a title of no more than 120 characters.',
     'Choisissez une date et une heure valides.': 'Choose a valid date and time.',
     'Choisissez une durée entre 5 minutes et 24 heures.': 'Choose a duration between 5 minutes and 24 hours.',
+    'Choisissez un délai de rappel valide.': 'Choose a valid reminder interval.',
+    'Impossible de fermer cette notification.': 'Unable to dismiss this notification.',
     'Choisissez une répétition valide.': 'Choose a valid recurrence.',
     'Indiquez un nom de 100 caractères maximum.': 'Enter a name of no more than 100 characters.',
     'Choisissez une date de naissance valide, pas dans le futur.': 'Choose a valid date of birth that is not in the future.',
