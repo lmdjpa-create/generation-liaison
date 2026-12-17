@@ -236,6 +236,18 @@ test('serves the authorized advertising sellers file at the domain root', async 
   assert.equal(await response.text(), fs.readFileSync(path.join(projectRoot, 'ads.txt'), 'utf8'));
 });
 
+test('private application screens are excluded from search indexing', async () => {
+  const robots = await (await fetch(`${baseUrl}/robots.txt`)).text();
+  for (const path of ['/app-mobile.html', '/admin.html', '/reset-password.html', '/aidant.html', '/pro.html', '/api/']) {
+    assert.ok(robots.includes(`Disallow: ${path}`));
+  }
+  for (const path of ['/app-mobile.html', '/admin.html', '/reset-password.html']) {
+    const response = await fetch(`${baseUrl}${path}`);
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /<meta\s+name=["']robots["'][^>]*content=["'][^"']*noindex[^"']*nofollow/i);
+  }
+});
+
 test('sitemap lists accessible canonical public pages without noindex directives', async () => {
   const robots = await fetch(`${baseUrl}/robots.txt`);
   assert.equal(robots.status, 200);
