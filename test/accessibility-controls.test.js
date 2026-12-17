@@ -40,7 +40,8 @@ test('display preferences apply, persist across pages, translate and reset', { s
       const styles = source.slice(source.indexOf('<style>'), source.indexOf('</style>') + '</style>'.length);
       const nav = source.slice(source.indexOf('<nav class="nav-bar"'), source.indexOf('</nav>', source.indexOf('<nav class="nav-bar"')) + '</nav>'.length);
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(`<!doctype html><html lang="fr"><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}<link rel="stylesheet" href="/accessibility.css"><script defer src="/language.js"></script><script defer src="/accessibility-controls.js"></script></head><body><a class="skip-link" href="#content">Aller au contenu</a>${nav}<main id="content" class="screen-container active"><div style="height:1500px">Contenu</div></main><script>function switchScreen(name){window.lastScreen=name} function ouvrirAgenda(){window.lastScreen='agenda'} function ouvrirNotifications(){window.lastScreen='messages'}</script></body></html>`);
+      const body = source.match(/<body[^>]*>/)[0];
+      res.end(`<!doctype html><html lang="fr"><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}<link rel="stylesheet" href="/accessibility.css"><script defer src="/language.js"></script><script defer src="/accessibility-controls.js"></script></head>${body}<a class="skip-link" href="#content">Aller au contenu</a>${nav}<main id="content" class="screen-container active"><div style="height:1500px">Contenu</div></main><script>function switchScreen(name){window.lastScreen=name} function ouvrirAgenda(){window.lastScreen='agenda'} function ouvrirNotifications(){window.lastScreen='messages'}</script></body></html>`);
     } else if (req.url === '/admin-layout') {
       const source = fs.readFileSync(path.join(root, 'admin.html'), 'utf8');
       const styles = source.slice(source.indexOf('<style>'), source.indexOf('</style>') + '</style>'.length);
@@ -199,6 +200,14 @@ test('display preferences apply, persist across pages, translate and reset', { s
     const layout = await browser.page(`${origin}/app-layout`, ready);
     await layout.reduceMotion(false);
     await layout.viewport(320, 500);
+    const loginLinks = ['Accueil', 'Affichage', 'Aide', 'Centre d’aide', 'Agenda près de chez vous', 'Plus'];
+    assert.deepEqual(await layout.evaluate("[...document.querySelector('.gl-links-row').children].map(item => item.matches('details') ? item.querySelector('summary').textContent : item.textContent)"), loginLinks);
+    assert.equal(await layout.evaluate("document.querySelector('.gl-more-links').contains(document.querySelector('a[href=\"/reset-password.html\"]'))"), true);
+    assert.equal(await layout.evaluate("document.querySelector('.gl-links-row a[href=\"/evenements/\"]').target"), '_blank');
+    assert.match(await layout.evaluate("document.querySelector('.gl-links-row a[href=\"/evenements/\"]').getAttribute('aria-label')"), /nouvel onglet/u);
+    assert.equal(await layout.evaluate("document.querySelector('.gl-more-links').contains(document.querySelector('.gl-language-switch'))"), true);
+    assert.equal(await layout.evaluate("document.querySelector('.gl-more-links summary').getBoundingClientRect().height"), await layout.evaluate("document.querySelector('.gl-display-settings summary').getBoundingClientRect().height"));
+    assert.equal(await layout.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
     await layout.evaluate(`document.body.classList.add('soft-workspace');
       document.querySelector('#content').insertAdjacentHTML('beforeend', '<div id="palette-test"><button>A</button><button>B</button><button>C</button><button>D</button><button class="btn-danger">Danger</button><button aria-pressed="true">Actif</button><button disabled>Indisponible</button></div>')`);
     const palette = await layout.evaluate(`Array.from(document.querySelectorAll('#palette-test button'), button => {
@@ -254,6 +263,7 @@ test('display preferences apply, persist across pages, translate and reset', { s
     assert.equal(await layout.evaluate("document.querySelector('.gl-links-bar').contains(document.querySelector('#nav-bar'))"), true);
     assert.equal(await layout.evaluate("document.querySelector('#nav-bar').contains(document.querySelector('.gl-display-settings'))"), true);
     assert.equal(await layout.evaluate("document.querySelector('#nav-bar').contains(document.querySelector('.gl-quick-help'))"), true);
+    assert.equal(await layout.evaluate("document.querySelector('.gl-links-bar > .gl-language-switch') !== null"), true);
     await layout.click('.gl-quick-help summary');
     assert.equal(await layout.evaluate("document.querySelector('.gl-quick-help a[href=\"/centre-aide.html#help-messages\"]').target"), '_blank');
     await layout.evaluate("document.querySelector('.gl-quick-help summary').dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))");
@@ -356,6 +366,8 @@ test('display preferences apply, persist across pages, translate and reset', { s
     await layout.wait("!document.querySelector('.gl-top-tools').classList.contains('gl-auth-navigation')");
     assert.notEqual(await layout.evaluate("getComputedStyle(document.querySelector('.gl-links-nav')).display"), 'none');
     assert.equal(await layout.evaluate("document.querySelector('.gl-links-nav').contains(document.querySelector('.gl-display-settings'))"), true);
+    assert.deepEqual(await layout.evaluate("[...document.querySelector('.gl-links-row').children].map(item => item.matches('details') ? item.querySelector('summary').textContent : item.textContent)"), loginLinks);
+    assert.equal(await layout.evaluate("document.querySelector('.gl-more-links').contains(document.querySelector('.gl-language-switch'))"), true);
     await layout.close();
     await page.select('.gl-display-settings select', 'extra');
     const adminPage = await browser.page(`${origin}/admin.html`, "document.readyState === 'complete'");

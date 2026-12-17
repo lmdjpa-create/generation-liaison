@@ -209,15 +209,18 @@ function renderNational() {
   if (nationalQuery.national) {
     byId('national-status').textContent = '';
     if (nationalData.ignored) byId('national-status').textContent += ` ${nationalData.ignored} résultat(s) incomplet(s) non affiché(s).`;
+  } else if (nationalQuery.radius) {
+    byId('national-status').textContent =
+      (unknown ? `${unknown} résultat(s) aux dates non interprétables masqué(s). ` : '') +
+      (nationalData.ignored ? `${nationalData.ignored} résultat(s) incomplet(s) non affiché(s). ` : '') +
+      (nationalData.nonMatching ? `${nationalData.nonMatching} résultat(s) sans correspondance non affiché(s). ` : '') +
+      (nationalData.total > 2500 ? 'Les 2 500 premières correspondances sont accessibles.' : '');
   } else {
-    byId('national-status').textContent = nationalQuery.radius
-      ? `Page ${nationalData.page} · ${visible.length} résultat(s) affiché(s) à ${nationalQuery.radius} km maximum du centre de ${nationalQuery.commune}. Les ${nationalData.total} résultats de la zone approximative sont vérifiés page par page ; consultez les autres pages.`
-      : `Page ${nationalData.page} · ${visible.length} résultat(s) affiché(s) sur ${nationalData.total} correspondance(s) selon DATAtourisme.` +
-        (nationalQuery.postal ? ` Le total concerne le code postal ${nationalQuery.postal} ; seul « ${nationalQuery.commune} » est retenu sur cette page.` : '');
+    byId('national-status').textContent = `Page ${nationalData.page} · ${visible.length} résultat(s) affiché(s) sur ${nationalData.total} correspondance(s) selon DATAtourisme.` +
+      (nationalQuery.postal ? ` Le total concerne le code postal ${nationalQuery.postal} ; seul « ${nationalQuery.commune} » est retenu sur cette page.` : '');
     byId('national-status').textContent +=
       (filtering ? ' Le filtre de dates ne concerne que cette page.' : '') +
       ' Une annonce peut apparaître à plusieurs dates ; les périodes sans jour précis restent séparées.' +
-      (nationalQuery.radius ? ' Distance à vol d’oiseau ; événements sans coordonnées exclus. Dans chaque journée, les événements sont classés du plus proche au plus éloigné.' : '') +
       (unknown ? ` ${unknown} résultat(s) aux dates non interprétables masqué(s).` : '') +
       (nationalData.ignored ? ` ${nationalData.ignored} résultat(s) incomplet(s) non affiché(s).` : '') +
       (nationalData.nonMatching ? ` ${nationalData.nonMatching} résultat(s) sans correspondance non affiché(s).` : '') +

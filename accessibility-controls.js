@@ -182,19 +182,23 @@
       appendItem(cookieButton);
     }
     const homeToolbar = document.body.hasAttribute('data-gl-home-toolbar');
-    let morePanel, moreSummary, agendaLink;
+    let morePanel, moreSummary, moreOptions, agendaLink;
     if (homeToolbar) {
       agendaLink = document.createElement('a');
       agendaLink.href = '/evenements/';
+      if (preserveWork) {
+        agendaLink.target = '_blank';
+        agendaLink.rel = 'noopener noreferrer';
+      }
       morePanel = document.createElement('details');
       morePanel.className = 'gl-more-links';
       moreSummary = document.createElement('summary');
-      const options = document.createElement('div');
-      options.className = 'gl-display-options gl-more-options';
-      linkItems.filter(item => !['home', 'help'].includes(item.label)).forEach(item => options.append(item.link));
-      if (cookieButton) options.append(cookieButton);
-      if (languageSwitch) options.append(languageSwitch);
-      morePanel.append(moreSummary, options);
+      moreOptions = document.createElement('div');
+      moreOptions.className = 'gl-display-options gl-more-options';
+      linkItems.filter(item => !['home', 'help'].includes(item.label)).forEach(item => moreOptions.append(item.link));
+      if (cookieButton) moreOptions.append(cookieButton);
+      if (languageSwitch) moreOptions.append(languageSwitch);
+      morePanel.append(moreSummary, moreOptions);
       rows[0].replaceChildren(linkItems[0].link, panel, quickHelp,
         linkItems.find(item => item.label === 'help').link, agendaLink, morePanel);
       rows[1].remove();
@@ -218,14 +222,17 @@
         const active = appNavigation.style.display !== 'none';
         toolbar.classList.toggle('gl-auth-navigation', active);
         if (active) {
+          if (homeToolbar && languageSwitch) linksBar.append(languageSwitch);
           const firstVisible = [...appNavigation.querySelectorAll('.nav-item')].find(item => getComputedStyle(item).display !== 'none');
           if (firstVisible) firstVisible.after(panel);
           else appNavigation.append(panel);
           panel.after(quickHelp);
         }
         else {
+          if (homeToolbar && languageSwitch) moreOptions.append(languageSwitch);
           rows[0].insertBefore(panel, rows[0].children[1] || null);
-          rows[0].append(quickHelp);
+          if (homeToolbar) rows[0].insertBefore(quickHelp, linkItems.find(item => item.label === 'help').link);
+          else rows[0].append(quickHelp);
         }
       };
       new MutationObserver(updateNavigation).observe(appNavigation, { attributes: true, subtree: true, attributeFilter: ['style'] });
@@ -275,7 +282,10 @@
       if (cookieButton) cookieButton.textContent = text.cookies;
       helpSummary.textContent = homeToolbar ? text.homeHelp : text.quickHelp;
       if (moreSummary) moreSummary.textContent = text.more;
-      if (agendaLink) agendaLink.textContent = text.agenda;
+      if (agendaLink) {
+        agendaLink.textContent = text.agenda;
+        if (agendaLink.target === '_blank') agendaLink.setAttribute('aria-label', `${text.agenda} (${text.newTab})`);
+      }
       contactHint.textContent = text.contactHint;
       helpItems.forEach(({ label, link }) => {
         link.textContent = text[label];

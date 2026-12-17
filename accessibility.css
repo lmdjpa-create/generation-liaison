@@ -328,6 +328,7 @@ body[data-gl-home-toolbar] .gl-links-row {
 body[data-gl-home-toolbar] .gl-more-links { position: relative; }
 body[data-gl-home-toolbar] .gl-more-links > summary {
   display: inline-block;
+  box-sizing: border-box;
   min-height: 44px;
   padding: 8px 12px;
   border: 2px solid #91c9b3;
