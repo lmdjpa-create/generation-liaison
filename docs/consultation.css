@@ -18,6 +18,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .quick-links a { display: inline-flex; align-items: center; min-height: 44px; background: #fff; border: 1px solid #d6bd9f; border-radius: 2rem; padding: .45rem .9rem; font-weight: 650; }
 .primary-search { border-top: .35rem solid #a35423; }
 .primary-search .fields { margin-bottom: 1rem; }
+.filter-frame { padding: 1rem; border: 2px solid #a35423; border-radius: 1rem; background: #fffcf8; }
 .primary-search [role=status]:empty, .primary-search .actions:empty { display: none; }
 .primary-search input:not([type=checkbox]), .primary-search select { min-height: 3rem; padding: .5rem .6rem; line-height: 1.5; }
 .search-privacy { margin-top: 1rem; font-size: .9rem; }
@@ -58,7 +59,18 @@ button:disabled { opacity: .6; cursor: not-allowed; }
 #national-results .event p, #collectivite-results .event p { margin: .25rem 0; }
 #national-results .event .event-place, #collectivite-results .event .event-place { display: inline-block; max-width: 100%; padding: .2rem .65rem; border: 1px solid #a35423; border-radius: .5rem; background: #fff7e2; overflow-wrap: anywhere; }
 #national-results .date-heading, #collectivite-results .date-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-top: 1.2rem; }
+.date-group { --date-accent: #86451b; min-width: 0; }
+.date-group:nth-child(4n + 2) { --date-accent: #245d76; }
+.date-group:nth-child(4n + 3) { --date-accent: #69477f; }
+.date-group:nth-child(4n) { --date-accent: #286448; }
+.results .date-group .date-heading { border-left-color: var(--date-accent); border-radius: 1rem; }
+.date-group-items { position: relative; display: grid; gap: .6rem; margin: .6rem 0 0 .75rem; padding-left: 1rem; border-left: 4px solid var(--date-accent); border-radius: .75rem 0 0 .75rem; }
+.date-group-items::before, .date-group-items::after { content: ""; position: absolute; left: -4px; width: .75rem; height: .75rem; border-left: 4px solid var(--date-accent); }
+.date-group-items::before { top: 0; border-top: 4px solid var(--date-accent); border-radius: .75rem 0 0 0; }
+.date-group-items::after { bottom: 0; border-bottom: 4px solid var(--date-accent); border-radius: 0 0 0 .75rem; }
+.date-group .event { border-radius: 1.125rem; }
 .date-badge { display: grid; min-width: 3.2rem; padding: .25rem .4rem; border-radius: .5rem; background: #fff; color: #743d1a; text-align: center; font-size: .8rem; line-height: 1.15; }
+.date-group .date-badge { border-radius: .75rem; background: var(--date-accent); color: #fff; }
 .date-badge strong { font-size: 1.4rem; }
 .date-label { flex: 1 1 12rem; }
 .date-weekend { font-size: .8rem; padding: .2rem .55rem; background: #fff7e2; border-radius: 1rem; }

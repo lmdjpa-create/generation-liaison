@@ -14,8 +14,8 @@
   <meta name="google-adsense-account" content="ca-pub-0597328941133117">
   <title>Agenda près de chez vous : sorties et brocantes | Génération Liaison</title>
   <link rel="canonical" href="https://lmdjpa-create.github.io/generation-liaison/">
-  <link rel="stylesheet" href="consultation.css?v=20261213g">
-  <script src="public.js?v=20261214a" defer></script>
+  <link rel="stylesheet" href="consultation.css?v=20261217a">
+  <script src="public.js?v=20261217a" defer></script>
 </head>
 <body>
   <main>
@@ -30,9 +30,10 @@
     <section class="primary-search" aria-labelledby="national">
       <h2 id="national">Trouver des événements par commune</h2>
       <form id="national-form">
-        <div class="fields">
-          <div><label for="national-city">Commune ou code postal</label><input id="national-city" type="search" minlength="2" maxlength="80" placeholder="Ex. Mirande ou 32300" required></div>
-          <div><label for="commune-department">Département (facultatif)</label><select id="commune-department">
+        <div class="filter-frame">
+          <div class="fields">
+            <div><label for="national-city">Commune ou code postal</label><input id="national-city" type="search" minlength="2" maxlength="80" placeholder="Ex. Mirande ou 32300" required></div>
+            <div><label for="commune-department">Département (facultatif)</label><select id="commune-department">
                 <option value="">Tous les départements</option>
                 <option value="01">01 — Ain</option>
                 <option value="02">02 — Aisne</option>
@@ -136,20 +137,20 @@
                 <option value="974">974 — La Réunion</option>
                 <option value="976">976 — Mayotte</option>
               </select></div>
-        </div>
-        <div class="actions"><button id="national-submit" type="submit">Rechercher les événements</button></div>
-        <p id="commune-status" role="status"></p><div id="commune-results" class="actions"></div>
-        <p id="commune-selected" role="status"></p>
-        <button id="commune-agenda-links" type="button" class="secondary" hidden>Voir les liens du département de cette commune</button>
-        <h3>Affiner la recherche (facultatif)</h3>
-        <p>Après un changement de département, de type ou de distance, relancez la recherche. Les dates filtrent uniquement la page de résultats affichée.</p>
-        <div class="fields">
-          <div><label for="national-type">Type d’événement</label><select id="national-type"><option value="tous">Tous les événements</option><option value="brocante">Brocantes et vide-greniers</option></select></div>
-          <div><label for="national-radius">Distance autour de la commune</label><select id="national-radius"><option value="0">Commune uniquement</option><option value="5">5 km</option><option value="10">10 km</option><option value="20">20 km</option><option value="30">30 km</option><option value="50">50 km</option></select></div>
-        </div>
-        <div class="fields">
-          <div><label for="date-start">À partir du (facultatif)</label><input id="date-start" type="date"></div>
-          <div><label for="date-end">Jusqu’au</label><input id="date-end" type="date"></div>
+          </div>
+          <p id="commune-status" role="status"></p><div id="commune-results" class="actions"></div>
+          <p id="commune-selected" role="status"></p>
+          <button id="commune-agenda-links" type="button" class="secondary" hidden>Voir les liens du département de cette commune</button>
+          <h3>Affiner la recherche (facultatif)</h3>
+          <div class="fields">
+            <div><label for="national-type">Type d’événement</label><select id="national-type"><option value="tous">Tous les événements</option><option value="brocante">Brocantes et vide-greniers</option></select></div>
+            <div><label for="national-radius">Distance autour de la commune</label><select id="national-radius"><option value="0">Commune uniquement</option><option value="5">5 km</option><option value="10">10 km</option><option value="20">20 km</option><option value="30">30 km</option><option value="50">50 km</option></select></div>
+          </div>
+          <div class="fields">
+            <div><label for="date-start">À partir du (facultatif)</label><input id="date-start" type="date"></div>
+            <div><label for="date-end">Jusqu’au</label><input id="date-end" type="date"></div>
+          </div>
+          <div class="actions"><button id="national-submit" type="submit">Rechercher les événements</button></div>
         </div>
         <label class="check" for="upcoming"><input id="upcoming" type="checkbox"> Afficher les dates en cours ou à venir</label>
         <div class="actions">
