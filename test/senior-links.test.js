@@ -221,6 +221,113 @@ test('senior discovers an activity, prepares sharing and controls reminders in a
     assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
   });
 
+test('caregivers can explicitly view a discovery photo with or without photo interests',
+  { skip: !browserPath, timeout: 90000 }, async t => {
+    const senior = await register('discovery-photo-senior@example.test', 'senior');
+    for (const [linked, interests] of [[false, ['musique']], [true, ['musique']], [true, ['nature']]]) {
+      const browser = await launchBrowser();
+      t.after(() => browser.close());
+      const account = await register(`discovery-photo-${linked}-${interests[0]}@example.test`, 'aidant');
+      if (linked) {
+        await db.query(`INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
+          VALUES ($1, $2, $1)`, [account.user.id, senior.user.seniorId]);
+      }
+      assert.equal((await request('/api/account/daily-interests', {
+        user: account, method: 'PUT', body: { interests, text: '' }
+      })).status, 200);
+      const page = await browser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
+      await page.viewport(375, 750);
+      await page.fill('#auth-email', account.user.email);
+      await page.fill('#auth-password', 'a-test-password-123');
+      await page.click('#login-submit');
+      await page.wait("document.querySelector('#screen-aidant.active') && document.querySelector('#aidant-discovery-choices button')", 30000);
+      await page.click('#device-permission-intro [onclick="terminerAutorisationsAppareil()"]');
+      const sourceRole = linked ? 'aidant' : 'aidant-no-senior';
+      const sourcePhoto = await page.evaluate(`document.querySelector('#daily-discoveries-${sourceRole} img.daily-photo')?.getAttribute('src') || null`);
+      assert.equal(Boolean(sourcePhoto), interests.includes('nature'));
+      await page.click("#aidant-discovery-choices button[onclick=\"choisirDecouverte('photo')\"]");
+      await page.wait("document.querySelector('#aidant-discovery-result img.daily-photo')?.naturalWidth > 0", 10000);
+      assert.equal(await page.evaluate("document.querySelector('#aidant-discovery-result img.daily-photo').alt.length > 0"), true);
+      assert.equal(await page.evaluate("Boolean(document.querySelector('#aidant-discovery-result a[href=\"/riddle-images/credits.html\"]'))"), true);
+      assert.equal(await page.evaluate("document.getElementById('aidant-today-card').classList.contains('has-daily-photo')"), interests.includes('nature'));
+      assert.equal(await page.evaluate("Boolean(document.querySelector('#aidant-discovery-result button'))"), true);
+      if (sourcePhoto) {
+        assert.equal(await page.evaluate("document.querySelector('#aidant-discovery-result img.daily-photo').getAttribute('src')"), sourcePhoto);
+      }
+      assert.deepEqual((await request('/api/account/daily-interests', { user: account })).data.interests, interests);
+      if (linked && interests.includes('musique')) {
+        const photoUrl = await page.evaluate("document.querySelector('#aidant-discovery-result img.daily-photo').src");
+        await page.clickText('#aidant-discovery-result', 'Partager avec un proche');
+        await page.wait(`Array.from(document.getElementById('message-contact-aidant').options).some(option => option.value === ${JSON.stringify(senior.user.id)})`);
+        await page.select('#message-contact-aidant', senior.user.id);
+        await page.fill('#message-text-aidant', 'Bonjour');
+        await page.click('#message-discovery-aidant');
+        const draft = await page.evaluate("document.getElementById('message-text-aidant').value");
+        assert.match(draft, /^Bonjour\n\nUne photo à découvrir :/);
+        assert.ok(draft.includes(photoUrl));
+        assert.equal((await request(`/api/messages/${account.user.id}`, { user: senior })).data.messages.length, 0);
+      }
+    }
+  });
+
+test('signing out revokes the session and clears private content before switching accounts',
+  { skip: !browserPath, timeout: 90000 }, async t => {
+    const approvedPro = await register('browser-logout-approved-pro@example.test', 'pro');
+    await db.query("UPDATE app_users SET verification_status = 'approved' WHERE id = $1", [approvedPro.user.id]);
+    const accounts = [
+      await register('browser-logout-aidant@example.test', 'aidant'),
+      await register('browser-logout-senior@example.test', 'senior'),
+      await register('browser-logout-pending-pro@example.test', 'pro'),
+      approvedPro,
+      await register('browser-logout-establishment@example.test', 'establishment')
+    ];
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const page = await browser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
+    for (const account of accounts) {
+      await page.fill('#auth-email', account.user.email);
+      await page.fill('#auth-password', 'a-test-password-123');
+      await page.click('#login-submit');
+      await page.wait(`localStorage.getItem('generation-liaison-mobile-session') && document.querySelector('#screen-${account.user.role}.active')`, 30000);
+      if (await page.evaluate("!document.getElementById('device-permission-intro').hidden")) {
+        await page.click('#device-permission-intro [onclick="terminerAutorisationsAppareil()"]');
+      }
+      const token = await page.evaluate("localStorage.getItem('generation-liaison-mobile-session')");
+      assert.ok(token);
+      await page.evaluate("document.getElementById('aidant-today-inbox').textContent = 'Private test message'");
+      await page.evaluate("switchScreen('settings')");
+      await page.click('#settings-logout');
+      await page.wait("document.getElementById('auth-box').style.display === 'block'", 15000);
+      assert.equal(await page.evaluate("localStorage.getItem('generation-liaison-mobile-session')"), null);
+      assert.equal(await page.text('#aidant-today-inbox'), '');
+      assert.equal(await page.evaluate("document.getElementById('main-app-senior').style.display"), 'none');
+      assert.equal(await page.evaluate("document.body.classList.contains('staff-mode') || document.body.classList.contains('establishment-mode')"), false);
+      assert.equal((await request('/api/account/daily-interests', { user: { token } })).status, 401);
+    }
+  });
+
+test('an already revoked session returns to sign-in and clears private content',
+  { skip: !browserPath, timeout: 60000 }, async t => {
+    const account = await register('browser-expired-senior@example.test', 'senior');
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const page = await browser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
+    await page.fill('#auth-email', account.user.email);
+    await page.fill('#auth-password', 'a-test-password-123');
+    await page.click('#login-submit');
+    await page.wait("localStorage.getItem('generation-liaison-mobile-session') && document.querySelector('#screen-senior.active')", 30000);
+    const token = await page.evaluate("localStorage.getItem('generation-liaison-mobile-session')");
+    const response = await fetch(`${baseUrl}/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+    assert.equal(response.status, 204);
+    await page.evaluate("document.getElementById('senior-today-inbox').textContent = 'Private test message'");
+    await page.evaluate("deconnecterUtilisateur({ sessionAlreadyRevoked: true, successMessage: 'Session expirée' })");
+    assert.equal(await page.evaluate("localStorage.getItem('generation-liaison-mobile-session')"), null);
+    assert.equal(await page.evaluate("document.getElementById('auth-box').style.display"), 'block');
+    assert.equal(await page.text('#senior-today-inbox'), '');
+    assert.equal(page.requests.filter(request => request.url.endsWith('/api/auth/logout')).length, 0);
+    assert.equal((await request('/api/account/daily-interests', { user: { token } })).status, 401);
+  });
+
 test('caregiver shortcuts open authorized tasks and shared updates in a real browser',
   { skip: !browserPath, timeout: 60000 }, async t => {
     const senior = await register('discovery-shortcuts-senior@example.test', 'senior');

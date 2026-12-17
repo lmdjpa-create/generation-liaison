@@ -6635,6 +6635,19 @@
             : window.generationLiaisonTranslate('Aujourd’hui'));
     }
 
+    const photosNatureDecouverte = [
+        ['printemps', 'Des fleurs au printemps'], ['ete', 'Un paysage d’été'],
+        ['automne', 'Un paysage d’automne'], ['hiver', 'Un paysage d’hiver']
+    ];
+    const photosAnimauxDecouverte = [
+        ['chat', 'Un chat'], ['chien', 'Un chien'], ['cheval', 'Un cheval'], ['mouton', 'Un mouton']
+    ];
+
+    function selectionnerPhotoDuJour(photos) {
+        const day = Math.floor(Date.parse(`${dateCheckinBienEtre()}T00:00:00Z`) / 86400000);
+        return photos.length ? photos[((day % photos.length) + photos.length) % photos.length] : null;
+    }
+
     function afficherDecouvertesDuJour() {
         if (!connectedUser || !['senior', 'aidant'].includes(connectedUser.role)) return;
         const typed = themesDuTexte();
@@ -6642,14 +6655,11 @@
         const containers = (connectedUser.role === 'aidant' ? ['aidant', 'aidant-no-senior'] : ['senior'])
             .map(role => document.getElementById(`daily-discoveries-${role}`));
         const photos = [];
-        if (preferences.includes('nature')) photos.push(
-            ['printemps', 'Des fleurs au printemps'], ['ete', 'Un paysage d’été'],
-            ['automne', 'Un paysage d’automne'], ['hiver', 'Un paysage d’hiver']);
-        if (preferences.includes('animaux')) photos.push(
-            ['chat', 'Un chat'], ['chien', 'Un chien'], ['cheval', 'Un cheval'], ['mouton', 'Un mouton']);
+        if (preferences.includes('nature')) photos.push(...photosNatureDecouverte);
+        if (preferences.includes('animaux')) photos.push(...photosAnimauxDecouverte);
         const matchingPhotos = typed.photos.length ? photos.filter(photo => typed.photos.includes(photo[0])) : photos;
         const day = Math.floor(Date.parse(`${dateCheckinBienEtre()}T00:00:00Z`) / 86400000);
-        const photo = matchingPhotos.length ? matchingPhotos[((day % matchingPhotos.length) + matchingPhotos.length) % matchingPhotos.length] : null;
+        const photo = selectionnerPhotoDuJour(matchingPhotos);
         appliquerPhotoAujourdHui(photo, connectedUser.role);
         const tracks = [
             ['Valse de Chopin', 'https://commons.wikimedia.org/wiki/File:Chopin_-_Waltz_in_A-flat_major,_Op._64_No._3.oga'],
@@ -6717,13 +6727,30 @@
             texte = `${t('Une recette à découvrir')} : ${title}\n${content}`;
         } else {
             const source = document.getElementById(`daily-discoveries-${sourceRole}`);
-            const item = source.querySelector(type === 'photo' ? 'img.daily-photo' : 'a[href^="https://commons.wikimedia.org/"]');
+            let item = source.querySelector(type === 'photo' ? 'img.daily-photo' : 'a[href^="https://commons.wikimedia.org/"]');
+            let fallbackPhoto = null;
+            if (!item && type === 'photo') {
+                fallbackPhoto = selectionnerPhotoDuJour([...photosNatureDecouverte, ...photosAnimauxDecouverte]);
+                item = document.createElement('img');
+                item.className = 'daily-photo';
+                item.src = `/riddle-images/${fallbackPhoto[0]}.jpg`;
+                item.alt = t(fallbackPhoto[1]);
+            }
             if (item) {
                 if (type === 'musique' && item.previousElementSibling) {
                     result.append(item.previousElementSibling.cloneNode(true));
                 }
-                result.append(item.cloneNode(true));
-                if (type === 'photo' && item.nextElementSibling) {
+                result.append(fallbackPhoto ? item : item.cloneNode(true));
+                if (fallbackPhoto) {
+                    const caption = document.createElement('p');
+                    caption.textContent = `${item.alt} · `;
+                    const credit = document.createElement('a');
+                    credit.className = 'daily-photo-credit';
+                    credit.href = '/riddle-images/credits.html';
+                    credit.textContent = t('Crédits des photos');
+                    caption.append(credit);
+                    result.append(caption);
+                } else if (type === 'photo' && item.nextElementSibling) {
                     result.append(item.nextElementSibling.cloneNode(true));
                 }
                 if (type === 'musique') {
@@ -18524,11 +18551,6 @@
         document.getElementById('senior-history-details').open = false;
         document.getElementById('senior-today-tasks').textContent = '';
         document.getElementById('senior-today-tasks').hidden = true;
-        ['aidant', 'pro'].forEach(role => {
-            const notificationDetails = document.getElementById(`${role}-summary-notification-details`);
-            notificationDetails.textContent = '';
-            notificationDetails.hidden = true;
-        });
         reinitialiserPlanningProfessionnel();
         reinitialiserMeteo();
         annulerDicteeMessage();
@@ -18547,7 +18569,7 @@
         reinitialiserAnnuairePartage();
         directoryLoadId++;
         document.getElementById('directory-results').replaceChildren();
-        document.body.classList.remove('senior-mode', 'senior-simple', 'senior-large', 'high-contrast', 'soft-workspace', 'simple-mode');
+        document.body.classList.remove('senior-mode', 'senior-simple', 'senior-large', 'high-contrast', 'soft-workspace', 'simple-mode', 'staff-mode', 'establishment-mode');
         activeSeniorProfileId = '';
         localStorage.removeItem('generation-liaison-active-senior');
         directoryLocation = null;
