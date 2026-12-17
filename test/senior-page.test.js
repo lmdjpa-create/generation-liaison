@@ -5744,7 +5744,8 @@ test('a known local emergency number opens the dialer without notifying caregive
 test('emergency calls require confirmation and can be confirmed again after a completed attempt', async () => {
   const makeElement = () => ({
     hidden: true, disabled: false, textContent: '', listeners: {},
-    addEventListener(type, handler) { this.listeners[type] = handler; }
+    addEventListener(type, handler) { this.listeners[type] = handler; },
+    removeAttribute(name) { delete this[name]; }
   });
   const elements = new Map();
   const element = id => {
@@ -5758,6 +5759,8 @@ test('emergency calls require confirmation and can be confirmed again after a co
   const timers = new Map();
   let nextTimer = 0;
   const context = {
+    connectedUser: { id: 'senior-1', role: 'senior' },
+    authHeaders: () => ({ Authorization: 'Bearer senior-1' }),
     emergencyVoiceRecognition: null,
     emergencyVoiceStopRequested: false,
     emergencyVoiceStopTimer: null,
@@ -5803,6 +5806,12 @@ test('emergency calls require confirmation and can be confirmed again after a co
   };
   element('emergency-call-confirm-voice').listeners.click({ currentTarget: element('emergency-call-confirm-voice') });
   assert.equal(recognition.lang, 'fr-FR');
+  for (const phrase of ['Je ne confirme pas : je confirme l’appel d’urgence', 'Ne dites pas je confirme l’appel d’urgence']) {
+    recognition.onresult({ results: [[{ transcript: phrase }]] });
+    assert.equal(requests.length, 1);
+    assert.equal(context.window.location.href, 'tel:112');
+    assert.match(element('emergency-call-status').textContent, /phrase n’a pas été reconnue/i);
+  }
   recognition.onresult({ results: [[{ transcript: 'Je confirme l’appel d’urgence' }]] });
   assert.equal(recognition.aborted, true);
   await new Promise(resolve => setImmediate(resolve));
@@ -5925,6 +5934,76 @@ test('emergency calls require confirmation and can be confirmed again after a co
   assert.equal(requests.length, 3);
   assert.equal(context.window.location.href, '');
   previousAccountRecognition.onend();
+});
+
+test('late emergency alerts cannot affect a different account or its new request', async () => {
+  for (const timing of ['before-timeout', 'after-timeout', 'changed-token']) {
+    const makeElement = () => ({
+      hidden: true, disabled: false, textContent: '', listeners: {},
+      addEventListener(type, handler) { this.listeners[type] = handler; },
+      removeAttribute(name) { delete this[name]; }
+    });
+    const elements = new Map();
+    const element = id => {
+      if (!elements.has(id)) elements.set(id, makeElement());
+      return elements.get(id);
+    };
+    const numbers = ['112', '15'].map(number => ({ ...makeElement(), dataset: { emergencyNumber: number } }));
+    const controls = ['emergency-call-confirm-click', 'emergency-call-confirm-voice', 'emergency-call-cancel'].map(element);
+    element('emergency-call-confirmation').querySelectorAll = () => controls;
+    const requests = [], timers = [];
+    let token = 'first';
+    const context = {
+      connectedUser: { id: 'first', role: 'senior' },
+      authHeaders: () => ({ Authorization: `Bearer ${token}` }),
+      emergencyVoiceRecognition: null, emergencyVoiceStopRequested: false,
+      emergencyVoiceStopTimer: null, emergencyVoiceStopTimedOut: false, emergencyVoiceStopNotice: null,
+      document: { getElementById: element, querySelectorAll: () => numbers },
+      window: {
+        location: { href: '' }, generationLiaisonTranslate: text => text,
+        setTimeout(callback, delay) { timers.push({ callback, delay }); return timers.length; },
+        clearTimeout() {}
+      },
+      planningRequest: (url, options) => new Promise(resolve => requests.push({ url, options, resolve }))
+    };
+    vm.runInNewContext(extract('    let emergencyNumberSelected = null;', '    function afficherCheckinBienEtre(checkin)'), context);
+    numbers[0].listeners.click();
+    element('emergency-call-confirm-click').listeners.click();
+    assert.equal(requests.length, 1);
+    if (timing === 'after-timeout') {
+      timers.find(timer => timer.delay === 1500).callback();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(context.window.location.href, 'tel:112');
+    }
+    if (timing === 'changed-token') {
+      token = 'replacement';
+      requests[0].resolve({ notificationsQueued: 7 });
+      await new Promise(resolve => setImmediate(resolve));
+    } else {
+      context.reinitialiserConfirmationUrgence();
+      context.connectedUser = { id: 'second', role: 'senior' };
+      token = 'second';
+    }
+    context.window.location.href = '';
+    assert.equal(element('emergency-call-confirmation').hidden, true);
+    assert.equal(element('emergency-call-next-action').hidden, true);
+    assert.equal(element('emergency-call-status').textContent, '');
+    assert.equal(element('emergency-call-link').href, undefined);
+    numbers[1].listeners.click();
+    element('emergency-call-confirm-click').listeners.click();
+    assert.equal(requests.length, 2);
+    if (timing !== 'changed-token') requests[0].resolve({ notificationsQueued: 7 });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(context.window.location.href, '');
+    assert.equal(element('emergency-call-confirmation').hidden, false);
+    assert.match(element('emergency-call-status').textContent, /Préparation/);
+    assert.equal(controls[0].disabled, true);
+    requests[1].resolve({ notificationsQueued: 0 });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(context.window.location.href, 'tel:15');
+    assert.match(element('emergency-call-status').textContent, /Aucun contact/);
+    assert.equal(controls[0].disabled, false);
+  }
 });
 
 test('professional QR check-in validates the token format before recording an assigned visit', async () => {

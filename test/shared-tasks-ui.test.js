@@ -1423,7 +1423,8 @@ test('shopping list loading ignores a response after logout', async () => {
   const elements = new Map();
   let resolve;
   const context = {
-    shoppingListRevision: 0, shoppingListLoaded: false, shoppingListServerRevision: 0,
+    shoppingListRevision: 0, shoppingListLoaded: false, shoppingListLoading: false,
+    authenticatedViewRevision: 0, shoppingListServerRevision: 0,
     shoppingListSavedContent: '', connectedUser: { id: 'senior', role: 'senior' },
     window: { generationLiaisonTranslate: value => value },
     document: { getElementById(id) {
@@ -1442,6 +1443,68 @@ test('shopping list loading ignores a response after logout', async () => {
   resolve({ content: 'Contenu privé', revision: 1 });
   await loading;
   assert.equal(context.document.getElementById('senior-shopping-content').value, '');
+});
+
+test('shopping list loading preserves drafts created before or during a request', async () => {
+  const elements = new Map();
+  let resolve;
+  let requests = 0;
+  const context = {
+    shoppingListRevision: 0, shoppingListLoaded: false, shoppingListLoading: false,
+    authenticatedViewRevision: 0, shoppingListServerRevision: 0,
+    shoppingListSavedContent: '', connectedUser: { id: 'senior', role: 'senior' },
+    window: { generationLiaisonTranslate: value => value },
+    document: { getElementById(id) {
+      if (!elements.has(id)) elements.set(id, { value: '', textContent: '', disabled: false });
+      return elements.get(id);
+    } },
+    planningRequest: () => { requests++; return new Promise(done => { resolve = done; }); }
+  };
+  const start = source.indexOf('    async function chargerListeCourses()');
+  const end = source.indexOf('    async function enregistrerListeCourses()', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  const content = context.document.getElementById('senior-shopping-content');
+  content.value = 'Brouillon';
+  assert.equal(await context.chargerListeCourses(), false);
+  assert.equal(requests, 0);
+  content.value = '';
+  const pending = context.chargerListeCourses();
+  content.value = 'Nouveau brouillon';
+  resolve({ content: 'Pain', revision: 1 });
+  assert.equal(await pending, false);
+  assert.equal(content.value, 'Nouveau brouillon');
+  assert.equal(context.shoppingListLoaded, false);
+  assert.equal(context.shoppingListLoading, false);
+  assert.equal(content.disabled, false);
+});
+
+test('shopping list save preserves edits made while awaiting the server', async () => {
+  const content = { value: 'Pain' };
+  const status = { textContent: '' };
+  const save = { disabled: false };
+  let resolve;
+  const context = {
+    shoppingListRevision: 1, authenticatedViewRevision: 1, shoppingListServerRevision: 2,
+    shoppingListSavedContent: '', connectedUser: { id: 'senior', role: 'senior' },
+    document: { getElementById: id => ({
+      'senior-shopping-content': content, 'senior-shopping-status': status, 'senior-shopping-save': save
+    })[id] },
+    window: { generationLiaisonTranslateError: message => message },
+    planningRequest: () => new Promise(done => { resolve = done; })
+  };
+  const start = source.indexOf('    async function enregistrerListeCourses()');
+  const end = source.indexOf('    async function chargerDestinatairesCourses()', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  const pending = context.enregistrerListeCourses();
+  assert.equal(save.disabled, true);
+  assert.equal(await context.enregistrerListeCourses(), false);
+  content.value = 'Pain\nPommes';
+  resolve({ saved: true, revision: 3 });
+  assert.equal(await pending, true);
+  assert.equal(context.shoppingListSavedContent, 'Pain');
+  assert.equal(content.value, 'Pain\nPommes');
+  assert.match(status.textContent, /version précédente/);
+  assert.equal(save.disabled, false);
 });
 
 test('senior refresh preserves edits made during the request and can discard a confirmed draft', async () => {

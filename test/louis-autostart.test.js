@@ -185,11 +185,20 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
   const context = {
     connectedUser: user,
     authenticatedViewRevision: 0,
+    shoppingListLoaded: false,
+    shoppingListLoading: false,
+    shoppingListRevision: 0,
+    shoppingListServerRevision: 0,
+    shoppingListSavedContent: '',
     activeSeniorProfileId: 'senior-1',
     messageDictation: null,
     taskDictation: null,
     wellbeingDictation: null,
     emergencyVoiceRecognition: null,
+    emergencyAlertStarted: false,
+    emergencyNumberSelected: null,
+    emergencyCheckinId: null,
+    emergencyConfirmationRevision: 0,
     localStorage: {
       getItem: key => values.get(key) ?? null,
       setItem: (key, value) => values.set(key, value),
@@ -204,7 +213,17 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
       querySelectorAll: selector => selector === '[data-louis-auto-open]' ? inputs
         : selector === '[data-louis-welcome]' ? containers
         : selector === '[data-louis-paid-action]' ? [...paidButtons] : [],
-      querySelector: () => ({ id: `screen-${user.role}` }),
+      querySelector: selector => {
+        const emergency = /^\[data-emergency-number="(112|15)"\]$/.exec(selector);
+        if (emergency) return { click() {
+          if (context.emergencyAlertStarted) return;
+          context.emergencyConfirmationRevision++;
+          context.emergencyNumberSelected = emergency[1];
+          context.emergencyCheckinId = null;
+          element('emergency-call-confirmation').hidden = false;
+        } };
+        return { id: `screen-${user.role}` };
+      },
       addEventListener: (name, listener) => { documentListeners[name] = listener; }
     },
     makeTextElement: (_tag, text) => { const value = new Element(); value.textContent = text; return value; },
@@ -331,7 +350,190 @@ test('Lia understands weather, time, passport and games requests', () => {
   assert.equal(context.comprendreCommandeLouis('Ajoute du lait à ma liste de courses'), 'shopping-add');
   assert.equal(context.comprendreCommandeLouis('Quelle est la recette du jour ?'), 'recipe');
   assert.equal(context.comprendreCommandeLouis('Lia, appelle les secours'), 'emergency-call');
+  assert.equal(context.comprendreCommandeLouis('Lia, appelle le 15'), 'emergency-call');
+  assert.equal(context.comprendreCommandeLouis('Lia, appelle le 112'), 'emergency-call');
   assert.equal(context.comprendreCommandeLouis('Lia, ne pas appeler les secours'), 'refuse');
+});
+
+test('Lia confirms a shopping addition only after the save succeeds', async () => {
+  const { context, element, utterances } = createContext();
+  const pending = [];
+  Object.assign(context, {
+    shoppingListLoaded: true, shoppingListRevision: 1, shoppingListServerRevision: 3,
+    shoppingListSavedContent: 'Pain',
+    planningRequest: (url, options) => new Promise((resolve, reject) => pending.push({ url, options, resolve, reject }))
+  });
+  const start = source.indexOf('    async function enregistrerListeCourses()');
+  const end = source.indexOf('    async function chargerDestinatairesCourses()', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  element('senior-shopping-content').value = 'Pain';
+  element('senior-louis-command').value = 'Ajoute du lait à ma liste de courses';
+  context.askLouis('senior-louis');
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].url, '/api/shopping-list');
+  assert.equal(pending[0].options.body.content, 'Pain\ndu lait');
+  assert.equal(pending[0].options.body.expectedRevision, 3);
+  assert.equal(element('senior-shopping-save').disabled, true);
+  assert.equal(utterances.length, 0);
+  pending[0].resolve({ saved: true, revision: 4 });
+  await flush();
+  assert.match(utterances.at(-1).text, /J’ai ajouté.*du lait/);
+  assert.equal(context.shoppingListServerRevision, 4);
+  assert.equal(element('senior-shopping-save').disabled, false);
+
+  element('senior-louis-command').value = 'Ajoute des pommes à ma liste de courses';
+  context.askLouis('senior-louis');
+  pending[1].reject(new Error('Connexion interrompue'));
+  await flush();
+  assert.match(utterances.at(-1).text, /ne peux pas confirmer.*Vérifiez votre liste/);
+  assert.match(element('senior-shopping-content').value, /des pommes/);
+  assert.equal(element('senior-shopping-status').textContent, 'Connexion interrompue');
+  assert.equal(pending.length, 2);
+
+  element('senior-louis-command').value = 'Ajoute des poires à ma liste de courses';
+  context.askLouis('senior-louis');
+  pending[2].resolve({ revision: 5 });
+  await flush();
+  assert.match(utterances.at(-1).text, /ne peux pas confirmer/);
+  assert.equal(context.shoppingListServerRevision, 4);
+});
+
+test('Lia does not duplicate a pending save or announce it after an account change', async () => {
+  const { context, element, utterances } = createContext();
+  let resolve;
+  let count = 0;
+  Object.assign(context, {
+    shoppingListLoaded: true, shoppingListRevision: 1, shoppingListServerRevision: 1,
+    shoppingListSavedContent: '', planningRequest: () => { count++; return new Promise(done => { resolve = done; }); }
+  });
+  const start = source.indexOf('    async function enregistrerListeCourses()');
+  const end = source.indexOf('    async function chargerDestinatairesCourses()', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  element('senior-louis-command').value = 'Ajoute du lait à ma liste de courses';
+  context.askLouis('senior-louis');
+  element('senior-louis-command').value = 'Ajoute du pain à ma liste de courses';
+  context.askLouis('senior-louis');
+  assert.equal(count, 1);
+  assert.equal(element('senior-shopping-content').value, 'du lait');
+  const before = utterances.length;
+  context.connectedUser = { id: 'other', role: 'senior', isPremium: true };
+  context.authenticatedViewRevision++;
+  element('senior-shopping-status').textContent = 'Autre compte';
+  resolve({ saved: true, revision: 2 });
+  await flush();
+  assert.equal(utterances.length, before);
+  assert.equal(element('senior-shopping-status').textContent, 'Autre compte');
+  assert.equal(context.shoppingListServerRevision, 1);
+});
+
+test('Lia loads an unopened shopping list before reading or adding', async () => {
+  for (const command of ['Lis ma liste de courses', 'Ajoute du lait à ma liste de courses']) {
+    const { context, element, utterances } = createContext();
+    const pending = [];
+    context.planningRequest = (url, options) => new Promise((resolve, reject) => pending.push({ url, options, resolve, reject }));
+    const start = source.indexOf('    async function chargerListeCourses()');
+    const end = source.indexOf('    async function chargerDestinatairesCourses()', start);
+    vm.runInNewContext(source.slice(start, end), context);
+    element('senior-louis-command').value = command;
+    context.askLouis('senior-louis');
+    assert.equal(pending.length, 1);
+    assert.equal(pending[0].url, '/api/shopping-list');
+    assert.equal(utterances.length, 0);
+    pending[0].resolve({ content: 'Pain', revision: 3 });
+    await flush();
+    if (command.startsWith('Lis')) {
+      assert.equal(pending.length, 1);
+      assert.match(utterances.at(-1).text, /Pain/);
+    } else {
+      assert.equal(pending.length, 2);
+      assert.equal(pending[1].options.body.content, 'Pain\ndu lait');
+      assert.equal(pending[1].options.body.expectedRevision, 3);
+      pending[1].resolve({ saved: true, revision: 4 });
+      await flush();
+      assert.match(utterances.at(-1).text, /J’ai ajouté.*du lait/);
+    }
+  }
+});
+
+test('a spoken shopping request at the greeting is not saved as a wellbeing answer', async () => {
+  for (const command of ['Lis ma liste de courses', 'Ajoute du lait à ma liste de courses']) {
+    const { context, utterances, recognitions } = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+    const requests = [];
+    context.planningRequest = async (url, options = {}) => {
+      requests.push({ url, options });
+      return options.method === 'PUT' ? { saved: true, revision: 2 } : { content: 'Pain', revision: 1 };
+    };
+    const start = source.indexOf('    async function chargerListeCourses()');
+    const end = source.indexOf('    async function chargerDestinatairesCourses()', start);
+    vm.runInNewContext(source.slice(start, end), context);
+    context.startWelcome();
+    utterances[0].onend();
+    recognitions[0].respond(command);
+    await flush();
+    assert.ok(requests.length >= 1);
+    assert.ok(requests.every(request => request.url === '/api/shopping-list'));
+    assert.match(utterances.at(-1).text, command.startsWith('Lis') ? /Pain/ : /J’ai ajouté.*du lait/);
+  }
+});
+
+test('Lia never treats a failed or stopped shopping load as an empty list or a saved addition', async () => {
+  for (const outcome of ['failed', 'stopped', 'account', 'invalid']) {
+    const { context, element, utterances } = createContext();
+    const pending = [];
+    context.planningRequest = (url, options) => new Promise((resolve, reject) => pending.push({ url, options, resolve, reject }));
+    const start = source.indexOf('    async function chargerListeCourses()');
+    const end = source.indexOf('    async function chargerDestinatairesCourses()', start);
+    vm.runInNewContext(source.slice(start, end), context);
+    element('senior-louis-command').value = 'Ajoute du lait à ma liste de courses';
+    context.askLouis('senior-louis');
+    if (outcome === 'stopped') context.stopLouis();
+    if (outcome === 'account') {
+      context.connectedUser = { id: 'other', role: 'senior', isPremium: true };
+      context.authenticatedViewRevision++;
+      element('senior-shopping-status').textContent = 'Autre compte';
+      element('senior-shopping-save').disabled = true;
+    }
+    const before = utterances.length;
+    if (outcome === 'failed') pending[0].reject(new Error('Connexion interrompue'));
+    else if (outcome === 'invalid') pending[0].resolve({ content: 'Pain' });
+    else pending[0].resolve({ content: 'Pain', revision: 3 });
+    await flush();
+    assert.equal(pending.length, 1);
+    if (outcome === 'failed' || outcome === 'invalid') {
+      assert.match(utterances.at(-1).text, /pas pu charger/);
+      assert.doesNotMatch(utterances.at(-1).text, /vide|ajouté/);
+    } else {
+      assert.equal(utterances.length, before);
+    }
+    if (outcome === 'account') {
+      assert.equal(element('senior-shopping-status').textContent, 'Autre compte');
+      assert.equal(element('senior-shopping-save').disabled, true);
+      assert.equal(element('senior-shopping-content').value, '');
+    }
+  }
+});
+
+test('Lia preserves an unloaded draft and does not duplicate an in-flight load', async () => {
+  const { context, element, utterances } = createContext();
+  const pending = [];
+  context.planningRequest = (url, options) => new Promise((resolve, reject) => pending.push({ url, options, resolve, reject }));
+  const start = source.indexOf('    async function chargerListeCourses()');
+  const end = source.indexOf('    async function chargerDestinatairesCourses()', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  element('senior-shopping-content').value = 'Brouillon privé';
+  element('senior-louis-command').value = 'Lis ma liste de courses';
+  context.askLouis('senior-louis');
+  assert.equal(pending.length, 0);
+  assert.equal(element('senior-shopping-content').value, 'Brouillon privé');
+  assert.match(utterances.at(-1).text, /brouillon est conservé/);
+  element('senior-shopping-content').value = '';
+  context.askLouis('senior-louis');
+  context.askLouis('senior-louis');
+  assert.equal(pending.length, 1);
+  assert.match(utterances.at(-1).text, /déjà en cours/);
+  pending[0].resolve({ content: 'Pain', revision: 2 });
+  await flush();
+  assert.equal(pending.length, 1);
 });
 
 test('Lia calls emergency services only after two explicit confirmations', () => {
@@ -368,6 +570,186 @@ test('Lia calls emergency services only after two explicit confirmations', () =>
     r = await drive(['appelle les secours', 'oui', 'non']);
     assert.deepEqual(r.calls, []);
   })();
+});
+
+test('emergency requests interrupt greeting and reading questions without granting consent or calling automatically', async () => {
+  for (const stage of ['wellbeing', 'reading', 'agenda-reading', 'recipe-reading']) {
+    const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+    const calls = [];
+    view.context.confirmerAppelUrgence = method => calls.push(method);
+    view.context.startWelcome();
+    vm.runInNewContext(`ecouterAccueilLouis(louisAccueil, '${stage}')`, view.context);
+    view.recognitions[0].respond('Lia, appelle les secours');
+    assert.equal(view.requests.length, 0);
+    assert.deepEqual(calls, []);
+    assert.match(view.utterances.at(-1).text, /Voulez-vous que j’appelle le 112/);
+    view.utterances.at(-1).onend();
+    view.recognitions.at(-1).respond('oui');
+    assert.deepEqual(calls, []);
+    assert.match(view.utterances.at(-1).text, /Deuxième vérification/);
+    assert.match(view.utterances.at(-1).text, /essaiera de prévenir/);
+    view.utterances.at(-1).onend();
+    view.recognitions.at(-1).respond('je confirme l’appel d’urgence');
+    assert.deepEqual(calls, ['voice']);
+    assert.match(view.utterances.at(-1).text, /Je ne peux pas confirmer l’appel ni la réception des alertes/);
+    assert.equal(view.requests.length, 0);
+  }
+});
+
+test('a refused emergency request at the greeting is not saved or executed', () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  const calls = [];
+  view.context.confirmerAppelUrgence = method => calls.push(method);
+  view.context.startWelcome();
+  view.utterances[0].onend();
+  view.recognitions[0].respond('Lia, ne pas appeler les secours');
+  assert.equal(view.requests.length, 0);
+  assert.deepEqual(calls, []);
+  assert.match(view.utterances.at(-1).text, /Rien n’a été ouvert ni envoyé/);
+});
+
+test('spoken emergency numbers are distinguished without automatically calling', () => {
+  for (const number of ['15', '112']) {
+    const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+    const calls = [];
+    view.context.confirmerAppelUrgence = method => calls.push(method);
+    view.context.startWelcome();
+    view.utterances[0].onend();
+    view.recognitions[0].respond(`Lia, appelle le ${number}`);
+    assert.equal(view.requests.length, 0);
+    assert.deepEqual(calls, []);
+    assert.match(view.utterances.at(-1).text, new RegExp(`Voulez-vous que j’appelle le ${number}`));
+  }
+});
+
+test('emergency voice confirmation rejects a busy, missing or changed emergency selection', () => {
+  for (const change of ['busy-before-selection', 'missing', 'number', 'same-number-reselected', 'closed', 'checkin', 'busy-after-selection']) {
+    const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+    const calls = [];
+    view.context.confirmerAppelUrgence = method => calls.push(method);
+    view.context.startWelcome();
+    view.utterances[0].onend();
+    view.recognitions[0].respond('appelle le 112');
+    view.utterances.at(-1).onend();
+    if (change === 'busy-before-selection') {
+      view.context.emergencyNumberSelected = '15';
+      view.context.emergencyAlertStarted = true;
+    }
+    if (change === 'missing') view.context.document.querySelector = () => null;
+    view.recognitions.at(-1).respond('oui');
+    if (change !== 'busy-before-selection' && change !== 'missing') {
+      assert.match(view.utterances.at(-1).text, /Deuxième vérification/);
+      if (change === 'number') view.context.emergencyNumberSelected = '15';
+      if (change === 'same-number-reselected') view.context.emergencyConfirmationRevision++;
+      if (change === 'closed') view.element('emergency-call-confirmation').hidden = true;
+      if (change === 'checkin') view.context.emergencyCheckinId = 'new-checkin';
+      if (change === 'busy-after-selection') view.context.emergencyAlertStarted = true;
+      view.utterances.at(-1).onend();
+      view.recognitions.at(-1).respond('je confirme l’appel d’urgence');
+    }
+    assert.deepEqual(calls, [], change);
+    assert.match(view.utterances.at(-1).text, /ne peux pas confirmer cette demande/, change);
+    assert.match(view.utterances.at(-1).text, /appelez directement le 112/, change);
+    if (change === 'number' || change === 'busy-before-selection') assert.equal(view.context.emergencyNumberSelected, '15');
+  }
+});
+
+test('typed emergency confirmations remain bound to the selected emergency action', () => {
+  const view = createContext();
+  const calls = [];
+  view.context.confirmerAppelUrgence = method => calls.push(method);
+  for (const text of ['appelle le 112', 'oui', 'je confirme l’appel d’urgence']) {
+    view.element('senior-louis-command').value = text;
+    view.context.askLouis('senior-louis');
+  }
+  assert.deepEqual(calls, ['voice']);
+});
+
+test('the emergency number buttons invalidate a pending Lia confirmation', () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  const calls = [];
+  view.context.confirmerAppelUrgence = method => calls.push(method);
+  view.context.afficherArretConfirmationVocaleUrgence = () => {};
+  const buttons = ['112', '15'].map(number => ({
+    dataset: { emergencyNumber: number }, listeners: {},
+    addEventListener(type, handler) { this.listeners[type] = handler; },
+    click() { this.listeners.click(); }
+  }));
+  view.context.document.querySelectorAll = selector => selector === '[data-emergency-number]' ? buttons : [];
+  view.context.document.querySelector = selector => buttons.find(button => selector === `[data-emergency-number="${button.dataset.emergencyNumber}"]`) || null;
+  const cancelStart = source.indexOf('    function annulerConfirmationVocaleUrgence()');
+  const cancelEnd = source.indexOf('    function interrompreConfirmationVocaleUrgence()', cancelStart);
+  const buttonsStart = source.indexOf("    document.querySelectorAll('[data-emergency-number]').forEach");
+  const buttonsEnd = source.indexOf('    async function confirmerAppelUrgence(', buttonsStart);
+  vm.runInNewContext(source.slice(cancelStart, cancelEnd) + source.slice(buttonsStart, buttonsEnd), view.context);
+  view.context.startWelcome();
+  view.utterances[0].onend();
+  view.recognitions[0].respond('appelle le 112');
+  view.utterances.at(-1).onend();
+  view.recognitions.at(-1).respond('oui');
+  assert.equal(view.context.emergencyNumberSelected, '112');
+  buttons[1].click();
+  view.utterances.at(-1).onend();
+  view.recognitions.at(-1).respond('je confirme l’appel d’urgence');
+  assert.deepEqual(calls, []);
+  assert.equal(view.context.emergencyNumberSelected, '15');
+  assert.equal(view.element('emergency-call-confirmation').hidden, false);
+  assert.match(view.utterances.at(-1).text, /ne peux pas confirmer cette demande/);
+});
+
+test('explicit emergency requests take priority over other commands without treating a refusal as consent', () => {
+  const { context } = createContext();
+  for (const phrase of [
+    'Lia, appelle les secours et lis mes messages',
+    'Je ne vais pas bien, appelle le 15',
+    'Je ne peux pas respirer, appelle les secours',
+    'Je n’arrive pas à respirer, appelle le 112',
+    'Ça ne va pas, au secours, ouvre mes contacts'
+  ]) {
+    assert.equal(context.comprendreCommandeLouis(phrase), phrase.includes('au secours') ? 'emergency' : 'emergency-call');
+  }
+  for (const phrase of [
+    'Ne lis pas mes messages et ne pas appeler les secours',
+    'Je ne vais pas bien, ne pas appeler les secours',
+    'Je ne peux pas respirer, ne pas appeler les secours',
+    'Je ne vais pas bien, ne dis pas au secours'
+  ]) {
+    assert.equal(context.comprendreCommandeLouis(phrase), 'refuse');
+  }
+  assert.equal(context.comprendreCommandeLouis('Je ne vais pas bien, lis mes messages'), 'refuse');
+});
+
+test('a compound emergency request does not read messages or call without confirmation', () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  const calls = [];
+  view.context.confirmerAppelUrgence = method => calls.push(method);
+  view.context.startWelcome();
+  vm.runInNewContext("ecouterAccueilLouis(louisAccueil, 'reading')", view.context);
+  view.recognitions[0].respond('Je ne vais pas bien, appelle le 112 et lis mes 15 messages');
+  assert.equal(view.requests.length, 0);
+  assert.deepEqual(calls, []);
+  assert.match(view.utterances.at(-1).text, /Voulez-vous que j’appelle le 112/);
+});
+
+test('a spoken call for help during a reading question is not mistaken for reading consent', () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.context.startWelcome();
+  vm.runInNewContext("ecouterAccueilLouis(louisAccueil, 'reading')", view.context);
+  view.recognitions[0].respond('Au secours Lia');
+  assert.equal(view.requests.length, 0);
+  assert.match(view.utterances.at(-1).text, /danger immédiat/);
+  assert.match(view.utterances.at(-1).text, /Je n’appelle personne/);
+});
+
+test('other explicit spoken commands at the greeting are not saved as wellbeing answers', () => {
+  for (const command of ['Quelle est la météo ?', 'Quelle heure est-il ?', 'Quelle est la recette du jour ?', 'Ouvre les réglages']) {
+    const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+    view.context.startWelcome();
+    view.utterances[0].onend();
+    view.recognitions[0].respond(command);
+    assert.equal(view.requests.length, 0, command);
+    assert.equal(view.element('senior-louis-welcome-response').value, '', command);
+  }
 });
 
 test('stopping Lia or changing session prevents a pending daily reading', async () => {

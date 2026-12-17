@@ -4125,6 +4125,7 @@
     let taskSuggestion = null;
     let shoppingListRevision = 0;
     let shoppingListLoaded = false;
+    let shoppingListLoading = false;
     let shoppingListServerRevision = 0;
     let shoppingListSavedContent = '';
     let sharedShoppingListLoadIds = { aidant: 0, pro: 0 };
@@ -7102,6 +7103,7 @@
         shoppingListServerRevision = 0;
         shoppingListSavedContent = '';
         shoppingListLoaded = false;
+        shoppingListLoading = false;
         for (const role of ['senior', 'aidant', 'pro']) {
             if (role !== 'senior') {
                 sharedShoppingListLoadIds[role]++;
@@ -7475,16 +7477,22 @@
     }
 
     async function chargerListeCourses() {
-        const revision = ++shoppingListRevision;
-        const userId = connectedUser?.id;
         const content = document.getElementById('senior-shopping-content');
         const status = document.getElementById('senior-shopping-status');
         const save = document.getElementById('senior-shopping-save');
         const refresh = document.getElementById('senior-shopping-refresh');
         const send = document.getElementById('senior-shopping-send');
-        content.value = '';
-        shoppingListSavedContent = '';
-        shoppingListServerRevision = 0;
+        if (!connectedUser || connectedUser.role !== 'senior' || shoppingListLoading || shoppingListLoaded) return false;
+        if (content.value) {
+            status.textContent = window.generationLiaisonTranslate('Votre brouillon est conservé. Vérifiez votre liste avant de la charger.');
+            return false;
+        }
+        const revision = ++shoppingListRevision;
+        const viewRevision = authenticatedViewRevision;
+        const userId = connectedUser.id;
+        const isCurrentSession = () => revision === shoppingListRevision &&
+            viewRevision === authenticatedViewRevision && connectedUser?.id === userId && connectedUser?.role === 'senior';
+        shoppingListLoading = true;
         content.disabled = true;
         save.disabled = true;
         refresh.disabled = true;
@@ -7492,22 +7500,63 @@
         status.textContent = window.generationLiaisonTranslate('Chargement de votre liste…');
         try {
             const result = await planningRequest('/api/shopping-list');
-            if (revision !== shoppingListRevision || connectedUser?.id !== userId || connectedUser?.role !== 'senior') return;
-            content.value = result.content || '';
+            if (!isCurrentSession()) return false;
+            if (content.value) {
+                status.textContent = window.generationLiaisonTranslate('Votre brouillon est conservé. Vérifiez votre liste avant de la charger.');
+                return false;
+            }
+            if (typeof result?.content !== 'string' || !Number.isSafeInteger(result.revision) || result.revision < 0) {
+                throw new Error('Impossible de confirmer le chargement de votre liste.');
+            }
+            content.value = result.content;
             shoppingListSavedContent = content.value;
-            shoppingListServerRevision = Number(result.revision || 0);
+            shoppingListServerRevision = result.revision;
             shoppingListLoaded = true;
-            content.disabled = false;
-            save.disabled = false;
-            refresh.disabled = false;
-            send.disabled = false;
             status.textContent = '';
+            return true;
         } catch (error) {
-            if (revision === shoppingListRevision) status.textContent = `${window.generationLiaisonTranslateError(error.message, 'Impossible de charger votre liste.')} ${window.generationLiaisonTranslate('Fermez et rouvrez cette rubrique pour réessayer.')}`;
-            content.disabled = false;
-            refresh.disabled = false;
-            send.disabled = false;
-            save.disabled = false;
+            if (isCurrentSession()) status.textContent = `${window.generationLiaisonTranslateError(error.message, 'Impossible de charger votre liste.')} ${window.generationLiaisonTranslate('Fermez et rouvrez cette rubrique pour réessayer.')}`;
+            return false;
+        } finally {
+            if (isCurrentSession()) {
+                shoppingListLoading = false;
+                content.disabled = false;
+                refresh.disabled = false;
+                send.disabled = false;
+                save.disabled = false;
+            }
+        }
+    }
+
+    async function enregistrerListeCourses() {
+        const save = document.getElementById('senior-shopping-save');
+        if (!connectedUser || connectedUser.role !== 'senior' || save.disabled) return false;
+        const revision = shoppingListRevision;
+        const viewRevision = authenticatedViewRevision;
+        const userId = connectedUser.id;
+        const isCurrentSession = () => revision === shoppingListRevision &&
+            viewRevision === authenticatedViewRevision && connectedUser?.id === userId && connectedUser?.role === 'senior';
+        const status = document.getElementById('senior-shopping-status');
+        const content = document.getElementById('senior-shopping-content').value;
+        save.disabled = true;
+        try {
+            const result = await planningRequest('/api/shopping-list', {
+                method: 'PUT', body: { content, expectedRevision: shoppingListServerRevision }
+            });
+            if (!isCurrentSession()) return false;
+            if (result?.saved !== true || !Number.isSafeInteger(result.revision) || result.revision < 1) {
+                throw new Error('Impossible de confirmer l’enregistrement de votre liste.');
+            }
+            shoppingListServerRevision = result.revision;
+            shoppingListSavedContent = content;
+            status.textContent = document.getElementById('senior-shopping-content').value === content
+                ? 'Liste enregistrée.' : 'La version précédente a été enregistrée. Enregistrez vos nouvelles modifications.';
+            return true;
+        } catch (error) {
+            if (isCurrentSession()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer votre liste.');
+            return false;
+        } finally {
+            if (isCurrentSession()) save.disabled = false;
         }
     }
 
@@ -7884,6 +7933,7 @@
     let emergencyCheckinId = null;
     let emergencyAlertStarted = false;
     let emergencyConfirmationRevision = 0;
+    let emergencyAlertRevision = 0;
 
     function afficherArretConfirmationVocaleUrgence() {
         if (!emergencyVoiceRecognition || !emergencyVoiceStopRequested || !emergencyNumberSelected || emergencyAlertStarted) return;
@@ -7933,12 +7983,19 @@
 
     function reinitialiserConfirmationUrgence() {
         annulerConfirmationVocaleUrgence();
+        emergencyAlertRevision++;
+        emergencyAlertStarted = false;
         emergencyNumberSelected = null;
         emergencyCheckinId = null;
-        if (!emergencyAlertStarted) {
-            document.getElementById('emergency-call-confirmation').hidden = true;
-            document.getElementById('emergency-call-status').textContent = '';
-        }
+        const confirmation = document.getElementById('emergency-call-confirmation');
+        const voiceButton = document.getElementById('emergency-call-confirm-voice');
+        confirmation.hidden = true;
+        confirmation.querySelectorAll('button').forEach(button => {
+            button.disabled = button === voiceButton && Boolean(emergencyVoiceRecognition);
+        });
+        document.getElementById('emergency-call-next-action').hidden = true;
+        document.getElementById('emergency-call-link').removeAttribute('href');
+        document.getElementById('emergency-call-status').textContent = '';
     }
 
     document.querySelectorAll('[data-emergency-number]').forEach(button => {
@@ -7968,6 +8025,13 @@
         if (!emergencyNumberSelected || emergencyAlertStarted) return;
         annulerConfirmationVocaleUrgence();
         emergencyAlertStarted = true;
+        const alertRevision = ++emergencyAlertRevision;
+        const userId = connectedUser?.id;
+        const userRole = connectedUser?.role;
+        const authorization = authHeaders(false).Authorization;
+        const isCurrentAlert = () => emergencyAlertRevision === alertRevision &&
+            connectedUser?.id === userId && connectedUser?.role === userRole &&
+            authHeaders(false).Authorization === authorization;
         const number = emergencyNumberSelected;
         const status = document.getElementById('emergency-call-status');
         const confirmation = document.getElementById('emergency-call-confirmation');
@@ -7995,6 +8059,10 @@
             new Promise(resolve => window.setTimeout(() => resolve(null), 1500))
         ]);
 
+        if (!isCurrentAlert()) {
+            if (emergencyAlertRevision === alertRevision) reinitialiserConfirmationUrgence();
+            return;
+        }
         callLink.href = `tel:${number}`;
         callLink.textContent = window.generationLiaisonTranslate('Continuer vers l’appel au {number}').replace('{number}', number);
         confirmation.hidden = true;
@@ -8006,6 +8074,10 @@
         if (!outcome) {
             status.textContent = window.generationLiaisonTranslate('La demande d’alerte est encore en cours. Vous pouvez ouvrir le composeur sans attendre ; l’application poursuit l’envoi.');
             request.then(result => {
+                if (!isCurrentAlert()) {
+                    if (emergencyAlertRevision === alertRevision) reinitialiserConfirmationUrgence();
+                    return;
+                }
                 status.textContent = result.error
                     ? window.generationLiaisonTranslate('L’alerte aux aidants a échoué : {error} Vous pouvez néanmoins appeler le {number}.').replace('{error}', window.generationLiaisonTranslateError(result.error.message)).replace('{number}', number)
                     : result.data.notificationsQueued
@@ -8080,7 +8152,7 @@
                     .replace(/[^a-z0-9 ]/g, ' ')
                     .replace(/\s+/g, ' ')
                     .trim();
-                if (phrase.includes('je confirme l appel d urgence')) {
+                if (phrase === 'je confirme l appel d urgence') {
                     confirmerAppelUrgence('voice');
                 } else {
                     status.textContent = window.generationLiaisonTranslate('La phrase n’a pas été reconnue. Aucun appel ni alerte n’a été envoyé ; réessayez ou confirmez avec le bouton.');
@@ -8735,7 +8807,7 @@
 
     function normaliserCommandeLouis(text) {
         return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-            .toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+            .toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
     }
 
     function classerReponseBienEtreLouis(text) {
@@ -9436,7 +9508,7 @@
                     arreterAccueilLouis();
                 } else if (['reading', 'agenda-reading', 'recipe-reading'].includes(stage)) {
                     executerCommandeLouis(cycle, transcript);
-                } else if (stage === 'wellbeing' && ['messages', 'read-journal', 'read-agenda', 'journal', 'agenda', 'contacts', 'greeting', 'repeat', 'speed-up', 'slow-down', 'help', 'identity', 'thanks', 'chat'].includes(action)) {
+                } else if (stage === 'wellbeing' && ['messages', 'read-journal', 'read-agenda', 'journal', 'agenda', 'contacts', 'shopping', 'shopping-add', 'emergency', 'emergency-call', 'refuse', 'next-visit', 'settings', 'weather', 'time', 'passport', 'games', 'recipe', 'greeting', 'repeat', 'speed-up', 'slow-down', 'help', 'identity', 'thanks', 'chat'].includes(action)) {
                     executerCommandeLouis(cycle, transcript);
                 } else if (stage === 'wellbeing') {
                     document.getElementById(`${cycle.prefix}-welcome-response`).value = transcript;
@@ -9712,6 +9784,12 @@
         const speedFeedback = command.match(/^(?:lia )?(?:(?:tu parles|vous parlez|c est) trop (vite|rapidement|lentement)|(?:tu es|vous etes|c est) trop (rapide|lent|lente)|(?:you speak|you talk) too (fast|slowly)|(?:you are|you re|it is|it s) too (fast|slow))(?: lia)?$/);
         if (speedFeedback) return /^(lentement|lent|lente|slowly|slow)$/.test(speedFeedback.slice(1).find(Boolean)) ? 'speed-up' : 'slow-down';
         const refused = /\b(pas|non|jamais|not|never|don t)\b/.test(command);
+        const explicitEmergencyCall = /\b(?:appelle|appeler|appelez|call)\s+(?:(?:le|la|les|des|aux|au|the|le numero)\s+)?(?:secours|samu|pompiers|ambulance|112|15|urgence|urgences|emergency)\b/.test(command);
+        if (explicitEmergencyCall || /\bau secours\b/.test(command)) {
+            const withoutDistress = command.replace(/\b(?:je ne vais pas bien|je ne me sens pas bien|ca ne va pas|je ne peux pas respirer|je n arrive pas a respirer|j arrive pas a respirer)\b/g, ' ');
+            const emergencyRefused = /\b(pas|non|jamais|not|never|don t)\b/.test(withoutDistress);
+            return emergencyRefused ? 'refuse' : explicitEmergencyCall ? 'emergency-call' : 'emergency';
+        }
         if (!refused && /\b(stop|close lia|arrete|arreter|tais toi|silence|fermer lia|au revoir|goodbye)\b/.test(command)) return 'stop';
         const read = /\b(lis|lire|lecture|ecoute|ecouter|read|hear)\b/.test(command);
         const request = read || /\b(ouvrir|ouvre|affiche|montre|open|show|je veux|je voudrais|j aimerais|peux tu|pouvez vous|quels sont|quelles sont)\b/.test(command) ||
@@ -9785,9 +9863,59 @@
         }
     }
 
+    async function traiterCoursesLouis(cycle, action, item) {
+        const field = document.getElementById('senior-shopping-content');
+        const save = document.getElementById('senior-shopping-save');
+        if (!field || !save || (action === 'shopping-add' && !item)) {
+            repondreConversationLouis(cycle, 'Je n’ai pas pu ajouter à votre liste. Dites par exemple : ajoute du lait à ma liste de courses.');
+            return;
+        }
+        if (!shoppingListLoaded) {
+            if (shoppingListLoading) {
+                repondreConversationLouis(cycle, 'Le chargement de votre liste est déjà en cours. Vérifiez votre liste avant de réessayer.');
+                return;
+            }
+            if (field.value) {
+                repondreConversationLouis(cycle, 'Votre brouillon est conservé. Vérifiez votre liste avant de la charger.');
+                return;
+            }
+            statutAccueilLouis(cycle.prefix, 'Chargement de votre liste…');
+            const loaded = await chargerListeCourses();
+            if (!accueilLouisActif(cycle)) return;
+            if (!loaded) {
+                repondreConversationLouis(cycle, 'Je n’ai pas pu charger votre liste. Vérifiez votre connexion et réessayez.');
+                return;
+            }
+        }
+        if (action === 'shopping') {
+            const items = field.value.split(/\r?\n/).map(entry => entry.trim()).filter(Boolean);
+            repondreConversationLouis(cycle, items.length
+                ? `${window.generationLiaisonTranslate('Votre liste de courses :')} ${items.slice(0, 15).join(', ')}.`
+                : 'Votre liste de courses est vide.');
+        } else if (save.disabled) {
+            repondreConversationLouis(cycle, 'Un enregistrement est déjà en cours. Vérifiez votre liste avant de réessayer.');
+        } else if (refusEstLimiteLouis(field.value, item)) {
+            repondreConversationLouis(cycle, 'Votre liste est trop longue pour ajouter cet article.');
+        } else {
+            field.value = field.value.trim() ? `${field.value.replace(/\s+$/, '')}\n${item}` : item;
+            statutAccueilLouis(cycle.prefix, 'Enregistrement de votre liste en cours…');
+            const saved = await enregistrerListeCourses();
+            if (!accueilLouisActif(cycle)) return;
+            repondreConversationLouis(cycle, saved
+                ? `${window.generationLiaisonTranslate('J’ai ajouté à votre liste de courses :')} ${item}.`
+                : 'Je ne peux pas confirmer l’enregistrement. Vérifiez votre liste avant de réessayer.');
+        }
+    }
+
     function executerCommandeLouis(cycle, transcript) {
         if (!accueilLouisActif(cycle)) return;
         const action = comprendreCommandeLouis(transcript);
+        if (['emergency', 'emergency-call'].includes(action) &&
+            ['wellbeing', 'reading', 'agenda-reading', 'recipe-reading'].includes(cycle.stage)) {
+            cycle.stage = 'commands';
+            cycle.pendingAction = null;
+            cycle.proposerAgenda = false;
+        }
         if (action === 'speed-up' || action === 'slow-down') {
             const currentRate = debitVoixLouis(cycle.user);
             const index = LOUIS_SPEECH_RATES.indexOf(currentRate);
@@ -9837,16 +9965,42 @@
         const pendingEmergency = /^emergency-(ask|confirm)-(112|15)$/.exec(cycle.pendingAction || '');
         if (pendingEmergency && !['repeat', 'stop'].includes(action)) {
             const [, step, number] = pendingEmergency;
+            const confirmation = document.getElementById('emergency-call-confirmation');
+            const selectionActuelle = () => !emergencyAlertStarted && emergencyNumberSelected === number &&
+                emergencyCheckinId === null && confirmation && !confirmation.hidden &&
+                cycle.pendingEmergencyRevision === emergencyConfirmationRevision;
+            const signalerSelectionChangee = () => {
+                cycle.pendingAction = null;
+                cycle.pendingEmergencyRevision = null;
+                const message = window.generationLiaisonTranslate('Je ne peux pas confirmer cette demande. Si vous êtes en danger, appelez directement le {number}.').replace('{number}', number);
+                repondreConversationLouis(cycle, message);
+            };
+            if (step === 'confirm' && !selectionActuelle()) {
+                signalerSelectionChangee();
+                return;
+            }
             if (step === 'ask' && accordLectureLouis(transcript)) {
+                const button = document.querySelector(`[data-emergency-number="${number}"]`);
+                if (!button || emergencyAlertStarted) {
+                    signalerSelectionChangee();
+                    return;
+                }
+                button.click();
+                cycle.pendingEmergencyRevision = emergencyConfirmationRevision;
+                if (!selectionActuelle()) {
+                    signalerSelectionChangee();
+                    return;
+                }
                 cycle.pendingAction = `emergency-confirm-${number}`;
-                document.querySelector(`[data-emergency-number="${number}"]`)?.click?.();
-                repondreConversationLouis(cycle, 'Deuxième vérification. Vos aidants seront prévenus et le téléphone s’ouvrira. Pour confirmer, dites : Je confirme l’appel d’urgence. Dites non pour annuler.');
+                repondreConversationLouis(cycle, 'Deuxième vérification. L’application essaiera de prévenir vos aidants et d’ouvrir le téléphone. Pour confirmer, dites : Je confirme l’appel d’urgence. Dites non pour annuler.');
                 return;
             }
             if (step === 'confirm' && normaliserCommandeLouis(transcript) === 'je confirme l appel d urgence') {
                 cycle.pendingAction = null;
+                cycle.pendingEmergencyRevision = null;
                 void confirmerAppelUrgence('voice');
-                repondreConversationLouis(cycle, `J’ouvre le téléphone pour le ${number}. Lancez l’appel. Je ne peux pas vérifier qu’il aboutit.`);
+                const message = window.generationLiaisonTranslate('Vérifiez votre téléphone. Si nécessaire, appelez directement le {number}. Je ne peux pas confirmer l’appel ni la réception des alertes.').replace('{number}', number);
+                repondreConversationLouis(cycle, message);
                 return;
             }
             if (step === 'confirm' && accordLectureLouis(transcript)) {
@@ -9854,8 +10008,9 @@
                 return;
             }
             cycle.pendingAction = null;
+            cycle.pendingEmergencyRevision = null;
             if (step === 'confirm') document.getElementById('emergency-call-cancel')?.click?.();
-            repondreConversationLouis(cycle, 'Appel d’urgence annulé. Aucun aidant n’a été prévenu. Si vous êtes en danger, appelez le 112 ou le 15.');
+            repondreConversationLouis(cycle, 'Cette demande vocale est annulée. Si vous êtes en danger, appelez directement le 112 ou le 15.');
             return;
         }
         if (cycle.pendingAction && accordLectureLouis(transcript)) {
@@ -9886,7 +10041,9 @@
         } else if (action === 'contacts' && cycle.user.role !== 'staff') {
             switchScreen('contacts');
         } else if (action === 'emergency-call' && cycle.user.role === 'senior') {
-            const number = /\b(samu|15)\b/.test(normaliserCommandeLouis(transcript)) ? '15' : '112';
+            const command = normaliserCommandeLouis(transcript);
+            const requestedNumber = command.match(/\b(?:appelle|appeler|appelez|call)\s+(?:(?:le|la|les|des|aux|au|the|le numero)\s+)?(112|15|samu)\b/)?.[1];
+            const number = requestedNumber ? (requestedNumber === '112' ? '112' : '15') : /\b(samu|15)\b/.test(command) ? '15' : '112';
             cycle.pendingAction = `emergency-ask-${number}`;
             repondreConversationLouis(cycle, `Voulez-vous que j’appelle le ${number} ? Dites oui ou non. Une deuxième vérification suivra.`);
         } else if (action === 'emergency') {
@@ -9901,21 +10058,9 @@
             const item = (heard.match(/(?:ajoute|ajouter|mets|mettre)\s+(.+?)\s+(?:à|a|sur|dans|en)\s+(?:ma|la|mes)\s+(?:liste|courses)/i) ||
                 heard.match(/(?:ajoute|ajouter|mets|mettre)\s+(?:à|a|sur|dans)\s+(?:ma|la)\s+liste(?: de courses)?\s*:?\s*(.+)/i) ||
                 heard.match(/\badd\s+(.+?)\s+to\s+(?:my|the)\s+(?:shopping\s+)?list/i))?.[1]?.replace(/[.!?]+$/, '').trim();
-            const field = document.getElementById('senior-shopping-content');
-            if (!item || !shoppingListLoaded || !field) {
-                repondreConversationLouis(cycle, 'Je n’ai pas pu ajouter à votre liste. Dites par exemple : ajoute du lait à ma liste de courses.');
-            } else if (refusEstLimiteLouis(field.value, item)) {
-                repondreConversationLouis(cycle, 'Votre liste est trop longue pour ajouter cet article.');
-            } else {
-                field.value = field.value.trim() ? `${field.value.replace(/\s+$/, '')}\n${item}` : item;
-                document.getElementById('senior-shopping-save').click();
-                repondreConversationLouis(cycle, `${window.generationLiaisonTranslate('J’ai ajouté à votre liste de courses :')} ${item}.`);
-            }
+            void traiterCoursesLouis(cycle, action, item);
         } else if (action === 'shopping' && cycle.user.role === 'senior') {
-            const items = (document.getElementById('senior-shopping-content')?.value || '').split(/\r?\n/).map(item => item.trim()).filter(Boolean);
-            repondreConversationLouis(cycle, items.length
-                ? `${window.generationLiaisonTranslate('Votre liste de courses :')} ${items.slice(0, 15).join(', ')}.`
-                : 'Votre liste de courses est vide.');
+            void traiterCoursesLouis(cycle, action);
         } else if (action === 'recipe' && ['senior', 'aidant'].includes(cycle.user.role)) {
             const title = document.getElementById(`${cycle.prefix}-recipe-title`)?.textContent?.trim();
             const content = document.getElementById(`${cycle.prefix}-recipe-content`)?.textContent?.trim();
@@ -9988,7 +10133,7 @@
         const previous = louisAccueil?.prefix === prefix && accueilLouisActif(louisAccueil)
             ? { pendingAction: louisAccueil.pendingAction, lastSpokenText: louisAccueil.lastSpokenText,
                 lastReadText: louisAccueil.lastReadText, stage: louisAccueil.stage,
-                proposerAgenda: louisAccueil.proposerAgenda }
+                proposerAgenda: louisAccueil.proposerAgenda, pendingEmergencyRevision: louisAccueil.pendingEmergencyRevision }
             : {};
         arreterAccueilLouis();
         const cycle = { ...previous, user: connectedUser, prefix, controller: new AbortController() };
@@ -16887,28 +17032,7 @@
             if (event.currentTarget.open && connectedUser?.role === 'senior') chargerDestinatairesCourses();
         });
         document.getElementById('senior-shopping-refresh').addEventListener('click', () => actualiserListeCourses(true));
-        document.getElementById('senior-shopping-save').addEventListener('click', async event => {
-            const revision = shoppingListRevision;
-            const userId = connectedUser?.id;
-            const status = document.getElementById('senior-shopping-status');
-            const content = document.getElementById('senior-shopping-content').value;
-            event.currentTarget.disabled = true;
-            try {
-                const result = await planningRequest('/api/shopping-list', {
-                    method: 'PUT', body: { content, expectedRevision: shoppingListServerRevision }
-                });
-                if (revision === shoppingListRevision && connectedUser?.id === userId) {
-                    shoppingListServerRevision = Number(result.revision);
-                    shoppingListSavedContent = content;
-                    status.textContent = document.getElementById('senior-shopping-content').value === content
-                        ? 'Liste enregistrée.' : 'La version précédente a été enregistrée. Enregistrez vos nouvelles modifications.';
-                }
-            } catch (error) {
-                if (revision === shoppingListRevision) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer votre liste.');
-            } finally {
-                event.currentTarget.disabled = false;
-            }
-        });
+        document.getElementById('senior-shopping-save').addEventListener('click', () => void enregistrerListeCourses());
         document.getElementById('senior-shopping-sharing-save').addEventListener('click', async event => {
             const revision = shoppingListRevision;
             const userId = connectedUser?.id;
