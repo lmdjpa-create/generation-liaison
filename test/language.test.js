@@ -4047,6 +4047,23 @@ test('known safety and session messages translate without changing unknown serve
   assert.equal(app.window.generationLiaisonTranslate(error.message), original);
 });
 
+test('appointment reminder choices and notification errors translate to English', () => {
+  const app = setup('en');
+  for (const [original, translated] of [
+    ['Rappel avant le rendez-vous', 'Reminder before the appointment'],
+    ['Aucun rappel', 'No reminder'],
+    ['1 heure avant', '1 hour before'],
+    ['2 heures avant', '2 hours before'],
+    ['8 heures avant', '8 hours before'],
+    ['12 heures avant', '12 hours before'],
+    ['24 heures avant', '24 hours before']
+  ]) {
+    assert.equal(app.window.generationLiaisonTranslate(original), translated);
+  }
+  assert.equal(app.window.generationLiaisonTranslateError('Choisissez un délai de rappel valide.'), 'Choose a valid reminder time.');
+  assert.equal(app.window.generationLiaisonTranslateError('Impossible de fermer cette notification.'), 'Unable to dismiss this notification.');
+});
+
 test('fixed server error responses have English translations', () => {
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   const errors = [
