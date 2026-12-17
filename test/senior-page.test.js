@@ -3121,7 +3121,7 @@ test('association notices can be read in the app and open the correct settings',
       formatDateTime: () => 'date',
       makeTextElement: (tag, text) => Object.assign(node(), { textContent: text }),
       afficherTexteNotification: (element, text) => { element.textContent = text; },
-      ouvrirGestionAssociations: () => screens.push('associations'),
+      ouvrirGestionAssociations: () => { screens.push('associations'); return false; },
       planningRequest: async () => ({ unreadCount: 1, notifications: [{
         id: 'notice', type, title: 'Réponse', message: 'Une demande vous attend.', read: false
       }] })
@@ -3141,6 +3141,61 @@ test('association notices can be read in the app and open the correct settings',
     button.click();
     assert.deepEqual(screens, ['associations']);
   }
+});
+
+test('a decision notice closes only after associations load in the current settings session', async () => {
+  let authorization = 'Bearer session';
+  let loadResult = false;
+  let settingsActive = true;
+  const requests = [];
+  const notices = [
+    { id: 'notice', type: 'senior_link_decision', title: 'Réponse', message: 'Réponse', read: true },
+    { id: 'another', type: 'senior_link_decision', title: 'Autre réponse', message: 'Réponse', read: true }
+  ];
+  const node = () => ({
+    children: [], dataset: {}, classList: { remove() {}, contains: () => true },
+    append(...items) { this.children.push(...items); },
+    replaceChildren(...items) { this.children = items; },
+    addEventListener(event, callback) { this[event] = callback; }
+  });
+  const container = node();
+  const context = {
+    connectedUser: { id: 'user', role: 'aidant' }, notificationLoadId: 0, notificationCountLoadId: 0,
+    notificationReadEntries: [], invitationResponsesPending: new Map(),
+    authHeaders: () => ({ Authorization: authorization }),
+    document: { getElementById: id => id === 'screen-settings' ? { classList: { contains: () => settingsActive } } : id === 'aidant-links-details' ? { open: true } : container, createElement: node },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    clearTimeout() {}, surveillerNotificationsVisibles() {}, actualiserCompteurNotifications() {}, showToast() {},
+    formatDateTime: () => 'date', makeTextElement: (tag, text) => Object.assign(node(), { textContent: text }),
+    afficherTexteNotification: (element, text) => { element.textContent = text; },
+    ouvrirGestionAssociations: () => true,
+    chargerGestionAssociations: async () => loadResult,
+    planningRequest: async (url, options) => {
+      if (options?.method === 'POST') {
+        requests.push(url);
+        notices[0].associationReviewed = true;
+      }
+      return { unreadCount: 0, notifications: notices };
+    }
+  };
+  vm.runInNewContext(extract('    async function chargerNotifications()', '    function traduireMessageSecurite(body)'), context);
+  await context.chargerNotifications();
+  const button = container.children[0].children.find(child => child.textContent === 'Gérer mes associations');
+  await button.click();
+  assert.deepEqual(requests, []);
+  loadResult = true;
+  settingsActive = false;
+  await button.click();
+  assert.deepEqual(requests, []);
+  settingsActive = true;
+  authorization = 'Bearer another-session';
+  await button.click();
+  assert.deepEqual(requests, []);
+  authorization = 'Bearer session';
+  await button.click();
+  assert.deepEqual(requests, ['/api/notifications/notice/association-reviewed']);
+  assert.equal(container.children.length, 1);
+  assert.equal(container.children[0].children[0].textContent, 'Autre réponse');
 });
 
 test('a senior can accept a named sharing request directly from its notification', async () => {

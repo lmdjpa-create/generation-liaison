@@ -7561,7 +7561,7 @@ app.get('/api/notifications', requireAuth, async (req, res) => {
     const { rows } = await pool.query(
       `SELECT notification.id, notification.notification_type, notification.title,
               notification.message, notification.entity_type, notification.entity_id,
-              notification.read_at, notification.created_at,
+              notification.read_at, notification.created_at, notification.association_reviewed_at,
               (SELECT aidant.name FROM app_aidant_link_requests request
                JOIN app_users aidant ON aidant.id = request.aidant_user_id
                WHERE notification.notification_type = 'senior_link_request'
@@ -7621,6 +7621,7 @@ app.get('/api/notifications', requireAuth, async (req, res) => {
         requesterName: row.requester_name,
         safetyMessageId: row.safety_message_id,
         read: Boolean(row.read_at),
+        associationReviewed: Boolean(row.association_reviewed_at),
         createdAt: row.created_at
       }))
     });
@@ -7939,6 +7940,26 @@ app.delete('/api/notifications/push-subscriptions', requireAuth, async (req, res
     res.json({ registered: false });
   } catch (error) {
     sendApiError(res, error, 'Impossible de désactiver les notifications sur cet appareil.');
+  }
+});
+
+app.post('/api/notifications/:notificationId/association-reviewed', requireAuth, async (req, res) => {
+  if (!isValidUuid(req.params.notificationId)) {
+    return res.status(400).json({ error: 'Identifiant de notification invalide.' });
+  }
+  try {
+    const { rows } = await pool.query(
+      `UPDATE app_notifications
+       SET association_reviewed_at = COALESCE(association_reviewed_at, CURRENT_TIMESTAMP),
+           read_at = COALESCE(read_at, CURRENT_TIMESTAMP)
+       WHERE id = $1 AND user_id = $2 AND notification_type = 'senior_link_decision'
+       RETURNING id`,
+      [req.params.notificationId, req.authUser.id]
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Notification introuvable.' });
+    res.json({ reviewed: true });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de fermer cette notification.');
   }
 });
 

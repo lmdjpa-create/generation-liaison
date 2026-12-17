@@ -413,6 +413,7 @@ function createAuthService(pool) {
         ALTER TABLE app_notifications
           ALTER COLUMN notification_type TYPE VARCHAR(64),
           ALTER COLUMN entity_type TYPE VARCHAR(64);
+        ALTER TABLE app_notifications ADD COLUMN IF NOT EXISTS association_reviewed_at TIMESTAMPTZ;
         CREATE TABLE IF NOT EXISTS app_private_messages (
           id UUID PRIMARY KEY,
           sender_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,

@@ -4787,6 +4787,7 @@
         target.setAttribute('tabindex', '-1');
         target.focus({ preventScroll: true });
         target.scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
+        return true;
     }
 
     function switchScreen(screenName, skipContacts = false) {
@@ -7841,6 +7842,7 @@
                 }
                 container.append(item);
             }
+            return true;
         } catch (error) {
             if (!isCurrentLoad()) {
                 console.error('Chargement des associations devenu obsolète :', error);
@@ -12053,6 +12055,7 @@
                 const careVisitChanged = notification.type === 'care_visit_changed';
                 const associationNotice = ['senior', 'aidant'].includes(role) &&
                     ['senior_link_request', 'senior_link_decision'].includes(notification.type);
+                if (notification.type === 'senior_link_decision' && notification.associationReviewed) return;
                 if (!careInvitationPending && !serviceInvitationPending && !careVisitChanged && !videoInvitationPending && !associationNotice) return;
                 const card = document.createElement('article');
                 card.className = `notification-card notification-bubble${notification.read ? '' : ' unread'}`;
@@ -12127,9 +12130,25 @@
                     const button = document.createElement('button');
                     button.type = 'button';
                     afficherTexteNotification(button, 'Gérer mes associations');
-                    button.addEventListener('click', () => {
+                    button.addEventListener('click', async () => {
                         if (!isCurrentSession()) return;
-                        ouvrirGestionAssociations();
+                        if (!ouvrirGestionAssociations() || notification.type !== 'senior_link_decision') return;
+                        button.disabled = true;
+                        try {
+                            const loaded = await chargerGestionAssociations();
+                            if (!loaded || !isCurrentSession() ||
+                                !document.getElementById('screen-settings').classList.contains('active') ||
+                                !document.getElementById(`${role}-links-details`).open) return;
+                            await planningRequest(`/api/notifications/${encodeURIComponent(notification.id)}/association-reviewed`, {
+                                method: 'POST', includeSenior: false
+                            });
+                            if (isCurrentSession()) await chargerNotifications();
+                        } catch (error) {
+                            if (isCurrentSession()) showToast(window.generationLiaisonTranslateError(error.message, 'Impossible de fermer cette notification.'), false, false);
+                            else console.error('Fermeture de notification devenue obsolète :', error);
+                        } finally {
+                            if (isCurrentSession()) button.disabled = false;
+                        }
                     });
                     card.append(button);
                     ajouterFermerNotification(card);

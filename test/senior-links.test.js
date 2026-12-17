@@ -252,7 +252,36 @@ test('association notices open the actionable settings and disappear after a dec
     assert.equal(await aidantPage.evaluate("document.activeElement.id"), 'aidant-link-form');
     assert.equal(await aidantPage.evaluate("(() => { const r = document.getElementById('aidant-link-form').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; })()"), true);
     assert.equal(await aidantPage.evaluate("!document.getElementById('aidant-link-email').disabled"), true);
+    await aidantPage.wait("!document.querySelector('#notifications-aidant .notification-card')", 30000);
+    const notice = (await request('/api/notifications', { user: aidant })).data.notifications
+      .find(item => item.type === 'senior_link_decision' && item.entityId === requestId);
+    assert.equal(notice.associationReviewed, true);
+    assert.equal(notice.read, true);
+    await aidantPage.evaluate("switchScreen('aidant'); chargerNotifications()");
+    await aidantPage.wait("!document.querySelector('#notifications-aidant .notification-card')", 30000);
   });
+
+test('association review affects only the owner and the selected decision notification', async () => {
+  const owner = await register('review-notice-owner@example.test', 'aidant');
+  const other = await register('review-notice-other@example.test', 'aidant');
+  const decision = randomUUID();
+  const requestId = randomUUID();
+  await db.query(`INSERT INTO app_notifications
+    (id, user_id, notification_type, title, message)
+    VALUES ($1, $3, 'senior_link_decision', 'Réponse', 'Réponse'),
+           ($2, $3, 'senior_link_request', 'Demande', 'Demande')`,
+  [decision, requestId, owner.user.id]);
+  const mark = (user, id) => request(`/api/notifications/${id}/association-reviewed`, { user, body: {} });
+  assert.equal((await mark(other, decision)).status, 404);
+  assert.equal((await mark(owner, requestId)).status, 404);
+  assert.equal((await mark(owner, decision)).status, 200);
+  assert.equal((await mark(owner, decision)).status, 200);
+  const { rows } = await db.query('SELECT id, read_at, association_reviewed_at FROM app_notifications WHERE id = ANY($1)', [[decision, requestId]]);
+  assert.ok(rows.find(row => row.id === decision).read_at);
+  assert.ok(rows.find(row => row.id === decision).association_reviewed_at);
+  assert.equal(rows.find(row => row.id === requestId).read_at, null);
+  assert.equal(rows.find(row => row.id === requestId).association_reviewed_at, null);
+});
 
 test('senior discovers an activity, prepares sharing and controls reminders in a real browser',
   { skip: !browserPath, timeout: 60000 }, async t => {
