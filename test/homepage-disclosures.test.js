@@ -185,7 +185,7 @@ test('each audience has a linked, accessible presentation with closed explanatio
     assert.match(page, /src="\/help-bubbles\.js"/);
     assert.equal((page.match(/<details data-close-on-mouse-leave>/g)     || []).length, audience === 'residences' ? 4 : 3);
     assert.doesNotMatch(page, /<details[^>]*\bopen\b/);
-    assert.match(page, /15 ou le 112/);
+    assert.match(page, /href="tel:15">15<\/a> ou le <a href="tel:112">112<\/a>/);
     for (const other of pages.filter(item => item !== audience)) {
       assert.ok(page.includes(`href="/presentation-${other}.html"`));
     }
@@ -285,6 +285,7 @@ test('residence help distinguishes role access, sharing, device permissions and 
   const texts = [...help.matchAll(/<(?:summary|h3|p|li|a)(?:\s[^>]*)?>([^<]+)<\/(?:summary|h3|p|li|a)>/g)];
   assert.ok(texts.length > 35);
   for (const [, text] of texts) {
+    if (/^\d+$/.test(text)) continue;
     assert.notEqual(window.generationLiaisonTranslate(text), text, `Untranslated residence privacy help: ${text}`);
   }
 });
@@ -399,7 +400,7 @@ test('presentation alert explanations keep external channels optional and distin
     assert.match(translated, /^Appointment and message alerts[\s\S]*are optional/);
     assert.match(translated, /available channels[\s\S]*settings[\s\S]*require permission[\s\S]*browser/);
     assert.match(translated, /Delivery is not guaranteed[\s\S]*check your workspace in the app/);
-    assert.match(page, /15 ou le 112/);
+    assert.match(page, /href="tel:15">15<\/a> ou le <a href="tel:112">112<\/a>/);
   }
 });
 
@@ -575,6 +576,10 @@ test('homepage metadata and reassurance match the updated presentation', () => {
   assert.match(source, /<title>Génération Liaison : carnet de liaison pour tous<\/title>/);
   assert.match(source, /<meta name="description" content="Un carnet de liaison gratuit pour les seniors et les personnes ayant besoin d'accompagnement/);
   assert.match(source, /<meta property="og:description" content="Un carnet de liaison gratuit pour les seniors et les personnes ayant besoin d'accompagnement/);
+  assert.match(source, /<meta property="og:image" content="https:\/\/generation-liaison\.fr\/logo-generation-liaison\.jpg"/);
+  assert.match(source, /<meta property="og:image:alt" content="Logo Génération Liaison"/);
+  assert.match(source, /<meta name="twitter:card" content="summary"/);
+  assert.ok(fs.existsSync(path.join(__dirname, '..', 'logo-generation-liaison.jpg')));
   assert.match(source, /Application gratuite · ✓ Aucun suivi statistique dans l’espace connecté · ✓ Accessible sans installation/);
   const header = source.slice(source.indexOf('<header class="audience-header">'), source.indexOf('</header>'));
   assert.match(header, /L’application est gratuite\. Le futur carnet de soins Premium est envisagé à 9,90 € TTC par mois/);

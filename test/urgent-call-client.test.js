@@ -88,6 +88,25 @@ test('urgent UI confirms, preserves selection order, and never claims acceptance
   assert.equal(f.requests.filter(row => row.url.endsWith('/cancel')).length, 1);
 });
 
+test('refresh updates available caregivers, preserves valid selections, and reports errors safely', async () => {
+  let result = { enabled: true, aidants: [{ id: 'first', name: 'First' }, { id: 'second', name: 'Second' }] };
+  const f = setup(url => url.endsWith('/config') ? result : undefined);
+  await f.select(1);
+  result = { enabled: true, aidants: [{ id: 'second', name: 'Second' }, { id: 'third', name: 'Third' }] };
+  f.element('urgent-aidant-refresh').fire('click');
+  await flush();
+  assert.equal(f.element('urgent-aidant-list').children.length, 2);
+  assert.equal(f.element('urgent-aidant-list').children[0].children[0].checked, true);
+  assert.equal(f.element('urgent-aidant-start').disabled, false);
+  result = Promise.reject(new Error('Réseau indisponible'));
+  f.element('urgent-aidant-refresh').fire('click');
+  await flush();
+  assert.equal(f.element('urgent-aidant-list').children.length, 0);
+  assert.equal(f.element('urgent-aidant-start').disabled, true);
+  assert.match(f.element('urgent-aidant-status').textContent, /Réseau indisponible.*secours/);
+  assert.equal(f.element('urgent-aidant-refresh').disabled, false);
+});
+
 test('a delayed preparation cannot start a call in a different account', async () => {
   const pending = deferred();
   const f = setup(url => url === '/api/urgent-calls' ? pending.promise : undefined);

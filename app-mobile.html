@@ -336,7 +336,9 @@
         #messages-senior .quick-reply-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
         #messages-senior .quick-reply-row .quick-reply { margin: 0; }
         label[for^="message-filter-"], label[for^="care-message-filter-"] { display: block; margin-top: 14px; }
-        #message-list-senior:not(:empty) {
+        [id^="message-list-"]:not(:empty), #care-staff-entries:not(:empty),
+        #care-aidant-entries:not(:empty), #admin-announcements-list:not(:empty),
+        #safety-messages-aidant:not(:empty) {
             margin: 14px 0;
             padding: 14px;
             border: 1px solid #dbe8df;
@@ -992,8 +994,7 @@
         body.senior-simple #wellbeing-checkin-panel .helper-text,
         body.senior-simple #wellbeing-checkin-panel .senior-explanation,
         body.senior-simple #senior-weather-card .helper-text,
-        body.senior-simple #senior-weather-card button,
-        body.senior-simple .public-agenda-link { display: none !important; }
+        body.senior-simple #senior-weather-card button { display: none !important; }
         body.senior-simple #senior-simple-actions button,
         body.senior-simple #senior-simple-disable {
             display: block; width: 100%; min-height: 64px; margin: 12px 0; padding: 14px;
@@ -1248,7 +1249,7 @@
         <summary id="admin-announcements-summary">Messages de l’équipe et de l’établissement</summary>
         <button type="button" onclick="chargerMessagesAdministration()">Actualiser</button>
         <p id="admin-announcements-status" role="status" aria-live="polite"></p>
-        <div id="admin-announcements-list"></div>
+        <div id="admin-announcements-list" role="region" aria-label="Messages de l’équipe et de l’établissement" tabindex="0"></div>
     </details>
 </section>
 
@@ -1488,7 +1489,7 @@
 
     <section class="form-card" id="legal-guardian-verification-panel" style="display:none;">
         <h3>Vérification de votre tutelle légale</h3>
-        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
+        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/?application=https%3A%2F%2Fgeneration-liaison.fr" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
         <p id="legal-guardian-verification-message" class="helper-text" aria-live="polite">L’accès aux profils des personnes accompagnées sera activé après validation par l’administration.</p>
         <p id="legal-guardian-documents-status" class="helper-text" aria-live="polite">Chargement des justificatifs…</p>
         <form id="legal-guardian-documents-form" class="form-grid">
@@ -1504,7 +1505,7 @@
     <div id="main-app-senior" style="display: none; text-align: center;">
         <div id="interests-onboarding-senior" hidden></div>
         <h1 aria-live="polite" style="font-size: 2.2rem; margin-top: 10px;">Bonjour <span id="welcome-senior-name">Personne accompagnée</span> ! <button type="button" class="account-avatar" aria-label="Ajouter ou modifier ma photo de profil" onclick="ouvrirPhotoProfil()"><img alt="" hidden><span aria-hidden="true">🧑</span></button></h1>
-        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
+        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/?application=https%3A%2F%2Fgeneration-liaison.fr" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
         <div style="font-size: 1.2rem; color: #7f8c8d; margin-bottom: 25px; font-weight: bold;" id="date-senior">Chargement...</div>
         <div id="home-informations-senior" style="text-align:left;">
             <section class="form-card weather-widget" id="senior-weather-card" aria-labelledby="senior-weather-title">
@@ -2273,7 +2274,7 @@
 </div>
 <div id="screen-establishment" class="screen-container">
     <div class="header-mobile"><h2>Espace Directeur · Entreprise / Résidence</h2></div>
-    <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
+    <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/?application=https%3A%2F%2Fgeneration-liaison.fr" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
     <div class="establishment-layout">
     <section class="form-card establishment-actions">
         <h3>Actions</h3>
@@ -2457,7 +2458,7 @@
 <div id="screen-staff" class="screen-container">
     <section class="form-card">
         <h2>Espace soignant</h2>
-        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
+        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/?application=https%3A%2F%2Fgeneration-liaison.fr" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
         <button type="button" onclick="switchScreen('settings')">Plus — Réglages</button>
         <div id="staff-shortcuts" class="action-tiles">
             <button type="button" class="action-tile" onclick="chargerResidentsSoignant(); document.getElementById('care-staff-resident').focus()"><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">👥</span><span>Résidents</span></button>
@@ -2487,7 +2488,7 @@
         <label for="care-message-filter-staff">Afficher les messages</label>
         <select id="care-message-filter-staff"><option value="all">Tous les messages</option><option value="received">Messages reçus</option><option value="sent">Messages envoyés</option></select>
         <p class="helper-text">Les transmissions restent visibles quel que soit le filtre.</p>
-        <p id="care-staff-status" role="status"></p><div id="care-staff-entries"></div>
+        <p id="care-staff-status" role="status"></p><div id="care-staff-entries" role="region" aria-label="Messages et transmissions" tabindex="0"></div>
         <p id="care-message-filter-status-staff" role="status" hidden></p>
         <form id="care-staff-form" class="form-grid">
             <label for="care-staff-kind">Type</label><select id="care-staff-kind"><option value="transmission">Transmission visible par le résident</option><option value="message">Message aux proches et soignants</option></select>
@@ -2559,7 +2560,7 @@
         <div>
             <h2>Bonjour <span id="welcome-aidant-name">!</span></h2>
         </div>
-        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
+        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/?application=https%3A%2F%2Fgeneration-liaison.fr" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
     </div>
     <div id="home-informations-aidant">
         <section class="form-card">
@@ -2666,7 +2667,7 @@
         <label for="care-message-filter-aidant">Afficher les messages</label>
         <select id="care-message-filter-aidant"><option value="all">Tous les messages</option><option value="received">Messages reçus</option><option value="sent">Messages envoyés</option></select>
         <p class="helper-text">Les transmissions restent visibles quel que soit le filtre.</p>
-        <div id="care-aidant-consent"></div><p id="care-aidant-status" role="status"></p><div id="care-aidant-entries"></div>
+        <div id="care-aidant-consent"></div><p id="care-aidant-status" role="status"></p><div id="care-aidant-entries" role="region" aria-label="Messages et transmissions" tabindex="0"></div>
         <p id="care-message-filter-status-aidant" role="status" hidden></p>
         <form id="care-aidant-form" class="form-grid">
           <label for="care-aidant-content">Message aux soignants et aux proches associés</label>
@@ -2853,7 +2854,7 @@
 
 <!-- 🩺 3. INTERFACE PROFESSIONNEL -->
 <div id="screen-pro" class="screen-container" style="background-color: var(--pro-bg);">
-    <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
+    <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/?application=https%3A%2F%2Fgeneration-liaison.fr" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
     <section class="form-card" id="professional-verification-panel" style="display:none;">
         <h3>Vérification de votre dossier intervenant</h3>
         <p id="professional-verification-message" class="helper-text" aria-live="polite">Votre dossier est en attente de vérification manuelle. L’accès à l’espace intervenant sera ouvert après validation.</p>
@@ -3061,7 +3062,7 @@
                 <div class="message-placeholder" aria-hidden="true"></div>
                 <div class="message-placeholder" aria-hidden="true"></div>
             </div>
-            <div id="message-list-senior" aria-live="polite"></div>
+            <div id="message-list-senior" role="region" aria-label="Messages de la conversation" tabindex="0" aria-live="polite"></div>
             <p id="message-filter-status-senior" role="status" hidden></p>
             <div id="message-more-unread-senior" hidden>
                 <p class="helper-text">D’autres messages non lus sont disponibles. Après avoir lu ceux affichés, actualisez la liste.</p>
@@ -3120,7 +3121,7 @@
         <summary><span class="tile-icon" aria-hidden="true" style="background:#fff1f0;">⚠️</span>Messages automatiques de sécurité</summary>
         <p class="helper-text">Ces messages sont générés par l’application, pas rédigés par la personne accompagnée. Ils ne garantissent pas la réception d’une alerte ni l’intervention des secours.</p>
         <p class="helper-text">Certains messages automatiques de sécurité sont actuellement en français.</p>
-        <div id="safety-messages-aidant" aria-live="polite"></div>
+        <div id="safety-messages-aidant" role="region" aria-label="Messages automatiques de sécurité" tabindex="0" aria-live="polite"></div>
       </details>
       <details class="senior-tab-disclosure" id="message-details-aidant">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">💬</span>Messages avec mes contacts</summary>
@@ -3136,7 +3137,7 @@
             <button id="message-open-aidant" type="button" onclick="ouvrirConversation('aidant')">Ouvrir les messages</button>
             <label for="message-filter-aidant">Afficher les messages</label>
             <select id="message-filter-aidant"><option value="all">Tous les messages</option><option value="unread">Messages non lus</option><option value="received">Messages reçus</option><option value="sent">Messages envoyés</option></select>
-            <div id="message-list-aidant" aria-live="polite"></div>
+            <div id="message-list-aidant" role="region" aria-label="Messages de la conversation" tabindex="0" aria-live="polite"></div>
             <p id="message-filter-status-aidant" role="status" hidden></p>
             <div id="message-more-unread-aidant" hidden>
                 <p class="helper-text">D’autres messages non lus sont disponibles. Après avoir lu ceux affichés, actualisez la liste.</p>
@@ -3181,7 +3182,7 @@
             <button id="message-open-pro" type="button" onclick="ouvrirConversation('pro')">Ouvrir les messages</button>
             <label for="message-filter-pro">Afficher les messages</label>
             <select id="message-filter-pro"><option value="all">Tous les messages</option><option value="unread">Messages non lus</option><option value="received">Messages reçus</option><option value="sent">Messages envoyés</option></select>
-            <div id="message-list-pro" aria-live="polite"></div>
+            <div id="message-list-pro" role="region" aria-label="Messages de la conversation" tabindex="0" aria-live="polite"></div>
             <p id="message-filter-status-pro" role="status" hidden></p>
             <div id="message-more-unread-pro" hidden>
                 <p class="helper-text">D’autres messages non lus sont disponibles. Après avoir lu ceux affichés, actualisez la liste.</p>
@@ -7710,7 +7711,7 @@
                                 method: 'POST', body: { decision }
                             });
                             if (!isCurrentSession()) return;
-                            await chargerGestionAssociations();
+                            await Promise.all([chargerGestionAssociations(), chargerNotifications()]);
                             if (isCurrentSession()) {
                                 showToast(window.generationLiaisonTranslate(decision === 'accept'
                                     ? 'Demande d’association acceptée.'
@@ -7722,7 +7723,7 @@
                                 return;
                             }
                             if (error.status === 404) {
-                                await chargerGestionAssociations();
+                                await Promise.all([chargerGestionAssociations(), chargerNotifications()]);
                                 if (!isCurrentSession()) return;
                             }
                             showToast(window.generationLiaisonTranslateError(error.message, 'Impossible de traiter la demande.'), false, false);
@@ -11949,6 +11950,28 @@
                         }
                     });
                     card.append(button);
+                } else {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.textContent = window.generationLiaisonTranslate('Effacer ce message');
+                    button.addEventListener('click', async () => {
+                        if (button.disabled || !isCurrentSession()) return;
+                        if (!confirm(window.generationLiaisonTranslate('Effacer ce message de votre compte ?'))) return;
+                        if (!isCurrentSession()) return;
+                        button.disabled = true;
+                        try {
+                            await seniorLinksRequest(`/api/announcements/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
+                            if (isCurrentSession()) await chargerMessagesAdministration();
+                        } catch (error) {
+                            if (isCurrentSession()) {
+                                status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’effacer ce message.');
+                                button.disabled = false;
+                            } else {
+                                console.error('Suppression de message administratif devenue obsolète :', error);
+                            }
+                        }
+                    });
+                    card.append(button);
                 }
                 list.append(card);
             });
@@ -12014,9 +12037,9 @@
                 const message = makeTextElement('p', content.message, 'helper-text');
                 if (associationNotice) {
                     afficherTexteNotification(title, content.title);
-                    afficherTexteNotification(message, notification.type === 'senior_link_request'
-                        ? 'Une demande d’accès à votre profil a été reçue. Consultez vos associations.'
-                        : content.message);
+                    if (notification.type === 'senior_link_request' && notification.requesterName) {
+                        message.textContent = window.generationLiaisonTranslate('{name} souhaite accéder à votre profil partagé. Vérifiez son identité. Cet accès inclut les tâches et la liste de courses ; vous pourrez le suspendre dans vos réglages.').replace('{name}', notification.requesterName);
+                    } else afficherTexteNotification(message, content.message);
                 }
                 card.append(title, message);
                 const metadata = makeTextElement('small', `${formatDateTime(notification.createdAt)} · `, 'helper-text');
@@ -12032,6 +12055,46 @@
                     return;
                 }
                 if (associationNotice) {
+                    if (role === 'senior' && notification.type === 'senior_link_request' && notification.requesterName && notification.entityId) {
+                        const buttons = [];
+                        const existing = associationResponsesPending.get(notification.entityId);
+                        const sameSession = pending => pending && pending.userId === userId && pending.role === role &&
+                            pending.authorization === authorization;
+                        for (const [decision, label] of [['accept', 'Accepter'], ['decline', 'Refuser']]) {
+                            const action = makeTextElement('button', window.generationLiaisonTranslate(label));
+                            action.type = 'button';
+                            buttons.push(action);
+                            if (sameSession(existing)) {
+                                action.disabled = true;
+                                existing.buttons.push(action);
+                            }
+                            action.addEventListener('click', async () => {
+                                if (!isCurrentSession() || sameSession(associationResponsesPending.get(notification.entityId))) return;
+                                const pending = { userId, role, authorization, buttons: [...buttons] };
+                                associationResponsesPending.set(notification.entityId, pending);
+                                pending.buttons.forEach(button => { button.disabled = true; });
+                                try {
+                                    await seniorLinksRequest(`/api/senior-links/requests/${encodeURIComponent(notification.entityId)}/decision`, {
+                                        method: 'POST', body: { decision }
+                                    });
+                                    if (!isCurrentSession()) return;
+                                    card.remove();
+                                    showToast(window.generationLiaisonTranslate(decision === 'accept' ? 'Demande d’association acceptée.' : 'Demande d’association refusée.'));
+                                    await Promise.all([chargerNotifications(), chargerGestionAssociations()]);
+                                } catch (error) {
+                                    if (!isCurrentSession()) return;
+                                    if (error.status === 404) await chargerNotifications();
+                                    if (isCurrentSession()) showToast(window.generationLiaisonTranslateError(error.message, 'Impossible de traiter la demande.'), false, false);
+                                } finally {
+                                    if (associationResponsesPending.get(notification.entityId) === pending) {
+                                        associationResponsesPending.delete(notification.entityId);
+                                        if (isCurrentSession()) pending.buttons.forEach(button => { button.disabled = false; });
+                                    }
+                                }
+                            });
+                            card.append(action);
+                        }
+                    }
                     const button = document.createElement('button');
                     button.type = 'button';
                     afficherTexteNotification(button, 'Gérer mes associations');
@@ -12121,14 +12184,19 @@
         return window.generationLiaisonTranslate(body);
     }
 
+    let safetyMessagesLoadId = 0;
     async function chargerMessagesSecurite() {
         if (connectedUser?.role !== 'aidant') return;
         const userId = connectedUser.id;
+        const authorization = authHeaders(false).Authorization;
+        const loadId = ++safetyMessagesLoadId;
+        const current = () => connectedUser?.id === userId && connectedUser?.role === 'aidant' &&
+            authHeaders(false).Authorization === authorization && loadId === safetyMessagesLoadId;
         const container = document.getElementById('safety-messages-aidant');
         container.replaceChildren(makeTextElement('p', window.generationLiaisonTranslate('Chargement des messages de sécurité…'), 'helper-text'));
         try {
             const result = await planningRequest('/api/messages/safety-alerts');
-            if (connectedUser?.id !== userId || connectedUser?.role !== 'aidant') return;
+            if (!current()) return;
             container.replaceChildren();
             if (!result.messages.length) {
                 container.append(makeTextElement('p', window.generationLiaisonTranslate('Aucun message de sécurité pour le moment.'), 'helper-text'));
@@ -12140,10 +12208,37 @@
                 card.append(makeTextElement('strong', `${window.generationLiaisonTranslate('Message automatique pour')} ${message.seniorName}`));
                 card.append(makeTextElement('p', traduireMessageSecurite(message.body)));
                 card.append(makeTextElement('small', formatDateTime(message.createdAt), 'helper-text'));
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = window.generationLiaisonTranslate(message.read ? 'Effacer ce message' : 'Marquer comme lu');
+                button.addEventListener('click', async () => {
+                    if (!current() || button.disabled) return;
+                    if (message.read && !confirm(window.generationLiaisonTranslate('Effacer ce message de votre compte ?'))) return;
+                    if (!current()) return;
+                    button.disabled = true;
+                    try {
+                        const url = `/api/messages/safety-alerts/${encodeURIComponent(message.id)}`;
+                        await planningRequest(message.read ? url : `${url}/read`, {
+                            method: message.read ? 'DELETE' : 'PATCH', includeSenior: false
+                        });
+                        if (!current()) return;
+                        if (message.read) {
+                            await Promise.all([chargerMessagesSecurite(), chargerBoiteReception('aidant'), chargerNotifications()]);
+                        } else {
+                            await chargerMessagesSecurite();
+                        }
+                    } catch (error) {
+                        if (!current()) return;
+                        button.disabled = false;
+                        showToast(window.generationLiaisonTranslateError(error.message,
+                            message.read ? 'Impossible d’effacer ce message.' : 'Impossible de marquer ce message comme lu.'), false, false);
+                    }
+                });
+                card.append(button);
                 container.append(card);
             });
         } catch (error) {
-            if (connectedUser?.id === userId && connectedUser?.role === 'aidant') {
+            if (current()) {
                 container.replaceChildren(makeTextElement('p', window.generationLiaisonTranslateError(error.message, 'Impossible de charger les messages de sécurité.'), 'helper-text'));
             }
         }
@@ -12442,12 +12537,56 @@
             const contactIds = Array.from(select.options, option => option.value).filter(Boolean).sort();
             const contactHue = (contactIds.indexOf(contactId) * 137.5) % 360;
             const contactAvatars = [];
+            const unreadItems = new Map();
+            const ajouterSuppression = (item, message) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.setAttribute('data-delete-message', '');
+                button.textContent = window.generationLiaisonTranslate('Effacer ce message');
+                button.addEventListener('click', async () => {
+                    if (button.disabled || connectedUser?.id !== userId || connectedUser?.role !== role ||
+                        select.value !== contactId || sessionRevision !== authenticatedViewRevision) return;
+                    if (!confirm(window.generationLiaisonTranslate('Effacer ce message de votre compte ? Il restera visible pour votre correspondant.'))) return;
+                    if (connectedUser?.id !== userId || connectedUser?.role !== role ||
+                        select.value !== contactId || sessionRevision !== authenticatedViewRevision) return;
+                    button.disabled = true;
+                    try {
+                        await seniorLinksRequest(`/api/messages/${encodeURIComponent(contactId)}/${encodeURIComponent(message.id)}`, { method: 'DELETE' });
+                        if (connectedUser?.id !== userId || connectedUser?.role !== role ||
+                            select.value !== contactId || sessionRevision !== authenticatedViewRevision) return;
+                        if (role === 'senior') seniorMessageLoadRevision++;
+                        else messageLoadRevisions[role]++;
+                        const restoreFocus = document.activeElement === button;
+                        const currentItem = Array.from(container.querySelectorAll('[data-message-id]'))
+                            .find(entry => entry.getAttribute('data-message-id') === message.id);
+                        currentItem?.remove();
+                        if (currentItem && !container.querySelector('[data-message-id]')) {
+                            container.append(makeTextElement('p', window.generationLiaisonTranslate('Aucun message pour le moment.'), 'helper-text'));
+                        }
+                        appliquerFiltreMessages(container, filter, document.getElementById(`message-filter-status-${role}`));
+                        if (restoreFocus) filter.focus({ preventScroll: true });
+                        status.textContent = window.generationLiaisonTranslate('Message effacé de votre compte.');
+                        void chargerBoiteReception(role);
+                        void chargerNotifications();
+                    } catch (error) {
+                        if (connectedUser?.id === userId && connectedUser?.role === role &&
+                            select.value === contactId && sessionRevision === authenticatedViewRevision) {
+                            status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’effacer ce message.');
+                            button.disabled = false;
+                        } else {
+                            console.error('Suppression de message devenue obsolète :', error);
+                        }
+                    }
+                });
+                item.append(button);
+            };
             result.messages.forEach(message => {
                 const item = document.createElement('article');
                 item.className = `message-bubble${message.mine ? ' mine' : ''}`;
                 item.setAttribute('data-message-direction', message.mine ? 'sent' : 'received');
                 item.setAttribute('data-message-unread', String(!message.mine && !message.readAt));
                 item.setAttribute('data-message-id', message.id);
+                if (!message.mine && !message.readAt) unreadItems.set(message.id, item);
                 item.tabIndex = -1;
                 if (!message.mine) item.style.setProperty('--message-background', `hsl(${contactHue}, 65%, 90%)`);
                 const author = document.createElement('div');
@@ -12490,6 +12629,7 @@
                             if (currentItem) {
                                 currentItem.setAttribute('data-message-unread', 'false');
                                 currentItem.querySelector('[data-mark-message-read]')?.remove();
+                                if (!currentItem.querySelector('[data-delete-message]')) ajouterSuppression(currentItem, message);
                             }
                             appliquerFiltreMessages(container, filter, document.getElementById(`message-filter-status-${role}`));
                             if (restoreFocus) {
@@ -12520,6 +12660,7 @@
                     markRead.setAttribute('data-mark-message-read', '');
                     item.append(markRead);
                 }
+                if (message.readAt) ajouterSuppression(item, message);
                 container.append(item);
             });
             appliquerFiltreMessages(container, filter, document.getElementById(`message-filter-status-${role}`));
@@ -12531,6 +12672,13 @@
                     method: 'PATCH', body: { ids: unread }
                 });
                 if (!current() || requestedFilter !== filter.value) return false;
+                for (const message of result.messages.filter(message => unread.includes(message.id))) {
+                    const item = unreadItems.get(message.id);
+                    if (item) {
+                        item.setAttribute('data-message-unread', 'false');
+                        ajouterSuppression(item, message);
+                    }
+                }
                 chargerNotifications();
             }
             openMessageConversations[role] = contactId;
@@ -17853,7 +18001,38 @@
             for (const entry of response.entries) {
                 const item = document.createElement('p');
                 item.textContent = `${window.generationLiaisonTranslate(entry.kind === 'message' ? 'Message' : 'Transmission')} · ${entry.author_name} · ${new Date(entry.created_at).toLocaleString(window.generationLiaisonLocale())} : ${entry.content}`;
-                if (entry.kind === 'message') item.setAttribute('data-message-direction', entry.mine ? 'sent' : 'received');
+                if (entry.kind === 'message') {
+                    item.setAttribute('data-message-direction', entry.mine ? 'sent' : 'received');
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.textContent = window.generationLiaisonTranslate(entry.read ? 'Effacer ce message' : 'Marquer comme lu');
+                    const sameContext = () => sessionCurrent() &&
+                        (role !== 'aidant' || activeSeniorProfileId === profileId) &&
+                        (role !== 'staff' || document.getElementById('care-staff-resident').value === residentId);
+                    button.addEventListener('click', async () => {
+                        if (button.disabled || !sameContext()) return;
+                        if (entry.read && !confirm(window.generationLiaisonTranslate('Effacer ce message de votre compte ? Il restera visible pour les autres personnes autorisées.'))) return;
+                        if (!sameContext()) return;
+                        button.disabled = true;
+                        try {
+                            const query = residentId ? `?residentId=${encodeURIComponent(residentId)}` : '';
+                            const readSuffix = entry.read ? '' : '/read';
+                            await readResponse(await fetch(`${SERVER_URL}/api/care/entries/${encodeURIComponent(entry.id)}${readSuffix}${query}`, {
+                                method: entry.read ? 'DELETE' : 'PATCH', headers
+                            }));
+                            if (sameContext()) await chargerCarnetEtablissement(role);
+                        } catch (error) {
+                            if (sameContext()) {
+                                status.textContent = window.generationLiaisonTranslateError(error.message,
+                                    entry.read ? 'Impossible d’effacer ce message.' : 'Impossible de marquer ce message comme lu.');
+                                button.disabled = false;
+                            } else {
+                                console.error('Suppression de message du carnet devenue obsolète :', error);
+                            }
+                        }
+                    });
+                    item.append(' ', button);
+                }
                 entries.append(item);
             }
             if (role !== 'senior') {

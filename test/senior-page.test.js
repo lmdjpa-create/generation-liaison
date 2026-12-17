@@ -3132,7 +3132,7 @@ test('association notices can be read in the app and open the correct settings',
     assert.equal(container.children.length, 1);
     assert.equal(context.notificationReadEntries[0].id, 'notice');
     const card = container.children[0];
-    if (type === 'senior_link_request') assert.match(card.children[1].textContent, /a été reçue/);
+    if (type === 'senior_link_request') assert.match(card.children[1].textContent, /demande vous attend/);
     const button = card.children.find(child => child.textContent === 'Gérer mes associations');
     assert.equal(button.textContent, 'Gérer mes associations');
     authorization = 'Bearer new';
@@ -3143,6 +3143,50 @@ test('association notices can be read in the app and open the correct settings',
     assert.deepEqual(screens, ['settings']);
     assert.equal(details.open, true);
   }
+});
+
+test('a senior can accept a named sharing request directly from its notification', async () => {
+  const calls = [];
+  let release;
+  const response = new Promise(resolve => { release = resolve; });
+  const node = () => ({
+    children: [], dataset: {}, classList: { remove() {} },
+    append(...items) { this.children.push(...items); },
+    replaceChildren(...items) { this.children = items; },
+    addEventListener(event, callback) { this[event] = callback; },
+    remove() { this.removed = true; }
+  });
+  const container = node();
+  const context = {
+    connectedUser: { id: 'senior', role: 'senior' }, notificationLoadId: 0, notificationCountLoadId: 0,
+    notificationReadEntries: [], invitationResponsesPending: new Map(), associationResponsesPending: new Map(),
+    authHeaders: () => ({ Authorization: 'Bearer session' }),
+    document: { getElementById: () => container, createElement: node },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    clearTimeout() {}, surveillerNotificationsVisibles() {}, actualiserCompteurNotifications() {},
+    formatDateTime: () => 'date', showToast() {}, chargerGestionAssociations: async () => {},
+    makeTextElement: (tag, text) => Object.assign(node(), { textContent: text }),
+    afficherTexteNotification: (element, text) => { element.textContent = text; },
+    planningRequest: async () => ({ unreadCount: 1, notifications: [{
+      id: 'notice', entityId: 'request', requesterName: 'Camille', type: 'senior_link_request',
+      title: 'Demande de partage', message: '', read: false
+    }] }),
+    seniorLinksRequest: (url, options) => { calls.push({ url, options }); return response; }
+  };
+  vm.runInNewContext(extract('    async function chargerNotifications()', '    function traduireMessageSecurite(body)'), context);
+  await context.chargerNotifications();
+  const card = container.children[0];
+  assert.match(card.children[1].textContent, /Camille.*tâches/);
+  const accept = card.children.find(item => item.textContent === 'Accepter');
+  const decline = card.children.find(item => item.textContent === 'Refuser');
+  const action = accept.click();
+  assert.equal(accept.disabled, true);
+  assert.equal(decline.disabled, true);
+  assert.equal(calls[0].url, '/api/senior-links/requests/request/decision');
+  assert.equal(calls[0].options.body.decision, 'accept');
+  release({});
+  await action;
+  assert.equal(card.removed, true);
 });
 
 test('visit change notifications appear in today without response buttons and become read when visible', async () => {
@@ -4042,6 +4086,7 @@ test('opening a caregiver conversation marks received messages read and displays
       getElementById: id => id === 'message-contact-aidant' ? select : id === 'message-list-aidant' ? container : id === 'message-filter-aidant' ? filter : status,
       createElement: () => ({
         children: [], style: { setProperty() {} }, setAttribute() {},
+        addEventListener() {},
         append(...items) { this.children.push(...items); }, replaceChildren(...items) { this.children = items; }
       })
     },
@@ -4082,6 +4127,7 @@ test('caregivers and professionals can open older unread pages without automatic
       children: [], attributes: {}, style: { setProperty() {} }, hidden: false,
       setAttribute(name, value) { this.attributes[name] = value; },
       getAttribute(name) { return this.attributes[name]; },
+      addEventListener() {},
       append(...items) { this.children.push(...items); },
       replaceChildren(...items) { this.children = items; },
       querySelectorAll() { return this.children.filter(item => item.attributes?.['data-message-direction']); }
@@ -4209,7 +4255,7 @@ test('message bubbles distinguish participants and keep contact colours when opt
         getElementById: id => id === `message-contact-${role}` ? select : id === `message-list-${role}` ? container : status,
         createElement: () => ({
           children: [], style: { setProperty(name, value) { this[name] = value; } },
-          setAttribute() {}, append(...items) { this.children.push(...items); },
+          setAttribute() {}, addEventListener() {}, append(...items) { this.children.push(...items); },
           replaceChildren(...items) { this.children = items; }
         })
       },

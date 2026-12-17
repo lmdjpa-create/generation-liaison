@@ -172,6 +172,37 @@ test('senior urgent-call controls report disabled service in a real browser',
     await page.wait("!document.getElementById('senior-urgent-aidant').hidden && document.getElementById('urgent-aidant-status').textContent.includes('ne sont pas activés')", 30000);
     assert.equal(await page.evaluate("document.getElementById('urgent-aidant-start').disabled"), true);
     assert.equal(await page.evaluate("document.getElementById('urgent-aidant-end').hidden"), true);
+    await page.evaluate(`window.urgentRefreshRequests = 0;
+      window.originalUrgentFetch = window.fetch;
+      window.fetch = (...args) => {
+        if (String(args[0]).includes('/api/urgent-calls/config')) window.urgentRefreshRequests++;
+        return window.originalUrgentFetch(...args);
+      };`);
+    await page.evaluate("document.getElementById('urgent-aidant-refresh').click()");
+    await page.wait("window.urgentRefreshRequests === 1 && !document.getElementById('urgent-aidant-refresh').disabled");
+    assert.match(await page.text('#urgent-aidant-status'), /ne sont pas activés/);
+  });
+
+test('a senior accepts a named sharing request directly from the notification',
+  { skip: !browserPath, timeout: 60000 }, async t => {
+    const senior = await register('sharing-notice-senior@example.test', 'senior');
+    const aidant = await register('sharing-notice-aidant@example.test', 'aidant');
+    assert.equal((await request('/api/senior-links/requests', {
+      user: aidant, body: { email: senior.user.email }
+    })).status, 202);
+    const id = (await request('/api/senior-links', { user: senior })).data.requests[0].id;
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const page = await browser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
+    await page.fill('#auth-email', senior.user.email);
+    await page.fill('#auth-password', 'a-test-password-123');
+    await page.click('#login-submit');
+    await page.wait("document.querySelector('#notifications-senior .notification-card button')", 30000);
+    assert.match(await page.text('#notifications-senior'), /Vérifiez son identité/);
+    await page.evaluate("Array.from(document.querySelectorAll('#notifications-senior button')).find(b => b.textContent === 'Accepter').click()");
+    await page.wait("!document.querySelector('#notifications-senior .notification-card button')", 30000);
+    assert.deepEqual((await request('/api/senior-links', { user: senior })).data.requests, []);
+    assert.ok(!(await request('/api/notifications', { user: senior })).data.notifications.some(item => item.entityId === id));
   });
 
 test('senior discovers an activity, prepares sharing and controls reminders in a real browser',
@@ -274,11 +305,15 @@ test('signing out revokes the session and clears private content before switchin
   { skip: !browserPath, timeout: 90000 }, async t => {
     const approvedPro = await register('browser-logout-approved-pro@example.test', 'pro');
     await db.query("UPDATE app_users SET verification_status = 'approved' WHERE id = $1", [approvedPro.user.id]);
+    const staff = await register('browser-logout-staff@example.test', 'aidant');
+    await db.query("UPDATE app_users SET role = 'staff' WHERE id = $1", [staff.user.id]);
+    staff.user.role = 'staff';
     const accounts = [
       await register('browser-logout-aidant@example.test', 'aidant'),
       await register('browser-logout-senior@example.test', 'senior'),
       await register('browser-logout-pending-pro@example.test', 'pro'),
       approvedPro,
+      staff,
       await register('browser-logout-establishment@example.test', 'establishment')
     ];
     const browser = await launchBrowser();
@@ -291,6 +326,17 @@ test('signing out revokes the session and clears private content before switchin
       await page.wait(`localStorage.getItem('generation-liaison-mobile-session') && document.querySelector('#screen-${account.user.role}.active')`, 30000);
       if (await page.evaluate("!document.getElementById('device-permission-intro').hidden")) {
         await page.click('#device-permission-intro [onclick="terminerAutorisationsAppareil()"]');
+      }
+      const agendaScope = account.user.role === 'senior' ? '#main-app-senior' : `#screen-${account.user.role}.active`;
+      const agenda = await page.evaluate(`(() => {
+        const link = document.querySelector('${agendaScope} .public-agenda-link');
+        const rect = link.getBoundingClientRect();
+        return { href: link.href, visible: rect.width > 0 && rect.height > 0 };
+      })()`);
+      assert.equal(agenda.href, 'https://lmdjpa-create.github.io/generation-liaison/?application=https%3A%2F%2Fgeneration-liaison.fr');
+      assert.equal(agenda.visible, true, `outings agenda visible for ${account.user.email}`);
+      if (account.user.role === 'senior') {
+        assert.equal(await page.evaluate("document.body.classList.contains('senior-simple')"), true);
       }
       const token = await page.evaluate("localStorage.getItem('generation-liaison-mobile-session')");
       assert.ok(token);
@@ -326,6 +372,25 @@ test('an already revoked session returns to sign-in and clears private content',
     assert.equal(await page.text('#senior-today-inbox'), '');
     assert.equal(page.requests.filter(request => request.url.endsWith('/api/auth/logout')).length, 0);
     assert.equal((await request('/api/account/daily-interests', { user: { token } })).status, 401);
+  });
+
+test('a guardian awaiting verification can access the outings agenda',
+  { skip: !browserPath, timeout: 60000 }, async t => {
+    const guardian = await register('browser-agenda-guardian@example.test', 'aidant', true);
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const page = await browser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
+    await page.fill('#auth-email', guardian.user.email);
+    await page.fill('#auth-password', 'a-test-password-123');
+    await page.click('#login-submit');
+    await page.wait("document.getElementById('legal-guardian-verification-panel').style.display === 'block'", 30000);
+    const link = await page.evaluate(`(() => {
+      const link = document.querySelector('#legal-guardian-verification-panel .public-agenda-link');
+      const rect = link.getBoundingClientRect();
+      return { href: link.href, visible: rect.width > 0 && rect.height > 0 };
+    })()`);
+    assert.equal(link.href, 'https://lmdjpa-create.github.io/generation-liaison/?application=https%3A%2F%2Fgeneration-liaison.fr');
+    assert.equal(link.visible, true);
   });
 
 test('caregiver shortcuts open authorized tasks and shared updates in a real browser',
@@ -964,7 +1029,11 @@ test('announcements are authorized, role-targeted and confined to the director�
   assert.ok((await request('/api/announcements', { user: pendingGuardian })).data.announcements.some(item => item.title === 'Annonce globale test'));
   const notification = directorRows.rows.find(row => row.user_id === senior.user.id);
   const staffNotification = directorRows.rows.find(row => row.user_id === staff.user.id);
+  assert.equal((await request(`/api/announcements/${notification.id}`, { user: senior, method: 'DELETE' })).status, 404);
+  assert.equal((await request(`/api/announcements/${notification.id}`, { user: caregiver, method: 'DELETE' })).status, 404);
   assert.equal((await request(`/api/announcements/${staffNotification.id}`, { user: staff, method: 'PATCH', body: { read: true } })).status, 200);
+  assert.equal((await request(`/api/announcements/${staffNotification.id}`, { user: staff, method: 'DELETE' })).status, 200);
+  assert.equal((await request('/api/announcements', { user: staff })).data.announcements.some(item => item.id === staffNotification.id), false);
   assert.equal((await request(`/api/announcements/${notification.id}`, { user: caregiver, method: 'PATCH', body: { read: true } })).status, 404);
   assert.equal((await request(`/api/announcements/${notification.id}`, { user: senior, method: 'PATCH', body: { read: true } })).status, 200);
   assert.ok((await request('/api/announcements', { user: senior })).data.announcements.some(item => item.id === notification.id && item.read));
@@ -1270,10 +1339,50 @@ test('security alerts create private automatic messages only for active caregive
   const checkinEmergency = (await request('/api/messages/safety-alerts', { user: recipient })).data.messages;
   assert.equal(checkinEmergency.length, 3);
   assert.match(checkinEmergency.find(item => item.body.includes('appel au 18')).body, /\(heure de Paris\)/);
+  const deliveryCount = (await db.query('SELECT count(*)::int AS count FROM app_notification_deliveries WHERE notification_id = $1', [alert.id])).rows[0].count;
+  const safetyPath = `/api/messages/safety-alerts/${messages.data.messages[0].id}`;
+  assert.equal((await request(safetyPath, { user: recipient, method: 'DELETE' })).status, 404);
+  assert.equal((await request(`${safetyPath}/read`, { user: outsider, method: 'PATCH' })).status, 404);
+  assert.equal((await request(`${safetyPath}/read`, { user: recipient, method: 'PATCH' })).status, 200);
+  assert.equal((await request('/api/messages/safety-alerts', { user: recipient })).data.messages
+    .find(item => item.id === messages.data.messages[0].id).read, true);
+  assert.equal((await request(safetyPath, { user: outsider, method: 'DELETE' })).status, 404);
+  assert.equal((await request(safetyPath, { user: recipient, method: 'DELETE' })).status, 200);
+  assert.equal((await request('/api/messages/safety-alerts', { user: recipient })).data.messages.length, 2);
+  assert.equal((await request('/api/notifications', { user: recipient })).data.notifications
+    .find(item => item.id === alert.id).safetyMessageId, null);
+  assert.equal((await db.query('SELECT count(*)::int AS count FROM app_notification_deliveries WHERE notification_id = $1', [alert.id])).rows[0].count, deliveryCount);
+  assert.equal((await db.query('SELECT count(*)::int AS count FROM app_safety_messages WHERE id = $1', [messages.data.messages[0].id])).rows[0].count, 1);
   await db.query(`UPDATE app_safety_messages SET created_at = CURRENT_TIMESTAMP - INTERVAL '31 days'
                   WHERE recipient_id = $1`, [recipient.user.id]);
   assert.deepEqual((await request('/api/messages/safety-alerts', { user: recipient })).data.messages, []);
 });
+
+test('a caregiver can mark and hide a safety message without hiding another recipient’s copy',
+  { skip: !browserPath, timeout: 60000 }, async t => {
+    const senior = await register('safety-ui-senior@example.test', 'senior');
+    const aidant = await register('safety-ui-aidant@example.test', 'aidant');
+    const other = await register('safety-ui-other@example.test', 'aidant');
+    for (const recipient of [aidant, other]) {
+      await db.query(`INSERT INTO app_safety_messages (id, senior_user_id, recipient_id, body)
+        VALUES ($1, $2, $3, $4)`, [randomUUID(), senior.user.id, recipient.user.id, 'Message de sécurité']);
+    }
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const page = await browser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
+    await page.fill('#auth-email', aidant.user.email);
+    await page.fill('#auth-password', 'a-test-password-123');
+    await page.click('#login-submit');
+    await page.wait("document.querySelector('#screen-aidant.active')", 30000);
+    await page.evaluate("switchScreen('messages'); document.getElementById('safety-messages-details').open = true");
+    await page.wait("document.querySelector('#safety-messages-aidant button')?.textContent === 'Marquer comme lu'");
+    await page.evaluate("document.querySelector('#safety-messages-aidant button').click()");
+    await page.wait("document.querySelector('#safety-messages-aidant button')?.textContent === 'Effacer ce message'");
+    await page.evaluate("window.confirm = () => true; document.querySelector('#safety-messages-aidant button').click()");
+    await page.wait("document.getElementById('safety-messages-aidant').textContent.includes('Aucun message de sécurité')");
+    assert.equal((await request('/api/messages/safety-alerts', { user: aidant })).data.messages.length, 0);
+    assert.equal((await request('/api/messages/safety-alerts', { user: other })).data.messages.length, 1);
+  });
 
 test('administrators provision all email account roles without accepting terms or granting private access', async () => {
   const admin = await register('provision-admin@example.test', 'aidant');
@@ -1614,7 +1723,11 @@ test('establishment care requires consent and isolates staff, family messages an
   assert.equal((await request(`/api/care/entries?residentId=${residentId}`, { user: otherStaff })).status, 403);
   assert.equal((await request('/api/care/entries', { user: staff, body: { residentId, kind: 'transmission', content: 'Transmission' } })).status, 400);
   assert.equal((await request('/api/care/entries', { user: staff, body: { residentId, kind: 'transmission', content: 'Transmission', nonMedical: true } })).status, 201);
-  assert.equal((await request('/api/care/entries', { user: aidant, seniorId: resident.user.seniorId, body: { kind: 'message', content: 'Message privé', nonMedical: true } })).status, 201);
+  const careMessage = await request('/api/care/entries', { user: aidant, seniorId: resident.user.seniorId, body: { kind: 'message', content: 'Message privé', nonMedical: true } });
+  assert.equal(careMessage.status, 201);
+  const careMessageId = careMessage.data.entries[0].id;
+  assert.equal((await request(`/api/care/entries/${careMessageId}?residentId=${residentId}`, { user: staff, method: 'DELETE' })).status, 404);
+  assert.equal((await request(`/api/care/entries/${careMessageId}?residentId=${residentId}`, { user: otherStaff, method: 'DELETE' })).status, 403);
   assert.equal((await request('/api/care/entries', { user: staff, body: { residentId, kind: 'message', content: 'Réponse', nonMedical: true } })).status, 201);
   assert.equal((await request('/api/care/entries', { user: resident, body: { kind: 'message', content: 'Interdit', nonMedical: true } })).status, 400);
   assert.equal((await request('/api/care/entries', { user: aidant, seniorId: resident.user.seniorId, body: { kind: 'transmission', content: 'Interdit', nonMedical: true } })).status, 400);
@@ -1627,6 +1740,16 @@ test('establishment care requires consent and isolates staff, family messages an
   const staffEntries = await request(`/api/care/entries?residentId=${residentId}`, { user: staff });
   assert.equal(staffEntries.data.entries.find(entry => entry.content === 'Message privé').mine, false);
   assert.equal(staffEntries.data.entries.find(entry => entry.content === 'Réponse').mine, true);
+  const transmissionId = staffEntries.data.entries.find(entry => entry.kind === 'transmission').id;
+  assert.equal(staffEntries.data.entries.find(entry => entry.id === careMessageId).read, false);
+  assert.equal((await request(`/api/care/entries/${careMessageId}?residentId=${residentId}`, { user: staff, method: 'DELETE' })).status, 404);
+  assert.equal((await request(`/api/care/entries/${transmissionId}/read?residentId=${residentId}`, { user: staff, method: 'PATCH' })).status, 404);
+  assert.equal((await request(`/api/care/entries/${careMessageId}/read?residentId=${residentId}`, { user: otherStaff, method: 'PATCH' })).status, 403);
+  assert.equal((await request(`/api/care/entries/${careMessageId}/read?residentId=${residentId}`, { user: staff, method: 'PATCH' })).status, 200);
+  assert.equal((await request(`/api/care/entries/${transmissionId}?residentId=${residentId}`, { user: staff, method: 'DELETE' })).status, 404);
+  assert.equal((await request(`/api/care/entries/${careMessageId}?residentId=${residentId}`, { user: staff, method: 'DELETE' })).status, 200);
+  assert.equal((await request(`/api/care/entries?residentId=${residentId}`, { user: staff })).data.entries.some(entry => entry.id === careMessageId), false);
+  assert.equal((await request('/api/care/entries', { user: aidant, seniorId: resident.user.seniorId })).data.entries.some(entry => entry.id === careMessageId), true);
   assert.equal((await request('/api/logs/all', { user: staff })).status, 403);
   assert.equal((await request('/api/care/entries', { user: adminLogin })).status, 403);
   assert.equal((await request(`/api/admin/establishments/${owner.user.id}/subscription`, {
@@ -3826,8 +3949,8 @@ test('invites seniors by email without granting access and reports delivery prob
   assert.equal(missing.status, 202);
   assert.deepEqual(missing.data, registered.data);
   assert.deepEqual(sentInvitations.slice(-2), [
-    { email: 'invite-new@example.test', url: 'https://generation-liaison.onrender.com/' },
-    { email: 'invite-senior@example.test', url: 'https://generation-liaison.onrender.com/' }
+    { email: 'invite-new@example.test', url: 'https://generation-liaison.onrender.com/app-mobile.html#inscription' },
+    { email: 'invite-senior@example.test', url: 'https://generation-liaison.onrender.com/app-mobile.html#inscription' }
   ]);
   assert.equal((await request('/api/senior-links', { user: existing })).data.requests.length, 1);
   assert.equal((await request('/api/logs/all', { user: aidant, seniorId: existing.user.seniorId })).status, 403);
@@ -3950,6 +4073,86 @@ test('private messages require an active senior link and confirm reading only to
     user: aidant, method: 'PATCH', body: { ids: [reply.data.id] }
   })).status, 403);
 });
+
+test('read private messages can be removed only from each participant account', async () => {
+  const senior = await register('delete-message-senior@example.test', 'senior');
+  const aidant = await register('delete-message-aidant@example.test', 'aidant');
+  const stranger = await register('delete-message-stranger@example.test', 'aidant');
+  await db.query(`INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
+    VALUES ($1, $2, $1)`, [aidant.user.id, senior.user.seniorId]);
+  const sent = await request(`/api/messages/${senior.user.id}`, { user: aidant, body: { message: 'Bonjour' } });
+  assert.equal(sent.status, 201);
+  const id = sent.data.id;
+  const recipientDelete = `/api/messages/${aidant.user.id}/${id}`;
+  const senderDelete = `/api/messages/${senior.user.id}/${id}`;
+  assert.equal((await request(recipientDelete, { user: senior, method: 'DELETE' })).status, 404);
+  assert.equal((await request(senderDelete, { user: aidant, method: 'DELETE' })).status, 404);
+  assert.equal((await request(recipientDelete, { user: stranger, method: 'DELETE' })).status, 403);
+  assert.equal((await request(`/api/messages/${aidant.user.id}/read`, {
+    user: senior, method: 'PATCH', body: { ids: [id] }
+  })).status, 200);
+  assert.equal((await request(recipientDelete, { user: senior, method: 'DELETE' })).status, 200);
+  assert.deepEqual((await request(`/api/messages/${aidant.user.id}`, { user: senior })).data.messages, []);
+  assert.deepEqual((await request('/api/messages/inbox', { user: senior })).data.messages, []);
+  assert.equal((await request('/api/notifications', { user: senior })).data.notifications.some(item => item.entityId === id), false);
+  assert.equal((await request(`/api/messages/${senior.user.id}`, { user: aidant })).data.messages[0].id, id);
+  assert.equal((await request(recipientDelete, { user: senior, method: 'DELETE' })).status, 404);
+  assert.equal((await request(senderDelete, { user: aidant, method: 'DELETE' })).status, 200);
+  assert.deepEqual((await request(`/api/messages/${senior.user.id}`, { user: aidant })).data.messages, []);
+});
+
+test('a caregiver can scroll and remove a read message without removing the sender copy',
+  { skip: !browserPath, timeout: 60000 }, async t => {
+    const senior = await register('scroll-message-senior@example.test', 'senior');
+    const aidant = await register('scroll-message-aidant@example.test', 'aidant');
+    await db.query(`INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
+      VALUES ($1, $2, $1)`, [aidant.user.id, senior.user.seniorId]);
+    for (let i = 0; i < 12; i++) {
+      assert.equal((await request(`/api/messages/${aidant.user.id}`, {
+        user: senior, body: { message: `Message ${i} ${'texte '.repeat(20)}` }
+      })).status, 201);
+    }
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const page = await browser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
+    await page.viewport(375, 750);
+    await page.fill('#auth-email', aidant.user.email);
+    await page.fill('#auth-password', 'a-test-password-123');
+    await page.click('#login-submit');
+    await page.wait("document.querySelector('#screen-aidant.active')", 30000);
+    await page.evaluate("switchScreen('messages'); document.getElementById('message-details-aidant').open = true");
+    await page.wait(`Array.from(document.getElementById('message-contact-aidant').options).some(o => o.value === '${senior.user.id}')`);
+    await page.select('#message-contact-aidant', senior.user.id);
+    await page.evaluate("ouvrirConversation('aidant')");
+    await page.wait("document.querySelectorAll('#message-list-aidant [data-delete-message]').length === 12");
+    assert.equal(await page.evaluate("(() => { const e = document.getElementById('message-list-aidant'); return e.scrollHeight > e.clientHeight && e.tabIndex === 0 && getComputedStyle(e).overflowY === 'auto'; })()"), true);
+    assert.equal(await page.evaluate("getComputedStyle(document.getElementById('message-list-aidant')).overscrollBehaviorY"), 'auto');
+    await page.evaluate(`window.confirm = () => true;
+      window.originalMessageFetch = window.fetch;
+      window.fetch = (...args) => {
+        if (args[1]?.method === 'DELETE' && String(args[0]).includes('/api/messages/')) {
+          return new Promise((resolve, reject) => {
+            window.finishMessageDelete = () => window.originalMessageFetch(...args).then(resolve, reject);
+          });
+        }
+        return window.originalMessageFetch(...args);
+      };
+      document.querySelector('#message-list-aidant [data-delete-message]').click();`);
+    await page.wait("typeof window.finishMessageDelete === 'function'");
+    await page.evaluate("ouvrirConversation('aidant')");
+    await page.wait("document.querySelectorAll('#message-list-aidant [data-delete-message]').length === 12");
+    await page.evaluate("window.finishMessageDelete()");
+    await page.wait("document.querySelectorAll('#message-list-aidant [data-delete-message]').length === 11");
+    assert.equal((await request(`/api/messages/${senior.user.id}`, { user: aidant })).data.messages.length, 11);
+    assert.equal((await request(`/api/messages/${aidant.user.id}`, { user: senior })).data.messages.length, 12);
+    await page.evaluate('window.fetch = window.originalMessageFetch');
+    for (let remaining = 10; remaining >= 0; remaining--) {
+      await page.evaluate("document.querySelector('#message-list-aidant [data-delete-message]').click()");
+      await page.wait(`document.querySelectorAll('#message-list-aidant [data-delete-message]').length === ${remaining}`);
+    }
+    assert.match(await page.text('#message-list-aidant'), /Aucun message pour le moment/);
+    assert.equal((await request(`/api/messages/${aidant.user.id}`, { user: senior })).data.messages.length, 12);
+  });
 
 test('all associated aidants exchange freely even as mutual contacts, without bypassing restrictions', async () => {
   const senior = await register('free-message-senior@example.test', 'senior');
@@ -4986,8 +5189,12 @@ test('consent, suspension, administrator email and confirmation protect senior d
   assert.equal(inbox.data.requests.length, 1);
   const requestId = inbox.data.requests[0].id;
   const decisionPath = `/api/senior-links/requests/${requestId}/decision`;
+  const notice = (await request('/api/notifications', { user: senior })).data.notifications
+    .find(item => item.type === 'senior_link_request' && item.entityId === requestId);
+  assert.equal(notice.requesterName, inbox.data.requests[0].aidant_name);
   assert.equal((await request(decisionPath, { user: other, body: { decision: 'accept' } })).status, 404);
   assert.equal((await request(decisionPath, { user: senior, body: { decision: 'decline' } })).status, 200);
+  assert.ok(!(await request('/api/notifications', { user: senior })).data.notifications.some(item => item.entityId === requestId));
   assert.equal((await request('/api/logs/all', { user: aidant, seniorId })).status, 403);
   assert.equal((await request(decisionPath, { user: senior, body: { decision: 'accept' } })).status, 404);
   await request('/api/senior-links/requests', { user: aidant, body: { email: 'senior@example.test' } });
@@ -4995,6 +5202,7 @@ test('consent, suspension, administrator email and confirmation protect senior d
   assert.equal((await request(`/api/senior-links/requests/${acceptedId}/decision`, {
     user: senior, body: { decision: 'accept' }
   })).status, 200);
+  assert.ok(!(await request('/api/notifications', { user: senior })).data.notifications.some(item => item.entityId === acceptedId));
   assert.equal((await request('/api/auth/me', { user: senior })).status, 200);
   assert.equal((await request('/api/auth/me', { user: aidant })).status, 200);
   assert.equal((await request('/api/logs/all', { user: aidant, seniorId })).status, 200);
@@ -5096,6 +5304,8 @@ test('administrator confirms only a pending request after verifying the senior a
   pending = (await request('/api/senior-links', { user: senior })).data.requests[0];
   const confirm = `/api/admin/senior-link-requests/${pending.id}/confirm`;
   assert.equal((await request(confirm, { user: admin, admin: true, body })).status, 200);
+  assert.ok(!(await request('/api/notifications', { user: senior })).data.notifications
+    .some(item => item.type === 'senior_link_request' && item.entityId === pending.id));
   assert.equal((await request(confirm, { user: admin, admin: true, body })).status, 404);
   const audit = (await db.query('SELECT status, confirmed_by_admin, admin_confirmation_note FROM app_aidant_link_requests WHERE id = $1', [pending.id])).rows[0];
   assert.equal(audit.status, 'accepted');

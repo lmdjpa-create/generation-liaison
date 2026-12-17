@@ -313,4 +313,26 @@ body.senior-large .gl-auth-navigation #nav-bar .gl-display-options {
 .gl-useful-links .gl-cookie-settings {
   text-align: left;
 }
+body[data-gl-home-toolbar] .gl-useful-links-hint { display: none; }
+body[data-gl-home-toolbar] .gl-links-row {
+  width: 100%;
+  flex-wrap: wrap;
+}
+body[data-gl-home-toolbar] .gl-more-links { position: relative; }
+body[data-gl-home-toolbar] .gl-more-links > summary {
+  display: inline-block;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 2px solid #91c9b3;
+  border-radius: 999px;
+  background: #fff;
+  color: #173c30;
+  cursor: pointer;
+  font-weight: 700;
+}
+body[data-gl-home-toolbar] .gl-more-options a {
+  display: block;
+  padding: 6px 0;
+  color: #125f45;
+}
 @media print { .gl-top-tools { display: none; } }

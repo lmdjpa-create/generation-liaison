@@ -68,6 +68,7 @@ test('help search, language, printable guide and no-script fallback', { skip: !b
     await page.fill('#help-query', 'messages non-lus');
     assert.equal(await page.evaluate("!document.getElementById('help-messages').hidden"), true);
     assert.match(await page.text('#help-messages'), /contacts mutuels/);
+    assert.equal(await page.evaluate("['#help-messages', '#guide'].every(selector => document.querySelector(`${selector} a[href=\"tel:15\"]`) && document.querySelector(`${selector} a[href=\"tel:112\"]`))"), true);
     await page.fill('#help-query', 'messages non lus ?');
     assert.equal(await page.evaluate("!document.getElementById('help-messages').hidden"), true);
     await page.fill('#help-query', '?!');
@@ -118,9 +119,11 @@ test('help search, language, printable guide and no-script fallback', { skip: !b
     await page.fill('#help-query', 'unread messages');
     assert.equal(await page.evaluate("!document.getElementById('help-messages').hidden"), true);
     assert.match(await page.text('#help-messages'), /mutual contacts/);
+    assert.match(await page.text('#help-messages'), /In an emergency in France, call 15 or 112/);
+    assert.match(await page.text('#guide'), /In an emergency in France, call 15 or 112/);
     assert.equal(await page.text('#guide-title'), 'Printable getting-started guide');
     assert.match(await page.text('#guide'), /Check your loved one’s identity/);
-    assert.match(await page.text('#guide'), /Messaging requires mutual contacts/);
+    assert.match(await page.text('#guide'), /linked caregivers and supported people, or between mutual contacts/);
     assert.equal(await page.text('#profiles-title'), 'Help for your profile');
     assert.equal(await page.evaluate("document.querySelectorAll('.help-profiles a').length"), 4);
     await page.evaluate('window.print = () => { window.guidePrintRequested = true; }');
@@ -129,7 +132,7 @@ test('help search, language, printable guide and no-script fallback', { skip: !b
     const noScript = await browser.page(`${origin}/noscript`, "document.readyState === 'complete'");
     assert.equal(await noScript.evaluate("document.querySelector('.help-search').hidden && document.querySelectorAll('.help-topics details:not([hidden])').length === 14 && !document.querySelector('.help-guide').hidden"), true);
     assert.match(await noScript.text('#guide'), /Vérifiez l’identité de votre proche/);
-    assert.match(await noScript.text('#guide'), /La messagerie nécessite des contacts mutuels/);
+    assert.match(await noScript.text('#guide'), /aidants associés et personnes accompagnées, ou entre contacts mutuels/);
     const linked = await browser.page(`${origin}/centre-aide.html#help-association`, "document.readyState === 'complete' && document.getElementById('help-association').open");
     assert.equal(await linked.evaluate("!document.getElementById('help-association').hidden"), true);
     await linked.wait("document.activeElement.matches('#help-association > summary')");
@@ -146,7 +149,9 @@ test('help search, language, printable guide and no-script fallback', { skip: !b
     for (const file of ['presentation-senior.html', 'presentation-proches.html']) {
       const presentation = await browser.page(`${origin}/${file}`, "document.readyState === 'complete'");
       assert.equal(await presentation.evaluate("!!document.querySelector('a[href=\"/centre-aide.html#help-association\"]')"), true);
+      assert.equal(await presentation.evaluate("!!document.querySelector('.notice a[href=\"tel:15\"]') && !!document.querySelector('.notice a[href=\"tel:112\"]')"), true);
       await presentation.evaluate("window.generationLiaisonSetLanguage('en')");
+      assert.match(await presentation.text('.notice'), /In an emergency in France, call 15 or 112/);
       assert.equal(await presentation.text('.presentation-shell a[href="/centre-aide.html#help-association"]'), 'Help responding to a connection request');
       if (file === 'presentation-senior.html') {
         assert.match(await presentation.text('.presentation-hero'), /Stay in touch with your loved ones/);
@@ -165,7 +170,9 @@ test('help search, language, printable guide and no-script fallback', { skip: !b
       ['presentation-residences.html', 'Management can prepare individual accounts']
     ]) {
       const presentation = await browser.page(`${origin}/${file}`, "document.readyState === 'complete'");
+      assert.equal(await presentation.evaluate("[...document.querySelectorAll('.notice')].every(notice => notice.querySelector('a[href=\"tel:15\"]') && notice.querySelector('a[href=\"tel:112\"]'))"), true);
       await presentation.evaluate("window.generationLiaisonSetLanguage('en')");
+      assert.equal(await presentation.evaluate("[...document.querySelectorAll('.notice')].every(notice => notice.textContent.includes('In an emergency in France, call 15 or 112'))"), true);
       assert.ok((await presentation.text('.presentation-hero')).includes(text));
       await presentation.viewport(320, 800);
       assert.equal(await presentation.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);

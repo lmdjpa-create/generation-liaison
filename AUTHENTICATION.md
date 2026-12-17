@@ -432,6 +432,8 @@ npm run build:web
 npm start
 ```
 
+The web build requires both `downloads/app-generation-liaison.apk` and `downloads/app-generation-liaison.aab`. It fails before updating `dist` if either file is missing, rather than silently publishing an older Android download.
+
 ## Configure Android
 
 Build and synchronize the Android web assets using the same `.env` setting:

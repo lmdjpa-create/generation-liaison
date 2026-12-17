@@ -67,7 +67,7 @@ test('the senior link prompt reflects active associations and stays current afte
   let result = { links: [], requests: [{ id: 'request', aidant_name: 'Aidant', aidant_email: 'a@example.test' }] };
   const context = {
     connectedUser: { id: 'senior-1', role: 'senior' },
-    associationLoadId: 0, associationResponsesPending: new Map(),
+    associationLoadId: 0, associationResponsesPending: new Map(), chargerNotifications: async () => {},
     authHeaders: () => ({ Authorization: 'Bearer test' }),
     document: { getElementById: element, createElement: makeNode },
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: (message, fallback) => message || fallback },
@@ -123,7 +123,7 @@ test('association decisions cannot be submitted twice while a request is pending
     const toasts = [];
     let result = { links: [], requests: [{ id: 'request', aidant_name: 'Aidant', aidant_email: 'a@example.test' }] };
     const context = {
-      connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0, associationResponsesPending: new Map(),
+      connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0, associationResponsesPending: new Map(), chargerNotifications: async () => {},
       authHeaders: () => ({ Authorization: 'Bearer session' }),
       document: { getElementById: element, createElement: node },
       window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
@@ -172,7 +172,7 @@ test('association decisions report success and refresh requests already handled 
     const toasts = [];
     let loads = 0;
     const context = {
-      connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0, associationResponsesPending: new Map(),
+      connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0, associationResponsesPending: new Map(), chargerNotifications: async () => {},
       authHeaders: () => ({ Authorization: 'Bearer session' }),
       document: { getElementById: element, createElement: node },
       window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
@@ -223,7 +223,7 @@ test('a late association decision cannot unlock a new session’s decision', asy
   const nodes = new Map();
   const element = id => { if (!nodes.has(id)) nodes.set(id, node()); return nodes.get(id); };
   const context = {
-    connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0, associationResponsesPending: new Map(),
+    connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0, associationResponsesPending: new Map(), chargerNotifications: async () => {},
     authHeaders: () => ({ Authorization: authorization }),
     document: { getElementById: element, createElement: node },
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
@@ -264,7 +264,7 @@ test('association lists ignore responses from an earlier session of the same acc
     };
     const logs = [];
     const context = {
-      connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0, associationResponsesPending: new Map(),
+      connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0, associationResponsesPending: new Map(), chargerNotifications: async () => {},
       authHeaders: () => ({ Authorization: authorization }),
       document: { getElementById: element },
       window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
@@ -307,7 +307,7 @@ test('association actions cannot affect a reconnected session', async () => {
         : { requests: [], links: [{ aidant_name: 'Aidant', aidant_user_id: 'aidant',
           ...(action === 'confirm' ? { removal_id: 'removal', requested_by: 'senior' } : {}) }] };
       const context = {
-        connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0, associationResponsesPending: new Map(),
+        connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0, associationResponsesPending: new Map(), chargerNotifications: async () => {},
         authHeaders: () => ({ Authorization: authorization }),
         document: { getElementById: element, createElement: node },
         window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message, confirm: () => true },
@@ -355,7 +355,7 @@ test('removal confirmation only reports success to the originating session', asy
     const element = id => { if (!nodes.has(id)) nodes.set(id, node()); return nodes.get(id); };
     const toasts = [];
     const context = {
-      connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0, associationResponsesPending: new Map(),
+      connectedUser: { id: 'senior', role: 'senior' }, associationLoadId: 0, associationResponsesPending: new Map(), chargerNotifications: async () => {},
       authHeaders: () => ({ Authorization: authorization }),
       document: { getElementById: element, createElement: node },
       window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
@@ -1531,7 +1531,7 @@ test('public outings require a confirmed date and time before preparing a person
 });
 
 test('public outings agenda is available from every account and pending verification screen', async () => {
-  const linkPattern = /<a class="public-agenda-link" href="https:\/\/lmdjpa-create\.github\.io\/generation-liaison\/" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic\(event\)">Agenda des sorties<\/a>/g;
+  const linkPattern = /<a class="public-agenda-link" href="https:\/\/lmdjpa-create\.github\.io\/generation-liaison\/\?application=https%3A%2F%2Fgeneration-liaison\.fr" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic\(event\)">Agenda des sorties<\/a>/g;
   const links = [...source.matchAll(linkPattern)];
   assert.equal(links.length, 6);
   const position = id => source.indexOf(`id="${id}"`);

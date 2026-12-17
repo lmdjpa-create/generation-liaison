@@ -79,7 +79,8 @@ async function sendSeniorInvitation(email, appUrl) {
     to: email,
     subject: 'Invitation à découvrir Génération Liaison',
     text: `Un proche vous invite à découvrir Génération Liaison.\n\n` +
-      `Vous pouvez ouvrir l’application en ligne ou trouver les indications pour la télécharger ici :\n${appUrl}\n\n` +
+      `Créez votre compte ici, ou choisissez de vous connecter si vous possédez déjà un compte :\n${appUrl}\n\n` +
+      `Si vous venez de créer votre compte, demandez à votre proche de vous envoyer à nouveau sa demande d’accès.\n\n` +
       `Si un proche demande accès à votre profil, vous restez libre d’accepter ou de refuser dans votre espace. ` +
       `Si vous ne souhaitez pas utiliser l’application, vous pouvez ignorer ce message.`
   });

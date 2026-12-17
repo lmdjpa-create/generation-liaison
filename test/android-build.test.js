@@ -4,7 +4,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test } = require('node:test');
 
-test('Android web assets omit downloadable builds, including stale files from a previous web build', () => {
+test('web builds require current downloads and native assets omit downloadable builds', () => {
   const root = path.join(__dirname, '..');
   const fixture = fs.mkdtempSync(path.join(root, 'node_modules', '.android-assets-test-'));
   try {
@@ -46,11 +46,26 @@ test('Android web assets omit downloadable builds, including stale files from a 
     for (const file of ['app-generation-liaison.apk', 'app-generation-liaison.aab']) {
       assert.equal(fs.existsSync(path.join(fixture, 'dist', file)), true);
     }
+    const apk = path.join(fixture, 'downloads', 'app-generation-liaison.apk');
+    const publicApk = path.join(fixture, 'dist', 'app-generation-liaison.apk');
+    fs.renameSync(apk, `${apk}.backup`);
+    fs.writeFileSync(publicApk, 'old release');
+    const missingApk = build([]);
+    assert.notEqual(missingApk.status, 0);
+    assert.match(missingApk.stderr, /Android APK not found/);
+    assert.equal(fs.readFileSync(publicApk, 'utf8'), 'old release');
     const android = build(['--android']);
     assert.equal(android.status, 0, android.stderr);
     const androidAgenda = fs.readFileSync(path.join(fixture, 'dist', 'evenements', 'index.html'), 'utf8');
     assert.match(androidAgenda, /<meta name="referrer" content="no-referrer">/);
     assert.match(androidAgenda, /<a href="https:\/\/generation-liaison\.fr\/privacy-policy\.html">Politique de confidentialité<\/a>/);
+    fs.renameSync(`${apk}.backup`, apk);
+    const bundle = path.join(fixture, 'downloads', 'app-generation-liaison.aab');
+    fs.renameSync(bundle, `${bundle}.backup`);
+    const missingBundle = build([]);
+    assert.notEqual(missingBundle.status, 0);
+    assert.match(missingBundle.stderr, /Google Play app bundle not found/);
+    fs.renameSync(`${bundle}.backup`, bundle);
     for (const file of ['app-generation-liaison.apk', 'app-generation-liaison.aab']) {
       assert.equal(fs.existsSync(path.join(fixture, 'dist', file)), false);
     }

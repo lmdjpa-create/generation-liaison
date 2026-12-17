@@ -1757,6 +1757,7 @@ test('English safety inbox translates the known automatic alert but not personal
   const context = {
     mettreAJourAccueilPersonnalise() {},
     window: app.window, connectedUser: { id: 'alice', role: 'aidant' }, inboxLoadId: 0,
+    authHeaders: () => ({ Authorization: 'Bearer session' }),
     document: { getElementById: element, createElement: node },
     makeTextElement: (tag, text) => ({ tag, textContent: text }),
     formatDateTime: value => value,

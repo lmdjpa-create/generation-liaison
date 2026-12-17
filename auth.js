@@ -136,6 +136,14 @@ function createAuthService(pool) {
           content VARCHAR(2000) NOT NULL,
           created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
+        CREATE TABLE IF NOT EXISTS establishment_care_message_views (
+          entry_id UUID NOT NULL REFERENCES establishment_care_entries(id) ON DELETE CASCADE,
+          user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          read_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          hidden_at TIMESTAMPTZ,
+          PRIMARY KEY (entry_id, user_id)
+        );
+        ALTER TABLE establishment_care_message_views ENABLE ROW LEVEL SECURITY;
         CREATE TABLE IF NOT EXISTS establishment_care_audit (
           id UUID PRIMARY KEY,
           resident_user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
@@ -414,6 +422,9 @@ function createAuthService(pool) {
           created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
           CHECK (sender_id <> recipient_id)
         );
+        ALTER TABLE app_private_messages
+          ADD COLUMN IF NOT EXISTS sender_hidden_at TIMESTAMPTZ,
+          ADD COLUMN IF NOT EXISTS recipient_hidden_at TIMESTAMPTZ;
         CREATE INDEX IF NOT EXISTS app_private_messages_participants_date_idx
           ON app_private_messages (sender_id, recipient_id, created_at);
         CREATE TABLE IF NOT EXISTS app_safety_messages (
@@ -425,7 +436,9 @@ function createAuthService(pool) {
           created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
         ALTER TABLE app_safety_messages
-          ADD COLUMN IF NOT EXISTS notification_id UUID REFERENCES app_notifications(id) ON DELETE SET NULL;
+          ADD COLUMN IF NOT EXISTS notification_id UUID REFERENCES app_notifications(id) ON DELETE SET NULL,
+          ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ,
+          ADD COLUMN IF NOT EXISTS hidden_at TIMESTAMPTZ;
         CREATE INDEX IF NOT EXISTS app_safety_messages_recipient_date_idx
           ON app_safety_messages (recipient_id, created_at DESC);
         CREATE INDEX IF NOT EXISTS app_safety_messages_notification_idx

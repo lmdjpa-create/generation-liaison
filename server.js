@@ -230,7 +230,7 @@ function canPendingLegalGuardianAccess(req) {
 
 function canAccessAnnouncements(req) {
   return (req.method === 'GET' && req.path === '/api/announcements') ||
-    (req.method === 'PATCH' && /^\/api\/announcements\/[0-9a-f-]+$/i.test(req.path));
+    (['PATCH', 'DELETE'].includes(req.method) && /^\/api\/announcements\/[0-9a-f-]+$/i.test(req.path));
 }
 
 function requireAuth(req, res, next) {
@@ -286,6 +286,8 @@ function requireAuth(req, res, next) {
         (req.method === 'POST' && req.path === '/api/assistant/daily-journal') ||
         (req.method === 'POST' && req.path === '/api/assistant/journal-summary') ||
         (req.method === 'GET' && ['/api/auth/me', '/api/care/residents', '/api/care/entries', '/api/assistant/context/today', '/api/assistant/profile', '/api/assistant/conversation'].includes(req.path)) ||
+        (req.method === 'DELETE' && /^\/api\/care\/entries\/[0-9a-f-]+$/i.test(req.path)) ||
+        (req.method === 'PATCH' && /^\/api\/care\/entries\/[0-9a-f-]+\/read$/i.test(req.path)) ||
         (req.method === 'POST' && ['/api/auth/logout', '/api/auth/change-resident-password', '/api/care/entries', '/api/assistant/profile', '/api/assistant/message', '/api/assistant/handoff'].includes(req.path)) ||
         (req.method === 'PATCH' && req.path === '/api/assistant/profile')
       )) return res.status(403).json({ error: 'Cette fonction n’est pas disponible dans l’espace soignant.' });
@@ -2006,6 +2008,23 @@ app.patch('/api/announcements/:id', requireAuth, async (req, res) => {
     res.json({ read: true });
   } catch (error) {
     sendApiError(res, error, 'Impossible de modifier ce message.');
+  }
+});
+
+app.delete('/api/announcements/:id', requireAuth, async (req, res) => {
+  if (!isValidUuid(req.params.id)) return res.status(400).json({ error: 'Message invalide.' });
+  try {
+    const { rows } = await pool.query(
+      `DELETE FROM app_notifications
+       WHERE id = $1 AND user_id = $2 AND read_at IS NOT NULL
+         AND notification_type IN ('admin_announcement', 'establishment_announcement')
+       RETURNING id`,
+      [req.params.id, req.authUser.id]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Message lu introuvable.' });
+    res.json({ deleted: true });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible d’effacer ce message.');
   }
 });
 
@@ -4796,11 +4815,16 @@ app.get('/api/care/residents', requireAuth, async (req, res) => {
 async function careEntries(req, res) {
   if (!['senior', 'aidant', 'staff'].includes(req.authUser.role)) return res.status(403).json({ error: 'Accès interdit.' });
   const isWrite = req.method === 'POST';
+  const isDelete = req.method === 'DELETE';
+  const isRead = req.method === 'PATCH';
   const residentId = req.authUser.role === 'staff' ? (isWrite ? req.body?.residentId : req.query.residentId) : null;
   const before = isWrite ? null : req.query.before;
   const kind = isWrite ? req.body?.kind : null;
   const content = isWrite ? req.body?.content : null;
   if (req.authUser.role === 'staff' && !isValidUuid(residentId)) return res.status(400).json({ error: 'Résident invalide.' });
+  if ((isDelete || isRead) && (!isValidUuid(req.params.id) || req.authUser.role === 'senior')) {
+    return res.status(400).json({ error: 'Message invalide.' });
+  }
   if (before !== undefined && before !== null && !isValidUuid(before)) return res.status(400).json({ error: 'Repère du carnet invalide.' });
   if (isWrite && req.body?.nonMedical !== true) {
     return res.status(400).json({ error: 'Confirmez que le texte ne contient aucune donnée de santé.' });
@@ -4860,6 +4884,35 @@ async function careEntries(req, res) {
          RETURNING id, author_name, kind, content, created_at`,
         [randomUUID(), target.id, target.owner_id, req.authUser.id, req.authUser.name, kind, content.trim()]
       );
+    } else if (isRead) {
+      result = await client.query(
+        `INSERT INTO establishment_care_message_views (entry_id, user_id)
+         SELECT id, $1 FROM establishment_care_entries
+         WHERE id = $2 AND resident_user_id = $3 AND establishment_user_id = $4 AND kind = 'message'
+         ON CONFLICT (entry_id, user_id) DO UPDATE SET read_at = establishment_care_message_views.read_at
+         WHERE establishment_care_message_views.hidden_at IS NULL
+         RETURNING entry_id`,
+        [req.authUser.id, req.params.id, target.id, target.owner_id]
+      );
+      if (!result.rows.length) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Message introuvable.' });
+      }
+    } else if (isDelete) {
+      result = await client.query(
+        `UPDATE establishment_care_message_views message_view
+         SET hidden_at = CURRENT_TIMESTAMP
+         FROM establishment_care_entries entry
+         WHERE message_view.entry_id = entry.id AND message_view.user_id = $1 AND message_view.hidden_at IS NULL
+           AND entry.id = $2 AND entry.resident_user_id = $3 AND entry.establishment_user_id = $4
+           AND entry.kind = 'message'
+         RETURNING entry.id`,
+        [req.authUser.id, req.params.id, target.id, target.owner_id]
+      );
+      if (!result.rows.length) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Message lu introuvable.' });
+      }
     } else {
       if (before) {
         const cursor = await client.query(
@@ -4874,8 +4927,14 @@ async function careEntries(req, res) {
         }
       }
       result = await client.query(
-        `SELECT id, author_name, kind, content, created_at, COALESCE(author_user_id = $5::uuid, FALSE) AS mine FROM establishment_care_entries
+        `SELECT id, author_name, kind, content, created_at, COALESCE(author_user_id = $5::uuid, FALSE) AS mine,
+          EXISTS (SELECT 1 FROM establishment_care_message_views message_view
+            WHERE message_view.entry_id = establishment_care_entries.id AND message_view.user_id = $5
+              AND message_view.read_at IS NOT NULL AND message_view.hidden_at IS NULL) AS read
+         FROM establishment_care_entries
          WHERE resident_user_id = $1 AND establishment_user_id = $2 AND ($3::boolean = FALSE OR kind = 'transmission')
+           AND NOT EXISTS (SELECT 1 FROM establishment_care_message_views message_view
+             WHERE message_view.entry_id = establishment_care_entries.id AND message_view.user_id = $5 AND message_view.hidden_at IS NOT NULL)
            AND ($4::uuid IS NULL OR (created_at, id) <
              (SELECT created_at, id FROM establishment_care_entries WHERE id = $4))
          ORDER BY created_at DESC, id DESC LIMIT 101`,
@@ -4884,9 +4943,11 @@ async function careEntries(req, res) {
     }
     await client.query(
       `INSERT INTO establishment_care_audit (id, resident_user_id, user_id, action) VALUES ($1, $2, $3, $4)`,
-      [randomUUID(), target.id, req.authUser.id, isWrite ? `write_${kind}` : 'read']
+      [randomUUID(), target.id, req.authUser.id, isWrite ? `write_${kind}` : isDelete ? 'hide_message' : 'read']
     );
     await client.query('COMMIT');
+    if (isDelete) return res.json({ deleted: true });
+    if (isRead) return res.json({ read: true });
     const entries = result.rows.slice(0, 100);
     res.set('Cache-Control', 'private, no-store').status(isWrite ? 201 : 200).json({
       entries, nextCursor: result.rows.length > 100 ? entries[entries.length - 1].id : null
@@ -4901,6 +4962,8 @@ async function careEntries(req, res) {
 
 app.get('/api/care/entries', requireAuth, requireAidantSeniorContext, careEntries);
 app.post('/api/care/entries', requireAuth, requireAidantSeniorContext, careEntries);
+app.delete('/api/care/entries/:id', requireAuth, requireAidantSeniorContext, careEntries);
+app.patch('/api/care/entries/:id/read', requireAuth, requireAidantSeniorContext, careEntries);
 
 app.get('/api/admin/establishments', requireAuth, requireAdmin, async (req, res) => {
   try {
@@ -6704,7 +6767,7 @@ app.post('/api/senior-links/requests', requireAuth, async (req, res) => {
     if (appUrl.protocol !== 'https:' || appUrl.username || appUrl.password) {
       throw new Error('PUBLIC_APP_URL doit être une URL HTTPS valide.');
     }
-    await notificationDelivery.sendSeniorInvitation(email, new URL('/', appUrl).toString());
+    await notificationDelivery.sendSeniorInvitation(email, new URL('/app-mobile.html#inscription', appUrl).toString());
     return res.status(202).json({ message: `${message} L’e-mail d’invitation a été transmis au service d’envoi.` });
   } catch (error) {
     seniorInvitationTimes.delete(invitationKey);
@@ -6751,6 +6814,11 @@ app.post('/api/senior-links/requests/:id/decision', requireAuth, async (req, res
     await client.query(
       `UPDATE app_aidant_link_requests SET status = $2, resolved_at = CURRENT_TIMESTAMP WHERE id = $1`,
       [req.params.id, req.body.decision === 'accept' ? 'accepted' : 'declined']
+    );
+    await client.query(
+      `DELETE FROM app_notifications WHERE user_id = $1 AND notification_type = 'senior_link_request'
+       AND entity_type = 'senior_link' AND entity_id = $2`,
+      [req.authUser.id, req.params.id]
     );
     await insertAppNotification(client, rows[0].aidant_user_id, 'senior_link_decision',
       'Réponse à votre demande', 'La personne a répondu à votre demande d’accès. Consultez votre espace.',
@@ -6814,6 +6882,11 @@ app.post('/api/admin/senior-link-requests/:id/confirm', requireAuth, requireAdmi
       `UPDATE app_aidant_link_requests SET status = 'accepted', resolved_at = CURRENT_TIMESTAMP,
               confirmed_by_admin = $2, admin_confirmation_note = $3 WHERE id = $1`,
       [pending.id, req.authUser.id, note]
+    );
+    await client.query(
+      `DELETE FROM app_notifications WHERE user_id = $1 AND notification_type = 'senior_link_request'
+       AND entity_type = 'senior_link' AND entity_id = $2`,
+      [pending.senior_user_id, pending.id]
     );
     await insertAppNotification(client, pending.senior_user_id, 'senior_link_decision',
       'Accès accordé à un aidant', 'L’administration a confirmé votre accord pour une demande d’accès. Vous pouvez suspendre cet accès dans vos réglages.',
@@ -6980,7 +7053,7 @@ app.post('/api/senior-links/removals/:id/confirm', requireAuth, async (req, res)
 const accessibleIncomingMessages = `
        FROM app_private_messages message
        JOIN app_users sender ON sender.id = message.sender_id AND sender.is_active = TRUE
-       WHERE message.recipient_id = $1
+       WHERE message.recipient_id = $1 AND message.recipient_hidden_at IS NULL
          AND (
            (EXISTS (SELECT 1 FROM app_user_contacts contact
              WHERE contact.user_id = $1 AND contact.contact_user_id = sender.id)
@@ -7277,20 +7350,59 @@ app.post('/api/messages/multiple', requireAuth, async (req, res) => {
 app.get('/api/messages/safety-alerts', requireAuth, async (req, res) => {
   try {
     const { rows } = await pool.query(
-      `SELECT message.id, message.body, message.created_at, senior.name
+      `SELECT message.id, message.body, message.created_at, message.read_at, senior.name
        FROM app_safety_messages message
        JOIN app_users senior ON senior.id = message.senior_user_id AND senior.is_active = TRUE
-       WHERE message.recipient_id = $1 AND message.created_at > CURRENT_TIMESTAMP - INTERVAL '30 days'
+       WHERE message.recipient_id = $1 AND message.hidden_at IS NULL
+         AND message.created_at > CURRENT_TIMESTAMP - INTERVAL '30 days'
        ORDER BY message.created_at DESC, message.id DESC LIMIT 50`,
       [req.authUser.id]
     );
     res.set('Cache-Control', 'private, no-store');
     res.json({ messages: rows.map(row => ({
-      id: row.id, body: row.body, createdAt: row.created_at,
+      id: row.id, body: row.body, createdAt: row.created_at, read: Boolean(row.read_at),
       seniorName: row.name.trim().split(/\s+/)[0]
     })) });
   } catch (error) {
     sendApiError(res, error, 'Impossible de charger les messages de sécurité.');
+  }
+});
+
+app.patch('/api/messages/safety-alerts/:id/read', requireAuth, async (req, res) => {
+  if (!isValidUuid(req.params.id)) return res.status(400).json({ error: 'Message invalide.' });
+  try {
+    const { rows } = await pool.query(
+      `UPDATE app_safety_messages message SET read_at = COALESCE(read_at, CURRENT_TIMESTAMP)
+       FROM app_users senior
+       WHERE message.id = $1 AND message.recipient_id = $2 AND message.hidden_at IS NULL
+         AND message.created_at > CURRENT_TIMESTAMP - INTERVAL '30 days'
+         AND senior.id = message.senior_user_id AND senior.is_active = TRUE
+       RETURNING message.id`,
+      [req.params.id, req.authUser.id]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Message introuvable.' });
+    res.json({ read: true });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de marquer ce message comme lu.');
+  }
+});
+
+app.delete('/api/messages/safety-alerts/:id', requireAuth, async (req, res) => {
+  if (!isValidUuid(req.params.id)) return res.status(400).json({ error: 'Message invalide.' });
+  try {
+    const { rows } = await pool.query(
+      `UPDATE app_safety_messages message SET hidden_at = CURRENT_TIMESTAMP
+       FROM app_users senior
+       WHERE message.id = $1 AND message.recipient_id = $2 AND message.hidden_at IS NULL
+         AND message.read_at IS NOT NULL AND message.created_at > CURRENT_TIMESTAMP - INTERVAL '30 days'
+         AND senior.id = message.senior_user_id AND senior.is_active = TRUE
+       RETURNING message.id`,
+      [req.params.id, req.authUser.id]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Message lu introuvable.' });
+    res.json({ deleted: true });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible d’effacer ce message.');
   }
 });
 
@@ -7312,6 +7424,7 @@ app.get('/api/messages/:contactId', requireAuth, async (req, res) => {
          SELECT id, sender_id, recipient_id, body, read_at, created_at
          FROM app_private_messages
          WHERE ((sender_id = $1 AND recipient_id = $2) OR (sender_id = $2 AND recipient_id = $1))
+           AND ((sender_id = $1 AND sender_hidden_at IS NULL) OR (recipient_id = $1 AND recipient_hidden_at IS NULL))
            AND (NOT $4::boolean OR (sender_id = $2 AND recipient_id = $1 AND read_at IS NULL) OR id = $3::uuid)
          ORDER BY CASE WHEN id = $3::uuid THEN 0 ELSE 1 END, created_at DESC, id DESC LIMIT 101
        ), page AS (
@@ -7399,12 +7512,61 @@ app.patch('/api/messages/:contactId/read', requireAuth, async (req, res) => {
   }
 });
 
+app.delete('/api/messages/:contactId/:messageId', requireAuth, async (req, res) => {
+  if (!isValidUuid(req.params.contactId) || !isValidUuid(req.params.messageId)) {
+    return res.status(400).json({ error: 'Message ou correspondant invalide.' });
+  }
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    if (!await findMessageLink(client, req.authUser.id, req.params.contactId, true)) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'Ce correspondant n’est pas associé à votre compte.' });
+    }
+    const { rows } = await client.query(
+      `UPDATE app_private_messages
+       SET sender_hidden_at = CASE WHEN sender_id = $1 THEN CURRENT_TIMESTAMP ELSE sender_hidden_at END,
+           recipient_hidden_at = CASE WHEN recipient_id = $1 THEN CURRENT_TIMESTAMP ELSE recipient_hidden_at END
+       WHERE id = $3 AND read_at IS NOT NULL
+         AND ((sender_id = $1 AND recipient_id = $2 AND sender_hidden_at IS NULL)
+           OR (recipient_id = $1 AND sender_id = $2 AND recipient_hidden_at IS NULL))
+       RETURNING id, recipient_id`,
+      [req.authUser.id, req.params.contactId, req.params.messageId]
+    );
+    if (!rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Message lu introuvable.' });
+    }
+    if (rows[0].recipient_id === req.authUser.id) {
+      await client.query(
+        `DELETE FROM app_notifications
+         WHERE user_id = $1 AND entity_type = 'private_message' AND entity_id = $2`,
+        [req.authUser.id, req.params.messageId]
+      );
+    }
+    await client.query('COMMIT');
+    res.json({ deleted: true });
+  } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    sendApiError(res, error, 'Impossible d’effacer ce message.');
+  } finally {
+    if (client) client.release();
+  }
+});
+
 app.get('/api/notifications', requireAuth, async (req, res) => {
   try {
     const { rows } = await pool.query(
       `SELECT notification.id, notification.notification_type, notification.title,
               notification.message, notification.entity_type, notification.entity_id,
               notification.read_at, notification.created_at,
+              (SELECT aidant.name FROM app_aidant_link_requests request
+               JOIN app_users aidant ON aidant.id = request.aidant_user_id
+               WHERE notification.notification_type = 'senior_link_request'
+                 AND request.id = notification.entity_id AND request.senior_user_id = notification.user_id
+                 AND request.status = 'pending' AND aidant.is_active = TRUE AND aidant.is_legal_guardian = FALSE
+               LIMIT 1) AS requester_name,
               CASE WHEN notification.entity_type = 'private_message' THEN (
                 SELECT message.sender_id FROM app_private_messages message
                 WHERE message.id = notification.entity_id AND message.recipient_id = notification.user_id
@@ -7412,6 +7574,7 @@ app.get('/api/notifications', requireAuth, async (req, res) => {
               (SELECT message.id FROM app_safety_messages message
                JOIN app_users senior ON senior.id = message.senior_user_id AND senior.is_active = TRUE
                WHERE message.notification_id = notification.id AND message.recipient_id = notification.user_id
+                 AND message.hidden_at IS NULL
                  AND message.created_at > CURRENT_TIMESTAMP - INTERVAL '30 days'
                LIMIT 1) AS safety_message_id,
               CASE
@@ -7432,6 +7595,12 @@ app.get('/api/notifications', requireAuth, async (req, res) => {
               END AS entity_status
        FROM app_notifications notification
        WHERE notification.user_id = $1
+         AND (notification.notification_type <> 'senior_link_request' OR EXISTS (
+           SELECT 1 FROM app_aidant_link_requests request
+           JOIN app_users aidant ON aidant.id = request.aidant_user_id
+           WHERE request.id = notification.entity_id AND request.senior_user_id = notification.user_id
+             AND request.status = 'pending' AND aidant.is_active = TRUE AND aidant.is_legal_guardian = FALSE
+         ))
        ORDER BY notification.created_at DESC
        LIMIT 50`,
       [req.authUser.id]
@@ -7448,6 +7617,7 @@ app.get('/api/notifications', requireAuth, async (req, res) => {
         entityId: row.entity_id,
         entityStatus: row.entity_status,
         senderUserId: row.sender_user_id,
+        requesterName: row.requester_name,
         safetyMessageId: row.safety_message_id,
         read: Boolean(row.read_at),
         createdAt: row.created_at
@@ -7468,6 +7638,7 @@ app.get('/api/notifications/open/:notificationId', requireAuth, async (req, res)
               (SELECT safety.id FROM app_safety_messages safety
                JOIN app_users senior ON senior.id = safety.senior_user_id AND senior.is_active = TRUE
                WHERE safety.notification_id = notification.id AND safety.recipient_id = notification.user_id
+                 AND safety.hidden_at IS NULL
                  AND safety.created_at > CURRENT_TIMESTAMP - INTERVAL '30 days'
                LIMIT 1) AS safety_message_id
        FROM app_notifications notification

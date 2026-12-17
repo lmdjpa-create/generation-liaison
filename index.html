@@ -14,6 +14,9 @@
   <meta property="og:title" content="Génération Liaison : carnet de liaison pour tous" />
   <meta property="og:description" content="Un carnet de liaison gratuit pour les seniors et les personnes ayant besoin d'accompagnement, leurs proches et les intervenants." />
   <meta property="og:url" content="https://generation-liaison.fr/" />
+  <meta property="og:image" content="https://generation-liaison.fr/logo-generation-liaison.jpg" />
+  <meta property="og:image:alt" content="Logo Génération Liaison" />
+  <meta name="twitter:card" content="summary" />
   <title>Génération Liaison : carnet de liaison pour tous</title>
   <script src="/language.js" defer></script>
   <script src="/accessibility-controls.js" defer></script>
@@ -1288,6 +1291,18 @@
     }
     .audience-header-actions a:focus-visible { outline: 3px solid #163b72; outline-offset: 3px; }
     .audience-header-actions .audience-existing:hover { background: #e6f4ee; }
+    .audience-header-help {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .audience-header-help a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 8px;
+    }
     .audience-guide { text-align: center; }
     .independent-services[hidden] { display: none; }
     .audience-guide h2 { margin: 0 0 12px; }
@@ -1463,7 +1478,7 @@
   </style>
   <link rel="stylesheet" href="/accessibility.css">
 </head>
-<body>
+<body data-gl-home-toolbar>
   <a class="skip-link" href="#main-content">Aller au contenu principal</a>
   <main class="landing" id="main-content" tabindex="-1">
     <header class="audience-header">
@@ -1479,8 +1494,9 @@
         <a class="landing-login" href="/app-mobile.html#inscription">Créer un espace gratuitement</a>
         <a class="audience-existing" href="/app-mobile.html#login-heading">J’ai déjà un compte</a>
         <a class="audience-existing" href="/app-generation-liaison.apk" download>Télécharger l’application Android</a>
+        <a class="audience-existing" href="/evenements/">Découvrir l’agenda près de chez vous</a>
       </div>
-      <p><a href="/centre-aide.html">Centre d’aide</a></p>
+      <p class="audience-header-help"><a href="/centre-aide.html">Centre d’aide</a><a href="/reset-password.html">Mot de passe oublié ?</a></p>
       <p>L’application est gratuite. Le futur carnet de soins Premium est envisagé à 9,90 € TTC par mois ; il n’est pas encore disponible. Aucun paiement n’est actuellement activé dans l’application.</p>
     </header>
 
@@ -1890,7 +1906,7 @@
         <details class="info-card">
           <summary>Comment sont sélectionnés les prestataires à domicile ?</summary>
           <div class="gl-help-bubble">
-          <p>Avant d’activer un compte professionnel, l’administration examine la pièce d’identité et le Kbis de l’intervenant. Demandez un devis et une attestation d’assurance au professionnel avant votre premier rendez-vous.</p>
+          <p>Avant d’activer un compte professionnel, l’administration examine la pièce d’identité et le Kbis de l’intervenant. L’application ne vérifie ni son assurance ni la qualité de ses prestations. Demandez un devis et une attestation d’assurance au professionnel avant votre premier rendez-vous.</p>
           </div>
         </details>
         <details class="info-card">

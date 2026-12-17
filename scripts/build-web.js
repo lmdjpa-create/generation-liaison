@@ -48,6 +48,15 @@ if (buildNative) {
   }
 }
 
+if (!buildNative) {
+  for (const [label, source] of [['Android APK', downloadSource], ['Google Play app bundle', bundleSource]]) {
+    if (!fs.existsSync(source)) {
+      console.error(`${label} not found at ${path.relative(root, source)}.`);
+      process.exit(1);
+    }
+  }
+}
+
 fs.mkdirSync(output, { recursive: true });
 
 fs.copyFileSync(path.join(root, 'language.js'), path.join(output, 'language.js'));
@@ -149,16 +158,8 @@ if (buildNative) {
   fs.rmSync(destinationPath, { force: true });
   fs.rmSync(bundleDestinationPath, { force: true });
 } else {
-  if (fs.existsSync(downloadSource)) {
-    fs.copyFileSync(downloadSource, destinationPath);
-    console.log(`Android APK copied to ${path.relative(root, destinationPath)}.`);
-  } else {
-    console.warn(`Android APK not found at ${path.relative(root, downloadSource)}; skipping copy.`);
-  }
-  if (!fs.existsSync(bundleSource)) {
-    console.error(`Google Play app bundle not found at ${path.relative(root, bundleSource)}.`);
-    process.exit(1);
-  }
+  fs.copyFileSync(downloadSource, destinationPath);
+  console.log(`Android APK copied to ${path.relative(root, destinationPath)}.`);
   fs.copyFileSync(bundleSource, bundleDestinationPath);
   console.log(`Google Play app bundle copied to ${path.relative(root, bundleDestinationPath)}.`);
 }

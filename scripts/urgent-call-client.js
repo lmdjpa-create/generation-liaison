@@ -8,6 +8,7 @@ function createUrgentCallUi({ request, getSession }) {
   const list = document.getElementById('urgent-aidant-list');
   const start = document.getElementById('urgent-aidant-start');
   const end = document.getElementById('urgent-aidant-end');
+  const refresh = document.getElementById('urgent-aidant-refresh');
   const phone = document.getElementById('urgent-aidant-phone');
   const consent = document.getElementById('urgent-aidant-consent');
   const code = document.getElementById('urgent-aidant-code');
@@ -38,6 +39,7 @@ function createUrgentCallUi({ request, getSession }) {
     device = null;
     oldDevice?.destroy();
     busy = false;
+    refresh.disabled = false;
     end.hidden = true;
     start.disabled = !enabled || selected.length === 0;
     list.querySelectorAll('input').forEach(input => { input.disabled = !enabled; });
@@ -45,20 +47,27 @@ function createUrgentCallUi({ request, getSession }) {
   async function load() {
     const version = revision;
     const loading = ++loadRevision;
+    if (session?.role === 'senior') {
+      refresh.disabled = true;
+      start.disabled = true;
+      list.querySelectorAll('input').forEach(input => { input.disabled = true; });
+      message(status, 'Actualisation des aidants disponibles…');
+    }
     try {
       const config = await request('/api/urgent-calls/config');
       if (!current(version) || loading !== loadRevision || busy) return;
       enabled = config.enabled;
       if (session.role === 'senior') {
-        selected = [];
+        selected = selected.filter(id => config.aidants.some(person => person.id === id));
         list.replaceChildren();
-        start.disabled = true;
+        start.disabled = !config.enabled || selected.length === 0;
         for (const person of config.aidants) {
           const label = document.createElement('label');
           label.className = 'notification-choice';
           const checkbox = document.createElement('input');
           checkbox.type = 'checkbox';
           checkbox.disabled = !config.enabled;
+          checkbox.checked = selected.includes(person.id);
           checkbox.addEventListener('change', () => {
             if (checkbox.checked && selected.length === 3) {
               checkbox.checked = false;
@@ -87,7 +96,17 @@ function createUrgentCallUi({ request, getSession }) {
             : 'Vérifiez votre numéro pour recevoir les appels urgents de vos seniors associés.');
       }
     } catch (error) {
-      if (current(version) && loading === loadRevision) message(session.role === 'senior' ? status : settingsStatus, error.message);
+      if (current(version) && loading === loadRevision) {
+        if (session.role === 'senior') {
+          selected = [];
+          enabled = false;
+          list.replaceChildren();
+          start.disabled = true;
+          message(status, translate('Impossible d’actualiser les aidants : {error} Appelez directement votre aidant ou les secours.').replace('{error}', error.message));
+        } else message(settingsStatus, error.message);
+      }
+    } finally {
+      if (current(version) && loading === loadRevision) refresh.disabled = false;
     }
   }
   function setSession(user) {
@@ -116,6 +135,7 @@ function createUrgentCallUi({ request, getSession }) {
     senior.hidden = session?.role !== 'senior';
     aidant.hidden = session?.role !== 'aidant';
     start.disabled = true;
+    refresh.disabled = false;
     if (session) void load();
   }
   async function cancel() {
@@ -127,6 +147,7 @@ function createUrgentCallUi({ request, getSession }) {
     if (!id) return;
     busy = true;
     start.disabled = true;
+    refresh.disabled = true;
     try {
       await request(`/api/urgent-calls/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
       if (current(version) && operation === attempt) message(status, 'Appel terminé. Cela ne confirme pas qu’une aide a été apportée.');
@@ -167,6 +188,7 @@ function createUrgentCallUi({ request, getSession }) {
     const operation = ++attempt;
     busy = true;
     start.disabled = true;
+    refresh.disabled = true;
     list.querySelectorAll('input').forEach(input => { input.disabled = true; });
     end.hidden = false;
     message(status, 'Préparation de l’appel. Autorisez le microphone si votre appareil le demande.');
@@ -211,6 +233,7 @@ function createUrgentCallUi({ request, getSession }) {
         if (id) {
           busy = true;
           start.disabled = true;
+          refresh.disabled = true;
           list.querySelectorAll('input').forEach(input => { input.disabled = true; });
           try {
             await request(`/api/urgent-calls/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
@@ -234,7 +257,9 @@ function createUrgentCallUi({ request, getSession }) {
     }
   });
   end.addEventListener('click', () => { void cancel(); });
-  document.getElementById('urgent-aidant-refresh').addEventListener('click', () => { if (!busy) void load(); });
+  refresh.addEventListener('click', () => {
+    if (!busy && session?.role === 'senior') void load();
+  });
   for (const [id, path] of [['urgent-aidant-send-code', '/api/urgent-calls/verification'],
     ['urgent-aidant-confirm-code', '/api/urgent-calls/verification/confirm'],
     ['urgent-aidant-disable', '/api/urgent-calls/preferences']]) {
