@@ -5328,6 +5328,68 @@ test('directory radius filters exact distances before pagination', async () => {
   }
 });
 
+test('public directory searches metropolitan arrondissements and respects explicit postcodes', async () => {
+  const searcher = await register('directory-arrondissements@example.test', 'senior');
+  const originalFetch = global.fetch;
+  const calls = [];
+  try {
+    global.fetch = async (url, options) => {
+      if (String(url).startsWith(baseUrl)) return originalFetch(url, options);
+      if (String(url).startsWith('https://geo.api.gouv.fr/')) {
+        return new Response(JSON.stringify([{ nom: 'Paris', code: '75056', codesPostaux: ['75001'] }]));
+      }
+      calls.push(new URL(url));
+      return new Response(JSON.stringify({ results: [{ nom_complet: 'Entreprise', siren: '123',
+        matching_etablissements: [{ etat_administratif: 'A', siret: '123456' }] }] }));
+    };
+    for (const [communeCode, postalCode, prefix, first, last] of [
+      ['75056', '75015', '751', '01', '20'],
+      ['69123', '69003', '693', '81', '89'],
+      ['13055', '13008', '132', '01', '16']
+    ]) {
+      const body = { q: 'coiffeur', city: 'Ville', communeCode, postalCode };
+      const all = await request('/api/directory/search', { user: searcher, body: { ...body, postalCodeProvided: false } });
+      assert.equal(all.status, 200);
+      assert.equal(all.data.publicDirectoryStatus, 'available');
+      assert.ok(all.data.professionals.some(p => p.id === 'sirene-123456'));
+      const codes = calls.at(-1).searchParams.get('code_commune').split(',');
+      assert.ok(codes.includes(communeCode));
+      assert.ok(codes.includes(`${prefix}${first}`));
+      assert.ok(codes.includes(`${prefix}${last}`));
+      assert.equal(codes.length, Number(last) - Number(first) + 2);
+      assert.equal(calls.at(-1).searchParams.has('code_postal'), false);
+
+      const specific = await request('/api/directory/search', { user: searcher, body: { ...body, postalCodeProvided: true } });
+      assert.equal(specific.status, 200);
+      assert.equal(calls.at(-1).searchParams.get('code_postal'), postalCode);
+      assert.equal(calls.at(-1).searchParams.has('code_commune'), false);
+    }
+    const gps = await request('/api/directory/search', {
+      user: searcher, body: { q: 'coiffeur', latitude: 48.86, longitude: 2.35 }
+    });
+    assert.equal(gps.status, 200);
+    assert.equal(gps.data.localityStatus, 'available');
+    assert.ok(calls.at(-1).searchParams.get('code_commune').includes('75120'));
+    assert.equal(calls.at(-1).searchParams.has('code_postal'), false);
+    const legacy = await request('/api/directory/search', {
+      user: searcher, body: { q: 'coiffeur', city: 'Paris', communeCode: '75056', postalCode: '75015' }
+    });
+    assert.equal(legacy.status, 200);
+    assert.equal(calls.at(-1).searchParams.get('code_postal'), '75015');
+    const regular = await request('/api/directory/search', {
+      user: searcher, body: { q: 'coiffeur', city: 'Bordeaux', communeCode: '33063', postalCode: '33000' }
+    });
+    assert.equal(regular.status, 200);
+    assert.equal(calls.at(-1).searchParams.get('code_commune'), '33063');
+    const invalid = await request('/api/directory/search', {
+      user: searcher, body: { q: 'coiffeur', postalCodeProvided: 'false' }
+    });
+    assert.equal(invalid.status, 400);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
 test('directory reports public service failures separately from searches not attempted', async () => {
   const searcher = await register('directory-status@example.test', 'senior');
   const originalFetch = global.fetch;

@@ -1,10 +1,5 @@
 User-agent: *
 Allow: /
 Disallow: /api/
-Disallow: /app-mobile.html
-Disallow: /admin.html
-Disallow: /reset-password.html
-Disallow: /aidant.html
-Disallow: /pro.html
 
 Sitemap: https://generation-liaison.fr/sitemap.xml

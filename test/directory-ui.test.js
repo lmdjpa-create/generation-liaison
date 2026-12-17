@@ -67,6 +67,26 @@ test('Google Places source is labelled and linked separately', () => {
   assert.match(source, /Voir le site de cette entreprise/);
 });
 
+test('city searches distinguish a typed postcode from the commune default', async () => {
+  const { context, elements } = setup();
+  const calls = [];
+  context.choisirCommune = async () => ({
+    latitude: 48.86, longitude: 2.35, name: 'Paris', communeCode: '75056', postalCode: '75001'
+  });
+  context.planningRequest = async (_path, options) => {
+    calls.push(options.body);
+    return { professionals: [], hasMore: false };
+  };
+  elements.get('directory-search-city').value = 'Paris';
+  await context.search();
+  elements.get('directory-search-postcode').value = '75015';
+  await context.search();
+  assert.equal(calls[0].postalCode, '75001');
+  assert.equal(calls[0].postalCodeProvided, false);
+  assert.equal(calls[1].postalCode, '75015');
+  assert.equal(calls[1].postalCodeProvided, true);
+});
+
 test('search separates unverified results, preserves them across pages, and reports public failure', async () => {
   const { context, elements, results } = setup();
   const calls = [];

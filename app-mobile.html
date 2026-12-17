@@ -10778,6 +10778,7 @@
                     ...(city || postcode ? {
                         city: city || location?.name || '',
                         postalCode: postcode || location?.postalCode || '',
+                        postalCodeProvided: Boolean(postcode),
                         communeCode: location?.communeCode || ''
                     } : {})
                 };

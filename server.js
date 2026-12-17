@@ -5777,6 +5777,12 @@ const PUBLIC_DIRECTORY_ACTIVITY_CODES = {
   'menage|nettoyage': '81.21Z'
 };
 
+const PUBLIC_DIRECTORY_ARRONDISSEMENTS = {
+  '75056': Array.from({ length: 20 }, (_, index) => `751${String(index + 1).padStart(2, '0')}`),
+  '69123': Array.from({ length: 9 }, (_, index) => `693${81 + index}`),
+  '13055': Array.from({ length: 16 }, (_, index) => `132${String(index + 1).padStart(2, '0')}`)
+};
+
 app.get('/api/admin/external-professionals/lookup/:siret', requireAuth, requireAdmin, async (req, res) => {
   const siret = req.params.siret.replace(/\s/g, '');
   if (!/^\d{14}$/.test(siret)) {
@@ -5838,6 +5844,7 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
   const limit = Math.min(30, Math.max(1, Number.parseInt(req.body?.limit, 10) || 20));
   const offset = Math.max(0, Number.parseInt(req.body?.offset, 10) || 0);
   if (query.length > 120 || offset > 10000 ||
+      (req.body?.postalCodeProvided !== undefined && typeof req.body.postalCodeProvided !== 'boolean') ||
       ((latitude === null) !== (longitude === null)) ||
       (latitude !== null && !hasValidCoordinates(latitude, longitude)) ||
       (radiusKm !== null && (!Number.isInteger(radiusKm) || radiusKm < 1 || radiusKm > 500 || latitude === null))) {
@@ -5876,6 +5883,7 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
     let searchCity = typeof req.body?.city === 'string' ? req.body.city.trim().slice(0, 80) : '';
     let searchPostalCode = typeof req.body?.postalCode === 'string' ? req.body.postalCode.trim().slice(0, 10) : '';
     let searchCommuneCode = typeof req.body?.communeCode === 'string' ? req.body.communeCode.trim().slice(0, 5) : '';
+    const postalCodeProvided = req.body?.postalCodeProvided !== false && /^\d{5}$/.test(searchPostalCode);
     let localityStatus = 'not_requested';
     let publicDirectoryStatus = 'not_requested';
     if (offset === 0 && latitude !== null && !searchCity && !searchPostalCode) {
@@ -5940,8 +5948,16 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
     }
     if (offset === 0 && query && (/^\d{5}$/.test(searchPostalCode) || /^[0-9AB]{5}$/i.test(searchCommuneCode))) {
       try {
-        const place = /^[0-9AB]{5}$/i.test(searchCommuneCode)
-          ? `code_commune=${searchCommuneCode}` : `code_postal=${searchPostalCode}`;
+        const arrondissements = PUBLIC_DIRECTORY_ARRONDISSEMENTS[searchCommuneCode];
+        const arrondissementPostalCode = arrondissements?.some((_, index) =>
+          searchPostalCode === `${searchCommuneCode.slice(0, 2)}0${String(index + 1).padStart(2, '0')}`
+        );
+        const place = arrondissements
+          ? postalCodeProvided && arrondissementPostalCode
+            ? `code_postal=${searchPostalCode}`
+            : `code_commune=${[searchCommuneCode, ...arrondissements].join(',')}`
+          : /^[0-9AB]{5}$/i.test(searchCommuneCode)
+            ? `code_commune=${searchCommuneCode}` : `code_postal=${searchPostalCode}`;
         const normalizedQuery = query.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
         const naf = Object.entries(PUBLIC_DIRECTORY_ACTIVITY_CODES)
           .find(([pattern]) => new RegExp(pattern).test(normalizedQuery))?.[1];

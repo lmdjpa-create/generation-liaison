@@ -236,12 +236,11 @@ test('serves the authorized advertising sellers file at the domain root', async 
   assert.equal(await response.text(), fs.readFileSync(path.join(projectRoot, 'ads.txt'), 'utf8'));
 });
 
-test('private application screens are excluded from search indexing', async () => {
+test('crawlers can read noindex directives on application screens', async () => {
   const robots = await (await fetch(`${baseUrl}/robots.txt`)).text();
-  for (const path of ['/app-mobile.html', '/admin.html', '/reset-password.html', '/aidant.html', '/pro.html', '/api/']) {
-    assert.ok(robots.includes(`Disallow: ${path}`));
-  }
-  for (const path of ['/app-mobile.html', '/admin.html', '/reset-password.html']) {
+  const disallowed = [...robots.matchAll(/^\s*Disallow:\s*(\S+)/gim)].map(match => match[1]);
+  assert.deepEqual(disallowed, ['/api/']);
+  for (const path of ['/app-mobile.html', '/admin', '/admin.html', '/reset-password.html', '/aidant.html', '/pro.html']) {
     const response = await fetch(`${baseUrl}${path}`);
     assert.equal(response.status, 200);
     assert.match(await response.text(), /<meta\s+name=["']robots["'][^>]*content=["'][^"']*noindex[^"']*nofollow/i);
