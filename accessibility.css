@@ -109,6 +109,13 @@ html[data-gl-underline-links="true"] a { text-decoration: underline !important; 
     text-shadow: none !important;
     box-shadow: none !important;
   }
+  html[data-gl-high-contrast="true"] body:is(.senior-mode, .soft-workspace) :is(.screen-container, #nav-bar) button:not(#senior-game-section button, .emergency-call-actions button):nth-of-type(n),
+  html[data-gl-high-contrast="true"] body.senior-mode.senior-simple #main-app-senior #senior-simple-actions button:nth-of-type(n) {
+    color: #000 !important;
+    background: #fff !important;
+    border-color: #000 !important;
+    box-shadow: none !important;
+  }
   html[data-gl-high-contrast="true"] body::before { display: none; }
   html[data-gl-high-contrast="true"] a {
     color: #003c91 !important;

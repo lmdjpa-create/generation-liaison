@@ -62,6 +62,7 @@
             box-sizing: border-box;
         }
         .screen-container.active { display: block; }
+        #senior-link-management, #aidant-link-form { scroll-margin-top: 90px; }
         .section-navigation {
             position: sticky; top: 0; z-index: 20; display: flex; align-items: center;
             padding: 8px; margin: -20px -20px 16px; background: #fff;
@@ -1179,6 +1180,7 @@
         body.high-contrast :is(.form-card, .screen-container, details, summary, input, select, textarea) { color: #000; border-color: #000; }
         body.high-contrast :is(input, select, textarea, .form-card) { background: #fff; border: 2px solid #000; }
         body.high-contrast button { border: 2px solid #000; }
+        body.high-contrast:is(.senior-mode, .soft-workspace) :is(.screen-container, #nav-bar) button:not(#senior-game-section button, .emergency-call-actions button):nth-of-type(n) { border: 2px solid #000; }
         body.high-contrast a { color: #00308f; text-decoration: underline; }
         body.high-contrast :focus-visible { outline: 4px solid #000; outline-offset: 2px; }
     </style>
@@ -1539,7 +1541,7 @@
         <section class="form-card" id="senior-home-links" hidden>
             <h2>Lier mon compte à un aidant</h2>
             <p>Un aidant peut demander à vous rejoindre. Vérifiez son identité, puis acceptez ou refusez sa demande.</p>
-            <button type="button" onclick="switchScreen('settings'); document.getElementById('senior-links-details').open = true">Voir les demandes des aidants</button>
+            <button type="button" onclick="ouvrirGestionAssociations()">Voir les demandes des aidants</button>
         </section>
         <p id="senior-home-links-status" role="status" aria-live="polite"></p>
         <section class="form-card" aria-labelledby="senior-discovery-choice-title">
@@ -2608,7 +2610,7 @@
     <section class="form-card" id="aidant-home-links" hidden>
         <h2>Lier mon compte à une personne accompagnée</h2>
         <p>Votre demande marque votre accord ; la personne doit l’accepter. Tuteur légal : contactez l’administration.</p>
-        <button type="button" onclick="switchScreen('settings'); document.getElementById('aidant-links-details').open = true">Gérer mes profils accompagnés</button>
+        <button type="button" onclick="ouvrirGestionAssociations()">Gérer mes profils accompagnés</button>
     </section>
     <div class="header-mobile next-visit-card" id="aidant-followed-person" style="flex-direction:row;">
         <div>
@@ -2619,7 +2621,7 @@
     <div id="aidant-shortcuts" class="action-tiles">
         <button type="button" id="aidant-notifications-tile" class="action-tile" onclick="ouvrirNotifications()"><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">💬</span>Messages</button>
         <button type="button" class="action-tile" onclick="ouvrirAgenda()"><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">📅</span>Agenda</button>
-        <button type="button" class="action-tile" onclick="switchScreen('settings'); document.getElementById('aidant-links-details').open = true"><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">👥</span><span>Profils accompagnés</span></button>
+        <button type="button" class="action-tile" onclick="ouvrirGestionAssociations()"><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">👥</span><span>Profils accompagnés</span></button>
         <button type="button" id="aidant-tasks-shortcut" class="action-tile" hidden onclick="ouvrirRaccourciAidant('aidant-tasks-details')">Tâches partagées</button>
         <button type="button" id="aidant-news-shortcut" class="action-tile" hidden onclick="ouvrirRaccourciAidant('aidant-checkins-details')">Nouvelles partagées</button>
     </div>
@@ -4760,6 +4762,22 @@
         activeScreen.scrollTop = 0;
     }
 
+    function ouvrirGestionAssociations() {
+        const role = connectedUser?.role;
+        if (!['senior', 'aidant'].includes(role)) return;
+        switchScreen('settings');
+        const section = document.getElementById(`settings-${role}-links`);
+        if (getComputedStyle(section).display === 'none') {
+            showToast(window.generationLiaisonTranslate('Les associations ne sont pas disponibles pour ce compte actuellement.'), false, false);
+            return;
+        }
+        document.getElementById(`${role}-links-details`).open = true;
+        const target = document.getElementById(role === 'senior' ? 'senior-link-management' : 'aidant-link-form');
+        target.setAttribute('tabindex', '-1');
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
+    }
+
     function switchScreen(screenName, skipContacts = false) {
         const focusedScreen = document.activeElement?.closest?.('.screen-container');
         if (connectedUser && screenName === `informations-${connectedUser.role}` &&
@@ -6042,7 +6060,7 @@
         document.body.classList.toggle('senior-mode', user.role === 'senior');
         document.body.classList.toggle('staff-mode', user.role === 'staff');
         document.body.classList.toggle('establishment-mode', user.role === 'establishment');
-        document.body.classList.toggle('soft-workspace', ['aidant', 'pro'].includes(user.role));
+        document.body.classList.toggle('soft-workspace', ['aidant', 'pro', 'staff', 'establishment'].includes(user.role));
         initialiserVueSenior(user);
         if (user.passwordChangeRequired) {
             document.getElementById('auth-box').style.display = 'none';
@@ -12100,8 +12118,7 @@
                     afficherTexteNotification(button, 'Gérer mes associations');
                     button.addEventListener('click', () => {
                         if (!isCurrentSession()) return;
-                        switchScreen('settings');
-                        document.getElementById(`${role}-links-details`).open = true;
+                        ouvrirGestionAssociations();
                     });
                     card.append(button);
                     ajouterFermerNotification(card);

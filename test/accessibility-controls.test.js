@@ -199,6 +199,56 @@ test('display preferences apply, persist across pages, translate and reset', { s
     const layout = await browser.page(`${origin}/app-layout`, ready);
     await layout.reduceMotion(false);
     await layout.viewport(320, 500);
+    await layout.evaluate(`document.body.classList.add('soft-workspace');
+      document.querySelector('#content').insertAdjacentHTML('beforeend', '<div id="palette-test"><button>A</button><button>B</button><button>C</button><button>D</button><button class="btn-danger">Danger</button><button aria-pressed="true">Actif</button><button disabled>Indisponible</button></div>')`);
+    const palette = await layout.evaluate(`Array.from(document.querySelectorAll('#palette-test button'), button => {
+      const style = getComputedStyle(button);
+      return { background: style.backgroundImage, color: style.color, shadow: style.boxShadow, disabled: button.disabled };
+    })`);
+    assert.equal(new Set(palette.slice(0, 4).map(button => button.background)).size, 4);
+    assert.match(palette[4].background, /248, 222, 219/);
+    assert.notEqual(palette[5].shadow, 'none');
+    assert.equal(palette[6].disabled, true);
+    for (const button of palette) {
+      const colors = [button.color, ...button.background.match(/rgba?\([^)]+\)/g)];
+      const luminance = value => {
+        const rgb = value.match(/[\d.]+/g).slice(0, 3).map(Number).map(channel => {
+          channel /= 255;
+          return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+        });
+        return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+      };
+      for (const background of colors.slice(1)) {
+        const [light, dark] = [luminance(colors[0]), luminance(background)].sort((a, b) => b - a);
+        assert.ok((light + 0.05) / (dark + 0.05) >= 4.5, JSON.stringify(button));
+      }
+    }
+    await layout.evaluate("document.body.classList.add('high-contrast')");
+    assert.deepEqual(await layout.evaluate(`(() => {
+      const style = getComputedStyle(document.querySelector('#palette-test button'));
+      return {color: style.borderColor, width: style.borderTopWidth};
+    })()`), { color: 'rgb(0, 0, 0)', width: '2px' });
+    await layout.evaluate("document.body.classList.remove('high-contrast')");
+    await layout.evaluate("document.documentElement.dataset.glHighContrast = 'true'");
+    assert.deepEqual(await layout.evaluate(`(() => {
+      const style = getComputedStyle(document.querySelector('#palette-test button'));
+      return {color: style.color, background: style.backgroundColor, image: style.backgroundImage};
+    })()`), { color: 'rgb(0, 0, 0)', background: 'rgb(255, 255, 255)', image: 'none' });
+    await layout.evaluate("document.documentElement.dataset.glHighContrast = 'false'; document.body.classList.replace('soft-workspace', 'senior-mode')");
+    assert.match(await layout.evaluate("getComputedStyle(document.querySelector('#palette-test button')).backgroundImage"), /191, 227, 210/);
+    await layout.evaluate("document.documentElement.dataset.glHighContrast = 'true'");
+    assert.deepEqual(await layout.evaluate(`(() => {
+      const style = getComputedStyle(document.querySelector('#palette-test button'));
+      return {color: style.color, background: style.backgroundColor, image: style.backgroundImage};
+    })()`), { color: 'rgb(0, 0, 0)', background: 'rgb(255, 255, 255)', image: 'none' });
+    await layout.evaluate(`document.body.classList.add('senior-simple');
+      document.querySelector('#content').insertAdjacentHTML('beforeend', '<div id="main-app-senior"><div id="senior-simple-actions"><button>Simplifié</button></div></div>')`);
+    assert.deepEqual(await layout.evaluate(`(() => {
+      const style = getComputedStyle(document.querySelector('#senior-simple-actions button'));
+      return {color: style.color, background: style.backgroundColor, image: style.backgroundImage};
+    })()`), { color: 'rgb(0, 0, 0)', background: 'rgb(255, 255, 255)', image: 'none' });
+    await layout.evaluate("document.querySelector('#main-app-senior').remove(); document.body.classList.remove('senior-simple')");
+    await layout.evaluate("document.documentElement.dataset.glHighContrast = 'false'; document.querySelector('#palette-test').remove(); document.body.classList.remove('senior-mode')");
     await layout.evaluate("document.body.classList.add('senior-mode'); document.querySelector('#nav-bar').style.display='flex'; for (const id of ['senior','proche','contacts','agenda','settings']) document.querySelector('#nav-'+id).style.display='flex'; for (const id of ['aidant','pro']) document.querySelector('#nav-'+id).style.display='none'");
     await layout.wait("document.querySelector('.gl-top-tools').classList.contains('gl-auth-navigation')");
     assert.equal(await layout.evaluate("document.querySelector('.gl-links-bar').contains(document.querySelector('#nav-bar'))"), true);
@@ -319,6 +369,13 @@ test('display preferences apply, persist across pages, translate and reset', { s
     await admin.evaluate("document.querySelector('#admin-view').hidden = false");
     assert.equal(await admin.evaluate("document.querySelector('#admin-view .admin-body').contains(document.querySelector('#admin-nav'))"), true);
     assert.equal(await admin.evaluate("getComputedStyle(document.querySelector('#admin-nav')).display !== 'none'"), true);
+    assert.notEqual(await admin.evaluate("getComputedStyle(document.querySelector('#admin-nav .nav-item:not(.active)')).backgroundColor"), 'rgba(0, 0, 0, 0)');
+    assert.notEqual(await admin.evaluate("getComputedStyle(document.querySelector('#admin-nav .nav-item:not(.active)')).backgroundColor"),
+      await admin.evaluate("getComputedStyle(document.querySelector('#admin-nav .nav-item.active')).backgroundColor"));
+    await admin.evaluate(`document.querySelector('#admin-view main').insertAdjacentHTML('beforeend',
+      '<section class="panel" data-section="accounts"><div class="external-review-summary"><button class="button secondary" aria-pressed="false">Non sélectionné</button><button class="button secondary" aria-pressed="true">Sélectionné</button></div></section>')`);
+    assert.notEqual(await admin.evaluate("getComputedStyle(document.querySelector('.external-review-summary [aria-pressed=true]')).boxShadow"), 'none');
+    assert.notEqual(await admin.evaluate("getComputedStyle(document.querySelector('.external-review-summary [aria-pressed=false]')).backgroundColor"), 'rgb(255, 255, 255)');
     await page.select('.gl-display-settings select', 'large');
     await admin.wait("document.documentElement.dataset.glTextSize === 'large'");
     await admin.evaluate("document.querySelector('#admin-view').hidden = true");

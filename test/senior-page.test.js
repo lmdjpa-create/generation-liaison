@@ -2255,7 +2255,7 @@ test('birthday form submits the birth date and keeps it when saving fails', asyn
 
 test('senior settings remain accessible from navigation and the association shortcut', () => {
   const dashboard = extract('<div id="main-app-senior"', '<!-- 👨‍👩‍👧 2. INTERFACE AIDANT -->');
-  assert.match(dashboard, /switchScreen\('settings'\); document\.getElementById\('senior-links-details'\)\.open = true/);
+  assert.match(dashboard, /ouvrirGestionAssociations\(\)/);
   assert.match(source, /<button id="nav-settings"[^>]*onclick="switchScreen\('settings'\)"/);
 });
 
@@ -3110,19 +3110,18 @@ test('association notices can be read in the app and open the correct settings',
       addEventListener(event, callback) { this[event] = callback; }
     });
     const container = node();
-    const details = {};
     const screens = [];
     const context = {
       connectedUser: { id: 'user', role }, notificationLoadId: 0, notificationCountLoadId: 0,
       notificationReadEntries: [], invitationResponsesPending: new Map(),
       authHeaders: () => ({ Authorization: authorization }),
-      document: { getElementById: id => id === `notifications-${role}` ? container : details, createElement: node },
+      document: { getElementById: () => container, createElement: node },
       window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
       clearTimeout() {}, surveillerNotificationsVisibles() {}, actualiserCompteurNotifications() {},
       formatDateTime: () => 'date',
       makeTextElement: (tag, text) => Object.assign(node(), { textContent: text }),
       afficherTexteNotification: (element, text) => { element.textContent = text; },
-      switchScreen: screen => screens.push(screen),
+      ouvrirGestionAssociations: () => screens.push('associations'),
       planningRequest: async () => ({ unreadCount: 1, notifications: [{
         id: 'notice', type, title: 'Réponse', message: 'Une demande vous attend.', read: false
       }] })
@@ -3140,8 +3139,7 @@ test('association notices can be read in the app and open the correct settings',
     assert.deepEqual(screens, []);
     authorization = 'Bearer session';
     button.click();
-    assert.deepEqual(screens, ['settings']);
-    assert.equal(details.open, true);
+    assert.deepEqual(screens, ['associations']);
   }
 });
 
@@ -4207,10 +4205,10 @@ test('professional workspace heading and subtitle contrast with the dark header'
   assert.match(source, /id="professional-workspace">[\s\S]*?<div class="header-mobile" style="background: #34495e;">/);
 });
 
-test('soft button colours are limited to aidant and pro sessions and cleared on logout', () => {
+test('soft button colours cover care roles and are cleared on logout', () => {
   const login = extract('    async function setAuthenticatedView(user)', '        initialiserVueSenior(user);');
   const logout = extract('    async function deconnecterUtilisateur(', "        activeSeniorProfileId = '';");
-  assert.match(login, /classList\.toggle\('soft-workspace', \['aidant', 'pro'\]\.includes\(user\.role\)\)/);
+  assert.match(login, /classList\.toggle\('soft-workspace', \['aidant', 'pro', 'staff', 'establishment'\]\.includes\(user\.role\)\)/);
   assert.match(logout, /classList\.remove\('senior-mode', 'senior-simple', 'senior-large', 'high-contrast', 'soft-workspace', 'simple-mode', 'staff-mode', 'establishment-mode'\)/);
   assert.match(source, /body\.soft-workspace :is\(\.screen-container, #nav-bar\) button/);
   assert.match(source, /button:is\(\[aria-pressed="true"\], \.selected, \.active\)/);

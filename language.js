@@ -3799,6 +3799,7 @@
     'L’administration a confirmé votre accord pour une demande d’accès. Vous pouvez suspendre cet accès dans vos réglages.': 'The administrator confirmed your consent to an access request. You can suspend access in your settings.',
     'L’administration a confirmé l’accord de la personne. Consultez votre espace.': 'The administrator confirmed the person’s consent. Check your account.',
     'Gérer mes associations': 'Manage my connections',
+    'Les associations ne sont pas disponibles pour ce compte actuellement.': 'Connections are not currently available for this account.',
     '{name} souhaite accéder à votre profil partagé. Vérifiez son identité. Cet accès inclut les tâches et la liste de courses ; vous pourrez le suspendre dans vos réglages.': '{name} wants access to your shared profile. Verify their identity. Access includes tasks and the shopping list; you can suspend it in settings.',
     'Accepter': 'Accept',
     'Accès suspendu ; confirmation par code attendue.': 'Access suspended; code confirmation pending.',

@@ -205,6 +205,55 @@ test('a senior accepts a named sharing request directly from the notification',
     assert.ok(!(await request('/api/notifications', { user: senior })).data.notifications.some(item => item.entityId === id));
   });
 
+test('association notices open the actionable settings and disappear after a decision',
+  { skip: !browserPath, timeout: 90000 }, async t => {
+    const senior = await register('sharing-settings-senior@example.test', 'senior');
+    const aidant = await register('sharing-settings-aidant@example.test', 'aidant');
+    assert.equal((await request('/api/senior-links/requests', {
+      user: aidant, body: { email: senior.user.email }
+    })).status, 202);
+    const requestId = (await request('/api/senior-links', { user: senior })).data.requests[0].id;
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const page = await browser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
+    await page.viewport(375, 700);
+    await page.fill('#auth-email', senior.user.email);
+    await page.fill('#auth-password', 'a-test-password-123');
+    await page.click('#login-submit');
+    await page.wait("Array.from(document.querySelectorAll('#notifications-senior button')).some(b => b.textContent === 'Gérer mes associations')", 30000);
+    await page.click('#device-permission-intro [onclick="terminerAutorisationsAppareil()"]');
+    await page.evaluate(`window.generationLiaisonScrollBehavior = () => 'instant';
+      Array.from(document.querySelectorAll('#notifications-senior button')).find(b => b.textContent === 'Gérer mes associations').click()`);
+    await page.wait("document.querySelector('#screen-settings.active') && document.querySelector('#senior-link-management button')", 30000);
+    assert.equal(await page.evaluate("document.getElementById('senior-links-details').open"), true);
+    assert.equal(await page.evaluate("document.activeElement.id"), 'senior-link-management');
+    assert.equal(await page.evaluate("(() => { const r = document.getElementById('senior-link-management').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; })()"), true);
+    await page.evaluate("Array.from(document.querySelectorAll('#senior-link-management button')).find(b => b.textContent === 'Accepter').click()");
+    await page.wait("!document.querySelector('#senior-link-management button') || !document.querySelector('#senior-link-management').textContent.includes('Accepter')", 30000);
+    assert.deepEqual((await request('/api/senior-links', { user: senior })).data.requests, []);
+    assert.ok(!(await request('/api/notifications', { user: senior })).data.notifications.some(item => item.entityId === requestId));
+    await page.evaluate("switchScreen('senior')");
+    await page.wait("!document.querySelector('#notifications-senior .notification-card')", 30000);
+    await page.evaluate("chargerNotifications()");
+    await page.wait("!document.querySelector('#notifications-senior .notification-card')", 30000);
+
+    const secondBrowser = await launchBrowser();
+    t.after(() => secondBrowser.close());
+    const aidantPage = await secondBrowser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
+    await aidantPage.viewport(375, 700);
+    await aidantPage.fill('#auth-email', aidant.user.email);
+    await aidantPage.fill('#auth-password', 'a-test-password-123');
+    await aidantPage.click('#login-submit');
+    await aidantPage.wait("Array.from(document.querySelectorAll('#notifications-aidant button')).some(b => b.textContent === 'Gérer mes associations')", 30000);
+    await aidantPage.click('#device-permission-intro [onclick="terminerAutorisationsAppareil()"]');
+    await aidantPage.evaluate(`window.generationLiaisonScrollBehavior = () => 'instant';
+      Array.from(document.querySelectorAll('#notifications-aidant button')).find(b => b.textContent === 'Gérer mes associations').click()`);
+    assert.equal(await aidantPage.evaluate("document.querySelector('#screen-settings.active') !== null && document.getElementById('aidant-links-details').open"), true);
+    assert.equal(await aidantPage.evaluate("document.activeElement.id"), 'aidant-link-form');
+    assert.equal(await aidantPage.evaluate("(() => { const r = document.getElementById('aidant-link-form').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; })()"), true);
+    assert.equal(await aidantPage.evaluate("!document.getElementById('aidant-link-email').disabled"), true);
+  });
+
 test('senior discovers an activity, prepares sharing and controls reminders in a real browser',
   { skip: !browserPath, timeout: 60000 }, async t => {
     const account = await register('discovery-browser-senior@example.test', 'senior');

@@ -12,7 +12,7 @@
       android: 'Aide à l’installation Android', download: 'Télécharger l’application Android', contact: 'Contacter l’équipe', password: 'Mot de passe oublié',
       legal: 'Mentions légales', terms: 'Conditions d’utilisation', sales: 'Projet de tarifs et CGV',
       cookies: 'Gestion des cookies', newTab: 'ouvre un nouvel onglet',
-      quickHelp: 'Aide rapide', homeHelp: 'Aide', more: 'Plus', messages: 'Lire ou envoyer un message', association: 'Accepter une demande',
+      quickHelp: 'Aide rapide', homeHelp: 'Aide', more: 'Plus', agenda: 'Agenda près de chez vous', messages: 'Lire ou envoyer un message', association: 'Accepter une demande',
       request: 'Demander un accès', privacy: 'Protéger mes informations',
       contactHint: 'N’envoyez pas de mot de passe, de document d’identité ni d’information de santé.'
     },
@@ -26,7 +26,7 @@
       android: 'Android installation help', download: 'Download the Android app', contact: 'Contact the team', password: 'Forgotten password',
       legal: 'Legal notice', terms: 'Terms of use', sales: 'Proposed prices and sales terms',
       cookies: 'Cookie settings', newTab: 'opens in a new tab',
-      quickHelp: 'Quick help', homeHelp: 'Help', more: 'More', messages: 'Read or send a message', association: 'Accept a request',
+      quickHelp: 'Quick help', homeHelp: 'Help', more: 'More', agenda: 'Events near you', messages: 'Read or send a message', association: 'Accept a request',
       request: 'Request access', privacy: 'Protect my information',
       contactHint: 'Do not send passwords, identity documents or health information.'
     }
@@ -182,8 +182,10 @@
       appendItem(cookieButton);
     }
     const homeToolbar = document.body.hasAttribute('data-gl-home-toolbar');
-    let morePanel, moreSummary;
+    let morePanel, moreSummary, agendaLink;
     if (homeToolbar) {
+      agendaLink = document.createElement('a');
+      agendaLink.href = '/evenements/';
       morePanel = document.createElement('details');
       morePanel.className = 'gl-more-links';
       moreSummary = document.createElement('summary');
@@ -194,7 +196,7 @@
       if (languageSwitch) options.append(languageSwitch);
       morePanel.append(moreSummary, options);
       rows[0].replaceChildren(linkItems[0].link, panel, quickHelp,
-        linkItems.find(item => item.label === 'help').link, morePanel);
+        linkItems.find(item => item.label === 'help').link, agendaLink, morePanel);
       rows[1].remove();
       linksList.removeAttribute('aria-describedby');
       morePanel.addEventListener('keydown', event => {
@@ -273,6 +275,7 @@
       if (cookieButton) cookieButton.textContent = text.cookies;
       helpSummary.textContent = homeToolbar ? text.homeHelp : text.quickHelp;
       if (moreSummary) moreSummary.textContent = text.more;
+      if (agendaLink) agendaLink.textContent = text.agenda;
       contactHint.textContent = text.contactHint;
       helpItems.forEach(({ label, link }) => {
         link.textContent = text[label];

@@ -32,7 +32,8 @@ test('homepage guidance and fictional Lia examples work without personal input',
     assert.equal(await page.evaluate("[...document.querySelectorAll('.audience-header-help a')].every(link => link.getBoundingClientRect().height >= 44)"), true);
     assert.equal(await page.evaluate("(() => { const link = document.querySelector('.audience-header-help a'); link.focus(); return document.activeElement === link && getComputedStyle(link).outlineStyle !== 'none'; })()"), true);
     assert.deepEqual(await page.evaluate("[...document.querySelector('.gl-links-row').children].map(el => el.tagName === 'DETAILS' ? el.querySelector('summary').textContent : el.textContent)"),
-      ['Accueil', 'Affichage', 'Aide', 'Centre d’aide', 'Plus']);
+      ['Accueil', 'Affichage', 'Aide', 'Centre d’aide', 'Agenda près de chez vous', 'Plus']);
+    assert.equal(await page.evaluate("document.querySelector('.gl-links-row > a[href=\"/evenements/\"]').getBoundingClientRect().height >= 44"), true);
     assert.equal(await page.evaluate("document.querySelector('.gl-more-links').open"), false);
     await page.click('.gl-more-links > summary');
     assert.equal(await page.evaluate("document.querySelector('.gl-more-options a[href=\"/app-mobile.html\"]').getBoundingClientRect().height > 0"), true);
@@ -51,6 +52,7 @@ test('homepage guidance and fictional Lia examples work without personal input',
     assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
     await page.evaluate("window.generationLiaisonSetLanguage('en')");
     assert.equal(await page.text('.gl-more-links > summary'), 'More');
+    assert.equal(await page.text('.gl-links-row > a[href="/evenements/"]'), 'Events near you');
     assert.equal(await page.text('.audience-header-actions a[href="/evenements/"]'), 'Discover events near you');
     assert.equal(await page.text('.home-guidance > summary'), 'Need help choosing your space?');
     assert.equal(await page.text('.lia-demo > summary'), 'Explore examples of Lia’s answers');
