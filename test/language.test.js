@@ -286,6 +286,10 @@ test('static text and labels translate and return to French', () => {
   assert.equal(app.window.generationLiaisonTranslate('Choisir un correspondant'), 'Choose a contact');
   assert.equal(app.window.generationLiaisonTranslate('Choisissez votre mot de passe personnel'), 'Choose your personal password');
   for (const [french, english] of [
+    ['Ouvrir la conversation', 'Open conversation'],
+    ['Voir le message automatique', 'View automatic message'],
+    ['Choisissez un résident, puis affichez son carnet.', 'Choose a resident, then open their journal.'],
+    ['Les messages affichés sont marqués comme lus à l’ouverture. Le filtre non lu charge jusqu’à 100 messages à la fois.', 'Displayed messages are marked as read when opened. The unread filter loads up to 100 messages at a time.'],
     ['Afficher uniquement les messages non lus', 'Show unread messages only'],
     ['Afficher toutes les conversations', 'Show all conversations'],
     ['Une conversation contient des messages non lus.', '1 conversation has unread messages.'],

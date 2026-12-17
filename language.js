@@ -3499,6 +3499,8 @@
     'D’autres messages non lus sont disponibles. Après avoir lu ceux affichés, actualisez la liste.':
       'More unread messages are available. After reading the messages shown, refresh the list.',
     'Actualiser les messages non lus': 'Refresh unread messages',
+    'Les messages affichés sont marqués comme lus à l’ouverture. Le filtre non lu charge jusqu’à 100 messages à la fois.':
+      'Displayed messages are marked as read when opened. The unread filter loads up to 100 messages at a time.',
     'Jusqu’à 20 conversations sont affichées, en priorité celles avec des messages non lus. Retrouvez les autres dans Messages en choisissant un correspondant.':
       'Up to 20 conversations are shown, prioritizing those with unread messages. Find the others in Messages by choosing a contact.',
     'Messages envoyés': 'Sent messages',
@@ -4147,6 +4149,9 @@
     'Vérifications de bien-être partagées': 'Shared wellbeing check-ins',
     'Aujourd’hui : notifications': 'Today: notifications',
     'Messages reçus': 'Received messages',
+    'Ouvrir la conversation': 'Open conversation',
+    'Voir le message automatique': 'View automatic message',
+    'Choisissez un résident, puis affichez son carnet.': 'Choose a resident, then open their journal.',
     'Afficher uniquement les messages non lus': 'Show unread messages only',
     'Afficher toutes les conversations': 'Show all conversations',
     'Une conversation contient des messages non lus.': '1 conversation has unread messages.',

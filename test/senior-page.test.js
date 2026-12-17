@@ -988,6 +988,7 @@ test('a late read confirmation does not finalize a superseded conversation', asy
   let refreshes = 0;
   const context = {
     connectedUser: { id: 'user', role: 'pro' }, openMessageConversations: {},
+    messageLoadRevisions: { aidant: 0, pro: 0 }, authenticatedViewRevision: 0,
     document: {
       getElementById: id => id.startsWith('message-contact-') ? select
         : id.startsWith('message-list-') ? container : id.startsWith('message-filter-') ? { value: 'all' } : status,
@@ -1025,6 +1026,7 @@ test('superseded message requests do not render or report errors to the current 
     const logged = [];
     const context = {
       connectedUser: { id: 'user', role: 'pro' },
+      messageLoadRevisions: { aidant: 0, pro: 0 }, authenticatedViewRevision: 0,
       document: { getElementById: id => id.startsWith('message-contact-') ? select : id.startsWith('message-list-') ? container : status },
       window: { generationLiaisonTranslateError: message => message },
       console: { error: (...args) => logged.push(args) },
@@ -4029,6 +4031,7 @@ test('opening a caregiver conversation marks received messages read and displays
   let senderRead = false;
   const context = {
     connectedUser: { id: 'aidant', role: 'aidant' },
+    messageLoadRevisions: { aidant: 0, pro: 0 }, authenticatedViewRevision: 0,
     openMessageConversations: {},
     stopReadAloud() {},
     createReadAloudButton: (text, ariaLabel) => ({ text, ariaLabel }),
@@ -4070,6 +4073,87 @@ test('opening a caregiver conversation marks received messages read and displays
   assert.equal(await context.open('aidant'), true);
   assert.equal(calls.length, before + 1);
   assert.equal(calls.at(-1).options, undefined);
+});
+
+test('caregivers and professionals can open older unread pages without automatic advancement', async () => {
+  for (const role of ['aidant', 'pro']) {
+    const nodes = new Map(), calls = [];
+    const node = () => ({
+      children: [], attributes: {}, style: { setProperty() {} }, hidden: false,
+      setAttribute(name, value) { this.attributes[name] = value; },
+      getAttribute(name) { return this.attributes[name]; },
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; },
+      querySelectorAll() { return this.children.filter(item => item.attributes?.['data-message-direction']); }
+    });
+    const element = id => {
+      if (!nodes.has(id)) nodes.set(id, node());
+      return nodes.get(id);
+    };
+    const select = element(`message-contact-${role}`);
+    Object.assign(select, { value: 'contact', options: [{ value: 'contact' }], selectedOptions: [{ text: 'Camille' }] });
+    const filter = element(`message-filter-${role}`);
+    filter.value = 'unread';
+    const unread = Array.from({ length: 101 }, (_, index) => ({
+      id: `m${index}`, mine: false, body: `Message ${index}`, readAt: null
+    }));
+    const context = {
+      connectedUser: { id: role, role }, authenticatedViewRevision: 0,
+      messageLoadRevisions: { aidant: 0, pro: 0 }, openMessageConversations: {}, accountPhotoObjectUrl: null,
+      document: { getElementById: element, createElement: node },
+      window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: () => 'Erreur' },
+      stopReadAloud() {}, reinitialiserPhotoMessages() {}, chargerPhotoMessages() {},
+      makeTextElement: (tag, text) => Object.assign(node(), { textContent: text }),
+      createReadAloudButton: node, formatDateTime: () => 'date', chargerNotifications() {},
+      notificationVisible: () => true,
+      seniorLinksRequest: async (url, options) => {
+        calls.push({ url, options });
+        if (options) {
+          options.body.ids.forEach(id => { unread.find(message => message.id === id).readAt = 'today'; });
+          return {};
+        }
+        const remaining = unread.filter(message => !message.readAt);
+        return { messages: remaining.slice(0, 100).map(message => ({ ...message })), hasMore: remaining.length > 100 };
+      }
+    };
+    vm.runInNewContext(
+      `${extract('    function appliquerFiltreMessages(', '    function reinitialiserFiltresMessages()')}\n` +
+      `${extract('    async function ouvrirConversation(role, focusId', '    let seniorConversationLoadingRevision')}\n` +
+      `${extract('    function rafraichirConversationVisible()', '    async function envoyerMessage(role)')}`, context);
+    assert.equal(await context.ouvrirConversation(role), true);
+    assert.match(calls[0].url, /\?view=unread$/);
+    assert.equal(calls[1].options.body.ids.length, 100);
+    assert.equal(element(`message-more-unread-${role}`).hidden, false);
+    context.rafraichirConversationVisible();
+    assert.equal(calls.length, 2);
+    assert.equal(await context.ouvrirConversation(role), true);
+    assert.deepEqual(Array.from(calls[3].options.body.ids), ['m100']);
+    assert.equal(element(`message-more-unread-${role}`).hidden, true);
+
+    let finishOld;
+    const raceCalls = [];
+    context.seniorLinksRequest = (url, options) => {
+      raceCalls.push({ url, options });
+      if (raceCalls.length === 1) return new Promise(resolve => { finishOld = resolve; });
+      return Promise.resolve({ messages: [] });
+    };
+    const oldFilter = context.ouvrirConversation(role);
+    filter.value = 'all';
+    assert.equal(await context.ouvrirConversation(role), true);
+    finishOld({ messages: [{ id: 'm100', mine: false, body: 'Ancien', readAt: null }] });
+    assert.equal(await oldFilter, false);
+    assert.equal(raceCalls.length, 2);
+    assert.equal(element(`message-list-${role}`).children[0].textContent, 'Aucun message pour le moment.');
+
+    let finish;
+    filter.value = 'unread';
+    context.seniorLinksRequest = () => new Promise(resolve => { finish = resolve; });
+    const stale = context.ouvrirConversation(role);
+    context.authenticatedViewRevision++;
+    finish({ messages: [{ id: 'm100', mine: false, body: 'Ancien', readAt: null }] });
+    assert.equal(await stale, false);
+    assert.equal(calls.length, 4);
+  }
 });
 
 test('professional workspace heading and subtitle contrast with the dark header', () => {
@@ -4114,6 +4198,7 @@ test('message bubbles distinguish participants and keep contact colours when opt
     const status = {};
     const context = {
       connectedUser: { id: 'user', role }, seniorMessageLoadRevision: 0, authenticatedViewRevision: 0,
+      messageLoadRevisions: { aidant: 0, pro: 0 },
       openMessageConversations: {},
       stopReadAloud() {},
       createReadAloudButton: (text, ariaLabel) => ({ text, ariaLabel }),
@@ -6309,13 +6394,45 @@ test('conversation list keeps chronological order and accessible previews', () =
   assert.match(source, /messages non lus/);
 });
 
+test('staff received-message shortcut respects the selected resident', () => {
+  const nodes = new Map();
+  const element = id => {
+    if (!nodes.has(id)) nodes.set(id, { value: '', textContent: '', focus() { this.focused = true; } });
+    return nodes.get(id);
+  };
+  const loads = [], filters = [];
+  const context = {
+    connectedUser: { role: 'staff' },
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: value => value },
+    appliquerFiltreMessages: (...args) => filters.push(args),
+    chargerCarnetEtablissement: role => loads.push(role)
+  };
+  vm.runInNewContext(extract('    function ouvrirMessagesRecusSoignant()', '    async function chargerCarnetEtablissement(role,'), context);
+  context.ouvrirMessagesRecusSoignant();
+  assert.equal(element('care-message-filter-staff').value, 'received');
+  assert.equal(element('care-staff-resident').focused, true);
+  assert.equal(element('care-staff-status').textContent, 'Choisissez un résident, puis affichez son carnet.');
+  assert.deepEqual(loads, []);
+  element('care-staff-resident').value = 'resident';
+  context.ouvrirMessagesRecusSoignant();
+  assert.deepEqual(loads, ['staff']);
+  assert.equal(element('care-message-filter-staff').focused, true);
+  context.connectedUser.role = 'establishment';
+  context.ouvrirMessagesRecusSoignant();
+  assert.equal(filters.length, 2);
+  assert.deepEqual(loads, ['staff']);
+  assert.match(source, /onclick="ouvrirMessagesRecusSoignant\(\)"/);
+});
+
 test('today inbox shows received messages and opens the selected conversation', async () => {
   const elements = new Map();
   const node = () => ({
-    children: [], textContent: '', value: '', listeners: {},
+    children: [], textContent: '', value: '', listeners: {}, attributes: {},
     append(...children) { this.children.push(...children); },
     replaceChildren(...children) { this.children = children; },
     addEventListener(name, callback) { this.listeners[name] = callback; },
+    setAttribute(name, value) { this.attributes[name] = value; },
     scrollIntoView() { this.scrolled = true; }
   });
   const element = id => {
@@ -6333,7 +6450,7 @@ test('today inbox shows received messages and opens the selected conversation', 
         { id: 'latest', senderUserId: 'contact', senderName: 'Camille', body: 'Le plus récent',
           read: true, readAt: '2026-01-03T13:15:00.000Z', unreadCount: 2, createdAt: '2026-01-03T13:00:00.000Z' },
         { id: 'other', senderUserId: 'other-contact', senderName: 'Alex', body: 'Un autre échange',
-          read: false, readAt: null, unreadCount: 1, createdAt: '2025-12-31T10:00:00.000Z' }
+          read: false, readAt: null, unreadCount: 3, createdAt: '2025-12-31T10:00:00.000Z' }
       ] },
     makeTextElement: (tag, text) => ({ tag, textContent: text }),
     traduireMessageSecurite: text => text,
@@ -6349,6 +6466,8 @@ test('today inbox shows received messages and opens the selected conversation', 
   await context.chargerBoiteReception('aidant');
   const [card, safety, other, limitNotice] = element('aidant-today-inbox').children;
   assert.equal(safety.children[0].textContent, 'Message automatique pour Marie');
+  assert.equal(safety.children[3].textContent, 'Voir le message automatique');
+  assert.match(safety.attributes['aria-label'], /date:2026-01-02.*Voir le message automatique/);
   await safety.listeners.click();
   assert.equal(element('safety-messages-details').open, true);
   assert.equal(element('safety-messages-details').scrolled, true);
@@ -6357,12 +6476,16 @@ test('today inbox shows received messages and opens the selected conversation', 
   assert.equal(card.children[1].textContent, 'Le plus récent');
   assert.match(card.children[2].textContent, /Ouvert le date:2026-01-03T13:15:00\.000Z/);
   assert.match(card.children[2].textContent, /2 messages non lus dans cette conversation/);
+  assert.equal(card.children[3].textContent, 'Ouvrir la conversation');
+  assert.match(card.attributes['aria-label'], /Ouvert le date:2026-01-03T13:15:00\.000Z.*2 messages non lus.*Ouvrir la conversation/);
   assert.match(card.className, /unread/);
   assert.equal(other.children[0].textContent, 'Alex');
   assert.match(other.className, /unread/);
-  assert.match(limitNotice.textContent, /20 conversations les plus récentes/);
+  assert.match(other.children[2].textContent, /Non lu.*3 messages non lus/);
+  assert.match(limitNotice.textContent, /priorité celles avec des messages non lus/);
   await card.listeners.click();
-  assert.deepEqual(opened, ['messages', ['aidant', 'latest']]);
+  assert.deepEqual(opened, ['messages', ['aidant', '']]);
+  assert.equal(element('message-filter-aidant').value, 'unread');
   const load = context.planningRequest;
   context.planningRequest = path => path.endsWith('safety-alerts')
     ? Promise.reject(new Error('Indisponible')) : load(path);
@@ -6484,7 +6607,10 @@ test('English inbox translates interface text without changing message content',
     if (!nodes.has(id)) nodes.set(id, node());
     return nodes.get(id);
   };
-  const labels = { 'Non lu': 'Unread', 'Message automatique pour': 'Automatic message for' };
+  const labels = {
+    'Non lu': 'Unread', 'Message automatique pour': 'Automatic message for',
+    'Ouvrir la conversation': 'Open conversation', 'Voir le message automatique': 'View automatic message'
+  };
   const context = {
     connectedUser: { id: 'caregiver', role: 'aidant' }, inboxLoadId: 0,
     window: { generationLiaisonTranslate: value => labels[value] || value },
@@ -6501,8 +6627,10 @@ test('English inbox translates interface text without changing message content',
   const [conversation, automatic] = element('aidant-today-inbox').children;
   assert.equal(conversation.children[1].textContent, 'Bonjour');
   assert.match(conversation.children[2].textContent, /Unread/);
+  assert.equal(conversation.children[3].textContent, 'Open conversation');
   assert.equal(automatic.children[0].textContent, 'Automatic message for Marie');
   assert.equal(automatic.children[1].textContent, 'Bonjour');
+  assert.equal(automatic.children[3].textContent, 'View automatic message');
 });
 
 test('SMS-style inbox groups private messages by correspondent for every messaging role', async () => {
@@ -6518,14 +6646,15 @@ test('SMS-style inbox groups private messages by correspondent for every messagi
       if (!elements.has(id)) elements.set(id, node());
       return elements.get(id);
     };
+    const requests = [];
     const context = {
       connectedUser: { id: role, role }, inboxLoadId: 0,
       window: { generationLiaisonTranslate: value => value },
       document: { getElementById: element, createElement: node },
-      planningRequest: async path => path.endsWith('safety-alerts') ? { messages: [] } : { messages: [
+      planningRequest: async path => (requests.push(path), path.endsWith('safety-alerts') ? { messages: [] } : { messages: [
           { id: 'latest', senderUserId: 'contact', senderName: 'Camille', body: 'Réponse récente',
             read: true, readAt: '2026-02-02T12:15:00.000Z', unreadCount: 0, createdAt: '2026-02-02T12:00:00.000Z' }
-        ] },
+        ] }),
       makeTextElement: (tag, text) => ({ tag, textContent: text }),
       formatDateTime: value => `date:${value}`,
       ouvrirNotifications() {},
@@ -6535,6 +6664,7 @@ test('SMS-style inbox groups private messages by correspondent for every messagi
     };
     vm.runInNewContext(`function mettreAJourAccueilPersonnalise() {}\n${extract('    async function ouvrirMessageDepuisBoite(role, message)', '    async function chargerCorrespondants(role,')}`, context);
     await context.chargerBoiteReception(role);
+    assert.ok(requests.includes('/api/messages/inbox?view=conversations&unreadFirst=1'));
     const inbox = element(`${role}-today-inbox`);
     assert.equal(inbox.children.length, 1, `${role} should show one thread per correspondent`);
     assert.equal(inbox.children[0].children[0].textContent, 'Camille');

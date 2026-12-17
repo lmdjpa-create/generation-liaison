@@ -170,6 +170,8 @@
         .today-inbox-list { display: grid; gap: 8px; max-height: 22rem; overflow-y: auto; overscroll-behavior: contain; }
         .form-card .today-inbox-item { display: grid; gap: 4px; width: 100%; padding: 14px; border: 1px solid #c8d8d1; border-radius: 14px; background: #fff; color: #18352e; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
         .today-inbox-item[hidden] { display: none; }
+        .form-card .today-inbox-item:focus-visible { outline: 3px solid #163b72; outline-offset: 3px; }
+        .today-inbox-action { color: #17684f; font-weight: 700; text-decoration: underline; }
         .form-card button.today-inbox-filter { min-height: 48px; margin: 4px 0 8px; border: 2px solid #17684f; background: #fff; color: #17684f; }
         .form-card .today-inbox-item.unread { border-left: 5px solid #17684f; background: #edf8f2; }
         :is(#screen-aidant, #screen-pro) .form-card button.today-inbox-item:not(.rating-pill) { background: #fff; color: #18352e; }
@@ -2460,6 +2462,7 @@
         <div id="staff-shortcuts" class="action-tiles">
             <button type="button" class="action-tile" onclick="chargerResidentsSoignant(); document.getElementById('care-staff-resident').focus()"><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">👥</span><span>Résidents</span></button>
             <button type="button" class="action-tile" onclick="chargerCarnetEtablissement('staff'); document.getElementById('care-staff-status').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'})"><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">📒</span><span>Carnet</span></button>
+            <button type="button" class="action-tile" onclick="ouvrirMessagesRecusSoignant()"><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">💬</span><span>Messages reçus</span></button>
             <button type="button" class="action-tile" onclick="document.getElementById('care-staff-qr-details').open = true; document.getElementById('care-staff-qr-details').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'})"><span class="tile-icon" aria-hidden="true" style="background:#fff1d8;">▦</span><span>QR carnet</span></button>
             <button type="button" class="action-tile" onclick="document.getElementById('staff-louis-details').open = true; document.getElementById('staff-louis-details').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'})"><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span><span>Lia</span></button>
         </div>
@@ -3124,16 +3127,21 @@
         <div id="messages-aidant">
             <details class="senior-disclosure senior-explanation" data-help-for="#message-open-aidant">
                 <summary>Explications</summary>
-                <div class="gl-help-bubble"><p class="helper-text">La messagerie est gratuite. Pour échanger avec un contact, ajoutez-vous mutuellement, sauf si vous êtes déjà associés comme senior et aidant. Pour une urgence, appelez les secours.</p></div>
+                <div class="gl-help-bubble"><p class="helper-text">La messagerie est gratuite. Pour échanger avec un contact, ajoutez-vous mutuellement, sauf si vous êtes déjà associés comme senior et aidant. Pour une urgence, appelez les secours.</p>
+                <p class="helper-text">Les messages affichés sont marqués comme lus à l’ouverture. Le filtre non lu charge jusqu’à 100 messages à la fois.</p></div>
             </details>
             <p class="helper-text">Pour une urgence, appelez les secours.</p>
             <label for="message-contact-aidant">Correspondant</label>
             <select id="message-contact-aidant" aria-label="Choisir un correspondant"></select>
             <button id="message-open-aidant" type="button" onclick="ouvrirConversation('aidant')">Ouvrir les messages</button>
             <label for="message-filter-aidant">Afficher les messages</label>
-            <select id="message-filter-aidant"><option value="all">Tous les messages</option><option value="received">Messages reçus</option><option value="sent">Messages envoyés</option></select>
+            <select id="message-filter-aidant"><option value="all">Tous les messages</option><option value="unread">Messages non lus</option><option value="received">Messages reçus</option><option value="sent">Messages envoyés</option></select>
             <div id="message-list-aidant" aria-live="polite"></div>
             <p id="message-filter-status-aidant" role="status" hidden></p>
+            <div id="message-more-unread-aidant" hidden>
+                <p class="helper-text">D’autres messages non lus sont disponibles. Après avoir lu ceux affichés, actualisez la liste.</p>
+                <button type="button" onclick="ouvrirConversation('aidant')">Actualiser les messages non lus</button>
+            </div>
             <form id="message-form-aidant">
                 <label for="message-text-aidant">Votre message</label>
                 <textarea id="message-text-aidant" maxlength="2000" required></textarea>
@@ -3164,16 +3172,21 @@
         <div id="messages-pro">
             <details class="senior-disclosure senior-explanation" data-help-for="#message-open-pro">
                 <summary>Explications</summary>
-                <div class="gl-help-bubble"><p class="helper-text">La messagerie est gratuite. Pour échanger avec un contact, ajoutez-vous mutuellement, sauf si vous êtes déjà associés comme senior et aidant. Pour une urgence, appelez les secours.</p></div>
+                <div class="gl-help-bubble"><p class="helper-text">La messagerie est gratuite. Pour échanger avec un contact, ajoutez-vous mutuellement, sauf si vous êtes déjà associés comme senior et aidant. Pour une urgence, appelez les secours.</p>
+                <p class="helper-text">Les messages affichés sont marqués comme lus à l’ouverture. Le filtre non lu charge jusqu’à 100 messages à la fois.</p></div>
             </details>
             <p class="helper-text">Pour une urgence, appelez les secours.</p>
             <label for="message-contact-pro">Correspondant</label>
             <select id="message-contact-pro" aria-label="Choisir un correspondant"></select>
             <button id="message-open-pro" type="button" onclick="ouvrirConversation('pro')">Ouvrir les messages</button>
             <label for="message-filter-pro">Afficher les messages</label>
-            <select id="message-filter-pro"><option value="all">Tous les messages</option><option value="received">Messages reçus</option><option value="sent">Messages envoyés</option></select>
+            <select id="message-filter-pro"><option value="all">Tous les messages</option><option value="unread">Messages non lus</option><option value="received">Messages reçus</option><option value="sent">Messages envoyés</option></select>
             <div id="message-list-pro" aria-live="polite"></div>
             <p id="message-filter-status-pro" role="status" hidden></p>
+            <div id="message-more-unread-pro" hidden>
+                <p class="helper-text">D’autres messages non lus sont disponibles. Après avoir lu ceux affichés, actualisez la liste.</p>
+                <button type="button" onclick="ouvrirConversation('pro')">Actualiser les messages non lus</button>
+            </div>
             <form id="message-form-pro">
                 <label for="message-text-pro">Votre message</label>
                 <textarea id="message-text-pro" maxlength="2000" required></textarea>
@@ -4078,6 +4091,7 @@
     let notificationReadEntries = [];
     let openMessageConversations = {};
     let seniorMessageLoadRevision = 0;
+    const messageLoadRevisions = { aidant: 0, pro: 0 };
     let planningLoadId = 0;
     let servicePlanningLoadId = 0;
     let calendarView = 'day';
@@ -12124,12 +12138,12 @@
         const select = document.getElementById(`message-contact-${role}`);
         select.value = message.senderUserId;
         appliquerChangementCorrespondantMessage(role);
-        document.getElementById(`message-filter-${role}`).value = role === 'senior' ? 'unread' : 'all';
+        document.getElementById(`message-filter-${role}`).value = role === 'senior' || message.unreadCount > 0 ? 'unread' : 'all';
         if (!select.value) {
             showToast('Ce correspondant n’est plus associé à votre compte.', false);
             return;
         }
-        if (await ouvrirConversation(role, role === 'senior' && message.unreadCount > 0 ? '' : message.id)) {
+        if (await ouvrirConversation(role, message.unreadCount > 0 ? '' : message.id)) {
             document.getElementById(`messages-${role}`).scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth' });
         }
     }
@@ -12198,9 +12212,7 @@
         if (!container.children.length) container.textContent = window.generationLiaisonTranslate('Chargement des messages…');
         try {
             const [inbox, safety] = await Promise.allSettled([
-                planningRequest(role === 'senior'
-                    ? '/api/messages/inbox?view=conversations&unreadFirst=1'
-                    : '/api/messages/inbox?view=conversations'),
+                planningRequest('/api/messages/inbox?view=conversations&unreadFirst=1'),
                 ...(role === 'aidant' ? [planningRequest('/api/messages/safety-alerts')] : [])
             ]);
             if (connectedUser?.id !== userId || connectedUser?.role !== role || loadId !== inboxLoadId) return;
@@ -12251,25 +12263,24 @@
                 const readStatus = message.safety ? '' : message.readAt
                     ? ` · ${window.generationLiaisonTranslate('Ouvert le')} ${formatDateTime(message.readAt)}`
                     : ` · ${window.generationLiaisonTranslate(message.read ? 'Lu' : 'Non lu')}`;
-                const unreadStatus = message.unreadCount > 0 && message.read
+                const unreadStatus = message.unreadCount > 0 && (message.read || message.unreadCount > 1)
                     ? ` · ${message.unreadCount} ${window.generationLiaisonTranslate(message.unreadCount > 1 ? 'messages non lus dans cette conversation' : 'message non lu dans cette conversation')}`
                     : '';
                 button.append(makeTextElement('small', `${timestamp}${readStatus}${unreadStatus}`));
+                const action = window.generationLiaisonTranslate(message.safety ? 'Voir le message automatique' : 'Ouvrir la conversation');
+                button.append(makeTextElement('span', action, 'today-inbox-action'));
                 if (typeof button.setAttribute === 'function') {
                     button.setAttribute(
                         'aria-label',
-                        `${conversationName}. ${preview}${message.unreadCount > 0
-                            ? `. ${message.unreadCount} ${window.generationLiaisonTranslate(message.unreadCount > 1 ? 'messages non lus' : 'message non lu')}`
-                            : ''}`
+                        `${conversationName}. ${preview}. ${timestamp}${readStatus}${unreadStatus}. ${action}`
                     );
                 }
                 button.addEventListener('click', () => ouvrirMessageDepuisBoite(role, message));
                 container.append(button);
             });
             if (inbox.status === 'fulfilled' && inbox.value.hasMore) {
-                container.append(makeTextElement('p', window.generationLiaisonTranslate(role === 'senior'
-                    ? 'Jusqu’à 20 conversations sont affichées, en priorité celles avec des messages non lus. Retrouvez les autres dans Messages en choisissant un correspondant.'
-                    : 'Les 20 conversations les plus récentes sont affichées. Retrouvez les autres dans Messages en choisissant un correspondant.'), 'helper-text'));
+                container.append(makeTextElement('p', window.generationLiaisonTranslate(
+                    'Jusqu’à 20 conversations sont affichées, en priorité celles avec des messages non lus. Retrouvez les autres dans Messages en choisissant un correspondant.'), 'helper-text'));
             }
             if (inbox.status === 'rejected') {
                 container.append(makeTextElement('p', window.generationLiaisonTranslate('Les conversations n’ont pas pu être chargées.'), 'helper-text'));
@@ -12350,6 +12361,7 @@
             const status = document.getElementById(`message-filter-status-${role}`);
             status.hidden = true;
             status.textContent = '';
+            document.getElementById(`message-more-unread-${role}`).hidden = true;
         }
         for (const role of ['staff', 'aidant']) {
             document.getElementById(`care-message-filter-${role}`).value = 'all';
@@ -12370,22 +12382,19 @@
         }
         stopReadAloud();
         const userId = connectedUser?.id;
-        const loadRevision = role === 'senior' ? ++seniorMessageLoadRevision : 0;
-        const sessionRevision = role === 'senior' ? authenticatedViewRevision : 0;
+        const loadRevision = role === 'senior' ? ++seniorMessageLoadRevision : ++messageLoadRevisions[role];
+        const sessionRevision = authenticatedViewRevision;
         const filter = document.getElementById(`message-filter-${role}`);
         const requestedFilter = filter.value;
+        const current = () => connectedUser?.id === userId && connectedUser?.role === role &&
+            select.value === contactId && isCurrent() && sessionRevision === authenticatedViewRevision &&
+            loadRevision === (role === 'senior' ? seniorMessageLoadRevision : messageLoadRevisions[role]);
         try {
             let query = focusId ? `?focus=${encodeURIComponent(focusId)}` : '';
-            if (role === 'senior' && requestedFilter === 'unread') query += `${query ? '&' : '?'}view=unread`;
+            if (requestedFilter === 'unread') query += `${query ? '&' : '?'}view=unread`;
             const result = await seniorLinksRequest(`/api/messages/${encodeURIComponent(contactId)}${query}`);
-            if (role === 'senior' && connectedUser?.id === userId && connectedUser?.role === role &&
-                select.value === contactId && isCurrent() && loadRevision === seniorMessageLoadRevision &&
-                sessionRevision === authenticatedViewRevision && requestedFilter !== filter.value) {
-                return ouvrirConversation(role, '', isCurrent);
-            }
-            if (connectedUser?.id !== userId || connectedUser?.role !== role || select.value !== contactId || !isCurrent() ||
-                (role === 'senior' && (loadRevision !== seniorMessageLoadRevision ||
-                    sessionRevision !== authenticatedViewRevision || requestedFilter !== filter.value))) return false;
+            if (current() && requestedFilter !== filter.value) return ouvrirConversation(role, '', isCurrent);
+            if (!current()) return false;
             if (focusId && !result.messages.some(message => message.id === focusId && !message.mine)) {
                 status.textContent = window.generationLiaisonTranslate('Ce message n’est plus disponible.');
                 return false;
@@ -12395,15 +12404,13 @@
                 filter.value = 'all';
                 return ouvrirConversation(role, focusId, isCurrent);
             }
-            if (role === 'senior') {
-                document.getElementById('message-more-unread-senior').hidden =
-                    filter.value !== 'unread' || !result.hasMore;
-            }
+            document.getElementById(`message-more-unread-${role}`).hidden =
+                filter.value !== 'unread' || !result.hasMore;
             reinitialiserPhotoMessages();
             container.replaceChildren();
             if (role === 'senior') container.setAttribute('data-loaded-filter', filter.value);
             if (!result.messages.length) container.append(makeTextElement('p', window.generationLiaisonTranslate(
-                role === 'senior' && filter.value === 'unread'
+                filter.value === 'unread'
                     ? 'Aucun message non lu dans cette conversation.' : 'Aucun message pour le moment.'), 'helper-text'));
             const contactIds = Array.from(select.options, option => option.value).filter(Boolean).sort();
             const contactHue = (contactIds.indexOf(contactId) * 137.5) % 360;
@@ -12496,15 +12503,14 @@
                 await seniorLinksRequest(`/api/messages/${encodeURIComponent(contactId)}/read`, {
                     method: 'PATCH', body: { ids: unread }
                 });
-                if (connectedUser?.id !== userId || connectedUser?.role !== role || select.value !== contactId || !isCurrent()) return false;
+                if (!current() || requestedFilter !== filter.value) return false;
                 chargerNotifications();
             }
             openMessageConversations[role] = contactId;
             status.textContent = '';
             return true;
         } catch (error) {
-            if (connectedUser?.id === userId && connectedUser?.role === role && select.value === contactId && isCurrent() &&
-                (role !== 'senior' || (loadRevision === seniorMessageLoadRevision && sessionRevision === authenticatedViewRevision))) {
+            if (current() && requestedFilter === filter.value) {
                 status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les messages.');
             } else {
                 console.error('Chargement de conversation devenu obsolète :', error);
@@ -14021,6 +14027,7 @@
         }
         document.getElementById(`message-list-${role}`).replaceChildren();
         document.getElementById(`message-filter-status-${role}`).hidden = true;
+        document.getElementById(`message-more-unread-${role}`).hidden = true;
     }
 
     function actualiserConnexionMessagerie() {
@@ -14078,6 +14085,7 @@
     function rafraichirConversationVisible() {
         const role = connectedUser?.role;
         if (!role || !openMessageConversations[role]) return;
+        if (role !== 'senior' && document.getElementById(`message-filter-${role}`).value === 'unread') return;
         const userId = connectedUser.id;
         const select = document.getElementById(`message-contact-${role}`);
         const container = document.getElementById(`message-list-${role}`);
@@ -14170,7 +14178,8 @@
             }
             if (typeof mettreAJourCompteurMessage === 'function') mettreAJourCompteurMessage(role);
             let refreshed = true;
-            if (select.value === contactId && (!selected.length || selected.some(input => input.value === contactId))) {
+            if (select.value === contactId && (!selected.length || selected.some(input => input.value === contactId)) &&
+                (role === 'senior' || document.getElementById(`message-filter-${role}`).value !== 'unread')) {
                 refreshed = await ouvrirConversation(role);
             }
             if (connectedUser?.id === userId && connectedUser?.role === role) {
@@ -17720,6 +17729,23 @@
         if (event.target.open && event.target === event.currentTarget) chargerCarnetEtablissement('aidant');
     });
 
+    function ouvrirMessagesRecusSoignant() {
+        if (connectedUser?.role !== 'staff') return;
+        const filter = document.getElementById('care-message-filter-staff');
+        filter.value = 'received';
+        appliquerFiltreMessages(document.getElementById('care-staff-entries'), filter,
+            document.getElementById('care-message-filter-status-staff'));
+        const resident = document.getElementById('care-staff-resident');
+        if (resident.value) {
+            void chargerCarnetEtablissement('staff');
+            filter.focus();
+        } else {
+            document.getElementById('care-staff-status').textContent =
+                window.generationLiaisonTranslate('Choisissez un résident, puis affichez son carnet.');
+            resident.focus();
+        }
+    }
+
     async function chargerCarnetEtablissement(role, before = '') {
         if (connectedUser?.role !== role) return;
         const userId = connectedUser.id;
@@ -20078,7 +20104,7 @@
             });
             document.getElementById(`message-filter-${role}`).addEventListener('change', () => {
                 const filter = document.getElementById(`message-filter-${role}`);
-                if (role === 'senior') document.getElementById('message-more-unread-senior').hidden = true;
+                document.getElementById(`message-more-unread-${role}`).hidden = true;
                 appliquerFiltreMessages(document.getElementById(`message-list-${role}`), filter,
                     document.getElementById(`message-filter-status-${role}`));
                 const contact = document.getElementById(`message-contact-${role}`).value;

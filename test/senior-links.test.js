@@ -3799,6 +3799,17 @@ test('private messages require an active senior link and confirm reading only to
   await db.query(`INSERT INTO app_private_messages (id, sender_id, recipient_id, body)
     SELECT gen_random_uuid(), $1, $2, 'réponse' FROM generate_series(1, 101)`,
   [senior.user.id, aidant.user.id]);
+  const oldForAidant = (await db.query(`SELECT id FROM app_private_messages
+    WHERE sender_id = $1 AND recipient_id = $2 LIMIT 1`, [senior.user.id, aidant.user.id])).rows[0].id;
+  await db.query(`UPDATE app_private_messages SET
+    read_at = CASE WHEN id = $3 THEN NULL ELSE CURRENT_TIMESTAMP END,
+    created_at = CASE WHEN id = $3 THEN CURRENT_TIMESTAMP - INTERVAL '2 days' ELSE created_at END
+    WHERE sender_id = $1 AND recipient_id = $2`, [senior.user.id, aidant.user.id, oldForAidant]);
+  const recentForAidant = await request(messages, { user: aidant });
+  assert.equal(recentForAidant.data.messages.some(message => message.id === oldForAidant), false);
+  const unreadForAidant = await request(`${messages}?view=unread`, { user: aidant });
+  assert.deepEqual(unreadForAidant.data.messages.map(message => message.id), [oldForAidant]);
+  assert.equal((await request(`${messages}?view=unread`, { user: stranger })).status, 403);
   const recentForSenior = await request(`/api/messages/${aidant.user.id}`, { user: senior });
   assert.equal(recentForSenior.data.messages.some(message => message.id === sent.data.id), false);
   const unreadForSenior = await request(`/api/messages/${aidant.user.id}?view=unread`, { user: senior });
