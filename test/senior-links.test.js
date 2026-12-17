@@ -4366,6 +4366,40 @@ test('birthdays validate dates, recur annually and remind only the owner with th
   assert.equal(await createDueBirthdayReminder(pool, notify, new Date('2029-02-28T08:00:00Z')), false);
 });
 
+test('personal appointments validate and store the requested reminder delay', async () => {
+  const user = await register('agenda-reminders@example.test', 'senior');
+  const base = { title: 'Rendez-vous', start: '2027-06-15T12:00:00Z', durationMinutes: 60 };
+  for (const reminderMinutes of [0, 30, 61, '60', -60, 2880]) {
+    assert.equal((await request('/api/agenda/events', { user, body: { ...base, reminderMinutes } })).status, 400);
+  }
+  for (const reminderMinutes of [null, 60, 120, 480, 720, 1440]) {
+    const result = await request('/api/agenda/events', { user, body: { ...base, reminderMinutes } });
+    assert.equal(result.status, 201);
+    const { rows } = await db.query('SELECT reminder_minutes FROM app_personal_events WHERE id = $1', [result.data.id]);
+    assert.equal(rows[0].reminder_minutes, reminderMinutes);
+  }
+  const legacy = await request('/api/agenda/events', { user, body: base });
+  assert.equal(legacy.status, 201);
+  assert.equal((await db.query('SELECT reminder_minutes FROM app_personal_events WHERE id = $1', [legacy.data.id])).rows[0].reminder_minutes, null);
+});
+
+test('deleting a personal appointment removes its reminders only for its owner', async () => {
+  const owner = await register('agenda-reminder-owner@example.test', 'senior');
+  const other = await register('agenda-reminder-other@example.test', 'senior');
+  const event = await request('/api/agenda/events', {
+    user: owner, body: { title: 'Rendez-vous', start: '2027-06-15T12:00:00Z', durationMinutes: 60, reminderMinutes: 60 }
+  });
+  const notificationId = randomUUID();
+  await db.query(`INSERT INTO app_notifications
+    (id, user_id, notification_type, title, message, entity_type, entity_id)
+    VALUES ($1, $2, 'agenda_reminder', 'Rappel', 'Rendez-vous', 'personal_event', $3)`,
+  [notificationId, owner.user.id, event.data.id]);
+  assert.equal((await request(`/api/agenda/events/${event.data.id}`, { user: other, method: 'DELETE' })).status, 404);
+  assert.equal((await db.query('SELECT id FROM app_notifications WHERE id = $1', [notificationId])).rows.length, 1);
+  assert.equal((await request(`/api/agenda/events/${event.data.id}`, { user: owner, method: 'DELETE' })).status, 200);
+  assert.equal((await db.query('SELECT id FROM app_notifications WHERE id = $1', [notificationId])).rows.length, 0);
+});
+
 test('registration requires a birth date and adds it to the agenda and shared agenda', async () => {
   const base = {
     name: 'Naissance Test', email: 'birth-required@example.test', password: 'a-test-password-123',
@@ -4540,6 +4574,8 @@ async function verifyPublicOutingSaved(t, role) {
   assert.equal(prepared.title, 'Vide-grenier — Auch', JSON.stringify({ prepared, errors: page.errors }));
   assert.equal(await page.evaluate("document.getElementById('personal-event-start').value"), '2099-07-15T14:30');
   assert.equal(await page.evaluate("document.getElementById('personal-event-duration').value"), '90');
+  assert.equal(await page.evaluate("document.getElementById('personal-event-reminder').value"), '60');
+  await page.evaluate("document.getElementById('personal-event-reminder').value = '120'");
   assert.equal((await request(calendar, { user })).data.events.length, 0);
   assert.equal(await page.evaluate("document.getElementById('agenda-calendar-details').open"), false);
   await page.click('#personal-event-form button[type=submit]');
@@ -4551,6 +4587,7 @@ async function verifyPublicOutingSaved(t, role) {
   assert.equal(saved[0].title, 'Vide-grenier — Auch');
   assert.equal(saved[0].scheduledAt, '2099-07-15T12:30:00.000Z');
   assert.equal(saved[0].durationMinutes, 90);
+  assert.equal((await db.query('SELECT reminder_minutes FROM app_personal_events WHERE id = $1', [saved[0].id])).rows[0].reminder_minutes, 120);
   assert.equal((await request(calendar, { user: other })).data.events.length, 0);
   const returned = await browser.page(`${baseUrl}/app-mobile.html#${hash}`,
     "document.getElementById('public-event-offer')?.hidden === false && document.getElementById('screen-agenda')?.classList.contains('active')");

@@ -303,6 +303,17 @@ async function sendPush(delivery) {
 }
 
 async function deliver(delivery) {
+  if (delivery.notification_type === 'agenda_reminder') {
+    const { rows } = await delivery.pool.query(
+      `SELECT 1 FROM app_personal_events event
+       JOIN app_users owner ON owner.id = event.owner_user_id AND owner.is_active = TRUE
+       WHERE event.id = $2 AND event.owner_user_id = $1 AND event.reminder_minutes IS NOT NULL
+         AND event.reminder_last_notification_id = $3
+         AND event.reminder_last_occurrence > CURRENT_TIMESTAMP`,
+      [delivery.user_id, delivery.entity_id, delivery.notification_id]
+    );
+    if (!rows.length) return false;
+  }
   if (delivery.notification_type === 'birthday_reminder') {
     const { rows } = await delivery.pool.query(
       `SELECT 1 FROM app_personal_events event

@@ -16,6 +16,7 @@ const { startTaskReminderWorker } = require('./task-reminders');
 const { startDiscoveryReminderWorker } = require('./discovery-reminders');
 const { startDailyDigestWorker } = require('./daily-digest');
 const { startBirthdayReminderWorker } = require('./birthday-reminders');
+const { startAgendaReminderWorker } = require('./agenda-reminders');
 const { createPlanningGoogleSync } = require('./planning-google-sync');
 const { searchGooglePlaces, mergeExternalProfessionals } = require('./google-directory');
 const {
@@ -10128,6 +10129,7 @@ app.post('/api/agenda/events', requireAuth, async (req, res) => {
     : new Date(start);
   const duration = Number(req.body?.durationMinutes);
   const recurrence = req.body?.recurrence === undefined ? 'none' : req.body.recurrence;
+  const reminderMinutes = req.body?.reminderMinutes === undefined ? null : req.body.reminderMinutes;
   if (!title || title.length > 120) {
     return res.status(400).json({ error: 'Indiquez un titre de 120 caractères maximum.' });
   }
@@ -10140,12 +10142,15 @@ app.post('/api/agenda/events', requireAuth, async (req, res) => {
   if (!['none', 'weekly', 'monthly', 'yearly'].includes(recurrence)) {
     return res.status(400).json({ error: 'Choisissez une répétition valide.' });
   }
+  if (reminderMinutes !== null && ![60, 120, 480, 720, 1440].includes(reminderMinutes)) {
+    return res.status(400).json({ error: 'Choisissez un délai de rappel valide.' });
+  }
   try {
     const id = randomUUID();
     await pool.query(
-      `INSERT INTO app_personal_events (id, owner_user_id, title, starts_at, duration_minutes, recurrence)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [id, req.authUser.id, title, startsAt.toISOString(), duration, recurrence]
+      `INSERT INTO app_personal_events (id, owner_user_id, title, starts_at, duration_minutes, recurrence, reminder_minutes)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [id, req.authUser.id, title, startsAt.toISOString(), duration, recurrence, reminderMinutes]
     );
     res.status(201).json({ id });
   } catch (error) {
@@ -10163,7 +10168,7 @@ app.delete('/api/agenda/events/:id', requireAuth, async (req, res) => {
          DELETE FROM app_personal_events WHERE id = $1 AND owner_user_id = $2 RETURNING id
        ), deleted_notifications AS (
          DELETE FROM app_notifications notification USING removed
-         WHERE notification.user_id = $2 AND notification.entity_type = 'birthday'
+         WHERE notification.user_id = $2 AND notification.entity_type IN ('birthday', 'personal_event')
            AND notification.entity_id = removed.id
        )
        SELECT id FROM removed`,
@@ -11219,6 +11224,7 @@ if (require.main === module) {
         startDailyDigestWorker(pool, notificationDelivery.sendDailyDigestEmail);
       }
       startBirthdayReminderWorker(pool, insertAppNotification);
+      startAgendaReminderWorker(pool, insertAppNotification);
       startSiteAlertWorker(pool, siteMonitor, fullAdminEmails, insertAppNotification);
       startDirectoryBookingCleanup();
       startPlanningGoogleSync();

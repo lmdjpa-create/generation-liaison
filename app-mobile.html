@@ -3801,7 +3801,8 @@
             <label for="personal-event-start">Date et heure de Paris</label>
             <input id="personal-event-start" type="datetime-local" aria-label="Date et heure de Paris" required>
             <p class="helper-text">Saisissez l’heure de Paris, même si vous vous trouvez dans un autre fuseau horaire.</p>
-            <input id="personal-event-duration" type="number" min="5" max="1440" step="5" value="60" aria-label="Durée en minutes" required>
+            <label for="personal-event-duration">Durée en minutes</label>
+            <input id="personal-event-duration" type="number" min="5" max="1440" step="5" value="60" required>
             <label for="personal-event-recurrence">Répéter</label>
             <select id="personal-event-recurrence">
                 <option value="none">Une seule fois</option>
@@ -3810,6 +3811,16 @@
                 <option value="yearly">Chaque année</option>
             </select>
             <p class="helper-text">Si le jour n’existe pas dans un mois ou une année, le rendez-vous est placé le dernier jour du mois.</p>
+            <label for="personal-event-reminder">Rappel avant le rendez-vous</label>
+            <select id="personal-event-reminder">
+                <option value="">Aucun rappel</option>
+                <option value="60" selected>1 heure avant</option>
+                <option value="120">2 heures avant</option>
+                <option value="480">8 heures avant</option>
+                <option value="720">12 heures avant</option>
+                <option value="1440">24 heures avant</option>
+            </select>
+            <p class="helper-text">Le rappel apparaît dans vos messages si le service est disponible. Sur l’appareil, son affichage et son éventuel son dépendent des notifications autorisées et ne sont pas garantis.</p>
             <button type="submit">Ajouter</button>
         </form>
         <p id="personal-event-message" class="helper-text" aria-live="polite"></p>
@@ -20392,7 +20403,9 @@
                     title,
                     start: startValue,
                     durationMinutes: Number(document.getElementById('personal-event-duration').value),
-                    recurrence: document.getElementById('personal-event-recurrence').value
+                    recurrence: document.getElementById('personal-event-recurrence').value,
+                    reminderMinutes: document.getElementById('personal-event-reminder').value
+                        ? Number(document.getElementById('personal-event-reminder').value) : null
                 } });
                 if (revision !== calendarRevision) return;
                 definirMessageFormulaireAgenda(message, 'Rendez-vous ajouté.', true);
@@ -20407,7 +20420,7 @@
                 afficherErreurFormulaireAgenda(message, error, 'Impossible d’ajouter le rendez-vous.', [
                     'Accès à l’agenda non autorisé.', 'Indiquez un titre de 120 caractères maximum.',
                     'Choisissez une date et une heure valides.', 'Choisissez une durée entre 5 minutes et 24 heures.',
-                    'Choisissez une répétition valide.', 'Impossible d’enregistrer le rendez-vous.'
+                    'Choisissez une répétition valide.', 'Choisissez un délai de rappel valide.', 'Impossible d’enregistrer le rendez-vous.'
                 ]);
             } finally {
                 if (revision === calendarRevision) button.disabled = false;

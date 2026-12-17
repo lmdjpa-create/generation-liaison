@@ -341,6 +341,15 @@ test('queued birthday reminders are skipped after deletion', async () => {
   assert.equal(updates[0][1], 'skipped');
 });
 
+test('queued agenda reminders are private and skipped when no longer eligible', async () => {
+  const eligible = await deliverSms(true, true, 'agenda_reminder');
+  assert.equal(eligible.sends.length, 1);
+  assert.doesNotMatch(eligible.sends[0].body, /task|rendez-vous privé/u);
+  const revoked = await deliverSms(true, false, 'agenda_reminder');
+  assert.equal(revoked.sends.length, 0);
+  assert.equal(revoked.updates[0][1], 'skipped');
+});
+
 test('external notifications use fixed text across channels while keeping urgent alerts identifiable', async () => {
   const sent = { native: [], web: [], sms: [], email: [] };
   const mocks = {
