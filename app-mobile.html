@@ -3820,7 +3820,7 @@
                 <option value="720">12 heures avant</option>
                 <option value="1440">24 heures avant</option>
             </select>
-            <p class="helper-text">Le rappel apparaît dans vos messages si le service est disponible. Sur l’appareil, son affichage et son éventuel son dépendent des notifications autorisées et ne sont pas garantis.</p>
+            <p class="helper-text">Le rappel apparaît sur votre accueil si le service est disponible. Sur l’appareil, son affichage et son éventuel son dépendent des notifications autorisées et ne sont pas garantis.</p>
             <button type="submit">Ajouter</button>
         </form>
         <p id="personal-event-message" class="helper-text" aria-live="polite"></p>
@@ -11323,6 +11323,22 @@
         });
     }
 
+    function actualiserLangueRappelsAgenda() {
+        document.querySelectorAll('[data-agenda-notice-title]').forEach(card => {
+            const content = window.generationLiaisonTranslateAgendaReminder({
+                type: 'agenda_reminder',
+                title: card.dataset.agendaNoticeTitle,
+                message: card.dataset.agendaNoticeMessage
+            });
+            card.querySelector('strong').textContent = content.title;
+            card.querySelector('p').textContent = content.message;
+            const readStatus = card.querySelector('small span');
+            if (readStatus) readStatus.textContent = window.generationLiaisonTranslate(
+                card.dataset.agendaNoticeRead === 'true' ? 'Lu' : 'Non lu'
+            );
+        });
+    }
+
     async function demanderNotificationsAutomatiquement(user) {
         const userId = user.id;
         const role = user.role;
@@ -11891,6 +11907,9 @@
                             if (current.card.dataset?.visitNoticeTitle !== undefined) {
                                 current.card.dataset.visitNoticeRead = 'true';
                             }
+                            if (current.card.dataset?.agendaNoticeTitle !== undefined) {
+                                current.card.dataset.agendaNoticeRead = 'true';
+                            }
                             current.status.textContent = window.generationLiaisonTranslate('Lu');
                         }
                         return false;
@@ -12053,17 +12072,25 @@
                 const videoInvitationPending = notification.type === 'video_call_invite' &&
                     notification.entityStatus === 'ringing';
                 const careVisitChanged = notification.type === 'care_visit_changed';
+                const agendaReminder = notification.type === 'agenda_reminder' &&
+                    ['senior', 'aidant', 'pro'].includes(role) && !notification.read;
                 const associationNotice = ['senior', 'aidant'].includes(role) &&
                     ['senior_link_request', 'senior_link_decision'].includes(notification.type);
                 if (notification.type === 'senior_link_decision' && notification.associationReviewed) return;
-                if (!careInvitationPending && !serviceInvitationPending && !careVisitChanged && !videoInvitationPending && !associationNotice) return;
+                if (!careInvitationPending && !serviceInvitationPending && !careVisitChanged && !videoInvitationPending && !associationNotice && !agendaReminder) return;
                 const card = document.createElement('article');
                 card.className = `notification-card notification-bubble${notification.read ? '' : ' unread'}`;
-                const content = careVisitChanged ? window.generationLiaisonTranslateVisitNotice(notification) : notification;
+                const content = careVisitChanged ? window.generationLiaisonTranslateVisitNotice(notification)
+                    : agendaReminder ? window.generationLiaisonTranslateAgendaReminder(notification) : notification;
                 if (careVisitChanged) {
                     card.dataset.visitNoticeTitle = notification.title;
                     card.dataset.visitNoticeMessage = notification.message;
                     card.dataset.visitNoticeRead = String(notification.read);
+                }
+                if (agendaReminder) {
+                    card.dataset.agendaNoticeTitle = notification.title;
+                    card.dataset.agendaNoticeMessage = notification.message;
+                    card.dataset.agendaNoticeRead = String(notification.read);
                 }
                 const title = makeTextElement('strong', content.title);
                 const message = makeTextElement('p', content.message, 'helper-text');
@@ -12083,6 +12110,34 @@
                 }
                 if (careVisitChanged) {
                     ajouterFermerNotification(card);
+                    container.append(card);
+                    return;
+                }
+                if (agendaReminder) {
+                    const open = document.createElement('button');
+                    open.type = 'button';
+                    afficherTexteNotification(open, 'Voir mon agenda');
+                    open.addEventListener('click', () => { if (isCurrentSession()) ouvrirAgenda(); });
+                    const close = document.createElement('button');
+                    close.type = 'button';
+                    close.className = 'notification-card-close';
+                    afficherTexteNotification(close, 'Fermer');
+                    close.addEventListener('click', async () => {
+                        if (!isCurrentSession() || close.disabled) return;
+                        close.disabled = true;
+                        try {
+                            await planningRequest(`/api/notifications/${encodeURIComponent(notification.id)}`, {
+                                method: 'PATCH', body: { read: true }, includeSenior: false
+                            });
+                            if (isCurrentSession()) await chargerNotifications();
+                        } catch (error) {
+                            if (isCurrentSession()) showToast(window.generationLiaisonTranslateError(error.message, 'Impossible de fermer cette notification.'), false, false);
+                            else console.error('Fermeture de rappel devenue obsolète :', error);
+                        } finally {
+                            if (isCurrentSession()) close.disabled = false;
+                        }
+                    });
+                    card.append(open, close);
                     container.append(card);
                     return;
                 }
@@ -20185,12 +20240,16 @@
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueReglagesGoogle);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueNotifications);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueAvisVisites);
+        window.addEventListener('generationliaisonlanguagechange', actualiserLangueRappelsAgenda);
         window.addEventListener('generationliaisonlanguagechange', synchroniserLangueAbonnementPush);
         traduireTextesJeux();
         function contenuNotification(notification) {
             const unchanged = { title: notification.title, message: notification.message };
             if (notification.type === 'care_visit_changed') {
                 return window.generationLiaisonTranslateVisitNotice(notification);
+            }
+            if (notification.type === 'agenda_reminder') {
+                return window.generationLiaisonTranslateAgendaReminder(notification);
             }
             if (notification.type === 'discovery_reminder' &&
                 notification.title === 'Découvrir l’application' &&
@@ -20261,6 +20320,10 @@
                 if (notification.type === 'care_visit_changed') {
                     card.dataset.visitNoticeTitle = notification.title;
                     card.dataset.visitNoticeMessage = notification.message;
+                }
+                if (notification.type === 'agenda_reminder') {
+                    card.dataset.agendaNoticeTitle = notification.title;
+                    card.dataset.agendaNoticeMessage = notification.message;
                 }
                 card.append(makeTextElement('strong', content.title));
                 card.append(makeTextElement('p', content.message));

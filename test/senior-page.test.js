@@ -3100,6 +3100,72 @@ test('pending invitations retain actions and are read when visible', async () =>
   }
 });
 
+test('unread personal reminders appear on each home and can be closed or opened', async () => {
+  for (const role of ['senior', 'aidant', 'pro']) {
+    let authorization = 'Bearer session';
+    let read = false;
+    let fail = true;
+    const calls = [];
+    const node = () => ({
+      children: [], dataset: {}, classList: { remove() {} },
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; },
+      addEventListener(event, callback) { this[event] = callback; }
+    });
+    const container = node();
+    const errors = [];
+    const context = {
+      connectedUser: { id: 'user', role }, notificationLoadId: 0, notificationCountLoadId: 0,
+      notificationReadEntries: [], invitationResponsesPending: new Map(),
+      authHeaders: () => ({ Authorization: authorization }),
+      document: { getElementById: () => container, createElement: node },
+      window: {
+        generationLiaisonTranslate: text => text,
+        generationLiaisonTranslateAgendaReminder: notice => ({ title: notice.title, message: notice.message }),
+        generationLiaisonTranslateError: message => message
+      },
+      clearTimeout() {}, surveillerNotificationsVisibles() {}, actualiserCompteurNotifications() {},
+      formatDateTime: () => 'date',
+      makeTextElement: (tag, text) => Object.assign(node(), { textContent: text }),
+      afficherTexteNotification: (element, text) => { element.textContent = text; },
+      showToast: message => errors.push(message),
+      ouvrirAgenda: () => calls.push('agenda'),
+      planningRequest: async (url, options) => {
+        if (options?.method === 'PATCH') {
+          calls.push(url);
+          if (fail) throw new Error('Lecture impossible');
+          read = true;
+        }
+        return { unreadCount: read ? 0 : 1, notifications: [
+          { id: 'reminder', type: 'agenda_reminder', title: 'Rappel de rendez-vous', message: 'Votre rendez-vous approche.', read },
+          { id: 'old', type: 'agenda_reminder', title: 'Ancien', message: 'Ancien', read: true }
+        ] };
+      }
+    };
+    vm.runInNewContext(extract('    async function chargerNotifications()', '    function traduireMessageSecurite(body)'), context);
+    await context.chargerNotifications();
+    assert.equal(container.children.length, 1);
+    assert.equal(context.notificationReadEntries[0].id, 'reminder');
+    const card = container.children[0];
+    const open = card.children.find(child => child.textContent === 'Voir mon agenda');
+    const close = card.children.find(child => child.textContent === 'Fermer');
+    authorization = 'Bearer autre-session';
+    open.click();
+    await close.click();
+    assert.deepEqual(calls, []);
+    authorization = 'Bearer session';
+    open.click();
+    assert.deepEqual(calls, ['agenda']);
+    await close.click();
+    assert.deepEqual(errors, ['Lecture impossible']);
+    assert.equal(container.children.length, 1);
+    fail = false;
+    await close.click();
+    assert.equal(container.children.length, 0);
+    assert.equal(calls.filter(call => call === '/api/notifications/reminder').length, 2);
+  }
+});
+
 test('association notices can be read in the app and open the correct settings', async () => {
   for (const [role, type] of [['senior', 'senior_link_request'], ['senior', 'senior_link_decision'], ['aidant', 'senior_link_decision']]) {
     let authorization = 'Bearer session';

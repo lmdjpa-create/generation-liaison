@@ -4412,6 +4412,43 @@ test('personal appointments validate and store the requested reminder delay', as
   assert.equal((await db.query('SELECT reminder_minutes FROM app_personal_events WHERE id = $1', [legacy.data.id])).rows[0].reminder_minutes, null);
 });
 
+test('a personal agenda reminder is visible and can be closed on the senior home page',
+  { skip: !browserPath, timeout: 60000 }, async t => {
+    const owner = await register('agenda-visible-owner@example.test', 'senior');
+    const other = await register('agenda-visible-other@example.test', 'senior');
+    const id = randomUUID();
+    await db.query(`INSERT INTO app_notifications
+      (id, user_id, notification_type, title, message, entity_type, entity_id)
+      VALUES ($1, $2, 'agenda_reminder', 'Rappel de rendez-vous',
+              'Votre rendez-vous « Consultation » est prévu le 15/06/2027 à 14:00 (heure de Paris).', 'personal_event', $3)`,
+    [id, owner.user.id, randomUUID()]);
+    assert.equal((await request('/api/notifications', { user: other })).data.notifications.some(item => item.id === id), false);
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const page = await browser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
+    await page.fill('#auth-email', owner.user.email);
+    await page.fill('#auth-password', 'a-test-password-123');
+    await page.click('#login-submit');
+    await page.wait("document.querySelector('#notifications-senior .notification-card')?.textContent.includes('Consultation')", 30000);
+    assert.match(await page.text('#notifications-senior'), /Rappel de rendez-vous/);
+    assert.match(await page.text('#notifications-senior'), /Voir mon agenda/);
+    assert.match(await page.text('#notifications-senior'), /15\/06\/2027 à 14:00 \(heure de Paris\)/);
+    await page.evaluate("window.generationLiaisonSetLanguage('en')");
+    assert.match(await page.text('#notifications-senior'), /Appointment reminder/);
+    assert.match(await page.text('#notifications-senior'), /Consultation/);
+    assert.match(await page.text('#notifications-senior'), /View my calendar/);
+    assert.match(await page.text('#notifications-senior'), /15\/06\/2027 at 14:00 \(Paris time\)/);
+    await page.evaluate("window.generationLiaisonSetLanguage('fr')");
+    if (await page.evaluate("!document.getElementById('device-permission-intro').hidden")) {
+      await page.click('#device-permission-intro [onclick="terminerAutorisationsAppareil()"]');
+    }
+    await page.evaluate("document.querySelector('#notifications-senior .notification-card-close').click()");
+    await page.wait("!document.querySelector('#notifications-senior .notification-card')", 30000);
+    assert.equal((await request('/api/notifications', { user: owner })).data.notifications.find(item => item.id === id).read, true);
+    await page.evaluate('chargerNotifications()');
+    await page.wait("!document.querySelector('#notifications-senior .notification-card')", 30000);
+  });
+
 test('deleting a personal appointment removes its reminders only for its owner', async () => {
   const owner = await register('agenda-reminder-owner@example.test', 'senior');
   const other = await register('agenda-reminder-other@example.test', 'senior');

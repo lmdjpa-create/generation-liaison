@@ -1826,6 +1826,25 @@ test('birthday notifications translate while preserving event names and unknown 
   assert.equal(unchanged.message, unknown.message);
 });
 
+test('appointment reminders translate without altering personal titles or unknown formats', () => {
+  const app = setup('en');
+  const title = 'Consultation $& « suivie »';
+  const notification = {
+    type: 'agenda_reminder', title: 'Rappel de rendez-vous',
+    message: `Votre rendez-vous « ${title} » approche.`
+  };
+  const english = app.window.generationLiaisonTranslateAgendaReminder(notification);
+  assert.equal(english.title, 'Appointment reminder');
+  assert.equal(english.message, `Your appointment “${title}” is approaching.`);
+  const scheduled = { ...notification, message: `Votre rendez-vous « ${title} » est prévu le 28/03/2027 à 10:00 (heure de Paris).` };
+  assert.equal(app.window.generationLiaisonTranslateAgendaReminder(scheduled).message,
+    `Your appointment “${title}” is scheduled for 28/03/2027 at 10:00 (Paris time).`);
+  const unknown = { ...notification, message: 'A new format' };
+  assert.equal(app.window.generationLiaisonTranslateAgendaReminder(unknown).message, unknown.message);
+  app.window.generationLiaisonSetLanguage('fr');
+  assert.equal(app.window.generationLiaisonTranslateAgendaReminder(notification).message, notification.message);
+});
+
 test('visit change notifications translate without altering names or unknown messages', () => {
   const app = setup('en');
   const translate = app.window.generationLiaisonTranslateVisitNotice;

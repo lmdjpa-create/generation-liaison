@@ -64,7 +64,7 @@ test('each selected delay creates one owner-only reminder at the correct time', 
     assert.equal(rows[0].user_id, owner);
     assert.equal(rows[0].entity_id, id);
     assert.equal(rows[0].notification_type, 'agenda_reminder');
-    assert.match(rows[0].message, /Rendez-vous privé/u);
+    assert.equal(rows[0].message, 'Votre rendez-vous « Rendez-vous privé » est prévu le 15/06/2027 à 14:00 (heure de Paris).');
   }
 });
 
@@ -92,9 +92,11 @@ test('weekly and month-end reminders follow the Paris-time calendar', async () =
   await addEvent('2027-03-21T09:00:00Z', 60, 'weekly');
   assert.equal(await createDueAgendaReminder(pool, notify, new Date('2027-03-28T06:59:59Z')), false);
   assert.equal(await createDueAgendaReminder(pool, notify, new Date('2027-03-28T07:00:00Z')), true);
+  assert.match((await db.query('SELECT message FROM app_notifications')).rows[0].message, /28\/03\/2027 à 10:00 \(heure de Paris\)/u);
   assert.equal(await createDueAgendaReminder(pool, notify, new Date('2027-03-28T07:30:00Z')), false);
   assert.equal(await createDueAgendaReminder(pool, notify, new Date('2027-04-04T07:00:00Z')), true);
   await db.exec('DELETE FROM app_notifications; DELETE FROM app_personal_events');
   await addEvent('2027-01-31T09:00:00Z', 120, 'monthly');
   assert.equal(await createDueAgendaReminder(pool, notify, new Date('2027-02-28T07:00:00Z')), true);
+  assert.match((await db.query('SELECT message FROM app_notifications')).rows[0].message, /28\/02\/2027 à 10:00 \(heure de Paris\)/u);
 });

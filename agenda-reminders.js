@@ -1,3 +1,8 @@
+const parisReminderTime = new Intl.DateTimeFormat('fr-FR', {
+  timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+});
+
 async function createDueAgendaReminder(pool, insertNotification, now = new Date()) {
   const client = await pool.connect();
   try {
@@ -43,8 +48,11 @@ async function createDueAgendaReminder(pool, insertNotification, now = new Date(
       return false;
     }
     const event = rows[0];
+    const parts = Object.fromEntries(parisReminderTime.formatToParts(new Date(event.occurrence_at))
+      .filter(part => part.type !== 'literal').map(part => [part.type, part.value]));
+    const when = `${parts.day}/${parts.month}/${parts.year} à ${parts.hour}:${parts.minute}`;
     const notificationId = await insertNotification(client, event.owner_user_id, 'agenda_reminder',
-      'Rappel de rendez-vous', `Votre rendez-vous « ${event.title} » approche.`, 'personal_event', event.id);
+      'Rappel de rendez-vous', `Votre rendez-vous « ${event.title} » est prévu le ${when} (heure de Paris).`, 'personal_event', event.id);
     await client.query(
       'UPDATE app_personal_events SET reminder_last_occurrence = $2, reminder_last_notification_id = $3 WHERE id = $1',
       [event.id, event.occurrence_at, notificationId]

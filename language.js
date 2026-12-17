@@ -1613,8 +1613,13 @@
     '8 heures avant': '8 hours before',
     '12 heures avant': '12 hours before',
     '24 heures avant': '24 hours before',
-    'Le rappel apparaît dans vos messages si le service est disponible. Sur l’appareil, son affichage et son éventuel son dépendent des notifications autorisées et ne sont pas garantis.':
-      'The reminder appears in your messages if the service is available. Its display and any sound depend on your device notification permissions and are not guaranteed.',
+    'Le rappel apparaît sur votre accueil si le service est disponible. Sur l’appareil, son affichage et son éventuel son dépendent des notifications autorisées et ne sont pas garantis.':
+      'The reminder appears on your home page if the service is available. Its display and any sound depend on your device notification permissions and are not guaranteed.',
+    'Voir mon agenda': 'View my calendar',
+    'Rappel de rendez-vous': 'Appointment reminder',
+    'Votre rendez-vous « {title} » approche.': 'Your appointment “{title}” is approaching.',
+    'Votre rendez-vous « {title} » est prévu le {date} à {time} (heure de Paris).':
+      'Your appointment “{title}” is scheduled for {date} at {time} (Paris time).',
     'Si le jour n’existe pas dans un mois ou une année, le rendez-vous est placé le dernier jour du mois.': 'If the day does not exist in a month or year, the appointment is placed on the last day of the month.',
     'Ajouter un anniversaire': 'Add a birthday',
     'L’anniversaire revient chaque année. Un rappel avec l’âge apparaît dans vos notifications à partir de 9 h, heure de Paris, si le service est disponible. Les personnes avec qui vous partagez votre agenda peuvent voir le titre de l’anniversaire. Le 29 février est rappelé le 28 février les années non bissextiles. Les anciens rendez-vous annuels ne créent pas ce rappel.': 'The birthday repeats every year. A reminder with the age appears in your notifications from 9 a.m. Paris time if the service is available. People you share your calendar with can see the birthday title. February 29 birthdays are reminded on February 28 in non-leap years. Existing annual appointments do not create this reminder.',
@@ -5394,6 +5399,27 @@
     };
   }
 
+  function translatedAgendaReminder(notification) {
+    const unchanged = { title: notification.title, message: notification.message };
+    if (language !== 'en' || notification.type !== 'agenda_reminder' ||
+        notification.title !== 'Rappel de rendez-vous' || typeof notification.message !== 'string') return unchanged;
+    const scheduled = notification.message.match(/^Votre rendez-vous « ([\s\S]*) » est prévu le (\d{2}\/\d{2}\/\d{4}) à (\d{2}:\d{2}) \(heure de Paris\)\.$/u);
+    if (scheduled) {
+      const values = { title: scheduled[1], date: scheduled[2], time: scheduled[3] };
+      return {
+        title: translated(notification.title),
+        message: translated('Votre rendez-vous « {title} » est prévu le {date} à {time} (heure de Paris).')
+          .replace(/\{(title|date|time)\}/g, (_, key) => values[key])
+      };
+    }
+    const legacy = notification.message.match(/^Votre rendez-vous « ([\s\S]*) » approche\.$/u);
+    if (!legacy) return unchanged;
+    return {
+      title: translated(notification.title),
+      message: translated('Votre rendez-vous « {title} » approche.').replace('{title}', () => legacy[1])
+    };
+  }
+
   function applyTranslations() {
     if (typeof originalTitle === 'string' && document.title === lastAppliedTitle) {
       lastAppliedTitle = translated(originalTitle);
@@ -5433,6 +5459,7 @@
   window.generationLiaisonTranslate = translated;
   window.generationLiaisonTranslateError = translatedError;
   window.generationLiaisonTranslateVisitNotice = translatedVisitNotice;
+  window.generationLiaisonTranslateAgendaReminder = translatedAgendaReminder;
   window.generationLiaisonLocale = () => language === 'en' ? 'en-US' : 'fr-FR';
   window.generationLiaisonSetLanguage = setLanguage;
 
