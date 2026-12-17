@@ -6,6 +6,36 @@ const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
 
+function checkAssociationShortcut(shortcut, role) {
+  const details = { open: false };
+  const section = {};
+  const target = {
+    setAttribute(name, value) { assert.equal(name, 'tabindex'); assert.equal(value, '-1'); },
+    focus() { this.focused = true; },
+    scrollIntoView() { this.scrolled = true; }
+  };
+  let screen;
+  const context = {
+    connectedUser: { role },
+    switchScreen: value => { screen = value; },
+    getComputedStyle: element => { assert.equal(element, section); return { display: 'block' }; },
+    document: { getElementById: id => {
+      if (id === `settings-${role}-links`) return section;
+      if (id === `${role}-links-details`) return details;
+      assert.equal(id, role === 'senior' ? 'senior-link-management' : 'aidant-link-form');
+      return target;
+    } }
+  };
+  const start = source.indexOf('    function ouvrirGestionAssociations()');
+  const end = source.indexOf('    function switchScreen(', start);
+  assert.ok(start !== -1 && end > start);
+  vm.runInNewContext(`${source.slice(start, end)}\n${shortcut}`, context);
+  assert.equal(screen, 'settings');
+  assert.equal(details.open, true);
+  assert.equal(target.focused, true);
+  assert.equal(target.scrolled, true);
+}
+
 test('caregiver profiles and senior and caregiver notification settings start collapsed', () => {
   for (const [sectionId, detailsId, controls] of [
     ['settings-aidant-links', 'aidant-links-details', ['aidant-senior-select', 'aidant-link-form', 'aidant-link-management']],
@@ -21,14 +51,7 @@ test('caregiver profiles and senior and caregiver notification settings start co
   }
   const shortcut = source.match(/onclick="([^"]+)">Gérer mes profils accompagnés<\/button>/);
   assert.ok(shortcut);
-  const details = { open: false };
-  let screen;
-  vm.runInNewContext(shortcut[1], {
-    switchScreen: value => { screen = value; },
-    document: { getElementById: id => { assert.equal(id, 'aidant-links-details'); return details; } }
-  });
-  assert.equal(screen, 'settings');
-  assert.equal(details.open, true);
+  checkAssociationShortcut(shortcut[1], 'aidant');
 });
 
 test('both home pages open their own association settings', () => {
@@ -39,14 +62,7 @@ test('both home pages open their own association settings', () => {
     const section = source.slice(start, source.indexOf('</section>', start));
     const shortcut = section.match(/onclick="([^"]+)"/);
     assert.ok(shortcut);
-    const details = { open: false };
-    let screen;
-    vm.runInNewContext(shortcut[1], {
-      switchScreen: value => { screen = value; },
-      document: { getElementById: id => { assert.equal(id, detailsId); return details; } }
-    });
-    assert.equal(screen, 'settings');
-    assert.equal(details.open, true);
+    checkAssociationShortcut(shortcut[1], sectionId.startsWith('senior') ? 'senior' : 'aidant');
     const settings = source.slice(source.indexOf(`id="settings-${sectionId.startsWith('senior') ? 'senior' : 'aidant'}-links"`));
     assert.match(settings.slice(0, settings.indexOf('</section>')), new RegExp(`<details[^>]*id="${detailsId}"`));
   }
@@ -2013,7 +2029,9 @@ test('aidant shortcuts pair notifications, agenda and accompanied profiles witho
   assert.ok(shortcuts);
   assert.match(shortcuts[0], /onclick="ouvrirNotifications\(\)"/);
   assert.match(shortcuts[0], /onclick="ouvrirAgenda\(\)"/);
-  assert.match(shortcuts[0], /onclick="switchScreen\('settings'\); document\.getElementById\('aidant-links-details'\)\.open = true"/);
+  const shortcut = shortcuts[0].match(/onclick="([^"]+)"[^>]*><span class="tile-icon"[^>]*>👥<\/span><span>Profils accompagnés<\/span>/);
+  assert.ok(shortcut);
+  checkAssociationShortcut(shortcut[1], 'aidant');
   assert.match(shortcuts[0], /<span>Profils accompagnés<\/span>/);
   assert.equal((aidant.match(/onclick="ouvrirAgenda\(\)"/g) || []).length, 1);
 });

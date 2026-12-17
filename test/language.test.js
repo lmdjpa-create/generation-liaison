@@ -4041,6 +4041,8 @@ test('known safety and session messages translate without changing unknown serve
   assert.equal(app.window.generationLiaisonTranslateError('', 'Impossible de vérifier la tutelle.'),
     'Unable to verify the legal guardian.');
   assert.equal(app.window.generationLiaisonTranslate('Choisissez le 18 ou le 112.'), 'Choose 18 or 112.');
+  assert.equal(app.window.generationLiaisonTranslateError('Choisissez un délai de rappel valide.'), 'Choose a valid reminder interval.');
+  assert.equal(app.window.generationLiaisonTranslateError('Impossible de fermer cette notification.'), 'Unable to dismiss this notification.');
   assert.equal(app.window.generationLiaisonTranslate('Détail du serveur : Votre réponse'), 'Détail du serveur : Votre réponse');
   assert.equal(app.window.generationLiaisonTranslateError('Votre réponse'), 'Votre réponse');
   app.window.generationLiaisonSetLanguage('fr');

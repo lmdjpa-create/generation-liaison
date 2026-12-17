@@ -524,7 +524,8 @@ test('homepage screenshots load only when their preview panels open', {
   if (await page.evaluate("!document.getElementById('analytics-consent').hidden")) {
     await page.click('#analytics-reject');
   }
-  await page.click('details.landing-more:has(.landing-interface-preview) > summary');
+  await page.evaluate("document.querySelector('details.landing-more:has(.landing-interface-preview) > summary').focus()");
+  await page.pressKey('Enter', 13);
   await page.wait("document.querySelector('details.landing-more:has(.landing-interface-preview)').open");
   await page.click('details.landing-disclosure:has(> .landing-interface-preview) > summary');
   await page.wait(`(() => {
