@@ -425,7 +425,7 @@ test('radius selection works on local and public agenda', { skip: !browserPath, 
     fetchDatatourisme: async () => new Response(JSON.stringify({ data: [further, nearby, outside], meta: { total: 26 } }))
   });
   const publicDir = path.resolve(__dirname, '..', '..', 'docs');
-  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261214a', 'public.js'], ['/consultation.css?v=20261213g', 'consultation.css']]);
+  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261217a', 'public.js'], ['/consultation.css?v=20261217a', 'consultation.css']]);
   const server = http.createServer(async (req, res) => {
     const filename = assets.get(req.url);
     if (!filename) { res.writeHead(404); res.end(); return; }
@@ -469,7 +469,7 @@ test('radius selection works on local and public agenda', { skip: !browserPath, 
       await page.viewport(width, 900);
       const layout = await page.evaluate(`(() => {
         const form = document.querySelector('${searchForm}');
-        const groups = [...form.querySelectorAll(':scope > .fields')];
+        const groups = [...form.querySelectorAll(':scope > .fields, :scope > .filter-frame > .fields')];
         const rects = groups.map(group => group.getBoundingClientRect());
         const controls = [...groups.flatMap(group => [...group.querySelectorAll('input, select')])].map(control => control.getBoundingClientRect());
         return {
@@ -484,8 +484,21 @@ test('radius selection works on local and public agenda', { skip: !browserPath, 
       assert.ok(Math.max(...layout.heights) - Math.min(...layout.heights) <= 1, JSON.stringify(layout));
       assert.equal(layout.overflow, false);
       if (page === publicPage) {
+        const frame = await page.evaluate(`(() => {
+          const frame = document.querySelector('#national-form > .filter-frame');
+          const rect = frame.getBoundingClientRect();
+          return { ids: [...frame.querySelectorAll('input, select')].map(control => control.id),
+            submit: frame.contains(document.getElementById('national-submit')),
+            submitBelowFields: document.getElementById('national-submit').getBoundingClientRect().top >=
+              document.getElementById('date-end').getBoundingClientRect().bottom,
+            border: parseFloat(getComputedStyle(frame).borderTopWidth),
+            radius: parseFloat(getComputedStyle(frame).borderTopLeftRadius),
+            left: rect.left, right: rect.right, width: innerWidth };
+        })()`);
+        assert.deepEqual(frame.ids, ['national-city', 'commune-department', 'national-type', 'national-radius', 'date-start', 'date-end']);
+        assert.ok(frame.submit && frame.submitBelowFields && frame.border > 0 && frame.radius > 0 && frame.left >= 0 && frame.right <= frame.width);
         const actions = await page.evaluate(`(() => {
-          const buttons = [...document.querySelectorAll('#national-form > .actions button')];
+          const buttons = [...document.querySelectorAll('#national-form > .actions button, #national-form > .filter-frame > .actions button')];
           return buttons.map(button => {
             const rect = button.getBoundingClientRect();
             return {id: button.id, top: rect.top, left: rect.left, right: rect.right};
@@ -497,7 +510,7 @@ test('radius selection works on local and public agenda', { skip: !browserPath, 
           assert.ok(actions.slice(1).every(action => Math.abs(action.top - actions[1].top) < 1));
           assert.ok(actions.slice(2).every((action, index) => action.left > actions[index + 1].right));
         }
-        assert.match(await page.text('#national-form'), /Les dates filtrent uniquement la page de résultats affichée/u);
+        assert.doesNotMatch(await page.text('#national-form'), /Après un changement de département, de type ou de distance/u);
       }
       if (width < 600) {
         assert.ok(Math.abs(layout.first.left - layout.second.left) < 1);
@@ -610,7 +623,7 @@ test('one search combines events and commune choices without mixing homonyms', {
     fetchDatatourisme: async () => new Response(JSON.stringify({ data: records, meta: { total: 2 } }))
   });
   const publicDir = path.resolve(__dirname, '..', '..', 'docs');
-  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261214a', 'public.js'], ['/consultation.css?v=20261213g', 'consultation.css']]);
+  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261217a', 'public.js'], ['/consultation.css?v=20261217a', 'consultation.css']]);
   const server = http.createServer(async (req, res) => {
     const filename = assets.get(req.url);
     if (!filename) { res.writeHead(404); res.end(); return; }
@@ -715,7 +728,7 @@ test('public search places advertising placeholders after every ten visible resu
   skip: !browserPath, timeout: 120000
 }, async t => {
   const publicDir = path.resolve(__dirname, '..', '..', 'docs');
-  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261214a', 'public.js'], ['/consultation.css?v=20261213g', 'consultation.css']]);
+  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261217a', 'public.js'], ['/consultation.css?v=20261217a', 'consultation.css']]);
   const server = http.createServer(async (req, res) => {
     const filename = assets.get(req.url);
     if (!filename) { res.writeHead(404); res.end(); return; }
@@ -762,7 +775,7 @@ test('public search places advertising placeholders after every ten visible resu
       throw new Error('Requête inattendue : ' + url.hostname);
     }`);
   const positions = selector => page.evaluate(`(() => {
-    const children = [...document.querySelector('${selector}').children];
+    const children = [...document.querySelectorAll('${selector} article.event, ${selector} .result-ad')];
     return children.filter(e => e.classList.contains('result-ad')).map(ad => ({
       position: children.slice(0, children.indexOf(ad)).filter(e => e.matches('article.event')).length,
       previousIsEvent: ad.previousElementSibling.matches('article.event'),
@@ -777,6 +790,31 @@ test('public search places advertising placeholders after every ten visible resu
     const expected = Array.from({ length: Math.floor(count / 10) }, (_, index) =>
       ({ position: (index + 1) * 10, previousIsEvent: true, label: 'Publicité en préparation' }));
     assert.deepEqual(await positions('#national-results'), expected);
+  }
+  for (const width of [1200, 320]) {
+    await page.viewport(width, 800);
+    const groups = await page.evaluate(`Array.from(document.querySelectorAll('#national-results .date-group'), group => {
+      const heading = group.querySelector('.date-heading');
+      const badge = group.querySelector('.date-badge');
+      const items = group.querySelector('.date-group-items');
+      const rect = items.getBoundingClientRect();
+      return { label: heading.textContent, count: items.querySelectorAll('article.event').length,
+        color: getComputedStyle(items).borderLeftColor, badgeColor: getComputedStyle(badge).backgroundColor,
+        headingRadius: getComputedStyle(heading).borderTopLeftRadius,
+        cardRadius: getComputedStyle(items.querySelector('article.event')).borderBottomLeftRadius,
+        bracketRadius: getComputedStyle(items, '::before').borderTopLeftRadius,
+        left: rect.left, right: rect.right, width: innerWidth, scroll: document.documentElement.scrollWidth };
+    })`);
+    assert.deepEqual(groups.map(group => group.count), [12, 13]);
+    assert.match(groups[0].label, /15 juin 2027/);
+    assert.match(groups[1].label, /16 juin 2027/);
+    assert.notEqual(groups[0].color, groups[1].color);
+    for (const group of groups) {
+      assert.equal(group.color, group.badgeColor);
+      assert.ok(parseFloat(group.headingRadius) > 0 && parseFloat(group.cardRadius) > 0);
+      assert.ok(parseFloat(group.bracketRadius) > 0);
+      assert.ok(group.left >= 0 && group.right <= group.width && group.scroll <= group.width);
+    }
   }
   await page.evaluate("(() => { const input = document.getElementById('date-start'); input.value = '2027-06-16'; input.dispatchEvent(new Event('input', { bubbles: true })); })()");
   assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 13);
@@ -793,6 +831,7 @@ test('public search places advertising placeholders after every ten visible resu
   await page.click('#collectivite-form button');
   await page.wait("document.querySelectorAll('#collectivite-results article').length === 25");
   assert.equal(await page.evaluate("window.searchScrolls.at(-1)"), 'collectivite-status');
+  assert.equal(await page.evaluate("document.querySelectorAll('#collectivite-results .date-group article.event').length"), 25);
   assert.deepEqual(await positions('#collectivite-results'), [
     { position: 10, previousIsEvent: true, label: 'Publicité en préparation' },
     { position: 20, previousIsEvent: true, label: 'Publicité en préparation' }
@@ -1786,8 +1825,8 @@ test('public site searches open sources without accessing or writing local data'
   const publicDir = path.resolve(__dirname, '..', '..', 'docs');
   const allowed = new Map([
     ['/', ['index.html', 'text/html; charset=utf-8']],
-    ['/public.js?v=20261214a', ['public.js', 'text/javascript; charset=utf-8']],
-    ['/consultation.css?v=20261213g', ['consultation.css', 'text/css; charset=utf-8']]
+    ['/public.js?v=20261217a', ['public.js', 'text/javascript; charset=utf-8']],
+    ['/consultation.css?v=20261217a', ['consultation.css', 'text/css; charset=utf-8']]
   ]);
   const requests = [];
   const server = http.createServer(async (req, res) => {
@@ -2620,7 +2659,7 @@ test('public site searches open sources without accessing or writing local data'
   assert.equal(await page.evaluate("document.querySelector('section[aria-labelledby=collectivites]').nextElementSibling.id"), 'publicite-entre-agendas');
   assert.equal(await page.evaluate("document.getElementById('publicite-entre-agendas').nextElementSibling.getAttribute('aria-labelledby')"), 'autres');
   assert.equal(await page.evaluate("document.querySelector('section[aria-labelledby=autres]').nextElementSibling.className"), 'ad-slot');
-  assert.deepEqual(requests.filter(request => request.path !== '/favicon.ico').map(request => request.path).sort(), ['/', '/consultation.css?v=20261213g', '/public.js?v=20261214a']);
+  assert.deepEqual(requests.filter(request => request.path !== '/favicon.ico').map(request => request.path).sort(), ['/', '/consultation.css?v=20261217a', '/public.js?v=20261217a']);
   const national = { ...sourceRecord, Nom_du_POI: '<img src=x onerror=alert(1)>', Code_postal_et_commune: '65360#Saint-Martin',
     Periodes_regroupees: '2027-06-15<->2027-06-16|2027-02-29<->2027-03-01' };
   await page.evaluate(`window.publicRequests = []; window.fetch = async (input, options) => {

@@ -87,6 +87,17 @@ function dateHeading(parent, day) {
   parent.append(heading);
 }
 
+function dateGroup(parent, day) {
+  const group = document.createElement('div');
+  group.className = 'date-group';
+  dateHeading(group, day);
+  const items = document.createElement('div');
+  items.className = 'date-group-items';
+  group.append(items);
+  parent.append(group);
+  return items;
+}
+
 function resultCard(place, titleText) {
   const card = document.createElement('article');
   card.className = 'event';
@@ -226,7 +237,7 @@ function renderNational() {
   let position = 0;
   for (const [day, entries] of groupEventsByPeriod(visible, earliest, end, filtering)) {
     if (nationalQuery.radius) entries.sort((a, b) => a.item.distanceKm - b.item.distanceKm);
-    dateHeading(results, day);
+    const items = dateGroup(results, day);
     for (const { item } of entries) {
       const { card, details } = resultCard([item.codePostal, item.commune].filter(Boolean).join(' '), item.titre);
       if (nationalQuery.radius && Number.isFinite(item.distanceKm)) {
@@ -237,7 +248,7 @@ function renderNational() {
       if (item.description) line(details, item.description);
       line(details, `${item.auteur} via DATAtourisme · Mise à jour : ${item.miseAJour} · Licence Ouverte 2.0`).className = 'event-attribution';
       addToPersonalAgenda(card, item.titre, item.commune, day);
-      appendResult(results, card, ++position);
+      appendResult(items, card, ++position);
     }
   }
   setPages('national', nationalData);
@@ -481,7 +492,7 @@ async function searchLocal(query) {
       (data.total > 2500 ? ' Les 2 500 premières correspondances sont accessibles.' : '');
     let position = 0;
     for (const [day, items] of groupByDay(data.results, item => boundsDay(item.debut, item.fin))) {
-      dateHeading(byId('collectivite-results'), day);
+      const group = dateGroup(byId('collectivite-results'), day);
       for (const item of items) {
         const { card, details } = resultCard(item.commune, item.titre);
         line(details, item.lieu ? `Lieu indiqué : ${item.lieu}` : 'Lieu précis à confirmer auprès de la source.');
@@ -490,7 +501,7 @@ async function searchLocal(query) {
         const source = line(details, '');
         link(source, item.lien, 'Consulter la source');
         addToPersonalAgenda(card, item.titre, item.commune, day);
-        appendResult(byId('collectivite-results'), card, ++position);
+        appendResult(group, card, ++position);
       }
     }
     setPages('collectivite', data);
