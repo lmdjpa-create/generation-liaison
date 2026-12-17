@@ -4139,7 +4139,7 @@ async function verifyPublicOutingSaved(t, role) {
   }
   const browser = await launchBrowser();
   t.after(() => browser.close());
-  const hash = new URLSearchParams({ sortie: '1', titre: 'Vide-grenier', commune: 'Auch', jour: '2099-06-15' }).toString();
+  const hash = new URLSearchParams({ sortie: '1', titre: 'Vide-grenier', commune: 'Auch', jour: '2099-07-15' }).toString();
   const page = await browser.page(`${baseUrl}/app-mobile.html#${hash}`, "document.readyState === 'complete'");
   await page.viewport(390, 844);
   await page.reduceMotion();
@@ -4152,9 +4152,9 @@ async function verifyPublicOutingSaved(t, role) {
   if (await page.evaluate("!document.getElementById('device-permission-intro').hidden")) {
     await page.click('#device-permission-intro button[onclick="terminerAutorisationsAppareil()"]');
   }
-  assert.equal(await page.evaluate("document.getElementById('public-event-date').value"), '2099-06-15');
+  assert.equal(await page.evaluate("document.getElementById('public-event-date').value"), '2099-07-15');
   assert.equal(await page.evaluate("document.getElementById('public-event-time').value"), '');
-  const calendar = '/api/planning/calendar?start=2099-06-15&end=2099-06-16';
+  const calendar = '/api/planning/calendar?start=2099-07-15&end=2099-07-16';
   assert.equal((await request(calendar, { user })).data.events.length, 0);
   await page.evaluate("document.getElementById('public-event-time').value = '14:30'");
   await page.fill('#public-event-duration', '90');
@@ -4168,7 +4168,7 @@ async function verifyPublicOutingSaved(t, role) {
     hidden: document.getElementById('public-event-offer').hidden
   }))()`);
   assert.equal(prepared.title, 'Vide-grenier — Auch', JSON.stringify({ prepared, errors: page.errors }));
-  assert.equal(await page.evaluate("document.getElementById('personal-event-start').value"), '2099-06-15T14:30');
+  assert.equal(await page.evaluate("document.getElementById('personal-event-start').value"), '2099-07-15T14:30');
   assert.equal(await page.evaluate("document.getElementById('personal-event-duration').value"), '90');
   assert.equal((await request(calendar, { user })).data.events.length, 0);
   assert.equal(await page.evaluate("document.getElementById('agenda-calendar-details').open"), false);
@@ -4179,7 +4179,7 @@ async function verifyPublicOutingSaved(t, role) {
   const saved = (await request(calendar, { user })).data.events;
   assert.equal(saved.length, 1);
   assert.equal(saved[0].title, 'Vide-grenier — Auch');
-  assert.equal(saved[0].scheduledAt, '2099-06-15T12:30:00.000Z');
+  assert.equal(saved[0].scheduledAt, '2099-07-15T12:30:00.000Z');
   assert.equal(saved[0].durationMinutes, 90);
   assert.equal((await request(calendar, { user: other })).data.events.length, 0);
   const returned = await browser.page(`${baseUrl}/app-mobile.html#${hash}`,
