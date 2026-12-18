@@ -303,6 +303,20 @@ test('senior discovers an activity, prepares sharing and controls reminders in a
     await page.click('#device-permission-intro [onclick="terminerAutorisationsAppareil()"]');
     await page.click("#senior-discovery-choices button[onclick=\"choisirDecouverte('recette')\"]");
     assert.match(await page.text('#senior-discovery-result'), /allergies/);
+    const firstRecipe = await page.text('#senior-discovery-result h3');
+    await page.clickText('#senior-discovery-result', 'Voir une autre recette');
+    assert.notEqual(await page.text('#senior-discovery-result h3'), firstRecipe);
+    assert.match(await page.text('#senior-discovery-result'), /Quel plat aimez-vous partager/);
+    await page.click("#senior-discovery-choices button[onclick=\"choisirDecouverte('photo')\"]");
+    const firstPhoto = await page.evaluate("document.querySelector('#senior-discovery-result img').src");
+    await page.clickText('#senior-discovery-result', 'Voir une autre photo');
+    assert.notEqual(await page.evaluate("document.querySelector('#senior-discovery-result img').src"), firstPhoto);
+    await page.click("#senior-discovery-choices button[onclick=\"choisirDecouverte('musique')\"]");
+    const firstMusic = await page.evaluate("document.querySelector('#senior-discovery-result a').href");
+    await page.clickText('#senior-discovery-result', 'Découvrir une autre musique');
+    assert.notEqual(await page.evaluate("document.querySelector('#senior-discovery-result a').href"), firstMusic);
+    assert.equal(await page.evaluate("document.querySelector('#senior-discovery-result audio')"), null);
+    await page.click("#senior-discovery-choices button[onclick=\"choisirDecouverte('recette')\"]");
     await page.clickText('#senior-discovery-result', 'Partager avec un proche');
     assert.equal(await page.evaluate("document.getElementById('message-discovery-senior').hidden"), false);
     await page.wait("document.getElementById('message-status-senior').textContent.includes('Aucun contact')");
@@ -368,6 +382,11 @@ test('caregivers can explicitly view a discovery photo with or without photo int
       if (sourcePhoto) {
         assert.equal(await page.evaluate("document.querySelector('#aidant-discovery-result img.daily-photo').getAttribute('src')"), sourcePhoto);
       }
+      const firstPhoto = await page.evaluate("document.querySelector('#aidant-discovery-result img.daily-photo').getAttribute('src')");
+      await page.clickText('#aidant-discovery-result', 'Voir une autre photo');
+      const nextPhoto = await page.evaluate("document.querySelector('#aidant-discovery-result img.daily-photo').getAttribute('src')");
+      assert.notEqual(nextPhoto, firstPhoto);
+      if (interests.includes('nature')) assert.match(nextPhoto, /\/(?:printemps|ete|automne|hiver)\.jpg$/);
       assert.deepEqual((await request('/api/account/daily-interests', { user: account })).data.interests, interests);
       if (linked && interests.includes('musique')) {
         const photoUrl = await page.evaluate("document.querySelector('#aidant-discovery-result img.daily-photo').src");

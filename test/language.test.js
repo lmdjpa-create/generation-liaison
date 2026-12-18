@@ -6,6 +6,20 @@ const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8');
 
+test('discovery browsing and conversation prompts translate to English', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  for (const [fr, en] of [
+    ['Voir une autre recette', 'See another recipe'],
+    ['Voir une autre photo', 'See another photo'],
+    ['Découvrir une autre musique', 'Discover another piece of music'],
+    ['Quel plat aimez-vous partager avec vos proches ?', 'What dish do you like to share with your loved ones?'],
+    ['Cette photo vous rappelle-t-elle un souvenir ?', 'Does this photo bring back a memory?'],
+    ['Quelle musique vous rappelle un beau souvenir ?', 'What music brings back a happy memory?'],
+    ['La découverte et cette question peuvent être ajoutées à un brouillon ; rien n’est envoyé automatiquement.',
+      'The discovery and this question can be added to a draft; nothing is sent automatically.']
+  ]) assert.equal(translate(fr), en);
+});
+
 test('coordination and Lia question templates translate to English', () => {
   const translate = setup('en').window.generationLiaisonTranslate;
   assert.equal(translate('Coordination des 7 prochains jours'), 'Coordination for the next 7 days');

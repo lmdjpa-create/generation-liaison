@@ -701,6 +701,9 @@
         #daily-discoveries-senior .daily-photo-credit { position: relative; font-size: .55rem; }
         #daily-discoveries-senior .daily-photo-credit::after { content: ''; position: absolute; inset: -10px; }
         .daily-recipe-content { white-space: pre-line; }
+        .discovery-choices, .discovery-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+        .discovery-result:not(:empty) { margin: 16px 0; padding: 16px; border: 1px solid #b8d5c6; border-radius: 12px; text-align: left; }
+        .discovery-result button { margin: 4px 8px 4px 0; }
         #aidant-respite, #aidant-respite > details > summary { text-align: center; }
         #aidant-respite > details > summary { list-style-position: inside; }
         @media (max-width: 300px) {
@@ -1547,10 +1550,12 @@
         <section class="form-card" aria-labelledby="senior-discovery-choice-title">
             <h2 id="senior-discovery-choice-title">Une idée pour vous</h2>
             <p>Choisissez librement une activité ou préparez un message à un proche.</p>
-            <div id="senior-discovery-choices"></div>
-            <div id="senior-discovery-result" aria-live="polite"></div>
+            <div id="senior-discovery-choices" class="discovery-choices"></div>
+            <div id="senior-discovery-result" class="discovery-result" aria-live="polite"></div>
+            <div class="discovery-actions">
             <button type="button" onclick="ouvrirNotifications()">Écrire à un proche</button>
             <button type="button" onclick="ouvrirReglagesDecouvertes()">Modifier mes centres d’intérêt</button>
+            </div>
         </section>
         <div class="senior-simple-only" id="senior-simple-actions">
             <button type="button" onclick="ouvrirNotifications()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18v13H3z M3 6l9 7 9-7"/></svg><span>Messages</span></button>
@@ -2602,10 +2607,12 @@
     <section class="form-card" aria-labelledby="aidant-discovery-choice-title">
         <h2 id="aidant-discovery-choice-title">Une idée pour vous</h2>
         <p>Choisissez librement une activité ou préparez un message à un proche.</p>
-        <div id="aidant-discovery-choices"></div>
-        <div id="aidant-discovery-result" aria-live="polite"></div>
+        <div id="aidant-discovery-choices" class="discovery-choices"></div>
+        <div id="aidant-discovery-result" class="discovery-result" aria-live="polite"></div>
+        <div class="discovery-actions">
         <button type="button" onclick="ouvrirNotifications()">Écrire à un proche</button>
         <button type="button" onclick="ouvrirReglagesDecouvertes()">Modifier mes centres d’intérêt</button>
+        </div>
     </section>
     <section class="form-card" id="aidant-home-links" hidden>
         <h2>Lier mon compte à une personne accompagnée</h2>
@@ -6417,10 +6424,7 @@
 
     let dateRecetteAffichee = '';
     let langueRecetteAffichee = '';
-    function actualiserRecetteDuJour() {
-        const date = dateCheckinBienEtre();
-        const language = window.generationLiaisonLocale();
-        if (date === dateRecetteAffichee && language === langueRecetteAffichee) return;
+    function selectionRecettesDecouverte() {
         const recettes = [
             ['Omelette aux courgettes', 'Pour 2 personnes : 3 œufs, 1 courgette, 1 cuillère à café d’huile.\nCoupez la courgette en dés et faites-la revenir 8 minutes. Battez les œufs, versez-les dans la poêle et laissez cuire jusqu’à ce que l’omelette soit bien prise.'],
             ['Soupe de carottes et pommes de terre', 'Pour 2 personnes : 3 carottes, 1 pomme de terre, 500 ml d’eau.\nÉpluchez et coupez les légumes. Faites-les cuire dans l’eau environ 20 minutes, jusqu’à ce qu’ils soient tendres, puis mixez.'],
@@ -6436,7 +6440,6 @@
             ['Bananes à la cannelle', 'Pour 2 personnes : 2 bananes et une pincée de cannelle.\nCoupez les bananes en rondelles, réchauffez-les quelques minutes à feu doux et ajoutez la cannelle.'],
             ['Pomme au four', 'Pour 2 personnes : 2 pommes et 2 cuillères à soupe d’eau.\nRetirez les cœurs, ajoutez l’eau et faites cuire au four à 180 °C environ 25 minutes, jusqu’à ce que les pommes soient tendres.']
         ];
-        const day = Math.floor(Date.parse(`${date}T00:00:00Z`) / 86400000);
         let selection = recettes;
         const preferences = typeof centresInteretEffectifs === 'function'
             ? centresInteretEffectifs() : null;
@@ -6456,6 +6459,15 @@
                 if (matched.length) selection = matched;
             }
         }
+        return selection;
+    }
+
+    function actualiserRecetteDuJour() {
+        const date = dateCheckinBienEtre();
+        const language = window.generationLiaisonLocale();
+        if (date === dateRecetteAffichee && language === langueRecetteAffichee) return;
+        const selection = selectionRecettesDecouverte();
+        const day = Math.floor(Date.parse(`${date}T00:00:00Z`) / 86400000);
         const recette = selection[((day % selection.length) + selection.length) % selection.length];
         ['senior', 'aidant', 'aidant-no-senior'].forEach(role => {
             document.getElementById(`${role}-recipe-title`).textContent = window.generationLiaisonTranslate(recette[0]);
@@ -6514,6 +6526,7 @@
         centresInteret = null;
         texteInteret = '';
         decouverteAPartager = null;
+        decouverteAffichee = null;
         etatAccueilPersonnalise.clear();
         revisionRappelDecouverte++;
         enregistrementRappelDecouverte = false;
@@ -6684,6 +6697,10 @@
     const photosAnimauxDecouverte = [
         ['chat', 'Un chat'], ['chien', 'Un chien'], ['cheval', 'Un cheval'], ['mouton', 'Un mouton']
     ];
+    const musiquesDecouverte = [
+        ['Valse de Chopin', 'https://commons.wikimedia.org/wiki/File:Chopin_-_Waltz_in_A-flat_major,_Op._64_No._3.oga'],
+        ['Nicaragua, au piano', 'https://commons.wikimedia.org/wiki/File:Nicaragua_(himno).opus']
+    ];
 
     function selectionnerPhotoDuJour(photos) {
         const day = Math.floor(Date.parse(`${dateCheckinBienEtre()}T00:00:00Z`) / 86400000);
@@ -6703,11 +6720,7 @@
         const day = Math.floor(Date.parse(`${dateCheckinBienEtre()}T00:00:00Z`) / 86400000);
         const photo = selectionnerPhotoDuJour(matchingPhotos);
         appliquerPhotoAujourdHui(photo, connectedUser.role);
-        const tracks = [
-            ['Valse de Chopin', 'https://commons.wikimedia.org/wiki/File:Chopin_-_Waltz_in_A-flat_major,_Op._64_No._3.oga'],
-            ['Nicaragua, au piano', 'https://commons.wikimedia.org/wiki/File:Nicaragua_(himno).opus']
-        ];
-        const track = tracks[((day % tracks.length) + tracks.length) % tracks.length];
+        const track = musiquesDecouverte[((day % musiquesDecouverte.length) + musiquesDecouverte.length) % musiquesDecouverte.length];
         const t = window.generationLiaisonTranslate;
         containers.forEach(container => {
           container.hidden = false;
@@ -6726,6 +6739,7 @@
     }
 
     let decouverteAPartager = null;
+    let decouverteAffichee = null;
     function afficherChoixDecouvertes() {
         const role = connectedUser?.role;
         if (!['senior', 'aidant'].includes(role)) return;
@@ -6745,19 +6759,35 @@
         if (choices.innerHTML !== markup) choices.innerHTML = markup;
     }
 
-    function choisirDecouverte(type) {
+    function choisirDecouverte(type, offset = 0, focusNext = false) {
         const role = connectedUser?.role;
         if (!['senior', 'aidant'].includes(role)) return;
         if (type === 'jeux' && role === 'senior') return ouvrirJeuxSenior();
         if (!['recette', 'photo', 'musique'].includes(type)) return;
+        decouverteAffichee = { userId: connectedUser.id, role, type, offset };
         const result = document.getElementById(`${role}-discovery-result`);
         result.replaceChildren();
         const t = window.generationLiaisonTranslate;
-        const sourceRole = role === 'aidant' && !activeSeniorProfileId ? 'aidant-no-senior' : role;
+        const preferences = centresInteretEffectifs() || [];
+        let items;
+        if (type === 'recette') {
+            items = selectionRecettesDecouverte();
+        } else if (type === 'photo') {
+            const photos = [];
+            if (preferences.includes('nature')) photos.push(...photosNatureDecouverte);
+            if (preferences.includes('animaux')) photos.push(...photosAnimauxDecouverte);
+            const typed = themesDuTexte().photos;
+            const matching = typed.length ? photos.filter(photo => typed.includes(photo[0])) : photos;
+            items = matching.length ? matching : [...photosNatureDecouverte, ...photosAnimauxDecouverte];
+        } else {
+            items = musiquesDecouverte;
+        }
+        const day = Math.floor(Date.parse(`${dateCheckinBienEtre()}T00:00:00Z`) / 86400000);
+        const item = items[((day + offset) % items.length + items.length) % items.length];
         let texte = '';
         if (type === 'recette') {
-            const title = document.getElementById(`${sourceRole}-recipe-title`).textContent;
-            const content = document.getElementById(`${sourceRole}-recipe-content`).textContent;
+            const title = t(item[0]);
+            const content = t(item[1]);
             const heading = document.createElement('h3');
             heading.textContent = title;
             const paragraph = document.createElement('p');
@@ -6767,47 +6797,54 @@
             safety.textContent = t('Adaptez les ingrédients à vos allergies et à vos besoins.');
             result.append(heading, paragraph, safety);
             texte = `${t('Une recette à découvrir')} : ${title}\n${content}`;
+        } else if (type === 'photo') {
+            const image = document.createElement('img');
+            image.className = 'daily-photo';
+            image.src = `/riddle-images/${item[0]}.jpg`;
+            image.alt = t(item[1]);
+            const caption = document.createElement('p');
+            caption.textContent = `${image.alt} · `;
+            const credit = document.createElement('a');
+            credit.className = 'daily-photo-credit';
+            credit.href = '/riddle-images/credits.html';
+            credit.textContent = t('Crédits des photos');
+            caption.append(credit);
+            result.append(image, caption);
+            texte = `${t('Une photo à découvrir')} : ${image.alt}\n${image.src}`;
         } else {
-            const source = document.getElementById(`daily-discoveries-${sourceRole}`);
-            let item = source.querySelector(type === 'photo' ? 'img.daily-photo' : 'a[href^="https://commons.wikimedia.org/"]');
-            let fallbackPhoto = null;
-            if (!item && type === 'photo') {
-                fallbackPhoto = selectionnerPhotoDuJour([...photosNatureDecouverte, ...photosAnimauxDecouverte]);
-                item = document.createElement('img');
-                item.className = 'daily-photo';
-                item.src = `/riddle-images/${fallbackPhoto[0]}.jpg`;
-                item.alt = t(fallbackPhoto[1]);
-            }
-            if (item) {
-                if (type === 'musique' && item.previousElementSibling) {
-                    result.append(item.previousElementSibling.cloneNode(true));
-                }
-                result.append(fallbackPhoto ? item : item.cloneNode(true));
-                if (fallbackPhoto) {
-                    const caption = document.createElement('p');
-                    caption.textContent = `${item.alt} · `;
-                    const credit = document.createElement('a');
-                    credit.className = 'daily-photo-credit';
-                    credit.href = '/riddle-images/credits.html';
-                    credit.textContent = t('Crédits des photos');
-                    caption.append(credit);
-                    result.append(caption);
-                } else if (type === 'photo' && item.nextElementSibling) {
-                    result.append(item.nextElementSibling.cloneNode(true));
-                }
-                if (type === 'musique') {
-                    const notice = document.createElement('p');
-                    notice.textContent = t('Le lien ouvre un autre site. Aucune musique ne démarre automatiquement dans l’application.');
-                    result.append(notice);
-                }
-                texte = type === 'photo' ? `${t('Une photo à découvrir')} : ${item.alt}\n${item.src}`
-                    : `${t('Une musique à découvrir')} : ${item.href}`;
-            } else {
-                const message = document.createElement('p');
-                message.textContent = t('Aucune découverte disponible pour ce choix. Vous pouvez modifier vos centres d’intérêt.');
-                result.append(message);
-            }
+            const title = document.createElement('p');
+            title.textContent = t(item[0]);
+            const link = document.createElement('a');
+            link.href = item[1];
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.textContent = t('Écouter sur Wikimedia Commons');
+            const notice = document.createElement('p');
+            notice.textContent = t('Le lien ouvre un autre site. Aucune musique ne démarre automatiquement dans l’application.');
+            result.append(title, link, notice);
+            texte = `${t('Une musique à découvrir')} : ${title.textContent}\n${link.href}`;
         }
+        const prompt = document.createElement('p');
+        prompt.textContent = t({
+            recette: 'Quel plat aimez-vous partager avec vos proches ?',
+            photo: 'Cette photo vous rappelle-t-elle un souvenir ?',
+            musique: 'Quelle musique vous rappelle un beau souvenir ?'
+        }[type]);
+        result.append(prompt);
+        texte += `\n\n${prompt.textContent}`;
+        const shareNotice = document.createElement('p');
+        shareNotice.className = 'helper-text';
+        shareNotice.textContent = t('La découverte et cette question peuvent être ajoutées à un brouillon ; rien n’est envoyé automatiquement.');
+        result.append(shareNotice);
+        if (items.length > 1) {
+            const next = document.createElement('button');
+            next.type = 'button';
+            next.textContent = t({ recette: 'Voir une autre recette', photo: 'Voir une autre photo', musique: 'Découvrir une autre musique' }[type]);
+            next.addEventListener('click', () => choisirDecouverte(type, offset + 1, true));
+            result.append(next);
+            if (focusNext) next.focus();
+        }
+        document.getElementById(`message-discovery-${role}`).hidden = true;
         decouverteAPartager = texte ? { userId: connectedUser.id, role, texte } : null;
         if (decouverteAPartager) {
             const share = document.createElement('button');
@@ -6820,6 +6857,15 @@
             });
             result.append(share);
         }
+    }
+
+    function actualiserLangueDecouverte() {
+        const selected = decouverteAffichee;
+        if (!selected || selected.userId !== connectedUser?.id || selected.role !== connectedUser?.role) return;
+        const pending = document.getElementById(`message-discovery-${selected.role}`);
+        const wasHidden = pending.hidden;
+        choisirDecouverte(selected.type, selected.offset);
+        pending.hidden = wasHidden;
     }
 
     function ajouterDecouverteAuMessage() {
@@ -20365,6 +20411,7 @@
         });
         window.addEventListener('generationliaisonlanguagechange', traduireTextesJeux);
         window.addEventListener('generationliaisonlanguagechange', actualiserRecetteDuJour);
+        window.addEventListener('generationliaisonlanguagechange', actualiserLangueDecouverte);
         window.addEventListener('generationliaisonlanguagechange', actualiserTextesEtapeInscription);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueBienEtre);
         window.addEventListener('generationliaisonlanguagechange', actualiserLanguePropositionTache);
