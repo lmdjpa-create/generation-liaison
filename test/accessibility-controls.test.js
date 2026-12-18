@@ -142,6 +142,18 @@ test('display preferences apply, persist across pages, translate and reset', { s
       await actual.wait(`getComputedStyle(document.body).fontSize === ${JSON.stringify(expected)}`);
       assert.equal(await actual.evaluate('getComputedStyle(document.body).fontSize'), expected, file);
       assert.equal(await actual.evaluate("[...document.querySelectorAll('.gl-links-row > a, .gl-cookie-settings')].every(element => getComputedStyle(element).fontSize === getComputedStyle(document.querySelector('.gl-display-settings summary')).fontSize)"), true);
+      if (file === 'cgv.html') {
+        await actual.viewport(320, 700);
+        assert.equal(await actual.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth'), true);
+        assert.equal(await actual.evaluate("document.querySelector('.table-scroll').scrollWidth > document.querySelector('.table-scroll').clientWidth"), true);
+        await actual.evaluate("document.querySelector('.table-scroll').focus()");
+        await actual.pressKey('ArrowRight', 39);
+        await actual.wait("document.querySelector('.table-scroll').scrollLeft > 0");
+        assert.equal(await actual.evaluate("getComputedStyle(document.getElementById('pricing-scroll-hint')).display"), 'block');
+        await actual.evaluate("window.generationLiaisonSetLanguage('en')");
+        assert.equal(await actual.text('#pricing-scroll-hint'), 'Scroll the table to the right to see the other columns.');
+        await actual.evaluate("window.generationLiaisonSetLanguage('fr')");
+      }
       await actual.close();
     }
     const next = await browser.page(`${origin}/other`, ready);

@@ -5205,6 +5205,12 @@
         document.getElementById(`reg-step-${step}`).querySelector('h3').focus();
     }
 
+    function dateNaissanceInscriptionValide(input) {
+        const now = new Date();
+        const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        return Boolean(input.value && input.validity.valid && input.value >= '1900-01-01' && input.value <= today);
+    }
+
     async function validerEtapeInscription(step) {
         const el = id => document.getElementById(id);
         const fail = (message, field) => ({ message, field });
@@ -5215,6 +5221,9 @@
         if (step === 2) {
             if (!el('reg-first-name').value.trim()) return fail('Saisissez votre prénom.', 'reg-first-name');
             if (!el('reg-last-name').value.trim()) return fail('Saisissez votre nom.', 'reg-last-name');
+            const birthDate = el('reg-birth-date');
+            if (!dateNaissanceInscriptionValide(birthDate)) return fail('Saisissez votre date de naissance, qui ne peut pas être dans le futur.', 'reg-birth-date');
+            birthDate.removeAttribute('aria-invalid');
             if (!el('reg-email').value.trim() || !el('reg-email').validity.valid) return fail('Saisissez une adresse e-mail valide.', 'reg-email');
             if (el('reg-password').value.length < 12) return fail('Choisissez un code d’accès de 12 caractères minimum.', 'reg-password');
             if (el('reg-password').value !== el('reg-confirm-password').value) return fail('Les codes d’accès ne correspondent pas.', 'reg-confirm-password');
@@ -19225,7 +19234,7 @@
             showToast('Complétez les champs et choisissez un mot de passe de 12 caractères minimum.', false);
             return;
         }
-        if (!birthDate || birthDate < '1900-01-01' || birthDate > new Date().toLocaleDateString('en-CA')) {
+        if (!dateNaissanceInscriptionValide(document.getElementById('reg-birth-date'))) {
             showToast('Saisissez votre date de naissance, qui ne peut pas être dans le futur.', false);
             return;
         }

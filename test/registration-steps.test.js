@@ -98,6 +98,34 @@ test('a profile must be selected when registration is not opened from a profile 
   assert.match(source, /document\.getElementById\('reg-role'\)\.value = '';/);
 });
 
+test('birth date is validated at the identity step and checked again before submission', async () => {
+  const app = createRegistration('senior');
+  await app.context.etapeSuivanteInscription();
+  for (const date of ['', '1899-12-31', '9999-01-01']) {
+    app.get('reg-birth-date').value = date;
+    await app.context.etapeSuivanteInscription();
+    assert.equal(app.get('reg-progress').value, 2);
+    assert.equal(app.focused(), 'reg-birth-date');
+    assert.match(app.get('reg-step-error').textContent, /date de naissance/);
+    assert.equal(app.get('reg-birth-date').attributes['aria-invalid'], 'true');
+  }
+  app.get('reg-birth-date').value = '1950-01-01';
+  app.get('reg-birth-date').validity.valid = false;
+  await app.context.etapeSuivanteInscription();
+  assert.equal(app.get('reg-progress').value, 2);
+  app.get('reg-birth-date').validity.valid = true;
+  await app.context.etapeSuivanteInscription();
+  assert.equal(app.get('reg-progress').value, 3);
+  assert.equal(app.get('reg-birth-date').attributes['aria-invalid'], undefined);
+  await app.context.etapeSuivanteInscription();
+  assert.equal(app.get('reg-progress').value, 4);
+  app.get('reg-birth-date').value = '';
+  await app.context.inscrireUtilisateur();
+  assert.equal(app.get('reg-progress').value, 2);
+  assert.equal(app.focused(), 'reg-birth-date');
+  assert.equal(app.submissions(), 0);
+});
+
 test('four steps preserve values and files while navigating back and validate confirmation', async () => {
   const app = createRegistration('pro');
   const file = { type: 'application/pdf', size: 10 };

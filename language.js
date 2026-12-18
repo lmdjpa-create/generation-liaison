@@ -3469,6 +3469,7 @@
     'Les caractéristiques précises des offres et les modalités de facturation restent à finaliser avant toute commercialisation. Le traitement des données relève de la': 'The precise features of the offers and billing terms remain to be finalized before any commercial launch. Data processing is governed by the',
     'Ce projet distingue l’application Génération Liaison des prestations de services à domicile. Les prestations sont réalisées et facturées par le professionnel, sauf si une offre définitive précise expressément que Génération Liaison est le vendeur ou encaisse le paiement.': 'This draft distinguishes the Génération Liaison application from home services. Services are provided and billed by the professional, unless a final offer expressly states that Génération Liaison is the seller or collects payment.',
     '2. Grille tarifaire proposée pour un pilote': '2. Proposed pricing for a pilot',
+    'Faites défiler le tableau vers la droite pour voir les autres colonnes.': 'Scroll the table to the right to see the other columns.',
     'Offre envisagée': 'Proposed offer',
     'Prix de test proposé': 'Proposed test price',
     'Statut et logique': 'Status and rationale',
