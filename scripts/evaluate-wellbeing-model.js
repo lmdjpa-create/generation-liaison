@@ -1,6 +1,7 @@
 'use strict';
 
 const { generateWellbeingAssessment } = require('../ai-assistant');
+const { getAiProviderConfig } = require('../ai-provider');
 
 const DEFAULT_MODEL = 'gpt-4.1-mini';
 const CASES = Object.freeze([
@@ -115,7 +116,7 @@ async function evaluateWellbeingModel({
   write = console.log
 } = {}) {
   if (typeof apiKey !== 'string' || !apiKey) {
-    throw new Error('Configurez OPENAI_API_KEY dans votre environnement local avant cette évaluation.');
+    throw new Error('Configurez AI_API_KEY ou OPENAI_API_KEY dans votre environnement local avant cette évaluation.');
   }
   const results = [];
   for (const item of CASES) {
@@ -158,9 +159,10 @@ async function evaluateWellbeingModel({
 
 if (require.main === module) {
   require('dotenv').config();
+  const provider = getAiProviderConfig();
   evaluateWellbeingModel({
-    apiKey: process.env.OPENAI_API_KEY,
-    model: process.env.OPENAI_MODEL || DEFAULT_MODEL
+    apiKey: provider.apiKey,
+    model: provider.model || DEFAULT_MODEL
   }).then(result => {
     if (result.matches !== result.total) process.exitCode = 1;
   }).catch(error => {

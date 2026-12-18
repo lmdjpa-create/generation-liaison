@@ -221,6 +221,8 @@
           <li><strong>Service public geo.api.gouv.fr :</strong> ville ou code postal saisi pour trouver le centre d’une commune française lors d’une recherche, de l’inscription d’un professionnel ou du choix de la commune météo ; position GPS recherchée pour identifier la commune correspondante dans l’annuaire ;</li>
           <li><strong>Visual Crossing :</strong> coordonnées arrondies du centre de la commune choisie, transmises par notre serveur pour obtenir les prévisions, sans nom ni identifiant de compte ;</li>
           <li><strong>Recherche d’entreprises (service public) :</strong> activité ou nom recherché et code de commune ou code postal pour trouver des résultats extérieurs à l’application ;</li>
+          <li><strong>GitHub Pages et sources publiques de l’agenda :</strong> l’agenda public est hébergé sur GitHub Pages, qui reçoit les informations techniques habituelles de connexion ; le lien depuis l’application peut contenir son URL publique, sans compte ni jeton. Pour une recherche, le navigateur envoie la commune ou le code postal à geo.api.gouv.fr, puis les critères choisis aux sources publiques d’événements, notamment data.gouv.fr et certains portails de collectivités. Une recherche par rayon peut transmettre le centre de la commune et le rayon. Ces services reçoivent aussi les informations techniques de connexion ; aucun jeton ni donnée de compte ou de santé n’est transmis par l’application ;</li>
+          <li><strong>Hébergement externe des photos de profil d’intervenants :</strong> le navigateur charge directement l’image depuis l’adresse fournie par l’intervenant ; cet hébergeur reçoit les informations techniques de la consultation, dont l’adresse IP, mais pas le référent de la page, le jeton de session de l’application ou les données de santé. N’utilisez qu’une URL publique sans informations secrètes ;</li>
           <li><strong>Daily.co :</strong> création des salles et jetons nécessaires aux visioconférences ;</li>
           <li><strong>Firebase :</strong> notifications push sur les appareils Android, si cette fonction est activée ;</li>
           <li><strong>Resend et Twilio :</strong> acheminement des e-mails et SMS de notification et, si vous l’activez, du résumé quotidien par e-mail, selon vos préférences ;</li>
@@ -277,6 +279,8 @@
           La dictée vocale facultative, notamment dans la messagerie, utilise les fonctions du navigateur ou de
           l’appareil. Selon leur fournisseur, la dictée et la confirmation vocale d’urgence peuvent traiter l’audio
           en dehors de Génération Liaison. L’application ne conserve pas l’audio et ne l’envoie pas à OpenAI.
+          La lecture à voix haute utilise également une voix du navigateur ou de l’appareil ; selon le fournisseur
+          et la voix choisie, le texte lu peut être traité en dehors de Génération Liaison.
           Si vous demandez une reformulation dans la messagerie et confirmez, votre seul brouillon est envoyé à
           OpenAI avec le paramètre de non-stockage de l’API ; la proposition n’est pas enregistrée ni envoyée à votre
           contact sans votre action. Pour la vérification de bien-être, le texte soumis est transmis à OpenAI pour produire

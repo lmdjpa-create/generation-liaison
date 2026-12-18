@@ -3647,9 +3647,10 @@
             <label for="directory-description">Présentation publique (facultatif)</label>
             <textarea id="directory-description" maxlength="500" placeholder="Présentez votre activité, sans coordonnées personnelles"></textarea>
             <label for="directory-photo-url">Photo de profil (URL http(s))</label>
-            <input id="directory-photo-url" type="url" maxlength="2000" placeholder="https://example.com/photo.jpg">
+            <input id="directory-photo-url" type="url" maxlength="2000" aria-describedby="directory-photo-url-disclosure" placeholder="https://example.com/photo.jpg">
+            <p id="directory-photo-url-disclosure" class="helper-text">Photo externe : son hébergeur reçoit votre adresse IP lors de l’aperçu ou de l’affichage. N’utilisez qu’une URL publique sans informations secrètes.</p>
             <div class="directory-profile-preview">
-                <img id="directory-photo-image" class="directory-profile-photo" alt="Aperçu de la photo de profil" hidden>
+                <img id="directory-photo-image" class="directory-profile-photo" alt="Aperçu de la photo de profil" referrerpolicy="no-referrer" hidden>
                 <span id="directory-photo-label" class="helper-text">Aucune photo enregistrée pour l’instant.</span>
             </div>
             <label for="directory-duration">Durée habituelle du rendez-vous</label>
@@ -10875,6 +10876,7 @@
             label.textContent = window.generationLiaisonTranslate('Aucune photo enregistrée pour l’instant.');
             return;
         }
+        image.referrerPolicy = 'no-referrer';
         image.src = value;
         image.hidden = false;
         image.alt = 'Aperçu de la photo de profil';
@@ -11121,6 +11123,7 @@
         if (professional.photoUrl) {
             const img = document.createElement('img');
             img.className = 'directory-photo';
+            img.referrerPolicy = 'no-referrer';
             img.src = professional.photoUrl;
             img.alt = window.generationLiaisonTranslate('Photo de profil de {name}')
                 .replace('{name}', () => professional.name);

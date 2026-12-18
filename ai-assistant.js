@@ -1,4 +1,5 @@
 const { isValidIsoDate } = require('./directory');
+const { postResponses } = require('./ai-provider');
 
 const SUGGESTION_TONE_INSTRUCTIONS = `Distingue clairement les faits fournis, ce que tu ignores et tes propositions. Formule les propositions comme des options facultatives (« vous pourriez… », « si vous le souhaitez… » ; “you could…”, “if you’d like…” en anglais), pas comme des faits certains, des consignes impératives ou des promesses de résultat. Pour la santé, ne déduis ni cause, diagnostic, traitement, efficacité, risque ou pronostic ; ne recommande aucun médicament, dosage ou geste de soin. Si on te demande la cause d’un symptôme, explique que tu ne peux pas la déterminer à partir du message et ne propose aucune liste de causes possibles, même sous forme d’hypothèses. Tu peux suggérer de demander l’avis d’un professionnel, de préparer des questions ou de noter ce que la personne souhaite lui signaler, sans lui demander ni conserver ces informations. Cette formulation prudente ne s’applique pas aux consignes claires nécessaires en cas de danger immédiat.`;
 
@@ -117,29 +118,12 @@ async function requestReply({
   webSearch = false,
   includeSources = false
 }) {
-  if (!apiKey) {
-    const error = new Error('L’assistant IA n’est pas encore configuré par l’équipe.');
-    error.status = 503;
-    throw error;
-  }
-  if (typeof apiKey !== 'string' || !/^[A-Za-z0-9._~+/-]+=*$/.test(apiKey)) {
-    const error = new Error('La clé OpenAI configurée sur le serveur est invalide. Vérifiez sa valeur sans la partager.');
-    error.status = 503;
-    throw error;
-  }
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), webSearch ? 45000 : 20000);
   try {
-    const response = await fetch('https://api.openai.com/v1/responses', {
-      method: 'POST',
-      signal: controller.signal,
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        model,
+    const response = await postResponses({
+      apiKey,
+      model,
+      timeoutMs: webSearch ? 45000 : 20000,
+      body: {
         store: false,
         max_output_tokens: maxOutputTokens,
         instructions,
@@ -149,7 +133,7 @@ async function requestReply({
           role: message.role === 'user' ? 'user' : 'assistant',
           content: message.content
         }))
-      })
+      }
     });
 
     if (!response.ok) {
@@ -178,13 +162,11 @@ async function requestReply({
       throw timeoutError;
     }
     throw error;
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
 async function generateReply({
-  name, messages, apiKey, model = 'gpt-4.1-mini', customInstructions = ''
+  name, messages, apiKey, model, customInstructions = ''
 }) {
   return requestReply({
     instructions: `${customInstructions ? `Consignes personnalisées de l’équipe, à suivre lorsqu’elles sont compatibles avec les règles ci-dessous :\n${customInstructions}\n\n` : ''}${SYSTEM_INSTRUCTIONS}\nPrénom à utiliser si naturel : ${name}.`,
@@ -201,7 +183,7 @@ async function generatePersonalReply({
   name,
   messages,
   apiKey,
-  model = 'gpt-4.1-mini',
+  model,
   customInstructions = '',
   language = 'fr',
   suggestNextStep = true,
@@ -267,7 +249,7 @@ async function generatePersonalReply({
   });
 }
 
-async function generateAdminReply({ name = '', messages, apiKey, model = 'gpt-4.1-mini', language = 'fr' }) {
+async function generateAdminReply({ name = '', messages, apiKey, model, language = 'fr' }) {
   if (language !== 'fr' && language !== 'en') throw new TypeError('Unsupported Lia admin language.');
   const greeting = name
     ? (language === 'en' ? `Hello ${name}.` : `Bonjour ${name}.`)
@@ -282,7 +264,7 @@ async function generateAdminReply({ name = '', messages, apiKey, model = 'gpt-4.
   });
 }
 
-async function generateWellbeingReply({ message, apiKey, model = 'gpt-4.1-mini' }) {
+async function generateWellbeingReply({ message, apiKey, model }) {
   return requestReply({
     instructions: wellbeingInstructions('fr'),
     messages: [{ role: 'user', content: message }],
@@ -293,7 +275,7 @@ async function generateWellbeingReply({ message, apiKey, model = 'gpt-4.1-mini' 
   });
 }
 
-async function suggestMessageRewrite({ message, apiKey, model = 'gpt-4.1-mini' }) {
+async function suggestMessageRewrite({ message, apiKey, model }) {
   return requestReply({
     instructions: MESSAGE_REWRITE_INSTRUCTIONS,
     messages: [{ role: 'user', content: message }],
@@ -304,7 +286,7 @@ async function suggestMessageRewrite({ message, apiKey, model = 'gpt-4.1-mini' }
   });
 }
 
-async function suggestJournalSummary({ entries, apiKey, model = 'gpt-4.1-mini' }) {
+async function suggestJournalSummary({ entries, apiKey, model }) {
   return requestReply({
     instructions: JOURNAL_SUMMARY_INSTRUCTIONS,
     messages: [{ role: 'user', content: entries }],
@@ -315,7 +297,7 @@ async function suggestJournalSummary({ entries, apiKey, model = 'gpt-4.1-mini' }
   });
 }
 
-async function suggestTask({ text, today, apiKey, model = 'gpt-4.1-mini' }) {
+async function suggestTask({ text, today, apiKey, model }) {
   const output = await requestReply({
     instructions: `${TASK_SUGGESTION_INSTRUCTIONS}\nDate de référence à Paris : ${today}.`,
     messages: [{ role: 'user', content: text }],
@@ -351,7 +333,7 @@ async function suggestTask({ text, today, apiKey, model = 'gpt-4.1-mini' }) {
   return { title: task.title.trim(), dueDate: task.dueDate };
 }
 
-async function reviewSiteMetrics({ metrics, apiKey, model = 'gpt-4.1-mini', language = 'fr' }) {
+async function reviewSiteMetrics({ metrics, apiKey, model, language = 'fr' }) {
   return requestReply({
     instructions: siteReviewInstructions(language),
     messages: [{ role: 'user', content: JSON.stringify(metrics) }],
@@ -359,7 +341,7 @@ async function reviewSiteMetrics({ metrics, apiKey, model = 'gpt-4.1-mini', lang
   });
 }
 
-async function generateWellbeingAssessment({ message, apiKey, model = 'gpt-4.1-mini', language = 'fr' }) {
+async function generateWellbeingAssessment({ message, apiKey, model, language = 'fr' }) {
   const output = await requestReply({
     instructions: wellbeingAssessmentInstructions(language),
     messages: [{ role: 'user', content: message }],

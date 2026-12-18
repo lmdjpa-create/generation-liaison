@@ -41,7 +41,7 @@ test('configured-model evaluation requires a key before making any request', asy
   await assert.rejects(evaluateWellbeingModel({
     apiKey: '',
     assess: async () => { called = true; }
-  }), /Configurez OPENAI_API_KEY/);
+  }), /Configurez AI_API_KEY ou OPENAI_API_KEY/);
   assert.equal(called, false);
 });
 

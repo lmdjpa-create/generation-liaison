@@ -5,6 +5,7 @@ const vm = require('node:vm');
 const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+const privacyPolicy = fs.readFileSync(path.join(__dirname, '..', 'privacy-policy.html'), 'utf8');
 
 function setup() {
   const elements = new Map();
@@ -65,6 +66,15 @@ test('Google Places source is labelled and linked separately', () => {
   assert.match(source, /professional\.source === 'google'/);
   assert.match(source, /Source publique : Google Places/);
   assert.match(source, /Voir le site de cette entreprise/);
+});
+
+test('external profile photos disclose direct loading and omit referrers', () => {
+  assert.match(source, /id="directory-photo-url"[^>]*aria-describedby="directory-photo-url-disclosure"/);
+  assert.match(source, /<p id="directory-photo-url-disclosure"[^>]*>[^<]*adresse IP/);
+  assert.match(source, /id="directory-photo-image"[^>]*referrerpolicy="no-referrer"/);
+  assert.match(source, /image\.referrerPolicy = 'no-referrer';\s*image\.src = value;/);
+  assert.match(source, /img\.referrerPolicy = 'no-referrer';\s*img\.src = professional\.photoUrl;/);
+  assert.match(privacyPolicy, /Hébergement externe des photos de profil d’intervenants[\s\S]{0,300}adresse IP/);
 });
 
 test('city searches distinguish a typed postcode from the commune default', async () => {

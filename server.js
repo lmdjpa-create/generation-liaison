@@ -6,6 +6,7 @@ const { databaseCapacity, readContainerMemory } = require('./resource-capacity')
 const { Pool } = require('pg');
 const { AuthError, createAuthService, TERMS_VERSION, validateTabletSettings } = require('./auth');
 const { reviewAccountClosure } = require('./account-closure-review');
+const { isAiProviderConfigured } = require('./ai-provider');
 const { getServiceDistance } = require('./distance');
 const notificationDelivery = require('./notification-delivery');
 const { registerUrgentCalls } = require('./urgent-calls');
@@ -680,8 +681,8 @@ app.post('/api/wellbeing/check-in', requireAuth, async (req, res) => {
     const assessment = await generateWellbeingAssessment({
       message: response,
       language,
-      apiKey: process.env.OPENAI_API_KEY,
-      model: process.env.OPENAI_MODEL || 'gpt-4.1-mini'
+      apiKey: process.env.AI_API_KEY,
+      model: process.env.AI_MODEL
     });
     const safetyCheckStatus = assessment.safetyConcern ? 'awaiting_response' : 'not_needed';
 
@@ -1017,8 +1018,8 @@ app.post('/api/messages/rewrite', requireAuth, async (req, res) => {
       return res.status(503).json({ error: 'L’assistant IA est actuellement désactivé par l’équipe.' });
     }
     const suggestion = await suggestMessageRewrite({
-      message: message.trim(), apiKey: process.env.OPENAI_API_KEY,
-      model: process.env.OPENAI_MODEL || 'gpt-4.1-mini'
+      message: message.trim(), apiKey: process.env.AI_API_KEY,
+      model: process.env.AI_MODEL
     });
     res.set('Cache-Control', 'private, no-store');
     res.json({ suggestion });
@@ -1049,7 +1050,8 @@ app.post('/api/shared-tasks/suggestion', requireAuth, requireAidantSeniorContext
     }
     const suggestion = await suggestTask({
       text: text.trim(), today: dateInTimeZone(new Date(), 'Europe/Paris'),
-      apiKey: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL || 'gpt-4.1-mini'
+      apiKey: process.env.AI_API_KEY,
+      model: process.env.AI_MODEL
     });
     res.set('Cache-Control', 'private, no-store');
     res.json({ suggestion });
@@ -1172,7 +1174,7 @@ app.get('/api/assistant/conversation', requireAuth, async (req, res) => {
       personalConsent: Boolean(profile?.consented_at),
       language: profile?.language || 'fr',
       customInstructions: profile?.custom_instructions || '',
-      assistantConfigured: Boolean(process.env.OPENAI_API_KEY),
+      assistantConfigured: isAiProviderConfigured(),
       status: conversation?.status || null,
       expiresAt: conversation?.expires_at || null,
       messages: rows.filter(row => row.role).map(row => ({
@@ -1369,7 +1371,7 @@ app.post('/api/assistant/message', requireAuth, async (req, res) => {
     if (req.authUser.role === 'senior' && !SENIOR_GENERATIVE_CHAT_ENABLED) {
       return res.status(503).json({ error: 'Le chat génératif de Lia est temporairement désactivé pour les comptes senior.' });
     }
-    if (!process.env.OPENAI_API_KEY) {
+    if (!isAiProviderConfigured()) {
       return res.status(503).json({ error: 'Lia n’est pas encore configuré par l’équipe.' });
     }
     let prompt = content;
@@ -1407,8 +1409,8 @@ app.post('/api/assistant/message', requireAuth, async (req, res) => {
       customInstructions: profile.custom_instructions,
       suggestNextStep: req.body?.suggestNextStep !== false,
       webSearch,
-      apiKey: process.env.OPENAI_API_KEY,
-      model: process.env.OPENAI_MODEL || 'gpt-4.1-mini'
+      apiKey: process.env.AI_API_KEY,
+      model: process.env.AI_MODEL
     });
     const { reply, sources } = generated;
     let client;
@@ -1578,7 +1580,8 @@ app.post('/api/admin/site-monitor/review', requireAuth, requireAdmin, async (req
   try {
     const metrics = siteMonitor.snapshot();
     const review = await reviewSiteMetrics({
-      metrics, language, apiKey: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL || 'gpt-4.1-mini'
+      metrics, language, apiKey: process.env.AI_API_KEY,
+      model: process.env.AI_MODEL
     });
     res.set('Cache-Control', 'private, no-store');
     res.json({ metrics, review });
@@ -1594,7 +1597,7 @@ app.get('/api/admin/assistant/settings', requireAuth, requireAdmin, async (req, 
     res.json({
       enabled: rows[0]?.enabled === true,
       customInstructions: rows[0]?.custom_instructions || '',
-      configured: Boolean(process.env.OPENAI_API_KEY)
+      configured: isAiProviderConfigured()
     });
   } catch (error) {
     sendApiError(res, error, 'Impossible de charger le réglage de l’assistant.');
@@ -1646,8 +1649,8 @@ app.post('/api/admin/assistant/chat', requireAuth, requireAdmin, async (req, res
       messages,
       name: req.authUser.name,
       language: req.body?.language === 'en' ? 'en' : 'fr',
-      apiKey: process.env.OPENAI_API_KEY,
-      model: process.env.OPENAI_MODEL || 'gpt-4.1-mini'
+      apiKey: process.env.AI_API_KEY,
+      model: process.env.AI_MODEL
     });
     res.set('Cache-Control', 'private, no-store');
     res.json({ reply });
@@ -3734,7 +3737,7 @@ app.post('/api/admin/account-closure-requests/:requestId/ai-review', requireAuth
   if (!isValidUuid(req.params.requestId)) {
     return res.status(400).json({ error: 'Identifiant de demande invalide.' });
   }
-  if (!process.env.OPENAI_API_KEY) {
+  if (!isAiProviderConfigured()) {
     return res.status(503).json({
       error: 'L’analyse IA des demandes de clôture n’est pas configurée par l’équipe.'
     });
@@ -3903,8 +3906,8 @@ app.post('/api/admin/account-closure-requests/:requestId/ai-review', requireAuth
       accountRole: account.role,
       accountTier,
       inventory,
-      apiKey: process.env.OPENAI_API_KEY,
-      model: process.env.OPENAI_MODEL || 'gpt-4.1-mini'
+      apiKey: process.env.AI_API_KEY,
+      model: process.env.AI_MODEL
     });
 
     const { rows: updated } = await pool.query(
@@ -7188,7 +7191,8 @@ app.post('/api/assistant/journal-summary', requireAuth, async (req, res) => {
     }
     const entries = rows.map(row => `- ${row.response}`).join('\n').slice(0, 6000);
     const summary = await suggestJournalSummary({
-      entries, apiKey: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL || 'gpt-4.1-mini'
+      entries, apiKey: process.env.AI_API_KEY,
+      model: process.env.AI_MODEL
     });
     res.set('Cache-Control', 'private, no-store');
     res.json({ summary });

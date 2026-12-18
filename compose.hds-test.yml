@@ -1,0 +1,41 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: lia_test
+      POSTGRES_USER: lia_test
+      POSTGRES_PASSWORD: local-only-synthetic-test
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lia_test -d lia_test"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks:
+      - hds_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    restart: "no"
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: test
+      PORT: 3000
+      DATABASE_URL: postgres://lia_test:local-only-synthetic-test@db:5432/lia_test
+      AI_PROVIDER: disabled
+      HDS_TEST_SYNTHETIC_DATA: "true"
+      HDS_TEST_PASSWORD: Local-only-synthetic-2026!
+      URGENT_CALLS_ENABLED: "false"
+    command: ["sh", "-c", "node scripts/seed-hds.js && npm start"]
+    ports:
+      - "127.0.0.1:3080:3000"
+    networks:
+      - hds_test
+    restart: "no"
+
+networks:
+  hds_test:
+    internal: true
