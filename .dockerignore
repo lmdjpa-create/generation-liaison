@@ -1,5 +1,12 @@
-node_modules
+**/node_modules/
 dist
+**/test/
+**/data/
+**/browser-fixture-*/
+**/*.sqlite
+**/*.sqlite-*
+**/*.db
+**/*.log
 android
 ios
 test

@@ -23,6 +23,7 @@ const INVENTORY_FIELDS = [
   'wellbeingCheckins',
   'wellbeingCheckinShares'
 ];
+const { postResponses } = require('./ai-provider');
 
 function extractText(response) {
   if (typeof response.output_text === 'string' && response.output_text.trim()) {
@@ -36,7 +37,7 @@ function extractText(response) {
     .trim();
 }
 
-async function reviewAccountClosure({ accountRole, accountTier, inventory, apiKey, model = 'gpt-4.1-mini' }) {
+async function reviewAccountClosure({ accountRole, accountTier, inventory, apiKey, model }) {
   if (!apiKey) {
     const error = new Error('L’analyse IA des demandes de clôture n’est pas configurée par l’équipe.');
     error.status = 503;
@@ -53,19 +54,12 @@ async function reviewAccountClosure({ accountRole, accountTier, inventory, apiKe
     }
     return [field, value];
   }));
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 20000);
-
   try {
-    const response = await fetch('https://api.openai.com/v1/responses', {
-      method: 'POST',
-      signal: controller.signal,
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        model,
+    const response = await postResponses({
+      apiKey,
+      model,
+      timeoutMs: 20000,
+      body: {
         store: false,
         max_output_tokens: 550,
         instructions: `Tu aides un administrateur à préparer l’examen d’une demande de clôture de compte d’une application française d’accompagnement. Produis un pré-jugement indicatif sur la complexité apparente du dossier, jamais une décision de suppression ou un avis juridique. Les catégories privateMessages, liaisonLogs, sharedTasks, sharedDirectory, planningRecipients, sharedNotes, careVisits, serviceBookings, visitEvents, visitEvaluations, planningAccessAudits, organizations, teamMemberships, servicePartners et wellbeingCheckinShares concernent des données partagées ou des accès partagés ; wellbeingCheckins compte des réponses personnelles de bien-être. Les autres catégories sont des données de compte, de notifications, de réservation, de justificatifs professionnels ou de conversation. Classe le dossier comme "simple_to_review" seulement si aucun dossier partagé ni contrôle supplémentaire n’est signalé ; comme "shared_data_requires_review" si des éléments partagés sont présents ; comme "extra_checks_required" si le statut est premium ou en essai, des justificatifs professionnels existent, ou une vérification complémentaire s’impose. Les données fournies ne sont que le rôle, la catégorie de formule et des nombres de dossiers par catégorie ; elles ne contiennent ni identité, ni identifiant, ni texte de notes, de soins ou de bien-être. Ne déduis pas le contenu des dossiers à partir des nombres. Rédige une raison concise et une liste de vérifications utiles pour distinguer les données propres au compte des données partagées, vérifier les besoins d’autres personnes et les obligations de conservation, et documenter les suppressions ou motifs de conservation. Rappelle que l’administrateur vérifie les données dans l’application et prend seul la décision finale.`,
@@ -98,7 +92,7 @@ async function reviewAccountClosure({ accountRole, accountTier, inventory, apiKe
           accountTier,
           linkedRecordCounts: counts
         })
-      })
+      }
     });
 
     if (!response.ok) {
@@ -139,8 +133,6 @@ async function reviewAccountClosure({ accountRole, accountTier, inventory, apiKe
       throw timeoutError;
     }
     throw error;
-  } finally {
-    clearTimeout(timeout);
   }
 }
 

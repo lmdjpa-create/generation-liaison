@@ -34,7 +34,7 @@ const emptyInventory = {
   wellbeingCheckinShares: 0
 };
 
-test('requires a configured OpenAI API key for account-closure pre-review', async () => {
+test('requires a configured AI provider for account-closure pre-review', async () => {
   await assert.rejects(
     reviewAccountClosure({ accountRole: 'senior', accountTier: 'free_or_inactive', inventory: {}, apiKey: '' }),
     error => error.status === 503

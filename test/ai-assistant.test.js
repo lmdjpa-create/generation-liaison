@@ -11,7 +11,7 @@ const {
   reviewSiteMetrics
 } = require('../ai-assistant');
 
-test('requires an OpenAI API key configured on the server', async () => {
+test('requires a configured AI provider on the server', async () => {
   await assert.rejects(
     generateReply({ name: 'Jeanne', messages: [], apiKey: '' }),
     error => error.status === 503
@@ -90,7 +90,7 @@ test('rejects malformed API keys without exposing them or calling OpenAI', async
     for (const apiKey of ['sk-test’cle', 'sk-test\ncle', ' sk-test', '"sk-test"', 'sk-test secret']) {
       await assert.rejects(
         generateAdminReply({ messages: [{ role: 'user', content: 'Bonjour' }], apiKey }),
-        error => error.status === 503 && /clé OpenAI.*invalide/.test(error.message) && !error.message.includes(apiKey)
+        error => error.status === 503 && /clé du fournisseur IA.*invalide/.test(error.message) && !error.message.includes(apiKey)
       );
     }
     assert.equal(fetchCalled, false);
