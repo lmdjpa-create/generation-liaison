@@ -31,6 +31,15 @@ test('homepage guidance and fictional Lia examples work without personal input',
     assert.equal(await page.evaluate("document.querySelector('.audience-header-actions a[href=\"/evenements/\"]').textContent.trim()"), 'Découvrir l’agenda près de chez vous');
     assert.equal(await page.evaluate("[...document.querySelectorAll('.audience-header-help a')].every(link => link.getBoundingClientRect().height >= 44)"), true);
     assert.equal(await page.evaluate("(() => { const link = document.querySelector('.audience-header-help a'); link.focus(); return document.activeElement === link && getComputedStyle(link).outlineStyle !== 'none'; })()"), true);
+    await page.click('.gl-display-settings > summary');
+    await page.select('.gl-display-settings select', 'extra');
+    for (const width of [320, 375, 1013]) {
+      await page.viewport(width, 700);
+      assert.equal(await page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth'), true);
+    }
+    await page.viewport(320, 700);
+    await page.select('.gl-display-settings select', 'standard');
+    await page.click('.gl-display-settings > summary');
     assert.deepEqual(await page.evaluate("[...document.querySelector('.gl-links-row').children].map(el => el.tagName === 'DETAILS' ? el.querySelector('summary').textContent : el.textContent)"),
       ['Accueil', 'Affichage', 'Aide', 'Centre d’aide', 'Agenda près de chez vous', 'Plus']);
     assert.equal(await page.evaluate("document.querySelector('.gl-links-row > a[href=\"/evenements/\"]').getBoundingClientRect().height >= 44"), true);
