@@ -1752,7 +1752,7 @@ test('public site automatically displays and updates a bounded national preview'
   assert.equal(await page.text('#national-status'), '');
   assert.doesNotMatch(await page.text('.primary-search'), /Un aperçu national de DATAtourisme se charge automatiquement/u);
   const disclosure = await page.text('footer');
-  assert.match(disclosure, /hébergée sur GitHub Pages.*informations techniques habituelles de connexion/u);
+  assert.match(disclosure, /GitHub Pages ou le site Génération Liaison.*informations techniques habituelles de connexion.*adresse IP/u);
   assert.match(disclosure, /geo\.api\.gouv\.fr.*critères choisis.*data\.gouv\.fr/u);
   assert.match(disclosure, /aucun compte, jeton ou donnée de santé/iu);
   assert.match(disclosure, /DATAtourisme, dont la couverture est partielle/u);
