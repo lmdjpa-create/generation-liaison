@@ -199,9 +199,15 @@ test('display preferences apply, persist across pages, translate and reset', { s
     }
     const layout = await browser.page(`${origin}/app-layout`, ready);
     await layout.reduceMotion(false);
-    await layout.viewport(320, 500);
     const loginLinks = ['Accueil', 'Affichage', 'Aide', 'Centre d’aide', 'Agenda près de chez vous', 'Plus'];
-    assert.deepEqual(await layout.evaluate("[...document.querySelector('.gl-links-row').children].map(item => item.matches('details') ? item.querySelector('summary').textContent : item.textContent)"), loginLinks);
+    for (const width of [1013, 320]) {
+      await layout.viewport(width, 700);
+      assert.deepEqual(await layout.evaluate("[...document.querySelector('.gl-links-row').children].map(item => item.matches('details') ? item.querySelector('summary').textContent : item.textContent)"), loginLinks);
+      assert.equal(await layout.evaluate("getComputedStyle(document.querySelector('.gl-useful-links-hint')).display"), 'none');
+      assert.equal(await layout.evaluate("document.querySelector('.gl-links-nav').scrollWidth <= document.querySelector('.gl-links-nav').clientWidth"), true);
+      assert.equal(await layout.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+    }
+    await layout.viewport(320, 500);
     assert.equal(await layout.evaluate("document.querySelector('.gl-more-links').contains(document.querySelector('a[href=\"/reset-password.html\"]'))"), true);
     assert.equal(await layout.evaluate("document.querySelector('.gl-links-row a[href=\"/evenements/\"]').target"), '_blank');
     assert.match(await layout.evaluate("document.querySelector('.gl-links-row a[href=\"/evenements/\"]').getAttribute('aria-label')"), /nouvel onglet/u);

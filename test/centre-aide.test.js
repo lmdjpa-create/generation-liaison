@@ -25,6 +25,10 @@ test('help search, language, printable guide and no-script fallback', { skip: !b
     browser = await launchBrowser();
     const origin = `http://127.0.0.1:${server.address().port}`;
     const page = await browser.page(`${origin}/centre-aide.html`, "document.readyState === 'complete' && !document.querySelector('.help-search').hidden");
+    await page.viewport(1013, 700);
+    assert.equal(await page.evaluate("document.querySelector('.gl-more-links > summary').textContent"), 'Plus');
+    assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.gl-useful-links-hint')).display"), 'none');
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
     await page.viewport(320, 700);
     assert.equal(await page.evaluate("document.getElementById('help-offline').hidden"), true);
     await page.evaluate("Object.defineProperty(navigator, 'onLine', { configurable: true, value: false }); window.dispatchEvent(new Event('offline'))");
