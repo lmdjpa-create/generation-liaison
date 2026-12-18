@@ -60,7 +60,8 @@ test('homepage and mobile app expose a visible skip-to-content link', () => {
   assert.match(source, /<a class="skip-link" href="#main-content">Aller au contenu principal<\/a>/);
   assert.match(source, /<main class="landing" id="main-content" tabindex="-1">/);
   assert.match(source, /\.skip-link:focus\s*\{\s*transform: translateY\(0\)/);
-  assert.match(mobileSource, /class="skip-link" href="#main-content" onclick="allerAuContenu\(event\)"/);
+  assert.match(mobileSource, /class="skip-link" href="#screen-senior" onclick="allerAuContenu\(event\)"/);
+  assert.match(mobileSource, /id="screen-senior" class="screen-container active"/);
   assert.match(mobileSource, /function allerAuContenu\(event\)/);
 });
 

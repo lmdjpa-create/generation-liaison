@@ -6054,7 +6054,7 @@ test('focus indicators cover form fields and controls across account screens', (
 });
 
 test('mobile navigation has a skip link and reports the current page', () => {
-  assert.match(source, /class="skip-link" href="#main-content" onclick="allerAuContenu\(event\)"/);
+  assert.match(source, /class="skip-link" href="#screen-senior" onclick="allerAuContenu\(event\)"/);
   assert.match(source, /function allerAuContenu\(event\)/);
   assert.match(source, /n\.removeAttribute\('aria-current'\)/);
   assert.match(source, /activeNav\.setAttribute\('aria-current', 'page'\)/);
