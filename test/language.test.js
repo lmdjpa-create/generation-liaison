@@ -764,6 +764,7 @@ test('English daily recipes translate and refresh when the language changes', ()
   assert.ok(start >= 0 && end > start);
   assert.match(page, /addEventListener\('generationliaisonlanguagechange', actualiserRecetteDuJour\)/);
   const app = setup('fr');
+  app.window.GenerationLiaisonDiscoveryCatalog = require('../discovery-catalog');
   const nodes = new Map();
   let date = '1970-01-01';
   let preferences = null;

@@ -15,6 +15,7 @@ const googleCalendar = require('./google-calendar');
 const { assertLegacyBookingsSafeForLink, assertScheduleAvailable, lockScheduleParticipants } = require('./schedule-conflicts');
 const { startTaskReminderWorker } = require('./task-reminders');
 const { startDiscoveryReminderWorker } = require('./discovery-reminders');
+const discoveryCatalog = require('./discovery-catalog');
 const { startDailyDigestWorker } = require('./daily-digest');
 const { startBirthdayReminderWorker } = require('./birthday-reminders');
 const { startAgendaReminderWorker } = require('./agenda-reminders');
@@ -5263,6 +5264,52 @@ app.put('/api/account/birth-date', requireAuth, async (req, res) => {
 });
 
 const dailyInterestChoices = new Set(['sale', 'sucre', 'nature', 'animaux', 'musique', 'jeux']);
+const discoveryIds = Object.fromEntries(Object.entries(discoveryCatalog.all).map(([kind, items]) =>
+  [kind, new Set(items.map(item => discoveryCatalog.identifier(kind, item)))]));
+
+app.get('/api/account/discovery-favorites', requireAuth, async (req, res) => {
+  if (!['senior', 'aidant'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Cette fonction est réservée aux seniors et aux aidants.' });
+  }
+  try {
+    const { rows } = await pool.query(
+      'SELECT kind, item_id FROM app_discovery_favorites WHERE user_id = $1 ORDER BY created_at DESC, item_id',
+      [req.authUser.id]
+    );
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ favorites: rows.map(row => ({ kind: row.kind, id: row.item_id })) });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de charger vos découvertes aimées.');
+  }
+});
+
+app.put('/api/account/discovery-favorites', requireAuth, async (req, res) => {
+  if (!['senior', 'aidant'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Cette fonction est réservée aux seniors et aux aidants.' });
+  }
+  const { kind, id, favorite } = req.body || {};
+  if (!Object.hasOwn(discoveryIds, kind) || typeof id !== 'string' ||
+      !discoveryIds[kind].has(id) || typeof favorite !== 'boolean') {
+    return res.status(400).json({ error: 'Choisissez une découverte valide.' });
+  }
+  try {
+    if (favorite) {
+      await pool.query(
+        'INSERT INTO app_discovery_favorites (user_id, kind, item_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+        [req.authUser.id, kind, id]
+      );
+    } else {
+      await pool.query(
+        'DELETE FROM app_discovery_favorites WHERE user_id = $1 AND kind = $2 AND item_id = $3',
+        [req.authUser.id, kind, id]
+      );
+    }
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ kind, id, favorite });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible d’enregistrer votre choix. Réessayez.');
+  }
+});
 
 app.get('/api/account/daily-interests', requireAuth, async (req, res) => {
   if (!['senior', 'aidant'].includes(req.authUser.role)) {

@@ -242,6 +242,13 @@ function createAuthService(pool) {
         ALTER TABLE app_users
           ADD COLUMN IF NOT EXISTS daily_interests JSONB,
           ADD COLUMN IF NOT EXISTS daily_interest_text VARCHAR(200);
+        CREATE TABLE IF NOT EXISTS app_discovery_favorites (
+          user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          kind VARCHAR(10) NOT NULL CHECK (kind IN ('photo', 'musique', 'recette')),
+          item_id VARCHAR(120) NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (user_id, kind, item_id)
+        );
         ALTER TABLE app_users
           ADD COLUMN IF NOT EXISTS notification_phone VARCHAR(16),
           ADD COLUMN IF NOT EXISTS email_notifications_enabled BOOLEAN NOT NULL DEFAULT FALSE,
@@ -1839,6 +1846,7 @@ function createAuthService(pool) {
         [userId]
       );
       await client.query('DELETE FROM app_sessions WHERE user_id = $1', [userId]);
+      await client.query('DELETE FROM app_discovery_favorites WHERE user_id = $1', [userId]);
       await client.query('DELETE FROM establishment_profiles WHERE user_id = $1', [userId]);
       await client.query('DELETE FROM establishment_registration_documents WHERE user_id = $1', [userId]);
       await client.query('DELETE FROM establishment_contacts WHERE user_id = $1', [userId]);

@@ -5,6 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 const { browserPath, launchBrowser } = require('../entraide-independante/test/browser-driver');
+const catalog = require('../discovery-catalog');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
 const start = source.indexOf('    let centresInteret = null;');
@@ -37,7 +38,7 @@ function setup() {
     revisionRappelDecouverte: 0,
     enregistrementRappelDecouverte: false,
     document: { getElementById: node },
-    window: { generationLiaisonTranslate: value => value, generationLiaisonTranslateError: (message, fallback) => message || fallback },
+    window: { GenerationLiaisonDiscoveryCatalog: catalog, generationLiaisonTranslate: value => value, generationLiaisonTranslateError: (message, fallback) => message || fallback },
     connectedUser: { id: 'one', role: 'senior' },
     SERVER_URL: '',
     dateRecetteAffichee: '',
@@ -210,7 +211,7 @@ test('late responses cannot display one account’s choices in another', async (
 test('recipe preferences affect daily choices without changing the default recipe', () => {
   const nodes = new Map();
   const context = {
-    window: { generationLiaisonLocale: () => 'fr-FR', generationLiaisonTranslate: text => text },
+    window: { GenerationLiaisonDiscoveryCatalog: catalog, generationLiaisonLocale: () => 'fr-FR', generationLiaisonTranslate: text => text },
     document: { getElementById(id) {
       if (!nodes.has(id)) nodes.set(id, { textContent: '' });
       return nodes.get(id);
@@ -312,7 +313,7 @@ test('daily photos fit narrow and wide screens without cropping', { skip: !brows
 test('written ingredients select recipes containing the requested ingredient', () => {
   const nodes = new Map();
   const context = {
-    window: { generationLiaisonLocale: () => 'fr-FR', generationLiaisonTranslate: text => text },
+    window: { GenerationLiaisonDiscoveryCatalog: catalog, generationLiaisonLocale: () => 'fr-FR', generationLiaisonTranslate: text => text },
     document: { getElementById(id) {
       if (!nodes.has(id)) nodes.set(id, { textContent: '' });
       return nodes.get(id);

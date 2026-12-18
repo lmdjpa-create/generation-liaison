@@ -304,16 +304,37 @@ test('senior discovers an activity, prepares sharing and controls reminders in a
     await page.click("#senior-discovery-choices button[onclick=\"choisirDecouverte('recette')\"]");
     assert.match(await page.text('#senior-discovery-result'), /allergies/);
     const firstRecipe = await page.text('#senior-discovery-result h3');
-    await page.clickText('#senior-discovery-result', 'Voir une autre recette');
+    await page.clickText('#senior-discovery-result', 'Non, passer à la suite');
     assert.notEqual(await page.text('#senior-discovery-result h3'), firstRecipe);
     assert.match(await page.text('#senior-discovery-result'), /Quel plat aimez-vous partager/);
     await page.click("#senior-discovery-choices button[onclick=\"choisirDecouverte('photo')\"]");
     const firstPhoto = await page.evaluate("document.querySelector('#senior-discovery-result img').src");
-    await page.clickText('#senior-discovery-result', 'Voir une autre photo');
+    await page.wait("!document.querySelector('#senior-discovery-result [data-discovery-like]').disabled");
+    await page.click('#senior-discovery-result [data-discovery-like]');
+    await page.wait("document.querySelector('#senior-discovery-result [data-discovery-like]').getAttribute('aria-pressed') === 'true'");
+    const savedPhotos = (await request('/api/account/discovery-favorites', { user: account })).data.favorites;
+    assert.equal(savedPhotos.length, 1);
+    assert.equal(savedPhotos[0].kind, 'photo');
+    await page.clickText('#senior-discovery-result', 'Non, passer à la suite');
     assert.notEqual(await page.evaluate("document.querySelector('#senior-discovery-result img').src"), firstPhoto);
+    assert.deepEqual((await request('/api/account/discovery-favorites', { user: account })).data.favorites, savedPhotos);
+    await page.click("#senior-discovery-choices button[onclick=\"choisirDecouverte('photo')\"]");
+    assert.equal(await page.evaluate("document.querySelector('#senior-discovery-result img').src"), firstPhoto);
+    assert.equal(await page.evaluate("document.querySelector('#senior-discovery-result [data-discovery-like]').getAttribute('aria-pressed')"), 'true');
+    const reopened = await browser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
+    await reopened.wait("document.querySelector('#screen-senior.active') && document.querySelector('#senior-discovery-choices button')", 30000);
+    await reopened.wait("favorisDecouvertesEtat === 'ready'");
+    await reopened.click("#senior-discovery-choices button[onclick=\"choisirDecouverte('photo')\"]");
+    await reopened.wait("!document.querySelector('#senior-discovery-result [data-discovery-like]').disabled");
+    assert.equal(await reopened.evaluate("document.querySelector('#senior-discovery-result img').src"), firstPhoto);
+    assert.equal(await reopened.evaluate("document.querySelector('#senior-discovery-result [data-discovery-like]').getAttribute('aria-pressed')"), 'true');
+    await reopened.click('#senior-discovery-result [data-discovery-like]');
+    await reopened.wait("document.querySelector('#senior-discovery-result [data-discovery-like]').getAttribute('aria-pressed') === 'false'");
+    assert.deepEqual((await request('/api/account/discovery-favorites', { user: account })).data.favorites, []);
+    await reopened.close();
     await page.click("#senior-discovery-choices button[onclick=\"choisirDecouverte('musique')\"]");
     const firstMusic = await page.evaluate("document.querySelector('#senior-discovery-result a').href");
-    await page.clickText('#senior-discovery-result', 'Découvrir une autre musique');
+    await page.clickText('#senior-discovery-result', 'Non, passer à la suite');
     assert.notEqual(await page.evaluate("document.querySelector('#senior-discovery-result a').href"), firstMusic);
     assert.equal(await page.evaluate("document.querySelector('#senior-discovery-result audio')"), null);
     await page.click("#senior-discovery-choices button[onclick=\"choisirDecouverte('recette')\"]");
@@ -383,10 +404,9 @@ test('caregivers can explicitly view a discovery photo with or without photo int
         assert.equal(await page.evaluate("document.querySelector('#aidant-discovery-result img.daily-photo').getAttribute('src')"), sourcePhoto);
       }
       const firstPhoto = await page.evaluate("document.querySelector('#aidant-discovery-result img.daily-photo').getAttribute('src')");
-      await page.clickText('#aidant-discovery-result', 'Voir une autre photo');
+      await page.clickText('#aidant-discovery-result', 'Non, passer à la suite');
       const nextPhoto = await page.evaluate("document.querySelector('#aidant-discovery-result img.daily-photo').getAttribute('src')");
       assert.notEqual(nextPhoto, firstPhoto);
-      if (interests.includes('nature')) assert.match(nextPhoto, /\/(?:printemps|ete|automne|hiver)\.jpg$/);
       assert.deepEqual((await request('/api/account/daily-interests', { user: account })).data.interests, interests);
       if (linked && interests.includes('musique')) {
         const photoUrl = await page.evaluate("document.querySelector('#aidant-discovery-result img.daily-photo').src");
@@ -1073,6 +1093,32 @@ test('daily interests are private, validated, optional and cleared on account cl
   const closed = (await db.query('SELECT daily_interests, daily_interest_text FROM app_users WHERE id = $1', [senior.user.id])).rows[0];
   assert.equal(closed.daily_interests, null);
   assert.equal(closed.daily_interest_text, null);
+});
+
+test('liked discoveries are private, idempotent and deleted on account closure', async () => {
+  const senior = await register('favorites-senior@example.test', 'senior');
+  const aidant = await register('favorites-aidant@example.test', 'aidant');
+  const endpoint = '/api/account/discovery-favorites';
+  assert.equal((await request(endpoint)).status, 401);
+  assert.deepEqual((await request(endpoint, { user: senior })).data.favorites, []);
+  const body = { kind: 'photo', id: 'chat', favorite: true };
+  assert.equal((await request(endpoint, { user: senior, method: 'PUT', body })).status, 200);
+  assert.equal((await request(endpoint, { user: senior, method: 'PUT', body })).status, 200);
+  assert.deepEqual((await request(endpoint, { user: senior })).data.favorites, [{ kind: 'photo', id: 'chat' }]);
+  assert.deepEqual((await request(endpoint, { user: aidant })).data.favorites, []);
+  for (const invalid of [
+    { ...body, id: 'unknown' }, { ...body, kind: '__proto__' }, { ...body, favorite: 'yes' },
+    { kind: 'recette', id: 'chat', favorite: true }
+  ]) assert.equal((await request(endpoint, { user: senior, method: 'PUT', body: invalid })).status, 400);
+  assert.equal((await request(endpoint, { user: senior, method: 'PUT', body: { ...body, favorite: false } })).status, 200);
+  assert.deepEqual((await request(endpoint, { user: senior })).data.favorites, []);
+  assert.equal((await request(endpoint, { user: senior, method: 'PUT', body })).status, 200);
+  await db.query("UPDATE app_users SET role = 'pro', verification_status = 'approved' WHERE id = $1", [aidant.user.id]);
+  assert.equal((await request(endpoint, { user: aidant })).status, 403);
+  assert.equal((await request('/api/account/closure-request', {
+    user: senior, body: { password: 'a-test-password-123' }
+  })).status, 200);
+  assert.equal((await db.query('SELECT count(*)::integer AS count FROM app_discovery_favorites WHERE user_id = $1', [senior.user.id])).rows[0].count, 0);
 });
 
 test('announcements are authorized, role-targeted and confined to the director’s establishment', async () => {

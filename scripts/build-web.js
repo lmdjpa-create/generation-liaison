@@ -60,7 +60,7 @@ if (!buildNative) {
 fs.mkdirSync(output, { recursive: true });
 
 fs.copyFileSync(path.join(root, 'language.js'), path.join(output, 'language.js'));
-for (const file of ['ads.txt', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'presentation.css', 'help-bubbles.js', 'centre-aide.js', 'manifest.webmanifest']) {
+for (const file of ['ads.txt', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'presentation.css', 'help-bubbles.js', 'centre-aide.js', 'manifest.webmanifest', 'discovery-catalog.js']) {
   fs.copyFileSync(path.join(root, file), path.join(output, file));
 }
 fs.copyFileSync(path.join(root, 'scripts', 'homepage-analytics.js'), path.join(output, 'homepage-analytics.js'));

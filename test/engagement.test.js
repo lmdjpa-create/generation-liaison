@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
+const catalog = require('../discovery-catalog');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
 function extract(start, end) {
@@ -17,11 +18,15 @@ function setup() {
   function node(id = '') {
     return {
       id, children: [], textContent: '', innerHTML: '', value: '', hidden: false,
-      maxLength: 2000, listeners: {},
+      maxLength: 2000, listeners: {}, attributes: {},
       replaceChildren(...items) { this.children = items; },
       append(...items) { this.children.push(...items); },
       addEventListener(event, callback) { this.listeners[event] = callback; },
-      querySelector() { return null; },
+      setAttribute(name, value) { this.attributes[name] = value; },
+      querySelector(selector) {
+        const attribute = selector.slice(1, -1);
+        return this.children.find(child => Object.hasOwn(child.attributes, attribute)) || null;
+      },
       focus() { this.focused = true; }
     };
   }
@@ -32,13 +37,16 @@ function setup() {
   const calls = [];
   const context = {
     document, connectedUser: { id: 'one', role: 'senior' }, activeSeniorProfileId: '',
-    window: { generationLiaisonTranslate: value => value },
+    window: { GenerationLiaisonDiscoveryCatalog: catalog, generationLiaisonTranslate: value => value },
+    favorisDecouvertes: new Set(), favorisDecouvertesEtat: 'ready',
+    favorisDecouvertesRevision: 0, favoriEnCours: false, erreurFavori: '',
     centresInteretEffectifs: () => ['musique', 'jeux'],
     themesDuTexte: () => ({ photos: [] }),
     selectionRecettesDecouverte: () => [['Soupe', 'Préparation']],
     dateCheckinBienEtre: () => '2026-03-28',
     photosNatureDecouverte: [['printemps', 'Des fleurs au printemps'], ['ete', 'Un paysage d’été']],
     photosAnimauxDecouverte: [['chat', 'Un chat']],
+    photosAutresDecouverte: catalog.photosAutres,
     musiquesDecouverte: [
       ['Valse de Chopin', 'https://commons.wikimedia.org/wiki/File:Chopin.oga'],
       ['Nicaragua, au piano', 'https://commons.wikimedia.org/wiki/File:Nicaragua.opus']
@@ -115,9 +123,9 @@ test('activities can be browsed and only the selected discovery is added to a dr
   context.centresInteretEffectifs = () => ['nature'];
   const panel = document.getElementById('senior-discovery-result');
   for (const [type, nextLabel] of [
-    ['recette', 'Voir une autre recette'],
-    ['photo', 'Voir une autre photo'],
-    ['musique', 'Découvrir une autre musique']
+    ['recette', 'Non, passer à la suite'],
+    ['photo', 'Non, passer à la suite'],
+    ['musique', 'Non, passer à la suite']
   ]) {
     context.choisirDecouverte(type);
     const first = panel.children[0].textContent || panel.children[0].src;
@@ -130,7 +138,7 @@ test('activities can be browsed and only the selected discovery is added to a dr
     assert.ok(panel.children.some(child => /souvenir|plat/.test(child.textContent)));
     if (type === 'musique') {
       const link = panel.children.find(child => child.href);
-      assert.match(link.href, /^https:\/\/commons\.wikimedia\.org\//);
+      assert.match(link.href, /^https:\/\/(?:commons\.wikimedia\.org|archive\.org)\//);
       assert.equal(link.target, '_blank');
       panel.children.at(-1).listeners.click();
       document.getElementById('message-contact-senior').value = 'contact';
@@ -146,7 +154,7 @@ test('changing language preserves the selected discovery and pending share', () 
   const { context, document } = setup();
   context.choisirDecouverte('musique');
   const panel = document.getElementById('senior-discovery-result');
-  panel.children.find(child => child.textContent === 'Découvrir une autre musique').listeners.click();
+  panel.children.find(child => child.textContent === 'Non, passer à la suite').listeners.click();
   const selected = panel.children[0].textContent;
   panel.children.at(-1).listeners.click();
   const pending = document.getElementById('message-discovery-senior');
@@ -159,6 +167,41 @@ test('changing language preserves the selected discovery and pending share', () 
   context.ajouterDecouverteAuMessage();
   assert.match(document.getElementById('message-text-senior').value, /EN: Une musique à découvrir/);
   assert.match(document.getElementById('message-text-senior').value, /EN: Quelle musique/);
+});
+
+test('heart saves and removes a favorite while no skips without changing interests', async () => {
+  const { context, document } = setup();
+  const requests = [];
+  context.planningRequest = async (url, options) => { requests.push({ url, ...options }); return {}; };
+  const panel = document.getElementById('senior-discovery-result');
+  context.choisirDecouverte('photo');
+  const first = panel.children[0].src;
+  const heart = () => panel.querySelector('[data-discovery-like]');
+  assert.equal(heart().attributes['aria-pressed'], 'false');
+  await heart().listeners.click();
+  assert.equal(heart().attributes['aria-pressed'], 'true');
+  assert.equal(requests[0].body.favorite, true);
+  panel.children.find(child => child.textContent === 'Non, passer à la suite').listeners.click();
+  assert.notEqual(panel.children[0].src, first);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(context.centresInteretEffectifs(), ['musique', 'jeux']);
+  context.choisirDecouverte('photo');
+  assert.equal(panel.children[0].src, first);
+  assert.equal(heart().attributes['aria-pressed'], 'true');
+  await heart().listeners.click();
+  assert.equal(heart().attributes['aria-pressed'], 'false');
+  assert.equal(requests[1].body.favorite, false);
+});
+
+test('a failed favorite save does not claim success', async () => {
+  const { context, document } = setup();
+  context.planningRequest = async () => { throw new Error('offline'); };
+  context.choisirDecouverte('photo');
+  const panel = document.getElementById('senior-discovery-result');
+  const heart = panel.querySelector('[data-discovery-like]');
+  await heart.listeners.click();
+  assert.equal(heart.attributes['aria-pressed'], 'false');
+  assert.match(panel.querySelector('[data-discovery-favorite-status]').textContent, /Impossible/);
 });
 
 test('reminder preferences load, save and report errors without an automatic opt-in', async () => {
