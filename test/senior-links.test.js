@@ -36,12 +36,17 @@ let failConsentListing = false;
 let beforePushInsert = null;
 let beforePushLanguageUpdate = null;
 let beforePushDelete = null;
+const wellbeingAdvisoryLockKeys = [];
 
 before(async () => {
   db = new PGlite();
   await db.waitReady;
   pg.Pool = class {
     async query(sql, values) {
+      if (sql.includes('pg_advisory_xact_lock')) {
+        wellbeingAdvisoryLockKeys.push(values[0]);
+        return { rows: [] };
+      }
       if (beforePushInsert && sql.includes('INSERT INTO app_push_subscriptions') && sql.includes('session_token_hash')) {
         await beforePushInsert();
       }
@@ -2907,6 +2912,85 @@ test('wellbeing check-in validates language and sends the selected language to t
     const legacy = await request('/api/wellbeing/check-in', { user: legacySenior, body });
     assert.equal(legacy.status, 201);
     assert.match(payload.instructions, /Tu analyses uniquement le texte d’un check-in/);
+  } finally {
+    global.fetch = originalFetch;
+    if (oldKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = oldKey;
+    await db.query('UPDATE app_ai_settings SET enabled = $1 WHERE id = 1', [originalEnabled]);
+  }
+});
+
+test('duplicate daily wellbeing check-ins are rejected before another AI assessment', async () => {
+  const senior = await register('duplicate-wellbeing@example.test', 'senior');
+  const originalFetch = global.fetch;
+  const oldKey = process.env.OPENAI_API_KEY;
+  const originalEnabled = (await db.query('SELECT enabled FROM app_ai_settings WHERE id = 1')).rows[0].enabled;
+  const initialLockCount = wellbeingAdvisoryLockKeys.length;
+  let modelRequests = 0;
+  let lockCountWhenModelCalled = 0;
+  global.fetch = async (url, options) => {
+    if (url === 'https://api.openai.com/v1/responses') {
+      modelRequests++;
+      lockCountWhenModelCalled = wellbeingAdvisoryLockKeys.length;
+      return new Response(JSON.stringify({
+        output_text: JSON.stringify({ safetyConcern: false })
+      }), { status: 200 });
+    }
+    return originalFetch(url, options);
+  };
+  process.env.OPENAI_API_KEY = 'test-key';
+  await db.query('UPDATE app_ai_settings SET enabled = TRUE WHERE id = 1');
+  try {
+    const body = { message: 'Je me sens bien.', recipientUserIds: [], shareConfirmed: false };
+    const first = await request('/api/wellbeing/check-in', { user: senior, body });
+    const duplicate = await request('/api/wellbeing/check-in', { user: senior, body });
+
+    assert.equal(first.status, 201);
+    assert.equal(duplicate.status, 409);
+    assert.equal(modelRequests, 1);
+    assert.equal(lockCountWhenModelCalled, initialLockCount + 1);
+    const lockKeys = wellbeingAdvisoryLockKeys.slice(initialLockCount);
+    assert.equal(lockKeys.length, 2);
+    assert.equal(lockKeys[0], lockKeys[1]);
+    assert.match(lockKeys[0], new RegExp(`^wellbeing-checkin:${senior.user.id}:\\d{4}-\\d{2}-\\d{2}$`));
+  } finally {
+    global.fetch = originalFetch;
+    if (oldKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = oldKey;
+    await db.query('UPDATE app_ai_settings SET enabled = $1 WHERE id = 1', [originalEnabled]);
+  }
+});
+
+test('a failed wellbeing assessment rolls back and allows a later retry', async () => {
+  const senior = await register('retry-wellbeing@example.test', 'senior');
+  const originalFetch = global.fetch;
+  const oldKey = process.env.OPENAI_API_KEY;
+  const originalEnabled = (await db.query('SELECT enabled FROM app_ai_settings WHERE id = 1')).rows[0].enabled;
+  let modelRequests = 0;
+  global.fetch = async (url, options) => {
+    if (url === 'https://api.openai.com/v1/responses') {
+      modelRequests++;
+      if (modelRequests === 1) return new Response('', { status: 500 });
+      return new Response(JSON.stringify({
+        output_text: JSON.stringify({ safetyConcern: false })
+      }), { status: 200 });
+    }
+    return originalFetch(url, options);
+  };
+  process.env.OPENAI_API_KEY = 'test-key';
+  await db.query('UPDATE app_ai_settings SET enabled = TRUE WHERE id = 1');
+  try {
+    const body = { message: 'Je me sens bien.', recipientUserIds: [], shareConfirmed: false };
+    const failed = await request('/api/wellbeing/check-in', { user: senior, body });
+    const retried = await request('/api/wellbeing/check-in', { user: senior, body });
+
+    assert.equal(failed.status, 502);
+    assert.equal(retried.status, 201);
+    assert.equal(modelRequests, 2);
+    assert.equal((await db.query(
+      'SELECT count(*)::int AS count FROM app_wellbeing_checkins WHERE user_id = $1',
+      [senior.user.id]
+    )).rows[0].count, 1);
   } finally {
     global.fetch = originalFetch;
     if (oldKey === undefined) delete process.env.OPENAI_API_KEY;
