@@ -626,6 +626,8 @@ test('serves browser push assets', async () => {
 test('declares production environment variables without hardcoding secrets', () => {
   const render = fs.readFileSync(path.join(projectRoot, 'render.yaml'), 'utf8');
   const example = fs.readFileSync(path.join(projectRoot, '.env.example'), 'utf8');
+  assert.match(render, /^    branch: main$/m);
+  assert.match(render, /^    autoDeployTrigger: commit$/m);
   const secretVariables = [
     'ADMIN_ACCESS_CODE',
     'OPENAI_API_KEY',
