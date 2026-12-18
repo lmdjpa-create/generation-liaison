@@ -632,19 +632,29 @@ app.post('/api/wellbeing/check-in', requireAuth, async (req, res) => {
 
   const checkinDate = dateInTimeZone(new Date(), 'Europe/Paris');
   let client;
+  let transactionOpen = false;
   try {
-    const { rows: existing } = await pool.query(
+    client = await pool.connect();
+    await client.query('BEGIN');
+    transactionOpen = true;
+    await client.query(
+      'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+      [`wellbeing-checkin:${req.authUser.id}:${checkinDate}`]
+    );
+    const { rows: existing } = await client.query(
       `SELECT id FROM app_wellbeing_checkins
        WHERE user_id = $1 AND checkin_date = $2::date
          AND expires_at > CURRENT_TIMESTAMP`,
       [req.authUser.id, checkinDate]
     );
     if (existing[0]) {
+      await client.query('ROLLBACK');
+      transactionOpen = false;
       return res.status(409).json({ error: 'Votre vérification de bien-être du jour est déjà enregistrée.' });
     }
 
     if (recipientUserIds.length) {
-      const { rows: contacts } = await pool.query(
+      const { rows: contacts } = await client.query(
         `SELECT contact.contact_user_id
          FROM app_user_contacts contact
          JOIN app_users aidant ON aidant.id = contact.contact_user_id
@@ -655,12 +665,16 @@ app.post('/api/wellbeing/check-in', requireAuth, async (req, res) => {
         [req.authUser.id, recipientUserIds]
       );
       if (contacts.length !== recipientUserIds.length) {
+        await client.query('ROLLBACK');
+        transactionOpen = false;
         return res.status(400).json({ error: 'Un aidant sélectionné n’est plus un contact actif autorisé.' });
       }
     }
 
-    const { rows: settings } = await pool.query('SELECT enabled FROM app_ai_settings WHERE id = 1');
+    const { rows: settings } = await client.query('SELECT enabled FROM app_ai_settings WHERE id = 1');
     if (settings[0]?.enabled !== true) {
+      await client.query('ROLLBACK');
+      transactionOpen = false;
       return res.status(503).json({ error: 'La réponse IA de bien-être est actuellement désactivée par l’équipe.' });
     }
     const assessment = await generateWellbeingAssessment({
@@ -671,8 +685,6 @@ app.post('/api/wellbeing/check-in', requireAuth, async (req, res) => {
     });
     const safetyCheckStatus = assessment.safetyConcern ? 'awaiting_response' : 'not_needed';
 
-    client = await pool.connect();
-    await client.query('BEGIN');
     await client.query(
       `DELETE FROM app_notifications
        WHERE entity_type = 'wellbeing_checkin'
@@ -712,6 +724,7 @@ app.post('/api/wellbeing/check-in', requireAuth, async (req, res) => {
     );
     if (!rows[0]) {
       await client.query('ROLLBACK');
+      transactionOpen = false;
       return res.status(409).json({ error: 'Votre vérification de bien-être du jour est déjà enregistrée.' });
     }
 
@@ -731,6 +744,7 @@ app.post('/api/wellbeing/check-in', requireAuth, async (req, res) => {
       );
       if (shares.length !== recipientUserIds.length) {
         await client.query('ROLLBACK');
+        transactionOpen = false;
         return res.status(400).json({ error: 'La liste des aidants a changé. Rechargez-la puis réessayez.' });
       }
       for (const share of shares) {
@@ -747,6 +761,7 @@ app.post('/api/wellbeing/check-in', requireAuth, async (req, res) => {
     }
 
     await client.query('COMMIT');
+    transactionOpen = false;
     res.set('Cache-Control', 'private, no-store');
     res.status(201).json({
       checkin: {
@@ -763,7 +778,10 @@ app.post('/api/wellbeing/check-in', requireAuth, async (req, res) => {
       sharedWithCount: recipientUserIds.length
     });
   } catch (error) {
-    if (client) await client.query('ROLLBACK');
+    if (client && transactionOpen) {
+      await client.query('ROLLBACK');
+      transactionOpen = false;
+    }
     if (error.status) return res.status(error.status).json({ error: error.message });
     sendApiError(res, error, 'Impossible d’enregistrer votre vérification de bien-être.');
   } finally {
@@ -1483,21 +1501,41 @@ app.get('/api/admin/resource-capacity', requireAuth, requireAdmin, async (req, r
   try {
     const [{ rows }, containerMemory] = await Promise.all([
       pool.query(`
-        WITH lia_storage AS (
+        WITH relation_sizes AS (
+          SELECT relname, pg_total_relation_size(relid) AS bytes
+          FROM pg_statio_user_tables
+          WHERE schemaname = current_schema()
+        ), lia_storage AS (
           SELECT
-            COALESCE(pg_total_relation_size(to_regclass('app_ai_conversations')), 0) +
-            COALESCE(pg_total_relation_size(to_regclass('app_ai_messages')), 0) +
-            COALESCE(pg_total_relation_size(to_regclass('app_ai_profiles')), 0) +
-            COALESCE(pg_total_relation_size(to_regclass('app_ai_settings')), 0) AS conversations_bytes,
-            COALESCE(pg_total_relation_size(to_regclass('app_louis_daily_entries')), 0) AS voice_journal_bytes,
-            COALESCE(pg_total_relation_size(to_regclass('app_wellbeing_checkins')), 0) +
-            COALESCE(pg_total_relation_size(to_regclass('app_safety_messages')), 0) AS wellbeing_bytes
+            COALESCE(SUM(bytes) FILTER (WHERE relname IN (
+              'app_ai_conversations', 'app_ai_messages', 'app_ai_profiles', 'app_ai_settings'
+            )), 0) AS conversations_bytes,
+            COALESCE(SUM(bytes) FILTER (WHERE relname = 'app_louis_daily_entries'), 0) AS voice_journal_bytes,
+            COALESCE(SUM(bytes) FILTER (WHERE relname IN (
+              'app_wellbeing_checkins', 'app_safety_messages'
+            )), 0) AS wellbeing_bytes,
+            COALESCE(SUM(bytes) FILTER (WHERE relname IN (
+              'app_users', 'senior_profiles', 'app_user_contacts', 'app_family_photos',
+              'app_professional_verification_documents', 'app_legal_guardian_verification_documents',
+              'establishment_registration_documents'
+            )), 0) AS profiles_documents_bytes,
+            COALESCE(SUM(bytes) FILTER (WHERE relname NOT IN (
+              'app_ai_conversations', 'app_ai_messages', 'app_ai_profiles', 'app_ai_settings',
+              'app_louis_daily_entries', 'app_wellbeing_checkins', 'app_safety_messages',
+              'app_users', 'senior_profiles', 'app_user_contacts', 'app_family_photos',
+              'app_professional_verification_documents', 'app_legal_guardian_verification_documents',
+              'establishment_registration_documents'
+            )), 0) AS other_tables_bytes,
+            COALESCE(SUM(bytes), 0) AS used_bytes
+          FROM relation_sizes
         )
-        SELECT pg_database_size(current_database())::text AS used_bytes,
+        SELECT pg_database_size(current_database())::text AS database_used_bytes,
           conversations_bytes::text AS conversations_bytes,
           voice_journal_bytes::text AS voice_journal_bytes,
           wellbeing_bytes::text AS wellbeing_bytes,
-          (conversations_bytes + voice_journal_bytes + wellbeing_bytes)::text AS lia_used_bytes
+          profiles_documents_bytes::text AS profiles_documents_bytes,
+          other_tables_bytes::text AS other_tables_bytes,
+          used_bytes::text AS application_tables_bytes
         FROM lia_storage`),
       readContainerMemory()
     ]);
@@ -1511,12 +1549,14 @@ app.get('/api/admin/resource-capacity', requireAuth, requireAdmin, async (req, r
         heapTotalBytes: String(processMemory.heapTotal)
       },
       containerMemory,
-      database: databaseCapacity(rows[0]?.used_bytes),
+      database: databaseCapacity(rows[0]?.database_used_bytes),
       liaStorage: {
-        usedBytes: rows[0]?.lia_used_bytes || '0',
+        usedBytes: rows[0]?.application_tables_bytes || '0',
         conversationsBytes: rows[0]?.conversations_bytes || '0',
         voiceJournalBytes: rows[0]?.voice_journal_bytes || '0',
-        wellbeingBytes: rows[0]?.wellbeing_bytes || '0'
+        wellbeingBytes: rows[0]?.wellbeing_bytes || '0',
+        profilesDocumentsBytes: rows[0]?.profiles_documents_bytes || '0',
+        otherTablesBytes: rows[0]?.other_tables_bytes || '0'
       }
     });
   } catch (error) {

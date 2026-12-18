@@ -53,20 +53,27 @@ test('administrator resource capacity labels explain unknown hosting quotas', ()
   assert.equal(translate('Ressources du serveur'), 'Server resources');
   assert.equal(translate('Actualiser les ressources'), 'Refresh resources');
   assert.equal(
-    translate('Mesures actuelles de la mémoire et de la base de données. Le quota PostgreSQL n’est pas détecté automatiquement ; renseignez la variable DATABASE_STORAGE_LIMIT_BYTES avec la limite fiable du forfait pour calculer l’espace restant.'),
-    'Current memory and database measurements. The PostgreSQL quota is not detected automatically; set the DATABASE_STORAGE_LIMIT_BYTES variable to the verified plan limit to calculate remaining capacity.'
+    translate('Instantané de la mémoire, des tables du schéma PostgreSQL courant et de la taille totale de la base ; ce n’est pas une prévision de croissance. Les catégories photo et justificatifs comptent les tables entières, index compris, pas seulement les fichiers. Le quota PostgreSQL n’est pas détecté automatiquement : renseignez DATABASE_STORAGE_LIMIT_BYTES avec la limite vérifiée du forfait pour calculer l’espace restant.'),
+    'Snapshot of memory, tables in the current PostgreSQL schema, and total database size; it is not a growth forecast. Photo and verification-document categories count whole tables, including indexes, not just files. The PostgreSQL quota is not detected automatically; set DATABASE_STORAGE_LIMIT_BYTES to the verified plan limit to calculate remaining capacity.'
   );
   assert.equal(
     translate('Base PostgreSQL : taille actuelle {used} ; quota et espace restant inconnus.'),
     'PostgreSQL database: current size {used}; quota and remaining capacity are unknown.'
   );
   assert.equal(
-    translate('Tables Lia (conversations, profils, journal vocal et bien-être, index inclus) : {used}, soit {percent} de la base PostgreSQL.'),
-    'Lia tables (conversations, profiles, voice journal and wellbeing, indexes included): {used}, or {percent} of the PostgreSQL database.'
+    translate('Tables applicatives du schéma courant, index inclus : {used}, soit {percent} de la base PostgreSQL.'),
+    'Application tables in the current schema, indexes included: {used}, {percent} of the PostgreSQL database.'
   );
+  assert.equal(translate('Part des tables applicatives dans PostgreSQL'), 'Application tables as a share of PostgreSQL');
+  assert.equal(translate('Tables applicatives'), 'Application tables');
+  assert.equal(translate('Répartition des tables applicatives'), 'Application table breakdown');
+  assert.equal(translate('Profils, photos et justificatifs'), 'Profiles, photos and verification documents');
+  assert.equal(translate('Autres tables applicatives'), 'Other application tables');
   assert.equal(translate('Détail Lia — conversations et profils : {used}.'), 'Lia breakdown — conversations and profiles: {used}.');
   assert.equal(translate('Détail Lia — journal vocal : {used}.'), 'Lia breakdown — voice journal: {used}.');
   assert.equal(translate('Détail Lia — bien-être et sécurité : {used}.'), 'Lia breakdown — wellbeing and safety: {used}.');
+  assert.equal(translate('Détail Lia — profils, photos et justificatifs : {used}.'), 'Lia breakdown — profiles, photos and verification documents: {used}.');
+  assert.equal(translate('Détail Lia — autres tables applicatives : {used}.'), 'Lia breakdown — other application tables: {used}.');
   assert.equal(
     translate('Conteneur : mémoire utilisée {used} / {limit} ({percent} du plafond) ; restante {available}.'),
     'Container: memory used {used} / {limit} ({percent} of limit); available {available}.'

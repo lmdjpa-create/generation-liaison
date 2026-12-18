@@ -161,6 +161,43 @@ if (!connectionString) {
   const confirmLegacy = f => request(`/api/directory/bookings/${f.legacy}`,
     f.legacyPro, 'PATCH', { decision: 'confirmed' });
 
+  test('concurrent daily wellbeing check-ins trigger only one AI assessment', async () => {
+    const senior = await person('senior');
+    const originalFetch = global.fetch;
+    const oldKey = process.env.OPENAI_API_KEY;
+    const originalEnabled = (await pool.query(
+      'SELECT enabled FROM app_ai_settings WHERE id = 1'
+    )).rows[0].enabled;
+    let modelRequests = 0;
+    global.fetch = async (url, options) => {
+      if (url === 'https://api.openai.com/v1/responses') {
+        modelRequests++;
+        return new Response(JSON.stringify({
+          output_text: JSON.stringify({ safetyConcern: false })
+        }), { status: 200 });
+      }
+      return originalFetch(url, options);
+    };
+    process.env.OPENAI_API_KEY = 'test-key';
+    await pool.query('UPDATE app_ai_settings SET enabled = TRUE WHERE id = 1');
+    try {
+      const { dateInTimeZone } = require('../directory');
+      const key = `wellbeing-checkin:${senior.id}:${dateInTimeZone(new Date(), 'Europe/Paris')}`;
+      const body = { message: 'Je me sens bien.', recipientUserIds: [], shareConfirmed: false };
+      const results = await raceOn(key,
+        () => request('/api/wellbeing/check-in', senior, 'POST', body),
+        () => request('/api/wellbeing/check-in', senior, 'POST', body));
+
+      assert.deepEqual(results.map(result => result.status).sort(), [201, 409]);
+      assert.equal(modelRequests, 1);
+    } finally {
+      global.fetch = originalFetch;
+      if (oldKey === undefined) delete process.env.OPENAI_API_KEY;
+      else process.env.OPENAI_API_KEY = oldKey;
+      await pool.query('UPDATE app_ai_settings SET enabled = $1 WHERE id = 1', [originalEnabled]);
+    }
+  });
+
   async function enableDirectory(f) {
     const hours = [{ dayOfWeek: f.start.getUTCDay(), startTime: '00:00', endTime: '23:00' }];
     await pool.query(`UPDATE app_users SET directory_listed = TRUE, home_latitude = 0, home_longitude = 0,

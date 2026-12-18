@@ -483,7 +483,7 @@
           <div id="site-monitor-areas" aria-live="polite"></div>
           <hr>
           <h3>Ressources du serveur</h3>
-          <p>Mesures actuelles de la mémoire et de la base de données. Le quota PostgreSQL n’est pas détecté automatiquement ; renseignez la variable DATABASE_STORAGE_LIMIT_BYTES avec la limite fiable du forfait pour calculer l’espace restant.</p>
+          <p>Instantané de la mémoire, des tables du schéma PostgreSQL courant et de la taille totale de la base ; ce n’est pas une prévision de croissance. Les catégories photo et justificatifs comptent les tables entières, index compris, pas seulement les fichiers. Le quota PostgreSQL n’est pas détecté automatiquement : renseignez DATABASE_STORAGE_LIMIT_BYTES avec la limite vérifiée du forfait pour calculer l’espace restant.</p>
           <button id="resource-capacity-refresh" class="button secondary" type="button">Actualiser les ressources</button>
           <p id="resource-capacity-status" role="status" aria-live="polite">Chargement des ressources…</p>
           <div id="resource-capacity-details" aria-live="polite"></div>
@@ -1417,7 +1417,7 @@
           ).replace('{used}', formatCapacityBytes(capacity.database.usedBytes)));
         }
         addRow(window.generationLiaisonTranslate(
-          'Tables Lia (conversations, profils, journal vocal et bien-être, index inclus) : {used}, soit {percent} de la base PostgreSQL.'
+          'Tables applicatives du schéma courant, index inclus : {used}, soit {percent} de la base PostgreSQL.'
         ).replace('{used}', formatCapacityBytes(capacity.liaStorage.usedBytes))
           .replace('{percent}', formatCapacityPercent(capacity.liaStorage.usedBytes, capacity.database.usedBytes)));
         addRow(window.generationLiaisonTranslate(
@@ -1429,6 +1429,12 @@
         addRow(window.generationLiaisonTranslate(
           'Détail Lia — bien-être et sécurité : {used}.'
         ).replace('{used}', formatCapacityBytes(capacity.liaStorage.wellbeingBytes)));
+        addRow(window.generationLiaisonTranslate(
+          'Détail Lia — profils, photos et justificatifs : {used}.'
+        ).replace('{used}', formatCapacityBytes(capacity.liaStorage.profilesDocumentsBytes)));
+        addRow(window.generationLiaisonTranslate(
+          'Détail Lia — autres tables applicatives : {used}.'
+        ).replace('{used}', formatCapacityBytes(capacity.liaStorage.otherTablesBytes)));
         const charts = document.createElement('div');
         charts.className = 'resource-capacity-charts';
         const processScale = [processMemory.rssBytes, processMemory.heapUsedBytes, processMemory.heapTotalBytes]
@@ -1454,16 +1460,18 @@
           ['Taille actuelle', capacity.database.usedBytes],
           ['Espace restant', capacity.database.availableBytes]
         ], capacity.database.limitBytes, quotaNote(capacity.database, 'database')));
-        charts.append(resourceCapacityChart('Part de Lia dans PostgreSQL', [
-          ['Tables Lia', capacity.liaStorage.usedBytes],
+        charts.append(resourceCapacityChart('Part des tables applicatives dans PostgreSQL', [
+          ['Tables applicatives', capacity.liaStorage.usedBytes],
           ['Base PostgreSQL', capacity.database.usedBytes]
         ], capacity.database.usedBytes, window.generationLiaisonTranslate('{percent} de la base PostgreSQL, index inclus.')
           .replace('{percent}', formatCapacityPercent(capacity.liaStorage.usedBytes, capacity.database.usedBytes))));
-        charts.append(resourceCapacityChart('Répartition du stockage Lia', [
+        charts.append(resourceCapacityChart('Répartition des tables applicatives', [
           ['Conversations et profils', capacity.liaStorage.conversationsBytes],
           ['Journal vocal', capacity.liaStorage.voiceJournalBytes],
-          ['Bien-être et sécurité', capacity.liaStorage.wellbeingBytes]
-        ], capacity.liaStorage.usedBytes, window.generationLiaisonTranslate('Échelle : stockage total Lia de {used}, index inclus.')
+          ['Bien-être et sécurité', capacity.liaStorage.wellbeingBytes],
+          ['Profils, photos et justificatifs', capacity.liaStorage.profilesDocumentsBytes],
+          ['Autres tables applicatives', capacity.liaStorage.otherTablesBytes]
+        ], capacity.liaStorage.usedBytes, window.generationLiaisonTranslate('Échelle : taille totale des tables applicatives de {used}, index inclus.')
           .replace('{used}', formatCapacityBytes(capacity.liaStorage.usedBytes))));
         const measures = document.createElement('details');
         measures.className = 'resource-capacity-measures';

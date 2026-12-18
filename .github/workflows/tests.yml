@@ -13,6 +13,43 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  postgres-concurrency:
+    name: PostgreSQL concurrency tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: agenda_isolated
+          POSTGRES_USER: agenda_test
+          POSTGRES_PASSWORD: agenda_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U agenda_test -d agenda_isolated"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      AGENDA_PG_TEST_URL: postgresql://agenda_test:agenda_test_password@localhost:5432/agenda_isolated
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Install application dependencies
+        run: npm ci
+
+      - name: Run PostgreSQL concurrency tests
+        run: node --test --test-concurrency=1 test/postgres-concurrency.test.js
+
   tests:
     name: Builds and full test suite
     runs-on: windows-latest

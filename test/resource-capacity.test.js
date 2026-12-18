@@ -14,9 +14,11 @@ function sampleCapacity() {
     database: { usedBytes: '2097152', limitBytes: null, availableBytes: null },
     liaStorage: {
       usedBytes: '1048576',
-      conversationsBytes: '524288',
+      conversationsBytes: '262144',
       voiceJournalBytes: '262144',
-      wellbeingBytes: '262144'
+      wellbeingBytes: '262144',
+      profilesDocumentsBytes: '131072',
+      otherTablesBytes: '131072'
     }
   };
 }
@@ -151,10 +153,12 @@ test('admin resource display shows actual database use without inventing its quo
   const charts = () => details.children[0].children;
   const widths = chart => chart.children[1].children.map(row => row.children[1]?.children[0].style.width);
   assert.ok(detailedRows().some(row => /Base PostgreSQL : taille actuelle 2 MiB ; quota et espace restant inconnus\./.test(row.textContent)));
-  assert.ok(detailedRows().some(row => /Tables Lia .*1 MiB, soit 50% de la base PostgreSQL\./.test(row.textContent)));
-  assert.ok(detailedRows().some(row => /Détail Lia — conversations et profils : 512 KiB\./.test(row.textContent)));
+  assert.ok(detailedRows().some(row => /Tables applicatives du schéma courant, index inclus : 1 MiB, soit 50% de la base PostgreSQL\./.test(row.textContent)));
+  assert.ok(detailedRows().some(row => /Détail Lia — conversations et profils : 256 KiB\./.test(row.textContent)));
   assert.ok(detailedRows().some(row => /Détail Lia — journal vocal : 256 KiB\./.test(row.textContent)));
   assert.ok(detailedRows().some(row => /Détail Lia — bien-être et sécurité : 256 KiB\./.test(row.textContent)));
+  assert.ok(detailedRows().some(row => /Détail Lia — profils, photos et justificatifs : 128 KiB\./.test(row.textContent)));
+  assert.ok(detailedRows().some(row => /Détail Lia — autres tables applicatives : 128 KiB\./.test(row.textContent)));
   assert.ok(detailedRows().some(row => /25% du plafond/.test(row.textContent)));
   assert.equal(charts().length, 5);
   assert.deepEqual(widths(charts()[0]), ['100%', '50%', '100%']);
@@ -162,7 +166,7 @@ test('admin resource display shows actual database use without inventing its quo
   assert.deepEqual(widths(charts()[2]), [undefined, undefined]);
   assert.match(charts()[2].textContent, /Quota PostgreSQL inconnu/);
   assert.deepEqual(widths(charts()[3]), ['50%', '100%']);
-  assert.deepEqual(widths(charts()[4]), ['50%', '25%', '25%']);
+  assert.deepEqual(widths(charts()[4]), ['25%', '25%', '25%', '12.5%', '12.5%']);
   assert.equal(details.children[1].tag, 'details');
 
   capacity.database = { usedBytes: '2097152', limitBytes: '4194304', availableBytes: '2097152' };
@@ -177,11 +181,18 @@ test('admin resource display shows actual database use without inventing its quo
 
   capacity.database = { usedBytes: '2097152', limitBytes: null, availableBytes: null };
   capacity.containerMemory = { source: null, usedBytes: null, limitBytes: null, availableBytes: null };
-  capacity.liaStorage = { usedBytes: '0', conversationsBytes: '0', voiceJournalBytes: '0', wellbeingBytes: '0' };
+  capacity.liaStorage = {
+    usedBytes: '0',
+    conversationsBytes: '0',
+    voiceJournalBytes: '0',
+    wellbeingBytes: '0',
+    profilesDocumentsBytes: '0',
+    otherTablesBytes: '0'
+  };
   await context.load();
   assert.ok(detailedRows().some(row => /Limite mémoire du conteneur non exposée/.test(row.textContent)));
   assert.deepEqual(widths(charts()[1]), [undefined, undefined]);
-  assert.deepEqual(widths(charts()[4]), [undefined, undefined, undefined]);
+  assert.deepEqual(widths(charts()[4]), [undefined, undefined, undefined, undefined, undefined]);
   assert.doesNotMatch(charts().map(chart => chart.textContent).join(''), /NaN|Infinity/);
   context.adminRequest = async () => { throw new Error('Mesure indisponible'); };
   await context.load();
