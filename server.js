@@ -1501,21 +1501,41 @@ app.get('/api/admin/resource-capacity', requireAuth, requireAdmin, async (req, r
   try {
     const [{ rows }, containerMemory] = await Promise.all([
       pool.query(`
-        WITH lia_storage AS (
+        WITH relation_sizes AS (
+          SELECT relname, pg_total_relation_size(relid) AS bytes
+          FROM pg_statio_user_tables
+          WHERE schemaname = current_schema()
+        ), lia_storage AS (
           SELECT
-            COALESCE(pg_total_relation_size(to_regclass('app_ai_conversations')), 0) +
-            COALESCE(pg_total_relation_size(to_regclass('app_ai_messages')), 0) +
-            COALESCE(pg_total_relation_size(to_regclass('app_ai_profiles')), 0) +
-            COALESCE(pg_total_relation_size(to_regclass('app_ai_settings')), 0) AS conversations_bytes,
-            COALESCE(pg_total_relation_size(to_regclass('app_louis_daily_entries')), 0) AS voice_journal_bytes,
-            COALESCE(pg_total_relation_size(to_regclass('app_wellbeing_checkins')), 0) +
-            COALESCE(pg_total_relation_size(to_regclass('app_safety_messages')), 0) AS wellbeing_bytes
+            COALESCE(SUM(bytes) FILTER (WHERE relname IN (
+              'app_ai_conversations', 'app_ai_messages', 'app_ai_profiles', 'app_ai_settings'
+            )), 0) AS conversations_bytes,
+            COALESCE(SUM(bytes) FILTER (WHERE relname = 'app_louis_daily_entries'), 0) AS voice_journal_bytes,
+            COALESCE(SUM(bytes) FILTER (WHERE relname IN (
+              'app_wellbeing_checkins', 'app_safety_messages'
+            )), 0) AS wellbeing_bytes,
+            COALESCE(SUM(bytes) FILTER (WHERE relname IN (
+              'app_users', 'senior_profiles', 'app_user_contacts', 'app_family_photos',
+              'app_professional_verification_documents', 'app_legal_guardian_verification_documents',
+              'establishment_registration_documents'
+            )), 0) AS profiles_documents_bytes,
+            COALESCE(SUM(bytes) FILTER (WHERE relname NOT IN (
+              'app_ai_conversations', 'app_ai_messages', 'app_ai_profiles', 'app_ai_settings',
+              'app_louis_daily_entries', 'app_wellbeing_checkins', 'app_safety_messages',
+              'app_users', 'senior_profiles', 'app_user_contacts', 'app_family_photos',
+              'app_professional_verification_documents', 'app_legal_guardian_verification_documents',
+              'establishment_registration_documents'
+            )), 0) AS other_tables_bytes,
+            COALESCE(SUM(bytes), 0) AS used_bytes
+          FROM relation_sizes
         )
-        SELECT pg_database_size(current_database())::text AS used_bytes,
+        SELECT pg_database_size(current_database())::text AS database_used_bytes,
           conversations_bytes::text AS conversations_bytes,
           voice_journal_bytes::text AS voice_journal_bytes,
           wellbeing_bytes::text AS wellbeing_bytes,
-          (conversations_bytes + voice_journal_bytes + wellbeing_bytes)::text AS lia_used_bytes
+          profiles_documents_bytes::text AS profiles_documents_bytes,
+          other_tables_bytes::text AS other_tables_bytes,
+          used_bytes::text AS application_tables_bytes
         FROM lia_storage`),
       readContainerMemory()
     ]);
@@ -1529,12 +1549,14 @@ app.get('/api/admin/resource-capacity', requireAuth, requireAdmin, async (req, r
         heapTotalBytes: String(processMemory.heapTotal)
       },
       containerMemory,
-      database: databaseCapacity(rows[0]?.used_bytes),
+      database: databaseCapacity(rows[0]?.database_used_bytes),
       liaStorage: {
-        usedBytes: rows[0]?.lia_used_bytes || '0',
+        usedBytes: rows[0]?.application_tables_bytes || '0',
         conversationsBytes: rows[0]?.conversations_bytes || '0',
         voiceJournalBytes: rows[0]?.voice_journal_bytes || '0',
-        wellbeingBytes: rows[0]?.wellbeing_bytes || '0'
+        wellbeingBytes: rows[0]?.wellbeing_bytes || '0',
+        profilesDocumentsBytes: rows[0]?.profiles_documents_bytes || '0',
+        otherTablesBytes: rows[0]?.other_tables_bytes || '0'
       }
     });
   } catch (error) {

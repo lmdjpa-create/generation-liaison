@@ -2839,6 +2839,16 @@ test('site diagnostics are restricted to administrators and share only anonymous
     assert.match(capacity.data.liaStorage.conversationsBytes, /^\d+$/);
     assert.match(capacity.data.liaStorage.voiceJournalBytes, /^\d+$/);
     assert.match(capacity.data.liaStorage.wellbeingBytes, /^\d+$/);
+    assert.match(capacity.data.liaStorage.profilesDocumentsBytes, /^\d+$/);
+    assert.match(capacity.data.liaStorage.otherTablesBytes, /^\d+$/);
+    assert.equal(
+      BigInt(capacity.data.liaStorage.usedBytes),
+      BigInt(capacity.data.liaStorage.conversationsBytes) +
+        BigInt(capacity.data.liaStorage.voiceJournalBytes) +
+        BigInt(capacity.data.liaStorage.wellbeingBytes) +
+        BigInt(capacity.data.liaStorage.profilesDocumentsBytes) +
+        BigInt(capacity.data.liaStorage.otherTablesBytes)
+    );
     assert.equal(capacity.data.database.limitBytes, null);
     assert.equal(capacity.data.database.availableBytes, null);
 

@@ -5160,8 +5160,8 @@
     'Connectez-vous avec un compte autorisé par l’administrateur du serveur.':
       'Sign in with an account authorized by the server administrator.',
     'Ressources du serveur': 'Server resources',
-    'Mesures actuelles de la mémoire et de la base de données. Le quota PostgreSQL n’est pas détecté automatiquement ; renseignez la variable DATABASE_STORAGE_LIMIT_BYTES avec la limite fiable du forfait pour calculer l’espace restant.':
-      'Current memory and database measurements. The PostgreSQL quota is not detected automatically; set the DATABASE_STORAGE_LIMIT_BYTES variable to the verified plan limit to calculate remaining capacity.',
+    'Instantané de la mémoire, des tables du schéma PostgreSQL courant et de la taille totale de la base ; ce n’est pas une prévision de croissance. Les catégories photo et justificatifs comptent les tables entières, index compris, pas seulement les fichiers. Le quota PostgreSQL n’est pas détecté automatiquement : renseignez DATABASE_STORAGE_LIMIT_BYTES avec la limite vérifiée du forfait pour calculer l’espace restant.':
+      'Snapshot of memory, tables in the current PostgreSQL schema, and total database size; it is not a growth forecast. Photo and verification-document categories count whole tables, including indexes, not just files. The PostgreSQL quota is not detected automatically; set DATABASE_STORAGE_LIMIT_BYTES to the verified plan limit to calculate remaining capacity.',
     'Actualiser les ressources': 'Refresh resources',
     'Processus Node.js': 'Node.js process',
     'Mémoire résidente': 'Resident memory',
@@ -5180,14 +5180,19 @@
     'Base PostgreSQL': 'PostgreSQL database',
     'Taille actuelle': 'Current size',
     'Espace restant': 'Remaining space',
-    'Part de Lia dans PostgreSQL': 'Lia share of PostgreSQL',
-    'Tables Lia': 'Lia tables',
+    'Part des tables applicatives dans PostgreSQL': 'Application tables as a share of PostgreSQL',
+    'Tables applicatives': 'Application tables',
+    'Tables applicatives du schéma courant, index inclus : {used}, soit {percent} de la base PostgreSQL.':
+      'Application tables in the current schema, indexes included: {used}, {percent} of the PostgreSQL database.',
     '{percent} de la base PostgreSQL, index inclus.': '{percent} of the PostgreSQL database, indexes included.',
-    'Répartition du stockage Lia': 'Lia storage breakdown',
+    'Répartition des tables applicatives': 'Application table breakdown',
     'Conversations et profils': 'Conversations and profiles',
     'Journal vocal': 'Voice journal',
     'Bien-être et sécurité': 'Wellbeing and safety',
-    'Échelle : stockage total Lia de {used}, index inclus.': 'Scale: total Lia storage of {used}, indexes included.',
+    'Profils, photos et justificatifs': 'Profiles, photos and verification documents',
+    'Autres tables applicatives': 'Other application tables',
+    'Échelle : taille totale des tables applicatives de {used}, index inclus.':
+      'Scale: total application table size of {used}, indexes included.',
     'Mesures détaillées': 'Detailed measurements',
     'Chargement des ressources…': 'Loading resource measurements…',
     'La mémoire disponible n’est calculée que si l’hébergement expose une limite de conteneur. Le disque temporaire du service web n’est pas un stockage durable ; vérifiez le quota PostgreSQL dans Render pour connaître la capacité restante réelle.':
@@ -5204,14 +5209,16 @@
       'Container memory limit is not exposed by the host; available memory is unknown.',
     'Base PostgreSQL : taille actuelle {used} ; quota et espace restant inconnus.':
       'PostgreSQL database: current size {used}; quota and remaining capacity are unknown.',
-    'Tables Lia (conversations, profils, journal vocal et bien-être, index inclus) : {used}, soit {percent} de la base PostgreSQL.':
-      'Lia tables (conversations, profiles, voice journal and wellbeing, indexes included): {used}, or {percent} of the PostgreSQL database.',
     'Détail Lia — conversations et profils : {used}.':
       'Lia breakdown — conversations and profiles: {used}.',
     'Détail Lia — journal vocal : {used}.':
       'Lia breakdown — voice journal: {used}.',
     'Détail Lia — bien-être et sécurité : {used}.':
       'Lia breakdown — wellbeing and safety: {used}.',
+    'Détail Lia — profils, photos et justificatifs : {used}.':
+      'Lia breakdown — profiles, photos and verification documents: {used}.',
+    'Détail Lia — autres tables applicatives : {used}.':
+      'Lia breakdown — other application tables: {used}.',
     'Mesure actualisée à {time}.': 'Measurement updated at {time}.',
     'Indisponible': 'Unavailable',
     'Retour': 'Back',
