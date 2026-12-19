@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Espaces de démonstration locale</title>
+  <style>
+    body { font: 1rem/1.5 "Segoe UI", sans-serif; color: #18352e; background: #f3f7f4; margin: auto; padding: 1rem; max-width: 46rem; }
+    main { background: white; border: 1px solid #dce8e1; border-radius: 1rem; padding: 1.5rem; }
+    .roles { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+    button, a { font: inherit; padding: .8rem; border-radius: .5rem; }
+    button { background: #147d5b; color: white; border: 0; cursor: pointer; min-height: 48px; }
+    button:disabled { opacity: .6; cursor: wait; }
+    :focus-visible { outline: 3px solid #163b72; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Espaces de démonstration locale</h1>
+  <p>Les vraies interfaces utilisent ici uniquement des comptes fictifs, sur une base temporaire séparée. Ne saisissez aucune donnée réelle. Les changements disparaissent à la suppression du bac à sable.</p>
+  <p>Cette copie ne se met pas automatiquement à jour avec le site publié. Actualisez-la après chaque publication. Les liens externes peuvent quitter la démonstration.</p>
+  <div class="roles">
+    <button type="button" data-role="senior">Senior</button>
+    <button type="button" data-role="resident">Résident en établissement</button>
+    <button type="button" data-role="aidant">Proche / aidant</button>
+    <button type="button" data-role="guardian">Proche tuteur légal</button>
+    <button type="button" data-role="pro">Professionnel / intervenant</button>
+    <button type="button" data-role="establishment">Entreprise / résidence</button>
+    <button type="button" data-role="staff">Soignant en établissement</button>
+    <button type="button" data-role="admin">Administration</button>
+  </div>
+  <p id="status" role="status" aria-live="polite"></p>
+</main>
+<script>
+  const accounts = {
+    senior: 'alice.senior@example.test', resident: 'lou.resident@example.test',
+    aidant: 'camille.aidant@example.test', guardian: 'dominique.tuteur@example.test',
+    pro: 'alex.pro@example.test', establishment: 'residence@example.test',
+    staff: 'sacha.soignant@example.test', admin: 'admin@example.test'
+  };
+  const status = document.getElementById('status');
+  document.querySelector('.roles').addEventListener('click', async event => {
+    const button = event.target.closest('button[data-role]');
+    if (!button || !Object.hasOwn(accounts, button.dataset.role)) return;
+    if (location.protocol !== 'http:' || location.hostname !== '127.0.0.1' || location.port !== '3081') {
+      status.textContent = 'Cette démonstration fonctionne uniquement sur l’application locale isolée.';
+      return;
+    }
+    document.querySelectorAll('.roles button').forEach(item => { item.disabled = true; });
+    status.textContent = 'Ouverture de l’espace fictif…';
+    try {
+      const marker = await fetch('/api/local-demo', { cache: 'no-store' });
+      if (!marker.ok || (await marker.json()).localDemo !== true) throw new Error('L’application locale isolée n’est pas disponible.');
+      const response = await fetch('/api/auth/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: accounts[button.dataset.role], password: 'Local-only-synthetic-2026!' })
+      });
+      const result = await response.json();
+      if (!response.ok || !result.token) throw new Error(result.error || 'Connexion au compte fictif impossible.');
+      localStorage.setItem('generation-liaison-mobile-session', result.token);
+      if (button.dataset.role === 'admin') {
+        sessionStorage.setItem('generation-liaison-admin-code', 'local-only-administrator-code-2026');
+        location.assign('/admin.html');
+      } else {
+        sessionStorage.removeItem('generation-liaison-admin-code');
+        location.assign('/app-mobile.html');
+      }
+    } catch (error) {
+      status.textContent = error.message || 'Ouverture impossible.';
+      document.querySelectorAll('.roles button').forEach(item => { item.disabled = false; });
+    }
+  });
+</script>
+</body>
+</html>

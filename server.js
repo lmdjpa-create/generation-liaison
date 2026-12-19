@@ -34,6 +34,7 @@ const {
 const { createSiteMonitor, siteArea } = require('./site-monitor');
 const { startSiteAlertWorker } = require('./site-monitor-alerts');
 const { createWeatherService } = require('./weather');
+const { isLocalDemoEnvironment } = require('./local-demo');
 const {
   availableSlots,
   dateInTimeZone,
@@ -101,6 +102,10 @@ app.use((req, res, next) => {
   next();
 });
 app.use(express.json());
+app.get('/api/local-demo', (req, res) => {
+  if (!isLocalDemoEnvironment(process.env)) return res.sendStatus(404);
+  res.set('Cache-Control', 'no-store').json({ localDemo: true });
+});
 app.get('/admin', (req, res) => res.sendFile('admin.html', { root: path.join(__dirname, 'dist') }));
 const audiencePages = {
     '/seniors': 'presentation-senior.html',

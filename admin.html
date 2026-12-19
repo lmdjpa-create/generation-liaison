@@ -373,6 +373,17 @@
   <link rel="stylesheet" href="/accessibility.css">
 </head>
 <body data-gl-hide-toolbar>
+<a id="local-demo-banner" href="/demo-locale.html" hidden style="position:fixed;top:0;right:0;z-index:10000;padding:8px 12px;background:#563b00;color:#fff;font-weight:bold;border-radius:0 0 0 8px">Démonstration locale · changer de compte fictif</a>
+<script>
+  if (location.protocol === 'http:' && location.hostname === '127.0.0.1' && location.port === '3081') {
+    fetch('/api/local-demo', { cache: 'no-store' }).then(response => {
+      if (!response.ok) return null;
+      return response.json();
+    }).then(result => {
+      if (result && result.localDemo === true) document.getElementById('local-demo-banner').hidden = false;
+    }).catch(error => console.error('Vérification de la démonstration locale impossible.', error));
+  }
+</script>
   <main class="shell">
     <section id="login-view" class="login-card">
       <div class="brand"><span class="brand-mark" aria-hidden="true">🤝</span><span>Génération Liaison</span></div>
@@ -416,6 +427,7 @@
       <div class="admin-body">
         <nav class="side-nav" id="admin-nav" aria-label="Rubriques de l’administration">
           <button type="button" class="nav-item active" data-target="overview"><span aria-hidden="true">📊</span> Vue d’ensemble</button>
+          <button type="button" class="nav-item" data-target="demo"><span aria-hidden="true">👁️</span> Vérifier les espaces</button>
           <button type="button" class="nav-item" data-target="accounts"><span aria-hidden="true">👥</span> Comptes et abonnements</button>
           <button type="button" class="nav-item" data-target="announcements"><span aria-hidden="true">📣</span> Messages aux inscrits</button>
           <button type="button" class="nav-item" data-target="independent-services"><span aria-hidden="true">🤝</span> Services indépendants</button>
@@ -474,6 +486,11 @@
             <thead><tr><th>Entreprise / résidence</th><th>Abonnement et personnes</th><th>État et actions</th></tr></thead>
             <tbody id="establishments-body"></tbody>
           </table></div>
+        </section>
+        <section class="panel" data-section="demo" data-admin-scope="full">
+          <div class="panel-head"><div><h2>Vérifier les espaces</h2></div></div>
+          <p id="demo-information">Ouvrez les véritables interfaces avec des comptes fictifs, dans une application locale séparée. Le service de démonstration doit être démarré sur cet ordinateur ; sa version doit être actualisée après les mises à jour du site. Aucune donnée réelle ne doit y être saisie.</p>
+          <a class="button secondary" href="http://127.0.0.1:3081/demo-locale.html" target="_blank" rel="noopener noreferrer">Ouvrir les espaces de démonstration</a>
         </section>
         <section class="panel" data-section="overview">
           <div class="panel-head">

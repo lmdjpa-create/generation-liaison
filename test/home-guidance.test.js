@@ -5,9 +5,13 @@ const path = require('node:path');
 const { test } = require('node:test');
 const { browserPath, launchBrowser } = require('../entraide-independante/test/browser-driver');
 
-test('residence presentation uses the compact homepage toolbar', () => {
-  const source = fs.readFileSync(path.join(__dirname, '..', 'presentation-residences.html'), 'utf8');
-  assert.match(source, /<body\b[^>]*\bdata-gl-home-toolbar\b/);
+const presentationPages = ['presentation-residences.html', 'presentation-intervenants.html', 'presentation-senior.html', 'presentation-proches.html'];
+
+test('presentation pages use the compact homepage toolbar', () => {
+  for (const file of presentationPages) {
+    const source = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+    assert.match(source, /<body\b[^>]*\bdata-gl-home-toolbar\b/, file);
+  }
 });
 
 test('homepage guidance and fictional Lia examples work without personal input', { skip: !browserPath }, async () => {
@@ -18,10 +22,10 @@ test('homepage guidance and fictional Lia examples work without personal input',
     '/accessibility-controls.js': ['accessibility-controls.js', 'text/javascript'],
     '/accessibility.css': ['accessibility.css', 'text/css'],
     '/presentation.css': ['presentation.css', 'text/css'],
-    '/presentation-residences.html': ['presentation-residences.html', 'text/html; charset=utf-8'],
     '/help-bubbles.js': ['help-bubbles.js', 'text/javascript'],
     '/reset-password.html': ['reset-password.html', 'text/html; charset=utf-8']
   };
+  for (const file of presentationPages) files[`/${file}`] = [file, 'text/html; charset=utf-8'];
   const server = http.createServer((req, res) => {
     const file = files[req.url];
     if (!file) { res.writeHead(404); res.end(); return; }
@@ -32,29 +36,31 @@ test('homepage guidance and fictional Lia examples work without personal input',
   let browser;
   try {
     browser = await launchBrowser();
-    const residence = await browser.page(`http://127.0.0.1:${server.address().port}/presentation-residences.html`, "document.readyState === 'complete' && !!document.querySelector('.gl-more-links')");
-    for (const width of [320, 1013]) {
-      await residence.viewport(width, 700);
-      assert.equal(await residence.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth'), true);
+    for (const file of presentationPages) {
+      const residence = await browser.page(`http://127.0.0.1:${server.address().port}/${file}`, "document.readyState === 'complete' && !!document.querySelector('.gl-more-links')");
+      for (const width of [320, 1013]) {
+        await residence.viewport(width, 700);
+        assert.equal(await residence.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth'), true);
+      }
+      assert.deepEqual(await residence.evaluate("[...document.querySelector('.gl-links-row').children].map(el => el.tagName === 'DETAILS' ? el.querySelector('summary').textContent : el.textContent)"),
+        ['Accueil', 'Affichage', 'Aide', 'Centre d’aide', 'Agenda près de chez vous', 'Plus']);
+      await residence.click('.gl-display-settings > summary');
+      await residence.select('.gl-display-settings select', 'large');
+      assert.equal(await residence.evaluate('document.documentElement.dataset.glTextSize'), 'large');
+      await residence.select('.gl-display-settings select', 'standard');
+      await residence.click('.gl-display-settings > summary');
+      await residence.click('.gl-quick-help > summary');
+      assert.equal(await residence.evaluate("!!document.querySelector('.gl-quick-help a[href=\"/centre-aide.html#help-messages\"]')"), true);
+      await residence.click('.gl-quick-help > summary');
+      await residence.click('.gl-more-links > summary');
+      for (const href of ['/app-mobile.html', '/reset-password.html', '/app-generation-liaison.apk', '/cgu.html#mentions-legales', '/cgv.html', '/aide-installation-android.html', 'mailto:mail@generation-liaison.fr', '/cgu.html']) {
+        assert.equal(await residence.evaluate(`!!document.querySelector('.gl-more-links a[href="${href}"]')`), true, href);
+      }
+      assert.equal(await residence.evaluate("!!document.querySelector('.gl-more-links .gl-language-switch')"), true);
+      await residence.evaluate("document.querySelector('.gl-more-links > summary').dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))");
+      assert.equal(await residence.evaluate("!document.querySelector('.gl-more-links').open && document.activeElement.matches('.gl-more-links > summary')"), true);
+      await residence.close();
     }
-    assert.deepEqual(await residence.evaluate("[...document.querySelector('.gl-links-row').children].map(el => el.tagName === 'DETAILS' ? el.querySelector('summary').textContent : el.textContent)"),
-      ['Accueil', 'Affichage', 'Aide', 'Centre d’aide', 'Agenda près de chez vous', 'Plus']);
-    await residence.click('.gl-display-settings > summary');
-    await residence.select('.gl-display-settings select', 'large');
-    assert.equal(await residence.evaluate('document.documentElement.dataset.glTextSize'), 'large');
-    await residence.select('.gl-display-settings select', 'standard');
-    await residence.click('.gl-display-settings > summary');
-    await residence.click('.gl-quick-help > summary');
-    assert.equal(await residence.evaluate("!!document.querySelector('.gl-quick-help a[href=\"/centre-aide.html#help-messages\"]')"), true);
-    await residence.click('.gl-quick-help > summary');
-    await residence.click('.gl-more-links > summary');
-    for (const href of ['/app-mobile.html', '/reset-password.html', '/app-generation-liaison.apk', '/cgu.html#mentions-legales', '/cgv.html', '/aide-installation-android.html', 'mailto:mail@generation-liaison.fr', '/cgu.html']) {
-      assert.equal(await residence.evaluate(`!!document.querySelector('.gl-more-links a[href="${href}"]')`), true, href);
-    }
-    assert.equal(await residence.evaluate("!!document.querySelector('.gl-more-links .gl-language-switch')"), true);
-    await residence.evaluate("document.querySelector('.gl-more-links > summary').dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))");
-    assert.equal(await residence.evaluate("!document.querySelector('.gl-more-links').open && document.activeElement.matches('.gl-more-links > summary')"), true);
-    await residence.close();
     const page = await browser.page(`http://127.0.0.1:${server.address().port}/`, "document.readyState === 'complete' && !!document.querySelector('.gl-quick-help')");
     await page.viewport(320, 700);
     await page.evaluate("document.documentElement.style.scrollBehavior = 'auto'");

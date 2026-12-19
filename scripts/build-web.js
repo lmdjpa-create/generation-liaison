@@ -30,6 +30,7 @@ const pages = [
   'centre-aide.html',
   'reset-password.html',
   'admin.html',
+  'demo-locale.html',
   'privacy-policy.html',
   'cgu.html',
   'cgv.html'

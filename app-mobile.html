@@ -1191,6 +1191,17 @@
     <link rel="stylesheet" href="/accessibility.css">
 </head>
 <body data-gl-home-toolbar>
+<a id="local-demo-banner" href="/demo-locale.html" hidden style="position:fixed;top:0;right:0;z-index:10000;padding:8px 12px;background:#563b00;color:#fff;font-weight:bold;border-radius:0 0 0 8px">Démonstration locale · changer de compte fictif</a>
+<script>
+    if (location.protocol === 'http:' && location.hostname === '127.0.0.1' && location.port === '3081') {
+        fetch('/api/local-demo', { cache: 'no-store' }).then(response => {
+            if (!response.ok) return null;
+            return response.json();
+        }).then(result => {
+            if (result && result.localDemo === true) document.getElementById('local-demo-banner').hidden = false;
+        }).catch(error => console.error('Vérification de la démonstration locale impossible.', error));
+    }
+</script>
 <section id="device-permission-intro" class="form-card" hidden>
     <h2>Préparer Lia et cet appareil</h2>
     <p>Une seule étape permet de demander le microphone, la caméra et la localisation. Le navigateur ou le téléphone peut demander votre accord séparément pour chaque accès ; vous pouvez les refuser. Le son reste à régler sur l’appareil.</p>

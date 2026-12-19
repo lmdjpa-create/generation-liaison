@@ -24,13 +24,13 @@ test('administrator navigation moves focus to the selected section heading', () 
     setAttribute(name, value) { this.attributes[name] = value; },
     focus() { this.focused = true; }
   });
-  const panels = ['overview', 'accounts'].map(section => ({
+  const panels = ['overview', 'accounts', 'demo'].map(section => ({
     dataset: { section },
     hidden: false,
     heading: heading(),
     querySelector(selector) { return selector === 'h2' ? this.heading : null; }
   }));
-  const items = ['overview', 'accounts'].map(target => ({
+  const items = ['overview', 'accounts', 'demo'].map(target => ({
     dataset: { target },
     classList: { toggle(name, active) { this[name] = active; } },
     setAttribute(name, value) { this[name] = value; }
@@ -58,6 +58,11 @@ test('administrator navigation moves focus to the selected section heading', () 
   assert.equal(panels[1].heading.attributes.tabindex, '-1');
   assert.equal(panels[1].heading.focused, true);
   assert.equal(items[1]['aria-current'], 'page');
+  nav.handler({ target: { closest: () => items[2] } });
+  assert.equal(panels[1].hidden, true);
+  assert.equal(panels[2].hidden, false);
+  assert.equal(panels[2].heading.focused, true);
+  assert.equal(items[2]['aria-current'], 'page');
   assert.match(source, /\.admin-content \.panel h2:focus\s*\{\s*outline: 3px solid #163b72/);
 });
 
@@ -75,6 +80,7 @@ test('administrator navigation adapts to screen size and keeps sections accessib
       <section id="stats" class="stats"></section>
       <section class="panel" data-section="overview"><h2>Vue d’ensemble</h2></section>
       <section class="panel" data-section="accounts"><h2>Comptes</h2></section>
+      <section class="panel" data-section="demo"><h2>Vérifier les espaces</h2></section>
     </div></div></main>
     <script>const adminCan = () => true; let showAdminSection; ${source.slice(start, end)}</script>`;
   const browser = await launchBrowser();
@@ -98,6 +104,10 @@ test('administrator navigation adapts to screen size and keeps sections accessib
     assert.equal(await page.evaluate(`document.querySelector('[data-section="overview"]').hidden`), true);
     assert.equal(await page.evaluate(`document.activeElement.textContent`), 'Comptes');
     assert.equal(await page.evaluate(`document.querySelector('[data-target="accounts"]').getAttribute('aria-current')`), 'page');
+    await page.click('[data-target="demo"]');
+    assert.equal(await page.evaluate(`document.querySelector('[data-section="demo"]').hidden`), false);
+    assert.equal(await page.evaluate(`document.querySelector('[data-section="accounts"]').hidden`), true);
+    assert.equal(await page.evaluate('document.activeElement.textContent'), 'Vérifier les espaces');
   } finally {
     await browser.close();
   }
