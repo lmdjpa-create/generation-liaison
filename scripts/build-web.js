@@ -16,6 +16,7 @@ const buildNative = buildAndroid || buildIos;
 const apiUrl = (process.env.CAPACITOR_API_URL || '').replace(/\/+$/, '');
 const pages = [
   'index.html',
+  'discover-en.html',
   'presentation-senior.html',
   'presentation-proches.html',
   'presentation-intervenants.html',

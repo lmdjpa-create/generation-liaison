@@ -22,10 +22,10 @@ let androidPublic;
 before(async () => {
   androidFixture = fs.mkdtempSync(path.join(projectRoot, 'node_modules', '.android-test-'));
   for (const entry of [
-    'index.html', 'aidant.html', 'pro.html', 'app-mobile.html', 'aide-installation-android.html', 'centre-aide.html', 'reset-password.html',
+    'index.html', 'discover-en.html', 'aidant.html', 'pro.html', 'app-mobile.html', 'aide-installation-android.html', 'centre-aide.html', 'reset-password.html',
     'simulation-louis-autonome.html', 'maquette-carnet-sante.html',
     'presentation-senior.html', 'presentation-proches.html', 'presentation-intervenants.html', 'presentation-residences.html', 'presentation.css',
-    'admin.html', 'privacy-policy.html', 'cgu.html', 'cgv.html',     'language.js', 'manifest.webmanifest',
+    'admin.html', 'privacy-policy.html', 'cgu.html', 'cgv.html',     'language.js', 'discovery-catalog.js', 'manifest.webmanifest',
     'ads.txt', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'centre-aide.js', 'help-bubbles.js', 'push-service-worker.js', 'homepage-images', 'riddle-images', 'downloads', 'scripts', 'docs'
   ]) {
     fs.cpSync(path.join(projectRoot, entry), path.join(androidFixture, entry), { recursive: true });
@@ -256,6 +256,7 @@ test('sitemap lists accessible canonical public pages without noindex directives
   assert.equal(sitemap.status, 200);
   const urls = Array.from((await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g), match => match[1]);
   assert.ok(urls.includes('https://generation-liaison.fr/centre-aide.html'));
+  assert.ok(urls.includes('https://generation-liaison.fr/discover-en.html'));
   assert.equal(new Set(urls).size, urls.length);
   for (const url of urls) {
     const parsed = new URL(url);
@@ -267,6 +268,18 @@ test('sitemap lists accessible canonical public pages without noindex directives
     assert.ok(html.includes(`rel="canonical" href="${url}"`), url);
     assert.doesNotMatch(html, /<meta\s+name=["']robots["'][^>]*content=["'][^"']*\bnoindex\b/i);
   }
+});
+
+test('English discovery page is reachable and describes international limits', async () => {
+  const homepage = await (await fetch(`${baseUrl}/`)).text();
+  assert.match(homepage, /href="\/discover-en\.html" lang="en"/);
+  const response = await fetch(`${baseUrl}/discover-en.html`);
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /<html lang="en">/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/generation-liaison\.fr\/discover-en\.html">/);
+  assert.match(html, /calendar uses Paris time/);
+  assert.match(html, /local emergency services/);
 });
 
 test('public help page describes its content', async () => {
