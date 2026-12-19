@@ -47,6 +47,9 @@ test('each local demo account opens the real role interface', {
         for (const width of [320, 1024]) {
           await page.viewport(width, 800);
           assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-dashboard')).display"), 'block');
+          assert.equal(await page.evaluate("document.getElementById('guardian-header').getBoundingClientRect().top < document.getElementById('aidant-today-card').getBoundingClientRect().top"), true);
+          assert.equal(await page.evaluate("document.getElementById('aidant-today-card').getBoundingClientRect().bottom <= document.getElementById('guardian-profiles').getBoundingClientRect().top"), true);
+          assert.equal(await page.evaluate("document.getElementById('guardian-profiles').getBoundingClientRect().bottom <= document.querySelector('#guardian-dashboard .establishment-actions').getBoundingClientRect().top"), true);
           assert.equal(await page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth'), true);
         }
         assert.equal(await page.evaluate("document.getElementById('guardian-profiles').hidden"), false);
@@ -101,6 +104,7 @@ test('each local demo account opens the real role interface', {
         assert.equal(await page.evaluate("!!document.querySelector('#screen-settings #guardian-removal-help')"), true);
         await page.wait("[...document.querySelectorAll('#aidant-link-management button')].some(button => button.textContent === 'Demander le retrait') || document.getElementById('aidant-link-management').textContent.includes('Demande de retrait transmise à l’administration.')");
       } else if (role === 'aidant') {
+        assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-header')).display"), 'none');
         assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-dashboard')).display"), 'none');
         assert.notEqual(await page.evaluate("getComputedStyle(document.getElementById('aidant-album-card')).display"), 'none');
         assert.notEqual(await page.evaluate("getComputedStyle(document.getElementById('aidant-journal-card')).display"), 'none');

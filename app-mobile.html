@@ -1057,7 +1057,8 @@
             color: #60431e;
             border-color: #ebdcc5;
         }
-        #guardian-dashboard { display: none; }
+        #guardian-header, #guardian-dashboard { display: none; }
+        body.guardian-mode #guardian-header { display: flex; }
         body.guardian-mode #guardian-dashboard { display: block; }
         body.guardian-mode #aidant-album-card, body.guardian-mode #aidant-journal-card,
         body.guardian-mode #aidant-discovery-choice-card { display: none; }
@@ -2588,24 +2589,7 @@
 </div>
 <div id="screen-aidant" class="screen-container" style="background-color: var(--aidant-bg);">
     <div id="interests-onboarding-aidant" hidden></div>
-    <div id="guardian-dashboard">
-        <div class="header-mobile"><h2>Espace tuteur légal</h2></div>
-        <section class="form-card" id="guardian-profiles" aria-labelledby="guardian-profiles-title" hidden>
-            <h3 id="guardian-profiles-title">Mes personnes accompagnées</h3>
-            <p>Choisissez une personne pour voir ses informations.</p>
-            <p id="guardian-selected-profile" role="status" aria-live="polite"></p>
-            <div id="guardian-profile-buttons"></div>
-        </section>
-        <section class="form-card establishment-actions">
-            <h3>Actions</h3>
-            <div class="establishment-actions-buttons">
-                <button type="button" onclick="ouvrirGestionAssociations()">Profils accompagnés</button>
-                <button type="button" onclick="ouvrirNotifications()">Messages</button>
-                <button type="button" onclick="ouvrirAgenda()">Agenda</button>
-                <button type="button" onclick="switchScreen('settings')">Réglages</button>
-            </div>
-        </section>
-    </div>
+    <div class="header-mobile" id="guardian-header"><h2>Espace tuteur légal</h2></div>
     <div class="aidant-greeting">
         <button type="button" class="account-avatar aidant-avatar" aria-label="Ajouter ou modifier ma photo de profil" onclick="ouvrirPhotoProfil()"><img alt="" hidden><span aria-hidden="true">🧑</span></button>
         <div>
@@ -2646,6 +2630,23 @@
             <div id="notification-opened-aidant" aria-live="polite"></div>
             <div id="notifications-aidant" aria-live="polite"></div>
             <a id="aidant-today-photo-credit" href="/riddle-images/credits.html" target="_blank" rel="noopener noreferrer" aria-label="Crédits des photos" hidden>Crédits</a>
+        </section>
+    </div>
+    <div id="guardian-dashboard">
+        <section class="form-card" id="guardian-profiles" aria-labelledby="guardian-profiles-title" hidden>
+            <h3 id="guardian-profiles-title">Mes personnes accompagnées</h3>
+            <p>Choisissez une personne pour voir ses informations.</p>
+            <p id="guardian-selected-profile" role="status" aria-live="polite"></p>
+            <div id="guardian-profile-buttons"></div>
+        </section>
+        <section class="form-card establishment-actions">
+            <h3>Actions</h3>
+            <div class="establishment-actions-buttons">
+                <button type="button" onclick="ouvrirGestionAssociations()">Profils accompagnés</button>
+                <button type="button" onclick="ouvrirNotifications()">Messages</button>
+                <button type="button" onclick="ouvrirAgenda()">Agenda</button>
+                <button type="button" onclick="switchScreen('settings')">Réglages</button>
+            </div>
         </section>
     </div>
     <section class="form-card" id="aidant-discovery-choice-card" aria-labelledby="aidant-discovery-choice-title">

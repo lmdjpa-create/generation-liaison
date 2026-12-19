@@ -2035,7 +2035,7 @@ test('aidant shortcuts pair notifications, agenda and accompanied profiles witho
   assert.match(shortcuts[0], /onclick="ouvrirAgenda\(\)"/);
   assert.match(shortcuts[0], /onclick="ouvrirGestionAssociations\(\)"/);
   assert.match(shortcuts[0], /<span>Profils accompagnés<\/span>/);
-  const regularAidant = aidant.slice(aidant.indexOf('<div class="aidant-greeting">'));
+  const regularAidant = aidant.replace(/<div id="guardian-dashboard">[\s\S]*?<\/section>\s*<\/div>/, '');
   assert.equal((regularAidant.match(/onclick="ouvrirAgenda\(\)"/g) || []).length, 1);
 });
 
@@ -2216,7 +2216,7 @@ test('only an approved guardian receives the director-style dashboard', async ()
   assert.equal(bodyClasses.has('guardian-mode'), false);
   await context.openView({ id: 'caregiver', role: 'aidant', isLegalGuardian: false });
   assert.equal(bodyClasses.has('guardian-mode'), false);
-  const dashboard = source.slice(source.indexOf('<div id="guardian-dashboard">'), source.indexOf('<div class="aidant-greeting">'));
+  const dashboard = source.slice(source.indexOf('<div id="guardian-dashboard">'), source.indexOf('<section class="form-card" id="aidant-discovery-choice-card"'));
   for (const action of ["ouvrirGestionAssociations()", "ouvrirNotifications()", "ouvrirAgenda()", "switchScreen('settings')"]) {
     assert.ok(dashboard.includes(action), action);
   }
