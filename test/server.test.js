@@ -566,6 +566,8 @@ test('residence privacy help stays readable and open across languages and screen
     assert.equal(await page.text('#residence-privacy-help > summary'), title);
     for (const width of [320, 768, 1280]) {
       await page.viewport(width, 844);
+      // The emulated viewport can resize before the language controls are repositioned.
+      await page.wait(`innerWidth === ${width} && Math.abs(document.querySelector('.gl-language-switch').getBoundingClientRect().right - innerWidth) <= 48`);
       assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true,
         `Residence privacy help must fit at ${width}px in ${language}`);
     }
