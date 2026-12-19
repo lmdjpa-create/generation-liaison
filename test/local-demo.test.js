@@ -44,6 +44,66 @@ test('each local demo account opens the real role interface', {
       if (role === 'guardian') {
         assert.equal(await page.evaluate('connectedUser.isLegalGuardian'), true);
         assert.equal(await page.evaluate('connectedUser.guardianVerificationStatus'), 'approved');
+        for (const width of [320, 1024]) {
+          await page.viewport(width, 800);
+          assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-dashboard')).display"), 'block');
+          assert.equal(await page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth'), true);
+        }
+        assert.equal(await page.evaluate("document.getElementById('guardian-profiles').hidden"), false);
+        assert.equal(await page.evaluate("document.getElementById('interests-onboarding-aidant').hidden"), true);
+        assert.equal(await page.evaluate("getComputedStyle(document.getElementById('aidant-album-card')).display"), 'none');
+        assert.equal(await page.evaluate("getComputedStyle(document.getElementById('aidant-journal-card')).display"), 'none');
+        assert.equal(await page.evaluate("document.getElementById('guardian-task-profile-field').hidden"), false);
+        assert.equal(await page.evaluate("document.querySelectorAll('#guardian-profile-buttons button').length"), 2);
+        const firstProfile = await page.evaluate('activeSeniorProfileId');
+        const secondProfile = await page.evaluate("Array.from(document.querySelectorAll('#guardian-profile-buttons button')).find(button => button.getAttribute('aria-pressed') === 'false').dataset.profileId");
+        await page.evaluate("document.querySelector('#guardian-profile-buttons button[aria-pressed=\"false\"]').click()");
+        assert.equal(await page.evaluate('activeSeniorProfileId'), secondProfile);
+        assert.equal(await page.evaluate("document.getElementById('aidant-senior-select').value"), secondProfile);
+        assert.equal(await page.evaluate("document.getElementById('guardian-selected-profile').textContent.includes(document.getElementById('aidant-senior-select').selectedOptions[0].text)"), true);
+        assert.equal(await page.evaluate("document.querySelector('#guardian-profile-buttons button[aria-pressed=\"true\"]').dataset.profileId"), secondProfile);
+        assert.notEqual(firstProfile, secondProfile);
+        await page.evaluate("document.querySelector('#guardian-profile-buttons button[aria-pressed=\"false\"]').click()");
+        assert.equal(await page.evaluate('activeSeniorProfileId'), firstProfile);
+        await page.evaluate("document.getElementById('aidant-tasks-details').open = true");
+        await page.select('#guardian-task-profile', secondProfile);
+        assert.equal(await page.evaluate('activeSeniorProfileId'), secondProfile);
+        assert.equal(await page.evaluate("document.getElementById('aidant-tasks-details').open"), true);
+        assert.equal(await page.evaluate("document.getElementById('aidant-tasks-person').textContent.includes(document.getElementById('aidant-senior-select').selectedOptions[0].text)"), true);
+        assert.equal(await page.evaluate("document.querySelector('#guardian-profile-buttons button[aria-pressed=\"true\"]').dataset.profileId"), secondProfile);
+        await page.evaluate("window.originalGuardianConfirm = window.confirm; window.confirm = () => false; document.getElementById('aidant-task-title').value = 'Brouillon'");
+        await page.select('#guardian-task-profile', firstProfile);
+        assert.equal(await page.evaluate('activeSeniorProfileId'), secondProfile);
+        assert.equal(await page.evaluate("document.getElementById('guardian-task-profile').value"), secondProfile);
+        assert.equal(await page.evaluate("document.getElementById('aidant-task-title').value"), 'Brouillon');
+        await page.evaluate("window.confirm = window.originalGuardianConfirm; document.getElementById('aidant-task-title').value = ''");
+        const title = `Tâche de démonstration ${Date.now()}`;
+        await page.evaluate(`document.getElementById('aidant-task-title').value = ${JSON.stringify(title)}`);
+        await page.evaluate("document.getElementById('aidant-tasks-form').requestSubmit()");
+        await page.wait("document.getElementById('aidant-task-submit-status').textContent === 'Tâche ajoutée.'");
+        const created = await page.evaluate(`(async () => (await planningRequest('/api/shared-tasks')).tasks.find(task => task.title === ${JSON.stringify(title)}))()`);
+        assert.ok(created);
+        await page.select('#guardian-task-profile', firstProfile);
+        assert.equal(await page.evaluate(`(async () => (await planningRequest('/api/shared-tasks')).tasks.some(task => task.title === ${JSON.stringify(title)}))()`), false);
+        await page.select('#guardian-task-profile', secondProfile);
+        await page.evaluate(`planningRequest('/api/shared-tasks/${created.id}', { method: 'DELETE' })`);
+        await page.select('#guardian-task-profile', firstProfile);
+        for (const [button, screen] of [[2, 'messages'], [3, 'agenda'], [4, 'settings']]) {
+          await page.click(`#guardian-dashboard .establishment-actions-buttons button:nth-child(${button})`);
+          assert.equal(await page.evaluate(`document.getElementById('screen-${screen}').classList.contains('active')`), true);
+          await page.evaluate("switchScreen('aidant')");
+        }
+        await page.click('#guardian-dashboard .establishment-actions-buttons button');
+        assert.equal(await page.evaluate("document.getElementById('aidant-links-details').open"), true);
+        assert.equal(await page.evaluate("document.activeElement.id"), 'aidant-guardian-link-help');
+        assert.equal(await page.evaluate("document.getElementById('guardian-removal-help').hidden"), false);
+        assert.equal(await page.evaluate("!!document.querySelector('#screen-settings #guardian-removal-help')"), true);
+        await page.wait("[...document.querySelectorAll('#aidant-link-management button')].some(button => button.textContent === 'Demander le retrait') || document.getElementById('aidant-link-management').textContent.includes('Demande de retrait transmise à l’administration.')");
+      } else if (role === 'aidant') {
+        assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-dashboard')).display"), 'none');
+        assert.notEqual(await page.evaluate("getComputedStyle(document.getElementById('aidant-album-card')).display"), 'none');
+        assert.notEqual(await page.evaluate("getComputedStyle(document.getElementById('aidant-journal-card')).display"), 'none');
+        assert.equal(await page.evaluate("document.getElementById('guardian-task-profile-field').hidden"), true);
       }
       await page.close();
     }

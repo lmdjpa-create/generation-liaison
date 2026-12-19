@@ -92,6 +92,18 @@ test('first answer hides the questionnaire and settings remain available', async
   assert.doesNotMatch(node('daily-discoveries-senior').innerHTML, /autoplay/);
 });
 
+test('guardians do not see the discovery questionnaire on the home screen', async () => {
+  const { context, node } = setup();
+  context.connectedUser = { id: 'guardian', role: 'aidant', isLegalGuardian: true, guardianVerificationStatus: 'approved' };
+  await context.chargerCentresInteret(context.connectedUser);
+  assert.equal(node('interests-onboarding-aidant').hidden, true);
+  assert.match(node('interests-settings-form').innerHTML, /Modifier mes centres/);
+  context.fetch = async () => ({ ok: false });
+  await context.chargerCentresInteret(context.connectedUser);
+  assert.equal(node('interests-onboarding-aidant').hidden, true);
+  assert.match(node('interests-settings-form').innerHTML, /Impossible de charger/);
+});
+
 test('continuing without preferences records the choice and does not ask again on reconnect', async () => {
   const { context, node } = setup();
   let saved = null;

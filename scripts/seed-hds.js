@@ -75,6 +75,17 @@ async function seedSyntheticAccounts() {
        ON CONFLICT DO NOTHING`,
       ['dominique.tuteur@example.test', seniors[0].senior_id, seniors[0].id]
     );
+    const { rows: residents } = await pool.query(
+      `SELECT id, senior_id FROM app_users WHERE email = $1 AND role = 'senior'`,
+      ['lou.resident@example.test']
+    );
+    if (!residents[0]?.senior_id) throw new Error('Le résident synthétique attendu est introuvable.');
+    await pool.query(
+      `INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
+       SELECT id, $2, $3 FROM app_users WHERE email = $1 AND role = 'aidant'
+       ON CONFLICT DO NOTHING`,
+      ['dominique.tuteur@example.test', residents[0].senior_id, residents[0].id]
+    );
     await pool.query("UPDATE app_users SET verification_status = 'approved' WHERE email = $1 AND role = 'pro'", ['alex.pro@example.test']);
     await pool.query("UPDATE app_users SET establishment_subscription_active = TRUE WHERE email = $1 AND role = 'establishment'", ['residence@example.test']);
     await pool.query("UPDATE app_users SET role = 'staff' WHERE email = $1 AND role = 'aidant'", ['sacha.soignant@example.test']);

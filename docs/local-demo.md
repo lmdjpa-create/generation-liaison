@@ -6,6 +6,10 @@ des comptes fictifs : senior, résident, aidant, tuteur, intervenant,
 établissement, soignant et administrateur. Ne saisissez aucune donnée réelle.
 Les liens externes peuvent quitter la démonstration.
 
+Le tuteur fictif est associé à deux profils afin de tester leur sélection et
+les tâches propres à chacun. Les changements effectués restent dans la base
+temporaire, y compris les demandes de retrait.
+
 Sur l'ordinateur qui doit consulter les espaces, avec Podman Compose ou Docker
 Compose installé, depuis ce dépôt :
 

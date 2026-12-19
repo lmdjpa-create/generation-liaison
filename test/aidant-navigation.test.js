@@ -6,7 +6,7 @@ const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
 
-function checkAssociationShortcut(shortcut, role) {
+function checkAssociationShortcut(shortcut, role, isLegalGuardian = false) {
   const details = { open: false };
   const section = {};
   const target = {
@@ -17,11 +17,11 @@ function checkAssociationShortcut(shortcut, role) {
   const elements = {
     [`settings-${role}-links`]: section,
     [`${role}-links-details`]: details,
-    [role === 'senior' ? 'senior-link-management' : 'aidant-link-form']: target
+    [role === 'senior' ? 'senior-link-management' : isLegalGuardian ? 'aidant-guardian-link-help' : 'aidant-link-form']: target
   };
   let screen;
   const context = {
-    connectedUser: { role }, switchScreen: value => { screen = value; },
+    connectedUser: { role, isLegalGuardian }, switchScreen: value => { screen = value; },
     getComputedStyle: () => ({ display: 'block' }),
     document: { getElementById: id => elements[id] },
     globalThis: { generationLiaisonScrollBehavior: () => 'instant' }
@@ -51,6 +51,7 @@ test('caregiver profiles and senior and caregiver notification settings start co
   const shortcut = source.match(/onclick="([^"]+)">Gérer mes profils accompagnés<\/button>/);
   assert.ok(shortcut);
   checkAssociationShortcut(shortcut[1], 'aidant');
+  checkAssociationShortcut(shortcut[1], 'aidant', true);
 });
 
 test('both home pages open their own association settings', () => {
@@ -517,6 +518,7 @@ test('daily recipe is available to seniors and caregivers with or without a link
 });
 
 test('the recipe changes each day and is identical across profiles', () => {
+  const catalog = require('../discovery-catalog');
   const nodes = new Map();
   const element = id => {
     if (!nodes.has(id)) nodes.set(id, { textContent: '' });
@@ -525,14 +527,14 @@ test('the recipe changes each day and is identical across profiles', () => {
   let date = '2026-03-28';
   const context = {
     document: { getElementById: element },
-    window: { generationLiaisonLocale: () => 'fr-FR', generationLiaisonTranslate: text => text },
+    window: { GenerationLiaisonDiscoveryCatalog: catalog, generationLiaisonLocale: () => 'fr-FR', generationLiaisonTranslate: text => text },
     dateCheckinBienEtre: () => date, Date, Math
   };
   const start = source.indexOf("    let dateRecetteAffichee = '';");
   const end = source.indexOf('    function authHeaders(', start);
   vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.refresh = actualiserRecetteDuJour;`, context);
   const titles = [];
-  for (let day = 0; day < 8; day++) {
+  for (let day = 0; day <= catalog.recettes.length; day++) {
     context.refresh();
     const title = element('senior-recipe-title').textContent;
     titles.push(title);
@@ -543,8 +545,8 @@ test('the recipe changes each day and is identical across profiles', () => {
     assert.match(element('senior-recipe-content').textContent, /Pour 2 personnes/);
     date = new Date(Date.parse(`${date}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
   }
-  assert.equal(new Set(titles.slice(0, 7)).size, 7);
-  assert.equal(titles[7], titles[0]);
+  assert.equal(new Set(titles.slice(0, catalog.recettes.length)).size, catalog.recettes.length);
+  assert.equal(titles[catalog.recettes.length], titles[0]);
 });
 
 test('daily caregiver summary shows only current profile data and reports partial failures', async () => {
@@ -1310,6 +1312,7 @@ function createView(response) {
       const classes = new Set();
       elements.set(id, {
         style: {},
+        dataset: {},
         value: '',
         textContent: '',
         options: [],
@@ -1324,6 +1327,7 @@ function createView(response) {
         attributes: {},
         hasAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attributes, name); },
         setAttribute(name, value) { this.attributes[name] = value; },
+        addEventListener() {},
         removeAttribute() {},
         focus(options) { this.focusOptions = options; },
         replaceChildren(...options) { this.options = options; }
@@ -1350,6 +1354,7 @@ function createView(response) {
       } },
       activeElement: null,
       getElementById: element,
+      createElement: () => element(Symbol()),
       querySelector: element,
       querySelectorAll: selector => {
         if (selector === '.screen-container details') return [
@@ -1432,7 +1437,7 @@ function createView(response) {
       'chargerParametresGooglePlanning', 'reinitialiserPlanningProfessionnel', 'reinitialiserSuiviPartage', 'reinitialiserCalendrier', 'reinitialiserPartagesAgenda', 'reinitialiserTachesPartagees', 'reinitialiserAnnuairePartage', 'chargerAnnuairePartage', 'chargerContactsUtiles', 'chargerTachesPartagees',
       'reinitialiserAlbumJournal', 'chargerAlbumFamilial', 'chargerJournalQuotidien',
       'reinitialiserMeteo', 'chargerMeteo', 'actualiserRecetteDuJour', 'reinitialiserCentresInteret',
-      'chargerCentresInteret', 'afficherDecouvertesDuJour',
+      'chargerCentresInteret', 'chargerFavorisDecouvertes', 'afficherDecouvertesDuJour',
       'chargerEtablissement',
       'chargerResidentsSoignant', 'reinitialiserCarnetEtablissement', 'fermerActionsEtablissement', 'reinitialiserChiffresEtablissement',
       'annulerDicteeMessage', 'annulerDicteeTache', 'annulerPropositionTache', 'annulerPropositionMessage', 'reinitialiserChargementConversationSenior', 'reinitialiserFiltresMessages', 'initialiserLectureSenior', 'initialiserVueSenior', 'initialiserPresentation', 'planifierLectureSenior'
@@ -2030,7 +2035,8 @@ test('aidant shortcuts pair notifications, agenda and accompanied profiles witho
   assert.match(shortcuts[0], /onclick="ouvrirAgenda\(\)"/);
   assert.match(shortcuts[0], /onclick="ouvrirGestionAssociations\(\)"/);
   assert.match(shortcuts[0], /<span>Profils accompagnés<\/span>/);
-  assert.equal((aidant.match(/onclick="ouvrirAgenda\(\)"/g) || []).length, 1);
+  const regularAidant = aidant.slice(aidant.indexOf('<div class="aidant-greeting">'));
+  assert.equal((regularAidant.match(/onclick="ouvrirAgenda\(\)"/g) || []).length, 1);
 });
 
 test('changing the accompanied person is clearly labelled in settings only', () => {
@@ -2200,6 +2206,41 @@ test('senior button styling applies across tabs and is removed for other roles',
   assert.equal(bodyClasses.has('senior-mode'), false);
   await context.openView({ id: 'pro', role: 'pro', verificationStatus: 'approved' });
   assert.equal(bodyClasses.has('senior-mode'), false);
+});
+
+test('only an approved guardian receives the director-style dashboard', async () => {
+  const { context, bodyClasses } = createView({ seniors: [] });
+  await context.openView({ id: 'guardian', role: 'aidant', isLegalGuardian: true, guardianVerificationStatus: 'approved' });
+  assert.equal(bodyClasses.has('guardian-mode'), true);
+  await context.openView({ id: 'pending', role: 'aidant', isLegalGuardian: true, guardianVerificationStatus: 'pending' });
+  assert.equal(bodyClasses.has('guardian-mode'), false);
+  await context.openView({ id: 'caregiver', role: 'aidant', isLegalGuardian: false });
+  assert.equal(bodyClasses.has('guardian-mode'), false);
+  const dashboard = source.slice(source.indexOf('<div id="guardian-dashboard">'), source.indexOf('<div class="aidant-greeting">'));
+  for (const action of ["ouvrirGestionAssociations()", "ouvrirNotifications()", "ouvrirAgenda()", "switchScreen('settings')"]) {
+    assert.ok(dashboard.includes(action), action);
+  }
+});
+
+test('guardian profile choices are cleared for pending, failed and changed sessions', async () => {
+  const { context, element } = createView({ seniors: [{ id: 'one', name: 'Jeanne' }, { id: 'two', name: 'Louis' }] });
+  const guardian = { id: 'guardian', role: 'aidant', isLegalGuardian: true, guardianVerificationStatus: 'approved' };
+  await context.openView(guardian);
+  assert.equal(element('guardian-profiles').hidden, false);
+  assert.equal(element('guardian-task-profile-field').hidden, false);
+  assert.equal(element('guardian-task-profile').options.length, 2);
+  await context.openView({ ...guardian, guardianVerificationStatus: 'pending' });
+  assert.equal(element('guardian-profiles').hidden, true);
+  assert.equal(element('guardian-task-profile-field').hidden, true);
+  assert.equal(element('guardian-task-profile').options.length, 0);
+  context.fetch = async () => ({ error: 'indisponible' });
+  await context.openView(guardian);
+  assert.equal(element('guardian-profiles').hidden, true);
+  assert.equal(element('guardian-task-profile-field').hidden, true);
+  context.fetch = async () => ({ seniors: [{ id: 'three', name: 'Autre personne' }] });
+  await context.openView({ id: 'caregiver', role: 'aidant', isLegalGuardian: false });
+  assert.equal(element('guardian-profiles').hidden, true);
+  assert.equal(element('guardian-task-profile').options.length, 0);
 });
 
 test('pending guardian can open settings and return to verification without profile access', async () => {

@@ -6,6 +6,17 @@ const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8');
 
+test('guardian dashboard labels translate to English', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('Espace tuteur légal'), 'Legal guardian workspace');
+  assert.equal(translate('Profils accompagnés'), 'Linked profiles');
+  assert.equal(translate('Mes personnes accompagnées'), 'People I support');
+  assert.equal(translate('Choisissez une personne pour voir ses informations.'), 'Choose a person to see their information.');
+  assert.equal(translate('Ajouter la tâche pour'), 'Add the task for');
+  assert.match(translate('La tâche sera visible par cette personne et ses aidants associés. Son ajout n’envoie pas de notification.'), /does not send a notification/);
+  assert.match(translate('Changer de personne effacera la tâche non enregistrée. Continuer ?'), /erase the unsaved task/);
+});
+
 test('discovery browsing and conversation prompts translate to English', () => {
   const translate = setup('en').window.generationLiaisonTranslate;
   for (const [fr, en] of [
