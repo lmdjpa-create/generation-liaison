@@ -53,10 +53,13 @@ test('homepage guidance and fictional Lia examples work without personal input',
     assert.equal(await page.evaluate("document.querySelectorAll('.home-guidance li a').length"), 5);
     assert.equal(await page.evaluate("[...document.querySelectorAll('.home-guidance li a')].every(a => document.querySelector(a.getAttribute('href')))"), true);
     await page.click('.lia-demo > summary');
-    await page.click('.lia-demo details > summary');
+    await page.wait("document.querySelector('.lia-demo').open");
+    await page.evaluate("document.querySelector('.lia-demo details > summary').focus()");
+    await page.pressKey('Enter', 13);
     assert.match(await page.text('.lia-demo'), /exemples fictifs déjà rédigés/);
     assert.match(await page.text('[aria-labelledby="questions-title"] .info-card:nth-child(3)'), /L’application ne vérifie ni son assurance ni la qualité de ses prestations/);
     assert.equal(await page.evaluate("document.querySelector('.lia-demo details').open"), true);
+    assert.equal(await page.evaluate("document.querySelector('.lia-demo details p').getClientRects().length > 0"), true);
     assert.equal(await page.evaluate("document.querySelectorAll('.lia-demo input, .lia-demo textarea, .lia-demo form').length"), 0);
     assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
     await page.evaluate("window.generationLiaisonSetLanguage('en')");
