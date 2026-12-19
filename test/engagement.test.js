@@ -78,6 +78,21 @@ test('welcome prioritizes unread messages, then appointments, and does not retai
   assert.match(panel.children[0].textContent, /Bienvenue/);
 });
 
+test('guardians do not see the discovery welcome but still see messages and appointments', () => {
+  const { context, document } = setup();
+  context.connectedUser = { id: 'guardian', role: 'aidant', isLegalGuardian: true };
+  const panel = document.getElementById('aidant-welcome-action');
+  context.mettreAJourAccueilPersonnalise('aidant', { hasVisit: false, message: null });
+  assert.equal(panel.children.length, 0);
+  context.mettreAJourAccueilPersonnalise('aidant', { hasVisit: true });
+  assert.equal(panel.children[1].textContent, 'Voir mon rendez-vous');
+  context.mettreAJourAccueilPersonnalise('aidant', { message: { id: 'one', senderName: 'Marie' } });
+  assert.equal(panel.children[1].textContent, 'Lire le message de Marie');
+  context.connectedUser = { id: 'caregiver', role: 'aidant', isLegalGuardian: false };
+  context.mettreAJourAccueilPersonnalise('aidant', { hasVisit: false, message: null });
+  assert.match(panel.children[0].textContent, /Bienvenue/);
+});
+
 test('favorite activities come first and sharing requires choosing a contact and an explicit action', () => {
   const { context, document, calls } = setup();
   context.afficherChoixDecouvertes();

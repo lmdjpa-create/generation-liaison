@@ -1059,7 +1059,8 @@
         }
         #guardian-dashboard { display: none; }
         body.guardian-mode #guardian-dashboard { display: block; }
-        body.guardian-mode #aidant-album-card, body.guardian-mode #aidant-journal-card { display: none; }
+        body.guardian-mode #aidant-album-card, body.guardian-mode #aidant-journal-card,
+        body.guardian-mode #aidant-discovery-choice-card { display: none; }
         #guardian-profile-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
         #guardian-profile-buttons button { flex: 1 1 170px; text-align: left; }
         #guardian-profile-buttons button[aria-pressed="true"] { border: 3px solid #245e49; font-weight: bold; }
@@ -2647,7 +2648,7 @@
             <a id="aidant-today-photo-credit" href="/riddle-images/credits.html" target="_blank" rel="noopener noreferrer" aria-label="Crédits des photos" hidden>Crédits</a>
         </section>
     </div>
-    <section class="form-card" aria-labelledby="aidant-discovery-choice-title">
+    <section class="form-card" id="aidant-discovery-choice-card" aria-labelledby="aidant-discovery-choice-title">
         <h2 id="aidant-discovery-choice-title">Une idée pour vous</h2>
         <p>Choisissez librement une activité ou préparez un message à un proche.</p>
         <div id="aidant-discovery-choices" class="discovery-choices"></div>
@@ -5096,6 +5097,8 @@
             text.textContent = t('Un rendez-vous est prévu aujourd’hui.');
             button.textContent = t('Voir mon rendez-vous');
             button.addEventListener('click', ouvrirAgenda);
+        } else if (role === 'aidant' && connectedUser.isLegalGuardian === true) {
+            return;
         } else {
             text.textContent = t('Bienvenue ! Prenez le temps de découvrir ce qui vous fait plaisir.');
             button.textContent = t('Écrire à un proche');

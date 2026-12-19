@@ -53,6 +53,7 @@ test('each local demo account opens the real role interface', {
         assert.equal(await page.evaluate("document.getElementById('interests-onboarding-aidant').hidden"), true);
         assert.equal(await page.evaluate("getComputedStyle(document.getElementById('aidant-album-card')).display"), 'none');
         assert.equal(await page.evaluate("getComputedStyle(document.getElementById('aidant-journal-card')).display"), 'none');
+        assert.equal(await page.evaluate("getComputedStyle(document.getElementById('aidant-discovery-choice-card')).display"), 'none');
         assert.equal(await page.evaluate("document.getElementById('guardian-task-profile-field').hidden"), false);
         assert.equal(await page.evaluate("document.querySelectorAll('#guardian-profile-buttons button').length"), 2);
         const firstProfile = await page.evaluate('activeSeniorProfileId');
@@ -103,6 +104,7 @@ test('each local demo account opens the real role interface', {
         assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-dashboard')).display"), 'none');
         assert.notEqual(await page.evaluate("getComputedStyle(document.getElementById('aidant-album-card')).display"), 'none');
         assert.notEqual(await page.evaluate("getComputedStyle(document.getElementById('aidant-journal-card')).display"), 'none');
+        assert.notEqual(await page.evaluate("getComputedStyle(document.getElementById('aidant-discovery-choice-card')).display"), 'none');
         assert.equal(await page.evaluate("document.getElementById('guardian-task-profile-field').hidden"), true);
       }
       await page.close();
