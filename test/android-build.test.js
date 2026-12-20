@@ -28,6 +28,25 @@ test('web builds require current downloads and native assets omit downloadable b
     });
     const web = build([]);
     assert.equal(web.status, 0, web.stderr);
+    const audienceRoutes = {
+      'presentation-senior.html': '/seniors',
+      'presentation-proches.html': '/aidants-familiaux',
+      'presentation-intervenants.html': '/intervenants-domicile',
+      'presentation-residences.html': '/residences-seniors'
+    };
+    const linkedPages = ['index.html', 'centre-aide.html', ...Object.keys(audienceRoutes)];
+    const assertAudienceLinks = native => {
+      for (const page of linkedPages) {
+        const source = fs.readFileSync(path.join(root, page), 'utf8');
+        const built = fs.readFileSync(path.join(fixture, 'dist', page), 'utf8');
+        for (const [file, route] of Object.entries(audienceRoutes)) {
+          if (!source.includes(`href="/${file}"`)) continue;
+          assert.ok(built.includes(`href="${native ? `/${file}` : route}"`), `${page}: missing ${file} link`);
+          if (!native) assert.ok(!built.includes(`href="/${file}"`), `${page}: noncanonical ${file} link`);
+        }
+      }
+    };
+    assertAudienceLinks(false);
     assert.equal(fs.existsSync(path.join(fixture, 'dist', 'manifest.webmanifest')), true);
     assert.equal(fs.readFileSync(path.join(fixture, 'dist', 'ads.txt'), 'utf8'),
       fs.readFileSync(path.join(root, 'ads.txt'), 'utf8'));
@@ -56,6 +75,7 @@ test('web builds require current downloads and native assets omit downloadable b
     assert.equal(fs.readFileSync(publicApk, 'utf8'), 'old release');
     const android = build(['--android']);
     assert.equal(android.status, 0, android.stderr);
+    assertAudienceLinks(true);
     const androidAgenda = fs.readFileSync(path.join(fixture, 'dist', 'evenements', 'index.html'), 'utf8');
     assert.match(androidAgenda, /<meta name="referrer" content="no-referrer">/);
     assert.match(androidAgenda, /<a href="https:\/\/generation-liaison\.fr\/privacy-policy\.html">Politique de confidentialité<\/a>/);
@@ -72,6 +92,7 @@ test('web builds require current downloads and native assets omit downloadable b
     assert.match(fs.readFileSync(path.join(fixture, 'dist', 'app-mobile.html'), 'utf8'), /generation-liaison\.onrender\.com/);
     const ios = build(['--ios']);
     assert.equal(ios.status, 0, ios.stderr);
+    assertAudienceLinks(true);
     const iosAgenda = fs.readFileSync(path.join(fixture, 'dist', 'evenements', 'index.html'), 'utf8');
     assert.match(iosAgenda, /<meta name="referrer" content="no-referrer">/);
     assert.match(iosAgenda, /<a href="https:\/\/generation-liaison\.fr\/privacy-policy\.html">Politique de confidentialité<\/a>/);
