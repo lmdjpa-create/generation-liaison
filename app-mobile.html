@@ -1574,6 +1574,13 @@
             <button type="button" onclick="ouvrirGestionAssociations()">Voir les demandes des aidants</button>
         </section>
         <p id="senior-home-links-status" role="status" aria-live="polite"></p>
+        <section class="form-card" aria-labelledby="senior-family-moments-title">
+            <h2 id="senior-family-moments-title">Moments en famille</h2>
+            <p>Partagez une question ou un souvenir avec un proche, à votre rythme.</p>
+            <button type="button" onclick="ouvrirMomentsFamille()">Choisir une question à partager</button>
+            <button type="button" onclick="ouvrirContactsMomentsFamille()">Ajouter un proche inscrit</button>
+            <p class="helper-text">Chaque personne utilise son propre compte. Pour échanger, ajoutez-vous mutuellement dans Contacts, sauf si vous êtes déjà associés comme senior et aidant.</p>
+        </section>
         <section class="form-card" aria-labelledby="senior-discovery-choice-title">
             <h2 id="senior-discovery-choice-title">Une idée pour vous</h2>
             <p>Choisissez librement une activité ou préparez un message à un proche.</p>
@@ -2649,6 +2656,13 @@
             </div>
         </section>
     </div>
+    <section class="form-card" aria-labelledby="aidant-family-moments-title">
+        <h2 id="aidant-family-moments-title">Moments en famille</h2>
+        <p>Partagez une question ou un souvenir avec un proche, à votre rythme.</p>
+        <button type="button" onclick="ouvrirMomentsFamille()">Choisir une question à partager</button>
+        <button type="button" onclick="ouvrirContactsMomentsFamille()">Ajouter un proche inscrit</button>
+        <p class="helper-text">Chaque personne utilise son propre compte. Pour échanger, ajoutez-vous mutuellement dans Contacts, sauf si vous êtes déjà associés comme senior et aidant.</p>
+    </section>
     <section class="form-card" id="aidant-discovery-choice-card" aria-labelledby="aidant-discovery-choice-title">
         <h2 id="aidant-discovery-choice-title">Une idée pour vous</h2>
         <p>Choisissez librement une activité ou préparez un message à un proche.</p>
@@ -3133,6 +3147,19 @@
                 <button type="button" class="quick-reply" id="message-quick-well" onclick="envoyerReponseRapide('Tout va bien')"><span aria-hidden="true">😊</span> Tout va bien</button>
             </div>
             <form id="message-form-senior">
+                <details id="family-moments-senior">
+                    <summary>Moments en famille : une question à partager</summary>
+                    <p class="helper-text">Choisissez un correspondant et une question. Vous pourrez modifier le brouillon avant de l’envoyer.</p>
+                    <label for="family-question-senior">Choisir une question</label>
+                    <select id="family-question-senior">
+                        <option value="">Choisissez une question</option>
+                        <option value="souvenir">Quel souvenir vous donne le sourire ?</option>
+                        <option value="musique">Quelle chanson aimez-vous écouter ?</option>
+                        <option value="repas">Quel plat aimeriez-vous partager ensemble ?</option>
+                        <option value="activite">Quelle activité aimeriez-vous faire ensemble ?</option>
+                    </select>
+                    <button type="button" onclick="ajouterQuestionMomentsFamille()">Ajouter la question au brouillon</button>
+                </details>
                 <label for="message-text-senior">Votre message</label>
                 <textarea id="message-text-senior" maxlength="2000" required></textarea>
                 <button type="button" id="message-discovery-senior" hidden onclick="ajouterDecouverteAuMessage()">Ajouter la découverte choisie au brouillon</button>
@@ -3203,6 +3230,19 @@
                 <button type="button" onclick="ouvrirConversation('aidant')">Actualiser les messages non lus</button>
             </div>
             <form id="message-form-aidant">
+                <details id="family-moments-aidant">
+                    <summary>Moments en famille : une question à partager</summary>
+                    <p class="helper-text">Choisissez un correspondant et une question. Vous pourrez modifier le brouillon avant de l’envoyer.</p>
+                    <label for="family-question-aidant">Choisir une question</label>
+                    <select id="family-question-aidant">
+                        <option value="">Choisissez une question</option>
+                        <option value="souvenir">Quel souvenir vous donne le sourire ?</option>
+                        <option value="musique">Quelle chanson aimez-vous écouter ?</option>
+                        <option value="repas">Quel plat aimeriez-vous partager ensemble ?</option>
+                        <option value="activite">Quelle activité aimeriez-vous faire ensemble ?</option>
+                    </select>
+                    <button type="button" onclick="ajouterQuestionMomentsFamille()">Ajouter la question au brouillon</button>
+                </details>
                 <label for="message-text-aidant">Votre message</label>
                 <textarea id="message-text-aidant" maxlength="2000" required></textarea>
                 <button type="button" id="message-discovery-aidant" hidden onclick="ajouterDecouverteAuMessage()">Ajouter la découverte choisie au brouillon</button>
@@ -3977,7 +4017,7 @@
     <p id="contacts-video-instructions" class="helper-text" hidden>La visio se fait à deux. Votre contact doit ouvrir l’application et rejoindre l’invitation dans les cinq minutes.</p>
     <p id="contacts-video-privacy" class="helper-text" hidden>Daily transmet le son, la vidéo et les messages de la visio. L’appel se termine au plus tard après une heure.</p>
     <section class="form-card">
-      <details class="senior-tab-disclosure">
+      <details class="senior-tab-disclosure" id="contacts-add-details">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">👤</span>Ajouter un contact</summary>
     <p class="helper-text">Pour échanger des messages, ajoutez-vous mutuellement dans vos contacts, sauf si vous êtes déjà associés comme senior et aidant.</p>
     <form id="add-app-contact-form" class="form-grid">
@@ -7092,6 +7132,57 @@
         mettreAJourCompteurMessage(role);
         document.getElementById(`message-discovery-${role}`).hidden = true;
         decouverteAPartager = null;
+        input.focus();
+    }
+
+    function ouvrirMomentsFamille() {
+        const role = connectedUser?.role;
+        if (!['senior', 'aidant'].includes(role)) return;
+        ouvrirNotifications();
+        if (!document.getElementById('screen-messages').classList.contains('active')) return;
+        document.getElementById(`family-moments-${role}`).open = true;
+        document.getElementById(`family-question-${role}`).focus();
+    }
+
+    function ouvrirContactsMomentsFamille() {
+        if (!['senior', 'aidant'].includes(connectedUser?.role)) return;
+        switchScreen('contacts');
+        if (!document.getElementById('screen-contacts').classList.contains('active')) return;
+        document.getElementById('contacts-add-details').open = true;
+        document.getElementById('add-app-contact-email').focus();
+    }
+
+    function ajouterQuestionMomentsFamille() {
+        const role = connectedUser?.role;
+        if (!['senior', 'aidant'].includes(role)) return;
+        const questions = {
+            souvenir: 'Quel souvenir vous donne le sourire ?',
+            musique: 'Quelle chanson aimez-vous écouter ?',
+            repas: 'Quel plat aimeriez-vous partager ensemble ?',
+            activite: 'Quelle activité aimeriez-vous faire ensemble ?'
+        };
+        const selected = document.getElementById(`family-question-${role}`).value;
+        const status = document.getElementById(`message-status-${role}`);
+        const contact = document.getElementById(`message-contact-${role}`);
+        const input = document.getElementById(`message-text-${role}`);
+        if (!Object.hasOwn(questions, selected)) {
+            status.textContent = window.generationLiaisonTranslate('Choisissez une question avant de l’ajouter.');
+            return;
+        }
+        if (!contact.value) {
+            status.textContent = window.generationLiaisonTranslate('Choisissez un correspondant avant d’ajouter la question.');
+            return;
+        }
+        const question = window.generationLiaisonTranslate(questions[selected]);
+        const texte = `${input.value}${input.value ? '\n\n' : ''}${question}`;
+        if (texte.length > input.maxLength) {
+            status.textContent = window.generationLiaisonTranslate('Le brouillon est trop long pour ajouter cette question.');
+            return;
+        }
+        input.value = texte;
+        sauvegarderBrouillonMessage(role);
+        mettreAJourCompteurMessage(role);
+        status.textContent = '';
         input.focus();
     }
 
