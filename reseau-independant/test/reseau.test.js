@@ -4027,6 +4027,7 @@ test('homepage shows a continuous paginated feed before the other sections', { s
     await page.viewport(1440, 900);
     assert.equal(await page.evaluate("document.getElementById('account-details').open"), false);
     assert.equal(await page.evaluate("document.getElementById('more-navigation').open"), false);
+    assert.equal(await page.evaluate("new Set(['#account-details > summary', '#search-nav', '#more-navigation > summary'].map(selector => getComputedStyle(document.querySelector(selector)).backgroundColor)).size"), 3);
     assert.equal(await page.text('#feed .post-avatar'), 'C');
     assert.equal(await page.evaluate("document.querySelector('#feed .post-avatar').getAttribute('aria-hidden')"), 'true');
     assert.match(await page.text('#feed .post-meta strong'), /Camille · Lyon/);
@@ -4038,6 +4039,14 @@ test('homepage shows a continuous paginated feed before the other sections', { s
     assert.equal(await page.evaluate("document.querySelectorAll('#feed-first .post').length"), 2);
     assert.equal(await page.evaluate("document.querySelectorAll('#feed-rest .post').length"), 98);
     assert.equal(await page.evaluate("document.querySelector('#feed-first').nextElementSibling.id"), 'feed-rest');
+    assert.equal(await page.evaluate(`(() => {
+      const posts = [...document.querySelectorAll('#feed .post')];
+      const colors = posts.map(post => getComputedStyle(post).backgroundColor);
+      return new Set(colors.slice(0, 4)).size === 4 &&
+        colors.every((color, index) => color === colors[index % 4]) &&
+        posts.every((post, index) => !index || post.getBoundingClientRect().top > posts[index - 1].getBoundingClientRect().bottom);
+    })()`), true);
+    assert.equal(await page.evaluate("new Set([...document.querySelectorAll('.feed-tabs button')].map(button => getComputedStyle(button).backgroundColor)).size"), 4);
     assert.equal(await page.evaluate("document.getElementById('feed').compareDocumentPosition(document.getElementById('events')) & Node.DOCUMENT_POSITION_FOLLOWING"), 4);
     assert.equal(await page.evaluate("document.getElementById('feed').compareDocumentPosition(document.getElementById('video-formats')) & Node.DOCUMENT_POSITION_FOLLOWING"), 4);
     assert.equal(await page.evaluate("document.querySelectorAll('#video-reel video').length"), 3);
@@ -4056,6 +4065,7 @@ test('homepage shows a continuous paginated feed before the other sections', { s
     assert.equal(await page.evaluate("document.querySelector('#feed-rest .post:nth-last-child(2)').previousElementSibling.className"), 'ad');
     assert.equal(await page.evaluate("document.getElementById('load-more').hidden"), true);
     await page.viewport(320, 800);
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth > innerWidth'), false);
     const feedRequests = page.requests.filter(request => request.url.includes('/api/posts')).length;
     await page.click('#skip-feed');
     await page.wait("location.hash === '#events' && document.activeElement.id === 'events'");
@@ -4091,6 +4101,11 @@ test('homepage shows a continuous paginated feed before the other sections', { s
     assert.equal(await page.evaluate('document.documentElement.scrollWidth > innerWidth'), false);
     await page.click('#account-details summary');
     assert.equal(await page.evaluate("document.getElementById('account-details').open"), false);
+    await page.click('#more-navigation summary');
+    assert.equal(await page.evaluate("new Set([...document.querySelectorAll('.more-navigation-links a')].map(link => getComputedStyle(link).backgroundColor)).size"), 4);
+    assert.equal(await page.evaluate("[...document.querySelectorAll('.more-navigation-links a')].every(link => link.getBoundingClientRect().height >= 44)"), true);
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth > innerWidth'), false);
+    await page.click('#more-navigation summary');
   } finally {
     await browser.close();
     await app.close();

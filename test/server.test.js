@@ -30,6 +30,8 @@ before(async () => {
   ]) {
     fs.cpSync(path.join(projectRoot, entry), path.join(androidFixture, entry), { recursive: true });
   }
+  fs.mkdirSync(path.join(androidFixture, 'marketing'));
+  fs.copyFileSync(path.join(projectRoot, 'marketing', 'musique-generation-liaison-note-aigue.mp3'), path.join(androidFixture, 'marketing', 'musique-generation-liaison-note-aigue.mp3'));
   const androidBuild = spawnSync(process.execPath, [
     path.join(androidFixture, 'scripts', 'build-web.js'), '--android'
   ], {
@@ -159,6 +161,15 @@ test('serves the application pages and legal documents', async () => {
     assert.match(response.headers.get('content-type'), /text\/html/);
     assert.match(await response.text(), /<!DOCTYPE html>/i);
   }
+});
+
+test('serves the homepage music with byte range support', async () => {
+  const response = await fetch(`${baseUrl}/homepage-audio/musique-generation-liaison-note-aigue.mp3`, {
+    headers: { Range: 'bytes=0-31' }
+  });
+  assert.equal(response.status, 206);
+  assert.match(response.headers.get('content-type'), /audio\/mpeg/);
+  assert.equal((await response.arrayBuffer()).byteLength, 32);
 });
 
 test('public agenda exposes a single canonical URL and serves its resources', async () => {
