@@ -405,6 +405,7 @@ test('caregivers can explicitly view a discovery photo with or without photo int
       }
       const firstPhoto = await page.evaluate("document.querySelector('#aidant-discovery-result img.daily-photo').getAttribute('src')");
       await page.clickText('#aidant-discovery-result', 'Non, passer à la suite');
+      await page.wait(`document.querySelector('#aidant-discovery-result img.daily-photo')?.getAttribute('src') !== ${JSON.stringify(firstPhoto)}`);
       const nextPhoto = await page.evaluate("document.querySelector('#aidant-discovery-result img.daily-photo').getAttribute('src')");
       assert.notEqual(nextPhoto, firstPhoto);
       assert.deepEqual((await request('/api/account/daily-interests', { user: account })).data.interests, interests);

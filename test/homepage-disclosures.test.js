@@ -98,9 +98,9 @@ test('homepage introduces the service and offers clear entry points in both lang
   const document = { documentElement: {}, addEventListener() {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8'), { window, document });
   for (const [fr, en] of [
-    ['Partager des nouvelles', 'Share updates'],
-    ['Organiser les rendez-vous', 'Organize appointments'],
-    ['Garder le lien', 'Stay connected'],
+    ['Carnet et messages partagés', 'Shared journal and messages'],
+    ['Rendez-vous et tâches', 'Appointments and tasks'],
+    ['Une vue simplifiée pour les seniors', 'A simplified view for older adults'],
     ['J’ai déjà un compte', 'I already have an account'],
     ['Télécharger l’application Android', 'Download the Android app']
   ]) {
@@ -574,20 +574,53 @@ test('homepage exposes an indexable public agenda link', () => {
 });
 
 test('homepage metadata and reassurance match the updated presentation', () => {
-  assert.match(source, /<title>Génération Liaison : carnet de liaison pour tous<\/title>/);
-  assert.match(source, /<meta name="description" content="Un carnet de liaison gratuit pour les seniors et les personnes ayant besoin d'accompagnement/);
-  assert.match(source, /<meta property="og:description" content="Un carnet de liaison gratuit pour les seniors et les personnes ayant besoin d'accompagnement/);
+  assert.match(source, /<title>Génération Liaison \| Carnet de liaison gratuit sur le web et Android<\/title>/);
+  assert.match(source, /<meta name="description" content="Carnet de liaison gratuit sur le web et Android : partagez messages, rendez-vous et tâches/);
+  assert.match(source, /<meta property="og:title" content="Génération Liaison \| Carnet de liaison gratuit"/);
+  assert.match(source, /<meta property="og:description" content="Carnet de liaison gratuit sur le web et Android : partagez messages, rendez-vous et tâches/);
   assert.match(source, /<meta property="og:image" content="https:\/\/generation-liaison\.fr\/logo-generation-liaison\.jpg"/);
   assert.match(source, /<meta property="og:image:alt" content="Logo Génération Liaison"/);
   assert.match(source, /<meta name="twitter:card" content="summary"/);
+  assert.match(source, /<meta name="twitter:title" content="Génération Liaison \| Carnet de liaison gratuit"/);
+  assert.match(source, /"@type": "SoftwareApplication"/);
+  const structuredDataMatch = source.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+  assert.ok(structuredDataMatch);
+  const structuredData = JSON.parse(structuredDataMatch[1]);
+  assert.equal(structuredData.applicationCategory, 'LifestyleApplication');
+  assert.equal(structuredData.operatingSystem, 'Web browser, Android');
+  assert.equal(structuredData.inLanguage, 'fr');
+  assert.equal(structuredData.isAccessibleForFree, true);
+  assert.equal(structuredData.offers.price, '0');
+  assert.equal(structuredData.screenshot, 'https://generation-liaison.fr/homepage-images/apercu-accueil-senior.png');
+  assert.equal(structuredData.featureList.length, 4);
+  assert.ok(fs.existsSync(path.join(__dirname, '..', 'homepage-images', 'apercu-accueil-senior.png')));
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'logo-generation-liaison.jpg')));
   assert.match(source, /Application gratuite · ✓ Aucun suivi statistique dans l’espace connecté · ✓ Accessible sans installation/);
   const header = source.slice(source.indexOf('<header class="audience-header">'), source.indexOf('</header>'));
-  assert.match(header, /L’application est gratuite\. Le futur carnet de soins Premium est envisagé à 9,90 € TTC par mois/);
-  assert.match(header, /Aucun paiement n’est actuellement activé dans l’application/);
+  assert.match(header, /Disponible dès aujourd’hui[\s\S]*application Android[\s\S]*Sur iPhone/);
+  assert.doesNotMatch(header, /futur carnet de soins Premium|Aucun paiement n’est actuellement activé/);
+  assert.match(source, /L’application est gratuite\. Le futur carnet de soins Premium est envisagé à 9,90 € TTC par mois/);
   assert.match(source, /Bon à savoir :[\s\S]*?<a href="tel:15">15<\/a> ou le <a href="tel:112">112<\/a>/);
   assert.match(source, /href="mailto:mail@generation-liaison\.fr"/);
   assert.match(source, /id="analytics-settings">Gestion des cookies/);
+});
+
+test('homepage leads with available features and clear access options', () => {
+  const start = source.indexOf('<section class="live-capabilities"');
+  const end = source.indexOf('</section>', start);
+  assert.ok(start > source.indexOf('</header>') && end > start);
+  const section = source.slice(start, end);
+  for (const text of [
+    'Des outils concrets, déjà accessibles gratuitement',
+    'Carnet de liaison partagé',
+    'Messages et rendez-vous',
+    'Tâches et liste de courses',
+    'Une interface adaptée',
+    'Voir un aperçu du carnet',
+    'Découvrir l’agenda près de chez vous'
+  ]) assert.ok(section.includes(text), `Missing available feature: ${text}`);
+  assert.match(source, /Disponible dès aujourd’hui[\s\S]*sur le web sans installer de fichier[\s\S]*application Android[\s\S]*Sur iPhone, ajoutez le site à l’écran d’accueil depuis Safari/);
+  assert.doesNotMatch(source, /aggregateRating|reviewCount/);
 });
 
 test('updated homepage copy remains available in English', () => {
@@ -601,6 +634,23 @@ test('updated homepage copy remains available in English', () => {
     'Lors de l’inscription, choisissez « Entreprise / résidence ».',
     'Que vous soyez senior ou que vous ayez besoin d’accompagnement pour une autre raison, choisissez le profil « Personne accompagnée » dans l’application.',
     '✓ Application gratuite · ✓ Aucun suivi statistique dans l’espace connecté · ✓ Accessible sans installation',
+    'Le carnet de liaison pour garder le lien au quotidien',
+    'Carnet et messages partagés',
+    'Rendez-vous et tâches',
+    'Une vue simplifiée pour les seniors',
+    'Disponible dès aujourd’hui : accédez au service sur le web sans installer de fichier, ou téléchargez l’application Android. Sur iPhone, ajoutez le site à l’écran d’accueil depuis Safari.',
+    'Des outils concrets, déjà accessibles gratuitement',
+    'Voici ce que vous pouvez utiliser dès votre première connexion.',
+    'Carnet de liaison partagé',
+    'Partagez des nouvelles du quotidien avec les proches et intervenants autorisés.',
+    'Messages et rendez-vous',
+    'Échangez avec vos contacts et retrouvez les rendez-vous dans l’agenda.',
+    'Tâches et liste de courses',
+    'Organisez les actions à plusieurs et choisissez qui peut consulter la liste.',
+    'Une interface adaptée',
+    'La vue simplifiée pour les seniors facilite l’accès aux messages, rendez-vous et jeux gratuits.',
+    'Voir un aperçu du carnet',
+    'Découvrir l’agenda près de chez vous',
     'Une tablette : achat ou location',
     'Achat envisagé à 299 € TTC, ou location envisagée à 25 € HT par mois sur 12 mois, avec Premium à 9,90 € TTC par mois en supplément. Le total TTC de la location avec Premium reste à confirmer selon la TVA applicable.',
     'L’application est gratuite. Le futur carnet de soins Premium est envisagé à 9,90 € TTC par mois ; il n’est pas encore disponible. Aucun paiement n’est actuellement activé dans l’application.',

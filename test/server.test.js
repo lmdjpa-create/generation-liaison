@@ -22,7 +22,7 @@ let androidPublic;
 before(async () => {
   androidFixture = fs.mkdtempSync(path.join(projectRoot, 'node_modules', '.android-test-'));
   for (const entry of [
-    'index.html', 'discover-en.html', 'aidant.html', 'pro.html', 'app-mobile.html', 'aide-installation-android.html', 'centre-aide.html', 'reset-password.html',
+    'index.html', 'discover-en.html', 'aidant.html', 'pro.html', 'app-mobile.html', 'aide-installation-android.html', 'centre-aide.html', 'reset-password.html', 'demo-locale.html',
     'simulation-louis-autonome.html', 'maquette-carnet-sante.html',
     'presentation-senior.html', 'presentation-proches.html', 'presentation-intervenants.html', 'presentation-residences.html', 'presentation.css',
     'admin.html', 'privacy-policy.html', 'cgu.html', 'cgv.html',     'language.js', 'discovery-catalog.js', 'manifest.webmanifest',
@@ -570,6 +570,7 @@ test('residence privacy help stays readable and open across languages and screen
     await page.click(`#residence-privacy-help > details:nth-of-type(${chapter}) > summary`);
   }
   assert.equal(await page.evaluate("document.querySelectorAll('#residence-privacy-help > details[open]').length"), 6);
+  await page.click('.gl-more-links > summary');
   for (const language of ['English', 'French']) {
     await page.click(`.gl-language-switch button[aria-label="${language}"]`);
     const title = language === 'English'
@@ -715,10 +716,14 @@ test('all application page scripts have valid JavaScript syntax', () => {
 
   for (const page of pages) {
     const source = fs.readFileSync(path.isAbsolute(page) ? page : path.join(projectRoot, page), 'utf8');
-    const scripts = [...source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
+    const scripts = [...source.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
 
     assert.ok(scripts.length > 0, `${page} should contain an application script`);
-    for (const [, script] of scripts) {
+    for (const [, attributes, script] of scripts) {
+      if (/\btype\s*=\s*["']application\/ld\+json["']/i.test(attributes)) {
+        assert.doesNotThrow(() => JSON.parse(script), `${page} should contain valid JSON-LD`);
+        continue;
+      }
       new vm.Script(script, { filename: page });
     }
   }
@@ -1467,6 +1472,7 @@ test('closes an account only after confirming its password and records the erasu
   assert.deepEqual(deletedTables.sort(), [
     'app_admin_account_metadata',
     'app_admin_tablet_transactions',
+    'app_discovery_favorites',
     'app_family_photos',
     'app_google_calendar_oauth_states',
     'app_home_visit_qr_tokens',

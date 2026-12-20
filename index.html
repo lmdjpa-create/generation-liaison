@@ -5,19 +5,47 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="no-referrer" />
   <meta name="google-adsense-account" content="ca-pub-0597328941133117" />
-  <meta name="description" content="Un carnet de liaison gratuit pour les seniors et les personnes ayant besoin d'accompagnement, leurs proches et les intervenants." />
+  <meta name="description" content="Carnet de liaison gratuit sur le web et Android : partagez messages, rendez-vous et tâches entre seniors, proches et intervenants." />
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#17684f">
   <link rel="apple-touch-icon" href="/logo-generation-liaison.jpg">
   <link rel="canonical" href="https://generation-liaison.fr/" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="Génération Liaison : carnet de liaison pour tous" />
-  <meta property="og:description" content="Un carnet de liaison gratuit pour les seniors et les personnes ayant besoin d'accompagnement, leurs proches et les intervenants." />
+  <meta property="og:title" content="Génération Liaison | Carnet de liaison gratuit" />
+  <meta property="og:description" content="Carnet de liaison gratuit sur le web et Android : partagez messages, rendez-vous et tâches entre seniors, proches et intervenants." />
   <meta property="og:url" content="https://generation-liaison.fr/" />
   <meta property="og:image" content="https://generation-liaison.fr/logo-generation-liaison.jpg" />
   <meta property="og:image:alt" content="Logo Génération Liaison" />
   <meta name="twitter:card" content="summary" />
-  <title>Génération Liaison : carnet de liaison pour tous</title>
+  <meta name="twitter:title" content="Génération Liaison | Carnet de liaison gratuit" />
+  <meta name="twitter:description" content="Partagez messages, rendez-vous et tâches avec vos proches. Accessible gratuitement sur le web et en application Android." />
+  <title>Génération Liaison | Carnet de liaison gratuit sur le web et Android</title>
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "Génération Liaison",
+      "url": "https://generation-liaison.fr/",
+      "applicationCategory": "LifestyleApplication",
+      "operatingSystem": "Web browser, Android",
+      "description": "Carnet de liaison gratuit pour partager messages, rendez-vous et tâches entre personnes accompagnées, proches et intervenants.",
+      "inLanguage": "fr",
+      "isAccessibleForFree": true,
+      "featureList": [
+        "Carnet de liaison et messages partagés avec les personnes autorisées",
+        "Agenda des rendez-vous",
+        "Tâches et liste de courses partagées avec contrôle des accès",
+        "Vue simplifiée pour les seniors et jeux gratuits"
+      ],
+      "screenshot": "https://generation-liaison.fr/homepage-images/apercu-accueil-senior.png",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "EUR"
+      },
+      "downloadUrl": "https://generation-liaison.fr/app-generation-liaison.apk"
+    }
+  </script>
   <script src="/language.js" defer></script>
   <script src="/accessibility-controls.js" defer></script>
   <script src="/help-bubbles.js" defer></script>
@@ -1304,6 +1332,66 @@
       min-height: 44px;
       padding: 8px;
     }
+    .audience-availability {
+      max-width: 760px;
+      margin: 18px auto 0;
+      padding: 12px 16px;
+      border: 1px solid #b8d5c7;
+      border-radius: 12px;
+      background: #edf7f1;
+      color: #155e48;
+      line-height: 1.55;
+    }
+    .live-capabilities {
+      width: min(100%, 960px);
+      padding: clamp(20px, 3vw, 32px);
+      border: 1px solid #c5dfcf;
+      border-radius: 20px;
+      background: #fff;
+      box-shadow: 0 12px 30px rgba(25, 57, 42, 0.06);
+    }
+    .live-capabilities h2 { margin: 0 0 8px; text-align: center; }
+    .live-capabilities-intro {
+      max-width: 700px;
+      margin: 0 auto 20px;
+      color: #476054;
+      line-height: 1.6;
+      text-align: center;
+    }
+    .live-capabilities-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+      gap: 12px;
+    }
+    .live-capabilities-grid article {
+      padding: 16px;
+      border: 1px solid #e2ece5;
+      border-radius: 14px;
+      background: #f8fbf9;
+    }
+    .live-capabilities-grid h3 { margin: 0 0 8px; color: #155e48; font-size: 1rem; }
+    .live-capabilities-grid p { margin: 0; color: #476054; line-height: 1.55; }
+    .live-capabilities-actions {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 20px;
+    }
+    .live-capabilities-actions a {
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 16px;
+      border: 2px solid #156c4f;
+      border-radius: 12px;
+      color: #155e48;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .live-capabilities-actions a:focus-visible { outline: 3px solid #163b72; outline-offset: 3px; }
+    .live-capabilities-actions a:first-child { background: #156c4f; color: #fff; }
     .audience-guide { text-align: center; }
     .independent-services[hidden] { display: none; }
     .audience-guide h2 { margin: 0 0 12px; }
@@ -1484,12 +1572,12 @@
   <main class="landing" id="main-content" tabindex="-1">
     <header class="audience-header">
       <div class="landing-brand"><img src="/logo-generation-liaison.jpg" width="600" height="600" alt="" /><span>Génération<br>Liaison</span></div>
-      <h1>Le lien au quotidien entre générations</h1>
+      <h1>Le carnet de liaison pour garder le lien au quotidien</h1>
       <p class="audience-purpose">Génération Liaison aide les personnes accompagnées, leurs proches et les intervenants à partager des nouvelles et organiser le quotidien.</p>
       <ul class="audience-highlights">
-        <li><span aria-hidden="true">💬</span>Partager des nouvelles</li>
-        <li><span aria-hidden="true">📅</span>Organiser les rendez-vous</li>
-        <li><span aria-hidden="true">🤝</span>Garder le lien</li>
+        <li><span aria-hidden="true">💬</span>Carnet et messages partagés</li>
+        <li><span aria-hidden="true">📅</span>Rendez-vous et tâches</li>
+        <li><span aria-hidden="true">🤝</span>Une vue simplifiée pour les seniors</li>
       </ul>
       <div class="audience-header-actions">
         <a class="landing-login" href="/app-mobile.html#inscription">Créer un espace gratuitement</a>
@@ -1498,8 +1586,35 @@
         <a class="audience-existing" href="/evenements/">Découvrir l’agenda près de chez vous</a>
       </div>
       <p class="audience-header-help"><a href="/centre-aide.html">Centre d’aide</a><a href="/reset-password.html">Mot de passe oublié ?</a><a href="/discover-en.html" lang="en">Discover in English</a></p>
-      <p>L’application est gratuite. Le futur carnet de soins Premium est envisagé à 9,90 € TTC par mois ; il n’est pas encore disponible. Aucun paiement n’est actuellement activé dans l’application.</p>
+      <p class="audience-availability"><strong>Disponible dès aujourd’hui :</strong> accédez au service sur le web sans installer de fichier, ou téléchargez l’application Android. Sur iPhone, ajoutez le site à l’écran d’accueil depuis Safari.</p>
     </header>
+
+    <section class="live-capabilities" aria-labelledby="live-capabilities-title">
+      <h2 id="live-capabilities-title">Des outils concrets, déjà accessibles gratuitement</h2>
+      <p class="live-capabilities-intro">Voici ce que vous pouvez utiliser dès votre première connexion.</p>
+      <div class="live-capabilities-grid">
+        <article>
+          <h3>Carnet de liaison partagé</h3>
+          <p>Partagez des nouvelles du quotidien avec les proches et intervenants autorisés.</p>
+        </article>
+        <article>
+          <h3>Messages et rendez-vous</h3>
+          <p>Échangez avec vos contacts et retrouvez les rendez-vous dans l’agenda.</p>
+        </article>
+        <article>
+          <h3>Tâches et liste de courses</h3>
+          <p>Organisez les actions à plusieurs et choisissez qui peut consulter la liste.</p>
+        </article>
+        <article>
+          <h3>Une interface adaptée</h3>
+          <p>La vue simplifiée pour les seniors facilite l’accès aux messages, rendez-vous et jeux gratuits.</p>
+        </article>
+      </div>
+      <div class="live-capabilities-actions">
+        <a href="#exemple-carnet" onclick="ouvrirRubriqueAccueil('exemple-carnet-details')">Voir un aperçu du carnet</a>
+        <a href="/evenements/">Découvrir l’agenda près de chez vous</a>
+      </div>
+    </section>
 
     <nav class="audience-guide" aria-labelledby="audience-guide-title">
       <h2 id="audience-guide-title">Choisissez votre espace</h2>

@@ -397,6 +397,7 @@
     'Saisissez votre date de naissance, qui ne peut pas être dans le futur.': 'Enter your date of birth; it cannot be in the future.',
     'Impossible de charger votre date de naissance.': 'Unable to load your date of birth.',
     'Impossible d’enregistrer votre date de naissance.': 'Unable to save your date of birth.',
+    'Impossible d’enregistrer votre choix. Réessayez.': 'Unable to save your choice. Try again.',
     'Choisissez une option de partage valide.': 'Choose a valid sharing option.',
     'Cette fonction est réservée aux seniors et aux aidants.': 'This feature is restricted to seniors and caregivers.',
     'Choisissez des centres d’intérêt valides.': 'Choose valid interests.',
@@ -1463,6 +1464,8 @@
     'Suivi temporairement indisponible.': 'Tracking temporarily unavailable.',
     'Suppression impossible.': 'Unable to delete.',
     'Génération Liaison : carnet de liaison pour tous': 'Génération Liaison: a shared journal for everyone',
+    'Génération Liaison | Carnet de liaison gratuit sur le web et Android': 'Génération Liaison | Free shared journal on web and Android',
+    'Génération Liaison | Carnet de liaison gratuit': 'Génération Liaison | Free shared journal',
     'Installer l’application Android | Génération Liaison': 'Install the Android app | Génération Liaison',
     'Intervenants - Génération Liaison': 'Service providers - Génération Liaison',
     'Proches et aidants - Génération Liaison': 'Family and caregivers - Génération Liaison',
@@ -2899,7 +2902,28 @@
     'Plusieurs proches peuvent demander l’accès : la personne accompagnée doit accepter chaque demande. Il n’y a pas de plafond fixe dans l’application ; un message groupé peut être envoyé à 20 correspondants au maximum.':
       'Several loved ones can request access: the person receiving support must accept each request. There is no fixed limit in the app; a group message can be sent to up to 20 contacts.',
     'Gestion des cookies': 'Cookie settings',
-    'Le lien au quotidien entre générations': 'Connecting generations every day',
+    'Le carnet de liaison pour garder le lien au quotidien': 'A shared journal for staying connected every day',
+    'Carnet et messages partagés': 'Shared journal and messages',
+    'Rendez-vous et tâches': 'Appointments and tasks',
+    'Une vue simplifiée pour les seniors': 'A simplified view for older adults',
+    'Disponible dès aujourd’hui : accédez au service sur le web sans installer de fichier, ou téléchargez l’application Android. Sur iPhone, ajoutez le site à l’écran d’accueil depuis Safari.':
+      'Available now: access the service on the web without installing a file, or download the Android app. On iPhone, add the website to your home screen from Safari.',
+    'Des outils concrets, déjà accessibles gratuitement': 'Practical tools, available now for free',
+    'Voici ce que vous pouvez utiliser dès votre première connexion.': 'Here is what you can use as soon as you sign in.',
+    'Carnet de liaison partagé': 'Shared journal',
+    'Partagez des nouvelles du quotidien avec les proches et intervenants autorisés.':
+      'Share everyday updates with authorized family members and providers.',
+    'Messages et rendez-vous': 'Messages and appointments',
+    'Échangez avec vos contacts et retrouvez les rendez-vous dans l’agenda.':
+      'Message your contacts and find appointments in the calendar.',
+    'Tâches et liste de courses': 'Tasks and shopping list',
+    'Organisez les actions à plusieurs et choisissez qui peut consulter la liste.':
+      'Organize tasks together and choose who can view the list.',
+    'Une interface adaptée': 'An accessible interface',
+    'La vue simplifiée pour les seniors facilite l’accès aux messages, rendez-vous et jeux gratuits.':
+      'The simplified view for older adults makes it easier to access messages, appointments and free games.',
+    'Voir un aperçu du carnet': 'See a journal preview',
+    'Découvrir l’agenda près de chez vous': 'Discover events near you',
     'Le carnet de liaison numérique simple et rassurant pour les seniors et leurs proches':
       'The simple, reassuring digital journal for older adults and their loved ones',
     'Coordonnez les visites, partagez les nouvelles du quotidien et retrouvez les services à domicile au même endroit. Une interface pensée pour la sérénité des familles et l’autonomie des aînés, même à distance.':
