@@ -141,6 +141,8 @@ button.secondary { color: #185b72; background: white; }
 .empty-feed { margin-top: 1rem; padding: 1.4rem; border: 1px dashed #aec8c9; border-radius: .8rem; background: #f4faf9; }
 .empty-feed p { margin-bottom: 0; }
 .empty-feed button { margin-top: 1rem; }
+.empty-feed .actions { margin-top: 1rem; }
+.empty-feed .actions button { max-width: 100%; margin: 0; overflow-wrap: anywhere; }
 .video-formats { margin-top: 1.5rem; padding: 1.1rem; background: #f7fafb; }
 .video-formats h2 { margin-top: .3rem; }
 .video-reel { position: relative; height: min(65vh, 570px); min-height: 340px; overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; border-radius: .8rem; background: #102b31; }

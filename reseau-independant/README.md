@@ -38,11 +38,27 @@ Le filtre « Format ou sujet » permet de retrouver les nouvelles avec photo, av
 
 Si le chargement du fil échoue, un bouton permet de réessayer sans modifier les filtres appliqués. Lorsqu'une page supplémentaire échoue, le bouton « Afficher plus de publications » reste disponible pour la redemander. Si la publication servant de repère a été retirée entre-temps, le fil se recharge avec les mêmes filtres pour éviter une pagination incohérente.
 
+Quand une recherche ne donne aucun résultat, des boutons permettent de retirer séparément le mot recherché, la commune, le type ou le format appliqué, sans réinitialiser les autres critères. Une nouvelle saisie non encore appliquée dans les champs de recherche ou de commune est conservée.
+
+Lorsqu'un fil général, local ou professionnel est vide, un raccourci propose de préparer une nouvelle ; il conserve une saisie déjà commencée et ne publie rien automatiquement.
+
 Pour limiter les téléchargements inutiles sur mobile, les photos du fil sont chargées à l'approche de l'écran et les vidéos ne sont pas préchargées ; leur chargement reste géré par le navigateur. Un message indique lorsqu'une photo ou une vidéo ne peut pas être affichée sur l'appareil.
 
 Lorsqu'une personne rédige une nouvelle, un compteur indique la place utilisée sur les 500 caractères autorisés ; certains émojis comptent pour plusieurs caractères, conformément à la limite du navigateur.
 
-Le formulaire propose aussi des idées de questions entre générations. En choisir une la copie dans le message sans l'envoyer ; le remplacement d'un texte déjà saisi demande confirmation. Une option permet de l'ajouter à la suite sans écraser le texte : si l'ensemble dépasse 500 caractères, rien n'est ajouté. Comme toute nouvelle du fil, elle devient publique seulement après envoi et validation, sans coordonnées ni données personnelles.
+La description d'une annonce d'événement dispose du même compteur. Il est remis à zéro après un envoi sans modification ou à la déconnexion ; une saisie modifiée pendant l'envoi reste intacte.
+
+Pour les services entre voisins, un compteur indique la longueur du texte complet qui serait préparé pour le fil, titre et mention « Service proposé » ou « Service recherché » compris. Si ce texte dépasse la limite du fil, le nombre de caractères à retirer est indiqué ; l'aperçu et le brouillon privé restent disponibles.
+
+Le formulaire propose aussi des idées de questions entre générations. En choisir une la copie dans le message sans l'envoyer ; le remplacement d'un texte déjà saisi demande confirmation. Une option permet de l'ajouter à la suite sans écraser le texte : si l'ensemble dépasse 500 caractères, rien n'est ajouté et le nombre de caractères à retirer est indiqué. Comme toute nouvelle du fil, elle devient publique seulement après envoi et validation, sans coordonnées ni données personnelles.
+
+Depuis les formulaires de nouvelle et d'événement, « Suivre mes publications » ouvre le suivi privé du compte et conserve la saisie et le filtre d'état choisis. Le suivi est actualisé ; aucun message n'est envoyé par ce raccourci.
+
+Si le chargement d'une page supplémentaire du suivi échoue, les publications déjà affichées restent visibles et le même bouton permet de réessayer. Si une publication change d'état pendant la pagination, la liste est actualisée avec le même filtre. Une erreur de rechargement est signalée sans prétendre que l'actualisation a réussi.
+
+Dans le suivi, les actions de reprise, d'affichage des médias et de retrait précisent la publication concernée aux lecteurs d'écran.
+
+Dans le suivi et la modération, un message signale aussi les photos et vidéos privées illisibles sur l'appareil. Le bouton d'affichage permet de réessayer sans actualiser la liste.
 
 Chaque compte peut envoyer une photo de profil JPEG, PNG ou WebP de 5 Mo maximum. Elle est visible par son propriétaire et l'administration avant validation ; une fois validée, elle apparaît avec les publications visibles de ce compte, y compris les anciennes. Lors d'un remplacement, l'ancienne photo reste visible jusqu'à validation de la nouvelle. Le membre peut supprimer les deux ; l'administration peut refuser ou retirer une photo. Les fichiers et leurs métadonnées sont conservés dans la base locale et ses sauvegardes ; seule leur signature est vérifiée. Sans photo validée, le fil affiche une initiale décorative issue du pseudo.
 
@@ -76,7 +92,7 @@ Pendant l'envoi d'une nouvelle, le bouton est désactivé pour éviter les doubl
 
 Si la session change pendant l'envoi d'une nouvelle ou d'un événement, le compte suivant peut envoyer à son tour : une réponse tardive ne modifie pas sa saisie, ses messages ni l'état de son envoi. Un envoi déjà accepté par le serveur reste toutefois effectué.
 
-« Mes publications », dans le compte du réseau, permet de suivre et de filtrer ses propres nouvelles et annonces d'événements : en attente, publiées ou retirées. La liste indique la date d'envoi et le lien proposé, s'il y en a un. Elle est accessible uniquement au compte auteur et peut être actualisée.
+« Mes publications », dans le compte du réseau, permet de suivre et de filtrer ses propres nouvelles et annonces d'événements : en attente, publiées ou retirées. La liste indique la date d'envoi et le lien proposé, s'il y en a un. Un compteur précise le nombre affiché et signale les pages supplémentaires, sans le présenter comme un total. Elle est accessible uniquement au compte auteur et peut être actualisée.
 
 Dans le fil du réseau, un membre connecté peut aimer une publication validée avec le cœur ou l'ajouter à ses favoris, puis annuler ces actions. Le nombre de « J'aime » est visible dans le fil, sans afficher l'identité des membres. Les favoris sont privés et se retrouvent dans « Mes favoris », avec pagination. Les annonces retirées ne sont plus affichées dans le fil ni dans les favoris. Ces actions sont propres au compte du réseau local ; elles ne sont pas proposées sur l'agenda externe ni sur la page séparée des événements, qui indique comment retourner au fil. Il peut être nécessaire de se reconnecter après avoir changé de page.
 
@@ -84,7 +100,7 @@ Pour les lecteurs d'écran, les actions « J'aime », favoris et signalement pr�
 
 L'auteur peut aussi revoir sa photo ou sa vidéo en attente ou publiée depuis cette liste ; un média en attente reste inaccessible aux autres membres. Un média retiré n'est plus accessible, y compris à son auteur.
 
-L'auteur peut retirer une publication en attente ou publiée après confirmation. Le retrait la rend indisponible publiquement et elle ne peut pas être republiée ; il ne supprime pas l'enregistrement de la base ni des sauvegardes.
+L'auteur peut retirer une publication en attente ou publiée après confirmation. Le retrait la rend indisponible publiquement et elle ne peut pas être republiée ; il ne supprime pas l'enregistrement de la base ni des sauvegardes. Une confirmation reste affichée après actualisation du suivi, y compris si celle-ci échoue après le retrait. Si le bouton de retrait avait le focus, celui-ci est replacé sur le filtre pour éviter de le perdre lors de l'actualisation.
 
 Depuis cette liste, l'auteur peut reprendre le texte et le lien source d'une nouvelle dans le formulaire et les modifier pour un nouvel envoi soumis à modération. Une saisie existante ne sera remplacée qu'après confirmation et une photo ou vidéo doit être sélectionnée à nouveau. Les annonces d'événements ne disposent pas de cette reprise.
 

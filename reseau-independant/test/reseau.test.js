@@ -2001,6 +2001,75 @@ test('feed reports unreadable media and clears the message when it becomes avail
   } finally { await browser.close(); await app.close(); }
 });
 
+test('private media reports decoding errors in tracking and moderation and can be retried', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    await app.request('/api/register', { method: 'POST', data: { email: 'media-prive@example.test', password: 'mot-de-passe-valide' } });
+    await app.request('/api/register', { method: 'POST', data: { email: 'media-admin@example.test', password: 'mot-de-passe-valide' } });
+    app.store.db.prepare("UPDATE accounts SET role='admin' WHERE email=?").run('media-admin@example.test');
+    const owner = app.store.db.prepare('SELECT id FROM accounts WHERE email=?').get('media-prive@example.test').id;
+    const imageId = '95d5bb0a-0000-4000-8000-000000000003';
+    const videoId = '95d5bb0a-0000-4000-8000-000000000004';
+    const insert = app.store.db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,status,created_at) VALUES (?,?,?,?,?,'pending',?)");
+    insert.run(imageId, owner, 'Camille', 'Lyon', 'Photo privée', '2027-01-01');
+    insert.run(videoId, owner, 'Camille', 'Lyon', 'Vidéo privée', '2027-01-01');
+    app.store.db.prepare("INSERT INTO post_images(post_id,content_type,content) VALUES (?,'image/png',?)").run(imageId, Buffer.from('incorrect'));
+    app.store.db.prepare("INSERT INTO post_videos(post_id,content_type,content) VALUES (?,'video/webm',?)").run(videoId, Buffer.from('incorrect'));
+    const login = async email => {
+      const page = await browser.page(app.origin, "document.readyState === 'complete'");
+      await page.click('#account-details summary');
+      await page.fill('#email', email);
+      await page.fill('#password', 'mot-de-passe-valide');
+      await page.click('#account-form button[type=submit]');
+      await page.wait("!document.getElementById('signed-in').hidden");
+      return page;
+    };
+    const member = await login('media-prive@example.test');
+    await member.click('#my-posts summary');
+    await member.wait("document.getElementById('my-posts-list').textContent.includes('Photo privée')");
+    await member.clickText('#my-posts-list', 'Voir ma photo');
+    await member.clickText('#my-posts-list', 'Voir ma vidéo');
+    await member.wait("document.querySelector('#my-posts-list img + .media-status')?.textContent.includes('Impossible d’afficher la photo')");
+    await member.wait("document.querySelector('#my-posts-list video + .media-status')?.textContent.includes('Impossible d’afficher la vidéo')");
+    assert.equal(await member.evaluate("document.querySelector('#my-posts-list img + .media-status').getAttribute('role')"), 'status');
+    assert.match(await member.text('#my-posts-list'), /Réessayez avec le bouton/);
+    await member.evaluate(`window.oldPrivatePhoto = document.querySelector('#my-posts-list img').src;
+      window.revokedPrivateMedia = []; window.originalRevokePrivate = URL.revokeObjectURL;
+      URL.revokeObjectURL = url => { window.revokedPrivateMedia.push(url); window.originalRevokePrivate(url); };
+      window.originalPrivateFetch = window.fetch;
+      window.fetch = (...args) => args[0] === '/api/posts/${imageId}/image'
+        ? Promise.resolve(new Response('', { status: 503 })) : window.originalPrivateFetch(...args)`);
+    await member.clickText('#my-posts-list', 'Voir ma photo');
+    await member.wait("document.getElementById('my-posts-status').textContent.includes('Impossible de charger la photo')");
+    assert.equal(await member.evaluate("document.querySelector('#my-posts-list img').src === window.oldPrivatePhoto"), true);
+    assert.match(await member.text('#my-posts-list'), /Impossible d’afficher la photo/);
+    await member.evaluate('window.fetch = window.originalPrivateFetch');
+    const admin = await login('media-admin@example.test');
+    await admin.wait("document.getElementById('moderation').textContent.includes('Photo privée')");
+    await admin.clickText('#moderation', 'Voir la photo');
+    await admin.clickText('#moderation', 'Voir la vidéo');
+    await admin.wait("document.querySelector('#moderation img + .media-status')?.textContent.includes('Impossible d’afficher la photo')");
+    await admin.wait("document.querySelector('#moderation video + .media-status')?.textContent.includes('Impossible d’afficher la vidéo')");
+    const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZQmcAAAAASUVORK5CYII=', 'base64');
+    app.store.db.prepare('UPDATE post_images SET content=? WHERE post_id=?').run(photo, imageId);
+    app.store.db.prepare('UPDATE post_videos SET content=? WHERE post_id=?').run(fs.readFileSync(path.join(__dirname, '..', 'media', 'exemple-1.webm')), videoId);
+    await member.clickText('#my-posts-list', 'Voir ma photo');
+    await member.clickText('#my-posts-list', 'Voir ma vidéo');
+    await member.wait("document.querySelector('#my-posts-list img')?.naturalWidth > 0 && !document.querySelector('#my-posts-list img + .media-status').textContent");
+    await member.wait("document.querySelector('#my-posts-list video')?.readyState >= 2 && !document.querySelector('#my-posts-list video + .media-status').textContent");
+    assert.equal(await member.evaluate("window.revokedPrivateMedia.includes(window.oldPrivatePhoto)"), true);
+    assert.equal(await member.text('#my-posts-status'), '');
+    await admin.clickText('#moderation', 'Voir la photo');
+    await admin.clickText('#moderation', 'Voir la vidéo');
+    await admin.wait("document.querySelector('#moderation img')?.naturalWidth > 0 && !document.querySelector('#moderation img + .media-status').textContent");
+    await admin.wait("document.querySelector('#moderation video')?.readyState >= 2 && !document.querySelector('#moderation video + .media-status').textContent");
+    assert.equal((await app.request('/api/posts')).body.posts.length, 0);
+    assert.deepEqual(member.errors, []);
+    assert.deepEqual(admin.errors, []);
+  } finally { await browser.close(); await app.close(); }
+});
+
 test('local interface submits and displays a moderated photo', { skip: !browserPath, timeout: 60000 }, async () => {
   const app = await setup();
   const browser = await launchBrowser();
@@ -2025,6 +2094,7 @@ test('local interface submits and displays a moderated photo', { skip: !browserP
     await member.wait("document.getElementById('post-status').textContent.includes('modération')");
     await member.click('#my-posts summary');
     await member.wait("document.getElementById('my-posts-list').textContent.includes('Publication avec photo')");
+    assert.equal(await member.evaluate("[...document.querySelectorAll('#my-posts-list button')].find(button => button.textContent === 'Voir ma photo').getAttribute('aria-label')"), 'Voir ma photo — publication de Camille : Photo du quartier');
     await member.clickText('#my-posts-list', 'Voir ma photo');
     await member.wait("document.querySelector('#my-posts-list img')?.naturalWidth === 2");
     await app.request('/api/register', { method: 'POST', data: { email: 'admin@example.test', password: 'mot-de-passe-valide' } });
@@ -2175,7 +2245,15 @@ test('conversation ideas preserve drafts and are never submitted automatically',
     await page.click('#post-ideas button:nth-child(3)');
     assert.equal(await page.evaluate("document.getElementById('message').value"), tooLong);
     assert.equal(await page.evaluate("document.getElementById('post-preview-result').hidden"), false);
-    assert.match(await page.text('#post-status'), /Raccourcissez votre texte/);
+    assert.match(await page.text('#post-status'), /Raccourcissez votre texte de 1 caractère avant/);
+    const withEmoji = 'x'.repeat(500 - 2 - third.length - 1) + '😊';
+    await page.fill('#message', withEmoji);
+    await page.click('#post-ideas button:nth-child(3)');
+    assert.equal(await page.evaluate("document.getElementById('message').value"), withEmoji);
+    assert.match(await page.text('#post-status'), /Raccourcissez votre texte de 1 caractère avant/);
+    await page.fill('#message', `${withEmoji}ab`);
+    await page.click('#post-ideas button:nth-child(3)');
+    assert.match(await page.text('#post-status'), /Raccourcissez votre texte de 3 caractères avant/);
     await page.fill('#message', second);
     await page.click('#post-idea-append');
     await page.evaluate(`window.originalFetch = window.fetch;
@@ -2224,6 +2302,8 @@ test('a neighbour service can be prepared for the common feed without publishing
     await page.fill('#service-title', 'Jardinage');
     await page.fill('#service-city', 'Lyon');
     await page.fill('#service-description', 'Aide fictive au jardin');
+    assert.equal(await page.text('#service-post-count'), `Texte préparé pour le fil : ${'Service proposé : Jardinage\nAide fictive au jardin'.length} / 500 caractères`);
+    assert.equal(await page.evaluate("document.getElementById('service-description').getAttribute('aria-describedby')"), 'service-post-count service-post-count-help');
     await page.click('#service-preview-form button[type=submit]');
     await page.evaluate('window.confirm = () => false');
     await page.click('#service-prepare-post');
@@ -2247,10 +2327,23 @@ test('a neighbour service can be prepared for the common feed without publishing
     await app.request(`/api/admin/posts/${post.id}`, { method: 'POST', token: admin, data: { action: 'publish' } });
     await page.click('#refresh-feed');
     await page.wait("document.querySelector('#feed .post p')?.textContent.includes('Jardinage')");
+    const prefix = 'Service proposé : Jardinage\n';
+    await page.fill('#service-description', `${'x'.repeat(500 - prefix.length - 2)}😊`);
+    assert.equal(await page.text('#service-post-count'), 'Texte préparé pour le fil : 500 / 500 caractères');
+    await page.select('#service-kind', 'request');
+    assert.equal(await page.text('#service-post-count'), `Texte préparé pour le fil : ${500 + 'Service recherché'.length - 'Service proposé'.length} / 500 caractères`);
+    await page.select('#service-kind', 'offer');
+    await page.fill('#service-description', `${'x'.repeat(500 - prefix.length - 1)}😊`);
+    assert.equal(await page.text('#service-post-count'), 'Texte préparé pour le fil : 501 / 500 caractères');
+    await page.click('#service-preview-form button[type=submit]');
+    await page.click('#service-prepare-post');
+    assert.match(await page.text('#service-preview-feedback'), /Retirez 1 caractère du titre ou de la description/);
+    assert.equal(await page.evaluate("document.getElementById('service-preview-result').hidden"), false);
+    assert.equal(await page.evaluate("document.getElementById('message').value"), '');
     await page.fill('#service-description', 'x'.repeat(500));
     await page.click('#service-preview-form button[type=submit]');
     await page.click('#service-prepare-post');
-    assert.match(await page.text('#service-preview-feedback'), /dépassent 500 caractères/);
+    assert.match(await page.text('#service-preview-feedback'), new RegExp(`Retirez ${prefix.length} caractères du titre ou de la description`));
     assert.equal(await page.evaluate("document.getElementById('message').value"), '');
     await page.click('#share-exchange');
     assert.equal(await page.evaluate("document.getElementById('post-topic').value"), 'troc');
@@ -2506,6 +2599,7 @@ test('a service draft can be saved, reloaded and deleted after reconnecting', { 
     await page.click('#service-draft-load');
     await page.wait("document.getElementById('service-title').value === 'Jardinage'");
     assert.equal(await page.evaluate("document.getElementById('service-description').value"), 'Aide fictive');
+    assert.equal(await page.text('#service-post-count'), `Texte préparé pour le fil : ${'Service proposé : Jardinage\nAide fictive'.length} / 500 caractères`);
     assert.equal(await page.evaluate(wouldWarn), false);
     await page.fill('#service-description', 'Aide modifiée');
     assert.equal(await page.evaluate(wouldWarn), true);
@@ -2545,6 +2639,7 @@ test('a service draft can be saved, reloaded and deleted after reconnecting', { 
     assert.equal(await page.evaluate(wouldWarn), true);
     await page.click('#service-preview-clear');
     assert.equal(await page.evaluate(wouldWarn), false);
+    assert.equal(await page.text('#service-post-count'), `Texte préparé pour le fil : ${'Service proposé : \n'.length} / 500 caractères`);
     assert.equal(await page.evaluate(wouldWarn), false);
     assert.match(await page.text('#service-draft-status'), /Aucun brouillon enregistré/);
   } finally {
@@ -2594,6 +2689,29 @@ test('local city filter combines with search and resets when leaving the local f
     await page.click('#feed-search button[type=submit]');
     await page.wait("document.querySelector('.empty-feed strong')?.textContent === 'Aucun résultat pour cette recherche'");
     assert.equal(await page.text('#feed-count'), '0 publications affichées.');
+    await page.fill('#feed-query', 'Nouvelle recherche non appliquée');
+    await page.clickText('#feed-first', 'Retirer la recherche');
+    await page.wait("document.querySelectorAll('#feed .post').length === 1");
+    assert.equal(await page.evaluate("document.getElementById('feed-query').value"), 'Nouvelle recherche non appliquée');
+    assert.equal(await page.evaluate("document.activeElement.id"), 'feed-title');
+    assert.match(await page.text('#feed-scope'), /vie locale.*saint-etienne/);
+    assert.doesNotMatch(await page.text('#feed-scope'), /Recherche/);
+    await page.select('#feed-category', 'bal');
+    await page.wait("document.querySelector('.empty-feed strong')?.textContent === 'Aucun résultat pour cette recherche'");
+    await page.clickText('#feed-first', 'Retirer le filtre de type de sortie');
+    await page.wait("document.querySelectorAll('#feed .post').length === 1");
+    assert.equal(await page.evaluate("document.getElementById('feed-category').value"), '');
+    assert.equal(await page.evaluate("document.getElementById('local-city').value"), 'saint-etienne');
+    await page.fill('#local-city', 'Marseille');
+    await page.click('#local-city-form button[type=submit]');
+    await page.wait("document.querySelector('.empty-feed strong')?.textContent === 'Aucun résultat pour cette recherche'");
+    await page.fill('#local-city', 'Lyon');
+    await page.clickText('#feed-first', 'Retirer le filtre de commune');
+    await page.wait("document.querySelectorAll('#feed .post').length === 2");
+    assert.equal(await page.text('#city-status'), 'Toutes les communes');
+    assert.equal(await page.evaluate("document.getElementById('local-city').value"), 'Lyon');
+    assert.equal(await page.evaluate("document.getElementById('feed-query').value"), 'Nouvelle recherche non appliquée');
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth > innerWidth'), false);
     await page.click('#reset-feed');
     await page.wait("document.querySelectorAll('#feed .post').length === 3");
     assert.equal(await page.text('#feed-scope'), 'Fil : toutes les publications');
@@ -2867,6 +2985,39 @@ test('post and event submissions remain isolated across session changes', { skip
   } finally { await browser.close(); await app.close(); }
 });
 
+test('empty feeds offer a safe shortcut to compose without overwriting a draft', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.viewport(320, 800);
+    await page.wait("document.querySelector('.empty-feed button')?.textContent === 'Partager une nouvelle'");
+    await page.click('[data-filter=professionnel]');
+    await page.wait("document.querySelector('.empty-feed strong')?.textContent === 'Pas encore de nouvelles professionnelles'");
+    await page.clickText('#feed-first', 'Partager une nouvelle');
+    assert.equal(await page.evaluate("document.getElementById('account-details').open && document.activeElement.id === 'email'"), true);
+    await page.fill('#email', 'fil-vide@example.test');
+    await page.fill('#password', 'mot-de-passe-valide');
+    await page.click('#register');
+    await page.wait("!document.getElementById('signed-in').hidden && document.querySelector('.empty-feed button')");
+    await page.clickText('#feed-first', 'Partager une nouvelle');
+    assert.equal(await page.evaluate("document.getElementById('post-type').value"), 'professionnel');
+    assert.equal(await page.evaluate('document.activeElement.id'), 'alias');
+    await page.select('#post-type', 'local');
+    await page.fill('#alias', 'Camille');
+    await page.fill('#city', 'Lyon');
+    await page.fill('#message', 'Texte à conserver');
+    await page.click('#post-preview');
+    await page.clickText('#feed-first', 'Partager une nouvelle');
+    assert.equal(await page.evaluate("document.getElementById('post-type').value"), 'local');
+    assert.equal(await page.evaluate("document.getElementById('message').value"), 'Texte à conserver');
+    assert.equal(await page.evaluate("document.getElementById('post-preview-result').hidden"), false);
+    assert.equal(app.store.db.prepare('SELECT count(*) AS total FROM posts').get().total, 0);
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth > innerWidth'), false);
+    assert.deepEqual(page.errors, []);
+  } finally { await browser.close(); await app.close(); }
+});
+
 test('local feed guides visitors to a moderated local publication', { skip: !browserPath, timeout: 60000 }, async () => {
   const app = await setup();
   const browser = await launchBrowser();
@@ -2990,6 +3141,146 @@ test('only the author can withdraw pending or published posts', async () => {
   } finally { await app.close(); }
 });
 
+test('publication tracking shortcuts preserve drafts and the selected status filter', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    const author = (await app.request('/api/register', { method: 'POST', data: { email: 'suivi@example.test', password: 'mot-de-passe-valide' } })).body.token;
+    await app.request('/api/posts', { method: 'POST', token: author, data: { alias: 'Camille', city: 'Lyon', text: 'Nouvelle en attente', type: 'local' } });
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.click('#account-details summary');
+    await page.fill('#email', 'suivi@example.test');
+    await page.fill('#password', 'mot-de-passe-valide');
+    await page.click('#account-form button[type=submit]');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    await page.fill('#message', 'Texte à conserver');
+    await page.click('#post-view-my-posts');
+    await page.wait("document.getElementById('my-posts-list').textContent.includes('Nouvelle en attente')");
+    assert.equal(await page.text('#my-posts-count'), '1 publication affichée.');
+    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#my-posts-list button')].map(button => button.getAttribute('aria-label'))"), [
+      'Reprendre ce texte — publication de Camille : Nouvelle en attente',
+      'Retirer ma publication — publication de Camille : Nouvelle en attente'
+    ]);
+    assert.equal(await page.evaluate("document.activeElement.parentElement.id"), 'my-posts');
+    assert.equal(await page.evaluate("document.getElementById('message').value"), 'Texte à conserver');
+    await page.select('#my-posts-filter', 'pending');
+    await page.wait("document.getElementById('my-posts-list').textContent.includes('Nouvelle en attente')");
+    await page.click('#event-submit summary');
+    await page.fill('#event-title', 'Événement à conserver');
+    await page.evaluate("document.getElementById('account-details').open = false");
+    await page.click('#event-view-my-posts');
+    await page.wait("document.getElementById('my-posts-list').textContent.includes('Nouvelle en attente')");
+    assert.equal(await page.evaluate("document.getElementById('account-details').open"), true);
+    assert.equal(await page.evaluate("document.activeElement.parentElement.id"), 'my-posts');
+    assert.equal(await page.evaluate("document.getElementById('my-posts-filter').value"), 'pending');
+    assert.equal(await page.evaluate("document.getElementById('event-title').value"), 'Événement à conserver');
+    assert.equal(await page.evaluate("document.getElementById('message').value"), 'Texte à conserver');
+    assert.equal(app.store.db.prepare('SELECT count(*) AS total FROM posts').get().total, 1);
+    assert.deepEqual(page.errors, []);
+  } finally { await browser.close(); await app.close(); }
+});
+
+test('publication tracking refreshes a changed cursor without losing the status filter', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    const author = (await app.request('/api/register', { method: 'POST', data: { email: 'suivi-curseur@example.test', password: 'mot-de-passe-valide' } })).body.token;
+    const owner = app.store.db.prepare('SELECT id FROM accounts WHERE email=?').get('suivi-curseur@example.test').id;
+    const insert = app.store.db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,status,created_at) VALUES (?,?,?,?,?,'pending',?)");
+    for (let i = 0; i < 23; i++) insert.run(`tracking-${i}`, owner, 'Camille', 'Lyon', `Nouvelle ${i}`, '2027-01-01');
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.click('#account-details summary');
+    await page.fill('#email', 'suivi-curseur@example.test');
+    await page.fill('#password', 'mot-de-passe-valide');
+    await page.click('#account-form button[type=submit]');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    await page.click('#my-posts summary');
+    await page.select('#my-posts-filter', 'pending');
+    await page.wait("document.querySelectorAll('#my-posts-list .post').length === 20 && !document.getElementById('my-posts-more').hidden");
+    assert.equal(await page.text('#my-posts-count'), '20 publications affichées. D’autres publications sont disponibles.');
+    await page.evaluate(`window.originalFetch = window.fetch;
+      window.fetch = (...args) => typeof args[0] === 'string' && args[0].startsWith('/api/my-posts?') && args[0].includes('before=')
+        ? Promise.resolve(new Response(JSON.stringify({ error: 'Service indisponible.' }), { status: 503 }))
+        : window.originalFetch(...args)`);
+    await page.click('#my-posts-more');
+    await page.wait("document.getElementById('my-posts-status').textContent.includes('Service indisponible')");
+    assert.match(await page.text('#my-posts-status'), /Les publications affichées restent visibles.*Afficher plus/);
+    assert.equal(await page.evaluate("document.querySelectorAll('#my-posts-list .post').length"), 20);
+    assert.equal(await page.evaluate("document.getElementById('my-posts-filter').value"), 'pending');
+    assert.equal(await page.evaluate("document.getElementById('my-posts-more').disabled"), false);
+    assert.equal(await page.text('#my-posts-count'), '20 publications affichées. D’autres publications sont disponibles.');
+    await page.evaluate('window.fetch = window.originalFetch');
+    await page.click('#my-posts-more');
+    await page.wait("document.querySelectorAll('#my-posts-list .post').length === 23");
+    assert.equal(await page.text('#my-posts-count'), '23 publications affichées.');
+    assert.equal(await page.evaluate("new Set([...document.querySelectorAll('#my-posts-list .post p')].map(p => p.textContent)).size"), 23);
+    await page.click('#my-posts-refresh');
+    await page.wait("document.querySelectorAll('#my-posts-list .post').length === 20 && !document.getElementById('my-posts-more').hidden");
+    let cursor = (await app.request('/api/my-posts?status=pending', { token: author })).body.nextCursor;
+    app.store.db.prepare("UPDATE posts SET status='published' WHERE id=?").run(cursor);
+    await page.click('#my-posts-more');
+    await page.wait("document.getElementById('my-posts-status').textContent.includes('vos publications ont été actualisées')");
+    assert.equal(await page.evaluate("document.getElementById('my-posts-filter').value"), 'pending');
+    assert.equal(await page.evaluate("document.querySelectorAll('#my-posts-list .post').length"), 20);
+    await page.click('#my-posts-more');
+    await page.wait("document.querySelectorAll('#my-posts-list .post').length === 22");
+    assert.equal(await page.text('#my-posts-count'), '22 publications affichées.');
+    assert.equal(await page.evaluate("new Set([...document.querySelectorAll('#my-posts-list .post p')].map(p => p.textContent)).size"), 22);
+    await page.click('#my-posts-refresh');
+    await page.wait("document.querySelectorAll('#my-posts-list .post').length === 20 && !document.getElementById('my-posts-more').hidden");
+    cursor = (await app.request('/api/my-posts?status=pending', { token: author })).body.nextCursor;
+    app.store.db.prepare("UPDATE posts SET status='published' WHERE id=?").run(cursor);
+    await page.evaluate(`window.originalFetch = window.fetch;
+      window.fetch = (...args) => args[0] === '/api/my-posts?status=pending'
+        ? Promise.resolve(new Response(JSON.stringify({ error: 'Rechargement indisponible.' }), { status: 503 }))
+        : window.originalFetch(...args)`);
+    await page.click('#my-posts-more');
+    await page.wait("document.getElementById('my-posts-status').textContent.includes('Rechargement indisponible')");
+    assert.equal(await page.evaluate("document.getElementById('my-posts-filter').value"), 'pending');
+    assert.equal(await page.text('#my-posts-count'), '');
+    assert.equal(await page.evaluate("document.getElementById('my-posts-more').hidden"), true);
+    assert.deepEqual(page.errors, []);
+  } finally { await browser.close(); await app.close(); }
+});
+
+test('withdrawal confirmation distinguishes a successful removal from a failed refresh', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    const author = (await app.request('/api/register', { method: 'POST', data: { email: 'retrait-suivi@example.test', password: 'mot-de-passe-valide' } })).body.token;
+    const id = (await app.request('/api/posts', { method: 'POST', token: author, data: { alias: 'Camille', city: 'Lyon', text: 'Annonce à retirer', type: 'local' } })).body.id;
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.click('#account-details summary');
+    await page.fill('#email', 'retrait-suivi@example.test');
+    await page.fill('#password', 'mot-de-passe-valide');
+    await page.click('#account-form button[type=submit]');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    await page.click('#my-posts summary');
+    await page.wait("document.getElementById('my-posts-list').textContent.includes('Annonce à retirer')");
+    await page.evaluate(`window.withdrawControl = [...document.querySelectorAll('#my-posts-list button')].find(button => button.textContent === 'Retirer ma publication');
+      window.confirm = () => false; window.withdrawControl.focus(); window.withdrawControl.click()`);
+    assert.equal(await page.evaluate('document.activeElement === window.withdrawControl'), true);
+    assert.equal(app.store.db.prepare('SELECT status FROM posts WHERE id=?').get(id).status, 'pending');
+    await page.evaluate(`window.originalFetch = window.fetch;
+      window.fetch = (...args) => {
+        if (args[0] === '/api/my-posts') return Promise.resolve(new Response(JSON.stringify({ error: 'Service indisponible.' }), { status: 503 }));
+        return window.originalFetch(...args);
+      }`);
+    await page.evaluate('window.confirm = () => true; window.withdrawControl.click()');
+    assert.equal(await page.evaluate('document.activeElement.id'), 'my-posts-filter');
+    await page.evaluate("document.getElementById('my-posts-refresh').focus()");
+    await page.wait("document.getElementById('my-posts-status').textContent.includes('Service indisponible')");
+    assert.equal(await page.evaluate('document.activeElement.id'), 'my-posts-refresh');
+    assert.match(await page.text('#my-posts-status'), /^Publication retirée\. Impossible d’actualiser la liste/);
+    assert.equal(app.store.db.prepare('SELECT status FROM posts WHERE id=?').get(id).status, 'removed');
+    await page.evaluate('window.fetch = window.originalFetch');
+    await page.click('#my-posts-refresh');
+    await page.wait("document.getElementById('my-posts-list').textContent.includes('Retirée')");
+    assert.equal(app.store.db.prepare('SELECT count(*) AS total FROM posts').get().total, 1);
+    assert.deepEqual(page.errors, []);
+  } finally { await browser.close(); await app.close(); }
+});
+
 test('members can follow and withdraw their publication and logout clears the list', { skip: !browserPath, timeout: 60000 }, async () => {
   const app = await setup();
   const browser = await launchBrowser();
@@ -3019,6 +3310,7 @@ test('members can follow and withdraw their publication and logout clears the li
     await page.select('#my-posts-filter', 'published');
     await page.wait("document.getElementById('my-posts-status').textContent.includes('Aucune publication dans cet état')");
     assert.equal(await page.text('#my-posts-list'), '');
+    assert.equal(await page.text('#my-posts-count'), '');
     await page.select('#my-posts-filter', 'pending');
     await page.wait("document.getElementById('my-posts-list').textContent.includes('En attente de validation')");
     await app.request(`/api/admin/posts/${id}`, { method: 'POST', token: admin, data: { action: 'publish' } });
@@ -3026,6 +3318,7 @@ test('members can follow and withdraw their publication and logout clears the li
     await page.wait("document.getElementById('my-posts-list').textContent.includes('Publiée')");
     await page.clickText('#my-posts-list', 'Retirer ma publication');
     await page.wait("document.getElementById('my-posts-status').textContent.includes('Aucune publication dans cet état')");
+    assert.match(await page.text('#my-posts-status'), /^Publication retirée\./);
     await page.select('#my-posts-filter', 'removed');
     await page.wait("document.getElementById('my-posts-list').textContent.includes('Retirée')");
     assert.match(await page.text('#my-posts-list'), /Lien proposé : https:\/\/association\.example\/evenement/);
@@ -3046,6 +3339,7 @@ test('members can follow and withdraw their publication and logout clears the li
     await page.click('#logout');
     await page.wait("document.getElementById('signed-in').hidden");
     assert.equal(await page.evaluate('window.confirmCalled'), false);
+    assert.equal(await page.text('#my-posts-count'), '');
     await page.evaluate('window.releaseOwnPosts()');
     await page.evaluate('new Promise(resolve => setTimeout(resolve, 100))');
     assert.equal(await page.text('#my-posts-list'), '');
@@ -3334,6 +3628,7 @@ test('event media preview and submission preserve edits and publish only after a
     await page.click('#event-form button[type=submit]');
     await page.wait("document.getElementById('event-file').files.length === 0 && !document.querySelector('#event-form button[type=submit]').disabled");
     assert.equal(await page.evaluate("document.getElementById('event-preview-result').hidden"), true);
+    assert.equal(await page.text('#event-description-count'), '0 / 500 caractères');
     assert.equal(app.store.db.prepare('SELECT count(*) AS n FROM post_videos').get().n, 1);
     assert.equal((await app.request('/api/events')).body.posts.length, 0);
     await page.click('#my-posts summary');
@@ -3373,6 +3668,7 @@ test('event media preview and submission preserve edits and publish only after a
     app.store.db.prepare('DELETE FROM sessions WHERE account_id=(SELECT id FROM accounts WHERE email=?)').run('sortie-photo@example.test');
     await page.click('#event-form button[type=submit]');
     await page.wait("document.getElementById('event-form').hidden");
+    assert.equal(await page.text('#event-description-count'), '0 / 500 caractères');
     assert.equal(await page.evaluate("document.getElementById('event-file').files.length"), 0);
     assert.equal(await page.evaluate("document.getElementById('event-preview-image').getAttribute('src')"), null);
     assert.equal(await page.evaluate("fetch(window.expiredEventPreview).then(() => false, () => true)"), true);
@@ -3423,6 +3719,12 @@ test('members can submit an event from the events card', { skip: !browserPath, t
     await page.fill('#password', 'mot-de-passe-valide');
     await page.click('#register');
     await page.wait("!document.getElementById('event-form').hidden");
+    assert.equal(await page.text('#event-description-count'), '0 / 500 caractères');
+    assert.equal(await page.evaluate("document.getElementById('event-description').getAttribute('aria-describedby')"), 'event-description-count event-description-count-help');
+    await page.fill('#event-description', 'Bonjour 😊');
+    assert.equal(await page.text('#event-description-count'), '10 / 500 caractères');
+    await page.fill('#event-description', 'x'.repeat(501));
+    assert.equal(await page.text('#event-description-count'), '500 / 500 caractères');
     await page.fill('#event-alias', 'Camille');
     await page.fill('#event-title', 'Rencontre de quartier');
     assert.equal(await page.evaluate(`(() => {
@@ -3463,6 +3765,7 @@ test('members can submit an event from the events card', { skip: !browserPath, t
     await page.wait("document.getElementById('event-status').textContent.includes('modération')");
     assert.match(await page.text('#event-status'), /nouvelle saisie est conservée/);
     assert.equal(await page.evaluate("document.getElementById('event-description').value"), 'Modification en cours.');
+    assert.equal(await page.text('#event-description-count'), `${'Modification en cours.'.length} / 500 caractères`);
     assert.equal(await page.evaluate("document.getElementById('event-preview-result').hidden"), true);
     assert.equal(app.store.db.prepare("SELECT count(*) AS count FROM event_announcements").get().count, 1);
     assert.match(app.store.db.prepare('SELECT text FROM posts').get().text, /Un moment convivial/);
@@ -3480,6 +3783,7 @@ test('members can submit an event from the events card', { skip: !browserPath, t
     await app.request(`/api/admin/posts/${id}`, { method: 'POST', token: admin, data: { action: 'publish' } });
     await page.click('#logout');
     await page.wait("document.getElementById('event-form').hidden");
+    assert.equal(await page.text('#event-description-count'), '0 / 500 caractères');
     await page.click('#events-card-link');
     await page.wait("location.pathname === '/evenements' && document.querySelector('#announcements-list .post')");
     assert.match(await page.text('#announcements-list'), /Rencontre de quartier/);
@@ -4594,6 +4898,7 @@ test('member and administrator use the local interface', { skip: !browserPath, t
       URL.revokeObjectURL = url => { window.revokedVideos.push(url); window.originalRevoke(url); }`);
     await member.click('#my-posts summary');
     await member.wait("document.getElementById('my-posts-list').textContent.includes('En attente de validation')");
+    assert.equal(await member.evaluate("[...document.querySelectorAll('#my-posts-list button')].find(button => button.textContent === 'Voir ma vidéo').getAttribute('aria-label')"), 'Voir ma vidéo — publication de Camille : Bonjour le quartier');
     await member.clickText('#my-posts-list', 'Voir ma vidéo');
     await member.wait("document.querySelector('#my-posts-list video')?.readyState >= 2");
     const firstVideoUrl = await member.evaluate("document.querySelector('#my-posts-list video').src");

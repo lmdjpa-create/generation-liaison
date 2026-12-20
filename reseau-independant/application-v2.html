@@ -89,6 +89,7 @@
               <p>La saisie non envoyée est effacée à la déconnexion ou à l’expiration de la session.</p>
               <p>Un message, un média ou une annonce d’événement non envoyés peuvent être perdus si vous quittez ou rechargez la page.</p>
               <p id="post-status" role="status" aria-live="polite"></p>
+              <button type="button" class="secondary" id="post-view-my-posts">Suivre mes publications</button>
               <p id="verification-notice" tabindex="-1" hidden>Vérifiez votre adresse e-mail avant de publier ou de signaler.</p>
               <form id="post-form">
                 <label for="post-type">Espace</label>
@@ -151,6 +152,7 @@
                 </select>
                 <button type="button" class="secondary" id="my-posts-refresh">Actualiser mes publications</button>
                 <p id="my-posts-status" role="status" aria-live="polite"></p>
+                <p id="my-posts-count" role="status" aria-live="polite"></p>
                 <div id="my-posts-list"></div>
                 <button type="button" class="secondary" id="my-posts-more" hidden>Afficher plus de mes publications</button>
               </details>
@@ -293,7 +295,9 @@
               <label for="event-city">Commune</label><input id="event-city" maxlength="80" required>
               <label for="event-date">Date de l’événement</label><input id="event-date" type="date" min="0001-01-01" max="9999-12-31" required>
               <label for="event-time">Heure de début (facultative)</label><input id="event-time" type="time">
-              <label for="event-description">Description</label><textarea id="event-description" maxlength="500" required></textarea>
+              <label for="event-description">Description</label><textarea id="event-description" maxlength="500" aria-describedby="event-description-count event-description-count-help" required></textarea>
+              <p id="event-description-count">0 / 500 caractères</p>
+              <p id="event-description-count-help">Certains émojis comptent pour plusieurs caractères.</p>
               <label for="event-link">Lien HTTPS de l'événement (facultatif)</label><input id="event-link" type="url" maxlength="500" placeholder="https://exemple.fr/evenement">
               <p>Indiquez un lien public, sans données personnelles ni lien de connexion. Il sera soumis à modération.</p>
               <label for="event-file">Photo ou vidéo facultative</label>
@@ -303,6 +307,7 @@
               <div class="actions">
                 <button type="button" class="secondary" id="event-preview">Voir mon aperçu</button>
                 <button type="submit">Envoyer l’annonce à la modération</button>
+                <button type="button" class="secondary" id="event-view-my-posts">Suivre mes publications</button>
               </div>
               <article id="event-preview-result" class="service-preview-result" hidden tabindex="-1" aria-live="polite">
                 <span class="post-category">Aperçu non publié</span>
@@ -366,11 +371,13 @@
                 <label for="service-kind">Je souhaite</label>
                 <select id="service-kind"><option value="offer">Proposer un service</option><option value="request">Chercher un service</option></select>
                 <label for="service-title">Titre de l’annonce</label>
-                <input id="service-title" maxlength="80" required>
+                <input id="service-title" maxlength="80" aria-describedby="service-post-count service-post-count-help" required>
                 <label for="service-city">Commune</label>
                 <input id="service-city" maxlength="80" required>
                 <label for="service-description">Description</label>
-                <textarea id="service-description" maxlength="500" required></textarea>
+                <textarea id="service-description" maxlength="500" aria-describedby="service-post-count service-post-count-help" required></textarea>
+                <p id="service-post-count"></p>
+                <p id="service-post-count-help">Le texte inclut « Service proposé » ou « Service recherché », le titre et la description. Certains émojis comptent pour plusieurs caractères.</p>
                 <div class="actions">
                   <button type="submit">Voir mon aperçu</button>
                   <button type="button" class="secondary" id="service-preview-clear">Effacer la saisie et l’aperçu</button>

@@ -55,10 +55,12 @@ const status = message => { node('status').textContent = message; };
 const categoryLabel = value => [...node('post-category').options].find(option => option.value === value)?.textContent || '';
 const topicLabel = value => [...node('post-topic').options].find(option => option.value === value)?.textContent || '';
 
-function updateMessageCount() {
-  const message = node('message');
-  node('message-count').textContent = `${message.value.length} / ${message.maxLength} caractères`;
+function updateCharacterCount(inputId, countId) {
+  const input = node(inputId);
+  node(countId).textContent = `${input.value.length} / ${input.maxLength} caractères`;
 }
+function updateMessageCount() { updateCharacterCount('message', 'message-count'); }
+function updateEventDescriptionCount() { updateCharacterCount('event-description', 'event-description-count'); }
 
 function updateVerificationControls() {
   const busy = Boolean(verificationSendOperation || verificationCheckOperation);
@@ -157,6 +159,7 @@ function updateSession() {
     node('my-posts').open = false;
     node('my-posts-list').replaceChildren();
     node('my-posts-status').textContent = '';
+    node('my-posts-count').textContent = '';
     node('my-posts-filter').value = '';
     node('my-posts-more').hidden = true;
     favoritesRevision++;
@@ -203,6 +206,7 @@ function updateSession() {
   node('event-form').hidden = !token || needsVerification;
   if (!token) {
     node('event-form').reset();
+    updateEventDescriptionCount();
     clearEventPreview();
     node('event-status').textContent = '';
     clearPostPreview();
@@ -350,9 +354,10 @@ node('profile-photo-remove').addEventListener('click', async () => {
   }
 });
 
-async function showPrivateMedia(post, card, session, urls, allowed, kind = 'video') {
+async function showPrivateMedia(post, card, session, urls, allowed, kind = 'video', feedback = node('status')) {
   const isImage = kind === 'image';
-  if (card.querySelector(isImage ? 'img' : 'video')) return;
+  const previous = card.querySelector(isImage ? 'img' : 'video');
+  if (previous && previous.dataset.loadFailed !== 'true') return;
   const response = await fetch(`/api/posts/${post.id}/${kind}`, { headers: { Authorization: `Bearer ${session}` } });
   if (response.status === 401 && session && token === session) {
     token = ''; role = ''; updateSession();
@@ -366,11 +371,20 @@ async function showPrivateMedia(post, card, session, urls, allowed, kind = 'vide
   const player = document.createElement(isImage ? 'img' : 'video');
   if (isImage) player.alt = `Photo de ${post.alias}`;
   else { player.controls = true; player.preload = 'metadata'; player.setAttribute('aria-label', `Vidéo de ${post.alias}`); }
+  const notice = mediaNotice(player, kind, true);
+  player.addEventListener('error', () => { player.dataset.loadFailed = 'true'; });
+  player.addEventListener(isImage ? 'load' : 'loadeddata', () => { delete player.dataset.loadFailed; });
   player.src = url;
-  card.append(player);
+  if (previous) {
+    const oldNotice = previous.nextElementSibling;
+    if (oldNotice?.classList.contains('media-status')) oldNotice.remove();
+    previous.replaceWith(player, notice);
+    if (urls.delete(previous.src)) URL.revokeObjectURL(previous.src);
+    if (feedback.textContent === `Impossible de charger la ${isImage ? 'photo' : 'vidéo'}.`) feedback.textContent = '';
+  } else card.append(player, notice);
 }
 
-async function refreshMyPosts({ append = false } = {}) {
+async function refreshMyPosts({ append = false, changed = false, withdrawn = false } = {}) {
   const session = token;
   const cursor = append ? myPostsCursor : null;
   if (!session || (append && !cursor)) return;
@@ -381,6 +395,7 @@ async function refreshMyPosts({ append = false } = {}) {
   if (!append) {
     releaseVideos(myVideoUrls);
     list.replaceChildren();
+    node('my-posts-count').textContent = '';
     myPostsCursor = null;
     more.hidden = true;
   }
@@ -396,6 +411,7 @@ async function refreshMyPosts({ append = false } = {}) {
     result.posts.forEach(post => {
       const card = document.createElement('article');
       card.className = 'post';
+      const context = postActionContext(post);
       const kind = document.createElement('span');
       kind.className = 'post-category';
       kind.textContent = `${post.is_event ? 'Événement' : post.type === 'professionnel' ? 'Professionnels' : 'Vie locale'}${post.topic ? ` · ${topicLabel(post.topic)}` : ''}${post.category ? ` · ${categoryLabel(post.category)}` : ''}`;
@@ -418,6 +434,7 @@ async function refreshMyPosts({ append = false } = {}) {
         reuse.type = 'button';
         reuse.className = 'secondary';
         reuse.textContent = 'Reprendre ce texte';
+        reuse.setAttribute('aria-label', `Reprendre ce texte — ${context}`);
         reuse.addEventListener('click', () => {
           if (node('post-form').hidden) {
             node('my-posts-status').textContent = 'Vérifiez votre adresse e-mail avant de préparer une nouvelle publication.';
@@ -456,9 +473,10 @@ async function refreshMyPosts({ append = false } = {}) {
           preview.type = 'button';
           preview.className = 'secondary';
           preview.textContent = 'Voir ma vidéo';
+          preview.setAttribute('aria-label', `Voir ma vidéo — ${context}`);
           preview.addEventListener('click', async () => {
             preview.disabled = true;
-            try { await showPrivateMedia(post, card, session, myVideoUrls, () => true); }
+            try { await showPrivateMedia(post, card, session, myVideoUrls, () => true, 'video', node('my-posts-status')); }
             catch (error) { if (token === session) node('my-posts-status').textContent = error.message; }
             finally { preview.disabled = false; }
           });
@@ -474,9 +492,10 @@ async function refreshMyPosts({ append = false } = {}) {
           preview.type = 'button';
           preview.className = 'secondary';
           preview.textContent = 'Voir ma photo';
+          preview.setAttribute('aria-label', `Voir ma photo — ${context}`);
           preview.addEventListener('click', async () => {
             preview.disabled = true;
-            try { await showPrivateMedia(post, card, session, myVideoUrls, () => true, 'image'); }
+            try { await showPrivateMedia(post, card, session, myVideoUrls, () => true, 'image', node('my-posts-status')); }
             catch (error) { if (token === session) node('my-posts-status').textContent = error.message; }
             finally { preview.disabled = false; }
           });
@@ -488,14 +507,15 @@ async function refreshMyPosts({ append = false } = {}) {
         withdraw.type = 'button';
         withdraw.className = 'secondary';
         withdraw.textContent = 'Retirer ma publication';
+        withdraw.setAttribute('aria-label', `Retirer ma publication — ${context}`);
         withdraw.addEventListener('click', async () => {
           if (!confirm('Retirer cette publication ? Elle ne sera plus visible et ne pourra pas être republiée.')) return;
+          if (document.activeElement === withdraw) node('my-posts-filter').focus();
           withdraw.disabled = true;
           try {
             await request(`/api/my-posts/${post.id}/withdraw`, { method: 'POST', body: {} });
             if (token !== session) return;
-            node('my-posts-status').textContent = 'Publication retirée.';
-            await refreshMyPosts();
+            await refreshMyPosts({ withdrawn: true });
             if (token !== session) return;
             if (node('my-favorites').open) refreshFavorites();
             refreshFeed().catch(error => { if (token === session) status(error.message); });
@@ -509,10 +529,25 @@ async function refreshMyPosts({ append = false } = {}) {
     });
     myPostsCursor = result.nextCursor;
     more.hidden = !myPostsCursor;
-    node('my-posts-status').textContent = list.childElementCount ? '' : selectedStatus
+    const count = list.childElementCount;
+    node('my-posts-count').textContent = count
+      ? `${count} publication${count === 1 ? '' : 's'} affichée${count === 1 ? '' : 's'}.${myPostsCursor ? ' D’autres publications sont disponibles.' : ''}`
+      : '';
+    const emptyMessage = list.childElementCount ? '' : selectedStatus
       ? 'Aucune publication dans cet état.' : 'Vous n’avez pas encore envoyé de publication.';
+    node('my-posts-status').textContent = [
+      withdrawn ? 'Publication retirée.' : '',
+      changed ? 'La liste a changé : vos publications ont été actualisées.' : '',
+      emptyMessage
+    ].filter(Boolean).join(' ');
   } catch (error) {
-    if (revision === myPostsRevision && token === session) node('my-posts-status').textContent = error.message;
+    if (revision !== myPostsRevision || token !== session) return;
+    if (append && error.code === 'changed') return refreshMyPosts({ changed: true });
+    node('my-posts-status').textContent = withdrawn
+      ? `Publication retirée. Impossible d’actualiser la liste : ${error.message}`
+      : append
+        ? `Impossible de charger la suite. ${error.message} Les publications affichées restent visibles ; réessayez avec « Afficher plus de mes publications ».`
+        : error.message;
   } finally {
     if (revision === myPostsRevision && token === session) more.disabled = false;
   }
@@ -521,6 +556,15 @@ node('my-posts').addEventListener('toggle', () => { if (node('my-posts').open) r
 node('my-posts-filter').addEventListener('change', () => refreshMyPosts());
 node('my-posts-refresh').addEventListener('click', () => refreshMyPosts());
 node('my-posts-more').addEventListener('click', () => refreshMyPosts({ append: true }));
+['post-view-my-posts', 'event-view-my-posts'].forEach(id => {
+  node(id).addEventListener('click', () => {
+    const alreadyOpen = node('my-posts').open;
+    node('account-details').open = true;
+    node('my-posts').open = true;
+    if (alreadyOpen) refreshMyPosts();
+    node('my-posts').querySelector('summary').focus();
+  });
+});
 
 async function refreshFavorites({ append = false } = {}) {
   const session = token;
@@ -734,12 +778,12 @@ function reactionGroup(post) {
   return group;
 }
 
-function mediaNotice(media, kind) {
+function mediaNotice(media, kind, canRetry = false) {
   const notice = document.createElement('span');
   notice.className = 'media-status';
   notice.setAttribute('role', 'status');
   media.addEventListener('error', () => {
-    notice.textContent = `Impossible d’afficher ${kind === 'image' ? 'la photo' : 'la vidéo'}. Vérifiez votre connexion ou essayez un autre navigateur.`;
+    notice.textContent = `Impossible d’afficher ${kind === 'image' ? 'la photo' : 'la vidéo'}. Vérifiez votre connexion ou essayez un autre navigateur.${canRetry ? ' Réessayez avec le bouton d’affichage du média.' : ''}`;
   });
   media.addEventListener(kind === 'image' ? 'load' : 'loadeddata', () => { notice.textContent = ''; });
   return notice;
@@ -942,17 +986,44 @@ async function refreshFeed({ append = false } = {}) {
     const empty = document.createElement('div');
     empty.className = 'empty-feed';
     const heading = document.createElement('strong');
-    heading.textContent = query || city || category || format ? 'Aucun résultat pour cette recherche' : filter === 'local' ? 'Pas encore de nouvelles locales' : filter === 'suivis' ? 'Aucune nouvelle de personnes suivies' : 'Le fil attend ses premières nouvelles';
+    heading.textContent = query || city || category || format ? 'Aucun résultat pour cette recherche' : filter === 'local' ? 'Pas encore de nouvelles locales' : filter === 'suivis' ? 'Aucune nouvelle de personnes suivies' : filter === 'professionnel' ? 'Pas encore de nouvelles professionnelles' : 'Le fil attend ses premières nouvelles';
     const description = document.createElement('p');
     description.textContent = query || city || category || format ? 'Essayez un autre mot, une autre commune ou un autre type.' : filter === 'local'
       ? 'Partagez une nouvelle de votre commune après connexion.'
-      : filter === 'suivis' ? 'Suivez une personne depuis une publication pour retrouver ses nouvelles ici.' : 'Partagez une nouvelle locale ou un projet professionnel après connexion.';
+      : filter === 'suivis' ? 'Suivez une personne depuis une publication pour retrouver ses nouvelles ici.'
+        : filter === 'professionnel' ? 'Partagez un projet professionnel après connexion.' : 'Partagez une nouvelle locale ou un projet professionnel après connexion.';
     empty.append(heading, description);
-    if (format) empty.append(button('Retirer le filtre de format ou sujet', async () => {
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    const refreshFromEmpty = async () => {
+      node('feed-title').focus({ preventScroll: true });
+      await refreshFeed();
+    };
+    if (format) actions.append(button('Retirer le filtre de format ou sujet', async () => {
       feedFormat = '';
       node('feed-format').value = '';
-      await refreshFeed();
+      await refreshFromEmpty();
     }));
+    if (query) actions.append(button('Retirer la recherche', async () => {
+      if (node('feed-query').value.trim() === query) node('feed-query').value = '';
+      feedQuery = '';
+      await refreshFromEmpty();
+    }));
+    if (city) actions.append(button('Retirer le filtre de commune', async () => {
+      const draft = node('local-city').value;
+      setFeedCity('');
+      if (draft.trim() !== city) node('local-city').value = draft;
+      await refreshFromEmpty();
+    }));
+    if (category) actions.append(button('Retirer le filtre de type de sortie', async () => {
+      feedCategory = '';
+      node('feed-category').value = '';
+      await refreshFromEmpty();
+    }));
+    if (!query && !city && !category && !format && filter !== 'suivis') {
+      actions.append(button('Partager une nouvelle', async () => shareFromFeed()));
+    }
+    if (actions.childElementCount) empty.append(actions);
     first.append(empty);
   }
   posts.forEach((post, index) => {
@@ -1429,7 +1500,8 @@ node('post-ideas').addEventListener('click', event => {
   }
   const result = append ? `${message.value}\n\n${choice.textContent}` : choice.textContent;
   if (result.length > message.maxLength) {
-    node('post-status').textContent = 'Cette question dépasse la limite de 500 caractères. Raccourcissez votre texte avant de l’ajouter.';
+    const excess = result.length - message.maxLength;
+    node('post-status').textContent = `Cette question dépasse la limite de 500 caractères. Raccourcissez votre texte de ${excess} caractère${excess > 1 ? 's' : ''} avant de l’ajouter.`;
     message.focus();
     return;
   }
@@ -1544,6 +1616,8 @@ node('event-remove-media').addEventListener('click', () => {
 });
 node('event-form').addEventListener('input', clearEventPreview);
 node('event-form').addEventListener('change', clearEventPreview);
+node('event-description').addEventListener('input', updateEventDescriptionCount);
+updateEventDescriptionCount();
 node('event-preview').addEventListener('click', () => {
   clearEventPreview();
   const form = node('event-form');
@@ -1598,6 +1672,7 @@ node('event-form').addEventListener('submit', async event => {
     const changed = Object.entries(values).some(([field, value]) => node(`event-${field}`).value !== value) || node('event-file').files[0] !== file;
     if (!changed) {
       form.reset();
+      updateEventDescriptionCount();
       clearEventPreview();
     }
     node('event-status').textContent = `Annonce envoyée à la modération. Elle n’est pas encore publique.${changed ? ' Votre nouvelle saisie est conservée.' : ''}`;
@@ -1724,13 +1799,14 @@ node('share-local').addEventListener('click', () => {
   }
   openComposer();
 });
-node('share-feed').addEventListener('click', () => {
+function shareFromFeed() {
   if (!postFormHasDraft() && ['local', 'professionnel'].includes(feedFilter)) {
     node('post-type').value = feedFilter;
     clearPostPreview();
   }
   openComposer();
-});
+}
+node('share-feed').addEventListener('click', shareFromFeed);
 node('share-exchange').addEventListener('click', () => {
   const hasDraft = node('post-type').value !== 'local' ||
     ['message', 'post-link', 'post-category', 'post-topic'].some(id => node(id).value.trim()) || node('video-file').files.length > 0;
@@ -1745,10 +1821,19 @@ node('share-exchange').addEventListener('click', () => {
 function invalidateServicePreview() {
   node('service-preview-result').hidden = true;
   node('service-preview-feedback').textContent = '';
+  updateServicePostCount();
   updateServiceDraftEditStatus();
+}
+function servicePostMessage() {
+  const kind = node('service-kind').value === 'offer' ? 'Service proposé' : 'Service recherché';
+  return `${kind} : ${node('service-title').value.trim()}\n${node('service-description').value.trim()}`;
+}
+function updateServicePostCount() {
+  node('service-post-count').textContent = `Texte préparé pour le fil : ${servicePostMessage().length} / ${node('message').maxLength} caractères`;
 }
 node('service-preview-form').addEventListener('input', invalidateServicePreview);
 node('service-preview-form').addEventListener('change', invalidateServicePreview);
+updateServicePostCount();
 node('service-preview-form').addEventListener('submit', event => {
   event.preventDefault();
   const fields = ['service-title', 'service-city', 'service-description'];
@@ -1768,10 +1853,10 @@ node('service-preview-form').addEventListener('submit', event => {
 });
 node('service-prepare-post').addEventListener('click', () => {
   if (node('service-preview-result').hidden) return;
-  const kind = node('service-kind').value === 'offer' ? 'Service proposé' : 'Service recherché';
-  const message = `${kind} : ${node('service-title').value.trim()}\n${node('service-description').value.trim()}`;
+  const message = servicePostMessage();
   if (message.length > node('message').maxLength) {
-    node('service-preview-feedback').textContent = 'Le titre et la description réunis dépassent 500 caractères. Raccourcissez-les avant de préparer la nouvelle.';
+    const excess = message.length - node('message').maxLength;
+    node('service-preview-feedback').textContent = `Le texte préparé dépasse 500 caractères. Retirez ${excess} caractère${excess > 1 ? 's' : ''} du titre ou de la description avant de préparer la nouvelle.`;
     node('service-description').focus();
     return;
   }
@@ -1796,6 +1881,7 @@ node('service-preview-clear').addEventListener('click', () => {
 });
 function clearServicePreview() {
   node('service-preview-form').reset();
+  updateServicePostCount();
   node('service-preview-feedback').textContent = '';
   node('service-preview-result').hidden = true;
   ['service-preview-kind', 'service-preview-title', 'service-preview-city', 'service-preview-description']
@@ -1854,6 +1940,7 @@ node('service-draft-load').addEventListener('click', () => {
       node('service-title').value = draft.title;
       node('service-city').value = draft.city;
       node('service-description').value = draft.description;
+      updateServicePostCount();
       node('service-preview-result').hidden = true;
     }
     serviceDraftSavedSnapshot = draft ? JSON.stringify(serviceDraftValues()) : null;
