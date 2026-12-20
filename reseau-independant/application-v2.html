@@ -55,6 +55,7 @@
                   <input id="recovery-password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
                   <label for="recovery-confirm">Confirmer le nouveau mot de passe</label>
                   <input id="recovery-confirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+                  <p id="recovery-confirm-error" hidden>Les nouveaux mots de passe ne correspondent pas.</p>
                   <button type="submit">Réinitialiser mon mot de passe</button>
                 </form>
               </details>
@@ -73,13 +74,13 @@
               <details id="profile-photo" class="account-subsection">
                 <summary>Ma photo de profil</summary>
                 <p>Votre photo apparaîtra avec vos publications après validation. Si vous la remplacez, l’ancienne reste visible jusqu’à validation de la nouvelle.</p>
-                <p>Choisissez une image JPEG, PNG ou WebP de 5 Mo maximum. Les métadonnées du fichier sont conservées.</p>
+                <p id="profile-photo-file-help">Choisissez une image JPEG, PNG ou WebP de 5 Mo maximum. Le fichier et ses métadonnées, qui peuvent contenir une date ou une localisation, sont conservés dans le réseau et peuvent l’être dans ses sauvegardes. Ils sont accessibles à vous et à l’administration avant validation, puis peuvent devenir publics après validation. Vérifiez-les avant l’envoi.</p>
                 <p id="profile-photo-status" role="status" aria-live="polite"></p>
                 <img id="profile-photo-preview" alt="Votre photo de profil" hidden>
                 <p id="profile-photo-verification" hidden>Vérifiez votre adresse e-mail avant d’envoyer une photo.</p>
                 <form id="profile-photo-form">
                   <label for="profile-photo-file">Choisir une photo</label>
-                  <input id="profile-photo-file" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" required>
+                  <input id="profile-photo-file" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" aria-describedby="profile-photo-file-help" required>
                   <button type="submit">Envoyer à la modération</button>
                 </form>
                 <button type="button" class="secondary" id="profile-photo-remove" hidden>Supprimer mes photos de profil</button>
@@ -121,9 +122,9 @@
                 <input id="post-link" type="url" maxlength="500" placeholder="https://exemple.fr">
                 <p>Indiquez un lien public HTTPS, sans coordonnées personnelles ni identifiant. Il sera vérifié avant publication.</p>
                 <label for="video-file">Photo ou vidéo facultative</label>
-                <input id="video-file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,.jpg,.jpeg,.png,.webp,.mp4,.webm">
+                <input id="video-file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,.jpg,.jpeg,.png,.webp,.mp4,.webm" aria-describedby="post-media-help">
                 <button type="button" class="secondary" id="post-remove-media" hidden>Enlever la photo ou la vidéo</button>
-                <p>Une photo JPEG, PNG ou WebP, ou une vidéo MP4 ou WebM ; 20 Mo maximum. Elle sera vérifiée avant publication.</p>
+                <p id="post-media-help">Une photo JPEG, PNG ou WebP, ou une vidéo MP4 ou WebM ; 20 Mo maximum. Le fichier et ses métadonnées, qui peuvent contenir une date ou une localisation, sont conservés dans le réseau et peuvent l’être dans ses sauvegardes. Ils sont accessibles à vous et à l’administration avant validation, puis au public après publication. Vérifiez-les avant l’envoi.</p>
                 <div class="actions">
                   <button type="button" class="secondary" id="post-preview">Voir mon aperçu</button>
                   <button type="submit">Envoyer à la modération</button>
@@ -152,6 +153,7 @@
                 </select>
                 <button type="button" class="secondary" id="my-posts-refresh">Actualiser mes publications</button>
                 <p id="my-posts-status" role="status" aria-live="polite"></p>
+                <button type="button" class="secondary" id="my-posts-clear-filter" hidden>Voir toutes mes publications</button>
                 <p id="my-posts-count" role="status" aria-live="polite"></p>
                 <div id="my-posts-list"></div>
                 <button type="button" class="secondary" id="my-posts-more" hidden>Afficher plus de mes publications</button>
@@ -177,10 +179,12 @@
                 <form id="password-change-form">
                   <label for="current-password">Mot de passe actuel</label>
                   <input id="current-password" type="password" minlength="12" maxlength="128" autocomplete="current-password" required>
+                  <p id="current-password-error" hidden></p>
                   <label for="new-password">Nouveau mot de passe (12 caractères min.)</label>
                   <input id="new-password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
                   <label for="confirm-password">Confirmer le nouveau mot de passe</label>
                   <input id="confirm-password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+                  <p id="confirm-password-error" hidden>Les nouveaux mots de passe ne correspondent pas.</p>
                   <p>Après modification, reconnectez-vous sur tous vos appareils.</p>
                   <button type="submit">Modifier mon mot de passe</button>
                 </form>
@@ -301,9 +305,9 @@
               <label for="event-link">Lien HTTPS de l'événement (facultatif)</label><input id="event-link" type="url" maxlength="500" placeholder="https://exemple.fr/evenement">
               <p>Indiquez un lien public, sans données personnelles ni lien de connexion. Il sera soumis à modération.</p>
               <label for="event-file">Photo ou vidéo facultative</label>
-              <input id="event-file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,.jpg,.jpeg,.png,.webp,.mp4,.webm">
+              <input id="event-file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,.jpg,.jpeg,.png,.webp,.mp4,.webm" aria-describedby="event-media-help">
               <button type="button" class="secondary" id="event-remove-media" hidden>Enlever la photo ou la vidéo</button>
-              <p>Une photo JPEG, PNG ou WebP, ou une vidéo MP4 ou WebM ; 20 Mo maximum. Elle sera vérifiée avant publication.</p>
+              <p id="event-media-help">Une photo JPEG, PNG ou WebP, ou une vidéo MP4 ou WebM ; 20 Mo maximum. Le fichier et ses métadonnées, qui peuvent contenir une date ou une localisation, sont conservés dans le réseau et peuvent l’être dans ses sauvegardes. Ils sont accessibles à vous et à l’administration avant validation, puis au public après publication. Vérifiez-les avant l’envoi.</p>
               <div class="actions">
                 <button type="button" class="secondary" id="event-preview">Voir mon aperçu</button>
                 <button type="submit">Envoyer l’annonce à la modération</button>

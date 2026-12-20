@@ -74,6 +74,35 @@ function updateRecoveryControls() {
   node('recovery-reset-form').querySelector('button[type="submit"]').disabled = busy;
 }
 
+function clearConfirmationError(confirmId, errorId) {
+  node(errorId).hidden = true;
+  node(confirmId).removeAttribute('aria-invalid');
+  node(confirmId).removeAttribute('aria-describedby');
+}
+function showConfirmationError(confirmId, errorId) {
+  node(errorId).hidden = false;
+  node(confirmId).setAttribute('aria-invalid', 'true');
+  node(confirmId).setAttribute('aria-describedby', errorId);
+  node(confirmId).focus();
+}
+function clearCurrentPasswordError() {
+  const error = node('current-password-error');
+  if (!error.hidden && node('status').textContent === error.textContent) status('');
+  error.hidden = true;
+  error.textContent = '';
+  node('current-password').removeAttribute('aria-invalid');
+  node('current-password').removeAttribute('aria-describedby');
+}
+node('current-password').addEventListener('input', clearCurrentPasswordError);
+[
+  ['recovery-password', 'recovery-confirm', 'recovery-confirm-error'],
+  ['new-password', 'confirm-password', 'confirm-password-error']
+].forEach(([passwordId, confirmId, errorId]) => {
+  [passwordId, confirmId].forEach(id => {
+    node(id).addEventListener('input', () => clearConfirmationError(confirmId, errorId));
+  });
+});
+
 ['verification-code', 'recovery-code'].forEach(id => {
   const input = node(id);
   input.addEventListener('paste', event => {
@@ -111,9 +140,21 @@ async function request(url, options = {}) {
     }
     const error = new Error(result.error || 'Une erreur est survenue.');
     error.code = result.code;
+    error.httpStatus = response.status;
     throw error;
   }
   return result;
+}
+
+async function submitForModeration(url, options) {
+  try {
+    return await request(url, options);
+  } catch (error) {
+    if (error instanceof TypeError || error instanceof SyntaxError || error.httpStatus >= 500) {
+      throw new Error('Résultat de l’envoi inconnu. Vérifiez « Suivre mes publications » sans filtre d’état avant de renvoyer ; votre saisie est conservée.');
+    }
+    throw error;
+  }
 }
 
 function updateSession() {
@@ -161,6 +202,7 @@ function updateSession() {
     node('my-posts-status').textContent = '';
     node('my-posts-count').textContent = '';
     node('my-posts-filter').value = '';
+    node('my-posts-clear-filter').hidden = true;
     node('my-posts-more').hidden = true;
     favoritesRevision++;
     favoritesCursor = null;
@@ -212,6 +254,8 @@ function updateSession() {
     clearPostPreview();
     node('post-status').textContent = '';
     node('password-change-form').reset();
+    clearConfirmationError('confirm-password', 'confirm-password-error');
+    clearCurrentPasswordError();
     node('password-change').open = false;
     node('verification-form').reset();
     node('verify-email').open = false;
@@ -400,6 +444,7 @@ async function refreshMyPosts({ append = false, changed = false, withdrawn = fal
     more.hidden = true;
   }
   more.disabled = true;
+  node('my-posts-clear-filter').hidden = true;
   node('my-posts-status').textContent = 'Chargement de vos publications…';
   try {
     const params = new URLSearchParams();
@@ -535,6 +580,7 @@ async function refreshMyPosts({ append = false, changed = false, withdrawn = fal
       : '';
     const emptyMessage = list.childElementCount ? '' : selectedStatus
       ? 'Aucune publication dans cet état.' : 'Vous n’avez pas encore envoyé de publication.';
+    node('my-posts-clear-filter').hidden = !selectedStatus;
     node('my-posts-status').textContent = [
       withdrawn ? 'Publication retirée.' : '',
       changed ? 'La liste a changé : vos publications ont été actualisées.' : '',
@@ -554,6 +600,11 @@ async function refreshMyPosts({ append = false, changed = false, withdrawn = fal
 }
 node('my-posts').addEventListener('toggle', () => { if (node('my-posts').open) refreshMyPosts(); });
 node('my-posts-filter').addEventListener('change', () => refreshMyPosts());
+node('my-posts-clear-filter').addEventListener('click', () => {
+  node('my-posts-filter').value = '';
+  node('my-posts-filter').focus();
+  refreshMyPosts();
+});
 node('my-posts-refresh').addEventListener('click', () => refreshMyPosts());
 node('my-posts-more').addEventListener('click', () => refreshMyPosts({ append: true }));
 ['post-view-my-posts', 'event-view-my-posts'].forEach(id => {
@@ -1234,6 +1285,7 @@ async function authenticate(url) {
   node('password').value = '';
   node('recovery-request-form').reset();
   node('recovery-reset-form').reset();
+  clearConfirmationError('recovery-confirm', 'recovery-confirm-error');
   node('recovery').open = false;
   updateSession();
   status('Connexion au réseau local réussie.');
@@ -1341,7 +1393,7 @@ node('recovery-reset-form').addEventListener('submit', async event => {
   if (recoveryRequestOperation || recoveryResetOperation) return;
   if (!node('recovery-email').reportValidity()) return;
   if (node('recovery-password').value !== node('recovery-confirm').value) {
-    status('Les nouveaux mots de passe ne correspondent pas.');
+    showConfirmationError('recovery-confirm', 'recovery-confirm-error');
     return;
   }
   const operation = {};
@@ -1362,6 +1414,7 @@ node('recovery-reset-form').addEventListener('submit', async event => {
     if (!changed) {
       node('recovery-reset-form').reset();
       node('recovery-request-form').reset();
+      clearConfirmationError('recovery-confirm', 'recovery-confirm-error');
       node('recovery').open = false;
     }
     status(changed ? 'Mot de passe réinitialisé pour la demande précédente. Votre nouvelle saisie est conservée.'
@@ -1407,17 +1460,19 @@ node('password-change-form').addEventListener('submit', async event => {
   event.preventDefault();
   if (passwordChangeOperation) return;
   if (node('new-password').value !== node('confirm-password').value) {
-    status('Les nouveaux mots de passe ne correspondent pas.');
+    showConfirmationError('confirm-password', 'confirm-password-error');
     return;
   }
+  clearCurrentPasswordError();
   const requestToken = token;
   const submit = event.currentTarget.querySelector('button[type="submit"]');
   const operation = {};
+  const currentPassword = node('current-password').value;
   passwordChangeOperation = operation;
   submit.disabled = true;
   try {
     await request('/api/account/password', { method: 'POST', body: {
-      currentPassword: node('current-password').value, newPassword: node('new-password').value
+      currentPassword, newPassword: node('new-password').value
     } });
     if (passwordChangeOperation !== operation || token !== requestToken) return;
     token = ''; role = ''; updateSession();
@@ -1427,7 +1482,21 @@ node('password-change-form').addEventListener('submit', async event => {
       if (sessionRevision === revision) status(error.message);
     });
   } catch (error) {
-    if (passwordChangeOperation === operation && token === requestToken) status(error.message);
+    if (passwordChangeOperation === operation && token === requestToken) {
+      if (error.code === 'invalid_credentials') {
+        if (node('current-password').value === currentPassword) {
+          node('current-password-error').textContent = error.message;
+          node('current-password-error').hidden = false;
+          node('current-password').setAttribute('aria-invalid', 'true');
+          node('current-password').setAttribute('aria-describedby', 'current-password-error');
+          status(error.message);
+        } else {
+          status('Le mot de passe actuel envoyé précédemment est incorrect. Votre nouvelle saisie est conservée.');
+        }
+      } else {
+        status(error.message);
+      }
+    }
   } finally {
     if (passwordChangeOperation === operation) {
       passwordChangeOperation = null;
@@ -1551,9 +1620,9 @@ node('post-form').addEventListener('submit', async event => {
   try {
     if (file) {
       const contentType = mediaType(file);
-      await request(contentType.startsWith('image/') ? '/api/images' : '/api/videos', { method: 'POST', file, contentType, metadata });
+      await submitForModeration(contentType.startsWith('image/') ? '/api/images' : '/api/videos', { method: 'POST', file, contentType, metadata });
     } else {
-      await request('/api/posts', { method: 'POST', body: metadata });
+      await submitForModeration('/api/posts', { method: 'POST', body: metadata });
     }
     if (token !== session) return;
     const changed = node('alias').value !== metadata.alias || node('city').value !== metadata.city ||
@@ -1666,8 +1735,8 @@ node('event-form').addEventListener('submit', async event => {
   try {
     if (file) {
       const contentType = mediaType(file);
-      await request('/api/events/media', { method: 'POST', file, contentType, metadata: values });
-    } else await request('/api/events', { method: 'POST', body: values });
+      await submitForModeration('/api/events/media', { method: 'POST', file, contentType, metadata: values });
+    } else await submitForModeration('/api/events', { method: 'POST', body: values });
     if (token !== session) return;
     const changed = Object.entries(values).some(([field, value]) => node(`event-${field}`).value !== value) || node('event-file').files[0] !== file;
     if (!changed) {
@@ -1914,11 +1983,12 @@ function updateServiceDraftEditStatus() {
       ? 'Aucun brouillon enregistré. Vous pouvez en créer un.'
       : 'La saisie correspond au brouillon enregistré.';
 }
-async function draftAction(action) {
+async function draftAction(message, action) {
   const session = token;
   if (!session || serviceDraftBusy) return;
   serviceDraftBusy = true;
   updateDraftControls();
+  node('service-draft-status').textContent = message;
   try { await action(session); }
   catch (error) {
     if (token === session) node('service-draft-status').textContent = error.message;
@@ -1931,7 +2001,7 @@ async function draftAction(action) {
 }
 node('service-draft-load').addEventListener('click', () => {
   if (serviceDraftHasChanges() && !confirm('Charger le brouillon peut remplacer votre saisie actuelle. Continuer ?')) return;
-  draftAction(async session => {
+  draftAction('Chargement du brouillon…', async session => {
     const { draft } = await request('/api/service-draft');
     if (token !== session) return;
     serviceDraftRevision = draft ? draft.revision : null;
@@ -1951,7 +2021,7 @@ node('service-draft-load').addEventListener('click', () => {
 });
 node('service-draft-save').addEventListener('click', () => {
   if (!node('service-preview-form').reportValidity()) return;
-  draftAction(async session => {
+  draftAction('Enregistrement du brouillon…', async session => {
     const values = serviceDraftValues();
     const { revision } = await request('/api/service-draft', { method: 'PUT', body: {
       ...values, revision: serviceDraftRevision
@@ -1963,8 +2033,11 @@ node('service-draft-save').addEventListener('click', () => {
   });
 });
 node('service-draft-delete').addEventListener('click', () => {
-  if (!confirm('Supprimer définitivement le brouillon enregistré ?')) return;
-  draftAction(async session => {
+  const consequence = serviceDraftHasChanges()
+    ? 'Votre saisie modifiée et son aperçu seront conservés.'
+    : 'La saisie et son aperçu seront aussi effacés de cet onglet.';
+  if (!confirm(`Supprimer le brouillon enregistré ? ${consequence} Des copies peuvent subsister dans les sauvegardes.`)) return;
+  draftAction('Suppression du brouillon…', async session => {
     await request('/api/service-draft', { method: 'DELETE', body: { revision: serviceDraftRevision } });
     if (token !== session) return;
     const changed = serviceDraftHasChanges();

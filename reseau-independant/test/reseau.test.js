@@ -1805,6 +1805,15 @@ test('media preview stays local and is cleared when changed or signed out', { sk
     await page.fill('#password', 'mot-de-passe-valide');
     await page.click('#register');
     await page.wait("!document.getElementById('signed-in').hidden");
+    for (const id of ['video-file', 'event-file', 'profile-photo-file']) {
+      const help = await page.evaluate(`(() => {
+        const input = document.getElementById(${JSON.stringify(id)});
+        return document.getElementById(input.getAttribute('aria-describedby'))?.textContent;
+      })()`);
+      assert.match(help, /métadonnées.*date ou une localisation/);
+      assert.match(help, /administration avant validation.*publi/);
+      assert.match(help, /Vérifiez-les avant l’envoi/);
+    }
     await page.fill('#alias', 'Camille');
     await page.fill('#city', 'Lyon');
     await page.fill('#message', 'Nouvelle locale');
@@ -2523,6 +2532,54 @@ test('a slow feed after login does not block or interfere with the next authenti
   } finally { await browser.close(); await app.close(); }
 });
 
+test('service draft operations report progress until their responses arrive', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.click('#account-details summary');
+    await page.fill('#email', 'progression-brouillon@example.test');
+    await page.fill('#password', 'mot-de-passe-valide');
+    await page.click('#register');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    await page.click('#services-voisins summary');
+    await page.evaluate(`window.draftFetch = window.fetch;
+      window.fetch = async (...args) => {
+        const response = await window.draftFetch(...args);
+        const method = args[1]?.method || 'GET';
+        if (args[0] === '/api/service-draft' && method === window.holdDraftMethod) {
+          window.draftResponseWaiting = true;
+          await new Promise(resolve => { window.releaseDraftResponse = resolve; });
+        }
+        return response;
+      };`);
+    const checkProgress = async (method, button, text) => {
+      await page.evaluate(`window.holdDraftMethod = ${JSON.stringify(method)}; window.draftResponseWaiting = false`);
+      await page.click(button);
+      await page.wait('window.draftResponseWaiting === true');
+      assert.equal(await page.text('#service-draft-status'), text);
+      assert.equal(await page.evaluate("document.getElementById('service-preview-fields').disabled"), true);
+      for (const id of ['service-draft-load', 'service-draft-save', 'service-draft-delete']) {
+        assert.equal(await page.evaluate(`document.getElementById(${JSON.stringify(id)}).disabled`), true);
+      }
+      await page.evaluate('window.holdDraftMethod = null; window.releaseDraftResponse()');
+    };
+    await checkProgress('GET', '#service-draft-load', 'Chargement du brouillon…');
+    await page.wait("document.getElementById('service-draft-status').textContent.includes('Aucun brouillon enregistré')");
+    await page.fill('#service-title', 'Jardinage');
+    await page.fill('#service-city', 'Lyon');
+    await page.fill('#service-description', 'Aide fictive');
+    await checkProgress('PUT', '#service-draft-save', 'Enregistrement du brouillon…');
+    await page.wait("document.getElementById('service-draft-status').textContent.includes('Brouillon privé enregistré')");
+    await checkProgress('DELETE', '#service-draft-delete', 'Suppression du brouillon…');
+    await page.wait("document.getElementById('service-draft-status').textContent.includes('Brouillon enregistré supprimé')");
+    assert.equal(await page.evaluate("document.getElementById('service-preview-fields').disabled"), false);
+  } finally {
+    await browser.close();
+    await app.close();
+  }
+});
+
 test('a service draft can be saved, reloaded and deleted after reconnecting', { skip: !browserPath, timeout: 60000 }, async () => {
   const app = await setup();
   const browser = await launchBrowser();
@@ -2618,6 +2675,12 @@ test('a service draft can be saved, reloaded and deleted after reconnecting', { 
     await page.wait("document.getElementById('service-kind').value === 'offer'");
     assert.equal(await page.evaluate(wouldWarn), false);
     assert.match(await page.text('#service-draft-status'), /Brouillon chargé.*correspond à la saisie/);
+    await page.evaluate('window.originalConfirm = window.confirm; window.confirm = message => { window.deleteConfirmation = message; return false; }');
+    await page.click('#service-draft-delete');
+    assert.match(await page.evaluate('window.deleteConfirmation'), /saisie et son aperçu seront aussi effacés.*sauvegardes/);
+    assert.equal(await page.evaluate("document.getElementById('service-title').value"), 'Jardinage');
+    assert.equal(app.store.db.prepare('SELECT count(*) AS total FROM service_drafts').get().total, 1);
+    await page.evaluate('window.confirm = window.originalConfirm');
     await page.click('#service-draft-delete');
     await page.wait("document.getElementById('service-draft-status').textContent.includes('supprimé')");
     assert.equal(await page.evaluate("document.getElementById('service-title').value"), '');
@@ -2630,6 +2693,12 @@ test('a service draft can be saved, reloaded and deleted after reconnecting', { 
     await page.wait("document.getElementById('service-draft-status').textContent.includes('Brouillon privé enregistré')");
     await page.fill('#service-title', 'Courses');
     await page.click('#service-preview-form button[type=submit]');
+    await page.evaluate('window.originalConfirm = window.confirm; window.confirm = message => { window.deleteConfirmation = message; return false; }');
+    await page.click('#service-draft-delete');
+    assert.match(await page.evaluate('window.deleteConfirmation'), /saisie modifiée et son aperçu seront conservés.*sauvegardes/);
+    assert.equal(await page.evaluate("document.getElementById('service-title').value"), 'Courses');
+    assert.equal(app.store.db.prepare('SELECT count(*) AS total FROM service_drafts').get().total, 1);
+    await page.evaluate('window.confirm = window.originalConfirm');
     await page.click('#service-draft-delete');
     await page.wait("document.getElementById('service-draft-status').textContent.includes('Votre saisie non enregistrée est conservée')");
     assert.equal(app.store.db.prepare('SELECT count(*) AS total FROM service_drafts').get().total, 0);
@@ -2910,6 +2979,73 @@ test('post submission prevents duplicates and keeps edits made during the reques
   } finally { await browser.close(); await app.close(); }
 });
 
+test('uncertain publication responses preserve drafts and point to the private follow-up', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.click('#account-details summary');
+    await page.fill('#email', 'envoi-incertain@example.test');
+    await page.fill('#password', 'mot-de-passe-valide');
+    await page.click('#register');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    await page.fill('#alias', 'Camille');
+    await page.fill('#city', 'Lyon');
+    await page.fill('#message', 'Nouvelle dont la réponse est perdue');
+    await page.evaluate(`(async () => {
+      const canvas = document.createElement('canvas'); canvas.width = 2; canvas.height = 2;
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      const files = new DataTransfer(); files.items.add(new File([blob], 'photo.png', { type: 'image/png' }));
+      const input = document.getElementById('video-file'); input.files = files.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      window.originalUncertainFetch = window.fetch;
+      window.fetch = async (...args) => {
+        const response = await window.originalUncertainFetch(...args);
+        if (['/api/images', '/api/events'].includes(args[0]) && args[1]?.method === 'POST') {
+          throw new TypeError('Réponse perdue');
+        }
+        return response;
+      };
+    })()`);
+    await page.click('#post-form button[type=submit]');
+    await page.wait("document.getElementById('post-status').textContent.includes('Résultat de l’envoi inconnu')");
+    assert.match(await page.text('#post-status'), /Suivre mes publications.*sans filtre d’état.*saisie est conservée/);
+    assert.equal(await page.evaluate("document.getElementById('message').value"), 'Nouvelle dont la réponse est perdue');
+    assert.equal(await page.evaluate("document.getElementById('video-file').files.length"), 1);
+    await page.click('#post-view-my-posts');
+    await page.wait("document.getElementById('my-posts-list').textContent.includes('Nouvelle dont la réponse est perdue')");
+    await page.click('#event-submit summary');
+    await page.fill('#event-alias', 'Camille');
+    await page.fill('#event-title', 'Sortie dont la réponse est perdue');
+    await page.fill('#event-city', 'Lyon');
+    await page.evaluate("document.getElementById('event-date').value = '2027-03-12'");
+    await page.fill('#event-description', 'Une sortie conviviale.');
+    await page.click('#event-form button[type=submit]');
+    await page.wait("document.getElementById('event-status').textContent.includes('Résultat de l’envoi inconnu')");
+    assert.match(await page.text('#event-status'), /Suivre mes publications.*sans filtre d’état.*saisie est conservée/);
+    assert.equal(await page.evaluate("document.getElementById('event-title').value"), 'Sortie dont la réponse est perdue');
+    await page.click('#event-view-my-posts');
+    await page.wait("document.getElementById('my-posts-list').textContent.includes('Sortie dont la réponse est perdue')");
+    assert.equal(app.store.db.prepare('SELECT count(*) AS count FROM posts').get().count, 2);
+    await page.evaluate(`window.fetch = async (...args) => {
+      if (args[0] === '/api/posts' && args[1]?.method === 'POST') {
+        return new Response(JSON.stringify({ error: 'Panne du serveur' }), { status: 500 });
+      }
+      return window.originalUncertainFetch(...args);
+    }; document.getElementById('video-file').value = '';`);
+    await page.click('#post-form button[type=submit]');
+    await page.wait("document.getElementById('post-status').textContent.includes('Résultat de l’envoi inconnu')");
+    assert.equal(await page.evaluate("document.getElementById('message').value"), 'Nouvelle dont la réponse est perdue');
+    await page.evaluate(`window.fetch = async (...args) => {
+      if (args[0] === '/api/posts' && args[1]?.method === 'POST') return new Response('réponse illisible');
+      return window.originalUncertainFetch(...args);
+    }`);
+    await page.click('#post-form button[type=submit]');
+    await page.wait("document.getElementById('post-status').textContent.includes('Résultat de l’envoi inconnu') && !document.querySelector('#post-form button[type=submit]').disabled");
+    assert.equal(app.store.db.prepare('SELECT count(*) AS count FROM posts').get().count, 2);
+  } finally { await browser.close(); await app.close(); }
+});
+
 test('post and event submissions remain isolated across session changes', { skip: !browserPath, timeout: 60000 }, async () => {
   const app = await setup();
   const browser = await launchBrowser();
@@ -3163,6 +3299,15 @@ test('publication tracking shortcuts preserve drafts and the selected status fil
     ]);
     assert.equal(await page.evaluate("document.activeElement.parentElement.id"), 'my-posts');
     assert.equal(await page.evaluate("document.getElementById('message').value"), 'Texte à conserver');
+    await page.select('#my-posts-filter', 'removed');
+    await page.wait("document.getElementById('my-posts-status').textContent.includes('Aucune publication dans cet état')");
+    assert.equal(await page.evaluate("document.getElementById('my-posts-clear-filter').hidden"), false);
+    await page.click('#my-posts-clear-filter');
+    await page.wait("document.getElementById('my-posts-list').textContent.includes('Nouvelle en attente')");
+    assert.equal(await page.evaluate("document.getElementById('my-posts-filter').value"), '');
+    assert.equal(await page.evaluate("document.activeElement.id"), 'my-posts-filter');
+    assert.equal(await page.evaluate("document.getElementById('my-posts-clear-filter').hidden"), true);
+    assert.equal(await page.evaluate("document.getElementById('message').value"), 'Texte à conserver');
     await page.select('#my-posts-filter', 'pending');
     await page.wait("document.getElementById('my-posts-list').textContent.includes('Nouvelle en attente')");
     await page.click('#event-submit summary');
@@ -3173,6 +3318,12 @@ test('publication tracking shortcuts preserve drafts and the selected status fil
     assert.equal(await page.evaluate("document.getElementById('account-details').open"), true);
     assert.equal(await page.evaluate("document.activeElement.parentElement.id"), 'my-posts');
     assert.equal(await page.evaluate("document.getElementById('my-posts-filter').value"), 'pending');
+    assert.equal(await page.evaluate("document.getElementById('event-title').value"), 'Événement à conserver');
+    assert.equal(await page.evaluate("document.getElementById('message').value"), 'Texte à conserver');
+    assert.equal(await page.evaluate("document.getElementById('my-posts-clear-filter').hidden"), false);
+    await page.click('#my-posts-clear-filter');
+    await page.wait("document.getElementById('my-posts-list').textContent.includes('Nouvelle en attente')");
+    assert.equal(await page.evaluate("document.getElementById('my-posts-filter').value"), '');
     assert.equal(await page.evaluate("document.getElementById('event-title').value"), 'Événement à conserver');
     assert.equal(await page.evaluate("document.getElementById('message').value"), 'Texte à conserver');
     assert.equal(app.store.db.prepare('SELECT count(*) AS total FROM posts').get().total, 1);
@@ -4455,7 +4606,23 @@ test('email verification and recovery interface with a simulated sender', { skip
     assert.deepEqual(await pasteCode('#recovery-code', `\t${messages[1].code}\n`),
       { prevented: true, value: messages[1].code });
     await page.fill('#recovery-password', 'nouveau-mot-de-passe');
+    await page.fill('#recovery-confirm', 'autre-mot-de-passe');
+    await page.evaluate(`window.originalRecoveryFetch = window.fetch;
+      window.resetAttempts = 0;
+      window.fetch = (...args) => {
+        if (args[0] === '/api/password/reset') window.resetAttempts++;
+        return window.originalRecoveryFetch(...args);
+      };`);
+    await page.click('#recovery-reset-form button');
+    assert.equal(await page.evaluate("document.activeElement.id"), 'recovery-confirm');
+    assert.equal(await page.evaluate("document.getElementById('recovery-confirm').getAttribute('aria-invalid')"), 'true');
+    assert.equal(await page.evaluate("document.getElementById('recovery-confirm').getAttribute('aria-describedby')"), 'recovery-confirm-error');
+    assert.equal(await page.evaluate("document.getElementById('recovery-confirm-error').hidden"), false);
+    assert.equal(await page.evaluate('window.resetAttempts'), 0);
     await page.fill('#recovery-confirm', 'nouveau-mot-de-passe');
+    assert.equal(await page.evaluate("document.getElementById('recovery-confirm-error').hidden"), true);
+    assert.equal(await page.evaluate("document.getElementById('recovery-confirm').hasAttribute('aria-invalid')"), false);
+    assert.equal(await page.evaluate("document.getElementById('recovery-confirm').hasAttribute('aria-describedby')"), false);
     await page.click('#recovery-reset-form button');
     await page.wait("document.getElementById('status').textContent.includes('Mot de passe réinitialisé')");
     await page.fill('#password', 'nouveau-mot-de-passe');
@@ -4744,14 +4911,40 @@ test('password change in the interface keeps the session after an incorrect pass
     await page.fill('#current-password', 'mot-de-passe-incorrect');
     await page.fill('#new-password', 'nouveau-mot-de-passe');
     await page.fill('#confirm-password', 'autre-mot-de-passe');
+    await page.evaluate(`window.passwordChangeFetch = window.fetch;
+      window.passwordChangeAttempts = 0;
+      window.fetch = (...args) => {
+        if (args[0] === '/api/account/password') window.passwordChangeAttempts++;
+        return window.passwordChangeFetch(...args);
+      };`);
     await page.click('#password-change-form button');
-    await page.wait("document.getElementById('status').textContent.includes('ne correspondent pas')");
+    assert.equal(await page.evaluate("document.activeElement.id"), 'confirm-password');
+    assert.equal(await page.evaluate("document.getElementById('confirm-password').getAttribute('aria-invalid')"), 'true');
+    assert.equal(await page.evaluate("document.getElementById('confirm-password').getAttribute('aria-describedby')"), 'confirm-password-error');
+    assert.equal(await page.evaluate("document.getElementById('confirm-password-error').hidden"), false);
+    assert.equal(await page.evaluate('window.passwordChangeAttempts'), 0);
     assert.equal(await page.evaluate("document.getElementById('signed-in').hidden"), false);
+    await page.fill('#new-password', 'autre-mot-de-passe');
+    assert.equal(await page.evaluate("document.getElementById('confirm-password-error').hidden"), true);
+    await page.fill('#new-password', 'nouveau-mot-de-passe');
+    await page.click('#password-change-form button');
+    assert.equal(await page.evaluate("document.getElementById('confirm-password-error').hidden"), false);
     await page.fill('#confirm-password', 'nouveau-mot-de-passe');
+    assert.equal(await page.evaluate("document.getElementById('confirm-password-error').hidden"), true);
+    assert.equal(await page.evaluate("document.getElementById('confirm-password').hasAttribute('aria-invalid')"), false);
+    assert.equal(await page.evaluate("document.getElementById('confirm-password').hasAttribute('aria-describedby')"), false);
+    await page.evaluate('window.fetch = window.passwordChangeFetch');
     await page.click('#password-change-form button');
     await page.wait("document.getElementById('status').textContent.includes('actuel incorrect')");
     assert.equal(await page.evaluate("document.getElementById('signed-in').hidden"), false);
+    assert.equal(await page.evaluate("document.getElementById('current-password-error').hidden"), false);
+    assert.equal(await page.evaluate("document.getElementById('current-password').getAttribute('aria-invalid')"), 'true');
+    assert.equal(await page.evaluate("document.getElementById('current-password').getAttribute('aria-describedby')"), 'current-password-error');
     await page.fill('#current-password', 'mot-de-passe-valide');
+    assert.equal(await page.evaluate("document.getElementById('current-password-error').hidden"), true);
+    assert.equal(await page.evaluate("document.getElementById('current-password').hasAttribute('aria-invalid')"), false);
+    assert.equal(await page.evaluate("document.getElementById('current-password').hasAttribute('aria-describedby')"), false);
+    assert.equal(await page.evaluate("document.getElementById('status').textContent"), '');
     await page.click('#password-change-form button');
     await page.wait("!document.getElementById('signed-out').hidden && document.getElementById('status').textContent.includes('Mot de passe modifié')");
     await page.evaluate(`window.originalFetch = window.fetch;
@@ -4780,6 +4973,73 @@ test('password change in the interface keeps the session after an incorrect pass
     await page.fill('#confirm-password', 'troisieme-mot-de-passe');
     await page.click('#password-change-form button');
     await page.wait("!document.getElementById('signed-out').hidden && document.getElementById('status').textContent.includes('Votre session a expiré')");
+  } finally {
+    await browser.close();
+    await app.close();
+  }
+});
+
+test('a late incorrect password response preserves a newer current password', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.click('#account-details summary');
+    await page.fill('#email', 'erreur-retardee@example.test');
+    await page.fill('#password', 'mot-de-passe-valide');
+    await page.click('#register');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    await page.click('#password-change summary');
+    await page.fill('#current-password', 'mot-de-passe-incorrect');
+    await page.fill('#new-password', 'nouveau-mot-de-passe');
+    await page.fill('#confirm-password', 'nouveau-mot-de-passe');
+    await page.evaluate(`window.passwordFetch = window.fetch;
+      window.fetch = async (...args) => {
+        const response = await window.passwordFetch(...args);
+        if (args[0] === '/api/account/password') {
+          window.passwordResponseWaiting = true;
+          await new Promise(resolve => { window.releasePasswordResponse = resolve; });
+        }
+        return response;
+      };`);
+    await page.click('#password-change-form button');
+    await page.wait('window.passwordResponseWaiting === true');
+    await page.fill('#current-password', 'mot-de-passe-valide');
+    await page.evaluate('window.releasePasswordResponse()');
+    await page.wait("document.getElementById('status').textContent.includes('envoyé précédemment')");
+    assert.equal(await page.evaluate("document.getElementById('current-password').value"), 'mot-de-passe-valide');
+    assert.equal(await page.evaluate("document.getElementById('current-password-error').hidden"), true);
+    assert.equal(await page.evaluate("document.getElementById('current-password').hasAttribute('aria-invalid')"), false);
+    await page.evaluate('window.fetch = window.passwordFetch');
+    await page.click('#password-change-form button');
+    await page.wait("!document.getElementById('signed-out').hidden && document.getElementById('status').textContent.includes('Mot de passe modifié')");
+  } finally {
+    await browser.close();
+    await app.close();
+  }
+});
+
+test('signing out clears an unmatched password confirmation', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.click('#account-details summary');
+    await page.fill('#email', 'confirmation@example.test');
+    await page.fill('#password', 'mot-de-passe-valide');
+    await page.click('#register');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    await page.click('#password-change summary');
+    await page.fill('#current-password', 'mot-de-passe-valide');
+    await page.fill('#new-password', 'nouveau-mot-de-passe');
+    await page.fill('#confirm-password', 'autre-mot-de-passe');
+    await page.click('#password-change-form button');
+    assert.equal(await page.evaluate("document.getElementById('confirm-password-error').hidden"), false);
+    await page.click('#logout');
+    await page.wait("!document.getElementById('signed-out').hidden");
+    assert.equal(await page.evaluate("document.getElementById('confirm-password-error').hidden"), true);
+    assert.equal(await page.evaluate("document.getElementById('confirm-password').hasAttribute('aria-invalid')"), false);
+    assert.equal(await page.evaluate("document.getElementById('confirm-password').hasAttribute('aria-describedby')"), false);
   } finally {
     await browser.close();
     await app.close();

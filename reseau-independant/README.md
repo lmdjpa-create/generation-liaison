@@ -32,6 +32,8 @@ node reseau-independant\promouvoir-admin.js adresse@example.fr
 
 L'administration valide ou retire les publications et traite les signalements. Les publications sont masquées jusqu'à validation. Un message peut relever de la vie locale ou des professionnels ; le fil d'accueil permet de filtrer ces deux catégories et de rechercher un mot, une commune ou un pseudo parmi tous les messages publiés, sans distinction d'accents. Les résultats s'affichent par défaut des plus récents aux plus anciens, par groupes de 100 avec un bouton pour en afficher davantage. Les messages existants restent classés en vie locale. Une nouvelle peut inclure une photo JPEG, PNG ou WebP, ou une vidéo MP4 ou WebM, de 20 Mo maximum : l'auteur et l'administrateur peuvent la voir avant validation, puis elle apparaît dans le fil. Un seul fichier peut être joint par nouvelle. Le réseau ne dispose pas encore de profils d'associations. Les fichiers sont stockés dans la base locale et ses sauvegardes, sans suppression des métadonnées ni transcodage ; seule leur signature est vérifiée, pas leur contenu complet. Leur lecture dépend du navigateur. Les trois exemples vidéo fictifs muets restent disponibles séparément.
 
+Près du choix d'une photo de profil, d'une photo ou d'une vidéo pour une nouvelle ou un événement, les formulaires indiquent que les métadonnées éventuellement présentes, notamment la date ou la localisation, sont conservées et accessibles à l'administration puis peuvent devenir publiques après validation.
+
 Le fil présente les nouvelles à la suite, avant l'agenda et les exemples vidéo. Un raccourci permet d'aller directement à l'agenda et aux services sans parcourir le fil, qui reste intact. Les boutons « Toutes les nouvelles », « Personnes suivies », « Près de chez vous » et « Professionnels » permettent de choisir un espace. « Près de chez vous » ouvre la vie locale : la commune est choisie par la personne, sans géolocalisation automatique. La recherche, le type et le tri sont disponibles sous « Rechercher ou filtrer les nouvelles » ; les filtres actifs restent indiqués une fois ce panneau refermé. Les autres rubriques sont regroupées dans le menu repliable. Il n'y a pas de recommandation personnalisée ni de chargement automatique de pages supplémentaires.
 
 Le filtre « Format ou sujet » permet de retrouver les nouvelles avec photo, avec vidéo, les événements, les services entre voisins ou les messages de troc et de dons. Il se combine aux autres critères avant la pagination ; un événement avec photo ou vidéo apparaît dans chacun des filtres correspondants. Si aucun résultat ne correspond, un bouton permet de retirer seulement ce filtre et de conserver les autres. Le sujet « Service entre voisins » ou « Troc ou don » est choisi lors de la rédaction, sans classification automatique des anciennes publications. Les nouvelles restent soumises à validation avant d'apparaître dans le fil.
@@ -90,9 +92,13 @@ Lorsqu'un message, une vidéo, une annonce d'événement ou un service non enreg
 
 Pendant l'envoi d'une nouvelle, le bouton est désactivé pour éviter les doublons et le résultat est affiché près du formulaire. Si la saisie est modifiée pendant l'envoi d'une nouvelle ou d'un événement, elle reste intacte, ainsi que son nouvel aperçu éventuel.
 
+Si la réponse à un envoi est perdue, illisible ou signale une erreur du serveur, son résultat peut être inconnu. La saisie est conservée et un message invite à vérifier le suivi des publications sans filtre d'état avant de renvoyer.
+
 Si la session change pendant l'envoi d'une nouvelle ou d'un événement, le compte suivant peut envoyer à son tour : une réponse tardive ne modifie pas sa saisie, ses messages ni l'état de son envoi. Un envoi déjà accepté par le serveur reste toutefois effectué.
 
 « Mes publications », dans le compte du réseau, permet de suivre et de filtrer ses propres nouvelles et annonces d'événements : en attente, publiées ou retirées. La liste indique la date d'envoi et le lien proposé, s'il y en a un. Un compteur précise le nombre affiché et signale les pages supplémentaires, sans le présenter comme un total. Elle est accessible uniquement au compte auteur et peut être actualisée.
+
+Lorsqu'un état est choisi, « Voir toutes mes publications » retire ce filtre sans modifier les saisies en cours, même si des résultats sont déjà affichés.
 
 Dans le fil du réseau, un membre connecté peut aimer une publication validée avec le cœur ou l'ajouter à ses favoris, puis annuler ces actions. Le nombre de « J'aime » est visible dans le fil, sans afficher l'identité des membres. Les favoris sont privés et se retrouvent dans « Mes favoris », avec pagination. Les annonces retirées ne sont plus affichées dans le fil ni dans les favoris. Ces actions sont propres au compte du réseau local ; elles ne sont pas proposées sur l'agenda externe ni sur la page séparée des événements, qui indique comment retourner au fil. Il peut être nécessaire de se reconnecter après avoir changé de page.
 
@@ -128,11 +134,13 @@ En cas d'échec temporaire du chargement, un bouton permet de réessayer avec le
 
 La rubrique « Services entre voisins » permet de préparer une proposition ou une recherche et de la recopier volontairement dans le formulaire d'une nouvelle locale. La copie ne soumet rien : la personne doit confirmer son pseudo et envoyer la nouvelle à la modération. La saisie initiale et le brouillon enregistré restent inchangés ; une nouvelle déjà en cours n'est remplacée qu'après confirmation. Le titre et la description réunis doivent tenir dans les 500 caractères du fil. Sans sauvegarde volontaire, la saisie reste dans l'onglet et disparaît au rechargement. Une personne connectée au réseau local peut charger, enregistrer ou supprimer un seul brouillon privé : celui-ci est conservé dans la base locale et ses sauvegardes, accessible uniquement à son compte et effacé de l'interface à la déconnexion. Un changement simultané dans un autre onglet exige de recharger le brouillon pour éviter l'écrasement. Utiliser exclusivement des exemples fictifs : ne pas saisir de coordonnées ni de données personnelles. Le brouillon ne crée pas d'annonce et ne détermine pas les modalités de paiement futures.
 
-Supprimer le brouillon enregistré conserve une saisie locale modifiée. Le bouton d'effacement de la saisie et de l'aperçu demande confirmation pour une saisie non enregistrée et ne supprime pas le brouillon enregistré.
+La confirmation de suppression précise si la saisie locale et son aperçu seront effacés ou, s'ils ont été modifiés, conservés. Elle rappelle que des copies peuvent subsister dans les sauvegardes. Le bouton d'effacement de la saisie et de l'aperçu demande confirmation pour une saisie non enregistrée et ne supprime pas le brouillon enregistré.
 
 L'aperçu d'un service se masque dès qu'un champ change ; il faut le rouvrir pour afficher la saisie actuelle.
 
 Après chargement du brouillon, un message distingue les modifications non enregistrées de la saisie correspondant au brouillon sauvegardé.
+
+Pendant le chargement, l'enregistrement ou la suppression du brouillon, un message indique l'opération en cours ; son résultat ou une erreur est ensuite affiché.
 
 Des emplacements publicitaires en préparation apparaissent avant chaque publication suivant un groupe de dix. Ils ne diffusent aucune publicité et ne pratiquent aucun suivi.
 Un lien en bas du fil permet de revenir au début des publications sans les recharger.
