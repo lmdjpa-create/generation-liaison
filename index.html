@@ -1342,6 +1342,12 @@
     }
     .homepage-music p { margin: 0 0 8px; }
     .homepage-music audio { display: block; width: min(100%, 360px); margin: 0 auto; }
+    .homepage-music a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 8px;
+    }
     .audience-availability {
       max-width: 760px;
       margin: 18px auto 0;
@@ -1595,7 +1601,7 @@
         <a class="audience-existing" href="/app-generation-liaison.apk" download>Télécharger l’application Android</a>
         <a class="audience-existing" href="/evenements/">Découvrir l’agenda près de chez vous</a>
       </div>
-      <p class="audience-header-help"><a href="/centre-aide.html">Centre d’aide</a><a href="/reset-password.html">Mot de passe oublié ?</a><a href="/discover-en.html" lang="en">Discover in English</a></p>
+      <p class="audience-header-help"><a href="/centre-aide.html">Centre d’aide</a><a href="/reset-password.html">Mot de passe oublié ?</a><a href="#homepage-music">Musique : lecture et pause</a><a href="/discover-en.html" lang="en">Discover in English</a></p>
       <p class="audience-availability"><strong>Disponible dès aujourd’hui :</strong> accédez au service sur le web sans installer de fichier, ou téléchargez l’application Android. Sur iPhone, ajoutez le site à l’écran d’accueil depuis Safari.</p>
     </header>
 
@@ -2101,12 +2107,13 @@
       <button type="button" class="analytics-settings" id="analytics-settings">Gestion des cookies</button>
     </section>
     </details>
-    <div class="homepage-music">
+    <div class="homepage-music" id="homepage-music" tabindex="-1">
       <p id="homepage-music-label"><strong>Musique d’accueil</strong></p>
       <p>La musique se répète. Si elle ne démarre pas automatiquement, utilisez le lecteur pour l’écouter ou la mettre en pause.</p>
       <audio controls autoplay loop preload="metadata" aria-labelledby="homepage-music-label" src="/homepage-audio/musique-generation-liaison-note-aigue.mp3">
         Votre navigateur ne prend pas en charge le lecteur audio.
       </audio>
+      <a href="#main-content">Retour en haut de page</a>
     </div>
   </main>
 

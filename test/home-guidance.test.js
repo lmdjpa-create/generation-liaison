@@ -75,6 +75,10 @@ test('homepage guidance and fictional Lia examples work without personal input',
     assert.equal(await page.evaluate("document.querySelector('.audience-header-actions a[href=\"/evenements/\"]').textContent.trim()"), 'Découvrir l’agenda près de chez vous');
     assert.equal(await page.evaluate("[...document.querySelectorAll('.audience-header-help a')].every(link => link.getBoundingClientRect().height >= 44)"), true);
     assert.equal(await page.evaluate("(() => { const link = document.querySelector('.audience-header-help a'); link.focus(); return document.activeElement === link && getComputedStyle(link).outlineStyle !== 'none'; })()"), true);
+    await page.click('.audience-header-help a[href="#homepage-music"]');
+    assert.equal(await page.evaluate("location.hash === '#homepage-music' && document.activeElement.id === 'homepage-music'"), true);
+    await page.click('.homepage-music a[href="#main-content"]');
+    assert.equal(await page.evaluate("location.hash === '#main-content' && document.activeElement.id === 'main-content'"), true);
     await page.evaluate(`(() => {
       const button = document.createElement('button');
       button.id = 'music-test-toggle';
@@ -126,6 +130,8 @@ test('homepage guidance and fictional Lia examples work without personal input',
     assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
     await page.evaluate("window.generationLiaisonSetLanguage('en')");
     assert.equal(await page.text('#homepage-music-label'), 'Welcome music');
+    assert.equal(await page.text('.audience-header-help a[href="#homepage-music"]'), 'Music: play and pause');
+    assert.equal(await page.text('.homepage-music a[href="#main-content"]'), 'Back to the top of the page');
     assert.match(await page.text('.install-guide'), /Edit Actions.*Add to Home Screen/);
     assert.equal(await page.text('.gl-more-links > summary'), 'More');
     assert.equal(await page.text('.gl-links-row > a[href="/evenements/"]'), 'Events near you');

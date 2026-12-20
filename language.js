@@ -2,6 +2,8 @@
   const storageKey = 'generation-liaison-language';
   const knownErrorTranslations = {
     'Musique d’accueil': 'Welcome music',
+    'Musique : lecture et pause': 'Music: play and pause',
+    'Retour en haut de page': 'Back to the top of the page',
     'La musique se répète. Si elle ne démarre pas automatiquement, utilisez le lecteur pour l’écouter ou la mettre en pause.': 'The music repeats. If it does not start automatically, use the player to listen or pause it.',
     'Votre navigateur ne prend pas en charge le lecteur audio.': 'Your browser does not support the audio player.',
     'L’appel urgent à un aidant, lorsqu’il est activé, est un service facultatif distinct des secours. Le senior confirme l’appel ; seuls les aidants associés ayant accepté et vérifié leur numéro peuvent le recevoir. La touche 1 confirme l’acceptation de la conversation, pas l’apport d’une aide. Ce service dépend d’Internet, de l’accès au microphone, du téléphone et de Twilio. Il ne peut pas imposer une sonnerie ou un volume, ni contourner le mode silencieux, et ne garantit pas la réception. En cas de danger immédiat, contactez directement les secours locaux.': 'When enabled, an urgent caregiver call is an optional service separate from emergency services. The senior confirms the call; only linked caregivers who agreed and verified their number can receive it. Pressing 1 confirms acceptance of the conversation, not that help was provided. This service depends on internet access, microphone access, the telephone and Twilio. It cannot force a ringtone or volume, bypass silent mode, or guarantee reception. In immediate danger, contact local emergency services directly.',
