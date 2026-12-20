@@ -1464,7 +1464,7 @@
     'Suivi temporairement indisponible.': 'Tracking temporarily unavailable.',
     'Suppression impossible.': 'Unable to delete.',
     'Génération Liaison : carnet de liaison pour tous': 'Génération Liaison: a shared journal for everyone',
-    'Génération Liaison | Carnet de liaison gratuit sur le web et Android': 'Génération Liaison | Free shared journal on web and Android',
+    'Carnet de liaison pour seniors et aidants | Génération Liaison': 'Shared journal for older adults and caregivers | Génération Liaison',
     'Génération Liaison | Carnet de liaison gratuit': 'Génération Liaison | Free shared journal',
     'Installer l’application Android | Génération Liaison': 'Install the Android app | Génération Liaison',
     'Intervenants - Génération Liaison': 'Service providers - Génération Liaison',
@@ -2699,7 +2699,7 @@
     'Informations sur le carnet et les messages': 'About the journal and messages',
     'Informations sur les espaces': 'About the workspaces',
     'Choisissez votre espace': 'Choose your workspace',
-    'Génération Liaison aide les personnes accompagnées, leurs proches et les intervenants à partager des nouvelles et organiser le quotidien.': 'Génération Liaison helps people receiving support, their families and service providers share updates and organize everyday life.',
+    'Génération Liaison est un site et une application qui aident les seniors, les personnes accompagnées, leurs proches aidants et les intervenants à partager des nouvelles et organiser le quotidien.': 'Génération Liaison is a website and app that help older adults, people receiving support, family caregivers and service providers share updates and organize everyday life.',
     'Comptes exemples': 'Example accounts',
     'Découvrez les espaces à partir de profils fictifs, sans modifier votre compte.': 'Explore the workspaces using fictional profiles without changing your account.',
     'Voir les comptes exemples': 'View example accounts',
@@ -3115,12 +3115,18 @@
     'Sur iPhone : ajouter le site à l’écran d’accueil': 'On iPhone: add the website to your home screen',
     'Ce raccourci ouvre le site : il ne s’agit pas d’une application téléchargée. Les menus peuvent varier selon la version d’iOS.':
       'This shortcut opens the website; it is not a downloaded app. Menus may vary depending on the iOS version.',
+    'Aide pour retrouver le site sur iPhone': 'Help finding the website on iPhone',
+    'Ouvrez Safari': 'Open Safari',
+    'Touchez Partager': 'Tap Share',
+    'Ajoutez le raccourci': 'Add the shortcut',
     '1. Ouvrez Safari': '1. Open Safari',
     'Sur votre iPhone, ouvrez Génération Liaison dans Safari.': 'On your iPhone, open Génération Liaison in Safari.',
     '2. Touchez Partager': '2. Tap Share',
     'Touchez le bouton Partager : le carré avec une flèche vers le haut.': 'Tap the Share button: the square with an upward arrow.',
-    'Choisissez « Ajouter à l’écran d’accueil », puis touchez « Ajouter ». Faites défiler le menu si nécessaire.':
+    'Choisissez « Sur l’écran d’accueil » ou « Ajouter à l’écran d’accueil », puis touchez « Ajouter ». Faites défiler le menu si nécessaire.':
       'Choose “Add to Home Screen”, then tap “Add”. Scroll through the menu if necessary.',
+    'Si cette option n’apparaît pas, faites défiler le menu jusqu’en bas, touchez « Modifier les actions », puis ajoutez « Sur l’écran d’accueil ».':
+      'If this option does not appear, scroll to the bottom of the menu, tap “Edit Actions”, then add “Add to Home Screen”.',
     'Sur Android, vous pouvez aussi utiliser le menu à trois points de votre navigateur pour ajouter le site à l’écran d’accueil, ou télécharger l’application ci-dessous.':
       'On Android, you can also use your browser’s three-dot menu to add the website to your home screen, or download the app below.',
     'Sur iPhone, utilisez le site dans Safari : aucune application iOS native n’est proposée. Vous pouvez ajouter un raccourci à l’écran d’accueil en suivant les étapes ci-dessous.':

@@ -110,7 +110,7 @@ test('homepage introduces the service and offers clear entry points in both lang
 });
 
 test('homepage guides each audience and offers optional fictional everyday examples', () => {
-  const purpose = 'Génération Liaison aide les personnes accompagnées, leurs proches et les intervenants à partager des nouvelles et organiser le quotidien.';
+  const purpose = 'Génération Liaison est un site et une application qui aident les seniors, les personnes accompagnées, leurs proches aidants et les intervenants à partager des nouvelles et organiser le quotidien.';
   assert.ok(source.includes(`<p class="audience-purpose">${purpose}</p>`));
   const nav = source.slice(source.indexOf('<nav class="audience-guide"'), source.indexOf('</nav>', source.indexOf('<nav class="audience-guide"')));
   for (const id of ['espace-senior', 'espace-aidant', 'espace-pro', 'espace-etablissement', 'espace-soignant']) {
@@ -574,18 +574,22 @@ test('homepage exposes an indexable public agenda link', () => {
 });
 
 test('homepage metadata and reassurance match the updated presentation', () => {
-  assert.match(source, /<title>Génération Liaison \| Carnet de liaison gratuit sur le web et Android<\/title>/);
-  assert.match(source, /<meta name="description" content="Carnet de liaison gratuit sur le web et Android : partagez messages, rendez-vous et tâches/);
-  assert.match(source, /<meta property="og:title" content="Génération Liaison \| Carnet de liaison gratuit"/);
-  assert.match(source, /<meta property="og:description" content="Carnet de liaison gratuit sur le web et Android : partagez messages, rendez-vous et tâches/);
+  const title = 'Carnet de liaison pour seniors et aidants | Génération Liaison';
+  const description = 'Site et application gratuits pour seniors, aidants et proches : carnet de liaison, messages, rendez-vous et tâches sur le web et Android.';
+  assert.ok(source.includes(`<title>${title}</title>`));
+  assert.ok(source.includes(`<meta name="description" content="${description}"`));
+  assert.ok(source.includes(`<meta property="og:title" content="${title}"`));
+  assert.ok(source.includes(`<meta property="og:description" content="${description}"`));
   assert.match(source, /<meta property="og:image" content="https:\/\/generation-liaison\.fr\/logo-generation-liaison\.jpg"/);
   assert.match(source, /<meta property="og:image:alt" content="Logo Génération Liaison"/);
   assert.match(source, /<meta name="twitter:card" content="summary"/);
-  assert.match(source, /<meta name="twitter:title" content="Génération Liaison \| Carnet de liaison gratuit"/);
+  assert.ok(source.includes(`<meta name="twitter:title" content="${title}"`));
+  assert.ok(source.includes(`<meta name="twitter:description" content="${description}"`));
   assert.match(source, /"@type": "SoftwareApplication"/);
   const structuredDataMatch = source.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
   assert.ok(structuredDataMatch);
   const structuredData = JSON.parse(structuredDataMatch[1]);
+  assert.equal(structuredData.description, description);
   assert.equal(structuredData.applicationCategory, 'LifestyleApplication');
   assert.equal(structuredData.operatingSystem, 'Web browser, Android');
   assert.equal(structuredData.inLanguage, 'fr');

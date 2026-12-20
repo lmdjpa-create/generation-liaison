@@ -84,9 +84,15 @@ test('help search, language, printable guide and no-script fallback', { skip: !b
     await page.fill('#help-query', 'microphone');
     assert.equal(await page.evaluate("!document.getElementById('help-permissions').hidden"), true);
     assert.match(await page.text('#help-permissions'), /carnet personnel privé pendant 30 jours/);
+    await page.fill('#help-query', 'iphone modifier actions');
+    assert.equal(await page.evaluate("!document.getElementById('help-installation').hidden"), true);
+    assert.match(await page.text('#help-installation'), /Modifier les actions/);
     await page.fill('#help-query', 'introuvablexyz');
     await page.evaluate("window.generationLiaisonSetLanguage('en')");
     assert.equal(await page.text('h1'), 'Help centre');
+    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#help-installation ol > li > strong')].map(node => node.textContent)"),
+      ['Open Safari', 'Tap Share', 'Add the shortcut']);
+    assert.match(await page.text('#help-installation'), /Edit Actions.*Add to Home Screen/);
     assert.match(await page.text('#help-discoveries'), /Nothing is sent automatically/);
     assert.match(await page.text('#help-discoveries'), /reminders are off by default/);
     assert.match(await page.text('#help-password'), /valid for 15 minutes after the request\. Wait at least one minute/);
@@ -150,6 +156,10 @@ test('help search, language, printable guide and no-script fallback', { skip: !b
     await linked.evaluate("location.hash = 'guide'");
     await linked.wait("location.hash === '#guide'");
     assert.equal(await linked.evaluate("document.getElementById('help-query').value"), 'introuvablexyz');
+    await linked.evaluate("location.hash = 'help-installation'");
+    await linked.wait("document.getElementById('help-installation').open && !document.getElementById('help-installation').hidden");
+    assert.equal(await linked.evaluate("document.getElementById('help-query').value"), '');
+    assert.equal(await linked.evaluate("document.activeElement.matches('#help-installation > summary')"), true);
     for (const file of ['presentation-senior.html', 'presentation-proches.html']) {
       const presentation = await browser.page(`${origin}/${file}`, "document.readyState === 'complete'");
       assert.equal(await presentation.evaluate("!!document.querySelector('a[href=\"/centre-aide.html#help-association\"]')"), true);
