@@ -100,6 +100,16 @@
                 <label for="message">Message</label><textarea id="message" maxlength="500" aria-describedby="message-count message-count-help" required></textarea>
                 <p id="message-count">0 / 500 caractères</p>
                 <p id="message-count-help">Certains émojis comptent pour plusieurs caractères.</p>
+                <details id="post-ideas">
+                  <summary>Besoin d’une idée ?</summary>
+                  <p>Choisissez une question à adapter. Elle sera publique après validation : ne donnez pas de données personnelles.</p>
+                  <label class="post-idea-append"><input type="checkbox" id="post-idea-append"> Ajouter la question à la suite de mon texte</label>
+                  <div class="post-idea-actions">
+                    <button type="button" class="secondary" data-post-idea>Quelle musique aimeriez-vous faire découvrir ?</button>
+                    <button type="button" class="secondary" data-post-idea>Quel jeu aimiez-vous partager entre générations ?</button>
+                    <button type="button" class="secondary" data-post-idea>Quelle activité aimeriez-vous partager près de chez vous ?</button>
+                  </div>
+                </details>
                 <label for="post-category">Type de sortie ou de nouvelle (facultatif)</label>
                 <select id="post-category">
                   <option value="">Non précisé</option><option value="rencontre">Rencontre ou café</option><option value="bal">Bal</option>
@@ -197,6 +207,7 @@
           </div>
         </div>
         <p>Messages, photos, vidéos et annonces entre voisins apparaissent ici après validation, des plus récentes aux plus anciennes par défaut.</p>
+        <a class="feed-shortcut" id="skip-feed" href="#events">Aller à l’agenda et aux services ↓</a>
         <nav class="feed-tabs" aria-label="Choisir le fil des nouvelles">
           <button type="button" class="feed-filter active" data-filter="tous" aria-pressed="true">Toutes les nouvelles</button>
           <button type="button" class="feed-filter" data-filter="suivis" aria-pressed="false">Personnes suivies</button>
@@ -259,7 +270,7 @@
           <button type="button" class="secondary" id="load-more" hidden>Afficher plus de publications</button>
           <a class="back-to-feed" href="#feed-title">↑ Retour au début des publications</a>
         </div>
-        <section id="events" class="events events-card" aria-labelledby="events-title">
+        <section id="events" class="events events-card" aria-labelledby="events-title" tabindex="-1">
           <span class="eyebrow" id="events-title">SORTIR PRÈS DE CHEZ VOUS</span>
           <p class="events-card-intro">Envie de découvrir ce qui se passe près de chez vous ?</p>
           <p>Recherchez par commune ou code postal, consultez les brocantes et explorez les agendas locaux.</p>

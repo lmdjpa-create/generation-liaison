@@ -226,7 +226,8 @@ test('publication sort menus preserve filters, reset correctly and ignore late r
     await page.select('#feed-category', 'bal');
     await page.wait("document.querySelectorAll('#feed .post').length === 2");
     await page.select('#feed-format', 'service');
-    await page.wait("document.querySelectorAll('#feed .post').length === 0");
+    await page.wait("document.querySelector('#feed-first .empty-feed button')?.textContent === 'Retirer le filtre de format ou sujet'");
+    assert.equal(await page.evaluate("document.querySelectorAll('#feed .post').length"), 0);
     assert.match(await page.text('#feed-scope'), /Services entre voisins/);
     await page.clickText('#feed-first', 'Retirer le filtre de format ou sujet');
     await page.wait("document.querySelectorAll('#feed .post').length === 2");
@@ -1103,6 +1104,7 @@ test('heart and favorites work in the local interface and remain private per acc
     const page = await browser.page(app.origin, "document.querySelector('#feed .post-reactions')");
     const like = '#feed .post-reactions [data-kind=like]';
     const favorite = '#feed .post-reactions [data-kind=favorite]';
+    assert.equal(await page.evaluate(`document.querySelector(${JSON.stringify(like)}).getAttribute('aria-label')`), 'J’aime (0) — publication de Camille : Nouvelle à aimer');
     await page.click(like);
     assert.match(await page.text('#status'), /Connectez-vous/);
     assert.equal(await page.evaluate("document.activeElement.id"), 'email');
@@ -1110,14 +1112,18 @@ test('heart and favorites work in the local interface and remain private per acc
     await page.fill('#password', 'mot-de-passe-valide');
     await page.click('#register');
     await page.wait("!document.getElementById('signed-in').hidden && document.querySelector('#feed .post-reactions [data-kind=like]')");
+    assert.equal(await page.evaluate("[...document.querySelectorAll('#feed .post-controls button')].find(button => button.textContent === 'Signaler').getAttribute('aria-label')"), 'Signaler — publication de Camille : Nouvelle à aimer');
     await page.click(like);
     await page.wait("document.querySelector('#feed .post-reactions [data-kind=like]').getAttribute('aria-pressed') === 'true'");
     assert.match(await page.text(like), /J’aime \(1\)/);
+    assert.equal(await page.evaluate(`document.querySelector(${JSON.stringify(like)}).getAttribute('aria-label')`), 'J’aime (1) — publication de Camille : Nouvelle à aimer');
     await page.click(favorite);
     await page.wait("document.querySelector('#feed .post-reactions [data-kind=favorite]')?.getAttribute('aria-pressed') === 'true'");
+    assert.equal(await page.evaluate(`document.querySelector(${JSON.stringify(favorite)}).getAttribute('aria-label')`), 'Retirer des favoris — publication de Camille : Nouvelle à aimer');
     await page.click('#my-favorites summary');
     await page.wait("document.getElementById('favorites-list').textContent.includes('Nouvelle à aimer')");
     assert.equal(await page.evaluate("document.querySelector('#favorites-list [data-kind=like]').getAttribute('aria-pressed')"), 'true');
+    assert.equal(await page.evaluate("document.querySelector('#favorites-list [data-kind=like]').getAttribute('aria-label')"), 'J’aime (1) — publication de Camille : Nouvelle à aimer');
     await page.click('#favorites-list [data-kind=favorite]');
     await page.wait("document.getElementById('favorites-status').textContent.includes('pas encore de favoris')");
     assert.equal(await page.evaluate("document.activeElement.parentElement.id"), 'my-favorites');
@@ -1156,6 +1162,24 @@ test('heart and favorites work in the local interface and remain private per acc
     assert.match(await page.text(like), /J’aime \(1\)/);
     await page.click('#my-favorites summary');
     await page.wait("document.getElementById('favorites-status').textContent.includes('pas encore de favoris')");
+  } finally { await browser.close(); await app.close(); }
+});
+
+test('reaction labels distinguish publications by the same author and truncate long text safely', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    await app.request('/api/register', { method: 'POST', data: { email: 'lecteur-actions@example.test', password: 'mot-de-passe-valide' } });
+    const owner = app.store.db.prepare('SELECT id FROM accounts WHERE email=?').get('lecteur-actions@example.test').id;
+    const insert = app.store.db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,status,created_at) VALUES (?,?,?,?,?,'published',?)");
+    insert.run('label-1', owner, 'Camille', 'Lyon', 'Une première nouvelle', '2027-01-01');
+    insert.run('label-2', owner, 'Camille', 'Lyon', '😊'.repeat(61), '2027-01-01');
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.wait("document.querySelectorAll('#feed .post').length === 2");
+    const labels = await page.evaluate("[...document.querySelectorAll('#feed [data-kind=like]')].map(button => button.getAttribute('aria-label'))");
+    assert.ok(labels.includes('J’aime (0) — publication de Camille : Une première nouvelle'));
+    assert.ok(labels.includes(`J’aime (0) — publication de Camille : ${'😊'.repeat(60)}…`));
+    assert.deepEqual(page.errors, []);
   } finally { await browser.close(); await app.close(); }
 });
 
@@ -1251,7 +1275,7 @@ test('feed retries failed loads without losing filters or repeating publications
     await app.request('/api/register', { method: 'POST', data: { email: 'fil-reessai@example.test', password: 'mot-de-passe-valide' } });
     const owner = app.store.db.prepare('SELECT id FROM accounts WHERE email=?').get('fil-reessai@example.test').id;
     const insert = app.store.db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,status,created_at,category,topic) VALUES (?,?,?,?,?,'published',?,?,?)");
-    for (let i = 0; i < 101; i++) insert.run(`retry-feed-${i}`, owner, 'Camille', 'Lyon', `Nouvelle ${i}`, '2027-01-01', 'bal', 'service');
+    for (let i = 0; i < 102; i++) insert.run(`retry-feed-${i}`, owner, 'Camille', 'Lyon', `Nouvelle ${i}`, '2027-01-01', 'bal', 'service');
     const page = await browser.page(app.origin, "document.readyState === 'complete'");
     await page.wait("document.querySelectorAll('#feed .post').length === 100");
     await page.click('#feed-tools summary');
@@ -1281,6 +1305,18 @@ test('feed retries failed loads without losing filters or repeating publications
     await page.wait("document.getElementById('feed-count').textContent.includes('Impossible')");
     assert.equal(await page.evaluate("document.querySelectorAll('#feed .post').length"), 100);
     assert.equal(await page.evaluate("document.getElementById('load-more').disabled"), false);
+    await page.click('#load-more');
+    await page.wait("document.querySelectorAll('#feed .post').length === 102");
+    assert.equal(await page.evaluate("new Set([...document.querySelectorAll('#feed .post p')].map(p => p.textContent)).size"), 102);
+    await page.click('#refresh-feed');
+    await page.wait("document.querySelectorAll('#feed .post').length === 100 && !document.getElementById('load-more').hidden");
+    const cursor = (await app.request('/api/posts?format=service&category=bal')).body.nextCursor;
+    app.store.db.prepare("UPDATE posts SET status='removed' WHERE id=?").run(cursor);
+    await page.click('#load-more');
+    await page.wait("document.getElementById('status').textContent.includes('Le fil a changé')");
+    assert.equal(await page.evaluate("document.querySelectorAll('#feed .post').length"), 100);
+    assert.match(await page.text('#feed-scope'), /Bals.*Services entre voisins/);
+    assert.equal(await page.evaluate("document.getElementById('load-more').hidden"), false);
     await page.click('#load-more');
     await page.wait("document.querySelectorAll('#feed .post').length === 101");
     assert.equal(await page.evaluate("new Set([...document.querySelectorAll('#feed .post p')].map(p => p.textContent)).size"), 101);
@@ -1936,6 +1972,35 @@ test('removing a file does not cancel an upload already in progress', { skip: !b
   } finally { await browser.close(); await app.close(); }
 });
 
+test('feed reports unreadable media and clears the message when it becomes available', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    await app.request('/api/register', { method: 'POST', data: { email: 'media-erreur@example.test', password: 'mot-de-passe-valide' } });
+    const owner = app.store.db.prepare('SELECT id FROM accounts WHERE email=?').get('media-erreur@example.test').id;
+    const imageId = '95d5bb0a-0000-4000-8000-000000000001';
+    const videoId = '95d5bb0a-0000-4000-8000-000000000002';
+    const insert = app.store.db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,status,created_at) VALUES (?,?,?,?,?,'published',?)");
+    insert.run(imageId, owner, 'Camille', 'Lyon', 'Photo', '2027-01-01');
+    insert.run(videoId, owner, 'Camille', 'Lyon', 'Vidéo', '2027-01-01');
+    app.store.db.prepare("INSERT INTO post_images(post_id,content_type,content) VALUES (?,'image/png',?)").run(imageId, Buffer.from('incorrect'));
+    app.store.db.prepare("INSERT INTO post_videos(post_id,content_type,content) VALUES (?,'video/webm',?)").run(videoId, Buffer.from('incorrect'));
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.wait("document.querySelector('#feed .post > img') && document.querySelector('#feed .post > video')");
+    await page.evaluate("document.querySelector('#feed .post > img').scrollIntoView(); document.querySelector('#feed .post > video').load()");
+    await page.wait("document.querySelector('#feed .post > img + .media-status').textContent.includes('Impossible d’afficher la photo')");
+    await page.wait("document.querySelector('#feed .post > video + .media-status').textContent.includes('Impossible d’afficher la vidéo')");
+    assert.equal(await page.evaluate("document.querySelector('#feed .post > img + .media-status').getAttribute('role')"), 'status');
+    const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZQmcAAAAASUVORK5CYII=', 'base64');
+    app.store.db.prepare('UPDATE post_images SET content=? WHERE post_id=?').run(photo, imageId);
+    app.store.db.prepare('UPDATE post_videos SET content=? WHERE post_id=?').run(fs.readFileSync(path.join(__dirname, '..', 'media', 'exemple-1.webm')), videoId);
+    await page.evaluate("document.querySelector('#feed .post > img').src += '?retry=1'; document.querySelector('#feed .post > video').src += '?retry=1'; document.querySelector('#feed .post > video').load()");
+    await page.wait("document.querySelector('#feed .post > img').naturalWidth > 0 && !document.querySelector('#feed .post > img + .media-status').textContent");
+    await page.wait("document.querySelector('#feed .post > video').readyState >= 2 && !document.querySelector('#feed .post > video + .media-status').textContent");
+    assert.deepEqual(page.errors, []);
+  } finally { await browser.close(); await app.close(); }
+});
+
 test('local interface submits and displays a moderated photo', { skip: !browserPath, timeout: 60000 }, async () => {
   const app = await setup();
   const browser = await launchBrowser();
@@ -2058,6 +2123,85 @@ test('service drafts stay private and use conflict-safe revisions', async () => 
     assert.notEqual(recreated.body.revision, first);
     assert.equal((await app.request('/api/service-draft', { method: 'DELETE', token: alice, data: { revision: first } })).status, 409);
   } finally { await app.close(); }
+});
+
+test('conversation ideas preserve drafts and are never submitted automatically', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.viewport(320, 800);
+    await page.click('#account-details summary');
+    await page.fill('#email', 'idees-conversation@example.test');
+    await page.fill('#password', 'mot-de-passe-valide');
+    await page.click('#register');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    await page.fill('#alias', 'Camille');
+    await page.fill('#city', 'Lyon');
+    await page.select('#post-topic', 'service');
+    await page.click('#post-ideas summary');
+    await page.click('#post-ideas button:nth-child(1)');
+    const first = 'Quelle musique aimeriez-vous faire découvrir ?';
+    const second = 'Quel jeu aimiez-vous partager entre générations ?';
+    const third = 'Quelle activité aimeriez-vous partager près de chez vous ?';
+    assert.equal(await page.evaluate("document.getElementById('message').value"), first);
+    assert.equal(await page.text('#message-count'), `${first.length} / 500 caractères`);
+    assert.equal(await page.evaluate('document.activeElement.id'), 'message');
+    await page.click('#post-preview');
+    await page.evaluate('window.confirm = () => false');
+    await page.click('#post-ideas button:nth-child(2)');
+    assert.equal(await page.evaluate("document.getElementById('message').value"), first);
+    assert.equal(await page.evaluate("document.getElementById('post-preview-result').hidden"), false);
+    await page.evaluate('window.confirm = () => true');
+    await page.click('#post-ideas button:nth-child(2)');
+    assert.equal(await page.evaluate("document.getElementById('message').value"), second);
+    assert.equal(await page.evaluate("document.getElementById('post-topic').value"), 'service');
+    assert.equal(await page.evaluate("document.getElementById('post-preview-result').hidden"), true);
+    assert.equal(app.store.db.prepare('SELECT count(*) AS total FROM posts').get().total, 0);
+    await page.click('#post-preview');
+    await page.click('#post-idea-append');
+    assert.equal(await page.evaluate("document.getElementById('post-preview-result').hidden"), false);
+    await page.click('#post-ideas button:nth-child(3)');
+    assert.equal(await page.evaluate("document.getElementById('message').value"), `${second}\n\n${third}`);
+    assert.equal(await page.text('#message-count'), `${second.length + 2 + third.length} / 500 caractères`);
+    const fits = 'x'.repeat(500 - 2 - third.length);
+    await page.fill('#message', fits);
+    await page.click('#post-ideas button:nth-child(3)');
+    assert.equal(await page.evaluate("document.getElementById('message').value.length"), 500);
+    assert.equal(await page.text('#message-count'), '500 / 500 caractères');
+    const tooLong = 'x'.repeat(500 - 1 - third.length);
+    await page.fill('#message', tooLong);
+    await page.click('#post-preview');
+    await page.click('#post-ideas button:nth-child(3)');
+    assert.equal(await page.evaluate("document.getElementById('message').value"), tooLong);
+    assert.equal(await page.evaluate("document.getElementById('post-preview-result').hidden"), false);
+    assert.match(await page.text('#post-status'), /Raccourcissez votre texte/);
+    await page.fill('#message', second);
+    await page.click('#post-idea-append');
+    await page.evaluate(`window.originalFetch = window.fetch;
+      window.fetch = async (...args) => {
+        if (args[0] === '/api/posts' && args[1]?.method === 'POST') {
+          window.ideaWaiting = true;
+          await new Promise(resolve => { window.releaseIdeaPost = resolve; });
+        }
+        return window.originalFetch(...args);
+      }`);
+    await page.click('#post-form button[type=submit]');
+    await page.wait('window.ideaWaiting === true');
+    await page.click('#post-ideas button:nth-child(3)');
+    await page.evaluate('window.releaseIdeaPost()');
+    await page.wait("document.getElementById('post-status').textContent.includes('nouvelle saisie est conservée')");
+    assert.equal(await page.evaluate("document.getElementById('message').value"), third);
+    assert.equal(await page.text('#message-count'), `${third.length} / 500 caractères`);
+    assert.deepEqual({ ...app.store.db.prepare('SELECT text,status FROM posts').get() }, { text: second, status: 'pending' });
+    assert.equal((await app.request('/api/posts')).body.posts.length, 0);
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth > innerWidth'), false);
+    await page.click('#logout');
+    await page.wait("document.getElementById('signed-in').hidden");
+    assert.equal(await page.evaluate("document.getElementById('post-ideas').open"), false);
+    assert.equal(await page.evaluate("document.getElementById('message').value"), '');
+    assert.deepEqual(page.errors, []);
+  } finally { await browser.close(); await app.close(); }
 });
 
 test('a neighbour service can be prepared for the common feed without publishing the draft automatically', { skip: !browserPath, timeout: 60000 }, async () => {
@@ -3456,6 +3600,13 @@ test('homepage shows a continuous paginated feed before the other sections', { s
     assert.equal(await page.evaluate("document.querySelectorAll('#feed .ad').length"), 10);
     assert.equal(await page.evaluate("document.querySelector('#feed-rest .post:nth-last-child(2)').previousElementSibling.className"), 'ad');
     assert.equal(await page.evaluate("document.getElementById('load-more').hidden"), true);
+    await page.viewport(320, 800);
+    const feedRequests = page.requests.filter(request => request.url.includes('/api/posts')).length;
+    await page.click('#skip-feed');
+    await page.wait("location.hash === '#events' && document.activeElement.id === 'events'");
+    assert.ok(await page.evaluate("document.getElementById('events').getBoundingClientRect().top >= 0 && document.getElementById('events').getBoundingClientRect().top < innerHeight"));
+    assert.equal(await page.evaluate("document.querySelectorAll('#feed .post').length"), 102);
+    assert.equal(page.requests.filter(request => request.url.includes('/api/posts')).length, feedRequests);
     await page.click('.back-to-feed');
     await page.wait("location.hash === '#feed-title' && document.activeElement.id === 'feed-title'");
     assert.equal(await page.evaluate("document.getElementById('feed-title').getBoundingClientRect().top < 100"), true);

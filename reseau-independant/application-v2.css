@@ -55,8 +55,8 @@ section, .ad, .navigation { background: white; border: 1px solid #d5e0e3; border
 #feed-title, #announcements-title { scroll-margin-top: 1rem; }
 .feed-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: 1rem; }
 .feed-actions button { margin: 0; }
-.back-to-feed, .external-agenda-link { display: inline-flex; align-items: center; min-height: 44px; padding: .5rem 1rem; border: 1px solid #185b72; border-radius: .6rem; color: #185b72; background: white; text-decoration: none; font-weight: 650; }
-.back-to-feed:hover, .external-agenda-link:hover { background: #edf5f4; }
+.back-to-feed, .feed-shortcut, .external-agenda-link { display: inline-flex; align-items: center; min-height: 44px; padding: .5rem 1rem; border: 1px solid #185b72; border-radius: .6rem; color: #185b72; background: white; text-decoration: none; font-weight: 650; }
+.back-to-feed:hover, .feed-shortcut:hover, .external-agenda-link:hover { background: #edf5f4; }
 .feed-search { margin: 1rem 0; }
 .feed-overview { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .8rem 1rem; border: 1px solid #d5e0e3; border-radius: .7rem; background: #f7fafb; overflow-wrap: anywhere; }
 .feed-overview p { margin: .15rem 0; }
@@ -101,6 +101,12 @@ input, textarea, select, button { font: inherit; }
 input, textarea, select { display: block; width: 100%; padding: .6rem; border: 1px solid #90a8b1; border-radius: .5rem; color: inherit; background: #fff; }
 textarea { min-height: 7rem; resize: vertical; }
 #message-count, #message-count-help { margin: .25rem 0; color: #526a72; }
+#post-ideas { margin-top: .8rem; }
+#post-ideas summary { min-height: 44px; padding: .6rem 0; color: #185b72; cursor: pointer; font-weight: 700; }
+.post-idea-append { display: flex; align-items: center; gap: .5rem; min-height: 44px; margin: .5rem 0; }
+.post-idea-append input { width: auto; margin: 0; }
+.post-idea-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.post-idea-actions button { margin: 0; text-align: left; }
 button { min-height: 44px; margin-top: .8rem; padding: .5rem 1rem; border: 1px solid #185b72; border-radius: .6rem; color: #fff; background: #185b72; cursor: pointer; font-weight: 650; }
 button.secondary { color: #185b72; background: white; }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
@@ -129,6 +135,8 @@ button.secondary { color: #185b72; background: white; }
 .post-city-button { max-width: 100%; overflow-wrap: anywhere; text-align: left; }
 .post video { display: block; width: min(100%, 560px); max-height: 520px; margin-top: .8rem; background: #102b31; border-radius: .6rem; }
 .post img { display: block; max-width: 100%; max-height: 520px; margin-top: .8rem; border-radius: .6rem; }
+.media-status { display: block; margin-top: .5rem; color: #824619; }
+.media-status:empty { display: none; }
 .post-category { background: #e2f1ed; }
 .empty-feed { margin-top: 1rem; padding: 1.4rem; border: 1px dashed #aec8c9; border-radius: .8rem; background: #f4faf9; }
 .empty-feed p { margin-bottom: 0; }
