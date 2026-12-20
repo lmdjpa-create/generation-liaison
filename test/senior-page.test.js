@@ -2445,7 +2445,7 @@ test('senior tabs retain controls and results', () => {
   assert.match(directory, /<details class="senior-tab-disclosure">\s*<summary>[\s\S]*?Mes demandes de rendez-vous<\/summary>[\s\S]*?id="directory-requester-bookings"[\s\S]*?<\/details>/);
   assert.equal((directory.match(/<details class="senior-tab-disclosure">/g) || []).length, 3);
   assert.match(source, /#screen-directory \.senior-tab-disclosure > summary,[\s\S]*?display:\s*flex;/);
-  assert.match(contacts, /<details class="senior-tab-disclosure">[\s\S]*?id="add-app-contact-form"[\s\S]*?<\/details>[\s\S]*?<details class="senior-tab-disclosure">[\s\S]*?id="contacts-list"[\s\S]*?<\/details>/);
+  assert.match(contacts, /<details class="senior-tab-disclosure" id="contacts-add-details">[\s\S]*?id="add-app-contact-form"[\s\S]*?<\/details>[\s\S]*?<details class="senior-tab-disclosure">[\s\S]*?id="contacts-list"[\s\S]*?<\/details>/);
   assert.match(agenda, /<details class="senior-tab-disclosure" id="agenda-calendar-details">[\s\S]*?id="calendar-selected-day"[\s\S]*?<\/details>/);
   assert.match(agenda, /<details class="senior-tab-disclosure">[\s\S]*?Modifications depuis Google<\/summary>[\s\S]*?id="calendar-google-requests"[\s\S]*?<\/details>/);
   for (const role of ['senior', 'aidant', 'pro']) {

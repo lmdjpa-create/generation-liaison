@@ -3353,6 +3353,7 @@ test('message writing assistance requires explicit confirmation and never sends 
   process.env.OPENAI_API_KEY = 'test-key';
   try {
     const path = '/api/messages/rewrite';
+    const messageCount = (await db.query('SELECT COUNT(*)::int AS count FROM app_private_messages')).rows[0].count;
     assert.equal((await request(path, { user: aidant, body: { message: 'Bonjour', confirmed: true } })).status, 403);
     assert.equal((await request(path, { user: senior, body: { message: 'Bonjour' } })).status, 400);
     assert.equal((await request(path, { user: professional, body: { message: 'Bonjour', confirmed: true } })).status, 403);
@@ -3372,7 +3373,7 @@ test('message writing assistance requires explicit confirmation and never sends 
     assert.equal(proResult.data.suggestion, 'Bonjour, comment allez-vous ?');
     assert.equal(sentPayload.store, false);
     assert.deepEqual(sentPayload.input, [{ role: 'user', content: 'Je passe demain.' }]);
-    assert.equal((await db.query('SELECT COUNT(*)::int AS count FROM app_private_messages')).rows[0].count, 0);
+    assert.equal((await db.query('SELECT COUNT(*)::int AS count FROM app_private_messages')).rows[0].count, messageCount);
   } finally {
     global.fetch = originalFetch;
     if (oldKey === undefined) delete process.env.OPENAI_API_KEY;
