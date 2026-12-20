@@ -290,10 +290,13 @@ test('public help page describes its content', async () => {
   assert.match(html, /Comment demander l’accès au profil d’un proche/);
   const installation = html.match(/<details id="help-installation">([\s\S]*?)<\/details>/)?.[1];
   assert.ok(installation);
-  assert.match(installation, /1\. Ouvrez Safari/);
-  assert.match(installation, /2\. Touchez Partager/);
+  assert.match(installation, /<strong>Ouvrez Safari<\/strong>/);
+  assert.match(installation, /<strong>Touchez Partager<\/strong>/);
+  assert.match(installation, /<strong>Ajoutez le raccourci<\/strong>/);
   assert.match(installation, /Ajouter à l’écran d’accueil/);
   assert.match(installation, /aucune application iOS native n’est proposée/);
+  const homepage = fs.readFileSync(path.join(projectRoot, 'index.html'), 'utf8');
+  assert.match(homepage, /href="\/centre-aide\.html#help-installation"/);
 });
 
 test('public page sharing metadata matches the page title, description and canonical URL', async () => {

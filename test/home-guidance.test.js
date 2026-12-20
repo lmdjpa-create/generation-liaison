@@ -96,6 +96,7 @@ test('homepage guidance and fictional Lia examples work without personal input',
     assert.equal(await page.evaluate("document.querySelectorAll('.lia-demo input, .lia-demo textarea, .lia-demo form').length"), 0);
     assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
     await page.evaluate("window.generationLiaisonSetLanguage('en')");
+    assert.match(await page.text('.install-guide'), /Edit Actions.*Add to Home Screen/);
     assert.equal(await page.text('.gl-more-links > summary'), 'More');
     assert.equal(await page.text('.gl-links-row > a[href="/evenements/"]'), 'Events near you');
     assert.equal(await page.text('.audience-header-actions a[href="/evenements/"]'), 'Discover events near you');

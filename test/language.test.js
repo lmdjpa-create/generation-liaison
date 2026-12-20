@@ -33,13 +33,19 @@ test('discovery browsing and conversation prompts translate to English', () => {
 
 test('iPhone installation steps explain the Safari shortcut in English', () => {
   const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('Aide pour retrouver le site sur iPhone'), 'Help finding the website on iPhone');
+  assert.equal(translate('Ouvrez Safari'), 'Open Safari');
+  assert.equal(translate('Touchez Partager'), 'Tap Share');
+  assert.equal(translate('Ajoutez le raccourci'), 'Add the shortcut');
   assert.equal(translate('1. Ouvrez Safari'), '1. Open Safari');
   assert.equal(translate('Sur votre iPhone, ouvrez Génération Liaison dans Safari.'), 'On your iPhone, open Génération Liaison in Safari.');
   assert.equal(translate('2. Touchez Partager'), '2. Tap Share');
   assert.equal(translate('Touchez le bouton Partager : le carré avec une flèche vers le haut.'), 'Tap the Share button: the square with an upward arrow.');
   assert.equal(translate('3. Ajoutez le raccourci'), '3. Add the shortcut');
-  assert.equal(translate('Choisissez « Ajouter à l’écran d’accueil », puis touchez « Ajouter ». Faites défiler le menu si nécessaire.'),
+  assert.equal(translate('Choisissez « Sur l’écran d’accueil » ou « Ajouter à l’écran d’accueil », puis touchez « Ajouter ». Faites défiler le menu si nécessaire.'),
     'Choose “Add to Home Screen”, then tap “Add”. Scroll through the menu if necessary.');
+  assert.equal(translate('Si cette option n’apparaît pas, faites défiler le menu jusqu’en bas, touchez « Modifier les actions », puis ajoutez « Sur l’écran d’accueil ».'),
+    'If this option does not appear, scroll to the bottom of the menu, tap “Edit Actions”, then add “Add to Home Screen”.');
 });
 
 test('coordination and Lia question templates translate to English', () => {
