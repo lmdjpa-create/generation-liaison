@@ -29,11 +29,29 @@ const headers = {
 };
 
 const maxVideoBytes = 20 * 1024 * 1024;
+const maxProfilePhotoBytes = 5 * 1024 * 1024;
+const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
+function validImage(type, content) {
+  return type === 'image/jpeg' ? content.length >= 3 && content.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))
+    : type === 'image/png' ? content.length >= 8 && content.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+    : type === 'image/webp' && content.length >= 12 && content.toString('ascii', 0, 4) === 'RIFF' && content.toString('ascii', 8, 12) === 'WEBP';
+}
 const categories = ['rencontre', 'bal', 'soiree', 'promenade', 'atelier', 'nouvelle', 'autre'];
 function postCategory(value) {
   if (value === undefined || value === '') return null;
   if (!categories.includes(value)) fail(400, 'category', 'Type de sortie invalide.');
   return value;
+}
+function postTopic(value) {
+  if (value === undefined || value === '') return null;
+  if (!['service', 'troc'].includes(value)) fail(400, 'topic', 'Sujet de publication invalide.');
+  return value;
+}
+function feedFormat(values) {
+  if (values.length > 1 || (values.length && !['photo', 'video', 'event', 'service', 'troc'].includes(values[0]))) {
+    fail(400, 'filter', 'Format de publication invalide.');
+  }
+  return values[0] || '';
 }
 function categoryFilter(values) {
   if (values.length > 1 || (values.length && ![...categories, 'non-classe'].includes(values[0]))) {
@@ -87,19 +105,21 @@ function omitEmptyEventLink(post) {
   if (post.event_date === null) delete post.event_date;
   if (post.source_link === null) delete post.source_link;
   if (post.category === null) delete post.category;
+  if (post.topic === null) delete post.topic;
   if (!post.has_image) delete post.has_image;
+  if (!post.has_profile_photo) delete post.has_profile_photo;
   return post;
 }
 function logInternalError(error) {
   const code = error && typeof error.code === 'string' && /^[A-Z0-9_]{1,60}$/u.test(error.code) ? error.code : 'INTERNAL';
   console.error('Erreur interne du réseau local.', code);
 }
-async function mediaBody(req) {
+async function mediaBody(req, maxBytes = maxVideoBytes) {
   const chunks = [];
   let length = 0;
   for await (const chunk of req) {
     length += chunk.length;
-    if (length > maxVideoBytes) fail(413, 'too_large', 'Fichier trop volumineux (20 Mo maximum).');
+    if (length > maxBytes) fail(413, 'too_large', `Fichier trop volumineux (${maxBytes / 1024 / 1024} Mo maximum).`);
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);
@@ -186,16 +206,22 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
   const personalReaction = db.prepare(`SELECT
     EXISTS(SELECT 1 FROM post_likes WHERE account_id=? AND post_id=?) AS liked,
     EXISTS(SELECT 1 FROM post_favorites WHERE account_id=? AND post_id=?) AS favorite`);
+  const personalFollow = db.prepare(`SELECT owner_id=? AS own,
+    EXISTS(SELECT 1 FROM account_follows WHERE follower_id=? AND followed_id=posts.owner_id) AS following
+    FROM posts WHERE id=?`);
   function withPersonalReactions(posts, accountId) {
     if (!accountId) return posts;
     return posts.map(post => {
       const state = personalReaction.get(accountId, post.id, accountId, post.id);
-      return { ...post, liked: Boolean(state.liked), favorite: Boolean(state.favorite) };
+      const follow = personalFollow.get(accountId, accountId, post.id);
+      return { ...post, liked: Boolean(state.liked), favorite: Boolean(state.favorite),
+        own: Boolean(follow.own), following: Boolean(follow.following) };
     });
   }
-  const feedFields = `posts.id,posts.alias,posts.city,posts.text,posts.type,posts.created_at,posts.source_link,posts.category,
+  const feedFields = `posts.id,posts.alias,posts.city,posts.text,posts.type,posts.created_at,posts.source_link,posts.category,posts.topic,
     EXISTS(SELECT 1 FROM post_videos WHERE post_id=posts.id) AS has_video,
     EXISTS(SELECT 1 FROM post_images WHERE post_id=posts.id) AS has_image,
+    EXISTS(SELECT 1 FROM profile_photos WHERE account_id=posts.owner_id AND status='published') AS has_profile_photo,
     (SELECT event_link FROM event_announcements WHERE post_id=posts.id) AS event_link,
     (SELECT event_date FROM event_announcements WHERE post_id=posts.id) AS event_date,
     (SELECT COUNT(*) FROM post_likes WHERE post_id=posts.id) AS likes_count`;
@@ -254,6 +280,39 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
       if (url.pathname === '/api/me' && req.method === 'GET') {
         return send(200, publicUser(account(req).account));
       }
+      if (url.pathname === '/api/profile-photo' && req.method === 'GET') {
+        const { account: user } = account(req);
+        const rows = db.prepare('SELECT status FROM profile_photos WHERE account_id=?').all(user.id);
+        return send(200, { published: rows.some(row => row.status === 'published'), pending: rows.some(row => row.status === 'pending') });
+      }
+      if (url.pathname === '/api/profile-photo' && req.method === 'POST') {
+        const { account: user } = account(req, false, true);
+        const type = req.headers['content-type'];
+        if (!imageTypes.includes(type)) fail(415, 'content_type', 'Choisissez une photo JPEG, PNG ou WebP.');
+        if (Number(req.headers['content-length']) > maxProfilePhotoBytes) fail(413, 'too_large', 'Fichier trop volumineux (5 Mo maximum).');
+        const content = await mediaBody(req, maxProfilePhotoBytes);
+        account(req, false, true);
+        if (!validImage(type, content)) fail(400, 'image', 'Le fichier ne correspond pas au format indiqué.');
+        store.transaction(() => {
+          actionLimit(user.id, 'profile_photo', 10);
+          db.prepare("DELETE FROM profile_photos WHERE account_id=? AND status='pending'").run(user.id);
+          db.prepare("INSERT INTO profile_photos(id,account_id,status,content_type,content,created_at) VALUES (?,?,'pending',?,?,?)")
+            .run(randomUUID(), user.id, type, content, timestamp());
+        });
+        return send(201, { status: 'pending' });
+      }
+      if (url.pathname === '/api/profile-photo' && req.method === 'DELETE') {
+        const { account: user } = account(req);
+        db.prepare('DELETE FROM profile_photos WHERE account_id=?').run(user.id);
+        return send(200, { removed: true });
+      }
+      const ownProfilePhoto = url.pathname.match(/^\/api\/profile-photo\/(pending|published)$/u);
+      if (ownProfilePhoto && req.method === 'GET') {
+        const { account: user } = account(req);
+        const photo = db.prepare('SELECT content_type,content FROM profile_photos WHERE account_id=? AND status=?').get(user.id, ownProfilePhoto[1]);
+        if (!photo) fail(404, 'not_found', 'Photo introuvable.');
+        return sendVideo(req, res, photo.content, photo.content_type);
+      }
       if (url.pathname === '/api/favorites' && req.method === 'GET') {
         const { account: user } = account(req);
         const cursors = url.searchParams.getAll('before');
@@ -270,6 +329,51 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
         const hasMore = posts.length > 20;
         if (hasMore) posts.pop();
         return send(200, { posts: withPersonalReactions(posts.map(omitEmptyEventLink), user.id), nextCursor: hasMore ? posts[posts.length - 1].id : null });
+      }
+      if (url.pathname === '/api/following' && req.method === 'GET') {
+        const { account: user } = account(req);
+        const values = url.searchParams.getAll('before');
+        if ([...url.searchParams.keys()].some(key => key !== 'before') || values.length > 1 ||
+            (values.length && !/^[a-f0-9-]{36}$/iu.test(values[0]))) fail(400, 'filter', 'Recherche invalide.');
+        const cursor = values.length ? db.prepare('SELECT id,created_at FROM account_follows WHERE follower_id=? AND id=?').get(user.id, uuid(values[0])) : null;
+        if (values.length && !cursor) fail(409, 'changed', 'Vos abonnements ont changé. Actualisez la liste.');
+        const follows = db.prepare(`SELECT f.id,p.alias,p.city FROM account_follows f
+          LEFT JOIN posts p ON p.id=(SELECT id FROM posts WHERE owner_id=f.followed_id AND status='published' ORDER BY created_at DESC,id DESC LIMIT 1)
+          WHERE f.follower_id=? AND (?='' OR (f.created_at,f.id) < (?,?))
+          ORDER BY f.created_at DESC,f.id DESC LIMIT 21`)
+          .all(user.id, cursor ? cursor.id : '', cursor ? cursor.created_at : '', cursor ? cursor.id : '');
+        const hasMore = follows.length > 20;
+        if (hasMore) follows.pop();
+        return send(200, { follows, nextCursor: hasMore ? follows[follows.length - 1].id : null });
+      }
+      const following = url.pathname.match(/^\/api\/following\/([^/]+)$/u);
+      if (following && req.method === 'DELETE') {
+        const { account: user } = account(req);
+        const result = db.prepare('DELETE FROM account_follows WHERE follower_id=? AND id=?').run(user.id, uuid(following[1]));
+        if (!result.changes) fail(404, 'not_found', 'Abonnement introuvable.');
+        return send(200, { removed: true });
+      }
+      const followPost = url.pathname.match(/^\/api\/posts\/([^/]+)\/follow$/u);
+      if (followPost && req.method === 'POST') {
+        const { account: user } = account(req, false, true);
+        const id = uuid(followPost[1]);
+        const input = object(await body(req), ['active']);
+        account(req, false, true);
+        if (typeof input.active !== 'boolean') fail(400, 'invalid_input', 'Action invalide.');
+        store.transaction(() => {
+          const post = db.prepare("SELECT owner_id FROM posts WHERE id=? AND status='published'").get(id);
+          if (!post) fail(404, 'not_found', 'Publication introuvable.');
+          if (post.owner_id === user.id) fail(400, 'invalid_follow', 'Vous ne pouvez pas suivre votre propre compte.');
+          const exists = db.prepare('SELECT 1 FROM account_follows WHERE follower_id=? AND followed_id=?').get(user.id, post.owner_id);
+          if (input.active && !exists) {
+            actionLimit(user.id, 'follow', 180);
+            db.prepare('INSERT INTO account_follows(id,follower_id,followed_id,created_at) VALUES (?,?,?,?)')
+              .run(randomUUID(), user.id, post.owner_id, timestamp());
+          } else if (!input.active && exists) {
+            db.prepare('DELETE FROM account_follows WHERE follower_id=? AND followed_id=?').run(user.id, post.owner_id);
+          }
+        });
+        return send(200, { following: input.active });
       }
       const reaction = url.pathname.match(/^\/api\/posts\/([^/]+)\/reaction$/u);
       if (reaction && req.method === 'POST') {
@@ -308,7 +412,7 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
             .get(user.id, cursors[0], selectedStatus, selectedStatus)
           : null;
         if (cursors.length && !cursor) fail(409, 'changed', 'La liste a changé. Actualisez vos publications.');
-        const posts = db.prepare(`SELECT id,alias,city,text,type,status,created_at,source_link,category,
+        const posts = db.prepare(`SELECT id,alias,city,text,type,status,created_at,source_link,category,topic,
           EXISTS(SELECT 1 FROM event_announcements WHERE post_id=posts.id) AS is_event,
           (SELECT event_link FROM event_announcements WHERE post_id=posts.id) AS event_link,
           (SELECT event_date FROM event_announcements WHERE post_id=posts.id) AS event_date,
@@ -450,14 +554,18 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
         const queries = url.searchParams.getAll('q');
         const cities = url.searchParams.getAll('city');
         const cursors = url.searchParams.getAll('before');
+        const following = url.searchParams.getAll('following');
         const category = categoryFilter(url.searchParams.getAll('category'));
+        const format = feedFormat(url.searchParams.getAll('format'));
         const sort = sortOrder(url.searchParams.getAll('sort'));
-        if ([...url.searchParams.keys()].some(key => !['type', 'q', 'city', 'before', 'category', 'sort'].includes(key)) || types.length > 1 || queries.length > 1 || cities.length > 1 || cursors.length > 1 ||
+        if ([...url.searchParams.keys()].some(key => !['type', 'q', 'city', 'before', 'category', 'sort', 'following', 'format'].includes(key)) || types.length > 1 || queries.length > 1 || cities.length > 1 || cursors.length > 1 || following.length > 1 ||
+            (following.length && following[0] !== '1') ||
             (queries.length && (queries[0].length > 100 || /[\u0000-\u001f\u007f]/u.test(queries[0]))) ||
             (cities.length && (cities[0].length > 80 || /[\u0000-\u001f\u007f]/u.test(cities[0]))) ||
             (cursors.length && !/^[a-zA-Z0-9-]{1,128}$/u.test(cursors[0])) ||
             (types.length && !['local', 'professionnel'].includes(types[0]))) fail(400, 'filter', 'Recherche ou filtre invalide.');
         const user = req.headers.authorization ? account(req).account : null;
+        if (following.length && !user) fail(401, 'authentication_required', 'Connectez-vous pour voir les personnes suivies.');
         const type = types[0] || '';
         const query = searchKey(queries[0] || '');
         const city = searchKey(cities[0] || '');
@@ -468,12 +576,18 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
         const comparison = sort === 'oldest' ? '>' : '<';
         const direction = sort === 'oldest' ? 'ASC' : 'DESC';
         const posts = db.prepare(`SELECT ${feedFields} FROM posts WHERE status='published'
+          AND (?=0 OR EXISTS(SELECT 1 FROM account_follows WHERE follower_id=? AND followed_id=posts.owner_id))
           AND (?='' OR type=?)
           AND (?='' OR instr(reseau_search_key(alias || ' ' || city || ' ' || text), ?) > 0)
           AND (?='' OR reseau_search_key(city)=?)
           AND (?='' OR (?='non-classe' AND category IS NULL) OR category=?)
+          AND (?='' OR (?='photo' AND EXISTS(SELECT 1 FROM post_images WHERE post_id=posts.id))
+            OR (?='video' AND EXISTS(SELECT 1 FROM post_videos WHERE post_id=posts.id))
+            OR (?='event' AND EXISTS(SELECT 1 FROM event_announcements WHERE post_id=posts.id))
+            OR (? IN ('service','troc') AND topic=?))
           AND (?='' OR created_at ${comparison} ? OR (created_at = ? AND id ${comparison} ?))
-          ORDER BY created_at ${direction},id ${direction} LIMIT 101`).all(type, type, query, query, city, city, category, category, category,
+          ORDER BY created_at ${direction},id ${direction} LIMIT 101`).all(following.length, user ? user.id : '', type, type, query, query, city, city, category, category, category,
+          format, format, format, format, format, format,
           cursor ? cursor.id : '', cursor ? cursor.created_at : '', cursor ? cursor.created_at : '', cursor ? cursor.id : '');
         const hasMore = posts.length > 100;
         if (hasMore) posts.pop();
@@ -481,19 +595,20 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
       }
       if (url.pathname === '/api/posts' && req.method === 'POST') {
         const { account: user } = account(req, false, true);
-        const input = object(await body(req), ['alias', 'city', 'text', 'type', 'link', 'category']);
+        const input = object(await body(req), ['alias', 'city', 'text', 'type', 'link', 'category', 'topic']);
         const alias = text(input.alias, 60, 'pseudo');
         const city = text(input.city, 80, 'commune');
         const content = text(input.text, 500, 'message');
         const type = input.type === undefined ? 'local' : input.type;
         const link = eventLink(input.link, 'source_link');
         const category = postCategory(input.category);
+        const topic = postTopic(input.topic);
         if (!['local', 'professionnel'].includes(type)) fail(400, 'type', 'Type de publication invalide.');
         const id = randomUUID();
         store.transaction(() => {
           actionLimit(user.id, 'post', 10);
-          db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,type,status,created_at,source_link,category) VALUES (?,?,?,?,?,?,'pending',?,?,?)")
-            .run(id, user.id, alias, city, content, type, timestamp(), link, category);
+          db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,type,status,created_at,source_link,category,topic) VALUES (?,?,?,?,?,?,'pending',?,?,?,?)")
+            .run(id, user.id, alias, city, content, type, timestamp(), link, category, topic);
         });
         return send(201, { id, status: 'pending' });
       }
@@ -501,7 +616,6 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
         const { account: user } = account(req, false, true);
         const isEvent = url.pathname === '/api/events/media';
         const contentType = req.headers['content-type'];
-        const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
         const videoTypes = ['video/webm', 'video/mp4'];
         const isImage = isEvent ? imageTypes.includes(contentType) : url.pathname === '/api/images';
         const allowed = isEvent ? [...imageTypes, ...videoTypes] : isImage ? imageTypes : videoTypes;
@@ -514,19 +628,17 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
           throw error;
         }
         const event = isEvent ? eventInput(metadata) : null;
-        const input = isEvent ? null : object(metadata, ['alias', 'city', 'text', 'type', 'link', 'category']);
+        const input = isEvent ? null : object(metadata, ['alias', 'city', 'text', 'type', 'link', 'category', 'topic']);
         const alias = isEvent ? null : text(input.alias, 60, 'pseudo');
         const city = isEvent ? null : text(input.city, 80, 'commune');
         const description = isEvent ? null : text(input.text, 500, 'message');
         const link = isEvent ? null : eventLink(input.link, 'source_link');
         const category = isEvent ? null : postCategory(input.category);
+        const topic = isEvent ? null : postTopic(input.topic);
         if (!isEvent && !['local', 'professionnel'].includes(input.type)) fail(400, 'type', 'Type de publication invalide.');
         const content = await mediaBody(req);
         account(req, false, true);
-        const valid = contentType === 'image/jpeg' ? content.length >= 3 && content.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))
-          : contentType === 'image/png' ? content.length >= 8 && content.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
-          : contentType === 'image/webp' ? content.length >= 12 && content.toString('ascii', 0, 4) === 'RIFF' && content.toString('ascii', 8, 12) === 'WEBP'
-          : contentType === 'video/webm'
+        const valid = isImage ? validImage(contentType, content) : contentType === 'video/webm'
           ? content.length >= 4 && content.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))
           : content.length >= 12 && content.toString('ascii', 4, 8) === 'ftyp';
         if (!valid) fail(400, isImage ? 'image' : 'video', 'Le fichier ne correspond pas au format indiqué.');
@@ -534,11 +646,19 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
         store.transaction(() => {
           actionLimit(user.id, 'post', 10);
           if (isEvent) insertEvent(id, user.id, event);
-          else db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,type,status,created_at,source_link,category) VALUES (?,?,?,?,?,?,'pending',?,?,?)")
-            .run(id, user.id, alias, city, description, input.type, timestamp(), link, category);
+          else db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,type,status,created_at,source_link,category,topic) VALUES (?,?,?,?,?,?,'pending',?,?,?,?)")
+            .run(id, user.id, alias, city, description, input.type, timestamp(), link, category, topic);
           db.prepare(`INSERT INTO ${isImage ? 'post_images' : 'post_videos'}(post_id,content_type,content) VALUES (?,?,?)`).run(id, contentType, content);
         });
         return send(201, { id, status: 'pending' });
+      }
+      const publicProfilePhoto = url.pathname.match(/^\/api\/posts\/([^/]+)\/profile-photo$/u);
+      if (publicProfilePhoto && req.method === 'GET') {
+        const photo = db.prepare(`SELECT f.content_type,f.content FROM posts p
+          JOIN profile_photos f ON f.account_id=p.owner_id AND f.status='published'
+          WHERE p.id=? AND p.status='published'`).get(uuid(publicProfilePhoto[1]));
+        if (!photo) fail(404, 'not_found', 'Photo introuvable.');
+        return sendVideo(req, res, photo.content, photo.content_type);
       }
       const media = url.pathname.match(/^\/api\/posts\/([^/]+)\/(video|image)$/u);
       if (media && req.method === 'GET') {
@@ -577,7 +697,7 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
         const cursor = cursorId ? db.prepare("SELECT id,status,created_at FROM posts WHERE id=? AND status=?").get(cursorId, cursorStatus) : null;
         if (cursorId && !cursor) fail(409, 'changed', 'Les publications ont changé. Actualisez la modération.');
         const rank = cursorStatus === 'published' ? 1 : 0;
-        const posts = db.prepare(`SELECT id,alias,city,text,type,status,created_at,source_link,category,
+        const posts = db.prepare(`SELECT id,alias,city,text,type,status,created_at,source_link,category,topic,
           EXISTS(SELECT 1 FROM post_videos WHERE post_id=posts.id) AS has_video,
           EXISTS(SELECT 1 FROM post_images WHERE post_id=posts.id) AS has_image,
           (SELECT event_link FROM event_announcements WHERE post_id=posts.id) AS event_link,
@@ -593,6 +713,44 @@ function createApplication({ memory = false, now = () => Date.now(), mail = null
         return send(200, { posts: posts.map(omitEmptyEventLink), reports: reportPage.reports,
           nextPostsCursor: hasMore ? `${posts[posts.length - 1].status}.${posts[posts.length - 1].id}` : null,
           nextReportsCursor: reportPage.nextCursor });
+      }
+      if (url.pathname === '/api/admin/profile-photos' && req.method === 'GET') {
+        account(req, true);
+        const values = url.searchParams.getAll('after');
+        if ([...url.searchParams.keys()].some(key => key !== 'after') || values.length > 1 ||
+            (values.length && !/^[a-f0-9-]{36}$/iu.test(values[0]))) fail(400, 'filter', 'Recherche invalide.');
+        const cursor = values.length ? db.prepare('SELECT id,created_at FROM profile_photos WHERE id=?').get(uuid(values[0])) : null;
+        if (values.length && !cursor) fail(409, 'changed', 'Les photos ont changé. Actualisez la modération.');
+        const photos = db.prepare(`SELECT f.id,f.status,f.created_at,
+          (SELECT alias FROM posts WHERE owner_id=f.account_id AND status IN ('pending','published') ORDER BY created_at DESC,id DESC LIMIT 1) AS alias
+          FROM profile_photos f WHERE (?='' OR (f.created_at,f.id) > (?,?)) ORDER BY f.created_at,f.id LIMIT 101`)
+          .all(cursor ? cursor.id : '', cursor ? cursor.created_at : '', cursor ? cursor.id : '');
+        const hasMore = photos.length > 100;
+        if (hasMore) photos.pop();
+        return send(200, { photos, nextCursor: hasMore ? photos[photos.length - 1].id : null });
+      }
+      const adminProfilePhoto = url.pathname.match(/^\/api\/admin\/profile-photos\/([^/]+)$/u);
+      if (adminProfilePhoto && req.method === 'GET') {
+        account(req, true);
+        const photo = db.prepare('SELECT content_type,content FROM profile_photos WHERE id=?').get(uuid(adminProfilePhoto[1]));
+        if (!photo) fail(404, 'not_found', 'Photo introuvable.');
+        return sendVideo(req, res, photo.content, photo.content_type);
+      }
+      if (adminProfilePhoto && req.method === 'POST') {
+        account(req, true);
+        const id = uuid(adminProfilePhoto[1]);
+        const action = object(await body(req), ['action']).action;
+        account(req, true);
+        if (!['publish', 'remove'].includes(action)) fail(400, 'action', 'Action invalide.');
+        store.transaction(() => {
+          const photo = db.prepare('SELECT account_id,status FROM profile_photos WHERE id=?').get(id);
+          if (!photo || (action === 'publish' && photo.status !== 'pending')) fail(409, 'changed', 'Photo introuvable ou déjà modifiée.');
+          if (action === 'publish') {
+            db.prepare("DELETE FROM profile_photos WHERE account_id=? AND status='published'").run(photo.account_id);
+            db.prepare("UPDATE profile_photos SET status='published' WHERE id=? AND status='pending'").run(id);
+          } else db.prepare('DELETE FROM profile_photos WHERE id=?').run(id);
+        });
+        return send(200, { status: action === 'publish' ? 'published' : 'removed' });
       }
       if (url.pathname === '/api/admin/reports' && req.method === 'GET') {
         account(req, true);

@@ -23,6 +23,7 @@ test('homepage guidance and fictional Lia examples work without personal input',
     '/accessibility.css': ['accessibility.css', 'text/css'],
     '/presentation.css': ['presentation.css', 'text/css'],
     '/help-bubbles.js': ['help-bubbles.js', 'text/javascript'],
+    '/homepage-audio/musique-generation-liaison-note-aigue.mp3': ['marketing/musique-generation-liaison-note-aigue.mp3', 'audio/mpeg'],
     '/reset-password.html': ['reset-password.html', 'text/html; charset=utf-8']
   };
   for (const file of presentationPages) files[`/${file}`] = [file, 'text/html; charset=utf-8'];
@@ -63,10 +64,42 @@ test('homepage guidance and fictional Lia examples work without personal input',
     }
     const page = await browser.page(`http://127.0.0.1:${server.address().port}/`, "document.readyState === 'complete' && !!document.querySelector('.gl-quick-help')");
     await page.viewport(320, 700);
+    assert.deepEqual(await page.evaluate(`(() => {
+      const audio = document.querySelector('.homepage-music audio');
+      return { controls: audio.controls, autoplay: audio.autoplay, loop: audio.loop,
+        label: document.getElementById(audio.getAttribute('aria-labelledby')).textContent.trim() };
+    })()`), { controls: true, autoplay: true, loop: true, label: 'Musique d’accueil' });
+    assert.equal(await page.evaluate("document.querySelector('main').lastElementChild.matches('.homepage-music')"), true);
+    assert.equal(await page.evaluate("document.querySelector('.homepage-music').getBoundingClientRect().height > 0"), true);
     await page.evaluate("document.documentElement.style.scrollBehavior = 'auto'");
     assert.equal(await page.evaluate("document.querySelector('.audience-header-actions a[href=\"/evenements/\"]').textContent.trim()"), 'Découvrir l’agenda près de chez vous');
     assert.equal(await page.evaluate("[...document.querySelectorAll('.audience-header-help a')].every(link => link.getBoundingClientRect().height >= 44)"), true);
     assert.equal(await page.evaluate("(() => { const link = document.querySelector('.audience-header-help a'); link.focus(); return document.activeElement === link && getComputedStyle(link).outlineStyle !== 'none'; })()"), true);
+    await page.click('.audience-header-help a[href="#homepage-music"]');
+    assert.equal(await page.evaluate("location.hash === '#homepage-music' && document.activeElement.id === 'homepage-music'"), true);
+    await page.click('.homepage-music a[href="#main-content"]');
+    assert.equal(await page.evaluate("location.hash === '#main-content' && document.activeElement.id === 'main-content'"), true);
+    await page.evaluate(`(() => {
+      const button = document.createElement('button');
+      button.id = 'music-test-toggle';
+      button.textContent = 'Test audio';
+      button.onclick = () => {
+        const audio = document.querySelector('.homepage-music audio');
+        if (audio.paused) audio.play(); else audio.pause();
+      };
+      document.body.appendChild(button);
+      document.querySelector('.homepage-music audio').pause();
+    })()`);
+    await page.click('#music-test-toggle');
+    await page.wait("!document.querySelector('.homepage-music audio').paused");
+    await page.wait("Number.isFinite(document.querySelector('.homepage-music audio').duration)");
+    await page.evaluate("(() => { const audio = document.querySelector('.homepage-music audio'); audio.currentTime = audio.duration - 0.2; })()");
+    await page.wait("(() => { const audio = document.querySelector('.homepage-music audio'); return !audio.paused && audio.currentTime < 2; })()");
+    await page.click('#music-test-toggle');
+    await page.wait("document.querySelector('.homepage-music audio').paused");
+    await new Promise(resolve => setTimeout(resolve, 300));
+    assert.equal(await page.evaluate("document.querySelector('.homepage-music audio').paused"), true);
+    await page.evaluate("document.getElementById('music-test-toggle').remove()");
     await page.click('.gl-display-settings > summary');
     await page.select('.gl-display-settings select', 'extra');
     for (const width of [320, 375, 1013]) {
@@ -96,6 +129,9 @@ test('homepage guidance and fictional Lia examples work without personal input',
     assert.equal(await page.evaluate("document.querySelectorAll('.lia-demo input, .lia-demo textarea, .lia-demo form').length"), 0);
     assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
     await page.evaluate("window.generationLiaisonSetLanguage('en')");
+    assert.equal(await page.text('#homepage-music-label'), 'Welcome music');
+    assert.equal(await page.text('.audience-header-help a[href="#homepage-music"]'), 'Music: play and pause');
+    assert.equal(await page.text('.homepage-music a[href="#main-content"]'), 'Back to the top of the page');
     assert.match(await page.text('.install-guide'), /Edit Actions.*Add to Home Screen/);
     assert.equal(await page.text('.gl-more-links > summary'), 'More');
     assert.equal(await page.text('.gl-links-row > a[href="/evenements/"]'), 'Events near you');

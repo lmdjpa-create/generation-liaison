@@ -18,6 +18,8 @@ test('web builds require current downloads and native assets omit downloadable b
     ]) {
       fs.cpSync(path.join(root, entry), path.join(fixture, entry), { recursive: true });
     }
+    fs.mkdirSync(path.join(fixture, 'marketing'));
+    fs.copyFileSync(path.join(root, 'marketing', 'musique-generation-liaison-note-aigue.mp3'), path.join(fixture, 'marketing', 'musique-generation-liaison-note-aigue.mp3'));
     fs.mkdirSync(path.join(fixture, 'downloads'));
     for (const file of ['app-generation-liaison.apk', 'app-generation-liaison.aab']) {
       fs.writeFileSync(path.join(fixture, 'downloads', file), 'previous release');
@@ -28,6 +30,14 @@ test('web builds require current downloads and native assets omit downloadable b
     });
     const web = build([]);
     assert.equal(web.status, 0, web.stderr);
+    const musicFile = 'musique-generation-liaison-note-aigue.mp3';
+    const assertMusic = () => {
+      assert.deepEqual(fs.readFileSync(path.join(fixture, 'dist', 'homepage-audio', musicFile)),
+        fs.readFileSync(path.join(root, 'marketing', musicFile)));
+      assert.deepEqual(fs.readdirSync(path.join(fixture, 'dist', 'homepage-audio')), [musicFile]);
+      assert.equal(fs.existsSync(path.join(fixture, 'dist', 'marketing')), false);
+    };
+    assertMusic();
     const audienceRoutes = {
       'presentation-senior.html': '/seniors',
       'presentation-proches.html': '/aidants-familiaux',
@@ -75,6 +85,7 @@ test('web builds require current downloads and native assets omit downloadable b
     assert.equal(fs.readFileSync(publicApk, 'utf8'), 'old release');
     const android = build(['--android']);
     assert.equal(android.status, 0, android.stderr);
+    assertMusic();
     assertAudienceLinks(true);
     const androidAgenda = fs.readFileSync(path.join(fixture, 'dist', 'evenements', 'index.html'), 'utf8');
     assert.match(androidAgenda, /<meta name="referrer" content="no-referrer">/);
@@ -92,6 +103,7 @@ test('web builds require current downloads and native assets omit downloadable b
     assert.match(fs.readFileSync(path.join(fixture, 'dist', 'app-mobile.html'), 'utf8'), /generation-liaison\.onrender\.com/);
     const ios = build(['--ios']);
     assert.equal(ios.status, 0, ios.stderr);
+    assertMusic();
     assertAudienceLinks(true);
     const iosAgenda = fs.readFileSync(path.join(fixture, 'dist', 'evenements', 'index.html'), 'utf8');
     assert.match(iosAgenda, /<meta name="referrer" content="no-referrer">/);

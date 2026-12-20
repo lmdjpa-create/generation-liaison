@@ -128,6 +128,19 @@ function openStore({ memory = false, now = () => Date.now(), createNew = false }
       post_id TEXT PRIMARY KEY REFERENCES posts(id) ON DELETE CASCADE,
       content_type TEXT NOT NULL, content BLOB NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS profile_photos (
+      id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      status TEXT NOT NULL CHECK(status IN ('pending','published')),
+      content_type TEXT NOT NULL, content BLOB NOT NULL, created_at TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS profile_photos_account_status_idx ON profile_photos(account_id, status);
+    CREATE INDEX IF NOT EXISTS profile_photos_order_idx ON profile_photos(created_at, id);
+    CREATE TABLE IF NOT EXISTS account_follows (
+      id TEXT NOT NULL UNIQUE, follower_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      followed_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL, PRIMARY KEY(follower_id, followed_id), CHECK(follower_id <> followed_id)
+    );
+    CREATE INDEX IF NOT EXISTS account_follows_order_idx ON account_follows(follower_id, created_at DESC, id DESC);
     CREATE TABLE IF NOT EXISTS post_likes (
       account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
       post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
@@ -155,6 +168,9 @@ function openStore({ memory = false, now = () => Date.now(), createNew = false }
   }
   if (!db.prepare('PRAGMA table_info(posts)').all().some(column => column.name === 'category')) {
     db.exec("ALTER TABLE posts ADD COLUMN category TEXT CHECK(category IS NULL OR category IN ('rencontre','bal','soiree','promenade','atelier','nouvelle','autre'))");
+  }
+  if (!db.prepare('PRAGMA table_info(posts)').all().some(column => column.name === 'topic')) {
+    db.exec("ALTER TABLE posts ADD COLUMN topic TEXT CHECK(topic IS NULL OR topic IN ('service','troc'))");
   }
   if (!db.prepare('PRAGMA table_info(event_announcements)').all().some(column => column.name === 'event_link')) {
     db.exec('ALTER TABLE event_announcements ADD COLUMN event_link TEXT');
