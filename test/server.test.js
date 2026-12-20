@@ -286,8 +286,14 @@ test('public help page describes its content', async () => {
   const response = await fetch(`${baseUrl}/centre-aide.html`);
   assert.equal(response.status, 200);
   const html = await response.text();
-  assert.match(html, /<meta name="description" content="[^"]*compte[^"]*proches[^"]*messages/);
+  assert.match(html, /<meta name="description" content="[^"]*compte[^"]*proches[^"]*messages[^"]*iPhone/);
   assert.match(html, /Comment demander l’accès au profil d’un proche/);
+  const installation = html.match(/<details id="help-installation">([\s\S]*?)<\/details>/)?.[1];
+  assert.ok(installation);
+  assert.match(installation, /1\. Ouvrez Safari/);
+  assert.match(installation, /2\. Touchez Partager/);
+  assert.match(installation, /Ajouter à l’écran d’accueil/);
+  assert.match(installation, /aucune application iOS native n’est proposée/);
 });
 
 test('public page sharing metadata matches the page title, description and canonical URL', async () => {
