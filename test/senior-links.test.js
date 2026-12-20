@@ -370,6 +370,69 @@ test('senior discovers an activity, prepares sharing and controls reminders in a
     assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
   });
 
+test('family moments prepare a message without granting profile access or sending it automatically',
+  { skip: !browserPath, timeout: 90000 }, async t => {
+    const senior = await register('family-moments-senior@example.test', 'senior');
+    const relative = await register('family-moments-relative@example.test', 'aidant');
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const page = await browser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
+    await page.viewport(375, 750);
+    await page.fill('#auth-email', senior.user.email);
+    await page.fill('#auth-password', 'a-test-password-123');
+    await page.click('#login-submit');
+    await page.wait("document.querySelector('#screen-senior.active') && !document.getElementById('device-permission-intro').hidden", 30000);
+    await page.click('#device-permission-intro [onclick="terminerAutorisationsAppareil()"]');
+    await page.click('[aria-labelledby="senior-family-moments-title"] [onclick="ouvrirMomentsFamille()"]');
+    await page.wait("document.querySelector('#family-moments-senior').open");
+    await page.select('#family-question-senior', 'souvenir');
+    await page.click('#family-moments-senior button');
+    assert.match(await page.text('#message-status-senior'), /Choisissez un correspondant/);
+    assert.equal(await page.evaluate("document.getElementById('message-text-senior').value"), '');
+
+    assert.equal((await request('/api/contacts', { user: senior, body: { contactUserId: relative.user.id } })).status, 201);
+    assert.equal((await request('/api/contacts', { user: relative, body: { contactUserId: senior.user.id } })).status, 201);
+    assert.deepEqual((await request('/api/shopping-list/shared', { user: relative })).data.lists, []);
+    assert.equal(await page.evaluate("chargerCorrespondants('senior')"), true);
+    await page.select('#message-contact-senior', relative.user.id);
+    await page.fill('#message-text-senior', 'Bonjour');
+    await page.click('#family-moments-senior button');
+    assert.equal(await page.evaluate("document.getElementById('message-text-senior').value"),
+      'Bonjour\n\nQuel souvenir vous donne le sourire ?');
+    assert.equal((await request(`/api/messages/${senior.user.id}`, { user: relative })).data.messages.length, 0);
+    await page.click('#message-form-senior button[type="submit"]');
+    await page.wait("document.getElementById('message-text-senior').value === ''");
+    assert.equal((await request(`/api/messages/${senior.user.id}`, { user: relative })).data.messages[0].body,
+      'Bonjour\n\nQuel souvenir vous donne le sourire ?');
+
+    await page.evaluate("switchScreen('senior')");
+    await page.click('[aria-labelledby="senior-family-moments-title"] [onclick="ouvrirContactsMomentsFamille()"]');
+    assert.equal(await page.evaluate("document.getElementById('contacts-add-details').open"), true);
+    assert.equal(await page.evaluate("document.activeElement.id"), 'add-app-contact-email');
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+
+    const relativeBrowser = await launchBrowser();
+    t.after(() => relativeBrowser.close());
+    const relativePage = await relativeBrowser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
+    await relativePage.viewport(375, 750);
+    await relativePage.fill('#auth-email', relative.user.email);
+    await relativePage.fill('#auth-password', 'a-test-password-123');
+    await relativePage.click('#login-submit');
+    await relativePage.wait("document.querySelector('#screen-aidant.active') && !document.getElementById('device-permission-intro').hidden", 30000);
+    await relativePage.click('#device-permission-intro [onclick="terminerAutorisationsAppareil()"]');
+    await relativePage.evaluate("window.generationLiaisonSetLanguage('en')");
+    assert.equal(await relativePage.text('#aidant-family-moments-title'), 'Family moments');
+    await relativePage.click('[aria-labelledby="aidant-family-moments-title"] [onclick="ouvrirMomentsFamille()"]');
+    await relativePage.wait(`Array.from(document.getElementById('message-contact-aidant').options).some(option => option.value === ${JSON.stringify(senior.user.id)})`);
+    assert.equal(await relativePage.evaluate("document.getElementById('family-moments-aidant').open"), true);
+    await relativePage.select('#message-contact-aidant', senior.user.id);
+    await relativePage.select('#family-question-aidant', 'musique');
+    await relativePage.click('#family-moments-aidant button');
+    assert.equal(await relativePage.evaluate("document.getElementById('message-text-aidant').value"), 'What song do you enjoy listening to?');
+    assert.equal((await request(`/api/messages/${relative.user.id}`, { user: senior })).data.messages.length, 1);
+    assert.equal(await relativePage.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+  });
+
 test('caregivers can explicitly view a discovery photo with or without photo interests',
   { skip: !browserPath, timeout: 90000 }, async t => {
     const senior = await register('discovery-photo-senior@example.test', 'senior');
@@ -3290,6 +3353,7 @@ test('message writing assistance requires explicit confirmation and never sends 
   process.env.OPENAI_API_KEY = 'test-key';
   try {
     const path = '/api/messages/rewrite';
+    const messageCount = (await db.query('SELECT COUNT(*)::int AS count FROM app_private_messages')).rows[0].count;
     assert.equal((await request(path, { user: aidant, body: { message: 'Bonjour', confirmed: true } })).status, 403);
     assert.equal((await request(path, { user: senior, body: { message: 'Bonjour' } })).status, 400);
     assert.equal((await request(path, { user: professional, body: { message: 'Bonjour', confirmed: true } })).status, 403);
@@ -3309,7 +3373,7 @@ test('message writing assistance requires explicit confirmation and never sends 
     assert.equal(proResult.data.suggestion, 'Bonjour, comment allez-vous ?');
     assert.equal(sentPayload.store, false);
     assert.deepEqual(sentPayload.input, [{ role: 'user', content: 'Je passe demain.' }]);
-    assert.equal((await db.query('SELECT COUNT(*)::int AS count FROM app_private_messages')).rows[0].count, 0);
+    assert.equal((await db.query('SELECT COUNT(*)::int AS count FROM app_private_messages')).rows[0].count, messageCount);
   } finally {
     global.fetch = originalFetch;
     if (oldKey === undefined) delete process.env.OPENAI_API_KEY;
