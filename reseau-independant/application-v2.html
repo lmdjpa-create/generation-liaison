@@ -70,6 +70,20 @@
                   <button type="submit">Vérifier mon adresse</button>
                 </form>
               </details>
+              <details id="profile-photo" class="account-subsection">
+                <summary>Ma photo de profil</summary>
+                <p>Votre photo apparaîtra avec vos publications après validation. Si vous la remplacez, l’ancienne reste visible jusqu’à validation de la nouvelle.</p>
+                <p>Choisissez une image JPEG, PNG ou WebP de 5 Mo maximum. Les métadonnées du fichier sont conservées.</p>
+                <p id="profile-photo-status" role="status" aria-live="polite"></p>
+                <img id="profile-photo-preview" alt="Votre photo de profil" hidden>
+                <p id="profile-photo-verification" hidden>Vérifiez votre adresse e-mail avant d’envoyer une photo.</p>
+                <form id="profile-photo-form">
+                  <label for="profile-photo-file">Choisir une photo</label>
+                  <input id="profile-photo-file" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" required>
+                  <button type="submit">Envoyer à la modération</button>
+                </form>
+                <button type="button" class="secondary" id="profile-photo-remove" hidden>Supprimer mes photos de profil</button>
+              </details>
               <h2 id="compose-title">Partager une nouvelle</h2>
               <p>Évitez les coordonnées, adresses précises et données personnelles. Le message sera vérifié avant affichage.</p>
               <p>La saisie non envoyée est effacée à la déconnexion ou à l’expiration de la session.</p>
@@ -79,6 +93,8 @@
               <form id="post-form">
                 <label for="post-type">Espace</label>
                 <select id="post-type"><option value="local">Vie locale</option><option value="professionnel">Professionnels</option></select>
+                <label for="post-topic">Sujet de la nouvelle (facultatif)</label>
+                <select id="post-topic"><option value="">Nouvelle générale</option><option value="service">Service entre voisins</option><option value="troc">Troc ou don</option></select>
                 <label for="alias">Pseudo public</label><input id="alias" maxlength="60" required>
                 <label for="city">Commune</label><input id="city" maxlength="80" required>
                 <label for="message">Message</label><textarea id="message" maxlength="500" required></textarea>
@@ -134,6 +150,14 @@
                 <div id="favorites-list"></div>
                 <button type="button" class="secondary" id="favorites-more" hidden>Afficher plus de favoris</button>
               </details>
+              <details id="my-following" class="account-subsection">
+                <summary>Personnes suivies</summary>
+                <p>Vous suivez un compte, même si son pseudo change. Aucun avertissement automatique n’est envoyé.</p>
+                <button type="button" class="secondary" id="following-refresh">Actualiser les personnes suivies</button>
+                <p id="following-status" role="status" aria-live="polite"></p>
+                <div id="following-list"></div>
+                <button type="button" class="secondary" id="following-more" hidden>Afficher plus de personnes suivies</button>
+              </details>
               <details id="password-change" class="account-subsection">
                 <summary>Changer mon mot de passe</summary>
                 <form id="password-change-form">
@@ -151,30 +175,37 @@
             </section>
           </details>
           <a href="#feed-query" id="search-nav"><span aria-hidden="true">⌕</span> Chercher</a>
-          <button type="button" class="feed-filter active" data-filter="tous" aria-pressed="true"><span aria-hidden="true">◉</span> Tout le fil</button>
-          <button type="button" class="feed-filter" data-filter="local" aria-pressed="false"><span aria-hidden="true">⌂</span> Vie locale</button>
-          <button type="button" class="feed-filter" data-filter="professionnel" aria-pressed="false"><span aria-hidden="true">◇</span> Professionnels</button>
-          <a href="#video-formats"><span aria-hidden="true">▷</span> Vidéos</a>
-          <a href="#troc-dons"><span aria-hidden="true">↔</span> Troc et dons</a>
-          <a href="#events" id="events-card-nav"><span aria-hidden="true">▦</span> Événements</a>
-          <a href="/evenements" id="events-nav"><span aria-hidden="true">▦</span> Agenda près de chez vous</a>
-          <a href="#services-voisins"><span aria-hidden="true">✦</span> Services entre voisins</a>
+          <details id="more-navigation">
+            <summary>Autres rubriques</summary>
+            <div class="more-navigation-links">
+              <a href="#video-formats"><span aria-hidden="true">▷</span> Vidéos</a>
+              <a href="#troc-dons"><span aria-hidden="true">↔</span> Troc et dons</a>
+              <a href="#events" id="events-card-nav"><span aria-hidden="true">▦</span> Événements</a>
+              <a href="/evenements" id="events-nav"><span aria-hidden="true">▦</span> Agenda près de chez vous</a>
+              <a href="#services-voisins"><span aria-hidden="true">✦</span> Services entre voisins</a>
+            </div>
+          </details>
         </nav>
       </div>
       <section class="feed-panel" aria-labelledby="feed-title">
-        <div class="section-heading"><div><span class="eyebrow">À DÉCOUVRIR</span><h2 id="feed-title" tabindex="-1">À la une : publications et vidéos</h2></div>
+        <div class="section-heading"><div><span class="eyebrow">À DÉCOUVRIR</span><h2 id="feed-title" tabindex="-1">Le fil des nouvelles</h2></div>
           <div class="actions">
             <button type="button" id="share-feed">Partager une nouvelle</button>
             <button type="button" class="secondary" id="refresh-feed">Actualiser</button>
           </div>
         </div>
-        <p>Les messages apparaissent après validation par l’administration.</p>
+        <p>Messages, photos, vidéos et annonces entre voisins apparaissent ici après validation, des plus récentes aux plus anciennes par défaut.</p>
+        <nav class="feed-tabs" aria-label="Choisir le fil des nouvelles">
+          <button type="button" class="feed-filter active" data-filter="tous" aria-pressed="true">Toutes les nouvelles</button>
+          <button type="button" class="feed-filter" data-filter="suivis" aria-pressed="false">Personnes suivies</button>
+          <button type="button" class="feed-filter" data-filter="local" aria-pressed="false">Près de chez vous</button>
+          <button type="button" class="feed-filter" data-filter="professionnel" aria-pressed="false">Professionnels</button>
+        </nav>
         <div id="local-intro" class="local-intro" hidden>
           <div>
             <span class="eyebrow">PRÈS DE CHEZ VOUS</span>
             <h3>Vie locale</h3>
-            <p>Découvrez les nouvelles de votre commune et partagez une idée ou un événement avec vos voisins.</p>
-            <p>Filtrez les publications par commune avec son nom complet.</p>
+            <p>Découvrez les nouvelles de votre commune en saisissant son nom complet.</p>
           </div>
           <button type="button" id="share-local">Partager une nouvelle locale</button>
         </div>
@@ -187,29 +218,44 @@
           </div>
           <p id="city-status" role="status" aria-live="polite">Toutes les communes</p>
         </form>
-        <form id="feed-search" class="feed-search">
-          <label for="feed-query">Chercher dans les publications</label>
-          <div class="search-controls"><input id="feed-query" type="search" maxlength="100" placeholder="Commune, pseudo ou mot-clé">
-            <button type="submit">Rechercher</button><button type="button" class="secondary" id="clear-search">Effacer</button></div>
-          <p>Publications affichées par groupes de 100.</p>
-        </form>
-        <label for="feed-category">Type de sortie</label>
-        <select id="feed-category">
-          <option value="">Toutes les publications</option><option value="rencontre">Rencontres et cafés</option><option value="bal">Bals</option>
-          <option value="soiree">Soirées</option><option value="promenade">Promenades</option><option value="atelier">Ateliers</option>
-          <option value="nouvelle">Nouvelles locales</option><option value="autre">Autres sorties</option><option value="non-classe">Type non précisé</option>
-        </select>
-        <label for="feed-sort">Trier par date d’envoi</label>
-        <select id="feed-sort">
-          <option value="recent">Plus récentes d’abord</option>
-          <option value="oldest">Plus anciennes d’abord</option>
-        </select>
+        <details id="feed-tools" class="feed-tools">
+          <summary>Rechercher ou filtrer les nouvelles</summary>
+          <form id="feed-search" class="feed-search">
+            <label for="feed-query">Chercher dans les publications</label>
+            <div class="search-controls"><input id="feed-query" type="search" maxlength="100" placeholder="Commune, pseudo ou mot-clé">
+              <button type="submit">Rechercher</button><button type="button" class="secondary" id="clear-search">Effacer</button></div>
+          </form>
+          <label for="feed-format">Format ou sujet</label>
+          <select id="feed-format">
+            <option value="">Tout afficher</option><option value="photo">Avec photo</option><option value="video">Avec vidéo</option>
+            <option value="event">Événements</option><option value="service">Services entre voisins</option><option value="troc">Troc et dons</option>
+          </select>
+          <label for="feed-category">Type de sortie</label>
+          <select id="feed-category">
+            <option value="">Toutes les publications</option><option value="rencontre">Rencontres et cafés</option><option value="bal">Bals</option>
+            <option value="soiree">Soirées</option><option value="promenade">Promenades</option><option value="atelier">Ateliers</option>
+            <option value="nouvelle">Nouvelles locales</option><option value="autre">Autres sorties</option><option value="non-classe">Type non précisé</option>
+          </select>
+          <label for="feed-sort">Trier par date d’envoi</label>
+          <select id="feed-sort">
+            <option value="recent">Plus récentes d’abord</option>
+            <option value="oldest">Plus anciennes d’abord</option>
+          </select>
+        </details>
         <div class="feed-overview">
           <div aria-live="polite">
             <p id="feed-scope">Fil : toutes les publications</p>
             <p id="feed-count">Chargement des publications…</p>
           </div>
           <button type="button" class="secondary" id="reset-feed" hidden>Réinitialiser les filtres et le tri</button>
+        </div>
+        <div id="feed">
+          <div id="feed-first" aria-live="polite"></div>
+          <div id="feed-rest" aria-live="polite"></div>
+        </div>
+        <div class="feed-actions">
+          <button type="button" class="secondary" id="load-more" hidden>Afficher plus de publications</button>
+          <a class="back-to-feed" href="#feed-title">↑ Retour au début des publications</a>
         </div>
         <section id="events" class="events events-card" aria-labelledby="events-title">
           <span class="eyebrow" id="events-title">SORTIR PRÈS DE CHEZ VOUS</span>
@@ -261,9 +307,6 @@
             <p id="event-status" role="status" aria-live="polite"></p>
           </details>
         </section>
-        <div id="feed">
-        <aside class="ad" aria-label="Emplacement publicitaire"><strong>Publicité · en préparation</strong><p>Aucune publicité ni aucun suivi n’est actif.</p></aside>
-        <div id="feed-first" aria-live="polite"></div>
         <section id="video-formats" class="video-formats" aria-labelledby="video-title">
           <span class="eyebrow">DÉCOUVRIR</span>
           <h2 id="video-title">Le fil vidéo</h2>
@@ -295,10 +338,12 @@
         <section id="services" aria-labelledby="services-title">
           <span class="eyebrow">À DÉVELOPPER</span>
           <h2 id="services-title">Entre voisins</h2>
-          <div class="service-item" id="troc-dons"><h3>Troc et dons</h3><p>Un service indépendant est en préparation. Le dépôt et les contacts ne sont pas disponibles ici.</p></div>
+          <div class="service-item" id="troc-dons"><h3>Troc et dons</h3><p>Vous pouvez rédiger un message pour le fil. Le service indépendant de troc et de dons, les contacts et les paiements restent en préparation.</p>
+            <button type="button" class="secondary" id="share-exchange">Rédiger un message de troc ou de don</button>
+          </div>
           <div class="service-item" id="services-voisins">
             <h3>Services entre voisins</h3>
-            <p>Les annonces de travail rémunéré sont en préparation. Aucun dépôt, contact, paiement ou réservation n’est disponible.</p>
+            <p>Préparez une nouvelle pour le fil. Les contacts, paiements et réservations ne sont pas disponibles.</p>
             <details class="service-preview">
               <summary>Essayer la présentation d’une annonce</summary>
               <p>L’aperçu n’est pas publié. Sans sauvegarde volontaire, il disparaît au rechargement. Utilisez des exemples fictifs, sans coordonnées ni données personnelles.</p>
@@ -320,7 +365,7 @@
                 </fieldset>
               </form>
               <div id="service-draft-controls" hidden>
-                <p>Un brouillon privé peut être conservé sur cet ordinateur dans le compte du réseau. Il n’est pas une annonce et ne peut pas être publié.</p>
+                <p>Un brouillon privé peut être conservé sur cet ordinateur dans le compte du réseau. Il ne sera jamais publié automatiquement.</p>
                 <div class="actions">
                   <button type="button" class="secondary" id="service-draft-load">Charger mon brouillon</button>
                   <button type="button" class="secondary" id="service-draft-save" disabled>Enregistrer mon brouillon</button>
@@ -335,22 +380,19 @@
                 <p id="service-preview-city"></p>
                 <p id="service-preview-description"></p>
                 <p>Aucun contact ni paiement n’est possible depuis cet aperçu.</p>
+                <button type="button" id="service-prepare-post">Préparer cette nouvelle pour le fil</button>
               </article>
             </details>
           </div>
         </section>
-        <div id="feed-rest" aria-live="polite"></div>
-        </div>
-        <div class="feed-actions">
-          <button type="button" class="secondary" id="load-more" hidden>Afficher plus de publications</button>
-          <a class="back-to-feed" href="#feed-title">↑ Retour au début des publications</a>
-        </div>
       </section>
     </div>
     <section id="admin" hidden aria-labelledby="admin-title">
       <h2 id="admin-title">Administration du réseau</h2>
-      <p>Vérifiez les messages avant publication et examinez les signalements.</p>
+      <p>Vérifiez les messages et photos de profil avant publication et examinez les signalements.</p>
       <button type="button" class="secondary" id="refresh-admin">Actualiser la modération</button>
+      <h3>Photos de profil</h3><div id="profile-moderation"></div>
+      <button type="button" class="secondary" id="profile-moderation-more" hidden>Afficher plus de photos</button>
       <h3>Publications</h3><div id="moderation"></div>
       <button type="button" class="secondary" id="moderation-more" hidden>Afficher plus de publications</button>
       <h3>Signalements</h3><div id="reports"></div>

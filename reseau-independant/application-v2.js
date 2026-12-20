@@ -17,6 +17,7 @@ let feedFilter = 'tous';
 let feedQuery = '';
 let feedCity = '';
 let feedCategory = '';
+let feedFormat = '';
 let feedSort = 'recent';
 let feedRevision = 0;
 let nextCursor = null;
@@ -31,9 +32,19 @@ let myPostsCursor = null;
 let favoritesRevision = 0;
 let favoritesCursor = null;
 let reactionVersion = 0;
+let followVersion = 0;
+let followOperation = null;
+let followingRevision = 0;
+let followingCursor = null;
 let adminRevision = 0;
 let adminPostsCursor = null;
 let adminReportsCursor = null;
+let profilePhotoRevision = 0;
+let profilePhotoOperation = null;
+let profilePhotoUrl = '';
+let profileAdminRevision = 0;
+let profileAdminCursor = null;
+const profileAdminUrls = new Set();
 const reactionPending = new Map();
 const adminVideoUrls = new Set();
 const myVideoUrls = new Set();
@@ -42,6 +53,7 @@ let eventPreviewUrl = '';
 const node = id => document.getElementById(id);
 const status = message => { node('status').textContent = message; };
 const categoryLabel = value => [...node('post-category').options].find(option => option.value === value)?.textContent || '';
+const topicLabel = value => [...node('post-topic').options].find(option => option.value === value)?.textContent || '';
 
 function updateVerificationControls() {
   const busy = Boolean(verificationSendOperation || verificationCheckOperation);
@@ -67,7 +79,7 @@ function updateRecoveryControls() {
 });
 
 window.addEventListener('beforeunload', event => {
-  const unsent = node('message').value.trim() || node('post-link').value.trim() || node('post-category').value || node('video-file').files.length || node('event-file').files.length ||
+  const unsent = node('message').value.trim() || node('post-link').value.trim() || node('post-category').value || node('post-topic').value || node('video-file').files.length || node('event-file').files.length || node('profile-photo-file').files.length ||
     ['event-alias', 'event-title', 'event-city', 'event-date', 'event-time', 'event-description', 'event-link', 'event-category']
       .some(id => node(id).value.trim());
   if ((token && unsent) || serviceDraftHasChanges()) {
@@ -81,7 +93,7 @@ async function request(url, options = {}) {
   const response = await fetch(url, {
     method: options.method || 'GET',
     headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-      ...(options.file ? { 'Content-Type': options.contentType, 'X-Post-Metadata': encodeURIComponent(JSON.stringify(options.metadata)) } : {}) },
+      ...(options.file ? { 'Content-Type': options.contentType, ...(options.metadata ? { 'X-Post-Metadata': encodeURIComponent(JSON.stringify(options.metadata)) } : {}) } : {}) },
     ...(options.file ? { body: options.file } : options.body ? { body: JSON.stringify(options.body) } : {})
   });
   const result = await response.json();
@@ -106,6 +118,19 @@ function updateSession() {
     passwordChangeOperation = null;
     postSubmitOperation = null;
     eventSubmitOperation = null;
+    profilePhotoRevision++;
+    profilePhotoOperation = null;
+    if (profilePhotoUrl) URL.revokeObjectURL(profilePhotoUrl);
+    profilePhotoUrl = '';
+    node('profile-photo').open = false;
+    node('profile-photo-form').reset();
+    node('profile-photo-file').disabled = false;
+    node('profile-photo-form').querySelector('button').disabled = false;
+    node('profile-photo-remove').disabled = false;
+    node('profile-photo-remove').hidden = true;
+    node('profile-photo-preview').removeAttribute('src');
+    node('profile-photo-preview').hidden = true;
+    node('profile-photo-status').textContent = '';
     updateVerificationControls();
     updateRecoveryControls();
     node('logout').disabled = false;
@@ -132,6 +157,17 @@ function updateSession() {
     node('favorites-list').replaceChildren();
     node('favorites-status').textContent = '';
     node('favorites-more').hidden = true;
+    followingRevision++;
+    followingCursor = null;
+    followVersion++;
+    followOperation = null;
+    node('my-following').open = false;
+    node('following-list').replaceChildren();
+    node('following-status').textContent = '';
+    node('following-more').hidden = true;
+    node('following-more').disabled = false;
+    document.querySelectorAll('.post-follow').forEach(control => { control.disabled = false; });
+    if (!token && feedFilter === 'suivis') selectFeedFilter('tous');
     document.querySelectorAll('.post-reactions').forEach(group => {
       updateReactionGroup(group, { liked: false, favorite: false, likes_count: Number(group.dataset.likesCount) });
       group.querySelectorAll('button').forEach(control => { control.disabled = false; });
@@ -151,6 +187,8 @@ function updateSession() {
   node('verify-email').hidden = !token || !emailAvailable || emailVerified;
   node('verification-notice').hidden = !needsVerification;
   node('post-form').hidden = needsVerification;
+  node('profile-photo-verification').hidden = !needsVerification;
+  node('profile-photo-form').hidden = needsVerification;
   node('event-sign-in').hidden = Boolean(token);
   node('event-verification').hidden = !needsVerification;
   node('event-form').hidden = !token || needsVerification;
@@ -168,6 +206,12 @@ function updateSession() {
   }
   if (!token || role !== 'admin' || needsVerification) {
     adminRevision++;
+    profileAdminRevision++;
+    profileAdminCursor = null;
+    releaseVideos(profileAdminUrls);
+    node('profile-moderation').replaceChildren();
+    node('profile-moderation-more').hidden = true;
+    node('profile-moderation-more').disabled = false;
     adminPostsCursor = null;
     adminReportsCursor = null;
     node('moderation-more').hidden = true;
@@ -199,6 +243,103 @@ function releaseVideos(urls) {
   urls.forEach(url => URL.revokeObjectURL(url));
   urls.clear();
 }
+
+async function privateProfileImage(url, session) {
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${session}` } });
+  if (response.status === 401 && token === session) {
+    token = ''; role = ''; updateSession();
+    status('Votre session a expiré. Reconnectez-vous.');
+  }
+  if (!response.ok) throw new Error('Impossible de charger la photo de profil.');
+  return response.blob();
+}
+
+async function refreshProfilePhoto() {
+  const session = token;
+  const revision = ++profilePhotoRevision;
+  if (!session) return;
+  try {
+    const state = await request('/api/profile-photo');
+    if (token !== session || revision !== profilePhotoRevision) return;
+    const kind = state.pending ? 'pending' : state.published ? 'published' : '';
+    const blob = kind ? await privateProfileImage(`/api/profile-photo/${kind}`, session) : null;
+    if (token !== session || revision !== profilePhotoRevision) return;
+    if (profilePhotoUrl) URL.revokeObjectURL(profilePhotoUrl);
+    profilePhotoUrl = blob ? URL.createObjectURL(blob) : '';
+    const preview = node('profile-photo-preview');
+    preview.hidden = !blob;
+    if (blob) preview.src = profilePhotoUrl; else preview.removeAttribute('src');
+    preview.alt = state.pending ? 'Photo de profil en attente de validation' : 'Votre photo de profil validée';
+    node('profile-photo-remove').hidden = !state.pending && !state.published;
+    node('profile-photo-status').textContent = state.pending
+      ? state.published ? 'Nouvelle photo en attente de validation. Votre ancienne photo reste visible.' : 'Photo en attente de validation, pas encore visible dans le fil.'
+      : state.published ? 'Votre photo est validée et visible avec vos publications.' : 'Vous n’avez pas de photo de profil.';
+  } catch (error) {
+    if (token === session && revision === profilePhotoRevision) node('profile-photo-status').textContent = error.message;
+  }
+}
+
+function updateProfilePhotoControls() {
+  const busy = Boolean(profilePhotoOperation);
+  node('profile-photo-file').disabled = busy;
+  node('profile-photo-form').querySelector('button').disabled = busy;
+  node('profile-photo-remove').disabled = busy;
+}
+
+node('profile-photo').addEventListener('toggle', () => {
+  if (node('profile-photo').open && token) refreshProfilePhoto();
+});
+node('profile-photo-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (profilePhotoOperation || !event.currentTarget.reportValidity()) return;
+  const file = node('profile-photo-file').files[0];
+  const session = token;
+  const operation = {};
+  profilePhotoOperation = operation;
+  profilePhotoRevision++;
+  updateProfilePhotoControls();
+  node('profile-photo-status').textContent = 'Envoi de la photo…';
+  try {
+    if (file.size > 5 * 1024 * 1024) throw new Error('Fichier trop volumineux (5 Mo maximum).');
+    const contentType = mediaType(file);
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(contentType)) throw new Error('Choisissez une photo JPEG, PNG ou WebP.');
+    await request('/api/profile-photo', { method: 'POST', file, contentType });
+    if (token !== session || profilePhotoOperation !== operation) return;
+    node('profile-photo-form').reset();
+    await refreshProfilePhoto();
+    if (token === session && role === 'admin') refreshProfileModeration().catch(error => status(error.message));
+  } catch (error) {
+    if (token === session && profilePhotoOperation === operation) node('profile-photo-status').textContent = error.message;
+  } finally {
+    if (profilePhotoOperation === operation) {
+      profilePhotoOperation = null;
+      updateProfilePhotoControls();
+    }
+  }
+});
+node('profile-photo-remove').addEventListener('click', async () => {
+  if (profilePhotoOperation || !confirm('Supprimer votre photo visible et toute photo en attente ?')) return;
+  const session = token;
+  const operation = {};
+  profilePhotoOperation = operation;
+  profilePhotoRevision++;
+  updateProfilePhotoControls();
+  try {
+    await request('/api/profile-photo', { method: 'DELETE' });
+    if (token !== session || profilePhotoOperation !== operation) return;
+    node('profile-photo-form').reset();
+    await Promise.all([refreshProfilePhoto(), refreshFeed()]);
+    if (token === session && node('my-favorites').open) await refreshFavorites();
+    if (token === session && role === 'admin') await refreshProfileModeration();
+  } catch (error) {
+    if (token === session && profilePhotoOperation === operation) node('profile-photo-status').textContent = error.message;
+  } finally {
+    if (profilePhotoOperation === operation) {
+      profilePhotoOperation = null;
+      updateProfilePhotoControls();
+    }
+  }
+});
 
 async function showPrivateMedia(post, card, session, urls, allowed, kind = 'video') {
   const isImage = kind === 'image';
@@ -248,7 +389,7 @@ async function refreshMyPosts({ append = false } = {}) {
       card.className = 'post';
       const kind = document.createElement('span');
       kind.className = 'post-category';
-      kind.textContent = `${post.is_event ? 'Événement' : post.type === 'professionnel' ? 'Professionnels' : 'Vie locale'}${post.category ? ` · ${categoryLabel(post.category)}` : ''}`;
+      kind.textContent = `${post.is_event ? 'Événement' : post.type === 'professionnel' ? 'Professionnels' : 'Vie locale'}${post.topic ? ` · ${topicLabel(post.topic)}` : ''}${post.category ? ` · ${categoryLabel(post.category)}` : ''}`;
       const state = document.createElement('strong');
       state.textContent = post.status === 'pending' ? 'En attente de validation' : post.status === 'published' ? 'Publiée' : 'Retirée';
       const date = document.createElement('time');
@@ -277,10 +418,11 @@ async function refreshMyPosts({ append = false } = {}) {
             node('my-posts-status').textContent = 'Attendez la fin de l’envoi avant de reprendre ce texte.';
             return;
           }
-          const hasDraft = ['alias', 'city', 'message', 'post-link', 'post-category'].some(id => node(id).value.trim()) || node('video-file').files.length > 0;
+          const hasDraft = ['alias', 'city', 'message', 'post-link', 'post-category', 'post-topic'].some(id => node(id).value.trim()) || node('video-file').files.length > 0;
           if (hasDraft && !confirm('Remplacer la saisie en cours dans le formulaire ?')) return;
           node('post-type').value = post.type;
           node('post-category').value = post.category || '';
+          node('post-topic').value = post.topic || '';
           node('alias').value = post.alias;
           node('city').value = post.city;
           node('message').value = post.text;
@@ -376,6 +518,7 @@ async function refreshFavorites({ append = false } = {}) {
   if (!session || (append && !cursor)) return;
   const revision = ++favoritesRevision;
   const version = reactionVersion;
+  const followingVersion = followVersion;
   const list = node('favorites-list');
   const more = node('favorites-more');
   if (!append) {
@@ -388,7 +531,7 @@ async function refreshFavorites({ append = false } = {}) {
   try {
     const result = await request(cursor ? `/api/favorites?before=${encodeURIComponent(cursor)}` : '/api/favorites');
     if (revision !== favoritesRevision || token !== session) return;
-    if (version !== reactionVersion) return refreshFavorites();
+    if (version !== reactionVersion || followingVersion !== followVersion) return refreshFavorites();
     result.posts.forEach(post => list.append(postCard(post)));
     favoritesCursor = result.nextCursor;
     more.hidden = !favoritesCursor;
@@ -402,6 +545,104 @@ async function refreshFavorites({ append = false } = {}) {
 node('my-favorites').addEventListener('toggle', () => { if (node('my-favorites').open) refreshFavorites(); });
 node('favorites-refresh').addEventListener('click', () => refreshFavorites());
 node('favorites-more').addEventListener('click', () => refreshFavorites({ append: true }));
+
+async function refreshFollowing({ append = false } = {}) {
+  const session = token;
+  const revision = ++followingRevision;
+  const cursor = append ? followingCursor : '';
+  if (!session || (append && !cursor)) return;
+  const more = node('following-more');
+  more.disabled = true;
+  try {
+    const result = await request(cursor ? `/api/following?before=${encodeURIComponent(cursor)}` : '/api/following');
+    if (revision !== followingRevision || token !== session) return;
+    if (!append) node('following-list').replaceChildren();
+    node('following-status').textContent = result.follows.length || append ? '' : 'Vous ne suivez encore personne.';
+    for (const follow of result.follows) {
+      const card = document.createElement('article');
+      card.className = 'post';
+      const label = document.createElement('strong');
+      label.textContent = follow.alias ? `${follow.alias} · ${follow.city}` : 'Compte sans publication visible';
+      const remove = button('Ne plus suivre', async () => {
+        if (followOperation) return;
+        const operation = {};
+        followOperation = operation;
+        updateFollowControls();
+        try {
+          await request(`/api/following/${encodeURIComponent(follow.id)}`, { method: 'DELETE' });
+          if (token !== session || followOperation !== operation) return;
+          followVersion++;
+          await Promise.all([refreshFollowing(), refreshFeed(), node('my-favorites').open ? refreshFavorites() : Promise.resolve()]);
+        } finally {
+          if (followOperation === operation) {
+            followOperation = null;
+            updateFollowControls();
+          }
+        }
+      }, () => token === session && card.isConnected);
+      remove.classList.add('following-remove');
+      remove.disabled = Boolean(followOperation);
+      remove.setAttribute('aria-label', `Ne plus suivre : ${label.textContent}`);
+      card.append(label, remove);
+      node('following-list').append(card);
+    }
+    followingCursor = result.nextCursor;
+    more.hidden = !followingCursor;
+  } catch (error) {
+    if (revision === followingRevision && token === session) node('following-status').textContent = error.message;
+  } finally {
+    if (revision === followingRevision && token === session) more.disabled = false;
+  }
+}
+node('my-following').addEventListener('toggle', () => { if (node('my-following').open) refreshFollowing(); });
+node('following-refresh').addEventListener('click', () => refreshFollowing());
+node('following-more').addEventListener('click', () => refreshFollowing({ append: true }));
+
+function updateFollowControls() {
+  document.querySelectorAll('.post-follow, .following-remove').forEach(control => { control.disabled = Boolean(followOperation); });
+}
+
+function followButton(post) {
+  const renderedSession = token;
+  const control = button(post.following ? 'Suivi' : 'Suivre', async () => {
+    if (followOperation) return;
+    if (!token) {
+      node('account-details').open = true;
+      node('email').focus();
+      status('Connectez-vous pour suivre une personne.');
+      return;
+    }
+    if (verificationRequired && !emailVerified) {
+      node('account-details').open = true;
+      node('verify-email').open = true;
+      status('Vérifiez votre adresse e-mail avant de suivre une personne.');
+      return;
+    }
+    const session = token;
+    const operation = {};
+    followOperation = operation;
+    updateFollowControls();
+    try {
+      await request(`/api/posts/${encodeURIComponent(post.id)}/follow`, { method: 'POST', body: { active: !post.following } });
+      if (token !== session || followOperation !== operation) return;
+      followVersion++;
+      status(post.following ? 'Vous ne suivez plus ce compte.' : 'Compte suivi. Retrouvez ses nouvelles dans « Personnes suivies ».');
+      await Promise.all([refreshFeed(), node('my-favorites').open ? refreshFavorites() : Promise.resolve(),
+        node('my-following').open ? refreshFollowing() : Promise.resolve()]);
+    } finally {
+      if (followOperation === operation) {
+        followOperation = null;
+        updateFollowControls();
+      }
+    }
+  }, () => token === renderedSession);
+  control.classList.add('post-follow');
+  control.title = 'Le suivi concerne ce compte, même si son pseudo change.';
+  control.disabled = Boolean(followOperation);
+  control.setAttribute('aria-pressed', String(Boolean(post.following)));
+  control.setAttribute('aria-label', `${post.following ? 'Ne plus suivre' : 'Suivre'} le compte de ${post.alias}`);
+  return control;
+}
 
 function updateReactionGroup(group, state) {
   group.dataset.liked = String(state.liked);
@@ -488,8 +729,27 @@ function postCard(post, admin = false) {
   date.textContent = new Date(post.created_at).toLocaleString('fr-FR');
   const category = document.createElement('span');
   category.className = 'post-category';
-  category.textContent = `${post.type === 'professionnel' ? 'Professionnels' : 'Vie locale'}${post.category ? ` · ${categoryLabel(post.category)}` : ''}`;
-  card.append(category, title, content, date);
+  category.textContent = `${post.type === 'professionnel' ? 'Professionnels' : 'Vie locale'}${post.event_date ? ' · Événement' : ''}${post.topic ? ` · ${topicLabel(post.topic)}` : ''}${post.category ? ` · ${categoryLabel(post.category)}` : ''}`;
+  if (admin) {
+    card.append(category, title, content, date);
+  } else {
+    const avatar = document.createElement('span');
+    avatar.className = 'post-avatar';
+    avatar.setAttribute('aria-hidden', 'true');
+    const initial = Array.from(post.alias.trim())[0]?.toLocaleUpperCase('fr-FR') || '?';
+    avatar.textContent = initial;
+    if (post.has_profile_photo) {
+      const image = document.createElement('img');
+      image.alt = '';
+      image.src = `/api/posts/${encodeURIComponent(post.id)}/profile-photo`;
+      image.addEventListener('error', () => { avatar.textContent = initial; });
+      avatar.replaceChildren(image);
+    }
+    const meta = document.createElement('div');
+    meta.className = 'post-meta';
+    meta.append(title, date);
+    card.append(avatar, meta, category, content);
+  }
   if (post.event_link) {
     const link = document.createElement('a');
     link.href = post.event_link;
@@ -507,16 +767,6 @@ function postCard(post, admin = false) {
     link.referrerPolicy = 'no-referrer';
     link.textContent = admin ? `Lien à vérifier : ${post.source_link}` : `Voir la source : ${new URL(post.source_link).hostname} (site externe)`;
     card.append(link);
-  }
-  if (!admin && post.type === 'local') {
-    const cityButton = button(`Voir les nouvelles de ${post.city}`, async () => {
-      selectFeedFilter('local');
-      setFeedCity(post.city);
-      node('local-city').focus();
-      await refreshFeed();
-    });
-    cityButton.classList.add('post-city-button');
-    card.append(cityButton);
   }
   if (post.has_video) {
     if (admin) {
@@ -544,7 +794,23 @@ function postCard(post, admin = false) {
       card.append(image);
     }
   }
-  if (!admin) card.append(reactionGroup(post));
+  if (!admin) {
+    const controls = document.createElement('div');
+    controls.className = 'post-controls';
+    controls.append(reactionGroup(post));
+    if (!post.own) controls.append(followButton(post));
+    if (post.type === 'local') {
+      const cityButton = button(`Voir les nouvelles de ${post.city}`, async () => {
+        selectFeedFilter('local');
+        setFeedCity(post.city);
+        node('local-city').focus();
+        await refreshFeed();
+      });
+      cityButton.classList.add('post-city-button');
+      controls.append(cityButton);
+    }
+    card.append(controls);
+  }
   return card;
 }
 
@@ -561,14 +827,15 @@ function adPlaceholder() {
 }
 
 function updateFeedOverview(state = 'ready') {
-  const labels = { tous: 'toutes les publications', local: 'vie locale', professionnel: 'professionnels' };
+  const labels = { tous: 'toutes les publications', suivis: 'personnes suivies', local: 'vie locale', professionnel: 'professionnels' };
   const parts = [`Fil : ${labels[feedFilter]}`];
   if (feedCity) parts.push(`Commune : ${feedCity}`);
   if (feedQuery) parts.push(`Recherche : ${feedQuery}`);
   if (feedCategory) parts.push(`Type : ${node('feed-category').selectedOptions[0].textContent}`);
+  if (feedFormat) parts.push(`Format ou sujet : ${node('feed-format').selectedOptions[0].textContent}`);
   if (feedSort === 'oldest') parts.push('Tri : plus anciennes d’abord');
   node('feed-scope').textContent = parts.join(' · ');
-  node('reset-feed').hidden = feedFilter === 'tous' && !feedCity && !feedQuery && !feedCategory && feedSort === 'recent';
+  node('reset-feed').hidden = feedFilter === 'tous' && !feedCity && !feedQuery && !feedCategory && !feedFormat && feedSort === 'recent';
   node('feed-count').textContent = state === 'loading' ? 'Chargement des publications…'
     : state === 'error' ? 'Impossible de charger les publications.'
       : `${renderedPostCount} publication${renderedPostCount === 1 ? '' : 's'} affichée${renderedPostCount === 1 ? '' : 's'}${nextCursor ? ' · D’autres publications sont disponibles.' : '.'}`;
@@ -578,10 +845,12 @@ async function refreshFeed({ append = false } = {}) {
   const revision = ++feedRevision;
   const session = token;
   const version = reactionVersion;
+  const followingVersion = followVersion;
   const filter = feedFilter;
   const query = feedQuery;
   const city = feedCity;
   const category = feedCategory;
+  const format = feedFormat;
   const sort = feedSort;
   const first = node('feed-first');
   const rest = node('feed-rest');
@@ -600,10 +869,12 @@ async function refreshFeed({ append = false } = {}) {
   let posts, next;
   try {
     const params = new URLSearchParams();
-    if (filter !== 'tous') params.set('type', filter);
+    if (filter === 'suivis') params.set('following', '1');
+    else if (filter !== 'tous') params.set('type', filter);
     if (query) params.set('q', query);
     if (city) params.set('city', city);
     if (category) params.set('category', category);
+    if (format) params.set('format', format);
     if (sort !== 'recent') params.set('sort', sort);
     if (cursor) params.set('before', cursor);
     const suffix = params.toString();
@@ -618,18 +889,23 @@ async function refreshFeed({ append = false } = {}) {
   }
   if (revision !== feedRevision) return;
   if (token !== session) return token ? undefined : refreshFeed();
-  if (version !== reactionVersion) return refreshFeed();
+  if (version !== reactionVersion || followingVersion !== followVersion) return refreshFeed();
   if (!append) first.replaceChildren();
   if (!append && !posts.length) {
     const empty = document.createElement('div');
     empty.className = 'empty-feed';
     const heading = document.createElement('strong');
-    heading.textContent = query || city || category ? 'Aucun résultat pour cette recherche' : filter === 'local' ? 'Pas encore de nouvelles locales' : 'Le fil attend ses premières nouvelles';
+    heading.textContent = query || city || category || format ? 'Aucun résultat pour cette recherche' : filter === 'local' ? 'Pas encore de nouvelles locales' : filter === 'suivis' ? 'Aucune nouvelle de personnes suivies' : 'Le fil attend ses premières nouvelles';
     const description = document.createElement('p');
-    description.textContent = query || city || category ? 'Essayez un autre mot, une autre commune ou un autre type.' : filter === 'local'
+    description.textContent = query || city || category || format ? 'Essayez un autre mot, une autre commune ou un autre type.' : filter === 'local'
       ? 'Partagez une nouvelle de votre commune après connexion.'
-      : 'Partagez une nouvelle locale ou un projet professionnel après connexion.';
+      : filter === 'suivis' ? 'Suivez une personne depuis une publication pour retrouver ses nouvelles ici.' : 'Partagez une nouvelle locale ou un projet professionnel après connexion.';
     empty.append(heading, description);
+    if (format) empty.append(button('Retirer le filtre de format ou sujet', async () => {
+      feedFormat = '';
+      node('feed-format').value = '';
+      await refreshFeed();
+    }));
     first.append(empty);
   }
   posts.forEach((post, index) => {
@@ -639,7 +915,7 @@ async function refreshFeed({ append = false } = {}) {
     if (token && (!verificationRequired || emailVerified)) {
       const reportSession = token;
       const available = () => Boolean(reportSession && token === reportSession && (!verificationRequired || emailVerified));
-      card.append(button('Signaler', async () => {
+      card.querySelector('.post-controls').append(button('Signaler', async () => {
         const reason = prompt('Pourquoi souhaitez-vous signaler cette publication ?');
         if (reason === null || !available()) return;
         await request(`/api/posts/${post.id}/report`, { method: 'POST', body: { reason } });
@@ -694,7 +970,64 @@ async function refreshAdmin() {
   reportsMore.hidden = !adminReportsCursor;
   postsMore.disabled = false;
   reportsMore.disabled = false;
+  await refreshProfileModeration();
 }
+
+async function refreshProfileModeration({ append = false } = {}) {
+  const session = token;
+  if (!isAdminSession(session) || (append && !profileAdminCursor)) return;
+  const revision = ++profileAdminRevision;
+  const cursor = append ? profileAdminCursor : '';
+  const more = node('profile-moderation-more');
+  more.disabled = true;
+  try {
+    const result = await request(cursor ? `/api/admin/profile-photos?after=${encodeURIComponent(cursor)}` : '/api/admin/profile-photos');
+    if (revision !== profileAdminRevision || !isAdminSession(session)) return;
+    if (!append) {
+      releaseVideos(profileAdminUrls);
+      node('profile-moderation').replaceChildren();
+    }
+    if (!append && !result.photos.length) node('profile-moderation').textContent = 'Aucune photo de profil à examiner.';
+    for (const photo of result.photos) {
+      const card = document.createElement('article');
+      card.className = 'post';
+      const description = document.createElement('p');
+      description.textContent = `${photo.alias || 'Compte sans publication'} · ${photo.status === 'pending' ? 'En attente de validation' : 'Photo validée'} · ${new Date(photo.created_at).toLocaleString('fr-FR')}`;
+      card.append(description);
+      const available = () => isAdminSession(session) && card.isConnected;
+      card.append(button('Voir la photo', async () => {
+        if (card.querySelector('img')) return;
+        const blob = await privateProfileImage(`/api/admin/profile-photos/${encodeURIComponent(photo.id)}`, session);
+        if (!available()) return;
+        const image = document.createElement('img');
+        image.alt = 'Photo de profil à examiner';
+        image.src = URL.createObjectURL(blob);
+        profileAdminUrls.add(image.src);
+        card.append(image);
+      }, available));
+      if (photo.status === 'pending') card.append(button('Valider la photo', async () => {
+        await request(`/api/admin/profile-photos/${encodeURIComponent(photo.id)}`, { method: 'POST', body: { action: 'publish' } });
+        if (!available()) return;
+        status('Photo de profil validée.');
+        await Promise.all([refreshProfileModeration(), refreshFeed()]);
+      }, available));
+      card.append(button(photo.status === 'pending' ? 'Refuser la photo' : 'Retirer la photo', async () => {
+        if (!confirm('Retirer cette photo de profil ?')) return;
+        await request(`/api/admin/profile-photos/${encodeURIComponent(photo.id)}`, { method: 'POST', body: { action: 'remove' } });
+        if (!available()) return;
+        status('Photo de profil retirée.');
+        await Promise.all([refreshProfileModeration(), refreshFeed()]);
+      }, available));
+      node('profile-moderation').append(card);
+    }
+    profileAdminCursor = result.nextCursor;
+    more.hidden = !profileAdminCursor;
+  } finally {
+    if (revision === profileAdminRevision && isAdminSession(session)) more.disabled = false;
+  }
+}
+
+node('profile-moderation-more').addEventListener('click', () => refreshProfileModeration({ append: true }).catch(error => status(error.message)));
 
 function renderAdminPosts(posts) {
   const session = token;
@@ -924,9 +1257,9 @@ node('recovery-reset-form').addEventListener('submit', async event => {
 });
 node('logout').addEventListener('click', async () => {
   if (logoutOperation) return;
-  const unsent = ['alias', 'city', 'message', 'post-link', 'post-category', 'event-alias', 'event-title', 'event-city', 'event-date', 'event-time',
+  const unsent = ['alias', 'city', 'message', 'post-link', 'post-category', 'post-topic', 'event-alias', 'event-title', 'event-city', 'event-date', 'event-time',
     'event-description', 'event-link', 'event-category', 'service-title', 'service-city', 'service-description'].some(id => node(id).value.trim()) ||
-    node('video-file').files.length > 0 || node('event-file').files.length > 0;
+    node('video-file').files.length > 0 || node('event-file').files.length > 0 || node('profile-photo-file').files.length > 0;
   if (unsent && !confirm('Les saisies non envoyées seront effacées de cet onglet. Les brouillons enregistrés restent dans votre compte. Se déconnecter ?')) return;
   const operation = {};
   const requestToken = token;
@@ -1041,7 +1374,7 @@ node('post-preview').addEventListener('click', () => {
     return;
   }
   node('post-preview-author').textContent = `${node('alias').value.trim()} · ${node('city').value.trim()}`;
-  node('post-preview-type').textContent = `${node('post-type').value === 'professionnel' ? 'Professionnels' : 'Vie locale'}${node('post-category').value ? ` · ${categoryLabel(node('post-category').value)}` : ''}`;
+  node('post-preview-type').textContent = `${node('post-type').value === 'professionnel' ? 'Professionnels' : 'Vie locale'}${node('post-topic').value ? ` · ${topicLabel(node('post-topic').value)}` : ''}${node('post-category').value ? ` · ${categoryLabel(node('post-category').value)}` : ''}`;
   node('post-preview-text').textContent = node('message').value.trim();
   const link = node('post-link').value;
   node('post-preview-link').hidden = !link;
@@ -1066,7 +1399,7 @@ node('post-form').addEventListener('submit', async event => {
   submit.disabled = true;
   node('post-status').textContent = 'Envoi en cours…';
   const session = token;
-  const metadata = { alias: node('alias').value, city: node('city').value, text: node('message').value, type: node('post-type').value, link: node('post-link').value, category: node('post-category').value };
+  const metadata = { alias: node('alias').value, city: node('city').value, text: node('message').value, type: node('post-type').value, link: node('post-link').value, category: node('post-category').value, topic: node('post-topic').value };
   const file = node('video-file').files[0];
   try {
     if (file) {
@@ -1078,13 +1411,14 @@ node('post-form').addEventListener('submit', async event => {
     if (token !== session) return;
     const changed = node('alias').value !== metadata.alias || node('city').value !== metadata.city ||
       node('message').value !== metadata.text || node('post-type').value !== metadata.type ||
-      node('post-link').value !== metadata.link || node('post-category').value !== metadata.category ||
+      node('post-link').value !== metadata.link || node('post-category').value !== metadata.category || node('post-topic').value !== metadata.topic ||
       node('video-file').files[0] !== file;
     if (!changed) {
       node('message').value = '';
       node('video-file').value = '';
       node('post-link').value = '';
       node('post-category').value = '';
+      node('post-topic').value = '';
       clearPostPreview();
     }
     const message = `Message envoyé à la modération. Il n’est pas encore public.${changed ? ' Votre nouvelle saisie est conservée.' : ''}`;
@@ -1206,6 +1540,11 @@ node('event-form').addEventListener('submit', async event => {
 node('refresh-feed').addEventListener('click', () => refreshFeed().catch(error => status(error.message)));
 node('load-more').addEventListener('click', () => refreshFeed({ append: true }).catch(error => status(error.message)));
 node('refresh-admin').addEventListener('click', () => refreshAdmin().catch(error => status(error.message)));
+node('search-nav').addEventListener('click', event => {
+  event.preventDefault();
+  node('feed-tools').open = true;
+  node('feed-query').focus();
+});
 node('feed-search').addEventListener('submit', event => {
   event.preventDefault();
   feedQuery = node('feed-query').value.trim();
@@ -1220,6 +1559,10 @@ node('feed-category').addEventListener('change', () => {
   feedCategory = node('feed-category').value;
   refreshFeed().catch(error => status(error.message));
 });
+node('feed-format').addEventListener('change', () => {
+  feedFormat = node('feed-format').value;
+  refreshFeed().catch(error => status(error.message));
+});
 node('feed-sort').addEventListener('change', () => {
   feedSort = node('feed-sort').value;
   refreshFeed().catch(error => status(error.message));
@@ -1229,6 +1572,8 @@ node('reset-feed').addEventListener('click', () => {
   feedQuery = '';
   feedCategory = '';
   node('feed-category').value = '';
+  feedFormat = '';
+  node('feed-format').value = '';
   feedSort = 'recent';
   node('feed-sort').value = 'recent';
   selectFeedFilter('tous');
@@ -1252,6 +1597,12 @@ function selectFeedFilter(filter) {
   });
 }
 document.querySelectorAll('.feed-filter').forEach(element => element.addEventListener('click', () => {
+  if (element.dataset.filter === 'suivis' && !token) {
+    node('account-details').open = true;
+    node('email').focus();
+    status('Connectez-vous pour voir les personnes suivies.');
+    return;
+  }
   selectFeedFilter(element.dataset.filter);
   refreshFeed().catch(error => status(error.message));
 }));
@@ -1286,11 +1637,22 @@ node('share-local').addEventListener('click', () => {
   openComposer();
 });
 node('share-feed').addEventListener('click', () => {
-  const hasDraft = ['alias', 'city', 'message', 'post-link', 'post-category'].some(id => node(id).value.trim()) || node('video-file').files.length > 0;
-  if (!hasDraft && feedFilter !== 'tous') {
+  const hasDraft = ['alias', 'city', 'message', 'post-link', 'post-category', 'post-topic'].some(id => node(id).value.trim()) || node('video-file').files.length > 0;
+  if (!hasDraft && ['local', 'professionnel'].includes(feedFilter)) {
     node('post-type').value = feedFilter;
     clearPostPreview();
   }
+  openComposer();
+});
+node('share-exchange').addEventListener('click', () => {
+  const hasDraft = node('post-type').value !== 'local' ||
+    ['message', 'post-link', 'post-category', 'post-topic'].some(id => node(id).value.trim()) || node('video-file').files.length > 0;
+  if (!hasDraft) {
+    node('post-topic').value = 'troc';
+  }
+  node('post-status').textContent = hasDraft
+    ? 'Votre saisie est conservée. Pour un troc ou un don, choisissez ce sujet avant l’envoi.'
+    : 'Rédigez votre message de troc ou de don ; il sera vérifié avant affichage.';
   openComposer();
 });
 function invalidateServicePreview() {
@@ -1316,6 +1678,27 @@ node('service-preview-form').addEventListener('submit', event => {
   node('service-preview-city').textContent = node('service-city').value.trim();
   node('service-preview-description').textContent = node('service-description').value.trim();
   node('service-preview-result').hidden = false;
+});
+node('service-prepare-post').addEventListener('click', () => {
+  if (node('service-preview-result').hidden) return;
+  const kind = node('service-kind').value === 'offer' ? 'Service proposé' : 'Service recherché';
+  const message = `${kind} : ${node('service-title').value.trim()}\n${node('service-description').value.trim()}`;
+  if (message.length > node('message').maxLength) {
+    node('service-preview-feedback').textContent = 'Le titre et la description réunis dépassent 500 caractères. Raccourcissez-les avant de préparer la nouvelle.';
+    node('service-description').focus();
+    return;
+  }
+  const hasDraft = ['city', 'message', 'post-link', 'post-category', 'post-topic'].some(id => node(id).value.trim()) || node('video-file').files.length > 0;
+  if (hasDraft && !confirm('Remplacer la nouvelle en cours de rédaction ?')) return;
+  const alias = node('alias').value;
+  node('post-form').reset();
+  clearPostPreview();
+  node('alias').value = alias;
+  node('city').value = node('service-city').value.trim();
+  node('post-topic').value = 'service';
+  node('message').value = message;
+  node('post-status').textContent = 'Nouvelle préparée, non envoyée. Ajoutez votre pseudo et envoyez-la à la modération.';
+  openComposer();
 });
 node('service-preview-clear').addEventListener('click', () => {
   if (serviceDraftHasChanges() && !confirm('Effacer la saisie non enregistrée ? Le brouillon enregistré, s’il existe, sera conservé.')) return;

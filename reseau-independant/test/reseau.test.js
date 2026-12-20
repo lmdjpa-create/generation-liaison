@@ -76,6 +76,7 @@ test('existing posts remain available after adding publication categories', () =
       assert.equal(post.type, 'local');
       assert.equal(store.db.prepare("SELECT source_link FROM posts WHERE id='old'").get().source_link, null);
       assert.equal(store.db.prepare("SELECT category FROM posts WHERE id='old'").get().category, null);
+      assert.equal(store.db.prepare("SELECT topic FROM posts WHERE id='old'").get().topic, null);
       assert.equal(store.db.prepare("SELECT event_link FROM event_announcements WHERE post_id='old'").get().event_link, null);
       assert.equal(store.db.prepare('SELECT count(*) AS count FROM post_likes').get().count, 0);
       assert.equal(store.db.prepare('SELECT count(*) AS count FROM post_favorites').get().count, 0);
@@ -221,7 +222,17 @@ test('publication sort menus preserve filters, reset correctly and ignore late r
     }
     const page = await browser.page(app.origin, "document.readyState === 'complete'");
     await page.wait("document.querySelectorAll('#feed .post').length === 3");
+    await page.click('#feed-tools summary');
     await page.select('#feed-category', 'bal');
+    await page.wait("document.querySelectorAll('#feed .post').length === 2");
+    await page.select('#feed-format', 'service');
+    await page.wait("document.querySelectorAll('#feed .post').length === 0");
+    assert.match(await page.text('#feed-scope'), /Services entre voisins/);
+    await page.clickText('#feed-first', 'Retirer le filtre de format ou sujet');
+    await page.wait("document.querySelectorAll('#feed .post').length === 2");
+    assert.equal(await page.evaluate("document.getElementById('feed-format').value"), '');
+    assert.equal(await page.evaluate("document.getElementById('feed-category').value"), 'bal');
+    await page.select('#feed-format', 'event');
     await page.wait("document.querySelectorAll('#feed .post').length === 2");
     await page.select('#feed-sort', 'oldest');
     await page.wait("document.querySelector('#feed .post p')?.textContent === 'Ancien bal'");
@@ -248,6 +259,7 @@ test('publication sort menus preserve filters, reset correctly and ignore late r
     await page.wait("document.querySelectorAll('#feed .post').length === 3");
     assert.equal(await page.evaluate("document.getElementById('feed-sort').value"), 'recent');
     assert.equal(await page.evaluate("document.getElementById('feed-category').value"), '');
+    assert.equal(await page.evaluate("document.getElementById('feed-format').value"), '');
     assert.equal(await page.evaluate("document.querySelector('#feed .post p').textContent"), 'Atelier');
     const eventsPage = await browser.page(`${app.origin}/evenements`, "document.readyState === 'complete'");
     await eventsPage.wait("document.querySelectorAll('#announcements-list .post').length === 3");
@@ -876,6 +888,7 @@ test('activity menus filter the feed and local events, and preserve edits during
     }
     const page = await browser.page(app.origin, "document.readyState === 'complete'");
     await page.wait("document.querySelectorAll('#feed .post').length === 3");
+    await page.click('#feed-tools summary');
     await page.select('#feed-category', 'bal');
     await page.wait("document.querySelectorAll('#feed .post').length === 1 && document.getElementById('feed').textContent.includes('Bal de Lyon')");
     assert.match(await page.text('#feed-scope'), /Bals/);
@@ -898,8 +911,9 @@ test('activity menus filter the feed and local events, and preserve edits during
     await page.fill('#city', 'Lyon');
     await page.fill('#message', 'Annonce à classer');
     await page.select('#post-category', 'bal');
+    await page.select('#post-topic', 'service');
     await page.click('#post-preview');
-    assert.match(await page.text('#post-preview-type'), /Bal/);
+    assert.match(await page.text('#post-preview-type'), /Service entre voisins.*Bal/);
     await page.evaluate(`(() => {
       const original = window.fetch;
       window.fetch = (...args) => args[0] === '/api/posts' && args[1]?.method === 'POST'
@@ -908,11 +922,13 @@ test('activity menus filter the feed and local events, and preserve edits during
     })()`);
     await page.click('#post-form button[type=submit]');
     await page.wait("typeof window.releasePost === 'function'");
-    await page.select('#post-category', 'atelier');
+    await page.select('#post-topic', 'troc');
     await page.evaluate('window.releasePost()');
     await page.wait("document.getElementById('post-status').textContent.includes('Votre nouvelle saisie est conservée')");
-    assert.equal(await page.evaluate("document.getElementById('post-category').value"), 'atelier');
-    assert.equal((await app.request('/api/my-posts', { token: member })).body.posts[0].category, 'bal');
+    assert.equal(await page.evaluate("document.getElementById('post-topic').value"), 'troc');
+    const sent = (await app.request('/api/my-posts', { token: member })).body.posts.find(post => post.text === 'Annonce à classer');
+    assert.equal(sent.category, 'bal');
+    assert.equal(sent.topic, 'service');
     await page.click('#event-submit summary');
     await page.fill('#event-alias', 'Camille');
     await page.fill('#event-title', 'Soirée');
@@ -1170,10 +1186,319 @@ test('refreshing the feed cannot duplicate a pending reaction', { skip: !browser
     await page.wait('window.reactionWaiting === true');
     await page.click('#refresh-feed');
     await page.wait("document.querySelector('#feed .post-reactions [data-kind=like]')?.disabled");
+    assert.equal(await page.evaluate("document.querySelector('#feed .post-city-button').disabled"), false);
+    assert.equal(await page.evaluate("[...document.querySelectorAll('#feed .post-controls button')].find(button => button.textContent === 'Signaler').disabled"), false);
     await page.evaluate('window.releaseReaction()');
     await page.wait("document.querySelector('#feed .post-reactions [data-kind=like]')?.getAttribute('aria-pressed') === 'true'");
     assert.equal(await page.evaluate("document.querySelector('#feed .post-reactions [data-kind=like]').disabled"), false);
     assert.equal(app.store.db.prepare('SELECT count(*) AS count FROM post_likes').get().count, 1);
+  } finally { await browser.close(); await app.close(); }
+});
+
+test('the common feed combines moderated messages, photos, videos and event announcements', async () => {
+  const app = await setup();
+  try {
+    const signup = email => app.request('/api/register', { method: 'POST', data: { email, password: 'mot-de-passe-valide' } });
+    const member = (await signup('fil-commun@example.test')).body.token;
+    const admin = (await signup('fil-commun-admin@example.test')).body.token;
+    app.store.db.prepare("UPDATE accounts SET role='admin' WHERE email=?").run('fil-commun-admin@example.test');
+    const metadata = { alias: 'Camille', city: 'Lyon', text: 'Nouvelle avec média', type: 'local' };
+    const upload = (route, type, content, values = metadata) => fetch(`${app.origin}${route}`, { method: 'POST',
+      headers: { Origin: app.origin, Authorization: `Bearer ${member}`, 'Content-Type': type,
+        'X-Post-Metadata': encodeURIComponent(JSON.stringify(values)) }, body: content });
+    const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZQmcAAAAASUVORK5CYII=', 'base64');
+    const video = fs.readFileSync(path.join(__dirname, '..', 'media', 'exemple-1.webm'));
+    const message = (await app.request('/api/posts', { method: 'POST', token: member, data: metadata })).body.id;
+    const event = (await app.request('/api/events', { method: 'POST', token: member, data: {
+      alias: 'Camille', city: 'Lyon', title: 'Rencontre', date: '2027-03-12', description: 'Un moment convivial.'
+    } })).body.id;
+    const image = (await (await upload('/api/images', 'image/png', photo)).json()).id;
+    const film = (await (await upload('/api/videos', 'video/webm', video)).json()).id;
+    const service = (await app.request('/api/posts', { method: 'POST', token: member, data: { ...metadata, topic: 'service' } })).body.id;
+    const troc = (await app.request('/api/posts', { method: 'POST', token: member, data: { ...metadata, topic: 'troc' } })).body.id;
+    const servicePhoto = (await (await upload('/api/images', 'image/png', photo, { ...metadata, topic: 'service' })).json()).id;
+    const ids = [message, event, image, film, service, troc, servicePhoto];
+    assert.equal((await app.request('/api/posts', { method: 'POST', token: member, data: { ...metadata, topic: 'inconnu' } })).status, 400);
+    assert.equal((await upload('/api/images', 'image/png', photo, { ...metadata, topic: 'inconnu' })).status, 400);
+    assert.deepEqual((await app.request('/api/posts')).body.posts, []);
+    for (const id of ids) await app.request(`/api/admin/posts/${id}`, { method: 'POST', token: admin, data: { action: 'publish' } });
+    const posts = (await app.request('/api/posts')).body.posts;
+    assert.deepEqual(new Set(posts.map(post => post.id)), new Set(ids));
+    assert.equal(posts.find(post => post.id === image).has_image, 1);
+    assert.equal(posts.find(post => post.id === film).has_video, 1);
+    assert.equal(posts.find(post => post.id === event).event_date, '2027-03-12');
+    for (const [format, expected] of [['photo', [image, servicePhoto]], ['video', [film]], ['event', [event]],
+      ['service', [service, servicePhoto]], ['troc', [troc]]]) {
+      const filtered = (await app.request(`/api/posts?format=${format}&type=local&city=lyon`)).body.posts;
+      assert.deepEqual(new Set(filtered.map(post => post.id)), new Set(expected));
+    }
+    assert.equal((await app.request('/api/posts?format=unknown')).status, 400);
+    assert.equal((await app.request('/api/posts?format=video&format=photo')).status, 400);
+    assert.equal((await app.request('/api/posts?format=')).status, 400);
+    assert.equal((await app.request('/api/my-posts', { token: member })).body.posts.find(post => post.id === service).topic, 'service');
+    assert.equal((await app.request('/api/admin/posts', { token: admin })).body.posts.find(post => post.id === troc).topic, 'troc');
+    const viewer = (await app.request('/api/register', { method: 'POST', data: { email: 'fil-formats-lecteur@example.test', password: 'mot-de-passe-valide' } })).body.token;
+    await app.request(`/api/posts/${service}/follow`, { method: 'POST', token: viewer, data: { active: true } });
+    const followed = (await app.request('/api/posts?following=1&format=service', { token: viewer })).body.posts;
+    assert.deepEqual(new Set(followed.map(post => post.id)), new Set([service, servicePhoto]));
+  } finally { await app.close(); }
+});
+
+test('feed format filters before pagination and never infers old service announcements', async () => {
+  const app = await setup();
+  try {
+    await app.request('/api/register', { method: 'POST', data: { email: 'formats-pages@example.test', password: 'mot-de-passe-valide' } });
+    const owner = app.store.db.prepare('SELECT id FROM accounts WHERE email=?').get('formats-pages@example.test').id;
+    const insert = app.store.db.prepare('INSERT INTO posts(id,owner_id,alias,city,text,status,created_at,topic) VALUES (?,?,?,?,?,?,?,?)');
+    for (let i = 0; i < 205; i++) {
+      insert.run(`format-${String(i).padStart(3, '0')}`, owner, 'Camille', 'Lyon', 'Service proposé', 'published', '2026-01-01', i % 2 ? null : 'service');
+    }
+    insert.run('format-pending', owner, 'Camille', 'Lyon', 'En attente', 'pending', '2026-01-01', 'service');
+    const first = (await app.request('/api/posts?format=service&city=lyon&sort=oldest')).body;
+    assert.equal(first.posts.length, 100);
+    const last = (await app.request(`/api/posts?format=service&city=lyon&sort=oldest&before=${first.nextCursor}`)).body;
+    assert.equal(last.posts.length, 3);
+    const posts = [...first.posts, ...last.posts];
+    assert.equal(new Set(posts.map(post => post.id)).size, 103);
+    assert.ok(posts.every(post => post.topic === 'service'));
+    assert.equal((await app.request('/api/posts?q=Service%20propos%C3%A9')).body.posts.length, 100);
+  } finally { await app.close(); }
+});
+
+test('following is private, account-based and limited to published posts', async () => {
+  const app = await setup();
+  try {
+    const signup = email => app.request('/api/register', { method: 'POST', data: { email, password: 'mot-de-passe-valide' } });
+    const author = (await signup('auteur-suivi@example.test')).body.token;
+    const viewer = (await signup('lecteur-suivi@example.test')).body.token;
+    const other = (await signup('autre-suivi@example.test')).body.token;
+    const admin = (await signup('admin-suivi@example.test')).body.token;
+    app.store.db.prepare("UPDATE accounts SET role='admin' WHERE email=?").run('admin-suivi@example.test');
+    const create = (token, alias, text) => app.request('/api/posts', { method: 'POST', token, data: { alias, city: 'Lyon', text } });
+    const first = (await create(author, 'Camille', 'Première nouvelle')).body.id;
+    const second = (await create(author, 'Autre pseudo', 'Deuxième nouvelle')).body.id;
+    const pending = (await create(author, 'Camille', 'En attente')).body.id;
+    const outsider = (await create(other, 'Alex', 'Autre personne')).body.id;
+    for (const id of [first, second, outsider]) await app.request(`/api/admin/posts/${id}`, { method: 'POST', token: admin, data: { action: 'publish' } });
+    const follow = (token, id, active) => app.request(`/api/posts/${id}/follow`, { method: 'POST', token, data: { active } });
+    assert.equal((await app.request('/api/posts?following=1')).status, 401);
+    assert.equal((await app.request('/api/posts?following=0', { token: viewer })).status, 400);
+    assert.equal((await follow(viewer, pending, true)).status, 404);
+    assert.equal((await follow(author, first, true)).status, 400);
+    assert.equal((await follow(viewer, first, true)).status, 200);
+    assert.equal((await follow(viewer, second, true)).status, 200);
+    assert.equal((await app.request('/api/following', { token: viewer })).body.follows.length, 1);
+    assert.equal((await app.request('/api/following', { token: other })).body.follows.length, 0);
+    const followed = (await app.request('/api/posts?following=1', { token: viewer })).body.posts;
+    assert.deepEqual(new Set(followed.map(post => post.id)), new Set([first, second]));
+    assert.ok(followed.every(post => post.following === true && post.own === false && !('owner_id' in post)));
+    assert.equal((await app.request('/api/posts', { token: other })).body.posts.find(post => post.id === first).following, false);
+    assert.equal((await app.request('/api/posts', { token: author })).body.posts.find(post => post.id === first).own, true);
+    await app.request(`/api/admin/posts/${first}`, { method: 'POST', token: admin, data: { action: 'remove' } });
+    await app.request(`/api/admin/posts/${second}`, { method: 'POST', token: admin, data: { action: 'remove' } });
+    const relationship = (await app.request('/api/following', { token: viewer })).body.follows[0];
+    assert.equal(relationship.alias, null);
+    assert.equal((await app.request(`/api/following/${relationship.id}`, { method: 'DELETE', token: other })).status, 404);
+    assert.equal((await app.request(`/api/following/${relationship.id}`, { method: 'DELETE', token: viewer })).status, 200);
+    assert.equal((await app.request('/api/following', { token: viewer })).body.follows.length, 0);
+  } finally { await app.close(); }
+});
+
+test('followed feed filters before pagination', async () => {
+  const app = await setup();
+  try {
+    const signup = email => app.request('/api/register', { method: 'POST', data: { email, password: 'mot-de-passe-valide' } });
+    const viewer = (await signup('suivis-pages@example.test')).body.token;
+    await signup('suivis-auteur@example.test');
+    await signup('suivis-autre@example.test');
+    const getId = email => app.store.db.prepare('SELECT id FROM accounts WHERE email=?').get(email).id;
+    const author = getId('suivis-auteur@example.test');
+    const follower = getId('suivis-pages@example.test');
+    const other = getId('suivis-autre@example.test');
+    app.store.db.prepare('INSERT INTO account_follows(id,follower_id,followed_id,created_at) VALUES (?,?,?,?)').run(randomUUID(), follower, author, '2026-01-01');
+    const insert = app.store.db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,status,created_at) VALUES (?,?,?,?,?,'published',?)");
+    for (let i = 0; i < 105; i++) {
+      insert.run(`followed-${String(i).padStart(3, '0')}`, author, 'Camille', 'Lyon', 'Nouvelle', '2026-01-01');
+      insert.run(`outsider-${String(i).padStart(3, '0')}`, other, 'Alex', 'Lyon', 'Autre', '2026-01-01');
+    }
+    const first = (await app.request('/api/posts?following=1', { token: viewer })).body;
+    assert.equal(first.posts.length, 100);
+    const second = (await app.request(`/api/posts?following=1&before=${first.nextCursor}`, { token: viewer })).body;
+    assert.equal(second.posts.length, 5);
+    assert.equal(new Set([...first.posts, ...second.posts].map(post => post.id)).size, 105);
+    assert.ok([...first.posts, ...second.posts].every(post => post.alias === 'Camille'));
+  } finally { await app.close(); }
+});
+
+test('members follow authors and manage their subscriptions in the interface', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    const password = 'mot-de-passe-valide';
+    const signup = email => app.request('/api/register', { method: 'POST', data: { email, password } });
+    const author = (await signup('auteur-suivi-ui@example.test')).body.token;
+    await signup('lecteur-suivi-ui@example.test');
+    const admin = (await signup('admin-suivi-ui@example.test')).body.token;
+    app.store.db.prepare("UPDATE accounts SET role='admin' WHERE email=?").run('admin-suivi-ui@example.test');
+    for (const alias of ['Camille', 'Autre pseudo']) {
+      const id = (await app.request('/api/posts', { method: 'POST', token: author, data: { alias, city: 'Lyon', text: 'Bonjour' } })).body.id;
+      await app.request(`/api/admin/posts/${id}`, { method: 'POST', token: admin, data: { action: 'publish' } });
+    }
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.wait("document.querySelectorAll('#feed .post').length === 2");
+    await page.click('[data-filter=suivis]');
+    assert.equal(await page.evaluate("document.getElementById('account-details').open && document.activeElement.id === 'email'"), true);
+    assert.equal(await page.evaluate("document.querySelector('[data-filter=tous]').getAttribute('aria-pressed')"), 'true');
+    await page.fill('#email', 'lecteur-suivi-ui@example.test');
+    await page.fill('#password', password);
+    await page.click('#account-form button[type=submit]');
+    await page.wait("!document.getElementById('signed-in').hidden && document.querySelectorAll('#feed .post-follow').length === 2");
+    await page.click('#feed .post-follow');
+    await page.wait("document.querySelectorAll('#feed .post-follow[aria-pressed=true]').length === 2");
+    await page.click('[data-filter=suivis]');
+    await page.wait("document.querySelectorAll('#feed .post').length === 2 && document.getElementById('feed-scope').textContent.includes('personnes suivies')");
+    await page.click('#my-following summary');
+    await page.wait("document.querySelector('#following-list .following-remove')");
+    await page.click('#following-list .following-remove');
+    await page.wait("document.getElementById('following-status').textContent.includes('encore personne') && document.querySelector('.empty-feed')");
+    await page.click('#logout');
+    await page.wait("document.getElementById('signed-in').hidden");
+    assert.equal(await page.evaluate("document.querySelector('[data-filter=tous]').getAttribute('aria-pressed')"), 'true');
+    assert.equal(await page.evaluate("document.getElementById('following-list').children.length"), 0);
+  } finally { await browser.close(); await app.close(); }
+});
+
+test('profile photos stay private until approved and can be replaced or removed', async () => {
+  const app = await setup();
+  try {
+    const signup = email => app.request('/api/register', { method: 'POST', data: { email, password: 'mot-de-passe-valide' } });
+    const member = (await signup('profil@example.test')).body.token;
+    const other = (await signup('autre-profil@example.test')).body.token;
+    const admin = (await signup('admin-profil@example.test')).body.token;
+    app.store.db.prepare("UPDATE accounts SET role='admin' WHERE email=?").run('admin-profil@example.test');
+    const created = await app.request('/api/posts', { method: 'POST', token: member, data: { alias: 'Camille', city: 'Lyon', text: 'Bonjour' } });
+    const id = created.body.id;
+    const getImage = (route, token) => fetch(app.origin + route, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZQmcAAAAASUVORK5CYII=', 'base64');
+    const replacement = Buffer.concat([photo, Buffer.from('nouvelle')]);
+    const upload = (token, content, type = 'image/png') => fetch(`${app.origin}/api/profile-photo`, {
+      method: 'POST', headers: { Origin: app.origin, Authorization: `Bearer ${token}`, 'Content-Type': type }, body: content
+    });
+    assert.equal((await upload(member, photo, 'text/plain')).status, 415);
+    assert.equal((await upload(member, Buffer.from('not an image'))).status, 400);
+    assert.equal((await upload(member, Buffer.alloc(5 * 1024 * 1024 + 1))).status, 413);
+    assert.equal((await upload(member, photo)).status, 201);
+    assert.deepEqual((await app.request('/api/profile-photo', { token: member })).body, { published: false, pending: true });
+    assert.equal((await getImage('/api/profile-photo/pending', other)).status, 404);
+    assert.equal((await getImage('/api/profile-photo/pending')).status, 401);
+    assert.equal((await app.request('/api/admin/profile-photos', { token: member })).status, 403);
+    const first = (await app.request('/api/admin/profile-photos', { token: admin })).body.photos[0].id;
+    assert.equal((await getImage(`/api/admin/profile-photos/${first}`, other)).status, 403);
+    assert.deepEqual(Buffer.from(await (await getImage(`/api/admin/profile-photos/${first}`, admin)).arrayBuffer()), photo);
+    assert.equal((await getImage(`/api/posts/${id}/profile-photo`)).status, 404);
+    await app.request(`/api/admin/posts/${id}`, { method: 'POST', token: admin, data: { action: 'publish' } });
+    assert.equal((await getImage(`/api/posts/${id}/profile-photo`)).status, 404);
+    assert.equal((await app.request('/api/posts')).body.posts[0].has_profile_photo, undefined);
+    assert.equal((await app.request(`/api/admin/profile-photos/${first}`, { method: 'POST', token: admin, data: { action: 'publish' } })).status, 200);
+    assert.equal((await app.request('/api/posts')).body.posts[0].has_profile_photo, 1);
+    assert.deepEqual(Buffer.from(await (await getImage(`/api/posts/${id}/profile-photo`)).arrayBuffer()), photo);
+    assert.equal((await upload(member, replacement)).status, 201);
+    assert.deepEqual((await app.request('/api/profile-photo', { token: member })).body, { published: true, pending: true });
+    assert.deepEqual(Buffer.from(await (await getImage(`/api/posts/${id}/profile-photo`)).arrayBuffer()), photo);
+    const pending = (await app.request('/api/admin/profile-photos', { token: admin })).body.photos.find(item => item.status === 'pending').id;
+    assert.equal((await upload(member, photo)).status, 201);
+    assert.equal((await app.request(`/api/admin/profile-photos/${pending}`, { method: 'POST', token: admin, data: { action: 'publish' } })).status, 409);
+    const latest = (await app.request('/api/admin/profile-photos', { token: admin })).body.photos.find(item => item.status === 'pending').id;
+    assert.equal((await app.request(`/api/admin/profile-photos/${latest}`, { method: 'POST', token: admin, data: { action: 'publish' } })).status, 200);
+    assert.equal((await getImage(`/api/admin/profile-photos/${first}`, admin)).status, 404);
+    assert.equal((await app.request(`/api/admin/profile-photos/${latest}`, { method: 'POST', token: admin, data: { action: 'remove' } })).status, 200);
+    assert.equal((await getImage(`/api/posts/${id}/profile-photo`)).status, 404);
+    assert.equal((await upload(member, replacement)).status, 201);
+    assert.equal((await app.request('/api/profile-photo', { method: 'DELETE', token: member })).status, 200);
+    assert.deepEqual((await app.request('/api/profile-photo', { token: member })).body, { published: false, pending: false });
+  } finally { await app.close(); }
+});
+
+test('profile moderation and followed accounts paginate without exposing account identifiers', async () => {
+  const app = await setup();
+  try {
+    const signup = email => app.request('/api/register', { method: 'POST', data: { email, password: 'mot-de-passe-valide' } });
+    const admin = (await signup('pagination-profils-admin@example.test')).body.token;
+    const viewer = (await signup('pagination-profils-membre@example.test')).body.token;
+    app.store.db.prepare("UPDATE accounts SET role='admin' WHERE email=?").run('pagination-profils-admin@example.test');
+    const follower = app.store.db.prepare('SELECT id FROM accounts WHERE email=?').get('pagination-profils-membre@example.test').id;
+    const createAccount = app.store.db.prepare('INSERT INTO accounts(id,email,password_salt,password_hash,created_at) VALUES (?,?,?,?,?)');
+    const createPhoto = app.store.db.prepare("INSERT INTO profile_photos(id,account_id,status,content_type,content,created_at) VALUES (?,?,'pending','image/png',?,?)");
+    const createFollow = app.store.db.prepare('INSERT INTO account_follows(id,follower_id,followed_id,created_at) VALUES (?,?,?,?)');
+    for (let i = 0; i < 102; i++) {
+      const owner = randomUUID();
+      createAccount.run(owner, `profil-${i}@example.test`, 'salt', 'hash', '2026-01-01');
+      createPhoto.run(randomUUID(), owner, Buffer.from('photo'), '2026-01-01');
+      if (i < 22) createFollow.run(randomUUID(), follower, owner, '2026-01-01');
+    }
+    const first = (await app.request('/api/admin/profile-photos', { token: admin })).body;
+    assert.equal(first.photos.length, 100);
+    assert.ok(first.photos.every(photo => !('account_id' in photo)));
+    const last = (await app.request(`/api/admin/profile-photos?after=${first.nextCursor}`, { token: admin })).body;
+    assert.equal(last.photos.length, 2);
+    assert.equal(new Set([...first.photos, ...last.photos].map(photo => photo.id)).size, 102);
+    const subscriptions = (await app.request('/api/following', { token: viewer })).body;
+    assert.equal(subscriptions.follows.length, 20);
+    const remaining = (await app.request(`/api/following?before=${subscriptions.nextCursor}`, { token: viewer })).body;
+    assert.equal(remaining.follows.length, 2);
+    assert.ok([...subscriptions.follows, ...remaining.follows].every(follow => !('followed_id' in follow)));
+    await app.request(`/api/following/${subscriptions.nextCursor}`, { method: 'DELETE', token: viewer });
+    assert.equal((await app.request(`/api/following?before=${subscriptions.nextCursor}`, { token: viewer })).status, 409);
+  } finally { await app.close(); }
+});
+
+test('profile photo upload and approval work in the interface', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    const password = 'mot-de-passe-valide';
+    const member = (await app.request('/api/register', { method: 'POST', data: { email: 'profil-ui@example.test', password } })).body.token;
+    const admin = (await app.request('/api/register', { method: 'POST', data: { email: 'admin-profil-ui@example.test', password } })).body.token;
+    app.store.db.prepare("UPDATE accounts SET role='admin' WHERE email=?").run('admin-profil-ui@example.test');
+    const id = (await app.request('/api/posts', { method: 'POST', token: member, data: { alias: 'Camille', city: 'Lyon', text: 'Bonjour' } })).body.id;
+    await app.request(`/api/admin/posts/${id}`, { method: 'POST', token: admin, data: { action: 'publish' } });
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.click('#account-details summary');
+    await page.fill('#email', 'profil-ui@example.test');
+    await page.fill('#password', password);
+    await page.click('#account-form button[type=submit]');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    await page.click('#profile-photo summary');
+    await page.wait("document.getElementById('profile-photo-status').textContent.includes('pas de photo')");
+    await page.evaluate(`(() => {
+      const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZQmcAAAAASUVORK5CYII='), c => c.charCodeAt(0));
+      const files = new DataTransfer(); files.items.add(new File([bytes], 'profil.png', { type: 'image/png' }));
+      document.getElementById('profile-photo-file').files = files.files;
+    })()`);
+    await page.click('#profile-photo-form button');
+    await page.wait("document.getElementById('profile-photo-status').textContent.includes('pas encore visible')");
+    assert.equal(await page.evaluate("document.querySelector('#feed .post-avatar img')"), null);
+    const moderator = await browser.page(app.origin, "document.readyState === 'complete'");
+    await moderator.click('#account-details summary');
+    await moderator.fill('#email', 'admin-profil-ui@example.test');
+    await moderator.fill('#password', password);
+    await moderator.click('#account-form button[type=submit]');
+    await moderator.wait("document.querySelector('#profile-moderation article')");
+    await moderator.clickText('#profile-moderation', 'Voir la photo');
+    await moderator.wait("document.querySelector('#profile-moderation img')");
+    await moderator.clickText('#profile-moderation', 'Valider la photo');
+    await moderator.wait("document.getElementById('profile-moderation').textContent.includes('Photo validée')");
+    await page.click('#refresh-feed');
+    await page.wait("document.querySelector('#feed .post-avatar img')?.complete && document.querySelector('#feed .post-avatar img').naturalWidth > 0");
+    await page.click('#profile-photo summary');
+    await page.click('#profile-photo summary');
+    await page.wait("document.getElementById('profile-photo-status').textContent.includes('validée')");
+    await page.click('#profile-photo-remove');
+    await page.wait("document.getElementById('profile-photo-status').textContent.includes('pas de photo')");
+    assert.equal(await page.evaluate("document.querySelector('#feed .post-avatar img')"), null);
+    await page.click('#logout');
+    await page.wait("document.getElementById('signed-in').hidden");
+    assert.equal(await page.evaluate("document.getElementById('profile-photo-preview').getAttribute('src')"), null);
   } finally { await browser.close(); await app.close(); }
 });
 
@@ -1362,6 +1687,7 @@ test('member and administrator see a news source link before and after moderatio
     await member.fill('#city', 'Lyon');
     await member.fill('#message', 'Nouvelle avec source');
     await member.fill('#post-link', 'https://example.org/rencontre');
+    await member.select('#post-topic', 'troc');
     await member.click('#post-preview');
     assert.match(await member.text('#post-preview-link'), /https:\/\/example\.org\/rencontre/);
     await member.click('#post-form button[type=submit]');
@@ -1371,6 +1697,7 @@ test('member and administrator see a news source link before and after moderatio
     await member.wait("document.getElementById('my-posts-list').textContent.includes('https://example.org/rencontre')");
     await member.clickText('#my-posts-list', 'Reprendre ce texte');
     assert.equal(await member.evaluate("document.getElementById('post-link').value"), 'https://example.org/rencontre');
+    assert.equal(await member.evaluate("document.getElementById('post-topic').value"), 'troc');
     await app.request('/api/register', { method: 'POST', data: { email: 'admin@example.test', password: 'mot-de-passe-valide' } });
     app.store.db.prepare("UPDATE accounts SET role='admin' WHERE email=?").run('admin@example.test');
     const admin = await browser.page(app.origin, "document.readyState === 'complete'");
@@ -1557,7 +1884,7 @@ test('removing a file does not cancel an upload already in progress', { skip: !b
     await page.click('#post-remove-media');
     assert.match(await page.text('#post-status'), /envoi déjà commencé ne peut pas être annulé/);
     await page.evaluate('window.releaseUpload()');
-    await page.wait("document.getElementById('post-status').textContent.includes('modération')");
+    await page.wait("document.getElementById('post-status').textContent.includes('Message envoyé à la modération')");
     assert.equal(app.store.db.prepare('SELECT count(*) AS count FROM post_images').get().count, 1);
     assert.equal(await page.evaluate("document.getElementById('video-file').files.length"), 0);
     assert.equal(await page.evaluate("document.getElementById('post-remove-media').hidden"), true);
@@ -1685,6 +2012,65 @@ test('service drafts stay private and use conflict-safe revisions', async () => 
   } finally { await app.close(); }
 });
 
+test('a neighbour service can be prepared for the common feed without publishing the draft automatically', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    const password = 'mot-de-passe-valide';
+    const member = (await app.request('/api/register', { method: 'POST', data: { email: 'service-fil@example.test', password } })).body.token;
+    const admin = (await app.request('/api/register', { method: 'POST', data: { email: 'service-fil-admin@example.test', password } })).body.token;
+    app.store.db.prepare("UPDATE accounts SET role='admin' WHERE email=?").run('service-fil-admin@example.test');
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.click('#account-details summary');
+    await page.fill('#email', 'service-fil@example.test');
+    await page.fill('#password', password);
+    await page.click('#account-form button[type=submit]');
+    await page.wait("!document.getElementById('signed-in').hidden");
+    await page.fill('#alias', 'Camille');
+    await page.fill('#message', 'Texte à conserver');
+    await page.click('#services-voisins summary');
+    await page.fill('#service-title', 'Jardinage');
+    await page.fill('#service-city', 'Lyon');
+    await page.fill('#service-description', 'Aide fictive au jardin');
+    await page.click('#service-preview-form button[type=submit]');
+    await page.evaluate('window.confirm = () => false');
+    await page.click('#service-prepare-post');
+    assert.equal(await page.evaluate("document.getElementById('message').value"), 'Texte à conserver');
+    await page.evaluate('window.confirm = () => true');
+    await page.click('#service-prepare-post');
+    assert.equal(await page.evaluate("document.getElementById('alias').value"), 'Camille');
+    assert.equal(await page.evaluate("document.getElementById('city').value"), 'Lyon');
+    assert.equal(await page.evaluate("document.getElementById('post-topic').value"), 'service');
+    assert.equal(await page.evaluate("document.getElementById('message').value"), 'Service proposé : Jardinage\nAide fictive au jardin');
+    assert.equal(await page.evaluate("document.getElementById('service-title').value"), 'Jardinage');
+    assert.equal(app.store.db.prepare('SELECT count(*) AS total FROM posts').get().total, 0);
+    await page.click('#post-form button[type=submit]');
+    await page.wait("document.getElementById('post-status').textContent.includes('modération')");
+    assert.equal(await page.evaluate("document.getElementById('post-topic').value"), '');
+    const post = (await app.request('/api/my-posts', { token: member })).body.posts[0];
+    assert.equal(post.status, 'pending');
+    assert.equal(post.topic, 'service');
+    assert.equal((await app.request('/api/posts')).body.posts.length, 0);
+    await app.request(`/api/admin/posts/${post.id}`, { method: 'POST', token: admin, data: { action: 'publish' } });
+    await page.click('#refresh-feed');
+    await page.wait("document.querySelector('#feed .post p')?.textContent.includes('Jardinage')");
+    await page.fill('#service-description', 'x'.repeat(500));
+    await page.click('#service-preview-form button[type=submit]');
+    await page.click('#service-prepare-post');
+    assert.match(await page.text('#service-preview-feedback'), /dépassent 500 caractères/);
+    assert.equal(await page.evaluate("document.getElementById('message').value"), '');
+    await page.click('#share-exchange');
+    assert.equal(await page.evaluate("document.getElementById('post-topic').value"), 'troc');
+    assert.equal(await page.evaluate("document.getElementById('city').value"), 'Lyon');
+    await page.fill('#message', 'Annonce en cours');
+    await page.select('#post-topic', 'service');
+    await page.click('#share-exchange');
+    assert.equal(await page.evaluate("document.getElementById('message').value"), 'Annonce en cours');
+    assert.equal(await page.evaluate("document.getElementById('post-topic').value"), 'service');
+    assert.match(await page.text('#post-status'), /saisie est conservée/);
+  } finally { await browser.close(); await app.close(); }
+});
+
 test('neighbour services preview stays local and does not publish an announcement', { skip: !browserPath, timeout: 60000 }, async () => {
   const app = await setup();
   const browser = await launchBrowser();
@@ -1705,6 +2091,7 @@ test('neighbour services preview stays local and does not publish an announcemen
     }
     await page.viewport(320, 800);
     assert.match(await page.text('#events-nav'), /Agenda près de chez vous/);
+    await page.click('#more-navigation summary');
     await page.click('a[href="#services-voisins"]');
     await page.wait("location.hash === '#services-voisins'");
     await page.click('#services-voisins summary');
@@ -1987,6 +2374,8 @@ test('local city filter combines with search and resets when leaving the local f
     await page.viewport(320, 800);
     await page.wait("document.querySelectorAll('#feed .post').length === 3");
     assert.equal(await page.evaluate("document.querySelectorAll('#feed .post-city-button').length"), 2);
+    await page.click('#search-nav');
+    assert.equal(await page.evaluate("document.getElementById('feed-tools').open && document.activeElement.id === 'feed-query'"), true);
     await page.fill('#feed-query', 'Livres');
     await page.click('#feed-search button[type=submit]');
     await page.wait("document.querySelectorAll('#feed .post').length === 3");
@@ -2559,6 +2948,8 @@ test('event photos and videos remain private until moderation and disappear afte
       assert.equal(published[`has_${kind}`], 1);
       assert.equal(published.event_date, metadata.date);
       assert.equal((await app.request('/api/posts')).body.posts.find(post => post.id === id)[`has_${kind}`], 1);
+      assert.equal((await app.request('/api/posts?format=event')).body.posts.some(post => post.id === id), true);
+      assert.equal((await app.request(`/api/posts?format=${kind === 'image' ? 'photo' : 'video'}`)).body.posts.some(post => post.id === id), true);
       await app.request(`/api/admin/posts/${id}`, { method: 'POST', token: admin, data: { action: 'remove' } });
       assert.equal((await fetch(`${app.origin}/api/posts/${id}/${kind}`, { headers: { Authorization: `Bearer ${member}` } })).status, 404);
       assert.equal((await app.request('/api/events')).body.posts.some(post => post.id === id), false);
@@ -2947,7 +3338,7 @@ test('events card opens a dedicated agenda page with a direct fallback', { skip:
   }
 });
 
-test('homepage interleaves example videos and paginated published posts', { skip: !browserPath, timeout: 60000 }, async () => {
+test('homepage shows a continuous paginated feed before the other sections', { skip: !browserPath, timeout: 60000 }, async () => {
   const app = await setup();
   const browser = await launchBrowser();
   try {
@@ -2958,38 +3349,61 @@ test('homepage interleaves example videos and paginated published posts', { skip
     const page = await browser.page(app.origin, "document.readyState === 'complete'");
     await page.wait("document.querySelectorAll('#feed .post').length === 100");
     assert.equal(await page.text('#feed-count'), '100 publications affichées · D’autres publications sont disponibles.');
+    assert.equal(await page.evaluate("document.getElementById('feed-tools').open"), false);
     await page.viewport(1440, 900);
     assert.equal(await page.evaluate("document.getElementById('account-details').open"), false);
+    assert.equal(await page.evaluate("document.getElementById('more-navigation').open"), false);
+    assert.equal(await page.text('#feed .post-avatar'), 'C');
+    assert.equal(await page.evaluate("document.querySelector('#feed .post-avatar').getAttribute('aria-hidden')"), 'true');
+    assert.match(await page.text('#feed .post-meta strong'), /Camille · Lyon/);
+    assert.ok(await page.text('#feed .post-meta small'));
+    assert.equal(await page.evaluate("Boolean(document.querySelector('#feed .post-controls .post-reactions') && document.querySelector('#feed .post-controls .post-city-button'))"), true);
     assert.equal(await page.evaluate("document.querySelector('.navigation > h2')"), null);
     assert.equal(await page.evaluate("document.getElementById('email').checkVisibility()"), false);
     assert.equal(await page.evaluate("Math.abs(document.querySelector('.feed-panel').getBoundingClientRect().right - document.querySelector('.layout').getBoundingClientRect().right) < 1"), true);
     assert.equal(await page.evaluate("document.querySelectorAll('#feed-first .post').length"), 2);
     assert.equal(await page.evaluate("document.querySelectorAll('#feed-rest .post').length"), 98);
-    assert.equal(await page.evaluate("document.querySelector('#feed-first').nextElementSibling.id"), 'video-formats');
+    assert.equal(await page.evaluate("document.querySelector('#feed-first').nextElementSibling.id"), 'feed-rest');
+    assert.equal(await page.evaluate("document.getElementById('feed').compareDocumentPosition(document.getElementById('events')) & Node.DOCUMENT_POSITION_FOLLOWING"), 4);
+    assert.equal(await page.evaluate("document.getElementById('feed').compareDocumentPosition(document.getElementById('video-formats')) & Node.DOCUMENT_POSITION_FOLLOWING"), 4);
     assert.equal(await page.evaluate("document.querySelectorAll('#video-reel video').length"), 3);
-    assert.equal(await page.evaluate("document.querySelector('#feed').firstElementChild.className"), 'ad');
+    assert.equal(await page.evaluate("document.querySelector('#feed').firstElementChild.id"), 'feed-first');
     assert.deepEqual(await page.evaluate(`(() => {
       let posts = 0; const positions = [];
       document.querySelectorAll('#feed .post, #feed .ad').forEach(element => {
         if (element.classList.contains('post')) posts++; else positions.push(posts);
       });
       return positions;
-    })()`), [0, 10, 20, 30, 40, 50, 60, 70, 80, 90]);
+    })()`), [10, 20, 30, 40, 50, 60, 70, 80, 90]);
     assert.equal(await page.evaluate("document.getElementById('load-more').hidden"), false);
     await page.click('#load-more');
     await page.wait("document.querySelectorAll('#feed .post').length === 102");
-    assert.equal(await page.evaluate("document.querySelectorAll('#feed .ad').length"), 11);
+    assert.equal(await page.evaluate("document.querySelectorAll('#feed .ad').length"), 10);
     assert.equal(await page.evaluate("document.querySelector('#feed-rest .post:nth-last-child(2)').previousElementSibling.className"), 'ad');
     assert.equal(await page.evaluate("document.getElementById('load-more').hidden"), true);
     await page.click('.back-to-feed');
     await page.wait("location.hash === '#feed-title' && document.activeElement.id === 'feed-title'");
     assert.equal(await page.evaluate("document.getElementById('feed-title').getBoundingClientRect().top < 100"), true);
     assert.equal(await page.evaluate("document.querySelectorAll('#feed .post').length"), 102);
-    await page.click('[data-filter="professionnel"]');
+    await page.click('.feed-tabs [data-filter="professionnel"]');
     await page.wait("document.querySelectorAll('#feed .post').length === 1");
-    assert.equal(await page.evaluate("document.querySelectorAll('#feed .ad').length"), 1);
+    assert.equal(await page.evaluate("Array.from(document.querySelectorAll('[data-filter=\"professionnel\"]')).every(item => item.getAttribute('aria-pressed') === 'true')"), true);
+    await page.click('.feed-tabs [data-filter="local"]');
+    await page.wait("document.querySelectorAll('#feed .post').length === 100");
+    assert.equal(await page.evaluate("!document.getElementById('local-city-form').hidden"), true);
+    assert.equal(await page.evaluate("Array.from(document.querySelectorAll('[data-filter=\"local\"]')).every(item => item.getAttribute('aria-pressed') === 'true')"), true);
+    await page.click('.feed-tabs [data-filter="professionnel"]');
+    await page.wait("document.querySelectorAll('#feed .post').length === 1");
+    assert.equal(await page.evaluate("document.querySelectorAll('#feed .ad').length"), 0);
     assert.equal(await page.evaluate("document.getElementById('video-formats').hidden"), false);
+    await page.viewport(950, 800);
+    assert.equal(await page.evaluate("Math.abs(document.querySelector('#account-details > summary').getBoundingClientRect().top - document.querySelector('#more-navigation > summary').getBoundingClientRect().top) < 1"), true);
+    await page.click('#account-details summary');
+    assert.equal(await page.evaluate("document.getElementById('email').checkVisibility()"), true);
+    await page.click('#account-details summary');
     await page.viewport(320, 800);
+    assert.equal(await page.evaluate("new Set([...document.querySelectorAll('.feed-tabs button')].map(button => button.getBoundingClientRect().top)).size"), 2);
+    assert.equal(await page.evaluate("[...document.querySelectorAll('.feed-tabs button')].every(button => button.getBoundingClientRect().height >= 44)"), true);
     assert.equal(await page.evaluate('document.documentElement.scrollWidth > innerWidth'), false);
     await page.click('#account-details summary');
     assert.equal(await page.evaluate("document.getElementById('account-details').open && document.getElementById('email').checkVisibility()"), true);
@@ -3996,6 +4410,7 @@ test('member and administrator use the local interface', { skip: !browserPath, t
     await member.click('[data-filter="professionnel"]');
     await member.wait("document.getElementById('feed').textContent.includes('Bonjour le quartier')");
     assert.equal(await member.evaluate("document.querySelector('[data-filter=professionnel]').getAttribute('aria-pressed')"), 'true');
+    await member.click('#feed-tools summary');
     await member.fill('#feed-query', 'Marseille');
     await member.click('#feed-search button[type=submit]');
     await member.wait("document.getElementById('feed').textContent.includes('Aucun résultat')");
