@@ -397,6 +397,7 @@
     'Saisissez votre date de naissance, qui ne peut pas être dans le futur.': 'Enter your date of birth; it cannot be in the future.',
     'Impossible de charger votre date de naissance.': 'Unable to load your date of birth.',
     'Impossible d’enregistrer votre date de naissance.': 'Unable to save your date of birth.',
+    'Impossible d’enregistrer votre choix. Réessayez.': 'Unable to save your choice. Try again.',
     'Choisissez une option de partage valide.': 'Choose a valid sharing option.',
     'Cette fonction est réservée aux seniors et aux aidants.': 'This feature is restricted to seniors and caregivers.',
     'Choisissez des centres d’intérêt valides.': 'Choose valid interests.',
