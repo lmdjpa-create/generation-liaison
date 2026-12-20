@@ -1244,6 +1244,50 @@ test('the common feed combines moderated messages, photos, videos and event anno
   } finally { await app.close(); }
 });
 
+test('feed retries failed loads without losing filters or repeating publications', { skip: !browserPath, timeout: 60000 }, async () => {
+  const app = await setup();
+  const browser = await launchBrowser();
+  try {
+    await app.request('/api/register', { method: 'POST', data: { email: 'fil-reessai@example.test', password: 'mot-de-passe-valide' } });
+    const owner = app.store.db.prepare('SELECT id FROM accounts WHERE email=?').get('fil-reessai@example.test').id;
+    const insert = app.store.db.prepare("INSERT INTO posts(id,owner_id,alias,city,text,status,created_at,category,topic) VALUES (?,?,?,?,?,'published',?,?,?)");
+    for (let i = 0; i < 101; i++) insert.run(`retry-feed-${i}`, owner, 'Camille', 'Lyon', `Nouvelle ${i}`, '2027-01-01', 'bal', 'service');
+    const page = await browser.page(app.origin, "document.readyState === 'complete'");
+    await page.wait("document.querySelectorAll('#feed .post').length === 100");
+    await page.click('#feed-tools summary');
+    await page.select('#feed-format', 'service');
+    await page.wait("document.getElementById('feed-count').textContent.includes('100 publications')");
+    await page.evaluate(`(() => {
+      const original = window.fetch;
+      window.failNextFeed = true;
+      window.fetch = (...args) => {
+        if (window.failNextFeed && typeof args[0] === 'string' && args[0].startsWith('/api/posts')) {
+          window.failNextFeed = false;
+          return Promise.reject(new TypeError('Hors ligne'));
+        }
+        return original(...args);
+      };
+    })()`);
+    await page.select('#feed-category', 'bal');
+    await page.wait("document.getElementById('feed-first').textContent.includes('Réessayer le chargement')");
+    assert.match(await page.text('#feed-scope'), /Bals.*Services entre voisins/);
+    await page.clickText('#feed-first', 'Réessayer le chargement');
+    await page.wait("document.querySelectorAll('#feed .post').length === 100");
+    assert.equal(await page.evaluate("document.activeElement.id"), 'feed-title');
+    assert.equal(await page.evaluate("document.getElementById('feed-format').value"), 'service');
+    assert.equal(await page.evaluate("document.getElementById('feed-category').value"), 'bal');
+    await page.evaluate('window.failNextFeed = true');
+    await page.click('#load-more');
+    await page.wait("document.getElementById('feed-count').textContent.includes('Impossible')");
+    assert.equal(await page.evaluate("document.querySelectorAll('#feed .post').length"), 100);
+    assert.equal(await page.evaluate("document.getElementById('load-more').disabled"), false);
+    await page.click('#load-more');
+    await page.wait("document.querySelectorAll('#feed .post').length === 101");
+    assert.equal(await page.evaluate("new Set([...document.querySelectorAll('#feed .post p')].map(p => p.textContent)).size"), 101);
+    assert.deepEqual(page.errors, []);
+  } finally { await browser.close(); await app.close(); }
+});
+
 test('feed format filters before pagination and never infers old service announcements', async () => {
   const app = await setup();
   try {
@@ -1698,6 +1742,7 @@ test('member and administrator see a news source link before and after moderatio
     await member.clickText('#my-posts-list', 'Reprendre ce texte');
     assert.equal(await member.evaluate("document.getElementById('post-link').value"), 'https://example.org/rencontre');
     assert.equal(await member.evaluate("document.getElementById('post-topic').value"), 'troc');
+    assert.equal(await member.text('#message-count'), `${'Nouvelle avec source'.length} / 500 caractères`);
     await app.request('/api/register', { method: 'POST', data: { email: 'admin@example.test', password: 'mot-de-passe-valide' } });
     app.store.db.prepare("UPDATE accounts SET role='admin' WHERE email=?").run('admin@example.test');
     const admin = await browser.page(app.origin, "document.readyState === 'complete'");
@@ -1928,6 +1973,9 @@ test('local interface submits and displays a moderated photo', { skip: !browserP
     await admin.clickText('#moderation', 'Voir la photo');
     await admin.wait("document.querySelector('#moderation img')?.naturalWidth === 2");
     await admin.clickText('#moderation', 'Valider');
+    await admin.wait("document.querySelector('#feed .post > img')");
+    assert.equal(await admin.evaluate("document.querySelector('#feed .post > img').loading"), 'lazy');
+    await admin.evaluate("document.querySelector('#feed .post > img').scrollIntoView()");
     await admin.wait("document.querySelector('#feed img')?.naturalWidth === 2");
   } finally {
     await browser.close();
@@ -2042,6 +2090,7 @@ test('a neighbour service can be prepared for the common feed without publishing
     assert.equal(await page.evaluate("document.getElementById('city').value"), 'Lyon');
     assert.equal(await page.evaluate("document.getElementById('post-topic').value"), 'service');
     assert.equal(await page.evaluate("document.getElementById('message').value"), 'Service proposé : Jardinage\nAide fictive au jardin');
+    assert.equal(await page.text('#message-count'), `${'Service proposé : Jardinage\nAide fictive au jardin'.length} / 500 caractères`);
     assert.equal(await page.evaluate("document.getElementById('service-title').value"), 'Jardinage');
     assert.equal(app.store.db.prepare('SELECT count(*) AS total FROM posts').get().total, 0);
     await page.click('#post-form button[type=submit]');
@@ -2521,6 +2570,7 @@ test('an expired session clears the unsent post before another account signs in'
     await page.click('#my-posts summary');
     await page.wait("document.getElementById('signed-in').hidden");
     assert.equal(await page.evaluate("document.getElementById('message').value"), '');
+    assert.equal(await page.text('#message-count'), '0 / 500 caractères');
     assert.equal(await page.evaluate("document.getElementById('post-link').value"), '');
     assert.equal(await page.text('#post-preview-text'), '');
     assert.equal(await page.text('#post-preview-link'), '');
@@ -2544,8 +2594,15 @@ test('post submission prevents duplicates and keeps edits made during the reques
     await page.fill('#password', 'mot-de-passe-valide');
     await page.click('#register');
     await page.wait("!document.getElementById('signed-in').hidden");
+    assert.equal(await page.text('#message-count'), '0 / 500 caractères');
+    assert.equal(await page.evaluate("document.getElementById('message').getAttribute('aria-describedby')"), 'message-count message-count-help');
     await page.fill('#alias', 'Camille');
     await page.fill('#city', 'Lyon');
+    await page.fill('#message', 'Bonjour 😊');
+    assert.equal(await page.text('#message-count'), '10 / 500 caractères');
+    await page.fill('#message', 'x'.repeat(501));
+    assert.equal(await page.text('#message-count'), '500 / 500 caractères');
+    assert.equal(await page.evaluate("document.getElementById('message').value.length"), 500);
     await page.fill('#message', 'Première nouvelle');
     await page.fill('#post-link', 'https://example.org/premiere');
     await page.select('#post-category', 'bal');
@@ -2569,6 +2626,7 @@ test('post submission prevents duplicates and keeps edits made during the reques
     await page.evaluate('window.releasePost()');
     await page.wait("document.getElementById('post-status').textContent.includes('modération')");
     assert.equal(await page.evaluate("document.getElementById('message').value"), 'Nouvelle modification');
+    assert.equal(await page.text('#message-count'), `${'Nouvelle modification'.length} / 500 caractères`);
     assert.equal(await page.evaluate("document.getElementById('post-link').value"), 'https://example.org/suivante');
     assert.equal(await page.evaluate("document.getElementById('post-category').value"), 'bal');
     assert.equal(await page.evaluate("document.getElementById('post-preview-result').hidden"), false);
@@ -2579,6 +2637,7 @@ test('post submission prevents duplicates and keeps edits made during the reques
     await page.evaluate('window.fetch = window.originalFetch');
     await page.click('#post-form button[type=submit]');
     await page.wait("document.getElementById('message').value === '' && !document.querySelector('#post-form button[type=submit]').disabled");
+    assert.equal(await page.text('#message-count'), '0 / 500 caractères');
     assert.equal(await page.evaluate("document.getElementById('post-preview-result').hidden"), true);
     assert.equal(await page.evaluate("document.getElementById('post-category').value"), '');
     await page.fill('#message', 'contact@example.test');
@@ -2683,13 +2742,29 @@ test('local feed guides visitors to a moderated local publication', { skip: !bro
     await page.click('#account-form button[type=submit]');
     await page.wait("!document.getElementById('signed-in').hidden");
     await page.select('#post-type', 'professionnel');
+    await page.click('#share-local');
+    assert.equal(await page.evaluate("document.getElementById('post-type').value"), 'local');
+    await page.select('#post-type', 'professionnel');
+    await page.fill('#alias', 'Camille');
+    await page.fill('#city', 'Lyon');
     await page.fill('#message', 'Bonjour voisins');
+    await page.click('#post-preview');
+    await page.evaluate('window.confirm = () => false');
+    await page.click('#share-local');
+    assert.equal(await page.evaluate("document.getElementById('post-type').value"), 'professionnel');
+    assert.equal(await page.evaluate("document.getElementById('message').value"), 'Bonjour voisins');
+    assert.equal(await page.evaluate("document.getElementById('post-preview-result').hidden"), false);
+    assert.match(await page.text('#post-status'), /conservés/);
+    await page.evaluate('window.confirm = () => true');
     await page.click('#share-local');
     assert.equal(await page.evaluate("document.getElementById('post-type').value"), 'local');
     assert.equal(await page.evaluate("document.getElementById('message').value"), 'Bonjour voisins');
+    assert.equal(await page.evaluate("document.getElementById('post-preview-result').hidden"), true);
+    assert.match(await page.text('#post-status'), /Vie locale.*saisie est conservée/);
     assert.equal(await page.evaluate("document.activeElement.id"), 'alias');
-    await page.fill('#alias', 'Camille');
-    await page.fill('#city', 'Lyon');
+    await page.click('#post-preview');
+    await page.click('#share-local');
+    assert.equal(await page.evaluate("document.getElementById('post-preview-result').hidden"), false);
     await page.click('#post-form button[type=submit]');
     await page.wait("document.getElementById('status').textContent.includes('modération')");
     const post = app.store.db.prepare('SELECT type, status, text FROM posts').get();
@@ -4404,6 +4479,8 @@ test('member and administrator use the local interface', { skip: !browserPath, t
     await admin.close();
     await member.click('#refresh-feed');
     await member.wait("document.getElementById('feed').textContent.includes('Bonjour le quartier')");
+    assert.equal(await member.evaluate("document.querySelector('#feed video').preload"), 'none');
+    await member.evaluate("document.querySelector('#feed video').load()");
     await member.wait("document.querySelector('#feed video[src^=\"/api/posts/\"]')?.readyState >= 2");
     await member.click('[data-filter="local"]');
     await member.wait("!document.getElementById('feed').textContent.includes('Bonjour le quartier')");

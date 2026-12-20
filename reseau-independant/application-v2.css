@@ -100,6 +100,7 @@ label { display: block; margin-top: .8rem; font-weight: 650; }
 input, textarea, select, button { font: inherit; }
 input, textarea, select { display: block; width: 100%; padding: .6rem; border: 1px solid #90a8b1; border-radius: .5rem; color: inherit; background: #fff; }
 textarea { min-height: 7rem; resize: vertical; }
+#message-count, #message-count-help { margin: .25rem 0; color: #526a72; }
 button { min-height: 44px; margin-top: .8rem; padding: .5rem 1rem; border: 1px solid #185b72; border-radius: .6rem; color: #fff; background: #185b72; cursor: pointer; font-weight: 650; }
 button.secondary { color: #185b72; background: white; }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; }

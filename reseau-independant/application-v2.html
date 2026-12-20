@@ -97,7 +97,9 @@
                 <select id="post-topic"><option value="">Nouvelle générale</option><option value="service">Service entre voisins</option><option value="troc">Troc ou don</option></select>
                 <label for="alias">Pseudo public</label><input id="alias" maxlength="60" required>
                 <label for="city">Commune</label><input id="city" maxlength="80" required>
-                <label for="message">Message</label><textarea id="message" maxlength="500" required></textarea>
+                <label for="message">Message</label><textarea id="message" maxlength="500" aria-describedby="message-count message-count-help" required></textarea>
+                <p id="message-count">0 / 500 caractères</p>
+                <p id="message-count-help">Certains émojis comptent pour plusieurs caractères.</p>
                 <label for="post-category">Type de sortie ou de nouvelle (facultatif)</label>
                 <select id="post-category">
                   <option value="">Non précisé</option><option value="rencontre">Rencontre ou café</option><option value="bal">Bal</option>

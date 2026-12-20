@@ -55,6 +55,11 @@ const status = message => { node('status').textContent = message; };
 const categoryLabel = value => [...node('post-category').options].find(option => option.value === value)?.textContent || '';
 const topicLabel = value => [...node('post-topic').options].find(option => option.value === value)?.textContent || '';
 
+function updateMessageCount() {
+  const message = node('message');
+  node('message-count').textContent = `${message.value.length} / ${message.maxLength} caractères`;
+}
+
 function updateVerificationControls() {
   const busy = Boolean(verificationSendOperation || verificationCheckOperation);
   node('send-verification').disabled = busy;
@@ -140,6 +145,7 @@ function updateSession() {
     if (serviceSessionToken) {
       clearServicePreview();
       node('post-form').reset();
+      updateMessageCount();
       clearPostPreview();
     }
     myPostsRevision++;
@@ -426,6 +432,7 @@ async function refreshMyPosts({ append = false } = {}) {
           node('alias').value = post.alias;
           node('city').value = post.city;
           node('message').value = post.text;
+          updateMessageCount();
           node('post-link').value = post.source_link || '';
           node('video-file').value = '';
           clearPostPreview();
@@ -776,7 +783,7 @@ function postCard(post, admin = false) {
     } else {
       const player = document.createElement('video');
       player.controls = true;
-      player.preload = 'metadata';
+      player.preload = 'none';
       player.src = `/api/posts/${post.id}/video`;
       player.setAttribute('aria-label', `Vidéo de ${post.alias}`);
       card.append(player);
@@ -789,6 +796,7 @@ function postCard(post, admin = false) {
       }, adminAvailable));
     } else {
       const image = document.createElement('img');
+      image.loading = 'lazy';
       image.src = `/api/posts/${post.id}/image`;
       image.alt = `Photo de ${post.alias}`;
       card.append(image);
@@ -882,7 +890,17 @@ async function refreshFeed({ append = false } = {}) {
   } catch (error) {
     if (revision !== feedRevision) return;
     if (token !== session) return token ? undefined : refreshFeed();
-    if (!append) first.textContent = 'Impossible de charger les publications.';
+    if (!append) {
+      const failure = document.createElement('div');
+      failure.className = 'empty-feed';
+      const message = document.createElement('p');
+      message.textContent = 'Impossible de charger les publications. Vérifiez votre connexion puis réessayez.';
+      failure.append(message, button('Réessayer le chargement', async () => {
+        node('feed-title').focus({ preventScroll: true });
+        await refreshFeed();
+      }));
+      first.replaceChildren(failure);
+    }
     more.disabled = false;
     updateFeedOverview('error');
     throw error;
@@ -1362,6 +1380,8 @@ function showSelectedMedia(file, prefix, setUrl, currentUrl) {
   media.src = url;
   media.hidden = false;
 }
+node('message').addEventListener('input', updateMessageCount);
+updateMessageCount();
 node('post-form').addEventListener('input', clearPostPreview);
 node('post-form').addEventListener('change', clearPostPreview);
 node('post-preview').addEventListener('click', () => {
@@ -1415,6 +1435,7 @@ node('post-form').addEventListener('submit', async event => {
       node('video-file').files[0] !== file;
     if (!changed) {
       node('message').value = '';
+      updateMessageCount();
       node('video-file').value = '';
       node('post-link').value = '';
       node('post-category').value = '';
@@ -1631,14 +1652,25 @@ function openComposer() {
     node('alias').focus();
   }
 }
+function postFormHasDraft() {
+  return ['alias', 'city', 'message', 'post-link', 'post-category', 'post-topic'].some(id => node(id).value.trim()) || node('video-file').files.length > 0;
+}
 node('share-local').addEventListener('click', () => {
-  node('post-type').value = 'local';
-  clearPostPreview();
+  if (node('post-type').value !== 'local') {
+    const hasDraft = postFormHasDraft();
+    if (hasDraft && !confirm('Changer l’espace de votre nouvelle en cours pour « Vie locale » ?')) {
+      node('post-status').textContent = 'Votre nouvelle et son espace sont conservés.';
+      openComposer();
+      return;
+    }
+    node('post-type').value = 'local';
+    clearPostPreview();
+    if (hasDraft) node('post-status').textContent = 'Espace « Vie locale » sélectionné ; votre saisie est conservée.';
+  }
   openComposer();
 });
 node('share-feed').addEventListener('click', () => {
-  const hasDraft = ['alias', 'city', 'message', 'post-link', 'post-category', 'post-topic'].some(id => node(id).value.trim()) || node('video-file').files.length > 0;
-  if (!hasDraft && ['local', 'professionnel'].includes(feedFilter)) {
+  if (!postFormHasDraft() && ['local', 'professionnel'].includes(feedFilter)) {
     node('post-type').value = feedFilter;
     clearPostPreview();
   }
@@ -1697,6 +1729,7 @@ node('service-prepare-post').addEventListener('click', () => {
   node('city').value = node('service-city').value.trim();
   node('post-topic').value = 'service';
   node('message').value = message;
+  updateMessageCount();
   node('post-status').textContent = 'Nouvelle préparée, non envoyée. Ajoutez votre pseudo et envoyez-la à la modération.';
   openComposer();
 });
