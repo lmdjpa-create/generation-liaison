@@ -35,6 +35,12 @@ const pages = [
   'cgu.html',
   'cgv.html'
 ];
+const audienceRoutes = {
+  'presentation-senior.html': '/seniors',
+  'presentation-proches.html': '/aidants-familiaux',
+  'presentation-intervenants.html': '/intervenants-domicile',
+  'presentation-residences.html': '/residences-seniors'
+};
 
 if (buildNative) {
   let endpoint;
@@ -93,6 +99,12 @@ for (const page of pages) {
       'const SERVER_URL = window.APP_API_BASE_URL || window.location.origin;',
       `const SERVER_URL = ${JSON.stringify(apiUrl)};`
     );
+  }
+
+  if (!buildNative) {
+    for (const [file, route] of Object.entries(audienceRoutes)) {
+      content = content.replaceAll(`href="/${file}"`, `href="${route}"`);
+    }
   }
 
   fs.writeFileSync(path.join(output, page), content);
