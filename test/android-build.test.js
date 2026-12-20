@@ -9,7 +9,7 @@ test('web builds require current downloads and native assets omit downloadable b
   const fixture = fs.mkdtempSync(path.join(root, 'node_modules', '.android-assets-test-'));
   try {
     for (const entry of [
-      'index.html', 'discover-en.html', 'aidant.html', 'pro.html', 'app-mobile.html', 'aide-installation-android.html', 'centre-aide.html', 'centre-aide.js',
+      'index.html', 'discover-en.html', 'aidant.html', 'pro.html', 'app-mobile.html', 'aide-installation-android.html', 'centre-aide.html', 'centre-aide.js', 'demo-locale.html',
       'simulation-louis-autonome.html', 'maquette-carnet-sante.html',
       'presentation-senior.html', 'presentation-proches.html', 'presentation-intervenants.html', 'presentation-residences.html', 'presentation.css',
       'reset-password.html', 'admin.html', 'privacy-policy.html', 'cgu.html', 'cgv.html',

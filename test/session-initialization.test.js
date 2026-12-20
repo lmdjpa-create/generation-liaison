@@ -75,7 +75,7 @@ function createApp(response) {
     configurerExplicationsSenior() {},
     afficherChampsInscriptionProfessionnel() { calls.push({ registrationRole: element('reg-role').value }); },
     afficherProchainRendezVous() {}, refreshReadAloudButtons() {}, traduireTextesJeux() {},
-    actualiserRecetteDuJour() {}, actualiserTextesEtapeInscription() {}, actualiserLangueBienEtre() {},
+    actualiserRecetteDuJour() {}, actualiserTextesEtapeInscription() {}, actualiserLangueBienEtre() {}, actualiserLangueDecouverte() {},
     actualiserLanguePropositionTache() {}, actualiserCompteursNotesTache() {}, actualiserLangueAgenda() {}, actualiserLangueRappelsAgenda() {},
     actualiserLangueReglagesGoogle() {}, actualiserLangueNotifications() {}, actualiserLangueAvisVisites() {},
     synchroniserLangueAbonnementPush() {},
