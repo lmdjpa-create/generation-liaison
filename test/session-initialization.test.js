@@ -914,7 +914,7 @@ function createLogout(push) {
     ...Object.fromEntries(noops.map(name => [name, () => {}])),
     document: {
       getElementById: element, querySelectorAll: () => [],
-      body: { classList: { remove() {} } }
+      body: { classList: { remove() {}, toggle() {} } }
     },
     localStorage: {
       getItem: key => storage.get(key) || null,
