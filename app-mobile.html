@@ -119,6 +119,7 @@
         .calendar-weekday { padding: 8px; text-align: center; font-weight: 700; }
         .calendar-day { min-height: 100px; padding: 6px; border: 1px solid #d5dce2; border-radius: 6px; background: white; text-align: left; }
         .calendar-day.outside { background: #f0f3f5; }
+        #screen-agenda .calendar-day.today, #screen-agenda #calendar-selected-day[data-today="true"] { background: #e5f4ed; border: 2px solid #17684f; }
         .calendar-day > button { border: 0; background: transparent; color: #18352e; font-weight: 700; cursor: pointer; }
         .calendar-day > button[aria-pressed="true"] { border-radius: 50%; background: #2c3e50; color: white; }
         .calendar-event { display: block; margin-top: 5px; padding: 4px; border-radius: 4px; background: #e8f4ee; color: #18352e; font-size: .9375rem; overflow-wrap: anywhere; }
@@ -1640,7 +1641,7 @@
           <button type="button" id="wellbeing-checkin-retry" onclick="chargerCheckinBienEtre()" hidden>Réessayer</button>
           <div id="wellbeing-safety-result" aria-live="polite"></div>
         </section>
-        <button type="button" class="action-tile senior-action-tile senior-full-only" onclick="declencherVisio()"><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">📞</span>Appeler en vidéo</button>
+        <button type="button" class="action-tile senior-action-tile senior-full-only" onclick="ouvrirVisioSenior()"><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">📞</span>Appeler en vidéo</button>
         <section class="form-card" id="assistant-chat-panel">
           <details class="senior-disclosure" id="senior-assistant-details">
             <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span>Mon assistant personnel Lia (version payante)</summary>
@@ -1707,6 +1708,7 @@
         <section class="form-card meal-delivery-card" aria-labelledby="meal-delivery-heading">
             <h2 id="meal-delivery-heading" style="margin-top:0; text-align:center;">Livraison de repas</h2>
             <p style="font-size: 1.4rem; font-weight: bold; color: #34495e; margin-bottom: 5px; text-align:center;">Avez-vous reçu votre repas ?</p>
+            <p class="helper-text">Votre réponse est enregistrée dans le carnet. Le livreur et vos proches ne reçoivent pas d’alerte automatique.</p>
         <div class="action-tiles">
             <button type="button" class="action-tile" onclick="actionSenior('Repas livré avec succès', 'meal_delivery')"><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">👍</span>Oui, reçu</button>
             <button type="button" class="action-tile" onclick="actionSenior('Alerte : Repas non reçu', 'meal_delivery')"><span class="tile-icon" aria-hidden="true" style="background:#fff0ee;">👎</span>Non, problème</button>
@@ -3493,9 +3495,7 @@
     <section class="form-card" id="settings-senior-display" style="display:none;">
       <details class="senior-tab-disclosure">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">👁️</span>Affichage senior</summary>
-        <p>La vue simplifiée est activée par défaut sur cet appareil et pour ce compte. Vous pouvez afficher toutes les fonctions à tout moment.</p>
-        <button type="button" class="senior-full-only" id="senior-simple-enable" onclick="changerVueSenior(true)">Activer la vue simplifiée</button>
-        <button type="button" class="senior-simple-only" id="senior-simple-disable" onclick="changerVueSenior(false)">Afficher toutes les fonctions</button>
+        <p>La vue simplifiée senior est temporairement indisponible. Toutes les fonctions sont affichées.</p>
         <p>L’agrandissement de l’affichage se règle dans « Accessibilité ».</p>
       </details>
     </section>
@@ -4857,6 +4857,17 @@
         document.getElementById('senior-games-summary').focus({ preventScroll: true });
     }
 
+    function ouvrirVisioSenior() {
+        if (connectedUser?.role !== 'senior') return;
+        switchScreen('contacts');
+        if (!document.getElementById('screen-contacts').classList.contains('active')) return;
+        const details = document.getElementById('contacts-list').closest('details');
+        details.open = true;
+        const summary = details.querySelector('summary');
+        summary.focus({ preventScroll: true });
+        summary.scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
+    }
+
     function ouvrirSectionSecoursSenior() {
         if (connectedUser?.role !== 'senior') return;
         const heading = document.getElementById('emergency-call-heading');
@@ -5854,16 +5865,11 @@
     }
 
     function initialiserVueSenior(user) {
-        const key = user.role === 'senior'
-            ? `generation-liaison-senior-simple-${user.id}`
-            : `generation-liaison-simple-${user.id}`;
-        const enabled = localStorage.getItem(key) !== 'false';
+        const enabled = user.role !== 'senior' &&
+            localStorage.getItem(`generation-liaison-simple-${user.id}`) !== 'false';
         document.body.classList.toggle('simple-mode', enabled);
         document.body.classList.toggle('senior-simple', user.role === 'senior' && enabled);
         initialiserTailleSenior(user);
-        if (user.role === 'senior' && enabled) {
-            document.querySelectorAll('#message-multiple-contacts input:checked').forEach(input => { input.checked = false; });
-        }
     }
 
     function initialiserTailleSenior(user) {
@@ -6012,8 +6018,7 @@
 
     function changerVueSenior(enabled) {
         if (connectedUser?.role !== 'senior') return;
-        localStorage.setItem(`generation-liaison-senior-simple-${connectedUser.id}`, String(enabled));
-        initialiserVueSenior(connectedUser);
+        showToast('La vue simplifiée senior est temporairement indisponible.', false);
     }
 
     let propositionSortiePublique = null;
@@ -15463,12 +15468,13 @@
         const { start, end } = calendarBounds();
         const grid = document.getElementById('calendar-grid');
         const selected = new Date(`${calendarDate}T12:00:00`);
+        const today = calendarEventDate(new Date());
         const locale = window.generationLiaisonLocale();
         const selectedLabel = selected.toLocaleDateString(locale, {
             weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
         });
         document.getElementById('calendar-title').textContent = calendarView === 'day'
-            ? `${window.generationLiaisonTranslate('Agenda du')} ${selectedLabel}`
+            ? `${calendarDate === today ? `${window.generationLiaisonTranslate('Aujourd’hui')} · ` : ''}${window.generationLiaisonTranslate('Agenda du')} ${selectedLabel}`
             : calendarView === 'month'
                 ? selected.toLocaleDateString(locale, { month: 'long', year: 'numeric' })
                 : `${window.generationLiaisonTranslate('Semaine du')} ${start.toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' })}`;
@@ -15509,11 +15515,13 @@
                 const cell = document.createElement('div');
                 cell.className = 'calendar-day';
                 if (outsideMonth) cell.classList.add('outside');
+                if (dayValue === today) cell.classList.add('today');
                 const button = document.createElement('button');
                 button.type = 'button';
                 button.textContent = String(date.getDate());
                 button.setAttribute('aria-label', date.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }));
                 button.setAttribute('aria-pressed', String(dayValue === calendarDate));
+                if (dayValue === today) button.setAttribute('aria-current', 'date');
                 button.addEventListener('click', () => {
                     calendarDate = dayValue;
                     if (outsideMonth) chargerCalendrier();
@@ -15527,6 +15535,7 @@
             }
         }
         const details = document.getElementById('calendar-selected-day');
+        details.setAttribute('data-today', String(calendarDate === today));
         details.replaceChildren();
         if (calendarView !== 'day') details.append(makeTextElement('h4', selectedLabel));
         const events = calendarEvents.filter(event => calendarEventDate(event.scheduledAt) === calendarDate);

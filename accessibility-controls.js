@@ -197,7 +197,6 @@
       moreOptions.className = 'gl-display-options gl-more-options';
       linkItems.filter(item => !['home', 'help'].includes(item.label)).forEach(item => moreOptions.append(item.link));
       if (cookieButton) moreOptions.append(cookieButton);
-      if (languageSwitch) moreOptions.append(languageSwitch);
       morePanel.append(moreSummary, moreOptions);
       rows[0].replaceChildren(linkItems[0].link, panel, quickHelp,
         linkItems.find(item => item.label === 'help').link, agendaLink, morePanel);
@@ -222,14 +221,12 @@
         const active = appNavigation.style.display !== 'none';
         toolbar.classList.toggle('gl-auth-navigation', active);
         if (active) {
-          if (homeToolbar && languageSwitch) linksBar.append(languageSwitch);
           const firstVisible = [...appNavigation.querySelectorAll('.nav-item')].find(item => getComputedStyle(item).display !== 'none');
           if (firstVisible) firstVisible.after(panel);
           else appNavigation.append(panel);
           panel.after(quickHelp);
         }
         else {
-          if (homeToolbar && languageSwitch) moreOptions.append(languageSwitch);
           rows[0].insertBefore(panel, rows[0].children[1] || null);
           if (homeToolbar) rows[0].insertBefore(quickHelp, linkItems.find(item => item.label === 'help').link);
           else rows[0].append(quickHelp);

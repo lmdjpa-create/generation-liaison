@@ -1,6 +1,14 @@
 (() => {
   const storageKey = 'generation-liaison-language';
   const knownErrorTranslations = {
+    'Votre réponse est enregistrée dans le carnet. Le livreur et vos proches ne reçoivent pas d’alerte automatique.': 'Your answer is saved in the journal. The delivery person and your relatives do not receive an automatic alert.',
+    'La vue simplifiée senior est temporairement indisponible.': 'The simplified senior view is temporarily unavailable.',
+    'La vue simplifiée senior est temporairement indisponible. Toutes les fonctions sont affichées.': 'The simplified senior view is temporarily unavailable. All features are displayed.',
+    'Des jeux gratuits pour les seniors': 'Free games for older adults',
+    'Retrouvez les messages, rendez-vous et jeux gratuits dans l’espace senior.': 'Find messages, appointments and free games in the senior area.',
+    'Accédez à vos messages, vos prochains rendez-vous et vos jeux gratuits depuis votre espace senior.': 'Access your messages, upcoming appointments and free games from your senior area.',
+    'Un proche peut l’aider à créer son compte et à ajouter le site à l’écran d’accueil de son téléphone ou de sa tablette. L’application fonctionne dans un navigateur et nécessite une connexion Internet.': 'A family member can help them create an account and add the site to their phone or tablet home screen. The app works in a browser and requires an internet connection.',
+    'Retrouvez vos messages, contacts, rendez-vous et jeux dans votre espace senior. Les réglages d’accessibilité permettent d’agrandir le texte et d’améliorer le contraste.': 'Find your messages, contacts, appointments and games in your senior area. Accessibility settings let you enlarge text and improve contrast.',
     'Musique d’accueil': 'Welcome music',
     'Musique : lecture et pause': 'Music: play and pause',
     'Retour en haut de page': 'Back to the top of the page',

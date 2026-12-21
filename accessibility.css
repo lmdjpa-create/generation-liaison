@@ -154,6 +154,9 @@ html[data-gl-reduce-motion="true"] *::after {
   align-items: flex-start;
   gap: 8px;
   padding: 8px 16px;
+  padding-top: max(8px, env(safe-area-inset-top, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
   background: #f1f7f3;
 }
 .gl-display-settings, .gl-quick-help, .gl-useful-links {

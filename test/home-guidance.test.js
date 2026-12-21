@@ -57,7 +57,7 @@ test('homepage guidance and fictional Lia examples work without personal input',
       for (const href of ['/app-mobile.html', '/reset-password.html', '/app-generation-liaison.apk', '/cgu.html#mentions-legales', '/cgv.html', '/aide-installation-android.html', 'mailto:mail@generation-liaison.fr', '/cgu.html']) {
         assert.equal(await residence.evaluate(`!!document.querySelector('.gl-more-links a[href="${href}"]')`), true, href);
       }
-      assert.equal(await residence.evaluate("!!document.querySelector('.gl-more-links .gl-language-switch')"), true);
+      assert.equal(await residence.evaluate("!!document.querySelector('.gl-links-bar > .gl-language-switch')"), true);
       await residence.evaluate("document.querySelector('.gl-more-links > summary').dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))");
       assert.equal(await residence.evaluate("!document.querySelector('.gl-more-links').open && document.activeElement.matches('.gl-more-links > summary')"), true);
       await residence.close();
@@ -115,7 +115,7 @@ test('homepage guidance and fictional Lia examples work without personal input',
     assert.equal(await page.evaluate("document.querySelector('.gl-more-links').open"), false);
     await page.click('.gl-more-links > summary');
     assert.equal(await page.evaluate("document.querySelector('.gl-more-options a[href=\"/app-mobile.html\"]').getBoundingClientRect().height > 0"), true);
-    assert.equal(await page.evaluate("!!document.querySelector('.gl-more-options .gl-language-switch')"), true);
+    assert.equal(await page.evaluate("!!document.querySelector('.gl-links-bar > .gl-language-switch')"), true);
     await page.evaluate("document.querySelector('.gl-more-links > summary').dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))");
     assert.equal(await page.evaluate("!document.querySelector('.gl-more-links').open && document.activeElement.matches('.gl-more-links > summary')"), true);
     await page.click('.home-guidance > summary');

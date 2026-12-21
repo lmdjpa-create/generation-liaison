@@ -189,17 +189,14 @@ function renderNational() {
     return;
   }
   const today = localDate(new Date());
-  if (byId('upcoming').checked && end && end < today) {
+  if (end && end < today) {
     byId('national-pages').hidden = true;
-    byId('national-status').textContent = 'La date de fin est passée. Modifiez-la ou décochez « dates en cours ou à venir ».';
+    byId('national-status').textContent = 'La date de fin est passée. Choisissez une date à partir d’aujourd’hui.';
     return;
   }
-  const upcoming = nationalQuery.national || byId('upcoming').checked;
-  const earliest = upcoming && (!start || today > start) ? today : start;
-  const filtering = Boolean(start || end || upcoming);
+  const earliest = !start || today > start ? today : start;
   let unknown = 0;
   const visible = nationalData.results.filter(item => {
-    if (!filtering) return true;
     const periods = parsePeriods(item.periodes);
     const matches = (!earliest || !end || earliest <= end) && periods.ranges.some(([from, to]) =>
       (!earliest || to >= earliest) && (!end || from <= end));
@@ -219,7 +216,7 @@ function renderNational() {
     byId('national-status').textContent = `Page ${nationalData.page} · ${visible.length} résultat(s) affiché(s) sur ${nationalData.total} correspondance(s) selon DATAtourisme.` +
       (nationalQuery.postal ? ` Le total concerne le code postal ${nationalQuery.postal} ; seul « ${nationalQuery.commune} » est retenu sur cette page.` : '');
     byId('national-status').textContent +=
-      (filtering ? ' Le filtre de dates ne concerne que cette page.' : '') +
+      ' Le filtre de dates ne concerne que cette page.' +
       ' Une annonce peut apparaître à plusieurs dates ; les périodes sans jour précis restent séparées.' +
       (unknown ? ` ${unknown} résultat(s) aux dates non interprétables masqué(s).` : '') +
       (nationalData.ignored ? ` ${nationalData.ignored} résultat(s) incomplet(s) non affiché(s).` : '') +
@@ -228,7 +225,7 @@ function renderNational() {
   }
   if (!visible.length) {
     const suggestions = [];
-    if (start || end || byId('upcoming').checked) suggestions.push('modifiez ou effacez les dates');
+    if (start || end) suggestions.push('modifiez ou effacez les dates');
     if (nationalData.total > 25 && (nationalData.page > 1 ||
         (nationalData.page < 100 && nationalData.page * 25 < nationalData.total))) {
       suggestions.push('consultez les autres pages');
@@ -238,7 +235,7 @@ function renderNational() {
     byId('national-status').textContent += ` Aucun événement affiché sur cette page : ${suggestions.join(' ; ')}.`;
   }
   let position = 0;
-  for (const [day, entries] of groupEventsByPeriod(visible, earliest, end, filtering)) {
+  for (const [day, entries] of groupEventsByPeriod(visible, earliest, end, true)) {
     if (nationalQuery.radius) entries.sort((a, b) => a.item.distanceKm - b.item.distanceKm);
     const items = dateGroup(results, day);
     for (const { item } of entries) {
@@ -247,7 +244,9 @@ function renderNational() {
         line(details, `À environ ${item.distanceKm.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} km de ${nationalQuery.commune} (à vol d’oiseau).`);
       }
       line(details, item.lieu ? `Lieu indiqué : ${item.lieu}` : 'Lieu précis à confirmer auprès de la source.');
-      line(details, `Périodes indiquées : ${formatPeriods(item.periodes)}`);
+      const currentPeriods = parsePeriods(item.periodes).ranges.filter(([, to]) => to >= today)
+        .map(([from, to]) => `${from}<->${to}`).join('|');
+      line(details, `Périodes indiquées : ${formatPeriods(currentPeriods)}`);
       if (item.description) line(details, item.description);
       line(details, `${item.auteur} via DATAtourisme · Mise à jour : ${item.miseAJour} · Licence Ouverte 2.0`).className = 'event-attribution';
       addToPersonalAgenda(card, item.titre, item.commune, day);
@@ -350,7 +349,7 @@ byId('national-form').addEventListener('submit', event => {
     byId('national-status').textContent = 'Choisissez une commune dans les propositions pour afficher ses événements.';
   }
 });
-for (const id of ['date-start', 'date-end', 'upcoming']) byId(id).addEventListener('input', renderNational);
+for (const id of ['date-start', 'date-end']) byId(id).addEventListener('input', renderNational);
 byId('national-today').addEventListener('click', () => {
   byId('date-start').value = byId('date-end').value = localDate(new Date());
   renderNational();
@@ -362,7 +361,6 @@ byId('national-weekend').addEventListener('click', () => {
 byId('national-dates-clear').addEventListener('click', () => {
   byId('date-start').value = '';
   byId('date-end').value = '';
-  byId('upcoming').checked = false;
   renderNational();
 });
 byId('national-previous').addEventListener('click', () => searchNational({ ...nationalQuery, page: nationalQuery.page - 1 }));
@@ -487,14 +485,18 @@ async function searchLocal(query) {
   byId('collectivite-status').textContent = 'Recherche auprès de la collectivité…';
   collectivityQuery = null;
   try {
-    const data = await searchCollectivite(query.source, query.commune, { ...query, fetchImpl: searchFetch(controller) });
+    const data = await searchCollectivite(query.source, query.commune, { ...query, upcoming: true, fetchImpl: searchFetch(controller) });
     if (revision !== collectivityRevision) return;
     collectivityQuery = query;
-    byId('collectivite-status').textContent = `Page ${data.page} · ${data.results.length} résultat(s) affiché(s) sur ${data.total} correspondance(s).` +
+    const today = localDate(new Date());
+    const visible = data.results.filter(item => validDate(item.fin.slice(0, 10)) && item.fin.slice(0, 10) >= today);
+    const hidden = data.results.length - visible.length;
+    byId('collectivite-status').textContent = `Page ${data.page} · ${visible.length} résultat(s) affiché(s) sur ${data.total} correspondance(s).` +
+      (hidden ? ` ${hidden} résultat(s) passé(s) ou aux dates non interprétables masqué(s).` : '') +
       (data.ignored ? ` ${data.ignored} résultat(s) incomplet(s) non affiché(s).` : '') +
       (data.total > 2500 ? ' Les 2 500 premières correspondances sont accessibles.' : '');
     let position = 0;
-    for (const [day, items] of groupByDay(data.results, item => boundsDay(item.debut, item.fin))) {
+    for (const [day, items] of groupByDay(visible, item => boundsDay(item.debut, item.fin))) {
       const group = dateGroup(byId('collectivite-results'), day);
       for (const item of items) {
         const { card, details } = resultCard(item.commune, item.titre);
@@ -536,7 +538,7 @@ function invalidateCollectivity() {
   byId('collectivite-status').textContent = 'Les critères ont changé. Lancez une nouvelle recherche.';
 }
 byId('collectivite-city').addEventListener('input', invalidateCollectivity);
-for (const id of ['collectivite-source', 'collectivite-type', 'collectivite-upcoming']) {
+for (const id of ['collectivite-source', 'collectivite-type']) {
   byId(id).addEventListener('change', invalidateCollectivity);
 }
 byId('collectivite-form').addEventListener('submit', event => {
@@ -547,7 +549,7 @@ byId('collectivite-form').addEventListener('submit', event => {
     return;
   }
   searchLocal({ source: byId('collectivite-source').value, commune,
-    type: byId('collectivite-type').value, upcoming: byId('collectivite-upcoming').checked, page: 1 });
+    type: byId('collectivite-type').value, page: 1 });
 });
 byId('collectivite-previous').addEventListener('click', () => searchLocal({ ...collectivityQuery, page: collectivityQuery.page - 1 }));
 byId('collectivite-next').addEventListener('click', () => searchLocal({ ...collectivityQuery, page: collectivityQuery.page + 1 }));

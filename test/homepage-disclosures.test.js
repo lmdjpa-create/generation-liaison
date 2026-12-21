@@ -100,7 +100,7 @@ test('homepage introduces the service and offers clear entry points in both lang
   for (const [fr, en] of [
     ['Carnet et messages partagés', 'Shared journal and messages'],
     ['Rendez-vous et tâches', 'Appointments and tasks'],
-    ['Une vue simplifiée pour les seniors', 'A simplified view for older adults'],
+    ['Des jeux gratuits pour les seniors', 'Free games for older adults'],
     ['J’ai déjà un compte', 'I already have an account'],
     ['Télécharger l’application Android', 'Download the Android app']
   ]) {
@@ -595,7 +595,7 @@ test('homepage metadata and reassurance match the updated presentation', () => {
   assert.equal(structuredData.inLanguage, 'fr');
   assert.equal(structuredData.isAccessibleForFree, true);
   assert.equal(structuredData.offers.price, '0');
-  assert.equal(structuredData.screenshot, 'https://generation-liaison.fr/homepage-images/apercu-accueil-senior.png');
+  assert.equal(structuredData.screenshot, 'https://generation-liaison.fr/homepage-images/apercu-carnet.png');
   assert.equal(structuredData.featureList.length, 4);
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'homepage-images', 'apercu-accueil-senior.png')));
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'logo-generation-liaison.jpg')));
@@ -641,7 +641,7 @@ test('updated homepage copy remains available in English', () => {
     'Le carnet de liaison pour garder le lien au quotidien',
     'Carnet et messages partagés',
     'Rendez-vous et tâches',
-    'Une vue simplifiée pour les seniors',
+    'Des jeux gratuits pour les seniors',
     'Disponible dès aujourd’hui : accédez au service sur le web sans installer de fichier, ou téléchargez l’application Android. Sur iPhone, ajoutez le site à l’écran d’accueil depuis Safari.',
     'Des outils concrets, déjà accessibles gratuitement',
     'Voici ce que vous pouvez utiliser dès votre première connexion.',
@@ -652,7 +652,7 @@ test('updated homepage copy remains available in English', () => {
     'Tâches et liste de courses',
     'Organisez les actions à plusieurs et choisissez qui peut consulter la liste.',
     'Une interface adaptée',
-    'La vue simplifiée pour les seniors facilite l’accès aux messages, rendez-vous et jeux gratuits.',
+    'Retrouvez les messages, rendez-vous et jeux gratuits dans l’espace senior.',
     'Voir un aperçu du carnet',
     'Découvrir l’agenda près de chez vous',
     'Une tablette : achat ou location',
@@ -700,13 +700,9 @@ test('homepage shows a responsive, readable fictional journal example beside dir
   assert.match(source, /href="#exemple-carnet" onclick="ouvrirRubriqueAccueil\('exemple-carnet-details'\)">Voir un exemple de carnet<\/a>/);
 });
 
-test('homepage shows the actual optional senior view and explains its fictional data', () => {
-  const image = source.indexOf('src="/homepage-images/apercu-accueil-senior.png"');
-  const preview = source.slice(source.lastIndexOf('<figure class="landing-interface-preview">', image), source.indexOf('</figure>', image));
-  assert.match(preview, /src="\/homepage-images\/apercu-accueil-senior\.png"/);
-  assert.match(preview, /alt="Accueil senior en vue simplifiée/);
-  assert.match(preview, /vue simplifiée activée par défaut, avec des données fictives/);
-  assert.ok(fs.existsSync(path.join(__dirname, '..', 'homepage-images', 'apercu-accueil-senior.png')));
+test('homepage does not advertise the unavailable simplified senior view', () => {
+  assert.doesNotMatch(source, /vue simplifiée/i);
+  assert.doesNotMatch(source, /apercu-accueil-senior\.png/);
 });
 
 test('homepage immediately shows real senior controls with pictograms', () => {

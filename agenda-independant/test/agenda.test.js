@@ -425,7 +425,7 @@ test('radius selection works on local and public agenda', { skip: !browserPath, 
     fetchDatatourisme: async () => new Response(JSON.stringify({ data: [further, nearby, outside], meta: { total: 26 } }))
   });
   const publicDir = path.resolve(__dirname, '..', '..', 'docs');
-  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261217b', 'public.js'], ['/consultation.css?v=20261217a', 'consultation.css']]);
+  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261221a', 'public.js'], ['/consultation.css?v=20261217a', 'consultation.css']]);
   const server = http.createServer(async (req, res) => {
     const filename = assets.get(req.url);
     if (!filename) { res.writeHead(404); res.end(); return; }
@@ -633,7 +633,7 @@ test('one search combines events and commune choices without mixing homonyms', {
     fetchDatatourisme: async () => new Response(JSON.stringify({ data: records, meta: { total: 2 } }))
   });
   const publicDir = path.resolve(__dirname, '..', '..', 'docs');
-  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261217b', 'public.js'], ['/consultation.css?v=20261217a', 'consultation.css']]);
+  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261221a', 'public.js'], ['/consultation.css?v=20261217a', 'consultation.css']]);
   const server = http.createServer(async (req, res) => {
     const filename = assets.get(req.url);
     if (!filename) { res.writeHead(404); res.end(); return; }
@@ -738,7 +738,7 @@ test('public search places advertising placeholders after every ten visible resu
   skip: !browserPath, timeout: 120000
 }, async t => {
   const publicDir = path.resolve(__dirname, '..', '..', 'docs');
-  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261217b', 'public.js'], ['/consultation.css?v=20261217a', 'consultation.css']]);
+  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261221a', 'public.js'], ['/consultation.css?v=20261217a', 'consultation.css']]);
   const server = http.createServer(async (req, res) => {
     const filename = assets.get(req.url);
     if (!filename) { res.writeHead(404); res.end(); return; }
@@ -1840,7 +1840,7 @@ test('public site searches open sources without accessing or writing local data'
   const publicDir = path.resolve(__dirname, '..', '..', 'docs');
   const allowed = new Map([
     ['/', ['index.html', 'text/html; charset=utf-8']],
-    ['/public.js?v=20261217b', ['public.js', 'text/javascript; charset=utf-8']],
+    ['/public.js?v=20261221a', ['public.js', 'text/javascript; charset=utf-8']],
     ['/consultation.css?v=20261217a', ['consultation.css', 'text/css; charset=utf-8']]
   ]);
   const requests = [];
@@ -2674,7 +2674,7 @@ test('public site searches open sources without accessing or writing local data'
   assert.equal(await page.evaluate("document.querySelector('section[aria-labelledby=collectivites]').nextElementSibling.id"), 'publicite-entre-agendas');
   assert.equal(await page.evaluate("document.getElementById('publicite-entre-agendas').nextElementSibling.getAttribute('aria-labelledby')"), 'autres');
   assert.equal(await page.evaluate("document.querySelector('section[aria-labelledby=autres]').nextElementSibling.className"), 'ad-slot');
-  assert.deepEqual(requests.filter(request => request.path !== '/favicon.ico').map(request => request.path).sort(), ['/', '/consultation.css?v=20261217a', '/public.js?v=20261217b']);
+  assert.deepEqual(requests.filter(request => request.path !== '/favicon.ico').map(request => request.path).sort(), ['/', '/consultation.css?v=20261217a', '/public.js?v=20261221a']);
   const national = { ...sourceRecord, Nom_du_POI: '<img src=x onerror=alert(1)>', Code_postal_et_commune: '65360#Saint-Martin',
     Periodes_regroupees: '2027-06-15<->2027-06-16|2027-02-29<->2027-03-01' };
   await page.evaluate(`window.publicRequests = []; window.fetch = async (input, options) => {
@@ -2730,7 +2730,6 @@ test('public site searches open sources without accessing or writing local data'
     assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
   }
   assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
-  await page.evaluate("document.getElementById('upcoming').checked = true");
   await page.click('#national-today');
   const todayDates = await page.evaluate(`(() => {
     const now = new Date();
@@ -2738,7 +2737,6 @@ test('public site searches open sources without accessing or writing local data'
     return [value(now), value(now)];
   })()`);
   assert.deepEqual(await page.evaluate("[document.getElementById('date-start').value, document.getElementById('date-end').value]"), todayDates);
-  assert.equal(await page.evaluate("document.getElementById('upcoming').checked"), true);
   await page.click('#national-weekend');
   const weekend = await page.evaluate(`(() => {
     const now = new Date();
@@ -2749,15 +2747,13 @@ test('public site searches open sources without accessing or writing local data'
     return [value(saturday), value(sunday)];
   })()`);
   assert.deepEqual(await page.evaluate("[document.getElementById('date-start').value, document.getElementById('date-end').value]"), weekend);
-  assert.equal(await page.evaluate("document.getElementById('upcoming').checked"), true);
   await page.click('#national-dates-clear');
-  assert.deepEqual(await page.evaluate(`[document.getElementById('date-start').value, document.getElementById('date-end').value,
-    document.getElementById('upcoming').checked]`), ['', '', false]);
+  assert.deepEqual(await page.evaluate(`[document.getElementById('date-start').value, document.getElementById('date-end').value]`), ['', '']);
   assert.match(await page.text('#national-results'), /<img src=x onerror=alert\(1\)>/u);
   assert.equal(await page.evaluate("document.querySelectorAll('#national-results img').length"), 0);
   assert.match(await page.text('#national-results'), /Producteur fictif.*Licence Ouverte 2.0/us);
   assert.match(await page.text('#national-results'), /15\/06\/2027 au 16\/06\/2027/u);
-  assert.match(await page.text('#national-results'), /2027-02-29<->2027-03-01 \(à vérifier\)/u);
+  assert.doesNotMatch(await page.text('#national-results'), /2027-02-29<->2027-03-01/u);
   assert.equal(await page.evaluate("document.querySelector('#national-results h3 a')"), null);
   assert.doesNotMatch(await page.text('#national-results'), /Voir la source/u);
   assert.match(await page.text('#national-results article .event-attribution'), /Producteur fictif.*Mise à jour.*Licence Ouverte 2.0/us);
@@ -2800,25 +2796,15 @@ test('public site searches open sources without accessing or writing local data'
     yesterday.setDate(yesterday.getDate() - 1);
     const toDateValue = date => date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
     document.getElementById('date-end').value = toDateValue(yesterday);
-    const upcoming = document.getElementById('upcoming');
-    upcoming.checked = true;
-    upcoming.dispatchEvent(new Event('input', { bubbles: true }));
+    document.getElementById('date-end').dispatchEvent(new Event('input', { bubbles: true }));
   })()`);
-  assert.match(await page.text('#national-status'), /date de fin est passée.*décochez/us);
+  assert.match(await page.text('#national-status'), /date de fin est passée.*aujourd’hui/us);
   assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 0);
   assert.equal(await page.evaluate("document.getElementById('national-pages').hidden"), true);
-  await page.evaluate(`(() => {
-    const upcoming = document.getElementById('upcoming');
-    upcoming.checked = false;
-    upcoming.dispatchEvent(new Event('input', { bubbles: true }));
-  })()`);
-  assert.doesNotMatch(await page.text('#national-status'), /date de fin est passée/u);
-  assert.equal(await page.evaluate("document.getElementById('national-pages').hidden"), false);
   await page.evaluate(`(() => {
     const today = new Date();
     const end = document.getElementById('date-end');
     end.value = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
-    document.getElementById('upcoming').checked = true;
     end.dispatchEvent(new Event('input', { bubbles: true }));
   })()`);
   assert.doesNotMatch(await page.text('#national-status'), /date de fin est passée/u);
@@ -2827,8 +2813,8 @@ test('public site searches open sources without accessing or writing local data'
   await page.click('#national-dates-clear');
   assert.deepEqual(await page.evaluate(`[
     document.getElementById('date-start').value, document.getElementById('date-end').value,
-    document.getElementById('upcoming').checked, document.getElementById('national-city').value
-  ]`), ['', '', false, 'Saint-Martin']);
+    document.getElementById('national-city').value
+  ]`), ['', '', 'Saint-Martin']);
   assert.match(await page.text('#commune-selected'), /65360/u);
   assert.equal(await page.evaluate('window.publicRequests.length'), 2);
   assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 4);
@@ -2864,6 +2850,58 @@ test('public site searches open sources without accessing or writing local data'
   assert.ok(outgoing.every(request => request.method === 'GET' && request.credentials === 'omit' && request.referrerPolicy === 'no-referrer'));
   assert.ok(outgoing[1].query.includes('65360'));
   assert.ok(requests.every(request => request.method === 'GET' && (allowed.has(request.path) || request.path === '/favicon.ico')));
+  await page.evaluate(`(() => {
+    const now = new Date();
+    const date = offset => {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    };
+    const yesterday = date(-1), today = date(0), tomorrow = date(1);
+    const base = ${JSON.stringify(national)};
+    const local = ${JSON.stringify(collectiviteRecords.clermont)};
+    window.fetch = async input => {
+      const url = new URL(input);
+      if (url.hostname === 'geo.api.gouv.fr') return new Response('[]');
+      if (url.hostname === 'tabular-api.data.gouv.fr') return new Response(JSON.stringify({data: [
+        {...base, Nom_du_POI: 'Sortie passée', Periodes_regroupees: yesterday + '<->' + yesterday},
+        {...base, Nom_du_POI: 'Sortie du jour', Periodes_regroupees: today + '<->' + today},
+        {...base, Nom_du_POI: 'Sortie future', Periodes_regroupees: tomorrow + '<->' + tomorrow},
+        {...base, Nom_du_POI: 'Sortie en cours', Periodes_regroupees: yesterday + '<->' + tomorrow},
+        {...base, Nom_du_POI: 'Dates répétées', Periodes_regroupees: yesterday + '<->' + yesterday + '|' + tomorrow + '<->' + tomorrow}
+      ], meta: {total: 5}}));
+      window.localWhere = url.searchParams.get('where');
+      return new Response(JSON.stringify({total_count: 3, results: [
+        {...local, nom: 'Manifestation passée', ouverture_datedebut: yesterday, ouverture_datefin: yesterday},
+        {...local, nom: 'Manifestation en cours', ouverture_datedebut: yesterday, ouverture_datefin: today},
+        {...local, nom: 'Manifestation future', ouverture_datedebut: tomorrow, ouverture_datefin: tomorrow}
+      ]}));
+    };
+  })()`);
+  await page.click('#national-submit');
+  await page.wait("document.querySelector('#national-results').textContent.includes('Dates répétées')");
+  assert.doesNotMatch(await page.text('#national-results'), /Sortie passée/u);
+  assert.match(await page.text('#national-results'), /Sortie du jour/u);
+  assert.match(await page.text('#national-results'), /Sortie future/u);
+  assert.match(await page.text('#national-results'), /Sortie en cours/u);
+  assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 4);
+  assert.equal(await page.evaluate("document.querySelectorAll('#national-results .date-heading').length"), 3);
+  assert.equal(await page.evaluate(`(() => {
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const value = String(yesterday.getDate()).padStart(2, '0') + '/' +
+      String(yesterday.getMonth() + 1).padStart(2, '0') + '/' + yesterday.getFullYear();
+    const article = [...document.querySelectorAll('#national-results article')]
+      .find(item => item.querySelector('h3').textContent === 'Dates répétées');
+    return article.textContent.includes(value);
+  })()`), false);
+  await page.click('#national-dates-clear');
+  assert.doesNotMatch(await page.text('#national-results'), /Sortie passée/u);
+  await page.click('#collectivite-form button');
+  await page.wait("document.querySelector('#collectivite-results').textContent.includes('Manifestation future')");
+  assert.doesNotMatch(await page.text('#collectivite-results'), /Manifestation passée/u);
+  assert.match(await page.text('#collectivite-results'), /Manifestation en cours/u);
+  assert.match(await page.text('#collectivite-status'), /1 résultat\(s\) passé\(s\)/u);
+  assert.match(await page.evaluate('window.localWhere'), /ouverture_datefin >= date'/u);
   await page.evaluate("window.fetch = async () => new Response('', { status: 503 })");
   await page.click('#national-submit');
   await page.wait("document.getElementById('national-status').textContent.includes('indisponible')");

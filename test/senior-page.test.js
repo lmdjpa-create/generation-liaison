@@ -1280,7 +1280,7 @@ test('removed presentation choice cannot be restored from an old preference', ()
   assert.match(source, /id="settings-senior-display"/);
 });
 
-test('simplified view defaults on per account and preserves explicit choices', () => {
+test('senior simplified view is temporarily disabled without erasing preferences', () => {
   const classes = new Set(), values = new Map(), selected = [{ checked: true }, { checked: true }];
   const displayElements = { 'senior-large-toggle': { setAttribute() {} }, 'senior-large-status': {} };
   const context = {
@@ -1292,20 +1292,25 @@ test('simplified view defaults on per account and preserves explicit choices', (
     },
     window: { generationLiaisonTranslate: text => text },
     localStorage: { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) },
-    planifierLectureSenior() {}
+    planifierLectureSenior() {},
+    showToast() {}
   };
   vm.runInNewContext(extract('    function initialiserVueSenior(user)', '    async function setAuthenticatedView(user)'), context);
   context.initialiserVueSenior(context.connectedUser);
-  assert.equal(classes.has('senior-simple'), true);
-  assert.equal(classes.has('simple-mode'), true);
-  assert.ok(selected.every(input => !input.checked));
+  assert.equal(classes.has('senior-simple'), false);
+  assert.equal(classes.has('simple-mode'), false);
+  assert.ok(selected.every(input => input.checked));
+  values.set('generation-liaison-senior-simple-alice', 'true');
+  context.initialiserVueSenior(context.connectedUser);
+  assert.equal(classes.has('senior-simple'), false);
   context.changerVueSenior(true);
   assert.equal(values.get('generation-liaison-senior-simple-alice'), 'true');
+  assert.equal(classes.has('senior-simple'), false);
   context.changerTailleSenior();
   assert.equal(classes.has('senior-large'), true);
   assert.equal(values.get('generation-liaison-senior-large-alice'), 'true');
   context.initialiserVueSenior({ id: 'bob', role: 'senior' });
-  assert.equal(classes.has('senior-simple'), true);
+  assert.equal(classes.has('senior-simple'), false);
   assert.equal(classes.has('senior-large'), false);
   context.initialiserVueSenior({ id: 'alice', role: 'aidant' });
   assert.equal(classes.has('senior-simple'), false);
@@ -1317,7 +1322,7 @@ test('simplified view defaults on per account and preserves explicit choices', (
   context.changerVueSenior(false);
   assert.equal(classes.has('senior-simple'), false);
   assert.equal(classes.has('simple-mode'), false);
-  assert.equal(values.get('generation-liaison-senior-simple-alice'), 'false');
+  assert.equal(values.get('generation-liaison-senior-simple-alice'), 'true');
   context.initialiserVueSenior(context.connectedUser);
   assert.equal(classes.has('senior-simple'), false);
   context.connectedUser = { id: 'helper', role: 'aidant' };
@@ -1343,9 +1348,10 @@ test('simplified view defaults on per account and preserves explicit choices', (
   }
 });
 
-test('all account types can adjust the simplified display without hiding emergency controls', () => {
+test('other account types can adjust simplified display while senior view is unavailable', () => {
   const settings = extract('<div id="screen-settings"', '<div id="screen-agenda"');
-  assert.match(settings, /id="settings-senior-display"[\s\S]*Affichage senior[\s\S]*changerVueSenior\(false\)/);
+  assert.match(settings, /id="settings-senior-display"[\s\S]*La vue simplifiée senior est temporairement indisponible/);
+  assert.doesNotMatch(settings, /onclick="changerVueSenior\(/);
   assert.match(settings, /id="settings-simple-display"[\s\S]*changerVueSimplifiee\(false\)/);
   for (const [start, end] of [['screen-establishment', 'screen-staff'], ['screen-staff', 'screen-aidant']]) {
     const section = extract(`<div id="${start}"`, `<div id="${end}"`);
@@ -2395,7 +2401,7 @@ test('senior chat availability hides OpenAI controls but keeps local assistance 
 
 test('wellbeing, video call, companionship, meal delivery and emergency lead the senior home', () => {
   const dashboard = extract('<div id="main-app-senior"', '<!-- 👨‍👩‍👧 2. INTERFACE AIDANT -->');
-  const order = ['id="wellbeing-checkin-details"', 'onclick="declencherVisio()"',
+  const order = ['id="wellbeing-checkin-details"', 'onclick="ouvrirVisioSenior()"',
     'id="senior-assistant-details"', 'Livraison de repas',
     'class="form-card emergency-call-card"', 'id="senior-more-button"'].map(item => dashboard.indexOf(item));
   assert.ok(order.every((position, index) => position >= 0 && (index === 0 || order[index - 1] < position)));
@@ -2466,7 +2472,7 @@ test('professional sections and settings retain their controls in closed tabs', 
     assert.match(professional, new RegExp(`<details class="senior-tab-disclosure">\\s*<summary>[^<]*<span[^>]*>[^<]*<\\/span>${label}<\\/summary>[\\s\\S]*?id="${control}"`));
   }
   for (const [section, label, control] of [
-    ['settings-senior-display', 'Affichage senior', 'senior-simple-enable'],
+    ['settings-senior-display', 'Affichage senior', 'temporairement indisponible'],
     ['notification-settings-pro', 'Mes préférences de notification', 'notification-preferences-form'],
     ['calendar-google-settings', 'Synchronisation du planning avec Google', 'calendar-google-sync-toggle'],
     ['directory-profile-panel', 'Annuaire national et rendez-vous', 'directory-profile-form'],
@@ -2525,7 +2531,7 @@ test('day view displays only the selected day and preserves week and month views
   };
   vm.runInNewContext(
     `${extract('    function dateInputValue(date)', '    async function chargerPartagesAgenda(')}\n` +
-    'globalThis.render = renderCalendar; globalThis.setView = definirVueCalendrier;', context
+    'globalThis.render = renderCalendar; globalThis.setView = definirVueCalendrier; globalThis.today = () => calendarEventDate(new Date());', context
   );
   context.setView('day');
   context.render();
@@ -2556,6 +2562,26 @@ test('day view displays only the selected day and preserves week and month views
   assert.equal(element('calendar-week-summary').hidden, true);
   assert.equal(element('calendar-month').attrs['aria-pressed'], 'true');
   assert.ok(element('calendar-grid').children.length > 14);
+  context.calendarDate = context.today();
+  context.render();
+  let dateButtons = element('calendar-grid').children.slice(7).map(cell => cell.children[0]);
+  assert.equal(dateButtons.filter(button => button.attrs['aria-current'] === 'date').length, 1);
+  assert.equal(dateButtons.find(button => button.attrs['aria-current'] === 'date').attrs['aria-pressed'], 'true');
+  assert.equal(element('calendar-selected-day').attrs['data-today'], 'true');
+  const otherDay = new Date(`${context.calendarDate}T12:00:00Z`);
+  const originalMonth = otherDay.getUTCMonth();
+  otherDay.setUTCDate(otherDay.getUTCDate() + 1);
+  if (otherDay.getUTCMonth() !== originalMonth) otherDay.setUTCDate(otherDay.getUTCDate() - 2);
+  context.calendarDate = otherDay.toISOString().slice(0, 10);
+  context.render();
+  dateButtons = element('calendar-grid').children.slice(7).map(cell => cell.children[0]);
+  assert.equal(dateButtons.find(button => button.attrs['aria-current'] === 'date').attrs['aria-pressed'], 'false');
+  assert.equal(element('calendar-selected-day').attrs['data-today'], 'false');
+  context.setView('day');
+  context.calendarDate = context.today();
+  context.render();
+  assert.match(element('calendar-title').textContent, /^Aujourd’hui ·/);
+  assert.equal(element('calendar-selected-day').attrs['data-today'], 'true');
 });
 
 test('weekly summary orders authorized events by Paris day and time', () => {
@@ -6948,7 +6974,7 @@ test('today messages scroll without an on-screen history', () => {
 
 test('contact video calls use the selected contact and report failures without a fake call', async () => {
   assert.match(source, /addEventListener\('click', \(\) => appelerContactEnVisio\(contact\)\)/);
-  assert.match(source, /onclick="declencherVisio\(\)"/);
+  assert.match(source, /onclick="ouvrirVisioSenior\(\)"/);
   const elements = new Map();
   const element = id => {
     if (!elements.has(id)) elements.set(id, {

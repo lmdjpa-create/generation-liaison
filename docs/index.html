@@ -15,7 +15,7 @@
   <title>Agenda près de chez vous : sorties et brocantes | Génération Liaison</title>
   <link rel="canonical" href="https://lmdjpa-create.github.io/generation-liaison/">
   <link rel="stylesheet" href="consultation.css?v=20261217a">
-  <script src="public.js?v=20261217b" defer></script>
+  <script src="public.js?v=20261221a" defer></script>
 </head>
 <body>
   <main>
@@ -151,7 +151,7 @@
           </div>
           <div class="actions"><button id="national-submit" type="submit">Rechercher les événements</button></div>
         </div>
-        <label class="check" for="upcoming"><input id="upcoming" type="checkbox"> Afficher les dates en cours ou à venir</label>
+        <p>Seuls les événements en cours ou à venir sont affichés.</p>
         <div class="actions">
           <button id="national-today" type="button" class="secondary">Aujourd’hui</button>
           <button id="national-weekend" type="button" class="secondary">Ce week-end</button>
@@ -175,7 +175,7 @@
           <div><label for="collectivite-city">Commune</label><input id="collectivite-city" type="search" minlength="2" maxlength="80" required></div>
           <div><label for="collectivite-type">Type d’événement</label><select id="collectivite-type"><option value="tous">Tous les événements</option><option value="brocante">Brocantes et vide-greniers</option></select></div>
         </div>
-        <label class="check" for="collectivite-upcoming"><input id="collectivite-upcoming" type="checkbox" checked> Rechercher les événements en cours ou à venir</label>
+        <p>Seuls les événements en cours ou à venir sont recherchés.</p>
         <div class="actions"><button type="submit">Rechercher dans cet agenda</button></div>
       </form>
       <p id="collectivite-status" role="status"></p><div id="collectivite-results" class="results"></div>

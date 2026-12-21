@@ -145,6 +145,57 @@ async function register(email, role, isLegalGuardian = false) {
   return result.data;
 }
 
+test('full senior home exposes meal responses and video calls even with a saved simplified preference',
+  { skip: !browserPath, timeout: 60000 }, async t => {
+    const senior = await register('browser-senior-meal-video@example.test', 'senior');
+    const contact = await register('browser-senior-video-contact@example.test', 'aidant');
+    assert.equal((await request('/api/contacts', { user: senior, body: { contactUserId: contact.user.id } })).status, 201);
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const page = await browser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
+    await page.viewport(375, 800);
+    await page.evaluate(`localStorage.setItem('generation-liaison-senior-simple-${senior.user.id}', 'true')`);
+    await page.fill('#auth-email', senior.user.email);
+    await page.fill('#auth-password', 'a-test-password-123');
+    await page.click('#login-submit');
+    await page.wait("document.querySelector('#screen-senior.active') && getComputedStyle(document.getElementById('main-app-senior')).display !== 'none'", 30000);
+    assert.equal(await page.evaluate("document.body.classList.contains('senior-simple') || document.body.classList.contains('simple-mode')"), false);
+    assert.equal(await page.evaluate(`localStorage.getItem('generation-liaison-senior-simple-${senior.user.id}')`), 'true');
+    if (await page.evaluate("!document.getElementById('device-permission-intro').hidden")) {
+      await page.click('#device-permission-intro [onclick="terminerAutorisationsAppareil()"]');
+    }
+    assert.equal(await page.evaluate("document.querySelector('.meal-delivery-card').checkVisibility()"), true);
+    assert.equal(await page.evaluate("document.querySelector('#main-app-senior [onclick=\"ouvrirVisioSenior()\"]').checkVisibility()"), true);
+    await page.click('#main-app-senior [onclick="ouvrirVisioSenior()"]');
+    await page.wait("document.querySelector('#screen-contacts.active') && document.querySelector('#contacts-list').closest('details').open");
+    await page.wait("document.querySelector('#contacts-list').textContent.includes('browser-senior-video-contact@example.test')");
+    assert.equal(await page.evaluate("[...document.querySelectorAll('#contacts-list button')].some(button => button.textContent.includes('Appeler en visio'))"), true);
+    assert.equal(await page.evaluate("document.activeElement === document.querySelector('#contacts-list').closest('details').querySelector('summary')"), true);
+    assert.equal(page.requests.some(item => item.url.includes('/api/video/token')), false);
+    await page.click('#screen-contacts .section-navigation button');
+    for (const [index, expected] of [[1, 'Repas livré avec succès'], [2, 'Alerte : Repas non reçu']]) {
+      await page.click(`.meal-delivery-card .action-tiles button:nth-of-type(${index})`);
+      await page.wait("document.getElementById('toast').textContent === 'Action enregistrée' && document.getElementById('toast').style.display === 'block'");
+      const logs = await request('/api/logs/all', { user: senior });
+      assert.equal(logs.status, 200);
+      assert.ok(logs.data.some(item => item.log_type === 'meal_delivery' && item.content === expected));
+      await page.evaluate("document.getElementById('toast').style.display = 'none'");
+    }
+    assert.equal(await page.evaluate("document.querySelector('#settings-senior-display [onclick^=\"changerVueSenior\"]')"), null);
+    await page.click('#nav-agenda');
+    await page.click('#agenda-calendar-details > summary');
+    await page.wait("document.querySelector('#calendar-title').textContent.length > 0");
+    assert.equal(await page.evaluate("document.querySelector('#calendar-selected-day').dataset.today"), 'true');
+    await page.click('#calendar-month');
+    await page.wait("document.querySelector('#calendar-grid button[aria-current=\"date\"]')");
+    assert.equal(await page.evaluate("document.querySelectorAll('#calendar-grid button[aria-current=\"date\"]').length"), 1);
+    assert.notEqual(await page.evaluate("getComputedStyle(document.querySelector('#calendar-grid .today')).backgroundColor"),
+      await page.evaluate("getComputedStyle(document.querySelector('#calendar-grid .calendar-day:not(.today):not(.outside)')).backgroundColor"));
+    await page.click('#calendar-grid .calendar-day:not(.today):not(.outside) > button');
+    assert.equal(await page.evaluate("document.querySelector('#calendar-grid button[aria-current=\"date\"]').getAttribute('aria-pressed')"), 'false');
+    assert.equal(await page.evaluate("document.querySelector('#calendar-selected-day').dataset.today"), 'false');
+  });
+
 test('urgent calls remain disabled until the provider is enabled in the real application', async () => {
   const senior = await register('urgent-disabled-senior@example.test', 'senior');
   const aidant = await register('urgent-disabled-aidant@example.test', 'aidant');
@@ -522,7 +573,7 @@ test('signing out revokes the session and clears private content before switchin
       assert.equal(agenda.href, 'https://lmdjpa-create.github.io/generation-liaison/?application=https%3A%2F%2Fgeneration-liaison.fr');
       assert.equal(agenda.visible, true, `outings agenda visible for ${account.user.email}`);
       if (account.user.role === 'senior') {
-        assert.equal(await page.evaluate("document.body.classList.contains('senior-simple')"), true);
+        assert.equal(await page.evaluate("document.body.classList.contains('senior-simple')"), false);
       }
       const token = await page.evaluate("localStorage.getItem('generation-liaison-mobile-session')");
       assert.ok(token);
@@ -4920,7 +4971,8 @@ test('unused game photos and video SDK do not load at sign-in', {
   if (await page.evaluate("!document.getElementById('device-permission-intro').hidden")) {
     await page.click('#device-permission-intro button[onclick="terminerAutorisationsAppareil()"]');
   }
-  await page.click('#screen-senior button[onclick="ouvrirJeuxSenior()"]');
+  await page.click('#senior-more-button');
+  await page.click('#senior-games-summary');
   await page.click('#senior-games-details .game-level-easy > summary');
   await page.click('#senior-games-details .game-level-easy > details:nth-of-type(3) > summary');
   await page.wait(`[...document.querySelectorAll('.riddle-choice img')]
