@@ -1990,7 +1990,7 @@ test('returning to an open family section refreshes it without loading closed se
 
 test('sharing, senior display and Google synchronization controls are in settings', async () => {
   const settings = source.slice(source.indexOf('<div id="screen-settings"'), source.indexOf('<div id="screen-agenda"'));
-  for (const id of ['aidant-consents-details', 'senior-simple-enable', 'senior-simple-disable', 'calendar-google-settings']) {
+  for (const id of ['aidant-consents-details', 'settings-senior-display', 'calendar-google-settings']) {
     assert.match(settings, new RegExp(`id="${id}"`));
   }
   const { context, element, calls } = createView({ seniors: [{ id: 'senior-1', name: 'Profil lié' }] });

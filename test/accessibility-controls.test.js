@@ -223,7 +223,16 @@ test('display preferences apply, persist across pages, translate and reset', { s
     assert.equal(await layout.evaluate("document.querySelector('.gl-more-links').contains(document.querySelector('a[href=\"/reset-password.html\"]'))"), true);
     assert.equal(await layout.evaluate("document.querySelector('.gl-links-row a[href=\"/evenements/\"]').target"), '_blank');
     assert.match(await layout.evaluate("document.querySelector('.gl-links-row a[href=\"/evenements/\"]').getAttribute('aria-label')"), /nouvel onglet/u);
-    assert.equal(await layout.evaluate("document.querySelector('.gl-more-links').contains(document.querySelector('.gl-language-switch'))"), true);
+    assert.equal(await layout.evaluate("!!document.querySelector('.gl-links-bar > .gl-language-switch')"), true);
+    for (const width of [320, 375, 414]) {
+      await layout.viewport(width, 500);
+      assert.equal(await layout.evaluate("[...document.querySelectorAll('.gl-language-switch button')].every(button => { const r = button.getBoundingClientRect(); return r.width >= 44 && r.height >= 44 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; })"), true);
+    }
+    await layout.click('.gl-language-switch button:nth-child(2)');
+    assert.equal(await layout.evaluate("document.documentElement.lang"), 'en');
+    await layout.click('.gl-language-switch button:nth-child(1)');
+    assert.equal(await layout.evaluate("document.documentElement.lang"), 'fr');
+    await layout.viewport(320, 500);
     assert.equal(await layout.evaluate("document.querySelector('.gl-more-links summary').getBoundingClientRect().height"), await layout.evaluate("document.querySelector('.gl-display-settings summary').getBoundingClientRect().height"));
     assert.equal(await layout.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
     await layout.evaluate(`document.body.classList.add('soft-workspace');
@@ -385,7 +394,7 @@ test('display preferences apply, persist across pages, translate and reset', { s
     assert.notEqual(await layout.evaluate("getComputedStyle(document.querySelector('.gl-links-nav')).display"), 'none');
     assert.equal(await layout.evaluate("document.querySelector('.gl-links-nav').contains(document.querySelector('.gl-display-settings'))"), true);
     assert.deepEqual(await layout.evaluate("[...document.querySelector('.gl-links-row').children].map(item => item.matches('details') ? item.querySelector('summary').textContent : item.textContent)"), loginLinks);
-    assert.equal(await layout.evaluate("document.querySelector('.gl-more-links').contains(document.querySelector('.gl-language-switch'))"), true);
+    assert.equal(await layout.evaluate("!!document.querySelector('.gl-links-bar > .gl-language-switch')"), true);
     await layout.close();
     await page.select('.gl-display-settings select', 'extra');
     const adminPage = await browser.page(`${origin}/admin.html`, "document.readyState === 'complete'");

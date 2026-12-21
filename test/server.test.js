@@ -565,13 +565,8 @@ test('homepage screenshots load only when their preview panels open', {
     const image = document.querySelector('img[src="/homepage-images/apercu-espace-proche.png"]');
     return image.checkVisibility() && image.complete && image.naturalWidth > 0;
   })()`);
-  assert.equal(previewRequests().length, 1, 'The nested simplified preview must stay unloaded');
-  await page.click('details.landing-interface-details > summary');
-  await page.wait(`(() => {
-    const image = document.querySelector('img[src="/homepage-images/apercu-accueil-senior.png"]');
-    return image.checkVisibility() && image.complete && image.naturalWidth > 0;
-  })()`);
-  assert.equal(previewRequests().length, 2);
+  assert.equal(previewRequests().length, 1);
+  assert.equal(await page.evaluate("document.querySelector('img[src=\"/homepage-images/apercu-accueil-senior.png\"]')"), null);
 });
 
 test('residence privacy help stays readable and open across languages and screen sizes', {
