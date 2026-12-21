@@ -3,8 +3,76 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
+const { browserPath, launchBrowser } = require('../entraide-independante/test/browser-driver');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+
+test('late wellbeing results cannot appear on another person’s page', async () => {
+  const start = source.indexOf('    let sharedCheckinsLoadId = 0;');
+  const end = source.indexOf("    document.getElementById('wellbeing-aidant-contacts').addEventListener", start);
+  assert.ok(start >= 0 && end > start);
+  const container = {
+    children: [], textContent: '',
+    replaceChildren(...items) { this.children = items; },
+    append(...items) { this.children.push(...items); }
+  };
+  const requests = [];
+  const context = {
+    connectedUser: { id: 'guardian', role: 'aidant' }, activeSeniorProfileId: 'first',
+    authHeaders: () => ({ Authorization: 'session' }),
+    document: { getElementById: () => container, createElement: () => ({ append() {} }) },
+    window: { generationLiaisonTranslate: value => value, generationLiaisonTranslateError: () => 'Erreur' },
+    makeTextElement: (_tag, text) => ({ textContent: text }),
+    planningRequest: () => new Promise(resolve => requests.push(resolve))
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  const first = context.chargerCheckinsPartages();
+  context.activeSeniorProfileId = 'second';
+  const second = context.chargerCheckinsPartages();
+  requests[1]({ checkins: [] });
+  await second;
+  const displayed = container.children[0].textContent;
+  requests[0]({ checkins: [{ seniorName: 'First', response: 'Private', createdAt: '2026-01-01' }] });
+  await first;
+  assert.equal(container.children[0].textContent, displayed);
+});
+
+test('guardian profile and actions cards have borders without a colored background', { skip: !browserPath }, async () => {
+  const styles = source.slice(source.indexOf('<style>'), source.indexOf('</style>') + '</style>'.length);
+  const accessibility = fs.readFileSync(path.join(__dirname, '..', 'accessibility.css'), 'utf8');
+  const start = source.indexOf('<section class="form-card" id="guardian-profiles"');
+  const end = source.indexOf('</section>', start) + '</section>'.length;
+  assert.ok(start >= 0 && end > start);
+  const card = source.slice(start, end).replace(' hidden>', '>');
+  const actionsStart = source.indexOf('<section class="form-card establishment-actions">', end);
+  const actionsEnd = source.indexOf('</section>', actionsStart) + '</section>'.length;
+  assert.ok(actionsStart >= end && actionsEnd > actionsStart);
+  const actions = source.slice(actionsStart, actionsEnd);
+  const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}<style>${accessibility}</style></head><body class="guardian-mode soft-workspace"><div id="screen-aidant" class="screen-container active"><div id="guardian-dashboard">${card}${actions}</div></div></body></html>`;
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`, "document.readyState === 'complete'");
+    for (const selector of ['#guardian-profiles', '#guardian-dashboard > .establishment-actions']) {
+      assert.equal(await page.evaluate(`getComputedStyle(document.querySelector('${selector}')).backgroundColor`), 'rgba(255, 255, 255, 0.9)');
+      assert.equal(await page.evaluate(`getComputedStyle(document.querySelector('${selector}')).borderLeftColor`), 'rgb(40, 101, 142)');
+      assert.equal(await page.evaluate(`getComputedStyle(document.querySelector('${selector}')).borderLeftWidth`), '5px');
+    }
+    assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-profiles-title')).color"), 'rgb(23, 78, 115)');
+    await page.viewport(320, 700);
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+    await page.evaluate("document.body.classList.add('high-contrast')");
+    await page.wait("getComputedStyle(document.getElementById('guardian-profiles')).backgroundColor === 'rgb(255, 255, 255)'");
+    assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-profiles')).backgroundColor"), 'rgb(255, 255, 255)');
+    assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-profiles-title')).color"), 'rgb(0, 0, 0)');
+    assert.equal(await page.evaluate("getComputedStyle(document.querySelector('#guardian-dashboard > .establishment-actions')).borderLeftColor"), 'rgb(0, 0, 0)');
+    await page.evaluate("document.body.classList.remove('high-contrast'); document.documentElement.dataset.glHighContrast = 'true'");
+    assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-profiles')).backgroundColor"), 'rgb(255, 255, 255)');
+    assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-profiles-title')).color"), 'rgb(0, 0, 0)');
+    assert.equal(await page.evaluate("getComputedStyle(document.querySelector('#guardian-dashboard > .establishment-actions')).borderLeftColor"), 'rgb(0, 0, 0)');
+  } finally {
+    await browser.close();
+  }
+});
 
 function checkAssociationShortcut(shortcut, role, isLegalGuardian = false) {
   const details = { open: false };
@@ -2035,7 +2103,9 @@ test('aidant shortcuts pair notifications, agenda and accompanied profiles witho
   assert.match(shortcuts[0], /onclick="ouvrirAgenda\(\)"/);
   assert.match(shortcuts[0], /onclick="ouvrirGestionAssociations\(\)"/);
   assert.match(shortcuts[0], /<span>Profils accompagnés<\/span>/);
-  const regularAidant = aidant.replace(/<div id="guardian-dashboard">[\s\S]*?<\/section>\s*<\/div>/, '');
+  const regularAidant = aidant
+    .replace(/<section class="form-card" id="guardian-person-page"[\s\S]*?<\/section>/, '')
+    .replace(/<div id="guardian-dashboard">[\s\S]*?<\/section>\s*<\/div>/, '');
   assert.equal((regularAidant.match(/onclick="ouvrirAgenda\(\)"/g) || []).length, 1);
 });
 

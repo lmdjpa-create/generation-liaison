@@ -429,10 +429,10 @@ test('senior discovers an activity, prepares sharing and controls reminders in a
     assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
   });
 
-test('family moments prepare a message without granting profile access or sending it automatically',
+test('messages between mutual contacts do not grant profile access',
   { skip: !browserPath, timeout: 90000 }, async t => {
-    const senior = await register('family-moments-senior@example.test', 'senior');
-    const relative = await register('family-moments-relative@example.test', 'aidant');
+    const senior = await register('messaging-senior@example.test', 'senior');
+    const relative = await register('messaging-relative@example.test', 'aidant');
     const browser = await launchBrowser();
     t.after(() => browser.close());
     const page = await browser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
@@ -442,32 +442,21 @@ test('family moments prepare a message without granting profile access or sendin
     await page.click('#login-submit');
     await page.wait("document.querySelector('#screen-senior.active') && !document.getElementById('device-permission-intro').hidden", 30000);
     await page.click('#device-permission-intro [onclick="terminerAutorisationsAppareil()"]');
-    await page.click('[aria-labelledby="senior-family-moments-title"] [onclick="ouvrirMomentsFamille()"]');
-    await page.wait("document.querySelector('#family-moments-senior').open");
-    await page.select('#family-question-senior', 'souvenir');
-    await page.click('#family-moments-senior button');
-    assert.match(await page.text('#message-status-senior'), /Choisissez un correspondant/);
-    assert.equal(await page.evaluate("document.getElementById('message-text-senior').value"), '');
-
     assert.equal((await request('/api/contacts', { user: senior, body: { contactUserId: relative.user.id } })).status, 201);
     assert.equal((await request('/api/contacts', { user: relative, body: { contactUserId: senior.user.id } })).status, 201);
     assert.deepEqual((await request('/api/shopping-list/shared', { user: relative })).data.lists, []);
+    await page.evaluate('ouvrirNotifications()');
     assert.equal(await page.evaluate("chargerCorrespondants('senior')"), true);
     await page.select('#message-contact-senior', relative.user.id);
     await page.fill('#message-text-senior', 'Bonjour');
-    await page.click('#family-moments-senior button');
-    assert.equal(await page.evaluate("document.getElementById('message-text-senior').value"),
-      'Bonjour\n\nQuel souvenir vous donne le sourire ?');
     assert.equal((await request(`/api/messages/${senior.user.id}`, { user: relative })).data.messages.length, 0);
     await page.click('#message-form-senior button[type="submit"]');
     await page.wait("document.getElementById('message-text-senior').value === ''");
     assert.equal((await request(`/api/messages/${senior.user.id}`, { user: relative })).data.messages[0].body,
-      'Bonjour\n\nQuel souvenir vous donne le sourire ?');
+      'Bonjour');
 
-    await page.evaluate("switchScreen('senior')");
-    await page.click('[aria-labelledby="senior-family-moments-title"] [onclick="ouvrirContactsMomentsFamille()"]');
-    assert.equal(await page.evaluate("document.getElementById('contacts-add-details').open"), true);
-    assert.equal(await page.evaluate("document.activeElement.id"), 'add-app-contact-email');
+    await page.evaluate("switchScreen('contacts')");
+    assert.equal(await page.evaluate("document.getElementById('screen-contacts').classList.contains('active')"), true);
     assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
 
     const relativeBrowser = await launchBrowser();
@@ -480,14 +469,10 @@ test('family moments prepare a message without granting profile access or sendin
     await relativePage.wait("document.querySelector('#screen-aidant.active') && !document.getElementById('device-permission-intro').hidden", 30000);
     await relativePage.click('#device-permission-intro [onclick="terminerAutorisationsAppareil()"]');
     await relativePage.evaluate("window.generationLiaisonSetLanguage('en')");
-    assert.equal(await relativePage.text('#aidant-family-moments-title'), 'Family moments');
-    await relativePage.click('[aria-labelledby="aidant-family-moments-title"] [onclick="ouvrirMomentsFamille()"]');
+    await relativePage.evaluate('ouvrirNotifications()');
     await relativePage.wait(`Array.from(document.getElementById('message-contact-aidant').options).some(option => option.value === ${JSON.stringify(senior.user.id)})`);
-    assert.equal(await relativePage.evaluate("document.getElementById('family-moments-aidant').open"), true);
     await relativePage.select('#message-contact-aidant', senior.user.id);
-    await relativePage.select('#family-question-aidant', 'musique');
-    await relativePage.click('#family-moments-aidant button');
-    assert.equal(await relativePage.evaluate("document.getElementById('message-text-aidant').value"), 'What song do you enjoy listening to?');
+    await relativePage.fill('#message-text-aidant', 'Hello');
     assert.equal((await request(`/api/messages/${relative.user.id}`, { user: senior })).data.messages.length, 1);
     assert.equal(await relativePage.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
   });
@@ -4114,6 +4099,7 @@ test('a senior shopping list is private by default and supports explicitly share
   assert.deepEqual(shared.data.recipientIds, [aidant.user.id]);
   const aidantLists = await request('/api/shopping-list/shared', { user: aidant });
   assert.equal(aidantLists.status, 200);
+  assert.equal(aidantLists.data.lists[0].seniorProfileId, senior.user.seniorId);
   assert.equal(aidantLists.data.lists[0].content, 'Pain\nPommes');
   assert.equal(aidantLists.data.lists[0].revision, 1);
   const collaborativeEdit = await request(`/api/shopping-list/shared/${senior.user.id}`, {

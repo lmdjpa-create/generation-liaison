@@ -4356,7 +4356,7 @@ test('soft button colours cover care roles and are cleared on logout', () => {
   const login = extract('    async function setAuthenticatedView(user)', '        initialiserVueSenior(user);');
   const logout = extract('    async function deconnecterUtilisateur(', "        activeSeniorProfileId = '';");
   assert.match(login, /classList\.toggle\('soft-workspace', \['aidant', 'pro', 'staff', 'establishment'\]\.includes\(user\.role\)\)/);
-  assert.match(logout, /classList\.remove\('senior-mode', 'senior-simple', 'senior-large', 'high-contrast', 'soft-workspace', 'simple-mode', 'staff-mode', 'establishment-mode', 'guardian-mode'\)/);
+  assert.match(logout, /classList\.remove\('senior-mode', 'senior-simple', 'senior-large', 'high-contrast', 'soft-workspace', 'simple-mode', 'staff-mode', 'establishment-mode', 'guardian-mode', 'guardian-profile-open'\)/);
   assert.match(source, /body\.soft-workspace :is\(\.screen-container, #nav-bar\) button/);
   assert.match(source, /button:is\(\[aria-pressed="true"\], \.selected, \.active\)/);
   assert.match(source, /button:is\(\.decline, \.btn-danger, \[data-close-account\], #settings-logout\)/);

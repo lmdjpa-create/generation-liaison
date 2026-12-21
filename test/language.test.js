@@ -1694,6 +1694,7 @@ test('English wellbeing displays translate labels but preserve saved and shared 
   let response = { checkins: [] };
   const context = {
     window: app.window, connectedUser: { role: 'aidant' }, wellbeingSafetyTimer: null,
+    sharedCheckinsLoadId: 0, activeSeniorProfileId: 'one', authHeaders: () => ({}),
     document: { getElementById: id => elements[id] },
     makeTextElement: (tag, text) => ({ tag, textContent: text, setAttribute() {} }),
     afficherSuiviSecuriteBienEtre() {},

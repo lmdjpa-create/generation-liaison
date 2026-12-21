@@ -283,72 +283,13 @@ test('a shared discovery never replaces a draft that is too long', () => {
   assert.match(document.getElementById('message-status-senior').textContent, /trop long/);
 });
 
-test('family questions require a contact and preserve drafts without sending automatically', () => {
-  const { context, document, calls } = setup();
-  const input = document.getElementById('message-text-senior');
-  const question = document.getElementById('family-question-senior');
-  const contact = document.getElementById('message-contact-senior');
-  const status = document.getElementById('message-status-senior');
-  input.value = 'Bonjour';
-  context.ajouterQuestionMomentsFamille();
-  assert.match(status.textContent, /Choisissez une question/);
-  question.value = 'souvenir';
-  context.ajouterQuestionMomentsFamille();
-  assert.match(status.textContent, /Choisissez un correspondant/);
-  assert.equal(input.value, 'Bonjour');
-  contact.value = 'contact';
-  input.maxLength = 10;
-  context.ajouterQuestionMomentsFamille();
-  assert.match(status.textContent, /trop long/);
-  assert.equal(input.value, 'Bonjour');
-  input.maxLength = 2000;
-  context.ajouterQuestionMomentsFamille();
-  assert.equal(input.value, 'Bonjour\n\nQuel souvenir vous donne le sourire ?');
-  assert.equal(status.textContent, '');
-  assert.deepEqual(calls, [['save', 'senior']]);
-  assert.equal(input.focused, true);
-
-  context.connectedUser = { id: 'two', role: 'aidant' };
-  context.window.generationLiaisonTranslate = text => `EN: ${text}`;
-  document.getElementById('family-question-aidant').value = 'musique';
-  document.getElementById('message-contact-aidant').value = 'senior';
-  context.ajouterQuestionMomentsFamille();
-  assert.equal(document.getElementById('message-text-aidant').value, 'EN: Quelle chanson aimez-vous écouter ?');
-  assert.deepEqual(calls, [['save', 'senior'], ['save', 'aidant']]);
-  context.connectedUser = { id: 'three', role: 'pro' };
-  context.ajouterQuestionMomentsFamille();
-  assert.equal(calls.length, 2);
-});
-
-test('family moments and their help are available in English', () => {
-  const window = { localStorage: { getItem: () => 'en' } };
-  const document = { documentElement: {}, addEventListener() {} };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8'), { window, document });
+test('family moments are absent while messaging and discoveries remain available', () => {
   const help = fs.readFileSync(path.join(__dirname, '..', 'centre-aide.html'), 'utf8');
-  for (const text of [
-    'Moments en famille',
-    'Partagez une question ou un souvenir avec un proche, à votre rythme.',
-    'Choisir une question à partager',
-    'Ajouter un proche inscrit',
-    'Chaque personne utilise son propre compte. Pour échanger, ajoutez-vous mutuellement dans Contacts, sauf si vous êtes déjà associés comme senior et aidant.',
-    'Moments en famille : une question à partager',
-    'Choisissez un correspondant et une question. Vous pourrez modifier le brouillon avant de l’envoyer.',
-    'Choisir une question',
-    'Choisissez une question',
-    'Quel souvenir vous donne le sourire ?',
-    'Quelle chanson aimez-vous écouter ?',
-    'Quel plat aimeriez-vous partager ensemble ?',
-    'Quelle activité aimeriez-vous faire ensemble ?',
-    'Ajouter la question au brouillon',
-    'Choisissez une question avant de l’ajouter.',
-    'Choisissez un correspondant avant d’ajouter la question.',
-    'Le brouillon est trop long pour ajouter cette question.',
-    'Comment partager un moment en famille ?',
-    'Dans « Moments en famille », choisissez une question, puis un correspondant dans les messages. Ajoutez la question au brouillon et modifiez-la si vous le souhaitez avant de l’envoyer. Rien n’est envoyé automatiquement.',
-    'Chaque personne utilise son propre compte. Pour échanger, ajoutez-vous mutuellement dans Contacts, sauf si vous êtes déjà associés comme senior et aidant. Ajouter un contact ne donne pas automatiquement accès au profil accompagné.'
-  ]) {
-    assert.ok(source.includes(text) || help.includes(text), text);
-    assert.notEqual(window.generationLiaisonTranslate(text), text);
+  assert.doesNotMatch(source, /family-moments|family-question|Moments en famille/);
+  assert.doesNotMatch(help, /help-family-moments|Moments en famille/);
+  for (const role of ['senior', 'aidant']) {
+    assert.match(source, new RegExp(`id="message-form-${role}"`));
+    assert.match(source, new RegExp(`id="message-discovery-${role}"`));
   }
 });
 
