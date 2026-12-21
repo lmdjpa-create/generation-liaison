@@ -330,7 +330,8 @@ test('written ingredients select recipes containing the requested ingredient', (
       if (!nodes.has(id)) nodes.set(id, { textContent: '' });
       return nodes.get(id);
     } },
-    dateCheckinBienEtre: () => '2026-03-28',
+    dateCheckinBienEtre: () => context.date,
+    date: '2026-03-28',
     Date, Math
   };
   const recipeStart = source.indexOf("    let dateRecetteAffichee = '';");
@@ -339,7 +340,11 @@ test('written ingredients select recipes containing the requested ingredient', (
     centresInteret = []; texteInteret = 'pommes';
     actualiserRecetteDuJour();
   `, context);
-  assert.match(nodes.get('senior-recipe-title').textContent.toLowerCase(), /pomme/);
+  for (let day = 0; day < 60; day++) {
+    context.actualiserRecetteDuJour();
+    assert.match(nodes.get('senior-recipe-title').textContent.toLowerCase(), /pomme/);
+    context.date = new Date(Date.parse(`${context.date}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+  }
 });
 
 test('limites, signalement, contraste et orientation sont présents et nettoyés à la déconnexion', () => {

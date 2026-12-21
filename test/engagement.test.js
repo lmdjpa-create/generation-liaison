@@ -4,6 +4,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 const catalog = require('../discovery-catalog');
+const recipeDetails = require('../recipe-details');
+const recipeGuide = require('../recipe-guide');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
 function extract(start, end) {
@@ -115,6 +117,155 @@ test('favorite activities come first and sharing requires choosing a contact and
   assert.equal(input.value, 'Mon brouillon\n\nUne recette à découvrir : Soupe\nPréparation\n\nQuel plat aimez-vous partager avec vos proches ?');
   assert.deepEqual(calls, ['messages', ['save', 'senior']]);
   assert.equal(document.getElementById('message-discovery-senior').hidden, true);
+});
+
+test('recipe discovery cycles through at least 50 distinct complete recipes', () => {
+  const { context, document } = setup();
+  context.selectionRecettesDecouverte = () => catalog.recettes;
+  const recipes = catalog.all.recette;
+  assert.ok(recipes.length >= 50);
+  assert.equal(new Set(recipes.map(item => catalog.identifier('recette', item))).size, recipes.length);
+  for (const [title, content] of recipes) {
+    assert.ok(title);
+    assert.match(content, /^Pour 2 personnes : .+\n.+/u);
+  }
+  context.choisirDecouverte('recette');
+  const result = document.getElementById('senior-discovery-result');
+  const seen = new Set();
+  for (let index = 0; index < recipes.length; index++) {
+    seen.add(result.children[0].textContent);
+    const next = result.children.find(child => child.textContent === 'Non, passer à la suite');
+    assert.ok(next);
+    next.listeners.click();
+  }
+  assert.equal(seen.size, recipes.length);
+  assert.equal(seen.has(result.children[0].textContent), true);
+});
+
+test('recipe search matches names and ingredients without accents and opens the selected recipe', () => {
+  const { context, document } = setup();
+  const input = document.getElementById('senior-recipe-query');
+  const list = document.getElementById('senior-recipe-results');
+  const count = document.getElementById('senior-recipe-count');
+  context.afficherCatalogueRecettes('senior');
+  assert.equal(list.children.length, catalog.all.recette.length);
+  assert.equal(count.textContent, '50 recettes trouvées.');
+
+  input.value = 'EPINARDS';
+  context.afficherCatalogueRecettes('senior');
+  assert.equal(list.children.length, 1);
+  assert.equal(count.textContent, '1 recette trouvée.');
+  list.children[0].children[0].listeners.click();
+  assert.equal(document.getElementById('senior-discovery-result').children[0].textContent, 'Omelette aux épinards');
+  assert.equal(document.getElementById('senior-recipe-search').open, false);
+
+  input.value = 'ingredient absent';
+  context.afficherCatalogueRecettes('senior');
+  assert.equal(list.children.length, 0);
+  assert.equal(count.textContent, 'Aucune recette trouvée.');
+
+  input.value = 'ciboulette';
+  context.afficherCatalogueRecettes('senior');
+  assert.equal(list.children[0].children[0].textContent, 'Pommes de terre au fromage blanc');
+
+  context.window.GenerationLiaisonRecipeGuide = recipeGuide;
+  input.value = 'paprika';
+  context.afficherCatalogueRecettes('senior');
+  assert.ok(list.children.some(entry => entry.children[0].textContent === 'Omelette aux courgettes'));
+});
+
+test('recipe search follows the selected language and rejects a different role', () => {
+  const { context, document } = setup();
+  const input = document.getElementById('senior-recipe-query');
+  const list = document.getElementById('senior-recipe-results');
+  context.window.generationLiaisonTranslate = text => text === 'Omelette aux épinards' ? 'Spinach omelette' : text;
+  input.value = 'spinach';
+  context.afficherCatalogueRecettes('senior');
+  assert.equal(list.children.length, 1);
+  assert.equal(list.children[0].children[0].textContent, 'Spinach omelette');
+  context.connectedUser = { id: 'two', role: 'aidant' };
+  list.children[0].children[0].listeners.click();
+  assert.equal(document.getElementById('aidant-discovery-result').children.length, 0);
+  context.afficherCatalogueRecettes('senior');
+  assert.equal(list.children.length, 1);
+});
+
+test('each recipe has detailed French steps and its own illustration', () => {
+  const recipes = catalog.all.recette;
+  assert.deepEqual(Object.keys(recipeDetails).sort(), recipes.map(item => item[0]).sort());
+  assert.deepEqual(Object.keys(recipeGuide.recipes).sort(), recipes.map(item => item[0]).sort());
+  assert.equal(new Set(recipes.map(catalog.recipeIllustration)).size, recipes.length);
+  for (const recipe of recipes) {
+    assert.ok(recipeDetails[recipe[0]].length >= 3);
+    assert.ok(recipeDetails[recipe[0]].every(step => step.trim()));
+    const guide = recipeGuide.recipes[recipe[0]];
+    assert.ok(guide.ingredients.length >= 2 && guide.ingredients.every(ingredient => ingredient.trim()));
+    assert.ok(guide.preparation && guide.cuisson && guide.ustensiles && guide.conseil);
+    const formatted = recipeGuide.format(recipe, recipeDetails[recipe[0]]);
+    assert.match(formatted, /^Pour 2 personnes\n\nPréparation :/);
+    assert.match(formatted, /\n\nUstensiles :/);
+    assert.match(formatted, /\n\nIngrédients :\n- /);
+    assert.match(formatted, /\n\nÉtapes :\n1\. /);
+    assert.match(formatted, /\n\nConseil :/);
+    const image = catalog.recipeIllustration(recipe);
+    assert.ok(fs.existsSync(path.join(__dirname, '..', image.slice(1))));
+  }
+  assert.equal(catalog.recipeIllustration(recipes.find(item => item[0] === 'Velouté de courgettes')), '/recipe-images/veloute-de-courgettes.jpg');
+  assert.equal(catalog.recipeIllustration(recipes.find(item => item[0] === 'Compote pomme-poire')), '/recipe-images/compote-pomme-poire.jpg');
+});
+
+test('an incomplete recipe guide is reported instead of displaying invented details', () => {
+  assert.throws(() => recipeGuide.format(['Recette inconnue'], ['Préparer.']), /Fiche de recette incomplète/);
+});
+
+test('recipe actions are presented as separate numbered steps', () => {
+  const recipe = catalog.all.recette.find(item => item[0] === 'Omelette aux courgettes');
+  const steps = recipeGuide.separateSteps(recipeDetails[recipe[0]]);
+  assert.ok(steps.length > recipeDetails[recipe[0]].length);
+  assert.match(recipeGuide.format(recipe, recipeDetails[recipe[0]]), /\n4\. /);
+});
+
+test('seasonings include optional spices and measured salt and pepper only for savory recipes', () => {
+  const desserts = new Set(catalog.desserts.map(item => item[0]));
+  for (const recipe of catalog.all.recette) {
+    const guide = recipeGuide.recipes[recipe[0]];
+    const directions = recipeGuide.seasoning(recipe).join(' ');
+    if (guide.epice) {
+      assert.match(guide.epice[0], /facultatif/);
+      assert.ok(guide.ingredients.includes(guide.epice[0]));
+      assert.ok(directions.includes(guide.epice[1]));
+    } else {
+      assert.match(guide.ingredients.join(' '), /cannelle/);
+      assert.match(recipeDetails[recipe[0]].join(' '), /cannelle/);
+    }
+    if (desserts.has(recipe[0])) {
+      assert.equal(guide.selPoivre, false);
+      assert.doesNotMatch(guide.ingredients.join(' '), /sel et 1 de poivre/);
+    } else {
+      assert.equal(guide.selPoivre, true);
+      assert.match(guide.ingredients.join(' '), /pincée de sel et 1 de poivre/);
+      assert.match(directions, /recommandations de santé/);
+    }
+  }
+});
+
+test('French discovery displays detailed steps while English retains its translated summary', () => {
+  const { context, document } = setup();
+  const recipe = catalog.all.recette.find(item => item[0] === 'Compote pomme-poire');
+  context.selectionRecettesDecouverte = () => [recipe];
+  context.window.GenerationLiaisonRecipeDetails = recipeDetails;
+  context.window.GenerationLiaisonRecipeGuide = recipeGuide;
+  context.window.generationLiaisonLocale = () => 'fr-FR';
+  context.choisirDecouverte('recette');
+  let panel = document.getElementById('senior-discovery-result');
+  assert.match(panel.children.find(child => child.className === 'daily-recipe-content').textContent, /Étapes :\n1\./);
+  assert.match(panel.children.find(child => child.className === 'daily-recipe-content').textContent, /Ingrédients :\n- 2 pommes\n- 1 poire/);
+  assert.equal(panel.children.find(child => child.className === 'recipe-illustration').src, '/recipe-images/compote-pomme-poire.jpg');
+  context.window.generationLiaisonLocale = () => 'en-US';
+  context.window.generationLiaisonTranslate = text => text === recipe[1] ? 'Translated summary' : text;
+  context.choisirDecouverte('recette');
+  panel = document.getElementById('senior-discovery-result');
+  assert.equal(panel.children.find(child => child.className === 'daily-recipe-content').textContent, 'Translated summary');
 });
 
 test('a shared discovery never replaces a draft that is too long', () => {

@@ -7,6 +7,8 @@
     <title>Génération Liaison - Mobile</title>
     <script src="/language.js"></script>
     <script src="/discovery-catalog.js"></script>
+    <script src="/recipe-details.js"></script>
+    <script src="/recipe-guide.js"></script>
     <script src="/accessibility-controls.js" defer></script>
     <script defer src="/help-bubbles.js"></script>
     <script src="/geolocation-client.js"></script>
@@ -705,6 +707,12 @@
         .daily-recipe-content { white-space: pre-line; }
         .discovery-choices, .discovery-actions { display: flex; flex-wrap: wrap; gap: 8px; }
         .discovery-result:not(:empty) { margin: 16px 0; padding: 16px; border: 1px solid #b8d5c6; border-radius: 12px; text-align: left; }
+        .recipe-search { margin: 12px 0; text-align: left; }
+        .recipe-search label { display: block; margin: 10px 0 4px; }
+        .recipe-search input { width: 100%; max-width: 420px; }
+        .recipe-search-results { max-height: 300px; overflow-y: auto; padding-left: 1.5em; }
+        .recipe-search-results button { text-align: left; margin: 4px 0; }
+        .recipe-illustration { display: block; width: 100%; max-width: 440px; height: auto; border-radius: 12px; margin: 12px auto; }
         .discovery-result button { margin: 4px 8px 4px 0; }
         #aidant-respite, #aidant-respite > details > summary { text-align: center; }
         #aidant-respite > details > summary { list-style-position: inside; }
@@ -1586,6 +1594,13 @@
             <h2 id="senior-discovery-choice-title">Une idée pour vous</h2>
             <p>Choisissez librement une activité ou préparez un message à un proche.</p>
             <div id="senior-discovery-choices" class="discovery-choices"></div>
+            <details class="recipe-search" id="senior-recipe-search" ontoggle="if (this.open) afficherCatalogueRecettes('senior')">
+              <summary>Rechercher une recette</summary>
+              <label for="senior-recipe-query">Nom ou ingrédient</label>
+              <input type="search" id="senior-recipe-query" oninput="afficherCatalogueRecettes('senior')">
+              <p id="senior-recipe-count" role="status" aria-live="polite"></p>
+              <ul id="senior-recipe-results" class="recipe-search-results"></ul>
+            </details>
             <div id="senior-discovery-result" class="discovery-result" aria-live="polite"></div>
             <div class="discovery-actions">
             <button type="button" onclick="ouvrirNotifications()">Écrire à un proche</button>
@@ -1854,6 +1869,8 @@
             <div class="daily-recipe-box">
             <h3>Recette du jour</h3>
             <h4 id="senior-recipe-title">Chargement de la recette…</h4>
+            <img id="senior-recipe-illustration" class="recipe-illustration" src="/recipe-images/omelette-aux-courgettes.jpg" alt="" loading="lazy">
+            <small>Illustration de la recette</small>
             <p class="daily-recipe-content" id="senior-recipe-content"></p>
             <details class="senior-disclosure senior-explanation"><summary>Explications</summary><div class="gl-help-bubble"><p class="helper-text">Des idées à retrouver à tour de rôle. Adaptez les ingrédients à vos allergies et à vos besoins.</p></div></details>
             <div id="daily-discoveries-senior" hidden></div>
@@ -2669,6 +2686,13 @@
         <h2 id="aidant-discovery-choice-title">Une idée pour vous</h2>
         <p>Choisissez librement une activité ou préparez un message à un proche.</p>
         <div id="aidant-discovery-choices" class="discovery-choices"></div>
+        <details class="recipe-search" id="aidant-recipe-search" ontoggle="if (this.open) afficherCatalogueRecettes('aidant')">
+          <summary>Rechercher une recette</summary>
+          <label for="aidant-recipe-query">Nom ou ingrédient</label>
+          <input type="search" id="aidant-recipe-query" oninput="afficherCatalogueRecettes('aidant')">
+          <p id="aidant-recipe-count" role="status" aria-live="polite"></p>
+          <ul id="aidant-recipe-results" class="recipe-search-results"></ul>
+        </details>
         <div id="aidant-discovery-result" class="discovery-result" aria-live="polite"></div>
         <div class="discovery-actions">
         <button type="button" onclick="ouvrirNotifications()">Écrire à un proche</button>
@@ -2717,6 +2741,8 @@
           <div class="daily-recipe-box">
           <h3>Recette du jour</h3>
           <h4 id="aidant-no-senior-recipe-title">Chargement de la recette…</h4>
+          <img id="aidant-no-senior-recipe-illustration" class="recipe-illustration" src="/recipe-images/omelette-aux-courgettes.jpg" alt="" loading="lazy">
+          <small>Illustration de la recette</small>
           <p class="daily-recipe-content" id="aidant-no-senior-recipe-content"></p>
           <details class="senior-disclosure senior-explanation"><summary>Explications</summary><div class="gl-help-bubble"><p class="helper-text">Des idées à retrouver à tour de rôle. Adaptez les ingrédients à vos allergies et à vos besoins.</p></div></details>
           <div id="daily-discoveries-aidant-no-senior" hidden></div>
@@ -2918,6 +2944,8 @@
         <div class="daily-recipe-box">
         <h3>Recette du jour</h3>
         <h4 id="aidant-recipe-title">Chargement de la recette…</h4>
+        <img id="aidant-recipe-illustration" class="recipe-illustration" src="/recipe-images/omelette-aux-courgettes.jpg" alt="" loading="lazy">
+        <small>Illustration de la recette</small>
         <p class="daily-recipe-content" id="aidant-recipe-content"></p>
         <details class="senior-disclosure senior-explanation"><summary>Explications</summary><div class="gl-help-bubble"><p class="helper-text">Des idées à retrouver à tour de rôle. Adaptez les ingrédients à vos allergies et à vos besoins.</p></div></details>
         <div id="daily-discoveries-aidant" hidden></div>
@@ -6597,7 +6625,7 @@
                     const title = recipe[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
                     return ingredients.some(ingredient => title.includes(ingredient));
                 });
-                if (matched.length) selection = [...matched, ...selection.filter(recipe => !matched.includes(recipe))];
+                if (matched.length) selection = matched;
             }
         }
         return selection;
@@ -6610,9 +6638,15 @@
         const selection = selectionRecettesDecouverte();
         const day = Math.floor(Date.parse(`${date}T00:00:00Z`) / 86400000);
         const recette = selection[((day % selection.length) + selection.length) % selection.length];
+        const etapes = language.startsWith('fr') && window.GenerationLiaisonRecipeDetails?.[recette[0]];
+        const contenu = etapes
+            ? window.GenerationLiaisonRecipeGuide.format(recette, etapes)
+            : window.generationLiaisonTranslate(recette[1]);
         ['senior', 'aidant', 'aidant-no-senior'].forEach(role => {
             document.getElementById(`${role}-recipe-title`).textContent = window.generationLiaisonTranslate(recette[0]);
-            document.getElementById(`${role}-recipe-content`).textContent = window.generationLiaisonTranslate(recette[1]);
+            document.getElementById(`${role}-recipe-content`).textContent = contenu;
+            const illustration = document.getElementById(`${role}-recipe-illustration`);
+            if (illustration) illustration.src = window.GenerationLiaisonDiscoveryCatalog.recipeIllustration(recette);
         });
         dateRecetteAffichee = date;
         langueRecetteAffichee = language;
@@ -6687,6 +6721,10 @@
         ['senior', 'aidant'].forEach(role => {
             document.getElementById(`${role}-discovery-choices`).replaceChildren();
             document.getElementById(`${role}-discovery-result`).replaceChildren();
+            document.getElementById(`${role}-recipe-search`).open = false;
+            document.getElementById(`${role}-recipe-query`).value = '';
+            document.getElementById(`${role}-recipe-count`).textContent = '';
+            document.getElementById(`${role}-recipe-results`).replaceChildren();
             document.getElementById(`${role}-welcome-action`).replaceChildren();
             document.getElementById(`message-discovery-${role}`).hidden = true;
         });
@@ -6976,6 +7014,41 @@
         if (choices.innerHTML !== markup) choices.innerHTML = markup;
     }
 
+    function afficherCatalogueRecettes(role) {
+        if (connectedUser?.role !== role || !['senior', 'aidant'].includes(role)) return;
+        const catalog = window.GenerationLiaisonDiscoveryCatalog;
+        const t = window.generationLiaisonTranslate;
+        const normaliser = valeur => valeur.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        const query = normaliser(document.getElementById(`${role}-recipe-query`).value.trim());
+        const results = document.getElementById(`${role}-recipe-results`);
+        const matches = catalog.all.recette.filter(item =>
+            normaliser(`${item[0]} ${item[1]} ${t(item[0])} ${t(item[1])} ${(window.GenerationLiaisonRecipeGuide?.recipes[item[0]]?.ingredients || []).join(' ')}`).includes(query)
+        );
+        results.replaceChildren();
+        matches.forEach(item => {
+            const entry = document.createElement('li');
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = t(item[0]);
+            button.addEventListener('click', () => {
+                if (connectedUser?.role !== role) return;
+                choisirDecouverte('recette', 0, false, catalog.identifier('recette', item));
+                document.getElementById(`${role}-recipe-search`).open = false;
+                const heading = document.getElementById(`${role}-discovery-result`).querySelector('h3');
+                if (heading) {
+                    heading.tabIndex = -1;
+                    heading.focus();
+                }
+            });
+            entry.append(button);
+            results.append(entry);
+        });
+        document.getElementById(`${role}-recipe-count`).textContent = matches.length === 0
+            ? t('Aucune recette trouvée.')
+            : matches.length === 1 ? t('1 recette trouvée.')
+            : t('{count} recettes trouvées.').replace('{count}', String(matches.length));
+    }
+
     function choisirDecouverte(type, offset = 0, focusNext = false, currentId = null) {
         const role = connectedUser?.role;
         if (!['senior', 'aidant'].includes(role)) return;
@@ -7016,15 +7089,25 @@
         let texte = '';
         if (type === 'recette') {
             const title = t(item[0]);
-            const content = t(item[1]);
+            const etapes = (window.generationLiaisonLocale?.() || 'fr').startsWith('fr') && window.GenerationLiaisonRecipeDetails?.[item[0]];
+            const content = etapes
+                ? window.GenerationLiaisonRecipeGuide.format(item, etapes)
+                : t(item[1]);
             const heading = document.createElement('h3');
             heading.textContent = title;
+            const illustration = document.createElement('img');
+            illustration.className = 'recipe-illustration';
+            illustration.src = catalog.recipeIllustration(item);
+            illustration.alt = '';
+            illustration.loading = 'lazy';
+            const legende = document.createElement('small');
+            legende.textContent = t('Illustration de la recette');
             const paragraph = document.createElement('p');
             paragraph.className = 'daily-recipe-content';
             paragraph.textContent = content;
             const safety = document.createElement('p');
             safety.textContent = t('Adaptez les ingrédients à vos allergies et à vos besoins.');
-            result.append(heading, paragraph, safety);
+            result.append(heading, illustration, legende, paragraph, safety);
             texte = `${t('Une recette à découvrir')} : ${title}\n${content}`;
         } else if (type === 'photo') {
             const image = document.createElement('img');
@@ -7108,6 +7191,10 @@
     }
 
     function actualiserLangueDecouverte() {
+        const role = connectedUser?.role;
+        if (['senior', 'aidant'].includes(role) && document.getElementById(`${role}-recipe-search`).open) {
+            afficherCatalogueRecettes(role);
+        }
         const selected = decouverteAffichee;
         if (!selected || selected.userId !== connectedUser?.id || selected.role !== connectedUser?.role) return;
         const pending = document.getElementById(`message-discovery-${selected.role}`);
