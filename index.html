@@ -1320,18 +1320,19 @@
     }
     .audience-header-actions a:focus-visible { outline: 3px solid #163b72; outline-offset: 3px; }
     .audience-header-actions .audience-existing:hover { background: #e6f4ee; }
-    .audience-header-help {
+    .audience-footer-help {
       display: flex;
       justify-content: center;
       flex-wrap: wrap;
       gap: 8px;
     }
-    .audience-header-help a {
+    .audience-footer-help a {
       display: inline-flex;
       align-items: center;
       min-height: 44px;
       padding: 8px;
     }
+    .audience-footer-help a:focus-visible { outline: 3px solid #163b72; outline-offset: 3px; }
     .homepage-music {
       max-width: 440px;
       margin: 18px auto;
@@ -1583,7 +1584,7 @@
   </style>
   <link rel="stylesheet" href="/accessibility.css">
 </head>
-<body data-gl-home-toolbar>
+<body data-gl-home-toolbar data-gl-hide-toolbar-agenda>
   <a class="skip-link" href="#main-content">Aller au contenu principal</a>
   <main class="landing" id="main-content" tabindex="-1">
     <header class="audience-header">
@@ -1601,7 +1602,6 @@
         <a class="audience-existing" href="/app-generation-liaison.apk" download>Télécharger l’application Android</a>
         <a class="audience-existing" href="/evenements/">Découvrir l’agenda près de chez vous</a>
       </div>
-      <p class="audience-header-help"><a href="/centre-aide.html">Centre d’aide</a><a href="/reset-password.html">Mot de passe oublié ?</a><a href="#homepage-music">Musique : lecture et pause</a><a href="/discover-en.html" lang="en">Discover in English</a></p>
       <p class="audience-availability"><strong>Disponible dès aujourd’hui :</strong> accédez au service sur le web sans installer de fichier, ou téléchargez l’application Android. Sur iPhone, ajoutez le site à l’écran d’accueil depuis Safari.</p>
     </header>
 
@@ -2100,6 +2100,7 @@
       <button type="button" class="analytics-settings" id="analytics-settings">Gestion des cookies</button>
     </section>
     </details>
+    <nav class="audience-footer-help" aria-label="Raccourcis"><a href="/centre-aide.html">Centre d’aide</a><a href="/reset-password.html">Mot de passe oublié ?</a><a href="#homepage-music">Musique : lecture et pause</a><a href="/discover-en.html" lang="en">Discover in English</a></nav>
     <div class="homepage-music" id="homepage-music" tabindex="-1">
       <p id="homepage-music-label"><strong>Musique d’accueil</strong></p>
       <p>La musique se répète. Si elle ne démarre pas automatiquement, utilisez le lecteur pour l’écouter ou la mettre en pause.</p>

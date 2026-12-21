@@ -184,11 +184,13 @@
     const homeToolbar = document.body.hasAttribute('data-gl-home-toolbar');
     let morePanel, moreSummary, moreOptions, agendaLink;
     if (homeToolbar) {
-      agendaLink = document.createElement('a');
-      agendaLink.href = '/evenements/';
-      if (preserveWork) {
-        agendaLink.target = '_blank';
-        agendaLink.rel = 'noopener noreferrer';
+      if (!document.body.hasAttribute('data-gl-hide-toolbar-agenda')) {
+        agendaLink = document.createElement('a');
+        agendaLink.href = '/evenements/';
+        if (preserveWork) {
+          agendaLink.target = '_blank';
+          agendaLink.rel = 'noopener noreferrer';
+        }
       }
       morePanel = document.createElement('details');
       morePanel.className = 'gl-more-links';
@@ -199,7 +201,7 @@
       if (cookieButton) moreOptions.append(cookieButton);
       morePanel.append(moreSummary, moreOptions);
       rows[0].replaceChildren(linkItems[0].link, panel, quickHelp,
-        linkItems.find(item => item.label === 'help').link, agendaLink, morePanel);
+        linkItems.find(item => item.label === 'help').link, ...(agendaLink ? [agendaLink] : []), morePanel);
       rows[1].remove();
       linksList.removeAttribute('aria-describedby');
       morePanel.addEventListener('keydown', event => {
