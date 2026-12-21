@@ -142,6 +142,16 @@
         .form-card { margin: 14px 0; padding: 16px; border-radius: 12px; background: white; box-shadow: 0 3px 10px rgba(0,0,0,0.05); text-align: left; }
         #screen-establishment table { width: 100%; border-collapse: collapse; }
         #screen-establishment th, #screen-establishment td { text-align: left; padding: 9px; border-bottom: 1px solid #ddd; }
+        #screen-establishment .overview-resident { --overview-color: #145f49; --overview-pale: #e8f5ee; }
+        #screen-establishment .overview-caregiver { --overview-color: #165a83; --overview-pale: #e9f4fb; }
+        #screen-establishment .overview-intervenant { --overview-color: #674080; --overview-pale: #f5eef9; }
+        #screen-establishment .overview-group { border: 1px solid var(--overview-color); border-left: 5px solid var(--overview-color); background: var(--overview-pale); }
+        #screen-establishment .overview-group h4 { color: var(--overview-color); }
+        #screen-establishment .establishment-overview thead th { background: #34495e; color: #fff; }
+        #screen-establishment .overview-group thead th { background: var(--overview-color); }
+        #screen-establishment .overview-group tbody td { background: #fff; color: #18352e; }
+        #screen-establishment .overview-counts tbody tr { background: var(--overview-pale); color: #18352e; }
+        body.high-contrast #screen-establishment .establishment-overview :is(th, td, h4) { color: #000; background: #fff; border-color: #000; }
         .establishment-actions-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
         .establishment-actions-buttons button { flex: 1 1 170px; text-align: left; }
         #aidant-daily-summary p, #senior-daily-summary p, #pro-daily-summary p { white-space: pre-line; overflow-wrap: anywhere; }
@@ -2388,15 +2398,15 @@
     <section class="form-card establishment-overview">
         <h3>Tableaux des résidents, soignants et intervenants</h3>
         <p id="establishment-subscription-status" role="status" aria-live="polite"></p>
-        <div class="form-card" style="overflow-x:auto">
+        <div class="form-card overview-counts" style="overflow-x:auto">
             <h4>Tableau chiffré</h4>
             <p>Les comptes actifs et les coordonnées saisies sont comptés séparément ; une même personne peut apparaître dans les deux colonnes.</p>
             <table aria-label="Nombre de comptes actifs et de coordonnées saisies">
                 <thead><tr><th>Catégorie</th><th>Comptes actifs</th><th>Coordonnées saisies</th></tr></thead>
                 <tbody>
-                    <tr><th scope="row">Résidents</th><td id="establishment-count-residents">—</td><td id="establishment-count-resident-contacts">—</td></tr>
-                    <tr><th scope="row">Soignants</th><td id="establishment-count-staff">—</td><td id="establishment-count-caregiver-contacts">—</td></tr>
-                    <tr><th scope="row">Intervenants</th><td>Non disponible</td><td id="establishment-count-intervenant-contacts">—</td></tr>
+                    <tr class="overview-resident"><th scope="row">Résidents</th><td id="establishment-count-residents">—</td><td id="establishment-count-resident-contacts">—</td></tr>
+                    <tr class="overview-caregiver"><th scope="row">Soignants</th><td id="establishment-count-staff">—</td><td id="establishment-count-caregiver-contacts">—</td></tr>
+                    <tr class="overview-intervenant"><th scope="row">Intervenants</th><td>Non disponible</td><td id="establishment-count-intervenant-contacts">—</td></tr>
                 </tbody>
             </table>
         </div>
@@ -2404,15 +2414,15 @@
             <summary>Informations sur les tableaux</summary>
             <p>Les comptes et les coordonnées saisies sont distincts : une même personne peut apparaître deux fois. Les intervenants sont les contacts saisis par le directeur et ne reçoivent pas d’accès automatiquement.</p>
         </details>
-        <div class="form-card" style="overflow-x:auto"><h4>Résidents</h4><table>
+        <div class="form-card overview-group overview-resident" style="overflow-x:auto"><h4>Résidents</h4><table>
             <thead><tr><th>Catégorie</th><th>Nom</th><th>Origine</th><th>Coordonnées</th></tr></thead>
             <tbody id="establishment-overview-resident"></tbody>
         </table></div>
-        <div class="form-card" style="overflow-x:auto"><h4>Soignants</h4><table>
+        <div class="form-card overview-group overview-caregiver" style="overflow-x:auto"><h4>Soignants</h4><table>
             <thead><tr><th>Catégorie</th><th>Nom</th><th>Origine</th><th>Coordonnées</th></tr></thead>
             <tbody id="establishment-overview-caregiver"></tbody>
         </table></div>
-        <div class="form-card" style="overflow-x:auto"><h4>Intervenants</h4><table>
+        <div class="form-card overview-group overview-intervenant" style="overflow-x:auto"><h4>Intervenants</h4><table>
             <thead><tr><th>Catégorie</th><th>Nom</th><th>Origine</th><th>Coordonnées</th></tr></thead>
             <tbody id="establishment-overview-intervenant"></tbody>
         </table></div>
