@@ -3720,6 +3720,8 @@
     'Sélectionnez une personne accompagnée dans vos réglages.':
       'Select a person receiving support in your settings.',
     'Personne accompagnée : {name}': 'Person receiving support: {name}',
+    '{count} personne suivie': '{count} person supported',
+    '{count} personnes suivies': '{count} people supported',
     'Vérification de la connexion...': 'Checking connection...',
     'Se connecter': 'Sign in',
     'S’inscrire': 'Sign up',

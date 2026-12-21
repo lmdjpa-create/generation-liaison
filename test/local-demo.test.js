@@ -66,10 +66,13 @@ test('each local demo account opens the real role interface', {
         assert.equal(await page.evaluate("getComputedStyle(document.getElementById('aidant-journal-card')).display"), 'none');
         assert.equal(await page.evaluate("getComputedStyle(document.getElementById('aidant-discovery-choice-card')).display"), 'none');
         assert.equal(await page.evaluate("document.getElementById('guardian-task-profile-field').hidden"), false);
-        assert.equal(await page.evaluate("document.querySelectorAll('#guardian-profile-buttons button').length"), 2);
-        const firstProfile = await page.evaluate('activeSeniorProfileId');
-        const secondProfile = await page.evaluate("Array.from(document.querySelectorAll('#guardian-profile-buttons button')).find(button => button.getAttribute('aria-pressed') === 'false').dataset.profileId");
-        await page.click('#guardian-profile-buttons button[aria-pressed="false"]');
+        assert.equal(await page.evaluate("document.querySelectorAll('#guardian-profile-buttons button').length"), 3);
+        await page.click('#guardian-profile-buttons button[data-profile-id=""]');
+        assert.equal(await page.evaluate('activeSeniorProfileId'), '');
+        assert.match(await page.evaluate("document.getElementById('guardian-selected-profile').textContent"), /2 personnes suivies/);
+        assert.equal(await page.evaluate("document.getElementById('aidant-senior-content').getClientRects().length"), 0);
+        const [firstProfile, secondProfile] = await page.evaluate("Array.from(document.querySelectorAll('#guardian-profile-buttons button')).map(button => button.dataset.profileId).filter(Boolean)");
+        await page.click(`#guardian-profile-buttons button[data-profile-id="${secondProfile}"]`);
         assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-person-page')).display"), 'block');
         await page.evaluate("document.getElementById('guardian-person-messages').open = true");
         await page.wait("document.getElementById('guardian-person-message-list').textContent && document.getElementById('guardian-person-message-list').textContent !== 'Chargement des messages…'");
@@ -111,10 +114,12 @@ test('each local demo account opens the real role interface', {
         assert.notEqual(firstProfile, secondProfile);
         await page.click('#guardian-person-page button');
         assert.equal(await page.evaluate("document.getElementById('aidant-shared-shopping-card').getClientRects().length"), 0);
-        await page.click('#guardian-profile-buttons button[aria-pressed="true"]');
-        assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-person-page')).display"), 'block');
+        assert.equal(await page.evaluate('activeSeniorProfileId'), '');
+        await page.click(`#guardian-profile-buttons button[data-profile-id="${secondProfile}"]`);
+        assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-person-page')).display"), 'block',
+          await page.evaluate("JSON.stringify({ activeSeniorProfileId, selected: document.getElementById('aidant-senior-select').value, submitDisabled: document.getElementById('aidant-task-submit').disabled, message: document.getElementById('toast').textContent })"));
         await page.click('#guardian-person-page button');
-        await page.click('#guardian-profile-buttons button[aria-pressed="false"]');
+        await page.click(`#guardian-profile-buttons button[data-profile-id="${firstProfile}"]`);
         assert.equal(await page.evaluate('activeSeniorProfileId'), firstProfile);
         assert.equal(await page.evaluate("document.querySelector('#aidant-shared-shopping-lists article:not([hidden]) textarea').value"), 'Pain');
         assert.equal(await page.evaluate("document.getElementById('guardian-person-name').textContent.includes(document.getElementById('aidant-senior-select').selectedOptions[0].text)"), true);

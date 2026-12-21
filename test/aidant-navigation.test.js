@@ -21,7 +21,7 @@ test('guardian summary loads each authorized profile independently and reports f
     window: { generationLiaisonTranslate: value => value },
     document: {
       getElementById: id => id === 'guardian-summary-list' ? list : {
-        options: [{ value: 'one', text: 'Jeanne' }, { value: 'two', text: 'Louis' }]
+        options: [{ value: '', text: 'Accueil' }, { value: 'one', text: 'Jeanne' }, { value: 'two', text: 'Louis' }]
       },
       createElement: element
     },
@@ -38,7 +38,7 @@ test('guardian summary loads each authorized profile independently and reports f
       if (url.includes('/calendar?')) return { events: [{ scheduledAt: '2026-12-21', label: `Rendez-vous ${profile}` }] };
       if (url.includes('/shared-tasks')) return { tasks: [{ title: `Tâche ${profile}`, completed: false }] };
       if (url.includes('/following')) return { visits: [] };
-      if (url.includes('/services/')) return { bookings: [] };
+      if (url.includes('/services/')) return { bookings: [{ scheduledAt: '2026-12-21' }, { scheduledAt: '2026-12-21' }] };
       return { checkins: [] };
     }
   };
@@ -51,7 +51,10 @@ test('guardian summary loads each authorized profile independently and reports f
   assert.equal(list.children[0].children[0].textContent, 'Jeanne');
   assert.match(list.children[0].children[2].children[0].textContent, /Rendez-vous one/);
   assert.match(list.children[1].children[2].children[1].textContent, /Tâche two/);
-  assert.match(list.children[1].children[2].children[3].textContent, /Chargement impossible/);
+  assert.match(list.children[0].children[2].children[2].textContent, /Services du jour : 2/);
+  assert.equal(list.children[0].children[2].children.length, 3);
+  assert.equal(list.children[1].children[2].children.length, 3);
+  assert.match(list.children[1].children[2].children[2].textContent, /Chargement impossible/);
   const pending = [];
   context.fetch = () => new Promise(resolve => pending.push(resolve));
   const stale = context.chargerRecapitulatifTuteur();
@@ -147,16 +150,37 @@ test('guardian profile card has borders without a colored background', { skip: !
     assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-profiles')).backgroundColor"), 'rgba(255, 255, 255, 0.9)');
     assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-profiles')).borderLeftColor"), 'rgb(40, 101, 142)');
     assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-profiles')).borderLeftWidth"), '5px');
-    assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-profiles-title')).color"), 'rgb(23, 78, 115)');
+    assert.equal(await page.evaluate("document.getElementById('guardian-profiles').getAttribute('aria-label')"), 'Mes personnes accompagnées');
+    assert.equal(await page.evaluate("document.querySelector('#guardian-profiles h3, #guardian-profiles > p:not(#guardian-selected-profile)') === null"), true);
     await page.viewport(320, 700);
     assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
     await page.evaluate("document.body.classList.add('high-contrast')");
     await page.wait("getComputedStyle(document.getElementById('guardian-profiles')).backgroundColor === 'rgb(255, 255, 255)'");
     assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-profiles')).backgroundColor"), 'rgb(255, 255, 255)');
-    assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-profiles-title')).color"), 'rgb(0, 0, 0)');
     await page.evaluate("document.body.classList.remove('high-contrast'); document.documentElement.dataset.glHighContrast = 'true'");
     assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-profiles')).backgroundColor"), 'rgb(255, 255, 255)');
-    assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-profiles-title')).color"), 'rgb(0, 0, 0)');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('guardian shortcuts are full-width with icons while caregiver layout stays unchanged', { skip: !browserPath }, async () => {
+  const styles = source.slice(source.indexOf('<style>'), source.indexOf('</style>') + '</style>'.length);
+  const accessibility = fs.readFileSync(path.join(__dirname, '..', 'accessibility.css'), 'utf8');
+  const shortcuts = source.match(/<div id="aidant-shortcuts"[\s\S]*?<\/div>/)[0];
+  const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}<style>${accessibility}</style></head><body class="guardian-mode soft-workspace"><div id="screen-aidant" class="screen-container active">${shortcuts}</div></body></html>`;
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`, "document.readyState === 'complete'");
+    await page.evaluate("document.querySelectorAll('#aidant-shortcuts button[hidden]').forEach(button => button.hidden = false)");
+    for (const width of [320, 900]) {
+      await page.viewport(width, 700);
+      assert.equal(await page.evaluate("Array.from(document.querySelectorAll('#aidant-shortcuts button')).every(button => Math.abs(button.getBoundingClientRect().width - document.getElementById('aidant-shortcuts').getBoundingClientRect().width) < 1 && getComputedStyle(button).flexDirection === 'row' && getComputedStyle(button.querySelector('.tile-icon')).display !== 'none')"), true);
+      assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+    }
+    await page.evaluate("document.body.classList.remove('guardian-mode')");
+    assert.equal(await page.evaluate("getComputedStyle(document.querySelector('#aidant-shortcuts button')).flexDirection"), 'column');
+    assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.guardian-shortcut-icon')).display"), 'none');
   } finally {
     await browser.close();
   }
@@ -1580,6 +1604,7 @@ function createView(response) {
     chargerProfilLouis() {},
     proposerAutorisationsAppareil() {},
     proposerSortiePublique() {},
+    ouvrirAccueilTuteur() {},
     ouvrirLouisAuDemarrage() {},
     ...Object.fromEntries([
       'chargerNotifications', 'chargerMessagesAdministration', 'chargerPreferencesNotification', 'chargerCorrespondants', 'chargerMessagesSecurite', 'chargerBoiteReception', 'chargerLogs', 'chargerSyntheseAidant', 'chargerSyntheseSenior', 'chargerSynthesePro', 'chargerRecapitulatifTuteur',
@@ -2398,6 +2423,50 @@ test('guardian profile choices are cleared for pending, failed and changed sessi
   await context.openView({ id: 'caregiver', role: 'aidant', isLegalGuardian: false });
   assert.equal(element('guardian-profiles').hidden, true);
   assert.equal(element('guardian-task-profile').options.length, 0);
+});
+
+test('guardian home counts supported people without selecting one by default', async () => {
+  const guardian = { id: 'guardian', role: 'aidant', isLegalGuardian: true, guardianVerificationStatus: 'approved' };
+  for (const [seniors, expected] of [
+    [[], '0 personnes suivies'],
+    [[{ id: 'one', name: 'Jeanne' }], '1 personne suivie'],
+    [[{ id: 'one', name: 'Jeanne' }, { id: 'two', name: 'Louis' }], '2 personnes suivies']
+  ]) {
+    const { context, element, bodyClasses } = createView({ seniors });
+    await context.openView(guardian);
+    assert.equal(context.activeSeniorProfileId, '');
+    assert.match(element('guardian-selected-profile').textContent, new RegExp(expected));
+    assert.match(element('guardian-selected-profile').textContent, /Personne accompagnée : Accueil/);
+    assert.equal(bodyClasses.has('guardian-home-no-profile'), true);
+    assert.equal(element('guardian-profiles').hidden, false);
+  }
+});
+
+test('guardian home clears the selected person only after confirming unsaved changes', () => {
+  const start = source.indexOf('    function ouvrirAccueilTuteur()');
+  const end = source.indexOf('    function switchScreen(', start);
+  let allowed = false, closed = 0;
+  const select = {
+    value: 'one',
+    dispatchEvent() { context.activeSeniorProfileId = this.value; }
+  };
+  const context = {
+    connectedUser: { role: 'aidant', isLegalGuardian: true, guardianVerificationStatus: 'approved' },
+    activeSeniorProfileId: 'one',
+    confirmerChangementProfilTuteur: () => allowed,
+    document: { getElementById: () => select },
+    fermerPagePersonneTuteur() { closed++; },
+    Event
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  context.ouvrirAccueilTuteur();
+  assert.equal(context.activeSeniorProfileId, 'one');
+  assert.equal(closed, 0);
+  allowed = true;
+  context.ouvrirAccueilTuteur();
+  assert.equal(context.activeSeniorProfileId, '');
+  assert.equal(select.value, '');
+  assert.equal(closed, 1);
 });
 
 test('pending guardian can open settings and return to verification without profile access', async () => {
