@@ -1692,4 +1692,34 @@ test('shared shopping lists synchronize revisions without replacing an unsaved d
   await context.loadSharedShopping('aidant');
   assert.equal(textarea.value, 'Version enregistrée');
   assert.equal(textarea.dataset.revision, '5');
+
+  context.connectedUser.isLegalGuardian = true;
+  context.connectedUser.guardianVerificationStatus = 'approved';
+  context.activeSeniorProfileId = 'profile-1';
+  textarea.value = 'Brouillon de la première personne';
+  responses.push({ lists: [
+    { ownerUserId: 'owner', seniorProfileId: 'profile-1', ownerName: 'Senior', content: 'Version enregistrée', revision: 5 },
+    { ownerUserId: 'other', seniorProfileId: 'profile-2', ownerName: 'Autre senior', content: 'Café', revision: 2 }
+  ] });
+  await context.loadSharedShopping('aidant');
+  assert.equal(card.hidden, false);
+  assert.equal(getElementById('aidant-shared-shopping-lists').children[1].hidden, true);
+  let resolveLate;
+  responses.push(new Promise(resolve => { resolveLate = resolve; }));
+  const late = context.loadSharedShopping('aidant');
+  context.activeSeniorProfileId = 'profile-2';
+  context.actualiserVisibiliteListesCourses('aidant');
+  assert.equal(card.hidden, true);
+  assert.equal(getElementById('aidant-shared-shopping-lists').children[1].hidden, false);
+  resolveLate({ lists: [
+    { ownerUserId: 'owner', seniorProfileId: 'profile-1', ownerName: 'Senior', content: 'Version enregistrée', revision: 5 },
+    { ownerUserId: 'other', seniorProfileId: 'profile-2', ownerName: 'Autre senior', content: 'Café', revision: 2 }
+  ] });
+  await late;
+  assert.equal(card.hidden, true);
+  assert.equal(textarea.value, 'Brouillon de la première personne');
+  context.activeSeniorProfileId = 'profile-3';
+  context.actualiserVisibiliteListesCourses('aidant');
+  assert.equal(getElementById('aidant-shared-shopping-lists').children.every(item => item.hidden), true);
+  assert.equal(getElementById('aidant-shared-shopping-status').textContent, 'Aucune liste ne vous est actuellement partagée.');
 });

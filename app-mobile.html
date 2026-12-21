@@ -1079,8 +1079,25 @@
         #guardian-header, #guardian-dashboard { display: none; }
         body.guardian-mode #guardian-header { display: flex; }
         body.guardian-mode #guardian-dashboard { display: block; }
-        body.guardian-mode #aidant-album-card, body.guardian-mode #aidant-journal-card,
+        body.guardian-mode #aidant-album-card, body.guardian-mode #aidant-journal-card, body.guardian-mode #aidant-followed-person,
         body.guardian-mode #aidant-discovery-choice-card { display: none; }
+        #guardian-profiles, #guardian-dashboard > .establishment-actions, body.guardian-mode #aidant-today-card { border: 1px solid #83a9c5; border-left: 5px solid #28658e; }
+        #guardian-profiles { color: #18352e; }
+        #guardian-profiles h3 { color: #174e73; }
+        #guardian-selected-profile:not(:empty), #guardian-person-name:not(:empty) {
+            padding: 10px 12px; border: 1px solid #86b5a0; border-radius: 10px;
+            background: #d7eee3; color: #174735; font-weight: 700;
+        }
+        body.high-contrast #guardian-profiles { background: #fff; border-color: #000; color: #000; }
+        body.high-contrast #guardian-dashboard > .establishment-actions { border-color: #000; }
+        body.high-contrast.guardian-mode #aidant-today-card { border-color: #000; }
+        body.high-contrast #guardian-profiles h3 { color: #000; }
+        body.high-contrast :is(#guardian-selected-profile, #guardian-person-name) { background: #fff; border-color: #000; color: #000; }
+        #guardian-person-page { display: none; }
+        body.guardian-mode.guardian-profile-open #screen-aidant > :not(#guardian-person-page):not(#aidant-senior-content):not(#home-informations-aidant) { display: none !important; }
+        body.guardian-mode:not(.guardian-profile-open) #aidant-shared-shopping-card { display: none; }
+        body.guardian-mode.guardian-profile-open #home-informations-aidant > :not(#aidant-shared-shopping-card) { display: none; }
+        body.guardian-mode.guardian-profile-open #guardian-person-page { display: block; }
         #guardian-profile-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
         #guardian-profile-buttons button { flex: 1 1 170px; text-align: left; }
         #guardian-profile-buttons button[aria-pressed="true"] { border: 3px solid #245e49; font-weight: bold; }
@@ -1593,13 +1610,6 @@
             <button type="button" onclick="ouvrirGestionAssociations()">Voir les demandes des aidants</button>
         </section>
         <p id="senior-home-links-status" role="status" aria-live="polite"></p>
-        <section class="form-card" aria-labelledby="senior-family-moments-title">
-            <h2 id="senior-family-moments-title">Moments en famille</h2>
-            <p>Partagez une question ou un souvenir avec un proche, à votre rythme.</p>
-            <button type="button" onclick="ouvrirMomentsFamille()">Choisir une question à partager</button>
-            <button type="button" onclick="ouvrirContactsMomentsFamille()">Ajouter un proche inscrit</button>
-            <p class="helper-text">Chaque personne utilise son propre compte. Pour échanger, ajoutez-vous mutuellement dans Contacts, sauf si vous êtes déjà associés comme senior et aidant.</p>
-        </section>
         <section class="form-card" aria-labelledby="senior-discovery-choice-title">
             <h2 id="senior-discovery-choice-title">Une idée pour vous</h2>
             <p>Choisissez librement une activité ou préparez un message à un proche.</p>
@@ -2624,6 +2634,16 @@
     </section>
 </div>
 <div id="screen-aidant" class="screen-container" style="background-color: var(--aidant-bg);">
+    <section class="form-card" id="guardian-person-page" aria-labelledby="guardian-person-title">
+        <button type="button" onclick="fermerPagePersonneTuteur()">Retour aux personnes accompagnées</button>
+        <h2 id="guardian-person-title" tabindex="-1">Page de la personne accompagnée</h2>
+        <p id="guardian-person-name"></p>
+        <p>Les informations ci-dessous dépendent des autorisations de cette personne.</p>
+        <div class="establishment-actions-buttons">
+            <button type="button" onclick="ouvrirAgenda()">Agenda de cette personne</button>
+            <button type="button" onclick="ouvrirNotifications()">Messagerie de mon compte</button>
+        </div>
+    </section>
     <div id="interests-onboarding-aidant" hidden></div>
     <div class="header-mobile" id="guardian-header"><h2>Espace tuteur légal</h2></div>
     <div class="aidant-greeting">
@@ -2634,7 +2654,7 @@
         <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/?application=https%3A%2F%2Fgeneration-liaison.fr" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
     </div>
     <div id="home-informations-aidant">
-        <section class="form-card">
+        <section class="form-card" id="aidant-shared-shopping-card">
           <details class="senior-disclosure" id="aidant-shared-shopping-details">
             <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">🛒</span>Listes de courses partagées</summary>
             <p class="helper-text">Les seniors vous ont autorisé à consulter et modifier ces listes. Les changements sont synchronisés avec les autres personnes autorisées.</p>
@@ -2671,7 +2691,7 @@
     <div id="guardian-dashboard">
         <section class="form-card" id="guardian-profiles" aria-labelledby="guardian-profiles-title" hidden>
             <h3 id="guardian-profiles-title">Mes personnes accompagnées</h3>
-            <p>Choisissez une personne pour voir ses informations.</p>
+            <p>Choisissez une personne pour ouvrir sa page et voir ses informations.</p>
             <p id="guardian-selected-profile" role="status" aria-live="polite"></p>
             <div id="guardian-profile-buttons"></div>
         </section>
@@ -2685,13 +2705,6 @@
             </div>
         </section>
     </div>
-    <section class="form-card" aria-labelledby="aidant-family-moments-title">
-        <h2 id="aidant-family-moments-title">Moments en famille</h2>
-        <p>Partagez une question ou un souvenir avec un proche, à votre rythme.</p>
-        <button type="button" onclick="ouvrirMomentsFamille()">Choisir une question à partager</button>
-        <button type="button" onclick="ouvrirContactsMomentsFamille()">Ajouter un proche inscrit</button>
-        <p class="helper-text">Chaque personne utilise son propre compte. Pour échanger, ajoutez-vous mutuellement dans Contacts, sauf si vous êtes déjà associés comme senior et aidant.</p>
-    </section>
     <section class="form-card" id="aidant-discovery-choice-card" aria-labelledby="aidant-discovery-choice-title">
         <h2 id="aidant-discovery-choice-title">Une idée pour vous</h2>
         <p>Choisissez librement une activité ou préparez un message à un proche.</p>
@@ -3187,19 +3200,6 @@
                 <button type="button" class="quick-reply" id="message-quick-well" onclick="envoyerReponseRapide('Tout va bien')"><span aria-hidden="true">😊</span> Tout va bien</button>
             </div>
             <form id="message-form-senior">
-                <details id="family-moments-senior">
-                    <summary>Moments en famille : une question à partager</summary>
-                    <p class="helper-text">Choisissez un correspondant et une question. Vous pourrez modifier le brouillon avant de l’envoyer.</p>
-                    <label for="family-question-senior">Choisir une question</label>
-                    <select id="family-question-senior">
-                        <option value="">Choisissez une question</option>
-                        <option value="souvenir">Quel souvenir vous donne le sourire ?</option>
-                        <option value="musique">Quelle chanson aimez-vous écouter ?</option>
-                        <option value="repas">Quel plat aimeriez-vous partager ensemble ?</option>
-                        <option value="activite">Quelle activité aimeriez-vous faire ensemble ?</option>
-                    </select>
-                    <button type="button" onclick="ajouterQuestionMomentsFamille()">Ajouter la question au brouillon</button>
-                </details>
                 <label for="message-text-senior">Votre message</label>
                 <textarea id="message-text-senior" maxlength="2000" required></textarea>
                 <button type="button" id="message-discovery-senior" hidden onclick="ajouterDecouverteAuMessage()">Ajouter la découverte choisie au brouillon</button>
@@ -3270,19 +3270,6 @@
                 <button type="button" onclick="ouvrirConversation('aidant')">Actualiser les messages non lus</button>
             </div>
             <form id="message-form-aidant">
-                <details id="family-moments-aidant">
-                    <summary>Moments en famille : une question à partager</summary>
-                    <p class="helper-text">Choisissez un correspondant et une question. Vous pourrez modifier le brouillon avant de l’envoyer.</p>
-                    <label for="family-question-aidant">Choisir une question</label>
-                    <select id="family-question-aidant">
-                        <option value="">Choisissez une question</option>
-                        <option value="souvenir">Quel souvenir vous donne le sourire ?</option>
-                        <option value="musique">Quelle chanson aimez-vous écouter ?</option>
-                        <option value="repas">Quel plat aimeriez-vous partager ensemble ?</option>
-                        <option value="activite">Quelle activité aimeriez-vous faire ensemble ?</option>
-                    </select>
-                    <button type="button" onclick="ajouterQuestionMomentsFamille()">Ajouter la question au brouillon</button>
-                </details>
                 <label for="message-text-aidant">Votre message</label>
                 <textarea id="message-text-aidant" maxlength="2000" required></textarea>
                 <button type="button" id="message-discovery-aidant" hidden onclick="ajouterDecouverteAuMessage()">Ajouter la découverte choisie au brouillon</button>
@@ -4943,6 +4930,35 @@
         return true;
     }
 
+    function ouvrirPagePersonneTuteur(profileId) {
+        const select = document.getElementById('aidant-senior-select');
+        if (connectedUser?.role !== 'aidant' || connectedUser.isLegalGuardian !== true ||
+            connectedUser.guardianVerificationStatus !== 'approved' ||
+            !Array.from(select.options).some(option => option.value === profileId)) return;
+        if (profileId !== activeSeniorProfileId) {
+            if (!confirmerChangementProfilTuteur()) return;
+            select.value = profileId;
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        if (activeSeniorProfileId !== profileId) return;
+        document.getElementById('guardian-person-name').textContent =
+            window.generationLiaisonTranslate('Personne accompagnée : {name}')
+                .replace('{name}', select.selectedOptions[0].text);
+        document.body.classList.toggle('guardian-profile-open', true);
+        const heading = document.getElementById('guardian-person-title');
+        heading.focus({ preventScroll: true });
+        heading.scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
+    }
+
+    function fermerPagePersonneTuteur() {
+        document.body.classList.toggle('guardian-profile-open', false);
+        switchScreen('aidant');
+        const heading = document.getElementById('guardian-profiles-title');
+        heading.setAttribute('tabindex', '-1');
+        heading.focus({ preventScroll: true });
+        heading.scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
+    }
+
     function switchScreen(screenName, skipContacts = false) {
         const focusedScreen = document.activeElement?.closest?.('.screen-container');
         if (connectedUser && screenName === `informations-${connectedUser.role}` &&
@@ -6150,6 +6166,7 @@
     }
 
     async function setAuthenticatedView(user) {
+        document.body.classList.toggle('guardian-profile-open', false);
         const viewRevision = ++authenticatedViewRevision;
         const authorization = authHeaders(false).Authorization;
         const isCurrentView = () => authenticatedViewRevision === viewRevision && connectedUser?.id === user.id &&
@@ -6536,11 +6553,9 @@
                     button.setAttribute('aria-pressed', String(senior.id === activeSeniorProfileId));
                     button.addEventListener('click', () => {
                         if (!isCurrentView() || connectedUser?.role !== 'aidant' || connectedUser.isLegalGuardian !== true ||
-                            connectedUser.guardianVerificationStatus !== 'approved' || select.value === senior.id ||
+                            connectedUser.guardianVerificationStatus !== 'approved' ||
                             !Array.from(select.options).some(option => option.value === senior.id)) return;
-                        if (!confirmerChangementProfilTuteur()) return;
-                        select.value = senior.id;
-                        select.dispatchEvent(new Event('change', { bubbles: true }));
+                        ouvrirPagePersonneTuteur(senior.id);
                     });
                     return button;
                 });
@@ -7237,57 +7252,6 @@
         input.focus();
     }
 
-    function ouvrirMomentsFamille() {
-        const role = connectedUser?.role;
-        if (!['senior', 'aidant'].includes(role)) return;
-        ouvrirNotifications();
-        if (!document.getElementById('screen-messages').classList.contains('active')) return;
-        document.getElementById(`family-moments-${role}`).open = true;
-        document.getElementById(`family-question-${role}`).focus();
-    }
-
-    function ouvrirContactsMomentsFamille() {
-        if (!['senior', 'aidant'].includes(connectedUser?.role)) return;
-        switchScreen('contacts');
-        if (!document.getElementById('screen-contacts').classList.contains('active')) return;
-        document.getElementById('contacts-add-details').open = true;
-        document.getElementById('add-app-contact-email').focus();
-    }
-
-    function ajouterQuestionMomentsFamille() {
-        const role = connectedUser?.role;
-        if (!['senior', 'aidant'].includes(role)) return;
-        const questions = {
-            souvenir: 'Quel souvenir vous donne le sourire ?',
-            musique: 'Quelle chanson aimez-vous écouter ?',
-            repas: 'Quel plat aimeriez-vous partager ensemble ?',
-            activite: 'Quelle activité aimeriez-vous faire ensemble ?'
-        };
-        const selected = document.getElementById(`family-question-${role}`).value;
-        const status = document.getElementById(`message-status-${role}`);
-        const contact = document.getElementById(`message-contact-${role}`);
-        const input = document.getElementById(`message-text-${role}`);
-        if (!Object.hasOwn(questions, selected)) {
-            status.textContent = window.generationLiaisonTranslate('Choisissez une question avant de l’ajouter.');
-            return;
-        }
-        if (!contact.value) {
-            status.textContent = window.generationLiaisonTranslate('Choisissez un correspondant avant d’ajouter la question.');
-            return;
-        }
-        const question = window.generationLiaisonTranslate(questions[selected]);
-        const texte = `${input.value}${input.value ? '\n\n' : ''}${question}`;
-        if (texte.length > input.maxLength) {
-            status.textContent = window.generationLiaisonTranslate('Le brouillon est trop long pour ajouter cette question.');
-            return;
-        }
-        input.value = texte;
-        sauvegarderBrouillonMessage(role);
-        mettreAJourCompteurMessage(role);
-        status.textContent = '';
-        input.focus();
-    }
-
     function ouvrirPhotoProfil() {
         if (!connectedUser || !['senior', 'aidant', 'pro'].includes(connectedUser.role)) return;
         if (!document.getElementById('screen-settings').classList.contains('active')) switchScreen('settings');
@@ -7546,6 +7510,10 @@
     }
 
     function reinitialiserTachesPartagees() {
+        reinitialiserTachesEtListes(false);
+    }
+
+    function reinitialiserTachesEtListes(preserveGuardianShopping) {
         annulerDicteeTache();
         annulerPropositionTache();
         sharedTasksContextRevision++;
@@ -7557,6 +7525,7 @@
         shoppingListLoaded = false;
         shoppingListLoading = false;
         for (const role of ['senior', 'aidant', 'pro']) {
+            if (role === 'aidant' && preserveGuardianShopping) continue;
             if (role !== 'senior') {
                 sharedShoppingListLoadIds[role]++;
                 sharedShoppingListLoading[role] = false;
@@ -7565,6 +7534,7 @@
             sharedShoppingListIntervals[role] = null;
         }
         for (const role of ['aidant', 'pro']) {
+            if (role === 'aidant' && preserveGuardianShopping) continue;
             document.getElementById(`${role}-shared-shopping-lists`).replaceChildren();
             document.getElementById(`${role}-shared-shopping-status`).textContent = '';
             document.getElementById(`${role}-shared-shopping-details`).open = false;
@@ -8081,6 +8051,7 @@
     function creerCarteListeCoursesPartagee(role, item) {
         const card = document.createElement('article');
         card.dataset.shoppingOwner = item.ownerUserId;
+        card.dataset.seniorProfile = item.seniorProfileId || '';
         const heading = document.createElement('h3');
         heading.textContent = item.ownerName;
         const textarea = document.createElement('textarea');
@@ -8126,6 +8097,21 @@
         return card;
     }
 
+    function actualiserVisibiliteListesCourses(role) {
+        const root = document.getElementById(`${role}-shared-shopping-lists`);
+        const status = document.getElementById(`${role}-shared-shopping-status`);
+        const filterByProfile = role === 'aidant' && connectedUser?.isLegalGuardian === true &&
+            connectedUser.guardianVerificationStatus === 'approved';
+        let visible = 0;
+        for (const card of root.children) {
+            card.hidden = filterByProfile && (!activeSeniorProfileId || card.dataset.seniorProfile !== activeSeniorProfileId);
+            if (!card.hidden) visible++;
+        }
+        status.textContent = visible ? '' : window.generationLiaisonTranslate(sharedShoppingListLoading[role]
+            ? 'Chargement des listes partagées…'
+            : 'Aucune liste ne vous est actuellement partagée.');
+    }
+
     async function chargerListesCoursesPartagees(role, refresh = null) {
         if (!['aidant', 'pro'].includes(role) || (sharedShoppingListLoading[role] && !refresh)) return;
         const root = document.getElementById(`${role}-shared-shopping-lists`);
@@ -8146,6 +8132,7 @@
                     root.append(card);
                 }
                 existing.delete(item.ownerUserId);
+                card.dataset.seniorProfile = item.seniorProfileId || '';
                 card.querySelector('h3').textContent = item.ownerName;
                 const textarea = card.querySelector('textarea');
                 const latestContent = item.content || '';
@@ -8164,7 +8151,8 @@
                 }
             }
             for (const card of existing.values()) card.remove();
-            status.textContent = lists.length ? '' : window.generationLiaisonTranslate('Aucune liste ne vous est actuellement partagée.');
+            sharedShoppingListLoading[role] = false;
+            actualiserVisibiliteListesCourses(role);
         } catch (error) {
             if (loadId === sharedShoppingListLoadIds[role]) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les listes partagées.');
         } finally {
@@ -8937,11 +8925,21 @@
         }
     }
 
+    let sharedCheckinsLoadId = 0;
     async function chargerCheckinsPartages() {
         if (!connectedUser || connectedUser.role !== 'aidant') return;
         const container = document.getElementById('aidant-wellbeing-shared');
+        const loadId = ++sharedCheckinsLoadId;
+        const userId = connectedUser.id;
+        const seniorId = activeSeniorProfileId;
+        const authorization = authHeaders(false).Authorization;
+        const current = () => loadId === sharedCheckinsLoadId && connectedUser?.id === userId &&
+            connectedUser?.role === 'aidant' && activeSeniorProfileId === seniorId &&
+            authHeaders(false).Authorization === authorization;
+        container.textContent = window.generationLiaisonTranslate('Chargement des messages partagés…');
         try {
             const result = await planningRequest('/api/wellbeing/shared-check-ins');
+            if (!current()) return;
             container.replaceChildren();
             if (!result.checkins.length) {
                 container.append(makeTextElement(
@@ -8960,6 +8958,7 @@
                 container.append(item);
             });
         } catch (error) {
+            if (!current()) return;
             container.replaceChildren(makeTextElement(
                 'p',
                 window.generationLiaisonTranslateError(error.message, 'Impossible de charger les vérifications de bien-être partagées.'),
@@ -17597,8 +17596,14 @@
             historyLoadId++;
             historyContext = '';
             reinitialiserAlbumJournal();
-            reinitialiserTachesPartagees();
+            reinitialiserTachesEtListes(connectedUser?.isLegalGuardian === true &&
+                connectedUser.guardianVerificationStatus === 'approved');
             reinitialiserAnnuairePartage();
+            serviceFamilyLoadIds.aidant++;
+            document.getElementById('aidant-service-area').replaceChildren();
+            sharedCheckinsLoadId++;
+            document.getElementById('aidant-wellbeing-shared').textContent =
+                window.generationLiaisonTranslate('Chargement des messages partagés…');
             directoryLoadId++;
             document.getElementById('directory-results').replaceChildren();
             reinitialiserCalendrier();
@@ -17606,6 +17611,7 @@
             directoryBookingsLoadId++;
             document.getElementById('directory-requester-bookings').replaceChildren();
             activeSeniorProfileId = event.currentTarget.value;
+            actualiserVisibiliteListesCourses('aidant');
             document.getElementById('guardian-task-profile').value = activeSeniorProfileId;
             localStorage.setItem('generation-liaison-active-senior', activeSeniorProfileId);
             document.getElementById('senior-name-aidant').textContent =
@@ -17614,6 +17620,9 @@
                 button.setAttribute('aria-pressed', String(button.dataset.profileId === activeSeniorProfileId));
             });
             document.getElementById('guardian-selected-profile').textContent =
+                window.generationLiaisonTranslate('Personne accompagnée : {name}')
+                    .replace('{name}', event.currentTarget.selectedOptions[0]?.text || '');
+            document.getElementById('guardian-person-name').textContent =
                 window.generationLiaisonTranslate('Personne accompagnée : {name}')
                     .replace('{name}', event.currentTarget.selectedOptions[0]?.text || '');
             if (activeSeniorProfileId) switchScreen('aidant');
@@ -19461,7 +19470,7 @@
         reinitialiserAnnuairePartage();
         directoryLoadId++;
         document.getElementById('directory-results').replaceChildren();
-        document.body.classList.remove('senior-mode', 'senior-simple', 'senior-large', 'high-contrast', 'soft-workspace', 'simple-mode', 'staff-mode', 'establishment-mode', 'guardian-mode');
+        document.body.classList.remove('senior-mode', 'senior-simple', 'senior-large', 'high-contrast', 'soft-workspace', 'simple-mode', 'staff-mode', 'establishment-mode', 'guardian-mode', 'guardian-profile-open');
         activeSeniorProfileId = '';
         localStorage.removeItem('generation-liaison-active-senior');
         directoryLocation = null;

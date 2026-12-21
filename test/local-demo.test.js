@@ -40,6 +40,7 @@ test('each local demo account opens the real role interface', {
       await page.wait("location.pathname === '/app-mobile.html' && typeof connectedUser !== 'undefined' && !!connectedUser");
       assert.equal(await page.evaluate('connectedUser.role'), userRole, role);
       assert.equal(await page.evaluate("document.querySelector('.screen-container.active').id"), screen, role);
+      assert.equal(await page.evaluate("document.querySelector('[id^=\"family-moments-\"]')"), null);
       await page.wait("!!document.getElementById('local-demo-banner') && !document.getElementById('local-demo-banner').hidden");
       if (role === 'guardian') {
         assert.equal(await page.evaluate('connectedUser.isLegalGuardian'), true);
@@ -53,6 +54,10 @@ test('each local demo account opens the real role interface', {
           assert.equal(await page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth'), true);
         }
         assert.equal(await page.evaluate("document.getElementById('guardian-profiles').hidden"), false);
+        assert.equal(await page.evaluate("getComputedStyle(document.getElementById('aidant-today-card')).borderLeftColor"), 'rgb(40, 101, 142)');
+        assert.equal(await page.evaluate("getComputedStyle(document.getElementById('aidant-today-card')).borderLeftWidth"), '5px');
+        assert.equal(await page.evaluate("document.getElementById('aidant-followed-person').getClientRects().length"), 0);
+        assert.equal(await page.evaluate("document.getElementById('aidant-shared-shopping-card').getClientRects().length"), 0);
         assert.equal(await page.evaluate("document.getElementById('interests-onboarding-aidant').hidden"), true);
         assert.equal(await page.evaluate("getComputedStyle(document.getElementById('aidant-album-card')).display"), 'none');
         assert.equal(await page.evaluate("getComputedStyle(document.getElementById('aidant-journal-card')).display"), 'none');
@@ -61,17 +66,52 @@ test('each local demo account opens the real role interface', {
         assert.equal(await page.evaluate("document.querySelectorAll('#guardian-profile-buttons button').length"), 2);
         const firstProfile = await page.evaluate('activeSeniorProfileId');
         const secondProfile = await page.evaluate("Array.from(document.querySelectorAll('#guardian-profile-buttons button')).find(button => button.getAttribute('aria-pressed') === 'false').dataset.profileId");
-        await page.evaluate("document.querySelector('#guardian-profile-buttons button[aria-pressed=\"false\"]').click()");
+        await page.click('#guardian-profile-buttons button[aria-pressed="false"]');
+        assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-person-page')).display"), 'block');
+        assert.notEqual(await page.evaluate("document.getElementById('aidant-shared-shopping-card').getClientRects().length"), 0);
+        await page.evaluate(`window.originalShoppingPlanningRequest = planningRequest;
+          planningRequest = (url, options) => url === '/api/shopping-list/shared'
+            ? Promise.resolve({ lists: [
+                { ownerUserId: 'owner-1', seniorProfileId: ${JSON.stringify(firstProfile)}, ownerName: 'Première personne', content: 'Pain', revision: 1 },
+                { ownerUserId: 'owner-2', seniorProfileId: ${JSON.stringify(secondProfile)}, ownerName: 'Deuxième personne', content: 'Lait', revision: 1 }
+              ] })
+            : window.originalShoppingPlanningRequest(url, options)`);
+        await page.evaluate("document.getElementById('aidant-shared-shopping-details').open = true");
+        await page.wait("document.getElementById('aidant-shared-shopping-lists').children.length === 2");
+        assert.equal(await page.evaluate("[...document.querySelectorAll('#aidant-shared-shopping-lists article:not([hidden])')].every(card => card.dataset.seniorProfile === activeSeniorProfileId)"), true);
+        assert.equal(await page.evaluate("document.querySelector('#aidant-shared-shopping-lists article:not([hidden]) textarea').value"), 'Lait');
+        await page.evaluate("document.querySelector('#aidant-shared-shopping-lists article:not([hidden]) textarea').value = 'Brouillon conservé'");
+        assert.equal(await page.evaluate("document.getElementById('guardian-person-name').textContent.includes(document.getElementById('aidant-senior-select').selectedOptions[0].text)"), true);
+        assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-person-name')).backgroundColor"), 'rgb(215, 238, 227)');
+        assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-person-name')).fontWeight"), '700');
+        assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-dashboard')).display"), 'none');
+        assert.notEqual(await page.evaluate("getComputedStyle(document.getElementById('aidant-senior-content')).display"), 'none');
         assert.equal(await page.evaluate('activeSeniorProfileId'), secondProfile);
         assert.equal(await page.evaluate("document.getElementById('aidant-senior-select').value"), secondProfile);
         assert.equal(await page.evaluate("document.getElementById('guardian-selected-profile').textContent.includes(document.getElementById('aidant-senior-select').selectedOptions[0].text)"), true);
         assert.equal(await page.evaluate("document.querySelector('#guardian-profile-buttons button[aria-pressed=\"true\"]').dataset.profileId"), secondProfile);
+        await page.click('#guardian-person-page .establishment-actions-buttons button:first-child');
+        assert.equal(await page.evaluate("document.getElementById('screen-agenda').classList.contains('active')"), true);
+        assert.equal(await page.evaluate("document.getElementById('agenda-senior-context').textContent.includes(document.getElementById('aidant-senior-select').selectedOptions[0].text)"), true);
+        await page.evaluate("switchScreen('aidant')");
+        await page.click('#guardian-person-page .establishment-actions-buttons button:nth-child(2)');
+        assert.equal(await page.evaluate("document.getElementById('screen-messages').classList.contains('active')"), true);
+        await page.evaluate("switchScreen('aidant')");
         assert.notEqual(firstProfile, secondProfile);
-        await page.evaluate("document.querySelector('#guardian-profile-buttons button[aria-pressed=\"false\"]').click()");
+        await page.click('#guardian-person-page button');
+        assert.equal(await page.evaluate("document.getElementById('aidant-shared-shopping-card').getClientRects().length"), 0);
+        await page.click('#guardian-profile-buttons button[aria-pressed="true"]');
+        assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-person-page')).display"), 'block');
+        await page.click('#guardian-person-page button');
+        await page.click('#guardian-profile-buttons button[aria-pressed="false"]');
         assert.equal(await page.evaluate('activeSeniorProfileId'), firstProfile);
+        assert.equal(await page.evaluate("document.querySelector('#aidant-shared-shopping-lists article:not([hidden]) textarea').value"), 'Pain');
+        assert.equal(await page.evaluate("document.getElementById('guardian-person-name').textContent.includes(document.getElementById('aidant-senior-select').selectedOptions[0].text)"), true);
         await page.evaluate("document.getElementById('aidant-tasks-details').open = true");
         await page.select('#guardian-task-profile', secondProfile);
         assert.equal(await page.evaluate('activeSeniorProfileId'), secondProfile);
+        assert.equal(await page.evaluate("document.querySelector('#aidant-shared-shopping-lists article:not([hidden]) textarea').value"), 'Brouillon conservé');
+        await page.evaluate("planningRequest = window.originalShoppingPlanningRequest; document.getElementById('aidant-shared-shopping-details').open = false");
         assert.equal(await page.evaluate("document.getElementById('aidant-tasks-details').open"), true);
         assert.equal(await page.evaluate("document.getElementById('aidant-tasks-person').textContent.includes(document.getElementById('aidant-senior-select').selectedOptions[0].text)"), true);
         assert.equal(await page.evaluate("document.querySelector('#guardian-profile-buttons button[aria-pressed=\"true\"]').dataset.profileId"), secondProfile);
@@ -92,6 +132,7 @@ test('each local demo account opens the real role interface', {
         await page.select('#guardian-task-profile', secondProfile);
         await page.evaluate(`planningRequest('/api/shared-tasks/${created.id}', { method: 'DELETE' })`);
         await page.select('#guardian-task-profile', firstProfile);
+        await page.click('#guardian-person-page button');
         for (const [button, screen] of [[2, 'messages'], [3, 'agenda'], [4, 'settings']]) {
           await page.click(`#guardian-dashboard .establishment-actions-buttons button:nth-child(${button})`);
           assert.equal(await page.evaluate(`document.getElementById('screen-${screen}').classList.contains('active')`), true);
@@ -104,6 +145,11 @@ test('each local demo account opens the real role interface', {
         assert.equal(await page.evaluate("!!document.querySelector('#screen-settings #guardian-removal-help')"), true);
         await page.wait("[...document.querySelectorAll('#aidant-link-management button')].some(button => button.textContent === 'Demander le retrait') || document.getElementById('aidant-link-management').textContent.includes('Demande de retrait transmise à l’administration.')");
       } else if (role === 'aidant') {
+        assert.notEqual(await page.evaluate("document.getElementById('aidant-shared-shopping-card').getClientRects().length"), 0);
+        assert.notEqual(await page.evaluate("document.getElementById('aidant-followed-person').getClientRects().length"), 0);
+        assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-person-page')).display"), 'none');
+        await page.evaluate("ouvrirPagePersonneTuteur(activeSeniorProfileId)");
+        assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-person-page')).display"), 'none');
         assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-header')).display"), 'none');
         assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-dashboard')).display"), 'none');
         assert.notEqual(await page.evaluate("getComputedStyle(document.getElementById('aidant-album-card')).display"), 'none');

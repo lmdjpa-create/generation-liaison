@@ -10068,7 +10068,7 @@ app.get('/api/shopping-list/shared', requireAuth, async (req, res) => {
   }
   try {
     const { rows } = await pool.query(
-      `SELECT owner.id AS "ownerUserId", owner.name AS "ownerName",
+      `SELECT owner.id AS "ownerUserId", owner.name AS "ownerName", owner.senior_id AS "seniorProfileId",
               COALESCE(list.content, '') AS content, COALESCE(list.revision, 0) AS revision,
               list.updated_at AS "updatedAt"
        FROM app_shopping_list_shares share
