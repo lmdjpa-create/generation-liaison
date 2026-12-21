@@ -3,6 +3,44 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
+const { browserPath, launchBrowser } = require('../entraide-independante/test/browser-driver');
+
+test('establishment overview distinguishes categories while retaining readable high contrast', { skip: !browserPath }, async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const styles = source.slice(source.indexOf('<style>'), source.indexOf('</style>') + '</style>'.length);
+  const start = source.indexOf('<section class="form-card establishment-overview">');
+  const end = source.indexOf('</section>', start) + '</section>'.length;
+  assert.ok(start >= 0 && end > start);
+  const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}</head><body><div id="screen-establishment">${source.slice(start, end)}</div></body></html>`;
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`, "document.readyState === 'complete'");
+    const categories = ['resident', 'caregiver', 'intervenant'];
+    const colors = [];
+    for (const category of categories) {
+      colors.push(await page.evaluate(`getComputedStyle(document.querySelector('.overview-group.overview-${category} thead th')).backgroundColor`));
+      assert.equal(await page.evaluate(`getComputedStyle(document.querySelector('.overview-counts .overview-${category}')).backgroundColor === getComputedStyle(document.querySelector('.overview-group.overview-${category}')).backgroundColor`), true);
+    }
+    assert.equal(new Set(colors).size, 3);
+    const contrast = await page.evaluate(`(() => {
+      const linear = value => { value /= 255; return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4; };
+      return [...document.querySelectorAll('.establishment-overview thead th')].every(cell => {
+        const rgb = value => value.match(/\\d+/g).slice(0, 3).map(Number);
+        const lum = value => rgb(value).map(linear).reduce((sum, component, index) => sum + component * [0.2126, 0.7152, 0.0722][index], 0);
+        const style = getComputedStyle(cell);
+        const values = [lum(style.color), lum(style.backgroundColor)].sort((a, b) => b - a);
+        return (values[0] + 0.05) / (values[1] + 0.05) >= 4.5;
+      });
+    })()`);
+    assert.equal(contrast, true);
+    await page.viewport(320, 700);
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+    await page.evaluate("document.body.classList.add('high-contrast')");
+    assert.equal(await page.evaluate("[...document.querySelectorAll('.establishment-overview thead th')].every(cell => getComputedStyle(cell).color === 'rgb(0, 0, 0)' && getComputedStyle(cell).backgroundColor === 'rgb(255, 255, 255)')"), true);
+  } finally {
+    await browser.close();
+  }
+});
 
 test('staff screen offers direct residents, journal, QR and Lia shortcuts', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
@@ -1056,7 +1094,7 @@ test('home explanations for director and staff start closed without hiding actio
   const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
   const director = source.slice(source.indexOf('<div id="screen-establishment"'), source.indexOf('<div id="screen-staff"'));
   const staff = source.slice(source.indexOf('<div id="screen-staff"'), source.indexOf('<div id="screen-aidant"'));
-  assert.match(director, /<details class="senior-disclosure" data-close-on-mouse-leave>\s*<summary>Informations sur les tableaux<\/summary>[\s\S]*?<\/details>\s*<div class="form-card"[^>]*><h4>Résidents/);
+  assert.match(director, /<details class="senior-disclosure" data-close-on-mouse-leave>\s*<summary>Informations sur les tableaux<\/summary>[\s\S]*?<\/details>\s*<div class="form-card overview-group overview-resident"[^>]*><h4>Résidents/);
   assert.match(staff, /<details class="senior-disclosure" data-close-on-mouse-leave>\s*<summary>Informations sur le carnet et les messages<\/summary>[\s\S]*?<\/details>\s*<button type="button" onclick="chargerResidentsSoignant\(\)"/);
   assert.match(staff, /id="care-staff-nonmedical"[^>]*required/);
 });
