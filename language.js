@@ -11,6 +11,7 @@
     'Retrouvez vos messages, contacts, rendez-vous et jeux dans votre espace senior. Les réglages d’accessibilité permettent d’agrandir le texte et d’améliorer le contraste.': 'Find your messages, contacts, appointments and games in your senior area. Accessibility settings let you enlarge text and improve contrast.',
     'Musique d’accueil': 'Welcome music',
     'Musique : lecture et pause': 'Music: play and pause',
+    'Raccourcis': 'Shortcuts',
     'Retour en haut de page': 'Back to the top of the page',
     'La musique se répète. Si elle ne démarre pas automatiquement, utilisez le lecteur pour l’écouter ou la mettre en pause.': 'The music repeats. If it does not start automatically, use the player to listen or pause it.',
     'Votre navigateur ne prend pas en charge le lecteur audio.': 'Your browser does not support the audio player.',

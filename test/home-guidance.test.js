@@ -70,12 +70,16 @@ test('homepage guidance and fictional Lia examples work without personal input',
         label: document.getElementById(audio.getAttribute('aria-labelledby')).textContent.trim() };
     })()`), { controls: true, autoplay: true, loop: true, label: 'Musique d’accueil' });
     assert.equal(await page.evaluate("document.querySelector('main').lastElementChild.matches('.homepage-music')"), true);
+    assert.equal(await page.evaluate("document.querySelector('main').lastElementChild.previousElementSibling.matches('.audience-footer-help')"), true);
+    assert.equal(await page.evaluate("document.querySelector('.audience-header .audience-footer-help')"), null);
+    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.audience-footer-help a')].map(link => link.getAttribute('href'))"),
+      ['/centre-aide.html', '/reset-password.html', '#homepage-music', '/discover-en.html']);
     assert.equal(await page.evaluate("document.querySelector('.homepage-music').getBoundingClientRect().height > 0"), true);
     await page.evaluate("document.documentElement.style.scrollBehavior = 'auto'");
     assert.equal(await page.evaluate("document.querySelector('.audience-header-actions a[href=\"/evenements/\"]').textContent.trim()"), 'Découvrir l’agenda près de chez vous');
-    assert.equal(await page.evaluate("[...document.querySelectorAll('.audience-header-help a')].every(link => link.getBoundingClientRect().height >= 44)"), true);
-    assert.equal(await page.evaluate("(() => { const link = document.querySelector('.audience-header-help a'); link.focus(); return document.activeElement === link && getComputedStyle(link).outlineStyle !== 'none'; })()"), true);
-    await page.click('.audience-header-help a[href="#homepage-music"]');
+    assert.equal(await page.evaluate("[...document.querySelectorAll('.audience-footer-help a')].every(link => link.getBoundingClientRect().height >= 44)"), true);
+    assert.equal(await page.evaluate("(() => { const link = document.querySelector('.audience-footer-help a'); link.focus(); return document.activeElement === link && getComputedStyle(link).outlineStyle !== 'none'; })()"), true);
+    await page.click('.audience-footer-help a[href="#homepage-music"]');
     assert.equal(await page.evaluate("location.hash === '#homepage-music' && document.activeElement.id === 'homepage-music'"), true);
     await page.click('.homepage-music a[href="#main-content"]');
     assert.equal(await page.evaluate("location.hash === '#main-content' && document.activeElement.id === 'main-content'"), true);
@@ -110,8 +114,8 @@ test('homepage guidance and fictional Lia examples work without personal input',
     await page.select('.gl-display-settings select', 'standard');
     await page.click('.gl-display-settings > summary');
     assert.deepEqual(await page.evaluate("[...document.querySelector('.gl-links-row').children].map(el => el.tagName === 'DETAILS' ? el.querySelector('summary').textContent : el.textContent)"),
-      ['Accueil', 'Affichage', 'Aide', 'Centre d’aide', 'Agenda près de chez vous', 'Plus']);
-    assert.equal(await page.evaluate("document.querySelector('.gl-links-row > a[href=\"/evenements/\"]').getBoundingClientRect().height >= 44"), true);
+      ['Accueil', 'Affichage', 'Aide', 'Centre d’aide', 'Plus']);
+    assert.equal(await page.evaluate("document.querySelector('.gl-links-row > a[href=\"/evenements/\"]')"), null);
     assert.equal(await page.evaluate("document.querySelector('.gl-more-links').open"), false);
     await page.click('.gl-more-links > summary');
     assert.equal(await page.evaluate("document.querySelector('.gl-more-options a[href=\"/app-mobile.html\"]').getBoundingClientRect().height > 0"), true);
@@ -130,18 +134,19 @@ test('homepage guidance and fictional Lia examples work without personal input',
     assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
     await page.evaluate("window.generationLiaisonSetLanguage('en')");
     assert.equal(await page.text('#homepage-music-label'), 'Welcome music');
-    assert.equal(await page.text('.audience-header-help a[href="#homepage-music"]'), 'Music: play and pause');
+    assert.equal(await page.evaluate("document.querySelector('.audience-footer-help').getAttribute('aria-label')"), 'Shortcuts');
+    assert.equal(await page.text('.audience-footer-help a[href="#homepage-music"]'), 'Music: play and pause');
     assert.equal(await page.text('.homepage-music a[href="#main-content"]'), 'Back to the top of the page');
     assert.match(await page.text('.install-guide'), /Edit Actions.*Add to Home Screen/);
     assert.equal(await page.text('.gl-more-links > summary'), 'More');
-    assert.equal(await page.text('.gl-links-row > a[href="/evenements/"]'), 'Events near you');
+    assert.equal(await page.evaluate("document.querySelector('.gl-links-row > a[href=\"/evenements/\"]')"), null);
     assert.equal(await page.text('.audience-header-actions a[href="/evenements/"]'), 'Discover events near you');
     assert.equal(await page.text('.home-guidance > summary'), 'Need help choosing your space?');
     assert.equal(await page.text('.lia-demo > summary'), 'Explore examples of Lia’s answers');
     assert.match(await page.text('[aria-labelledby="questions-title"] .info-card:nth-child(3)'), /The app does not verify their insurance or the quality of their services/);
     assert.match(await page.text('.lia-demo'), /fictional, prewritten examples/);
-    assert.equal(await page.text('.audience-header a[href="/reset-password.html"]'), 'Forgot your password?');
-    await page.click('.audience-header a[href="/reset-password.html"]');
+    assert.equal(await page.text('.audience-footer-help a[href="/reset-password.html"]'), 'Forgot your password?');
+    await page.click('.audience-footer-help a[href="/reset-password.html"]');
     await page.wait("location.pathname === '/reset-password.html' && !!document.getElementById('request-form')");
     assert.equal(await page.evaluate("!document.getElementById('request-form').hidden && document.getElementById('reset-form').hidden"), true);
   } finally {
