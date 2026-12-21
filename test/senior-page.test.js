@@ -928,7 +928,7 @@ test('message contacts show availability per contact rather than a premium requi
       createElement: () => ({ append(...items) { this.children = items; } }),
       createTextNode: text => ({ textContent: text })
     },
-    Option: function(text, value) { this.text = text; this.value = value; },
+    Option: function(text, value) { this.text = text; this.value = value; this.dataset = {}; },
     seniorLinksRequest: async () => ({
       premium: false, contacts: [
         { id: 'aidant', name: 'Aidant', premium: false, canSend: true },
@@ -6091,7 +6091,7 @@ test('the notification shortcut opens the separate page', () => {
   const context = {
     connectedUser: { role: 'senior' },
     switchScreen: screen => calls.push(screen),
-    document: { getElementById: () => ({ open: false }) }
+    document: { body: { classList: { toggle() {} } }, getElementById: () => ({ open: false }) }
   };
   vm.runInNewContext(
     `${extract('    function ouvrirNotifications(', '    function ouvrirAgenda()')}\n` +
@@ -6115,7 +6115,7 @@ test('opening an inbox message loads correspondents only once while regular navi
     const context = {
       connectedUser: { id: role, role, verificationStatus: 'approved' },
       videoCallState: { active: false },
-      document: { getElementById: element, querySelectorAll: () => [] },
+      document: { body: { classList: { toggle() {} } }, getElementById: element, querySelectorAll: () => [] },
       annulerDicteeMessage() {},
       annulerDicteeTache() {},
       annulerPropositionTache() {},

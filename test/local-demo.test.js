@@ -50,13 +50,16 @@ test('each local demo account opens the real role interface', {
           assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-dashboard')).display"), 'block');
           assert.equal(await page.evaluate("document.getElementById('guardian-header').getBoundingClientRect().top < document.getElementById('aidant-today-card').getBoundingClientRect().top"), true);
           assert.equal(await page.evaluate("document.getElementById('aidant-today-card').getBoundingClientRect().bottom <= document.getElementById('guardian-profiles').getBoundingClientRect().top"), true);
-          assert.equal(await page.evaluate("document.getElementById('guardian-profiles').getBoundingClientRect().bottom <= document.querySelector('#guardian-dashboard .establishment-actions').getBoundingClientRect().top"), true);
+          assert.equal(await page.evaluate("document.querySelector('#guardian-dashboard .establishment-actions')"), null);
           assert.equal(await page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth'), true);
         }
         assert.equal(await page.evaluate("document.getElementById('guardian-profiles').hidden"), false);
+        await page.wait("document.querySelectorAll('#guardian-summary-list article').length === 2");
+        assert.equal(await page.evaluate("document.querySelectorAll('#guardian-summary-list article').length"), 2);
         assert.equal(await page.evaluate("getComputedStyle(document.getElementById('aidant-today-card')).borderLeftColor"), 'rgb(40, 101, 142)');
         assert.equal(await page.evaluate("getComputedStyle(document.getElementById('aidant-today-card')).borderLeftWidth"), '5px');
         assert.equal(await page.evaluate("document.getElementById('aidant-followed-person').getClientRects().length"), 0);
+        assert.equal(await page.evaluate("document.getElementById('aidant-respite').getClientRects().length"), 0);
         assert.equal(await page.evaluate("document.getElementById('aidant-shared-shopping-card').getClientRects().length"), 0);
         assert.equal(await page.evaluate("document.getElementById('interests-onboarding-aidant').hidden"), true);
         assert.equal(await page.evaluate("getComputedStyle(document.getElementById('aidant-album-card')).display"), 'none');
@@ -68,6 +71,9 @@ test('each local demo account opens the real role interface', {
         const secondProfile = await page.evaluate("Array.from(document.querySelectorAll('#guardian-profile-buttons button')).find(button => button.getAttribute('aria-pressed') === 'false').dataset.profileId");
         await page.click('#guardian-profile-buttons button[aria-pressed="false"]');
         assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-person-page')).display"), 'block');
+        await page.evaluate("document.getElementById('guardian-person-messages').open = true");
+        await page.wait("document.getElementById('guardian-person-message-list').textContent && document.getElementById('guardian-person-message-list').textContent !== 'Chargement des messages…'");
+        assert.doesNotMatch(await page.evaluate("document.getElementById('guardian-person-message-list').textContent"), /indisponible|Impossible/);
         assert.notEqual(await page.evaluate("document.getElementById('aidant-shared-shopping-card').getClientRects().length"), 0);
         await page.evaluate(`window.originalShoppingPlanningRequest = planningRequest;
           planningRequest = (url, options) => url === '/api/shopping-list/shared'
@@ -95,8 +101,13 @@ test('each local demo account opens the real role interface', {
         assert.equal(await page.evaluate("document.getElementById('agenda-senior-context').textContent.includes(document.getElementById('aidant-senior-select').selectedOptions[0].text)"), true);
         await page.evaluate("switchScreen('aidant')");
         await page.click('#guardian-person-page .establishment-actions-buttons button:nth-child(2)');
+        await page.wait("document.getElementById('screen-messages').classList.contains('active')");
         assert.equal(await page.evaluate("document.getElementById('screen-messages').classList.contains('active')"), true);
+        await page.wait("document.querySelector('#message-contact-aidant option:checked')?.dataset.seniorProfileId === activeSeniorProfileId");
+        assert.equal(await page.evaluate("document.getElementById('message-contact-aidant').getClientRects().length"), 0);
+        assert.equal(await page.evaluate("document.getElementById('safety-messages-details').getClientRects().length"), 0);
         await page.evaluate("switchScreen('aidant')");
+        assert.equal(await page.evaluate("document.body.classList.contains('guardian-person-messaging')"), false);
         assert.notEqual(firstProfile, secondProfile);
         await page.click('#guardian-person-page button');
         assert.equal(await page.evaluate("document.getElementById('aidant-shared-shopping-card').getClientRects().length"), 0);
@@ -133,12 +144,12 @@ test('each local demo account opens the real role interface', {
         await page.evaluate(`planningRequest('/api/shared-tasks/${created.id}', { method: 'DELETE' })`);
         await page.select('#guardian-task-profile', firstProfile);
         await page.click('#guardian-person-page button');
-        for (const [button, screen] of [[2, 'messages'], [3, 'agenda'], [4, 'settings']]) {
-          await page.click(`#guardian-dashboard .establishment-actions-buttons button:nth-child(${button})`);
+        for (const [button, screen] of [['#nav-notifications', 'messages'], ['#nav-agenda', 'agenda'], ['#nav-settings', 'settings']]) {
+          await page.click(button);
           assert.equal(await page.evaluate(`document.getElementById('screen-${screen}').classList.contains('active')`), true);
           await page.evaluate("switchScreen('aidant')");
         }
-        await page.click('#guardian-dashboard .establishment-actions-buttons button');
+        await page.click('#aidant-shortcuts button[onclick="ouvrirGestionAssociations()"]');
         assert.equal(await page.evaluate("document.getElementById('aidant-links-details').open"), true);
         assert.equal(await page.evaluate("document.activeElement.id"), 'aidant-guardian-link-help');
         assert.equal(await page.evaluate("document.getElementById('guardian-removal-help').hidden"), false);
@@ -147,6 +158,7 @@ test('each local demo account opens the real role interface', {
       } else if (role === 'aidant') {
         assert.notEqual(await page.evaluate("document.getElementById('aidant-shared-shopping-card').getClientRects().length"), 0);
         assert.notEqual(await page.evaluate("document.getElementById('aidant-followed-person').getClientRects().length"), 0);
+        assert.notEqual(await page.evaluate("document.getElementById('aidant-respite').getClientRects().length"), 0);
         assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-person-page')).display"), 'none');
         await page.evaluate("ouvrirPagePersonneTuteur(activeSeniorProfileId)");
         assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-person-page')).display"), 'none');
