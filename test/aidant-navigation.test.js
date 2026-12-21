@@ -61,6 +61,7 @@ test('guardian profile and actions cards have borders without a colored backgrou
     await page.viewport(320, 700);
     assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
     await page.evaluate("document.body.classList.add('high-contrast')");
+    await page.wait("getComputedStyle(document.getElementById('guardian-profiles')).backgroundColor === 'rgb(255, 255, 255)'");
     assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-profiles')).backgroundColor"), 'rgb(255, 255, 255)');
     assert.equal(await page.evaluate("getComputedStyle(document.getElementById('guardian-profiles-title')).color"), 'rgb(0, 0, 0)');
     assert.equal(await page.evaluate("getComputedStyle(document.querySelector('#guardian-dashboard > .establishment-actions')).borderLeftColor"), 'rgb(0, 0, 0)');
