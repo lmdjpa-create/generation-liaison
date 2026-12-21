@@ -25,8 +25,8 @@ before(async () => {
     'index.html', 'discover-en.html', 'aidant.html', 'pro.html', 'app-mobile.html', 'aide-installation-android.html', 'centre-aide.html', 'reset-password.html', 'demo-locale.html',
     'simulation-louis-autonome.html', 'maquette-carnet-sante.html',
     'presentation-senior.html', 'presentation-proches.html', 'presentation-intervenants.html', 'presentation-residences.html', 'presentation.css',
-    'admin.html', 'privacy-policy.html', 'cgu.html', 'cgv.html',     'language.js', 'discovery-catalog.js', 'manifest.webmanifest',
-    'ads.txt', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'centre-aide.js', 'help-bubbles.js', 'push-service-worker.js', 'homepage-images', 'riddle-images', 'downloads', 'scripts', 'docs'
+    'admin.html', 'privacy-policy.html', 'cgu.html', 'cgv.html',     'language.js', 'discovery-catalog.js', 'recipe-details.js', 'recipe-guide.js', 'manifest.webmanifest',
+    'ads.txt', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'centre-aide.js', 'help-bubbles.js', 'push-service-worker.js', 'homepage-images', 'riddle-images', 'recipe-images', 'downloads', 'scripts', 'docs'
   ]) {
     fs.cpSync(path.join(projectRoot, entry), path.join(androidFixture, entry), { recursive: true });
   }

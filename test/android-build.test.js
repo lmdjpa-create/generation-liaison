@@ -13,8 +13,8 @@ test('web builds require current downloads and native assets omit downloadable b
       'simulation-louis-autonome.html', 'maquette-carnet-sante.html',
       'presentation-senior.html', 'presentation-proches.html', 'presentation-intervenants.html', 'presentation-residences.html', 'presentation.css',
       'reset-password.html', 'admin.html', 'privacy-policy.html', 'cgu.html', 'cgv.html',
-      'language.js', 'discovery-catalog.js', 'manifest.webmanifest', 'ads.txt', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'help-bubbles.js',
-      'homepage-images', 'riddle-images', 'push-service-worker.js', 'scripts', 'docs'
+      'language.js', 'discovery-catalog.js', 'recipe-details.js', 'recipe-guide.js', 'manifest.webmanifest', 'ads.txt', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'help-bubbles.js',
+      'homepage-images', 'riddle-images', 'recipe-images', 'push-service-worker.js', 'scripts', 'docs'
     ]) {
       fs.cpSync(path.join(root, entry), path.join(fixture, entry), { recursive: true });
     }
@@ -37,7 +37,20 @@ test('web builds require current downloads and native assets omit downloadable b
       assert.deepEqual(fs.readdirSync(path.join(fixture, 'dist', 'homepage-audio')), [musicFile]);
       assert.equal(fs.existsSync(path.join(fixture, 'dist', 'marketing')), false);
     };
+    const assertRecipes = () => {
+      for (const file of ['recipe-details.js', 'recipe-guide.js']) {
+        assert.deepEqual(fs.readFileSync(path.join(fixture, 'dist', file)), fs.readFileSync(path.join(root, file)));
+      }
+      const images = fs.readdirSync(path.join(root, 'recipe-images')).sort();
+      assert.equal(images.length, 50);
+      assert.deepEqual(fs.readdirSync(path.join(fixture, 'dist', 'recipe-images')).sort(), images);
+      for (const image of images) {
+        assert.deepEqual(fs.readFileSync(path.join(fixture, 'dist', 'recipe-images', image)),
+          fs.readFileSync(path.join(root, 'recipe-images', image)));
+      }
+    };
     assertMusic();
+    assertRecipes();
     const audienceRoutes = {
       'presentation-senior.html': '/seniors',
       'presentation-proches.html': '/aidants-familiaux',
@@ -86,6 +99,7 @@ test('web builds require current downloads and native assets omit downloadable b
     const android = build(['--android']);
     assert.equal(android.status, 0, android.stderr);
     assertMusic();
+    assertRecipes();
     assertAudienceLinks(true);
     const androidAgenda = fs.readFileSync(path.join(fixture, 'dist', 'evenements', 'index.html'), 'utf8');
     assert.match(androidAgenda, /<meta name="referrer" content="no-referrer">/);
@@ -104,6 +118,7 @@ test('web builds require current downloads and native assets omit downloadable b
     const ios = build(['--ios']);
     assert.equal(ios.status, 0, ios.stderr);
     assertMusic();
+    assertRecipes();
     assertAudienceLinks(true);
     const iosAgenda = fs.readFileSync(path.join(fixture, 'dist', 'evenements', 'index.html'), 'utf8');
     assert.match(iosAgenda, /<meta name="referrer" content="no-referrer">/);
