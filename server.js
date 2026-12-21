@@ -7329,7 +7329,8 @@ app.get('/api/messages/inbox', requireAuth, async (req, res) => {
 app.get('/api/messages/contacts', requireAuth, async (req, res) => {
   try {
     const { rows } = await pool.query(
-      `SELECT other.id, other.name, other.premium_status, other.premium_until, association.linked
+      `SELECT other.id, other.name, other.premium_status, other.premium_until, association.linked,
+              CASE WHEN association.linked THEN other.senior_id ELSE NULL END AS senior_profile_id
        FROM app_users other
        CROSS JOIN LATERAL (
          SELECT EXISTS (
@@ -7356,7 +7357,7 @@ app.get('/api/messages/contacts', requireAuth, async (req, res) => {
     );
     res.set('Cache-Control', 'private, no-store');
     res.json({ contacts: rows.map(row => ({
-      id: row.id, name: row.name, premium: hasActivePremium(row),
+      id: row.id, name: row.name, premium: hasActivePremium(row), seniorProfileId: row.senior_profile_id,
       canSend: true
     })),
       premium: hasActivePremium(req.authUser) });

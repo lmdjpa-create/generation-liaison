@@ -4517,6 +4517,9 @@ test('all associated aidants exchange freely even as mutual contacts, without by
   const contacts = (await request('/api/messages/contacts', { user: senior })).data.contacts;
   assert.deepEqual(new Set(contacts.map(item => item.id)), new Set([aidant.user.id, second.user.id]));
   assert.ok(contacts.every(item => item.canSend));
+  const aidantContact = (await request('/api/messages/contacts', { user: aidant })).data.contacts.find(item => item.id === senior.user.id);
+  assert.equal(aidantContact.seniorProfileId, senior.user.seniorId);
+  assert.equal((await request('/api/messages/contacts', { user: guardian })).status, 403);
   for (const person of [aidant, second]) {
     assert.equal((await request(`/api/messages/${person.user.id}`, {
       user: senior, body: { message: 'Bonjour' }

@@ -1079,9 +1079,12 @@
         #guardian-header, #guardian-dashboard { display: none; }
         body.guardian-mode #guardian-header { display: flex; }
         body.guardian-mode #guardian-dashboard { display: block; }
-        body.guardian-mode #aidant-album-card, body.guardian-mode #aidant-journal-card, body.guardian-mode #aidant-followed-person,
+        #guardian-summary { display: none; }
+        body.guardian-mode #guardian-summary { display: block; }
+        body.guardian-mode #aidant-daily-summary { display: none; }
+        body.guardian-mode #aidant-album-card, body.guardian-mode #aidant-journal-card, body.guardian-mode #aidant-followed-person, body.guardian-mode #aidant-respite,
         body.guardian-mode #aidant-discovery-choice-card { display: none; }
-        #guardian-profiles, #guardian-dashboard > .establishment-actions, body.guardian-mode #aidant-today-card { border: 1px solid #83a9c5; border-left: 5px solid #28658e; }
+        #guardian-profiles, body.guardian-mode #aidant-today-card { border: 1px solid #83a9c5; border-left: 5px solid #28658e; }
         #guardian-profiles { color: #18352e; }
         #guardian-profiles h3 { color: #174e73; }
         #guardian-selected-profile:not(:empty), #guardian-person-name:not(:empty) {
@@ -1089,7 +1092,6 @@
             background: #d7eee3; color: #174735; font-weight: 700;
         }
         body.high-contrast #guardian-profiles { background: #fff; border-color: #000; color: #000; }
-        body.high-contrast #guardian-dashboard > .establishment-actions { border-color: #000; }
         body.high-contrast.guardian-mode #aidant-today-card { border-color: #000; }
         body.high-contrast #guardian-profiles h3 { color: #000; }
         body.high-contrast :is(#guardian-selected-profile, #guardian-person-name) { background: #fff; border-color: #000; color: #000; }
@@ -1097,6 +1099,7 @@
         body.guardian-mode.guardian-profile-open #screen-aidant > :not(#guardian-person-page):not(#aidant-senior-content):not(#home-informations-aidant) { display: none !important; }
         body.guardian-mode:not(.guardian-profile-open) #aidant-shared-shopping-card { display: none; }
         body.guardian-mode.guardian-profile-open #home-informations-aidant > :not(#aidant-shared-shopping-card) { display: none; }
+        body.guardian-person-messaging :is(#safety-messages-details, label[for="message-contact-aidant"], #message-contact-aidant) { display: none; }
         body.guardian-mode.guardian-profile-open #guardian-person-page { display: block; }
         #guardian-profile-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
         #guardian-profile-buttons button { flex: 1 1 170px; text-align: left; }
@@ -2641,8 +2644,13 @@
         <p>Les informations ci-dessous dépendent des autorisations de cette personne.</p>
         <div class="establishment-actions-buttons">
             <button type="button" onclick="ouvrirAgenda()">Agenda de cette personne</button>
-            <button type="button" onclick="ouvrirNotifications()">Messagerie de mon compte</button>
+            <button type="button" onclick="ouvrirMessagesPersonneTuteur()">Messages avec cette personne</button>
         </div>
+        <details id="guardian-person-messages" ontoggle="if (this.open) chargerMessagesPersonneTuteur()">
+            <summary>Messages avec cette personne</summary>
+            <p class="helper-text">Seuls vos échanges avec cette personne sont affichés.</p>
+            <div id="guardian-person-message-list" role="region" aria-live="polite"></div>
+        </details>
     </section>
     <div id="interests-onboarding-aidant" hidden></div>
     <div class="header-mobile" id="guardian-header"><h2>Espace tuteur légal</h2></div>
@@ -2681,6 +2689,11 @@
             <p id="aidant-summary-following" role="status">Chargement du suivi des interventions…</p>
             <p id="aidant-summary-services" role="status">Chargement des services…</p>
             </div>
+            <div id="guardian-summary">
+                <h3>Récapitulatif des personnes accompagnées</h3>
+                <button type="button" onclick="chargerRecapitulatifTuteur()">Actualiser</button>
+                <div id="guardian-summary-list" aria-live="polite"></div>
+            </div>
             <h3>Messages reçus</h3>
             <div class="today-inbox-list" id="aidant-today-inbox" role="region" aria-label="Messages reçus" tabindex="0" aria-live="polite">Chargement des messages…</div>
             <div id="notification-opened-aidant" aria-live="polite"></div>
@@ -2694,15 +2707,6 @@
             <p>Choisissez une personne pour ouvrir sa page et voir ses informations.</p>
             <p id="guardian-selected-profile" role="status" aria-live="polite"></p>
             <div id="guardian-profile-buttons"></div>
-        </section>
-        <section class="form-card establishment-actions">
-            <h3>Actions</h3>
-            <div class="establishment-actions-buttons">
-                <button type="button" onclick="ouvrirGestionAssociations()">Profils accompagnés</button>
-                <button type="button" onclick="ouvrirNotifications()">Messages</button>
-                <button type="button" onclick="ouvrirAgenda()">Agenda</button>
-                <button type="button" onclick="switchScreen('settings')">Réglages</button>
-            </div>
         </section>
     </div>
     <section class="form-card" id="aidant-discovery-choice-card" aria-labelledby="aidant-discovery-choice-title">
@@ -4264,6 +4268,8 @@
     let sharedFollowingRevision = 0;
     let sharedFollowingLoadId = 0;
     let aidantSummaryLoadId = 0;
+    let guardianSummaryLoadId = 0;
+    let guardianMessageLoadId = 0;
     let aidantSummaryContext = '';
     let historyLoadId = 0;
     let historyContext = '';
@@ -4930,6 +4936,76 @@
         return true;
     }
 
+    function sessionPersonneTuteur(profileId, userId, revision) {
+        return connectedUser?.id === userId && connectedUser?.role === 'aidant' &&
+            connectedUser.isLegalGuardian === true && connectedUser.guardianVerificationStatus === 'approved' &&
+            activeSeniorProfileId === profileId && authenticatedViewRevision === revision &&
+            document.body.classList.contains('guardian-profile-open');
+    }
+
+    async function correspondantPersonneTuteur(profileId) {
+        const result = await seniorLinksRequest('/api/messages/contacts');
+        const matches = result.contacts.filter(contact => contact.seniorProfileId === profileId);
+        if (matches.length !== 1) throw new Error(window.generationLiaisonTranslate('Conversation avec cette personne indisponible.'));
+        return matches[0];
+    }
+
+    async function chargerMessagesPersonneTuteur() {
+        const list = document.getElementById('guardian-person-message-list');
+        const details = document.getElementById('guardian-person-messages');
+        const userId = connectedUser?.id, profileId = activeSeniorProfileId, revision = authenticatedViewRevision;
+        const loadId = ++guardianMessageLoadId;
+        const current = () => loadId === guardianMessageLoadId && details.open &&
+            sessionPersonneTuteur(profileId, userId, revision);
+        if (!current()) return;
+        list.textContent = window.generationLiaisonTranslate('Chargement des messages…');
+        try {
+            const contact = await correspondantPersonneTuteur(profileId);
+            if (!current()) return;
+            const result = await seniorLinksRequest(`/api/messages/${encodeURIComponent(contact.id)}`);
+            if (!current()) return;
+            list.replaceChildren();
+            if (!result.messages.length) list.append(makeTextElement('p', window.generationLiaisonTranslate('Aucun message pour le moment.')));
+            for (const message of result.messages) {
+                const item = document.createElement('p');
+                item.textContent = `${window.generationLiaisonTranslate(message.mine ? 'Vous' : 'Personne accompagnée')} · ${formatDateTime(message.createdAt)} : ${message.body}`;
+                list.append(item);
+            }
+            if (result.hasMore) list.append(makeTextElement('p', window.generationLiaisonTranslate('Seuls les 100 derniers messages sont affichés.')));
+        } catch (error) {
+            if (current()) list.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les messages.');
+        }
+    }
+
+    async function ouvrirMessagesPersonneTuteur() {
+        const userId = connectedUser?.id, profileId = activeSeniorProfileId, revision = authenticatedViewRevision;
+        const current = () => sessionPersonneTuteur(profileId, userId, revision) &&
+            document.getElementById('screen-aidant').classList.contains('active');
+        if (!current()) return;
+        try {
+            const loaded = await chargerCorrespondants('aidant', current);
+            if (!current()) return;
+            if (!loaded) {
+                showToast(document.getElementById('message-status-aidant').textContent, false, false);
+                return;
+            }
+            const select = document.getElementById('message-contact-aidant');
+            const options = Array.from(select.options).filter(option => option.value && option.dataset.seniorProfileId === profileId);
+            if (options.length !== 1) throw new Error(window.generationLiaisonTranslate('Conversation avec cette personne indisponible.'));
+            select.value = options[0].value;
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+            document.getElementById('message-list-aidant').replaceChildren();
+            ouvrirNotifications(true);
+            document.body.classList.add('guardian-person-messaging');
+            const currentMessages = () => sessionPersonneTuteur(profileId, userId, revision) &&
+                document.getElementById('screen-messages').classList.contains('active') &&
+                document.body.classList.contains('guardian-person-messaging');
+            await ouvrirConversation('aidant', '', currentMessages);
+        } catch (error) {
+            if (current()) showToast(window.generationLiaisonTranslateError(error.message, 'Impossible de charger les messages.'), false, false);
+        }
+    }
+
     function ouvrirPagePersonneTuteur(profileId) {
         const select = document.getElementById('aidant-senior-select');
         if (connectedUser?.role !== 'aidant' || connectedUser.isLegalGuardian !== true ||
@@ -4941,6 +5017,9 @@
             select.dispatchEvent(new Event('change', { bubbles: true }));
         }
         if (activeSeniorProfileId !== profileId) return;
+        guardianMessageLoadId++;
+        document.getElementById('guardian-person-messages').open = false;
+        document.getElementById('guardian-person-message-list').replaceChildren();
         document.getElementById('guardian-person-name').textContent =
             window.generationLiaisonTranslate('Personne accompagnée : {name}')
                 .replace('{name}', select.selectedOptions[0].text);
@@ -4952,7 +5031,11 @@
 
     function fermerPagePersonneTuteur() {
         document.body.classList.toggle('guardian-profile-open', false);
+        guardianMessageLoadId++;
+        document.getElementById('guardian-person-messages').open = false;
+        document.getElementById('guardian-person-message-list').replaceChildren();
         switchScreen('aidant');
+        void chargerRecapitulatifTuteur();
         const heading = document.getElementById('guardian-profiles-title');
         heading.setAttribute('tabindex', '-1');
         heading.focus({ preventScroll: true });
@@ -4960,6 +5043,7 @@
     }
 
     function switchScreen(screenName, skipContacts = false) {
+        if (screenName !== 'messages') document.body.classList.toggle('guardian-person-messaging', false);
         const focusedScreen = document.activeElement?.closest?.('.screen-container');
         if (connectedUser && screenName === `informations-${connectedUser.role}` &&
             ['senior', 'aidant', 'pro'].includes(connectedUser.role)) {
@@ -5164,6 +5248,7 @@
 
     function ouvrirNotifications(skipContacts = false) {
         if (!connectedUser || !['senior', 'aidant', 'pro'].includes(connectedUser.role)) return;
+        document.body.classList.toggle('guardian-person-messaging', false);
         switchScreen('messages', skipContacts);
         document.getElementById(`message-details-${connectedUser.role}`).open = true;
     }
@@ -6166,8 +6251,12 @@
     }
 
     async function setAuthenticatedView(user) {
+        document.body.classList.toggle('guardian-person-messaging', false);
         document.body.classList.toggle('guardian-profile-open', false);
         const viewRevision = ++authenticatedViewRevision;
+        document.getElementById('guardian-summary-list').replaceChildren();
+        document.getElementById('guardian-person-message-list').replaceChildren();
+        document.getElementById('guardian-person-messages').open = false;
         const authorization = authHeaders(false).Authorization;
         const isCurrentView = () => authenticatedViewRevision === viewRevision && connectedUser?.id === user.id &&
             connectedUser?.role === user.role && authHeaders(false).Authorization === authorization;
@@ -6456,6 +6545,9 @@
                 : 'Position du domicile non enregistrée : relevez-la depuis votre domicile.');
         }
         switchScreen(user.role);
+        if (user.role === 'aidant' && user.isLegalGuardian === true && user.guardianVerificationStatus === 'approved') {
+            void chargerRecapitulatifTuteur();
+        }
         if (openingAccountSession) ouvrirLouisAuDemarrage(user);
         window.handlePendingNotification?.();
         proposerSortiePublique();
@@ -13131,9 +13223,13 @@
             if (connectedUser?.id !== userId || connectedUser?.role !== role || !isCurrent()) return false;
             const previous = select.value;
             select.replaceChildren(new Option(window.generationLiaisonTranslate('Choisissez un correspondant'), ''));
-            result.contacts.forEach(contact => select.add(new Option(
-                `${contact.name}${contact.canSend ? '' : ` · ${window.generationLiaisonTranslate('envoi indisponible')}`}`, contact.id
-            )));
+            result.contacts.forEach(contact => {
+                const option = new Option(
+                    `${contact.name}${contact.canSend ? '' : ` · ${window.generationLiaisonTranslate('envoi indisponible')}`}`, contact.id
+                );
+                option.dataset.seniorProfileId = contact.seniorProfileId || '';
+                select.add(option);
+            });
             if (role === 'senior') {
                 const list = document.getElementById('message-multiple-contacts');
                 list.replaceChildren();
@@ -15324,6 +15420,76 @@
 
     function chargerSyntheseAidant() {
         return chargerSyntheseQuotidienne('aidant');
+    }
+
+    async function chargerRecapitulatifTuteur() {
+        const userId = connectedUser?.id, revision = authenticatedViewRevision;
+        if (connectedUser?.role !== 'aidant' || connectedUser.isLegalGuardian !== true ||
+            connectedUser.guardianVerificationStatus !== 'approved') return;
+        const loadId = ++guardianSummaryLoadId;
+        const current = () => loadId === guardianSummaryLoadId && connectedUser?.id === userId &&
+            connectedUser?.role === 'aidant' && connectedUser.isLegalGuardian === true &&
+            connectedUser.guardianVerificationStatus === 'approved' && authenticatedViewRevision === revision;
+        const list = document.getElementById('guardian-summary-list');
+        const profiles = Array.from(document.getElementById('aidant-senior-select').options,
+            option => ({ id: option.value, name: option.text }));
+        const t = value => window.generationLiaisonTranslate(value);
+        list.replaceChildren();
+        if (!profiles.length) {
+            list.textContent = t('Aucune personne accompagnée associée pour le moment');
+            return;
+        }
+        const today = dateCheckinBienEtre();
+        const todayDate = value => value && Number.isFinite(new Date(value).getTime()) && calendarEventDate(value) === today;
+        const tomorrow = new Date(`${today}T00:00:00Z`);
+        tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+        const sources = [
+            ['Rendez-vous', `/api/planning/calendar?start=${today}&end=${tomorrow.toISOString().slice(0, 10)}`, 'events'],
+            ['Tâches à faire', '/api/shared-tasks', 'tasks'],
+            ['Suivi des interventions', '/api/planning/following', 'visits'],
+            ['Services du jour', `/api/planning/services/bookings?date=${today}`, 'bookings'],
+            ['Nouvelles de bien-être partagées aujourd’hui (30 dernières)', '/api/wellbeing/shared-check-ins', 'checkins']
+        ];
+        for (const profile of profiles) {
+            if (!current()) return;
+            const article = document.createElement('article');
+            const heading = document.createElement('h4');
+            heading.textContent = profile.name;
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = t('Ouvrir la page');
+            button.addEventListener('click', () => ouvrirPagePersonneTuteur(profile.id));
+            const content = document.createElement('div');
+            content.textContent = t('Chargement…');
+            article.append(heading, button, content);
+            list.append(article);
+            const results = await Promise.allSettled(sources.map(async ([, path, key]) => {
+                const headers = { ...authHeaders(false), 'X-Senior-Profile-Id': profile.id };
+                const data = await readResponse(await fetch(`${SERVER_URL}${path}`, { headers }));
+                if (!Array.isArray(data[key])) throw new Error('Invalid response');
+                return data[key];
+            }));
+            if (!current()) return;
+            content.replaceChildren();
+            results.forEach((result, index) => {
+                const [label] = sources[index];
+                const line = document.createElement('p');
+                if (result.status === 'rejected') {
+                    line.textContent = `${t(label)} : ${t('Chargement impossible.')}`;
+                } else {
+                    let items = result.value;
+                    if (index === 0 || index === 3) items = items.filter(item => todayDate(item.scheduledAt));
+                    if (index === 1) items = items.filter(item => !item.completed);
+                    if (index === 2) items = items.filter(item => todayDate(item.scheduledAt) ||
+                        progressArray(item.progress).some(event => todayDate(event.createdAt)));
+                    if (index === 4) items = items.filter(item => todayDate(item.createdAt));
+                    const details = index === 0 ? items.map(calendarEventLabel) : index === 1 ? items.map(item => item.title) : [];
+                    line.textContent = `${t(label)} : ${items.length}${details.length ? `\n${details.join('\n')}` : ''}`;
+                    line.style.whiteSpace = 'pre-line';
+                }
+                content.append(line);
+            });
+        }
     }
 
     function chargerSyntheseSenior() {
@@ -17588,6 +17754,9 @@
             event.currentTarget.focus({ preventScroll: true });
         });
         document.getElementById('aidant-senior-select').addEventListener('change', event => {
+            guardianMessageLoadId++;
+            document.getElementById('guardian-person-messages').open = false;
+            document.getElementById('guardian-person-message-list').replaceChildren();
             arreterLouisAvecConfirmation();
             document.getElementById('personal-louis-share-today').checked = false;
             document.getElementById('personal-louis-web-search').checked = false;
@@ -19471,6 +19640,7 @@
         directoryLoadId++;
         document.getElementById('directory-results').replaceChildren();
         document.body.classList.remove('senior-mode', 'senior-simple', 'senior-large', 'high-contrast', 'soft-workspace', 'simple-mode', 'staff-mode', 'establishment-mode', 'guardian-mode', 'guardian-profile-open');
+        document.body.classList.toggle('guardian-person-messaging', false);
         activeSeniorProfileId = '';
         localStorage.removeItem('generation-liaison-active-senior');
         directoryLocation = null;
