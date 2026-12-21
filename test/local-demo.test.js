@@ -16,6 +16,33 @@ test('local demo marker is limited to the explicit isolated test configuration',
   ]) assert.equal(isLocalDemoEnvironment({ ...env, ...change }), false);
 });
 
+test('local demo opens the fictional health-record mockup outside administration', {
+  skip: !browserPath || process.env.LOCAL_DEMO_TEST !== 'true', timeout: 60000
+}, async () => {
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page('http://127.0.0.1:3081/demo-locale.html', "document.readyState === 'complete'");
+    await page.click('#open-health-preview');
+    await page.wait("!document.getElementById('health-preview').hidden");
+    assert.equal(await page.evaluate("location.pathname"), '/demo-locale.html');
+    assert.equal(await page.evaluate("document.getElementById('demo-chooser').hidden"), true);
+    assert.equal(await page.evaluate("document.activeElement.id"), 'health-preview-title');
+    assert.match(await page.evaluate("document.getElementById('health-preview').textContent"), /Maquette fictive en lecture seule/);
+    assert.equal(await page.evaluate("document.querySelectorAll('#health-preview input, #health-preview textarea, #health-preview form').length"), 0);
+    assert.equal(await page.evaluate("document.querySelectorAll('#health-preview article').length"), 4);
+    for (const width of [320, 1024]) {
+      await page.viewport(width, 800);
+      assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+    }
+    await page.click('#health-preview-back');
+    assert.equal(await page.evaluate("document.getElementById('health-preview').hidden"), true);
+    assert.equal(await page.evaluate("document.getElementById('demo-chooser').hidden"), false);
+    assert.equal(await page.evaluate("document.activeElement.id"), 'open-health-preview');
+  } finally {
+    await browser.close();
+  }
+});
+
 test('each local demo account opens the real role interface', {
   skip: !browserPath || process.env.LOCAL_DEMO_TEST !== 'true', timeout: 120000
 }, async () => {

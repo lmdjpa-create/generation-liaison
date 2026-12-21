@@ -367,6 +367,10 @@ The optional `test/postgres-concurrency.test.js` exercises these locks using sep
 
 Synchronization is off by default and can be paused in the Agenda. Pausing leaves existing Google copies in place. Connecting Google again pauses planning synchronization: the professional must confirm whether it is the same calendar or a different one before reactivating it. Switching calendars abandons pending proposals and leaves copies in the old calendar. Deleted or withdrawn appointments are removed from Google when possible; if the Google event was also changed, it requires manual review rather than being overwritten. Completed or elapsed appointments are left in Google as history and no longer monitored. Background synchronization requires the server worker and configured Google credentials to be running.
 
+## Local demonstration
+
+The isolated local demo chooser offers a clearly labelled, read-only health-record mockup with fictional placeholders. The mockup has no forms, storage, patient data or health-record backend and does not make the planned health record available.
+
 ## Administrator desktop access
 
 The external-professional directory remains reserved to full administrators. Its search (case/accent insensitive), activity/city filters and displayed/loaded counter apply to the complete administrative list, not a silently truncated first 500 records. Add/import forms start closed; editing uses `PATCH /api/admin/external-professionals/:id` and the same validated professional-contact fields as creation. A SIRET is optional for both creation and editing: it is only an address-lookup aid, is not stored in the directory record and never verifies the professional. These entries create no account, invitation, care-record access or booking eligibility. The forms ask the administrator to confirm permission to publish professional contact details; this is not independent verification of that permission.
