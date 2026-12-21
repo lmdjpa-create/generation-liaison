@@ -128,6 +128,7 @@ test('Lia profile requests cannot overwrite a newer account or profile save', as
 
 function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true }, preferences = {}) {
   const values = new Map(Object.entries(preferences));
+  const toasts = [];
   const elements = new Map();
   const utterances = [];
   const recognitions = [];
@@ -231,6 +232,7 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
     dateCheckinBienEtre: () => '2026-11-29',
     calendarEventLabel: event => `Rendez-vous : ${event.title}`,
     switchScreen: screen => screens.push(screen),
+    showToast: (...args) => toasts.push(args),
     console: { error() {} },
     navigator: {
       mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop() { stoppedTracks++; } }] }) },
@@ -316,7 +318,7 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
     }
     clock = target;
   }
-  return { context, element, values, voices, voiceListeners, windowListeners, utterances, recognitions, requests, screens, tick, documentListeners,
+  return { context, element, values, voices, voiceListeners, windowListeners, utterances, recognitions, requests, screens, tick, documentListeners, toasts,
     stoppedTracks: () => stoppedTracks };
 }
 
@@ -2956,9 +2958,45 @@ test('one device preparation action reports each result and preserves refusals',
   assert.deepEqual(accesses, ['microphone', 'camera', 'localisation', 'stopped']);
   assert.equal(view.values.get('generation-liaison-louis-micro-senior-1'), 'true');
   assert.match(view.element('device-permission-intro-status').textContent, /Microphone : autorisé.*Caméra : refusé ou indisponible.*Localisation : autorisé/);
-  view.context.finishPermissions();
+  assert.equal(view.element('device-permission-intro').hidden, true);
+  assert.equal(view.values.get('generation-liaison-device-intro-senior-1'), 'done');
+  assert.match(view.toasts[0][0], /Caméra : refusé ou indisponible/);
+  assert.equal(view.toasts[0][1], false);
   view.context.proposePermissions(view.context.connectedUser);
   assert.equal(view.element('device-permission-intro').hidden, true);
+});
+
+test('completed device preparation is remembered separately for every supported account role', async () => {
+  for (const role of ['senior', 'aidant', 'pro', 'staff', 'establishment']) {
+    const user = { id: `${role}-account`, role, isPremium: true };
+    const view = createContext(user);
+    view.context.proposePermissions(user);
+    assert.equal(view.element('device-permission-intro').hidden, false);
+    await view.context.preparePermissions();
+    assert.equal(view.element('device-permission-intro').hidden, true);
+    assert.equal(view.values.get(`generation-liaison-device-intro-${user.id}`), 'done');
+    view.context.proposePermissions(user);
+    assert.equal(view.element('device-permission-intro').hidden, true);
+  }
+});
+
+test('device preparation stays specific to the account when the session changes', async () => {
+  const view = createContext();
+  let resolveCamera;
+  view.context.navigator.mediaDevices.getUserMedia = options => options.video
+    ? new Promise(resolve => { resolveCamera = resolve; })
+    : Promise.resolve({ getTracks: () => [] });
+  view.context.proposePermissions(view.context.connectedUser);
+  const pending = view.context.preparePermissions();
+  const other = { id: 'other-account', role: 'aidant' };
+  view.context.connectedUser = other;
+  view.context.proposePermissions(other);
+  resolveCamera({ getTracks: () => [] });
+  await pending;
+  assert.equal(view.element('device-permission-intro').hidden, false);
+  assert.equal(view.values.has('generation-liaison-device-intro-senior-1'), false);
+  assert.equal(view.values.has('generation-liaison-device-intro-other-account'), false);
+  assert.equal(view.toasts.length, 0);
 });
 
 test('finishing while preparation is pending cannot enable the microphone later', async () => {

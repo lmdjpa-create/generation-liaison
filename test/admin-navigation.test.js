@@ -13,6 +13,14 @@ test('administrator can open the public outings agenda without sharing the sessi
   assert.match(source.slice(start, end), /<a class="button secondary public-agenda-link" href="https:\/\/lmdjpa-create\.github\.io\/generation-liaison\/\?application=https%3A%2F%2Fgeneration-liaison\.fr" target="_blank" rel="noopener noreferrer">Agenda des sorties<\/a>/);
 });
 
+test('administrator space checks do not contain the health-record mockup', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('<section class="panel" data-section="demo"');
+  const end = source.indexOf('</section>', start) + '</section>'.length;
+  assert.ok(start >= 0 && end > start);
+  assert.doesNotMatch(source.slice(start, end), /carnet de sant[ée]/i);
+});
+
 test('administrator navigation moves focus to the selected section heading', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
   const start = source.indexOf('    (function initAdminNav() {');
