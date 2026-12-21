@@ -68,7 +68,7 @@ if (!buildNative) {
 fs.mkdirSync(output, { recursive: true });
 
 fs.copyFileSync(path.join(root, 'language.js'), path.join(output, 'language.js'));
-for (const file of ['ads.txt', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'presentation.css', 'help-bubbles.js', 'centre-aide.js', 'manifest.webmanifest', 'discovery-catalog.js']) {
+for (const file of ['ads.txt', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'presentation.css', 'help-bubbles.js', 'centre-aide.js', 'manifest.webmanifest', 'discovery-catalog.js', 'recipe-details.js', 'recipe-guide.js']) {
   fs.copyFileSync(path.join(root, file), path.join(output, file));
 }
 fs.copyFileSync(path.join(root, 'scripts', 'homepage-analytics.js'), path.join(output, 'homepage-analytics.js'));
@@ -85,6 +85,7 @@ for (const image of homepageImages) {
 }
 
 fs.cpSync(path.join(root, 'riddle-images'), path.join(output, 'riddle-images'), { recursive: true });
+fs.cpSync(path.join(root, 'recipe-images'), path.join(output, 'recipe-images'), { recursive: true });
 
 for (const page of pages) {
   const sourcePath = path.join(root, page);

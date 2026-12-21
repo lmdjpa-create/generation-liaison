@@ -20,6 +20,11 @@ test('guardian dashboard labels translate to English', () => {
 test('discovery browsing and conversation prompts translate to English', () => {
   const translate = setup('en').window.generationLiaisonTranslate;
   for (const [fr, en] of [
+    ['Rechercher une recette', 'Search for a recipe'],
+    ['Nom ou ingrédient', 'Name or ingredient'],
+    ['Aucune recette trouvée.', 'No recipes found.'],
+    ['1 recette trouvée.', '1 recipe found.'],
+    ['{count} recettes trouvées.', '{count} recipes found.'],
     ['Voir une autre recette', 'See another recipe'],
     ['Voir une autre photo', 'See another photo'],
     ['Découvrir une autre musique', 'Discover another piece of music'],
@@ -838,6 +843,10 @@ test('English daily recipes translate and refresh when the language changes', ()
   });
 
   preferences = null;
+  for (const [title, content] of app.window.GenerationLiaisonDiscoveryCatalog.all.recette) {
+    assert.notEqual(app.window.generationLiaisonTranslate(title), title, title);
+    assert.match(app.window.generationLiaisonTranslate(content), /^Serves 2/, title);
+  }
   app.window.generationLiaisonSetLanguage('fr');
   setDay(0);
   assertRecipe('Omelette aux courgettes', 'fr');

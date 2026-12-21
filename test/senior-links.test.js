@@ -352,6 +352,14 @@ test('senior discovers an activity, prepares sharing and controls reminders in a
     await page.click('#login-submit');
     await page.wait("document.querySelector('#screen-senior.active') && document.querySelector('#senior-discovery-choices button')", 30000);
     await page.click('#device-permission-intro [onclick="terminerAutorisationsAppareil()"]');
+    await page.click('#senior-recipe-search summary');
+    await page.fill('#senior-recipe-query', 'epinards');
+    await page.wait("document.querySelectorAll('#senior-recipe-results button').length === 1");
+    assert.match(await page.text('#senior-recipe-count'), /1 recette trouvée/);
+    await page.click('#senior-recipe-results button');
+    assert.equal(await page.text('#senior-discovery-result h3'), 'Omelette aux épinards');
+    assert.equal(await page.evaluate("document.getElementById('senior-recipe-search').open"), false);
+    assert.equal(await page.evaluate("document.activeElement === document.querySelector('#senior-discovery-result h3')"), true);
     await page.click("#senior-discovery-choices button[onclick=\"choisirDecouverte('recette')\"]");
     assert.match(await page.text('#senior-discovery-result'), /allergies/);
     const firstRecipe = await page.text('#senior-discovery-result h3');
