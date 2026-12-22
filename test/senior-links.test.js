@@ -559,7 +559,8 @@ test('signing out revokes the session and clears private content before switchin
       }
       const agendaScope = account.user.role === 'senior' ? '#main-app-senior' : `#screen-${account.user.role}.active`;
       const agenda = await page.evaluate(`(() => {
-        const link = document.querySelector('${agendaScope} .public-agenda-link');
+        const link = [...document.querySelectorAll('${agendaScope} .public-agenda-link')]
+          .find(candidate => candidate.href.includes('lmdjpa-create.github.io/generation-liaison'));
         const rect = link.getBoundingClientRect();
         return { href: link.href, visible: rect.width > 0 && rect.height > 0 };
       })()`);
