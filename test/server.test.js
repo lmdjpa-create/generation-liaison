@@ -804,6 +804,8 @@ test('emergency calls require a second confirmation and provide a phone dialer a
   assert.match(serverSource, /establishment_care_consent consent/);
   assert.match(serverSource, /'establishment'::varchar AS recipient_kind/);
   assert.match(serverSource, /establishment_subscription_active = TRUE/);
+  assert.match(serverSource, /CASE WHEN aidant\.is_legal_guardian THEN 'guardian' ELSE 'aidant' END/);
+  assert.match(serverSource, /\(NOT aidant\.is_legal_guardian OR aidant\.guardian_verification_status = 'approved'\)/);
 });
 
 test('builds Android with the configured HTTPS API origin', () => {
