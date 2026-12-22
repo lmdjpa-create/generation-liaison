@@ -23,6 +23,7 @@ test('homepage guidance and fictional Lia examples work without personal input',
     '/accessibility.css': ['accessibility.css', 'text/css'],
     '/presentation.css': ['presentation.css', 'text/css'],
     '/help-bubbles.js': ['help-bubbles.js', 'text/javascript'],
+    '/homepage-music.js': ['homepage-music.js', 'text/javascript'],
     '/homepage-audio/musique-generation-liaison-note-aigue.mp3': ['marketing/musique-generation-liaison-note-aigue.mp3', 'audio/mpeg'],
     '/reset-password.html': ['reset-password.html', 'text/html; charset=utf-8']
   };
@@ -65,10 +66,13 @@ test('homepage guidance and fictional Lia examples work without personal input',
     const page = await browser.page(`http://127.0.0.1:${server.address().port}/`, "document.readyState === 'complete' && !!document.querySelector('.gl-quick-help')");
     await page.viewport(320, 700);
     assert.deepEqual(await page.evaluate(`(() => {
-      const audio = document.querySelector('.homepage-music audio');
+      const audio = document.getElementById('homepage-music-primary');
+      const button = document.getElementById('homepage-music-toggle');
       return { controls: audio.controls, autoplay: audio.autoplay, loop: audio.loop,
-        label: document.getElementById(audio.getAttribute('aria-labelledby')).textContent.trim() };
-    })()`), { controls: true, autoplay: true, loop: true, label: 'Musique d’accueil' });
+        label: document.getElementById(audio.getAttribute('aria-labelledby')).textContent.trim(),
+        button: button.textContent.trim(), pressed: button.getAttribute('aria-pressed') };
+    })()`), { controls: false, autoplay: false, loop: false, label: 'Musique d’accueil',
+      button: 'Écouter la musique', pressed: 'false' });
     assert.equal(await page.evaluate("document.querySelector('main').lastElementChild.matches('.homepage-music')"), true);
     assert.equal(await page.evaluate("document.querySelector('main').lastElementChild.previousElementSibling.matches('.audience-footer-help')"), true);
     assert.equal(await page.evaluate("document.querySelector('.audience-header .audience-footer-help')"), null);
@@ -83,27 +87,68 @@ test('homepage guidance and fictional Lia examples work without personal input',
     assert.equal(await page.evaluate("location.hash === '#homepage-music' && document.activeElement.id === 'homepage-music'"), true);
     await page.click('.homepage-music a[href="#main-content"]');
     assert.equal(await page.evaluate("location.hash === '#main-content' && document.activeElement.id === 'main-content'"), true);
-    await page.evaluate(`(() => {
-      const button = document.createElement('button');
-      button.id = 'music-test-toggle';
-      button.textContent = 'Test audio';
-      button.onclick = () => {
-        const audio = document.querySelector('.homepage-music audio');
-        if (audio.paused) audio.play(); else audio.pause();
-      };
-      document.body.appendChild(button);
-      document.querySelector('.homepage-music audio').pause();
-    })()`);
-    await page.click('#music-test-toggle');
-    await page.wait("!document.querySelector('.homepage-music audio').paused");
-    await page.wait("Number.isFinite(document.querySelector('.homepage-music audio').duration)");
-    await page.evaluate("(() => { const audio = document.querySelector('.homepage-music audio'); audio.currentTime = audio.duration - 0.2; })()");
-    await page.wait("(() => { const audio = document.querySelector('.homepage-music audio'); return !audio.paused && audio.currentTime < 2; })()");
-    await page.click('#music-test-toggle');
-    await page.wait("document.querySelector('.homepage-music audio').paused");
+    await page.click('#homepage-music-toggle');
+    await page.wait("document.getElementById('homepage-music-primary').paused === false");
+    await page.wait("Number.isFinite(document.getElementById('homepage-music-primary').duration)");
+    await page.evaluate("window.generationLiaisonSetLanguage('en')");
+    assert.equal(await page.text('#homepage-music-toggle'), 'Pause music');
+    assert.equal(await page.text('#homepage-music-status'), 'Music is playing. There will be a one-second pause between plays.');
+    await page.evaluate("window.generationLiaisonSetLanguage('fr')");
+    assert.equal(await page.text('#homepage-music-toggle'), 'Mettre la musique en pause');
+    assert.equal(await page.evaluate("document.getElementById('homepage-music-primary').src === document.getElementById('homepage-music-secondary').src"), true);
+    assert.equal(await page.evaluate("document.getElementById('homepage-music-primary').loop === false && document.getElementById('homepage-music-secondary').loop === false"), true);
+    await page.evaluate("document.getElementById('homepage-music-primary').dispatchEvent(new Event('ended'))");
+    await page.evaluate("window.generationLiaisonSetLanguage('en')");
+    assert.equal(await page.text('#homepage-music-status'), 'One-second pause before the music resumes.');
     await new Promise(resolve => setTimeout(resolve, 300));
-    assert.equal(await page.evaluate("document.querySelector('.homepage-music audio').paused"), true);
-    await page.evaluate("document.getElementById('music-test-toggle').remove()");
+    assert.equal(await page.evaluate("document.getElementById('homepage-music-secondary').paused"), true);
+    await page.wait("!document.getElementById('homepage-music-secondary').paused");
+    await page.evaluate("document.getElementById('homepage-music-secondary').dispatchEvent(new Event('ended'))");
+    await page.click('#homepage-music-toggle');
+    await page.wait("document.getElementById('homepage-music-primary').paused && document.getElementById('homepage-music-secondary').paused");
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    assert.equal(await page.evaluate("document.getElementById('homepage-music-primary').paused && document.getElementById('homepage-music-secondary').paused"), true);
+    assert.equal(await page.text('#homepage-music-toggle'), 'Play music');
+    assert.equal(await page.text('#homepage-music-status'), 'Music paused.');
+    await page.evaluate(`(() => {
+      const audio = document.getElementById('homepage-music-secondary');
+      audio.originalPlay = audio.play;
+      audio.play = () => Promise.reject(new Error('blocked for test'));
+    })()`);
+    await page.click('#homepage-music-toggle');
+    await page.wait("document.getElementById('homepage-music-status').textContent.includes('browser blocked')");
+    await page.evaluate("window.generationLiaisonSetLanguage('fr')");
+    assert.match(await page.text('#homepage-music-status'), /lecture a été refusée/);
+    await page.evaluate("document.getElementById('homepage-music-secondary').play = document.getElementById('homepage-music-secondary').originalPlay");
+    await page.click('#homepage-music-toggle');
+    await page.wait("!document.getElementById('homepage-music-secondary').paused");
+    await page.evaluate("document.getElementById('homepage-music-secondary').dispatchEvent(new Event('error'))");
+    assert.equal(await page.text('#homepage-music-status'), 'Lecture indisponible. Appuyez de nouveau sur Écouter.');
+    assert.equal(await page.evaluate("document.getElementById('homepage-music-toggle').getAttribute('aria-pressed')"), 'false');
+    assert.equal(await page.evaluate("document.getElementById('homepage-music-primary').paused && document.getElementById('homepage-music-secondary').paused"), true);
+    await page.click('#homepage-music-toggle');
+    await page.wait("!document.getElementById('homepage-music-secondary').paused");
+    await page.evaluate(`(() => {
+      const audio = document.getElementById('homepage-music-primary');
+      audio.originalPlay = audio.play;
+      audio.play = async () => {
+        await new Promise(resolve => { window.finishDelayedMusicPlay = resolve; });
+        return audio.originalPlay();
+      };
+      document.getElementById('homepage-music-secondary').dispatchEvent(new Event('ended'));
+    })()`);
+    await page.wait("typeof window.finishDelayedMusicPlay === 'function'");
+    await page.evaluate(`(() => {
+      const volume = document.getElementById('homepage-music-volume');
+      volume.value = '60';
+      volume.dispatchEvent(new Event('input'));
+      window.finishDelayedMusicPlay();
+    })()`);
+    await page.wait("!document.getElementById('homepage-music-primary').paused");
+    await page.wait("document.getElementById('homepage-music-status').textContent.startsWith('Musique en écoute')");
+    assert.equal(await page.evaluate("document.getElementById('homepage-music-primary').volume"), 0.6);
+    await page.click('#homepage-music-toggle');
+    await page.evaluate("document.getElementById('homepage-music-primary').play = document.getElementById('homepage-music-primary').originalPlay");
     await page.click('.gl-display-settings > summary');
     await page.select('.gl-display-settings select', 'extra');
     for (const width of [320, 375, 1013]) {

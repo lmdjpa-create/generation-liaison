@@ -128,14 +128,13 @@ lien `tel:112` ouvre seulement l'application téléphonique de l'appareil.
 
 Une base préparatoire désactivée a été ajoutée pour une future fonctionnalité
 réelle : consentement révocable, événement, positions horodatées, destinataires
-et clôture. Ses routes restent désactivées tant que la variable
-`LOST_PERSON_REAL_FEATURE_ENABLED=true` n’est pas configurée explicitement.
-Les destinataires prévus sont les aidants ordinaires approuvés ou actifs selon
-leurs règles existantes, les tuteurs légaux dont la tutelle est approuvée, et
-les établissements dont l’abonnement est actif. Un tuteur en attente ou rejeté
-n’est pas inscrit comme destinataire.
-Cette activation ne doit pas être effectuée sans accord final, validations
-opérationnelles et tests sur appareils réels.
+et clôture. Ces routes sont bloquées même si la variable
+`LOST_PERSON_REAL_FEATURE_ENABLED=true` est configurée. Le code est incomplet :
+il ne garantit notamment pas la notification des destinataires, ni l'arrêt
+des enregistrements après retrait du consentement ou des accès.
+Les aidants, tuteurs et établissements prévus ne doivent pas être considérés
+comme prévenus. Avant toute activation, ces mécanismes devront être terminés,
+testés et validés, avec un accord final de mise en service.
 
 L'application possède déjà des associations entre seniors et aidants
 (`app_aidant_senior_links`) et suspend une association quand le senior demande

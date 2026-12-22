@@ -49,8 +49,10 @@ require('dotenv').config();
 
 const app = express();
 const SENIOR_GENERATIVE_CHAT_ENABLED = false;
-const LOST_PERSON_REAL_FEATURE_ENABLED =
-  process.env.LOST_PERSON_REAL_FEATURE_ENABLED === 'true';
+const LOST_PERSON_REAL_FEATURE_ENABLED = false;
+if (process.env.LOST_PERSON_REAL_FEATURE_ENABLED === 'true') {
+  console.error('Le dispositif de localisation réelle est incomplet et reste désactivé malgré la configuration.');
+}
 const pool = process.env.DATABASE_URL
   ? new Pool({
       connectionString: process.env.DATABASE_URL,

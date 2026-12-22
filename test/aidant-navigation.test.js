@@ -1603,6 +1603,7 @@ function createView(response) {
     actualiserSessionPreferencesNotification() {},
     chargerProfilLouis() {},
     proposerAutorisationsAppareil() {},
+    initialiserLocalisationFictive() {},
     proposerSortiePublique() {},
     ouvrirAccueilTuteur() {},
     ouvrirLouisAuDemarrage() {},
