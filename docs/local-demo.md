@@ -130,6 +130,10 @@ Une base préparatoire désactivée a été ajoutée pour une future fonctionnal
 réelle : consentement révocable, événement, positions horodatées, destinataires
 et clôture. Ses routes restent désactivées tant que la variable
 `LOST_PERSON_REAL_FEATURE_ENABLED=true` n’est pas configurée explicitement.
+Les destinataires prévus sont les aidants ordinaires approuvés ou actifs selon
+leurs règles existantes, les tuteurs légaux dont la tutelle est approuvée, et
+les établissements dont l’abonnement est actif. Un tuteur en attente ou rejeté
+n’est pas inscrit comme destinataire.
 Cette activation ne doit pas être effectuée sans accord final, validations
 opérationnelles et tests sur appareils réels.
 

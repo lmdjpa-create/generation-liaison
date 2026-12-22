@@ -684,11 +684,14 @@ app.post('/api/lost-person/events', requireAuth, async (req, res) => {
     const { rows: aidants } = await client.query(
       `SELECT recipient_id, recipient_kind
        FROM (
-         SELECT link.aidant_user_id AS recipient_id, 'aidant'::varchar AS recipient_kind
+         SELECT link.aidant_user_id AS recipient_id,
+                CASE WHEN aidant.is_legal_guardian THEN 'guardian' ELSE 'aidant' END AS recipient_kind
          FROM app_aidant_senior_links link
          JOIN app_users aidant ON aidant.id = link.aidant_user_id
          WHERE link.senior_profile_id = (SELECT senior_id FROM app_users WHERE id = $1)
-           AND link.suspended_at IS NULL AND aidant.is_active = TRUE
+           AND link.suspended_at IS NULL
+           AND aidant.is_active = TRUE
+           AND (NOT aidant.is_legal_guardian OR aidant.guardian_verification_status = 'approved')
          UNION
          SELECT consent.establishment_user_id AS recipient_id,
                 'establishment'::varchar AS recipient_kind

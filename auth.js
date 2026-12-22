@@ -451,13 +451,18 @@ function createAuthService(pool) {
         CREATE TABLE IF NOT EXISTS app_lost_person_recipients (
           event_id UUID NOT NULL REFERENCES app_lost_person_events(id) ON DELETE CASCADE,
           recipient_user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
-          recipient_kind VARCHAR(16) NOT NULL CHECK (recipient_kind IN ('aidant', 'establishment')),
+          recipient_kind VARCHAR(16) NOT NULL CHECK (recipient_kind IN ('aidant', 'guardian', 'establishment')),
           notified_at TIMESTAMPTZ,
           acknowledged_at TIMESTAMPTZ,
           delivery_status VARCHAR(16) NOT NULL DEFAULT 'pending'
             CHECK (delivery_status IN ('pending', 'queued', 'delivered', 'failed', 'closed')),
           PRIMARY KEY (event_id, recipient_user_id)
         );
+        ALTER TABLE app_lost_person_recipients
+          DROP CONSTRAINT IF EXISTS app_lost_person_recipients_recipient_kind_check;
+        ALTER TABLE app_lost_person_recipients
+          ADD CONSTRAINT app_lost_person_recipients_recipient_kind_check
+          CHECK (recipient_kind IN ('aidant', 'guardian', 'establishment'));
         CREATE TABLE IF NOT EXISTS app_site_alert_state (
           area VARCHAR(32) PRIMARY KEY,
           last_sent_at TIMESTAMPTZ NOT NULL
