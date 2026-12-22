@@ -26,7 +26,7 @@ before(async () => {
     'simulation-louis-autonome.html', 'maquette-carnet-sante.html',
     'presentation-senior.html', 'presentation-proches.html', 'presentation-intervenants.html', 'presentation-residences.html', 'presentation.css',
     'admin.html', 'privacy-policy.html', 'cgu.html', 'cgv.html',     'language.js', 'discovery-catalog.js', 'recipe-details.js', 'recipe-guide.js', 'manifest.webmanifest',
-    'ads.txt', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'centre-aide.js', 'help-bubbles.js', 'push-service-worker.js', 'homepage-images', 'riddle-images', 'recipe-images', 'downloads', 'scripts', 'docs'
+    'ads.txt', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'centre-aide.js', 'help-bubbles.js', 'homepage-music.js', 'push-service-worker.js', 'homepage-images', 'riddle-images', 'recipe-images', 'downloads', 'scripts', 'docs'
   ]) {
     fs.cpSync(path.join(projectRoot, entry), path.join(androidFixture, entry), { recursive: true });
   }
@@ -595,6 +595,7 @@ test('residence privacy help stays readable and open across languages and screen
     assert.equal(await page.text('#residence-privacy-help > summary'), title);
     for (const width of [320, 768, 1280]) {
       await page.viewport(width, 844);
+      await page.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
       assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true,
         `Residence privacy help must fit at ${width}px in ${language}`);
     }

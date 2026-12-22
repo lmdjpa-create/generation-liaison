@@ -413,3 +413,42 @@ test('a late reminder response cannot display the previous account preference', 
   assert.notEqual(document.getElementById('discovery-reminder-frequency').value, 'weekly');
   assert.equal(document.getElementById('discovery-reminder-save').disabled, true);
 });
+
+test('switching languages updates reminder status without changing the saved choice', async () => {
+  const { context, document } = setup();
+  let release;
+  context.planningRequest = async (url, options) => options.method === 'PUT'
+    ? new Promise(resolve => { release = resolve; })
+    : { frequency: 'off' };
+  vm.runInNewContext(extract('    let revisionRappelDecouverte =', '    function basculerFormulaire('), context);
+  await context.chargerRappelDecouverte();
+  const select = document.getElementById('discovery-reminder-frequency');
+  const status = document.getElementById('discovery-reminder-status');
+  select.value = 'weekly';
+  const saving = context.enregistrerRappelDecouverte();
+  context.window.generationLiaisonTranslate = text => ({
+    'Enregistrement…': 'Saving…',
+    'Votre rappel est enregistré.': 'Your reminder is saved.'
+  }[text] || text);
+  context.actualiserLangueRappelDecouverte();
+  assert.equal(status.textContent, 'Saving…');
+  assert.equal(select.value, 'weekly');
+  assert.equal(select.disabled, true);
+  release({ frequency: 'weekly' });
+  await saving;
+  assert.equal(status.textContent, 'Your reminder is saved.');
+  context.window.generationLiaisonTranslate = text => text;
+  context.actualiserLangueRappelDecouverte();
+  assert.equal(status.textContent, 'Votre rappel est enregistré.');
+  assert.equal(select.value, 'weekly');
+  assert.equal(select.disabled, false);
+  context.console = { error() {} };
+  context.planningRequest = async () => { throw new Error('offline'); };
+  await context.chargerRappelDecouverte();
+  context.window.generationLiaisonTranslate = text => ({
+    'Impossible de charger le rappel. Réessayez.': 'Unable to load the reminder. Try again.'
+  }[text] || text);
+  context.actualiserLangueRappelDecouverte();
+  assert.equal(status.textContent, 'Unable to load the reminder. Try again.');
+  assert.equal(select.disabled, true);
+});

@@ -50,6 +50,7 @@
   <script src="/accessibility-controls.js" defer></script>
   <script src="/help-bubbles.js" defer></script>
   <script src="/homepage-analytics.js" defer></script>
+  <script src="/homepage-music.js" defer></script>
   <style>
     :root {
       --bg: #f4f7f6;
@@ -1342,7 +1343,33 @@
       background: #f0f8f3;
     }
     .homepage-music p { margin: 0 0 8px; }
-    .homepage-music audio { display: block; width: min(100%, 360px); margin: 0 auto; }
+    .homepage-music-controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px 16px;
+      margin-bottom: 8px;
+    }
+    .homepage-music-controls button,
+    .homepage-music-controls input {
+      min-height: 44px;
+    }
+    .homepage-music-controls button {
+      border: 1px solid #17684f;
+      border-radius: 999px;
+      background: #17684f;
+      color: #fff;
+      padding: 10px 18px;
+      font-weight: 700;
+    }
+    .homepage-music-controls label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+    }
+    .homepage-music audio { display: none; }
     .homepage-music a {
       display: inline-flex;
       align-items: center;
@@ -2103,8 +2130,17 @@
     <nav class="audience-footer-help" aria-label="Raccourcis"><a href="/centre-aide.html">Centre d’aide</a><a href="/reset-password.html">Mot de passe oublié ?</a><a href="#homepage-music">Musique : lecture et pause</a><a href="/discover-en.html" lang="en">Discover in English</a></nav>
     <div class="homepage-music" id="homepage-music" tabindex="-1">
       <p id="homepage-music-label"><strong>Musique d’accueil</strong></p>
-      <p>La musique se répète. Si elle ne démarre pas automatiquement, utilisez le lecteur pour l’écouter ou la mettre en pause.</p>
-      <audio controls autoplay loop preload="metadata" aria-labelledby="homepage-music-label" src="/homepage-audio/musique-generation-liaison-note-aigue.mp3">
+      <p id="homepage-music-status" role="status" aria-live="polite">La musique démarre seulement après votre choix. Une pause d’une seconde séparera chaque passage.</p>
+      <div class="homepage-music-controls">
+        <button type="button" id="homepage-music-toggle" aria-pressed="false" aria-controls="homepage-music-primary">Écouter la musique</button>
+        <label for="homepage-music-volume">Volume
+          <input id="homepage-music-volume" type="range" min="0" max="100" value="35">
+        </label>
+      </div>
+      <audio id="homepage-music-primary" preload="auto" aria-labelledby="homepage-music-label" src="/homepage-audio/musique-generation-liaison-note-aigue.mp3">
+        Votre navigateur ne prend pas en charge le lecteur audio.
+      </audio>
+      <audio id="homepage-music-secondary" preload="auto" aria-hidden="true" src="/homepage-audio/musique-generation-liaison-note-aigue.mp3">
         Votre navigateur ne prend pas en charge le lecteur audio.
       </audio>
       <a href="#main-content">Retour en haut de page</a>

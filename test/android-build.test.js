@@ -14,6 +14,7 @@ test('web builds require current downloads and native assets omit downloadable b
       'presentation-senior.html', 'presentation-proches.html', 'presentation-intervenants.html', 'presentation-residences.html', 'presentation.css',
       'reset-password.html', 'admin.html', 'privacy-policy.html', 'cgu.html', 'cgv.html',
       'language.js', 'discovery-catalog.js', 'recipe-details.js', 'recipe-guide.js', 'manifest.webmanifest', 'ads.txt', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'help-bubbles.js',
+      'homepage-music.js',
       'homepage-images', 'riddle-images', 'recipe-images', 'push-service-worker.js', 'scripts', 'docs'
     ]) {
       fs.cpSync(path.join(root, entry), path.join(fixture, entry), { recursive: true });
@@ -35,6 +36,8 @@ test('web builds require current downloads and native assets omit downloadable b
       assert.deepEqual(fs.readFileSync(path.join(fixture, 'dist', 'homepage-audio', musicFile)),
         fs.readFileSync(path.join(root, 'marketing', musicFile)));
       assert.deepEqual(fs.readdirSync(path.join(fixture, 'dist', 'homepage-audio')), [musicFile]);
+      assert.deepEqual(fs.readFileSync(path.join(fixture, 'dist', 'homepage-music.js')),
+        fs.readFileSync(path.join(root, 'homepage-music.js')));
       assert.equal(fs.existsSync(path.join(fixture, 'dist', 'marketing')), false);
     };
     const assertRecipes = () => {

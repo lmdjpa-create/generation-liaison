@@ -73,6 +73,7 @@ before(async () => {
     }
   };
   process.env.DATABASE_URL = 'postgresql://isolated-test';
+  process.env.LOST_PERSON_REAL_FEATURE_ENABLED = 'true';
   process.env.ADMIN_EMAILS = 'admin@example.test,chat-admin@example.test,photo-admin@example.test,monitor-admin@example.test,establishment-admin@example.test,establishment-admin-2@example.test,care-admin@example.test,closure-admin@example.test,access-admin@example.test,provision-admin@example.test,overview-admin@example.test,broadcast-admin@example.test,tablet-admin@example.test,tablet-details-admin@example.test';
   process.env.ADMIN_ACCESS_CODE = adminCode;
   process.env.ADMIN_READONLY_EMAILS = 'rights-read@example.test,rights-pending@example.test';
@@ -144,6 +145,33 @@ async function register(email, role, isLegalGuardian = false) {
   assert.equal(result.status, 201, JSON.stringify(result.data));
   return result.data;
 }
+
+test('unfinished lost-person routes remain disabled even when configured on', async () => {
+  const senior = await register('lost-person-disabled@example.test', 'senior');
+  const eventId = randomUUID();
+  const status = await request('/api/lost-person/status', { user: senior });
+  assert.equal(status.status, 200);
+  assert.deepEqual(status.data, { enabled: false, active: false });
+
+  for (const [path, method, body] of [
+    ['/api/lost-person/consent', 'PUT', { consented: true, consentVersion: '1' }],
+    ['/api/lost-person/events', 'POST', {}],
+    [`/api/lost-person/events/${eventId}/positions`, 'POST', {
+      latitude: 48, longitude: 2, accuracyMeters: 10, capturedAt: new Date().toISOString(), source: 'device'
+    }],
+    [`/api/lost-person/events/${eventId}/close`, 'POST', { reason: 'cancelled' }]
+  ]) {
+    const response = await request(path, { user: senior, method, body });
+    assert.equal(response.status, 503, path);
+    assert.equal(response.data.enabled, false, path);
+  }
+  const { rows } = await db.query(
+    `SELECT (SELECT COUNT(*) FROM app_lost_person_events WHERE senior_user_id = $1)::int AS events,
+            (SELECT COUNT(*) FROM app_lost_person_consent WHERE senior_user_id = $1)::int AS consents`,
+    [senior.user.id]
+  );
+  assert.deepEqual(rows[0], { events: 0, consents: 0 });
+});
 
 test('full senior home exposes meal responses and video calls even with a saved simplified preference',
   { skip: !browserPath, timeout: 60000 }, async t => {
@@ -422,6 +450,11 @@ test('senior discovers an activity, prepares sharing and controls reminders in a
     await page.click('#discovery-reminder-save');
     await page.wait("document.getElementById('discovery-reminder-status').textContent.includes('enregistré')");
     assert.equal((await request('/api/account/discovery-reminder', { user: account })).data.frequency, 'weekly');
+    await page.evaluate("window.generationLiaisonSetLanguage('en')");
+    assert.equal(await page.text('#discovery-reminder-status'), 'Your reminder is saved.');
+    assert.equal(await page.evaluate("document.getElementById('discovery-reminder-frequency').value"), 'weekly');
+    await page.evaluate("window.generationLiaisonSetLanguage('fr')");
+    assert.equal(await page.text('#discovery-reminder-status'), 'Votre rappel est enregistré.');
     await page.select('#discovery-reminder-frequency', 'off');
     await page.click('#discovery-reminder-save');
     await page.wait("document.getElementById('discovery-reminder-status').textContent.includes('enregistré')");

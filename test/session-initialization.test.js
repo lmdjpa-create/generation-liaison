@@ -75,7 +75,7 @@ function createApp(response) {
     configurerExplicationsSenior() {},
     afficherChampsInscriptionProfessionnel() { calls.push({ registrationRole: element('reg-role').value }); },
     afficherProchainRendezVous() {}, refreshReadAloudButtons() {}, traduireTextesJeux() {},
-    actualiserRecetteDuJour() {}, actualiserTextesEtapeInscription() {}, actualiserLangueBienEtre() {}, actualiserLangueDecouverte() {},
+    actualiserRecetteDuJour() {}, actualiserTextesEtapeInscription() {}, actualiserLangueBienEtre() {}, actualiserLangueDecouverte() {}, actualiserLangueRappelDecouverte() {},
     actualiserLanguePropositionTache() {}, actualiserCompteursNotesTache() {}, actualiserLangueAgenda() {}, actualiserLangueRappelsAgenda() {},
     actualiserLangueReglagesGoogle() {}, actualiserLangueNotifications() {}, actualiserLangueAvisVisites() {},
     synchroniserLangueAbonnementPush() {},
@@ -908,7 +908,8 @@ function createLogout(push) {
     'afficherProchainRendezVous', 'reinitialiserTachesPartagees', 'reinitialiserAnnuairePartage',
     'actualiserCompteurNotifications', 'reinitialiserContactEtablissement', 'actualiserConfirmationInscription',
     'afficherEtapeInscription', 'actualiserLieuInscription', 'reinitialiserCommuneCompte',
-    'afficherChampsInscriptionProfessionnel', 'basculerFormulaire'
+    'afficherChampsInscriptionProfessionnel', 'basculerFormulaire',
+    'afficherVoyantFictif', 'fermerAidePerduFictive'
   ];
   const context = {
     ...Object.fromEntries(noops.map(name => [name, () => {}])),
@@ -930,6 +931,7 @@ function createLogout(push) {
     notificationPreferencesSession: { userId: 'old-user', role: 'senior', authorization: 'Bearer old-token' },
     authHeaders: () => ({ Authorization: 'Bearer old-token' }),
     authenticatedViewRevision: 0, homeVisitQrRevision: 0, louisPermissionRevision: 0, louisProfileRevisions: {},
+    localisationFictiveRevision: 0, localisationFictiveSession: null, destinataireAlerteFictive: null,
     planningRefreshTimer: null, announcementRefreshTimer: null, announcementLoadId: 0,
     associationLoadId: 0, establishmentOverviewLoadId: 0, wellbeingLoadId: 0, aidantSummaryLoadId: 0,
     historyLoadId: 0, nextVisitLoadId: 0, directoryLoadId: 0, notificationLoadId: 0,
