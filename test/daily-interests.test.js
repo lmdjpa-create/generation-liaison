@@ -37,6 +37,7 @@ function setup() {
     etatAccueilPersonnalise: new Map(),
     revisionRappelDecouverte: 0,
     enregistrementRappelDecouverte: false,
+    messageRappelDecouverte: '',
     document: { getElementById: node },
     window: { GenerationLiaisonDiscoveryCatalog: catalog, generationLiaisonTranslate: value => value, generationLiaisonTranslateError: (message, fallback) => message || fallback },
     connectedUser: { id: 'one', role: 'senior' },
@@ -114,7 +115,9 @@ test('continuing without preferences records the choice and does not ask again o
   await context.chargerCentresInteret(context.connectedUser);
   await context.enregistrerCentresInteret(form(['nature'], 'chat'), true);
   assert.deepEqual(saved, { interests: [], text: '' });
+  context.messageRappelDecouverte = 'Votre rappel est enregistré.';
   context.reinitialiserCentresInteret();
+  assert.equal(context.messageRappelDecouverte, '');
   await context.chargerCentresInteret(context.connectedUser);
   assert.equal(node('interests-onboarding-senior').hidden, true);
   assert.equal(node('settings-interests').hidden, false);

@@ -5421,26 +5421,36 @@
 
     let revisionRappelDecouverte = 0;
     let enregistrementRappelDecouverte = false;
+    let messageRappelDecouverte = '';
+    function actualiserLangueRappelDecouverte() {
+        document.getElementById('discovery-reminder-status').textContent =
+            messageRappelDecouverte ? window.generationLiaisonTranslate(messageRappelDecouverte) : '';
+    }
+
+    function afficherMessageRappelDecouverte(message) {
+        messageRappelDecouverte = message;
+        actualiserLangueRappelDecouverte();
+    }
+
     async function chargerRappelDecouverte() {
         const user = connectedUser;
         if (!user || !['senior', 'aidant'].includes(user.role) || enregistrementRappelDecouverte) return;
         const revision = ++revisionRappelDecouverte;
         const select = document.getElementById('discovery-reminder-frequency');
         const button = document.getElementById('discovery-reminder-save');
-        const status = document.getElementById('discovery-reminder-status');
         select.disabled = button.disabled = true;
-        status.textContent = window.generationLiaisonTranslate('Chargement du rappel…');
+        afficherMessageRappelDecouverte('Chargement du rappel…');
         try {
             const result = await planningRequest('/api/account/discovery-reminder', { includeSenior: false });
             if (connectedUser?.id !== user.id || revision !== revisionRappelDecouverte) return;
             if (!['off', 'daily', 'weekly'].includes(result.frequency)) throw new Error('Fréquence de rappel invalide.');
             select.value = result.frequency;
             select.disabled = button.disabled = false;
-            status.textContent = '';
+            afficherMessageRappelDecouverte('');
         } catch (error) {
             if (connectedUser?.id !== user.id || revision !== revisionRappelDecouverte) return;
             console.error('Chargement du rappel impossible :', error);
-            status.textContent = window.generationLiaisonTranslate('Impossible de charger le rappel. Réessayez.');
+            afficherMessageRappelDecouverte('Impossible de charger le rappel. Réessayez.');
         }
     }
 
@@ -5449,12 +5459,11 @@
         if (!user || !['senior', 'aidant'].includes(user.role) || enregistrementRappelDecouverte) return;
         const select = document.getElementById('discovery-reminder-frequency');
         const button = document.getElementById('discovery-reminder-save');
-        const status = document.getElementById('discovery-reminder-status');
         if (button.disabled || !['off', 'daily', 'weekly'].includes(select.value)) return;
         const revision = ++revisionRappelDecouverte;
         enregistrementRappelDecouverte = true;
         select.disabled = button.disabled = true;
-        status.textContent = window.generationLiaisonTranslate('Enregistrement…');
+        afficherMessageRappelDecouverte('Enregistrement…');
         try {
             const result = await planningRequest('/api/account/discovery-reminder', {
                 includeSenior: false, method: 'PUT', body: { frequency: select.value }
@@ -5463,11 +5472,11 @@
             if (!['off', 'daily', 'weekly'].includes(result.frequency)) throw new Error('Fréquence de rappel invalide.');
             select.value = result.frequency;
             select.disabled = button.disabled = false;
-            status.textContent = window.generationLiaisonTranslate('Votre rappel est enregistré.');
+            afficherMessageRappelDecouverte('Votre rappel est enregistré.');
         } catch (error) {
             if (connectedUser?.id !== user.id || revision !== revisionRappelDecouverte) return;
             console.error('Enregistrement du rappel impossible :', error);
-            status.textContent = window.generationLiaisonTranslate('Impossible d’enregistrer le rappel. Rechargez le réglage.');
+            afficherMessageRappelDecouverte('Impossible d’enregistrer le rappel. Rechargez le réglage.');
         } finally {
             if (revision === revisionRappelDecouverte) enregistrementRappelDecouverte = false;
         }
@@ -6966,6 +6975,7 @@
         etatAccueilPersonnalise.clear();
         revisionRappelDecouverte++;
         enregistrementRappelDecouverte = false;
+        messageRappelDecouverte = '';
         document.getElementById('discovery-reminder-frequency').disabled = true;
         document.getElementById('discovery-reminder-save').disabled = true;
         document.getElementById('discovery-reminder-status').textContent = '';
@@ -21399,6 +21409,7 @@
         window.addEventListener('generationliaisonlanguagechange', traduireTextesJeux);
         window.addEventListener('generationliaisonlanguagechange', actualiserRecetteDuJour);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueDecouverte);
+        window.addEventListener('generationliaisonlanguagechange', actualiserLangueRappelDecouverte);
         window.addEventListener('generationliaisonlanguagechange', actualiserTextesEtapeInscription);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueBienEtre);
         window.addEventListener('generationliaisonlanguagechange', actualiserLanguePropositionTache);

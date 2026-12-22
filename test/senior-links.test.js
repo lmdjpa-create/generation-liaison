@@ -450,6 +450,11 @@ test('senior discovers an activity, prepares sharing and controls reminders in a
     await page.click('#discovery-reminder-save');
     await page.wait("document.getElementById('discovery-reminder-status').textContent.includes('enregistré')");
     assert.equal((await request('/api/account/discovery-reminder', { user: account })).data.frequency, 'weekly');
+    await page.evaluate("window.generationLiaisonSetLanguage('en')");
+    assert.equal(await page.text('#discovery-reminder-status'), 'Your reminder is saved.');
+    assert.equal(await page.evaluate("document.getElementById('discovery-reminder-frequency').value"), 'weekly');
+    await page.evaluate("window.generationLiaisonSetLanguage('fr')");
+    assert.equal(await page.text('#discovery-reminder-status'), 'Votre rappel est enregistré.');
     await page.select('#discovery-reminder-frequency', 'off');
     await page.click('#discovery-reminder-save');
     await page.wait("document.getElementById('discovery-reminder-status').textContent.includes('enregistré')");
