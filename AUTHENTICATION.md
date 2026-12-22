@@ -369,7 +369,7 @@ Synchronization is off by default and can be paused in the Agenda. Pausing leave
 
 ## Local demonstration
 
-The isolated local demo chooser offers a clearly labelled, read-only health-record mockup with fictional placeholders. The mockup has no forms, storage, patient data or health-record backend and does not make the planned health record available.
+The isolated local demo offers a fictional health-record prototype to its pre-seeded caregiver, professional and care-staff accounts. Appointments, treatments, notes and text-only documents can be added, edited and deleted; changes stay in the current browser tab's session storage and can be seen when switching between those demo accounts in the same tab. Unsaved entries prompt before being discarded, and the form is locked while saving. No real data or file uploads are permitted. There is no health-record backend, cross-device synchronization or Doctolib integration. This prototype does not make a real health record available.
 
 ## Administrator desktop access
 

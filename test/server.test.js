@@ -795,6 +795,15 @@ test('emergency calls require a second confirmation and provide a phone dialer a
   assert.match(serverSource, /app\.post\('\/api\/wellbeing\/check-in\/:checkinId\/safety-response'/);
   assert.match(serverSource, /app\.post\('\/api\/wellbeing\/check-in\/:checkinId\/emergency-alert'/);
   assert.match(serverSource, /confirmationMethod === 'voice'/);
+  assert.match(serverSource, /LOST_PERSON_REAL_FEATURE_ENABLED/);
+  assert.match(serverSource, /La localisation et les alertes réelles ne sont pas activées/);
+  assert.match(serverSource, /app\.put\('\/api\/lost-person\/consent'/);
+  assert.match(serverSource, /app\.post\('\/api\/lost-person\/events'/);
+  assert.match(serverSource, /app\.post\('\/api\/lost-person\/events\/:eventId\/positions'/);
+  assert.match(serverSource, /app\.post\('\/api\/lost-person\/events\/:eventId\/close'/);
+  assert.match(serverSource, /establishment_care_consent consent/);
+  assert.match(serverSource, /'establishment'::varchar AS recipient_kind/);
+  assert.match(serverSource, /establishment_subscription_active = TRUE/);
 });
 
 test('builds Android with the configured HTTPS API origin', () => {

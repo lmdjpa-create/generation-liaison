@@ -49,6 +49,8 @@ require('dotenv').config();
 
 const app = express();
 const SENIOR_GENERATIVE_CHAT_ENABLED = false;
+const LOST_PERSON_REAL_FEATURE_ENABLED =
+  process.env.LOST_PERSON_REAL_FEATURE_ENABLED === 'true';
 const pool = process.env.DATABASE_URL
   ? new Pool({
       connectionString: process.env.DATABASE_URL,
@@ -572,6 +574,233 @@ app.post('/api/emergency-alert', requireAuth, async (req, res) => {
     sendApiError(res, error, 'Impossible de préparer les notifications aux aidants.');
   } finally {
     client?.release();
+  }
+});
+
+function realLostPersonFeatureDisabled(res) {
+  res.set('Cache-Control', 'private, no-store');
+  return res.status(503).json({
+    error: 'La localisation et les alertes réelles ne sont pas activées.',
+    enabled: false
+  });
+}
+
+app.get('/api/lost-person/status', requireAuth, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  if (!['senior', 'aidant', 'establishment'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Ce dispositif est réservé aux seniors, aidants et établissements.' });
+  }
+  if (!LOST_PERSON_REAL_FEATURE_ENABLED) {
+    return res.json({ enabled: false, active: false });
+  }
+  try {
+    const where = req.authUser.role === 'senior'
+      ? 'WHERE senior_user_id = $1'
+      : 'WHERE id IN (SELECT event_id FROM app_lost_person_recipients WHERE recipient_user_id = $1)';
+    const { rows } = await pool.query(
+      `SELECT id, status, opened_at, closed_at, expires_at
+       FROM app_lost_person_events
+       ${where}
+       ORDER BY opened_at DESC LIMIT 1`,
+      [req.authUser.id]
+    );
+    const event = rows[0] || null;
+    res.json({ enabled: true, active: event?.status === 'active', event });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de lire l’état du dispositif réel.');
+  }
+});
+
+app.put('/api/lost-person/consent', requireAuth, async (req, res) => {
+  if (!LOST_PERSON_REAL_FEATURE_ENABLED) return realLostPersonFeatureDisabled(res);
+  if (req.authUser.role !== 'senior') {
+    return res.status(403).json({ error: 'Le consentement est réservé au senior concerné.' });
+  }
+  const { consented, consentVersion } = req.body || {};
+  if (typeof consented !== 'boolean' || typeof consentVersion !== 'string' ||
+      !consentVersion.trim() || consentVersion.trim().length > 32) {
+    return res.status(400).json({ error: 'Consentement ou version de consentement invalide.' });
+  }
+  try {
+    await pool.query(
+      `INSERT INTO app_lost_person_consent
+       (senior_user_id, consented, consented_at, revoked_at, consent_version)
+       VALUES ($1, $2, CASE WHEN $2 THEN CURRENT_TIMESTAMP ELSE NULL END,
+               CASE WHEN $2 THEN NULL ELSE CURRENT_TIMESTAMP END, $3)
+       ON CONFLICT (senior_user_id) DO UPDATE SET
+         consented = EXCLUDED.consented,
+         consented_at = CASE WHEN EXCLUDED.consented THEN COALESCE(app_lost_person_consent.consented_at, CURRENT_TIMESTAMP) ELSE app_lost_person_consent.consented_at END,
+         revoked_at = CASE WHEN EXCLUDED.consented THEN NULL ELSE CURRENT_TIMESTAMP END,
+         consent_version = EXCLUDED.consent_version,
+         updated_at = CURRENT_TIMESTAMP`,
+      [req.authUser.id, consented, consentVersion.trim()]
+    );
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ consented, consentVersion: consentVersion.trim() });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible d’enregistrer le consentement.');
+  }
+});
+
+app.post('/api/lost-person/events', requireAuth, async (req, res) => {
+  if (!LOST_PERSON_REAL_FEATURE_ENABLED) return realLostPersonFeatureDisabled(res);
+  if (req.authUser.role !== 'senior') {
+    return res.status(403).json({ error: 'Seul le senior peut déclencher son suivi.' });
+  }
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const { rows: consentRows } = await client.query(
+      `SELECT consented, consent_version
+       FROM app_lost_person_consent
+       WHERE senior_user_id = $1 AND consented = TRUE
+       FOR SHARE`,
+      [req.authUser.id]
+    );
+    const consent = consentRows[0];
+    if (!consent) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'Un consentement réel est requis avant le déclenchement.' });
+    }
+    const { rows: activeRows } = await client.query(
+      `SELECT id FROM app_lost_person_events
+       WHERE senior_user_id = $1 AND status = 'active' AND expires_at > CURRENT_TIMESTAMP
+       LIMIT 1 FOR UPDATE`,
+      [req.authUser.id]
+    );
+    if (activeRows[0]) {
+      await client.query('COMMIT');
+      res.set('Cache-Control', 'private, no-store');
+      return res.status(200).json({ eventId: activeRows[0].id, active: true });
+    }
+    const eventId = randomUUID();
+    await client.query(
+      `INSERT INTO app_lost_person_events
+       (id, senior_user_id, status, expires_at, consent_version)
+       VALUES ($1, $2, 'active', CURRENT_TIMESTAMP + INTERVAL '24 hours', $3)`,
+      [eventId, req.authUser.id, consent.consent_version]
+    );
+    const { rows: aidants } = await client.query(
+      `SELECT recipient_id, recipient_kind
+       FROM (
+         SELECT link.aidant_user_id AS recipient_id, 'aidant'::varchar AS recipient_kind
+         FROM app_aidant_senior_links link
+         JOIN app_users aidant ON aidant.id = link.aidant_user_id
+         WHERE link.senior_profile_id = (SELECT senior_id FROM app_users WHERE id = $1)
+           AND link.suspended_at IS NULL AND aidant.is_active = TRUE
+         UNION
+         SELECT consent.establishment_user_id AS recipient_id,
+                'establishment'::varchar AS recipient_kind
+         FROM establishment_care_consent consent
+         JOIN app_users establishment ON establishment.id = consent.establishment_user_id
+         WHERE consent.resident_user_id = $1
+           AND consent.consented_at IS NOT NULL
+           AND consent.revoked_at IS NULL
+           AND establishment.is_active = TRUE
+           AND establishment.establishment_subscription_active = TRUE
+       ) recipients`,
+      [req.authUser.id]
+    );
+    for (const recipient of aidants) {
+      await client.query(
+        `INSERT INTO app_lost_person_recipients
+         (event_id, recipient_user_id, recipient_kind)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (event_id, recipient_user_id) DO NOTHING`,
+        [eventId, recipient.recipient_id, recipient.recipient_kind]
+      );
+    }
+    await client.query('COMMIT');
+    res.set('Cache-Control', 'private, no-store');
+    res.status(201).json({ eventId, active: true, expiresInMinutes: 1440 });
+  } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    sendApiError(res, error, 'Impossible de déclencher le dispositif réel.');
+  } finally {
+    client?.release();
+  }
+});
+
+app.post('/api/lost-person/events/:eventId/positions', requireAuth, async (req, res) => {
+  if (!LOST_PERSON_REAL_FEATURE_ENABLED) return realLostPersonFeatureDisabled(res);
+  if (!isValidUuid(req.params.eventId)) return res.status(400).json({ error: 'Identifiant d’événement invalide.' });
+  const { latitude, longitude, accuracyMeters, capturedAt, source } = req.body || {};
+  if (!hasValidCoordinates(latitude, longitude) ||
+      typeof accuracyMeters !== 'number' || !Number.isFinite(accuracyMeters) || accuracyMeters < 0 ||
+      typeof capturedAt !== 'string' || !Number.isFinite(Date.parse(capturedAt)) ||
+      !['device', 'address'].includes(source)) {
+    return res.status(400).json({ error: 'Position, précision ou heure invalide.' });
+  }
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `SELECT id
+       FROM app_lost_person_events
+       WHERE id = $1 AND senior_user_id = $2 AND status = 'active'
+         AND expires_at > CURRENT_TIMESTAMP
+       FOR UPDATE`,
+      [req.params.eventId, req.authUser.id]
+    );
+    if (!rows[0]) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Cette alerte n’est plus active.' });
+    }
+    const positionId = randomUUID();
+    await client.query(
+      `INSERT INTO app_lost_person_positions
+       (id, event_id, latitude, longitude, accuracy_meters, captured_at, source)
+       VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7)`,
+      [positionId, req.params.eventId, latitude, longitude, accuracyMeters, capturedAt, source]
+    );
+    await client.query('COMMIT');
+    res.set('Cache-Control', 'private, no-store');
+    res.status(201).json({ positionId, capturedAt });
+  } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    sendApiError(res, error, 'Impossible d’enregistrer la position.');
+  } finally {
+    client?.release();
+  }
+});
+
+app.post('/api/lost-person/events/:eventId/close', requireAuth, async (req, res) => {
+  if (!LOST_PERSON_REAL_FEATURE_ENABLED) return realLostPersonFeatureDisabled(res);
+  if (!isValidUuid(req.params.eventId)) return res.status(400).json({ error: 'Identifiant d’événement invalide.' });
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 32) : '';
+  if (!['found', 'cancelled', 'expired', 'administrator'].includes(reason)) {
+    return res.status(400).json({ error: 'Motif de clôture invalide.' });
+  }
+  try {
+    const { rows } = await pool.query(
+      `UPDATE app_lost_person_events event
+       SET status = 'closed', closed_at = CURRENT_TIMESTAMP, closed_by = $2, close_reason = $3
+       WHERE event.id = $1
+         AND event.status = 'active'
+         AND (
+           event.senior_user_id = $2
+           OR EXISTS (
+             SELECT 1 FROM app_lost_person_recipients recipient
+             WHERE recipient.event_id = event.id
+               AND recipient.recipient_user_id = $2
+           )
+         )
+       RETURNING id, status, closed_at`,
+      [req.params.eventId, req.authUser.id, reason]
+    );
+    if (!rows[0]) return res.status(409).json({ error: 'Cette alerte ne peut pas être clôturée par ce compte.' });
+    await pool.query(
+      `UPDATE app_lost_person_recipients
+       SET delivery_status = 'closed'
+       WHERE event_id = $1`,
+      [req.params.eventId]
+    );
+    res.set('Cache-Control', 'private, no-store');
+    res.json(rows[0]);
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de clôturer la demande.');
   }
 });
 

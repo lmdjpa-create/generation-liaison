@@ -18,6 +18,17 @@
     .health-grid article { padding: .8rem; border: 1px solid #dce8e1; border-radius: .6rem; background: #f7faf8; }
     .health-grid h3 { margin: 0 0 .4rem; }
     .health-grid p { margin: 0; }
+    .health-grid ul { padding: 0; list-style: none; }
+    .health-grid li { border-top: 1px solid #dce8e1; padding: .8rem 0; overflow-wrap: anywhere; }
+    .health-grid li button, .health-actions button { margin: .4rem .3rem 0 0; }
+    .health-grid details p { white-space: pre-wrap; }
+    .health-form { margin-top: 1rem; }
+    .health-form fieldset { display: grid; gap: .5rem; border: 0; padding: 0; min-width: 0; }
+    .health-form input, .health-form select, .health-form textarea { box-sizing: border-box; width: 100%; padding: .7rem; font: inherit; }
+    .health-form textarea { min-height: 6rem; }
+    .location-map { margin: 1rem 0; }
+    .location-map svg { display: block; width: 100%; max-width: 35rem; height: auto; border: 1px solid #81928a; border-radius: .6rem; background: #e9f1e7; }
+    .location-alert-indicator { display: inline-block; width: 1rem; height: 1rem; margin-right: .4rem; border: 2px solid #6f1117; border-radius: 50%; background: #b31b25; vertical-align: middle; }
     :focus-visible { outline: 3px solid #163b72; outline-offset: 3px; }
   </style>
 </head>
@@ -27,6 +38,7 @@
   <h1>Espaces de démonstration locale</h1>
   <p>Les vraies interfaces utilisent ici uniquement des comptes fictifs, sur une base temporaire séparée. Ne saisissez aucune donnée réelle. Les changements disparaissent à la suppression du bac à sable.</p>
   <p>Cette copie ne se met pas automatiquement à jour avec le site publié. Actualisez-la après chaque publication. Les liens externes peuvent quitter la démonstration.</p>
+  <p>Tous les comptes de cette démonstration utilisent l’adresse fictive obligatoire : <strong>12 allée du Nuage, 00000 Ville Imaginaire</strong>. Elle n’est pas enregistrée dans les comptes et ne correspond pas à une adresse réelle.</p>
   <div class="roles">
     <button type="button" data-role="senior">Senior</button>
     <button type="button" data-role="resident">Résident en établissement</button>
@@ -36,31 +48,88 @@
     <button type="button" data-role="establishment">Entreprise / résidence</button>
     <button type="button" data-role="staff">Soignant en établissement</button>
     <button type="button" data-role="admin">Administration</button>
-    <button type="button" id="open-health-preview">🩺 Carnet de santé (maquette fictive)</button>
+    <button type="button" id="open-health-preview">🩺 Carnet de santé fictif</button>
+    <button type="button" id="open-location-preview">Retrouver une personne — démonstration</button>
   </div>
   <p id="status" role="status" aria-live="polite"></p>
  </section>
  <section id="health-preview" hidden>
   <button type="button" id="health-preview-back">← Espaces de démonstration</button>
+  <a href="/app-mobile.html" id="health-return-app">Retour à mon espace fictif</a>
   <h1 tabindex="-1" id="health-preview-title">Carnet de santé — Exemple fictif</h1>
-  <p class="health-notice"><strong>Maquette fictive en lecture seule.</strong> Le carnet de santé n’est pas encore disponible. Cette présentation n’enregistre aucune donnée et ne donne accès à aucun dossier réel. Ne saisissez pas de données de santé dans le carnet actuel.</p>
+  <p class="health-notice"><strong>Démonstration fictive uniquement.</strong> Ne saisissez aucune donnée réelle. Les modifications restent dans cet onglet pour la session et ne sont ni synchronisées ni enregistrées dans un dossier médical. Ce prototype ne constitue pas un carnet de santé disponible pour les patients.</p>
   <p>Personne accompagnée : Alex Exemple</p>
+  <p id="health-user"></p>
   <div class="health-grid">
-    <article><h3>📅 Rendez-vous</h3><p>Une consultation fictive apparaît ici.</p></article>
-    <article><h3>📄 Documents</h3><p>Un document fictif apparaît ici, sans fichier à ouvrir.</p></article>
-    <article><h3>💊 Traitements</h3><p>Un suivi fictif apparaît ici, sans traitement réel.</p></article>
-    <article><h3>📋 Informations importantes</h3><p>Des informations fictives apparaissent ici.</p></article>
+    <article><h3>📅 Rendez-vous <span id="health-count-appointments"></span></h3><ul id="health-appointments"></ul><button type="button" data-health-add="appointments">Ajouter un rendez-vous fictif</button></article>
+    <article><h3>📄 Documents fictifs <span id="health-count-documents"></span></h3><ul id="health-documents"></ul><button type="button" data-health-add="documents">Ajouter un document fictif</button></article>
+    <article><h3>💊 Traitements <span id="health-count-treatments"></span></h3><ul id="health-treatments"></ul><button type="button" data-health-add="treatments">Ajouter un traitement fictif</button></article>
+    <article><h3>📋 Informations importantes <span id="health-count-information"></span></h3><ul id="health-information"></ul><button type="button" data-health-add="information">Ajouter une information fictive</button></article>
   </div>
-  <p>Les fonctionnalités, les conditions d’accès et la disponibilité du futur carnet restent à définir.</p>
+  <p>La connexion à Doctolib n’est pas disponible dans cette démonstration : aucune ordonnance n’est récupérée automatiquement.</p>
+  <form class="health-form" id="health-form">
+    <fieldset id="health-fields">
+    <h2 id="health-form-title">Ajouter une information fictive</h2>
+    <label for="health-category">Rubrique</label>
+    <select id="health-category" required>
+      <option value="appointments">Rendez-vous</option>
+      <option value="documents">Document fictif</option>
+      <option value="treatments">Traitement</option>
+      <option value="information">Information importante</option>
+    </select>
+    <label for="health-title" id="health-title-label">Titre du rendez-vous fictif</label>
+    <input id="health-title" maxlength="120" required>
+    <label for="health-date" id="health-date-label">Date du rendez-vous fictif</label>
+    <input type="date" id="health-date">
+    <label for="health-content" id="health-content-label">Détails fictifs du rendez-vous</label>
+    <textarea id="health-content" maxlength="2000" required></textarea>
+    <p id="health-document-help" hidden>Les documents sont créés ici sous forme de texte fictif ; aucun fichier ne peut être importé.</p>
+    <div class="health-actions">
+      <button type="submit" id="health-save">Ajouter</button>
+      <button type="button" id="health-cancel" hidden>Annuler la modification</button>
+    </div>
+    </fieldset>
+  </form>
+  <p id="health-status" role="status" aria-live="polite"></p>
+ </section>
+ <section id="location-preview" hidden>
+  <button type="button" id="location-preview-back">← Espaces de démonstration</button>
+  <a href="/app-mobile.html">Retour à mon espace fictif</a>
+  <h1 tabindex="-1" id="location-preview-title">Retrouver une personne — exemple fictif</h1>
+  <p class="health-notice"><strong>Démonstration fictive uniquement.</strong> Aucun GPS, suivi, carte réelle, notification ou appel n’est activé. Ne saisissez aucune donnée réelle et n’utilisez pas cet exemple pour rechercher une personne.</p>
+  <p>En cas de disparition réelle ou de danger immédiat, contactez les services d’urgence ; en France, composez le 112.</p>
+  <article class="health-notice">
+    <h2>Scénario de recherche fictif</h2>
+    <p role="status" aria-live="polite"><span id="location-alert-indicator" class="location-alert-indicator" aria-hidden="true" hidden></span><span id="location-search-state">Aucune recherche fictive en cours.</span></p>
+    <button type="button" id="location-start-search">Simuler une recherche par un aidant ou directeur</button>
+    <button type="button" id="location-stop" hidden>Terminer la recherche fictive</button>
+    <p id="location-result" role="status" aria-live="polite">Aucune position fictive simulée.</p>
+    <figure id="location-map" class="location-map" hidden>
+      <svg viewBox="0 0 500 260" role="img" aria-labelledby="location-map-title">
+        <title id="location-map-title">Plan imaginaire avec repère fictif près d’un parc</title>
+        <rect x="0" y="0" width="500" height="260" fill="#e9f1e7" />
+        <path d="M0 65 H500 M0 190 H500 M120 0 V260 M355 0 V260" stroke="#fff" stroke-width="24" />
+        <rect x="170" y="100" width="125" height="65" rx="8" fill="#b9dcb5" />
+        <text x="232" y="140" text-anchor="middle" fill="#18352e" font-size="18">Parc imaginaire</text>
+        <circle cx="330" cy="145" r="13" fill="#17684f" stroke="#fff" stroke-width="4" />
+      </svg>
+      <figcaption>Plan et repère entièrement imaginaires : aucune position ni précision réelle.</figcaption>
+    </figure>
+    <button type="button" id="location-simulate" hidden>Simuler une position fictive</button>
+    <button type="button" id="location-unavailable" hidden>Simuler une position indisponible</button>
+    <button type="button" id="location-reset" hidden>Effacer la position simulée</button>
+  </article>
+  <p>Une demande simulée depuis un compte senior fictif peut apparaître ici sur ce navigateur après son accord fictif. Aucun SOS ni aucune alerte réelle n’est envoyé. Ce scénario ne conserve aucune position et ne démontre ni l’accord d’une personne réelle ni un accès autorisé à ses données.</p>
  </section>
 </main>
 <script>
-  const accounts = {
+  const demoAddress = '12 allée du Nuage, 00000 Ville Imaginaire';
+  const accounts = Object.fromEntries(Object.entries({
     senior: 'alice.senior@example.test', resident: 'lou.resident@example.test',
     aidant: 'camille.aidant@example.test', guardian: 'dominique.tuteur@example.test',
     pro: 'alex.pro@example.test', establishment: 'residence@example.test',
     staff: 'sacha.soignant@example.test', admin: 'admin@example.test'
-  };
+  }).map(([role, email]) => [role, { email, address: demoAddress }]));
   const status = document.getElementById('status');
   async function verifierDemoLocale() {
     if (location.protocol !== 'http:' || location.hostname !== '127.0.0.1' || location.port !== '3081') {
@@ -69,12 +138,396 @@
     const marker = await fetch('/api/local-demo', { cache: 'no-store' });
     if (!marker.ok || (await marker.json()).localDemo !== true) throw new Error('L’application locale isolée n’est pas disponible.');
   }
+  const healthAccounts = {
+    'camille.aidant@example.test': 'aidant',
+    'dominique.tuteur@example.test': 'aidant',
+    'alex.pro@example.test': 'pro',
+    'sacha.soignant@example.test': 'staff'
+  };
+  const locationAccounts = {
+    'camille.aidant@example.test': 'aidant',
+    'dominique.tuteur@example.test': 'aidant',
+    'residence@example.test': 'establishment'
+  };
+  async function verifierCompteLocalisation(expectedToken) {
+    await verifierDemoLocale();
+    const token = localStorage.getItem('generation-liaison-mobile-session');
+    if (!token) throw new Error('Connectez-vous au compte fictif aidant ou directeur avant d’ouvrir cette démonstration.');
+    if (expectedToken && token !== expectedToken) throw new Error('Le compte fictif a changé. Rouvrez la démonstration.');
+    const response = await fetch('/api/auth/me', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+    if (!response.ok) throw new Error('Session fictive invalide ou expirée. Reconnectez-vous.');
+    const { user } = await response.json();
+    if (localStorage.getItem('generation-liaison-mobile-session') !== token) throw new Error('Le compte fictif a changé. Rouvrez la démonstration.');
+    if (!user || !Object.hasOwn(locationAccounts, user.email) || locationAccounts[user.email] !== user.role ||
+        !user.isActive || user.passwordChangeRequired ||
+        (user.isLegalGuardian && user.guardianVerificationStatus !== 'approved')) {
+      throw new Error('Cette démonstration est réservée aux comptes fictifs aidant et directeur autorisés.');
+    }
+    return token;
+  }
+  const locationPreview = document.getElementById('location-preview');
+  const locationResult = document.getElementById('location-result');
+  const locationMap = document.getElementById('location-map');
+  const locationInitialResult = 'Aucune position fictive simulée.';
+  const locationButtons = ['location-start-search', 'location-stop', 'location-simulate', 'location-unavailable', 'location-reset'].map(id => document.getElementById(id));
+  const locationAlertKey = 'generation-liaison-lost-demo-alert-v1';
+  let locationSessionToken = null;
+  let locationVersion = 0;
+  let locationOpeningRevision = 0;
+  let locationScenarioVersion = 0;
+  let locationScenario = null;
+  let locationLinkedId = null;
+  function lireAlerteFictive() {
+    const id = localStorage.getItem(locationAlertKey);
+    if (id === null) return null;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+      throw new Error('L’état de la simulation est illisible.');
+    }
+    return localStorage.getItem(`generation-liaison-location-demo-choice-${id}`) === 'accepted' ? id : null;
+  }
+  function afficherRechercheFictive(scenario, finished = false) {
+    locationScenarioVersion++;
+    locationScenario = scenario;
+    const active = scenario !== null;
+    const reason = scenario === 'linked'
+      ? 'demande simulée par un compte senior fictif'
+      : 'recherche simulée par un aidant ou directeur';
+    document.getElementById('location-search-state').textContent = active
+      ? `Alerte fictive en cours : ${reason}. Aucune alerte réelle n’a été envoyée.`
+      : finished
+        ? 'Aucune recherche fictive en cours. Recherche fictive terminée ; aucune intervention réelle confirmée.'
+        : 'Aucune recherche fictive en cours.';
+    document.getElementById('location-alert-indicator').hidden = !active;
+    document.getElementById('location-start-search').hidden = active;
+    for (const id of ['location-stop', 'location-simulate', 'location-unavailable', 'location-reset']) document.getElementById(id).hidden = !active;
+    locationResult.textContent = locationInitialResult;
+    locationMap.hidden = true;
+  }
+  function synchroniserAlerteFictive() {
+    const id = lireAlerteFictive();
+    if (id === locationLinkedId) return;
+    const previousId = locationLinkedId;
+    locationLinkedId = id;
+    if (id) afficherRechercheFictive('linked');
+    else if (previousId && locationScenario === 'linked') afficherRechercheFictive(null);
+  }
+  function fermerLocalisationFictive() {
+    locationOpeningRevision++;
+    locationVersion++;
+    locationSessionToken = null;
+    locationLinkedId = null;
+    locationPreview.hidden = true;
+    afficherRechercheFictive(null);
+    document.getElementById('demo-chooser').hidden = false;
+  }
+  document.getElementById('open-location-preview').addEventListener('click', async event => {
+    const button = event.currentTarget;
+    const openingRevision = ++locationOpeningRevision;
+    button.disabled = true;
+    status.textContent = 'Ouverture de la démonstration fictive…';
+    try {
+      const token = await verifierCompteLocalisation();
+      if (openingRevision !== locationOpeningRevision) return;
+      locationVersion++;
+      locationSessionToken = token;
+      locationButtons.forEach(control => { control.disabled = false; });
+      locationLinkedId = lireAlerteFictive();
+      afficherRechercheFictive(locationLinkedId ? 'linked' : null);
+      status.textContent = '';
+      document.getElementById('demo-chooser').hidden = true;
+      locationPreview.hidden = false;
+      document.getElementById('location-preview-title').focus();
+    } catch (error) {
+      status.textContent = error.message || 'Ouverture impossible.';
+    } finally {
+      button.disabled = false;
+    }
+  });
+  document.getElementById('location-preview-back').addEventListener('click', () => {
+    fermerLocalisationFictive();
+    history.replaceState(null, '', '/demo-locale.html');
+    document.getElementById('open-location-preview').focus();
+  });
+  window.addEventListener('storage', event => {
+    if (!locationPreview.hidden && (event.key === null || event.key === 'generation-liaison-mobile-session') && event.newValue !== locationSessionToken) {
+      fermerLocalisationFictive();
+      status.textContent = 'Le compte fictif a changé. Rouvrez la démonstration.';
+    } else if (!locationPreview.hidden && (event.key === null || event.key === locationAlertKey ||
+        event.key.startsWith('generation-liaison-location-demo-choice-'))) {
+      try {
+        synchroniserAlerteFictive();
+      } catch (error) {
+        fermerLocalisationFictive();
+        status.textContent = error.message || 'État de la simulation indisponible.';
+      }
+    }
+  });
+  for (const [id, action] of [
+    ['location-start-search', () => afficherRechercheFictive('manual')],
+    ['location-stop', () => {
+      if (locationScenario === 'linked') {
+        localStorage.removeItem(locationAlertKey);
+        locationLinkedId = null;
+      }
+      afficherRechercheFictive(null, true);
+    }],
+    ['location-simulate', () => {
+      locationResult.textContent = 'Position fictive : près du parc de l’Exemple. Ce lieu et cette position sont inventés ; aucune précision réelle n’est mesurée.';
+      locationMap.hidden = false;
+    }],
+    ['location-unavailable', () => {
+      locationResult.textContent = 'Position fictive indisponible : aucune position ne peut être affichée dans ce scénario.';
+      locationMap.hidden = true;
+    }],
+    ['location-reset', () => {
+      locationResult.textContent = locationInitialResult;
+      locationMap.hidden = true;
+    }]
+  ]) {
+    document.getElementById(id).addEventListener('click', async () => {
+      const version = locationVersion;
+      const scenarioVersion = locationScenarioVersion;
+      locationButtons.forEach(control => { control.disabled = true; });
+      try {
+        await verifierCompteLocalisation(locationSessionToken);
+        if (version === locationVersion && !locationPreview.hidden) {
+          synchroniserAlerteFictive();
+          if (scenarioVersion === locationScenarioVersion) action();
+        }
+      } catch (error) {
+        if (version === locationVersion) {
+          fermerLocalisationFictive();
+          status.textContent = error.message || 'Session fictive indisponible.';
+        }
+      } finally {
+        if (version === locationVersion) locationButtons.forEach(control => { control.disabled = false; });
+      }
+    });
+  }
+  const healthKey = 'generation-liaison-health-demo-v1';
+  const healthLabels = { appointments: 'Rendez-vous', documents: 'Document fictif', treatments: 'Traitement', information: 'Information importante' };
+  const healthFieldLabels = {
+    appointments: ['Titre du rendez-vous fictif', 'Détails fictifs du rendez-vous'],
+    documents: ['Titre du document fictif', 'Contenu du document fictif'],
+    treatments: ['Titre du traitement fictif', 'Détails fictifs du traitement'],
+    information: ['Titre de l’information fictive', 'Détails de l’information fictive']
+  };
+  const healthForm = document.getElementById('health-form');
+  const healthFields = document.getElementById('health-fields');
+  const healthCategory = document.getElementById('health-category');
+  const healthTitle = document.getElementById('health-title');
+  const healthDate = document.getElementById('health-date');
+  const healthContent = document.getElementById('health-content');
+  const healthStatus = document.getElementById('health-status');
+  let healthEntries = [];
+  let healthOpeningRevision = 0;
+  let editingHealthId = null;
+  let healthDraftBaseline = '';
+  let healthSaving = false;
+  async function verifierCompteCarnet() {
+    await verifierDemoLocale();
+    const token = localStorage.getItem('generation-liaison-mobile-session');
+    if (!token) throw new Error('Connectez-vous au compte fictif aidant, professionnel ou soignant avant d’ouvrir le carnet.');
+    const response = await fetch('/api/auth/me', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+    if (!response.ok) throw new Error('Session fictive invalide ou expirée. Reconnectez-vous.');
+    const { user } = await response.json();
+    if (localStorage.getItem('generation-liaison-mobile-session') !== token) throw new Error('Le compte fictif a changé. Rouvrez le carnet.');
+    if (!user || !Object.hasOwn(healthAccounts, user.email) || healthAccounts[user.email] !== user.role) {
+      throw new Error('Le carnet fictif est réservé aux comptes de démonstration aidant, professionnel et soignant.');
+    }
+    if (!user.isActive || user.passwordChangeRequired ||
+        (user.role === 'pro' && user.verificationStatus !== 'approved') ||
+        (user.isLegalGuardian && user.guardianVerificationStatus !== 'approved')) {
+      throw new Error('Ce compte fictif n’est pas encore autorisé à accéder au carnet.');
+    }
+    return user;
+  }
+  function chargerCarnetFictif() {
+    const saved = sessionStorage.getItem(healthKey);
+    if (saved === null) return [
+      { id: 'appointment', category: 'appointments', title: 'Consultation fictive', date: '2027-01-15', content: 'Exemple de rendez-vous.' },
+      { id: 'document', category: 'documents', title: 'Ordonnance fictive', date: '', content: 'Exemple de document sans donnée réelle.' },
+      { id: 'treatment', category: 'treatments', title: 'Traitement fictif', date: '', content: 'Exemple de suivi, sans indication médicale.' },
+      { id: 'information', category: 'information', title: 'Information fictive', date: '', content: 'Exemple d’information importante.' }
+    ];
+    let entries;
+    try { entries = JSON.parse(saved); }
+    catch { throw new Error('Les données fictives de cette session sont illisibles.'); }
+    if (!Array.isArray(entries) || entries.some(entry => !entry || !Object.hasOwn(healthLabels, entry.category) || typeof entry.id !== 'string' || typeof entry.title !== 'string' || typeof entry.content !== 'string' || typeof entry.date !== 'string')) {
+      throw new Error('Les données fictives de cette session sont illisibles.');
+    }
+    return entries;
+  }
+  function afficherChampsCarnet() {
+    const appointment = healthCategory.value === 'appointments';
+    healthDate.hidden = !appointment;
+    document.getElementById('health-date-label').hidden = !appointment;
+    healthDate.required = appointment;
+    const labels = healthFieldLabels[healthCategory.value];
+    document.getElementById('health-title-label').textContent = labels[0];
+    document.getElementById('health-content-label').textContent = labels[1];
+    document.getElementById('health-document-help').hidden = healthCategory.value !== 'documents';
+  }
+  function etatBrouillonCarnet() {
+    return JSON.stringify([healthCategory.value, healthTitle.value, healthDate.value, healthContent.value]);
+  }
+  function brouillonCarnetModifie() {
+    if (editingHealthId !== null) return etatBrouillonCarnet() !== healthDraftBaseline;
+    return Boolean(healthTitle.value.trim() || healthDate.value || healthContent.value.trim());
+  }
+  function confirmerAbandonCarnet() {
+    if (healthSaving) {
+      healthStatus.textContent = 'Enregistrement en cours. Veuillez patienter.';
+      return false;
+    }
+    return !brouillonCarnetModifie() || confirm('Abandonner les modifications fictives non enregistrées ?');
+  }
+  function annulerModificationCarnet() {
+    editingHealthId = null;
+    healthForm.reset();
+    afficherChampsCarnet();
+    healthDraftBaseline = etatBrouillonCarnet();
+    document.getElementById('health-form-title').textContent = 'Ajouter une information fictive';
+    document.getElementById('health-save').textContent = 'Ajouter';
+    document.getElementById('health-cancel').hidden = true;
+  }
+  function afficherCarnetFictif() {
+    for (const category of Object.keys(healthLabels)) {
+      const list = document.getElementById(`health-${category}`);
+      list.replaceChildren();
+      const entries = healthEntries.filter(entry => entry.category === category);
+      document.getElementById(`health-count-${category}`).textContent = `(${entries.length})`;
+      if (!entries.length) {
+        const empty = document.createElement('li');
+        empty.textContent = 'Aucune information fictive.';
+        list.append(empty);
+      }
+      for (const entry of entries) {
+        const item = document.createElement('li');
+        const heading = document.createElement('strong');
+        heading.textContent = entry.title;
+        item.append(heading);
+        if (entry.date) {
+          const date = document.createElement('p');
+          const parts = entry.date.split('-');
+          date.textContent = `Date : ${parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : entry.date}`;
+          item.append(date);
+        }
+        const details = document.createElement('details');
+        const summary = document.createElement('summary');
+        summary.textContent = category === 'documents' ? 'Consulter le document fictif' : 'Voir les détails';
+        const content = document.createElement('p');
+        content.textContent = entry.content;
+        details.append(summary, content);
+        item.append(details);
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.textContent = 'Modifier';
+        edit.setAttribute('aria-label', `Modifier ${entry.title}`);
+        edit.addEventListener('click', async () => {
+          if (!confirmerAbandonCarnet()) return;
+          const draftBeforeVerification = etatBrouillonCarnet();
+          const editingBeforeVerification = editingHealthId;
+          try {
+            await verifierCompteCarnet();
+            if (healthSaving || ((draftBeforeVerification !== etatBrouillonCarnet() || editingBeforeVerification !== editingHealthId) && !confirmerAbandonCarnet())) return;
+            if (!healthEntries.includes(entry)) throw new Error('Cette information fictive a changé ou a été supprimée. Choisissez-la à nouveau.');
+            editingHealthId = entry.id;
+            healthCategory.value = entry.category;
+            healthTitle.value = entry.title;
+            healthDate.value = entry.date;
+            healthContent.value = entry.content;
+            afficherChampsCarnet();
+            healthDraftBaseline = etatBrouillonCarnet();
+            document.getElementById('health-form-title').textContent = 'Modifier l’information fictive';
+            document.getElementById('health-save').textContent = 'Enregistrer';
+            document.getElementById('health-cancel').hidden = false;
+            healthStatus.textContent = '';
+            healthTitle.focus();
+          } catch (error) { healthStatus.textContent = error.message || 'Modification impossible.'; }
+        });
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.textContent = 'Supprimer';
+        remove.setAttribute('aria-label', `Supprimer ${entry.title}`);
+        remove.addEventListener('click', async () => {
+          if (healthSaving) {
+            healthStatus.textContent = 'Enregistrement en cours. Veuillez patienter.';
+            return;
+          }
+          try {
+            await verifierCompteCarnet();
+            if (healthSaving) {
+              healthStatus.textContent = 'Enregistrement en cours. Veuillez patienter.';
+              return;
+            }
+            if (editingHealthId === entry.id && !confirmerAbandonCarnet()) return;
+            if (!confirm(`Supprimer « ${entry.title} » de cette démonstration ?`)) return;
+            const next = healthEntries.filter(candidate => candidate.id !== entry.id);
+            sessionStorage.setItem(healthKey, JSON.stringify(next));
+            healthEntries = next;
+            if (editingHealthId === entry.id) annulerModificationCarnet();
+            afficherCarnetFictif();
+            healthStatus.textContent = 'Information fictive supprimée.';
+          } catch (error) { healthStatus.textContent = error.message || 'Suppression impossible.'; }
+        });
+        item.append(edit, remove);
+        list.append(item);
+      }
+    }
+  }
+  healthCategory.addEventListener('change', afficherChampsCarnet);
+  document.getElementById('health-cancel').addEventListener('click', () => {
+    if (confirmerAbandonCarnet()) annulerModificationCarnet();
+  });
+  document.querySelectorAll('[data-health-add]').forEach(button => button.addEventListener('click', () => {
+    if (!confirmerAbandonCarnet()) return;
+    annulerModificationCarnet();
+    healthCategory.value = button.dataset.healthAdd;
+    afficherChampsCarnet();
+    healthStatus.textContent = '';
+    healthTitle.focus();
+  }));
+  window.addEventListener('beforeunload', event => {
+    if (!document.getElementById('health-preview').hidden && (healthSaving || brouillonCarnetModifie())) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+  });
+  healthForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (healthSaving) return;
+    healthSaving = true;
+    healthFields.disabled = true;
+    try {
+      await verifierCompteCarnet();
+      const title = healthTitle.value.trim();
+      const content = healthContent.value.trim();
+      if (!title || !content || !Object.hasOwn(healthLabels, healthCategory.value)) throw new Error('Complétez le titre et les détails fictifs.');
+      const entry = { id: editingHealthId || crypto.randomUUID(), category: healthCategory.value, title, date: healthCategory.value === 'appointments' ? healthDate.value : '', content };
+      if (entry.category === 'appointments' && !entry.date) throw new Error('Indiquez la date du rendez-vous fictif.');
+      const next = editingHealthId ? healthEntries.map(item => item.id === editingHealthId ? entry : item) : [...healthEntries, entry];
+      sessionStorage.setItem(healthKey, JSON.stringify(next));
+      healthEntries = next;
+      afficherCarnetFictif();
+      annulerModificationCarnet();
+      healthStatus.textContent = 'Information fictive enregistrée pour cette session.';
+    } catch (error) { healthStatus.textContent = error.message || 'Enregistrement impossible.'; }
+    finally { healthSaving = false; healthFields.disabled = false; }
+  });
   document.getElementById('open-health-preview').addEventListener('click', async event => {
     const button = event.currentTarget;
+    const openingRevision = ++healthOpeningRevision;
     button.disabled = true;
     status.textContent = 'Ouverture de la maquette fictive…';
     try {
-      await verifierDemoLocale();
+      const user = await verifierCompteCarnet();
+      if (openingRevision !== healthOpeningRevision) return;
+      healthEntries = chargerCarnetFictif();
+      annulerModificationCarnet();
+      afficherCarnetFictif();
+      document.getElementById('health-user').textContent = `Compte fictif connecté : ${user.name}`;
+      healthStatus.textContent = '';
       status.textContent = '';
       document.getElementById('demo-chooser').hidden = true;
       document.getElementById('health-preview').hidden = false;
@@ -86,9 +539,42 @@
     }
   });
   document.getElementById('health-preview-back').addEventListener('click', () => {
+    if (!confirmerAbandonCarnet()) return;
+    healthOpeningRevision++;
+    annulerModificationCarnet();
+    history.replaceState(null, '', '/demo-locale.html');
     document.getElementById('health-preview').hidden = true;
     document.getElementById('demo-chooser').hidden = false;
     document.getElementById('open-health-preview').focus();
+  });
+  document.getElementById('health-return-app').addEventListener('click', event => {
+    if (!confirmerAbandonCarnet()) event.preventDefault();
+    else annulerModificationCarnet();
+  });
+  if (location.hash === '#carnet-sante') document.getElementById('open-health-preview').click();
+  if (location.hash === '#retrouver-personne') document.getElementById('open-location-preview').click();
+  window.addEventListener('hashchange', () => {
+    if (location.hash === '#retrouver-personne') {
+      if (locationPreview.hidden) document.getElementById('open-location-preview').click();
+    } else if (location.hash === '#carnet-sante') {
+      if (document.getElementById('health-preview').hidden) document.getElementById('open-health-preview').click();
+    } else {
+      if (!locationPreview.hidden) {
+        fermerLocalisationFictive();
+        document.getElementById('open-location-preview').focus();
+      }
+      if (!document.getElementById('health-preview').hidden) {
+        if (!confirmerAbandonCarnet()) {
+          history.replaceState(null, '', `${location.pathname}${location.hash}`);
+          return;
+        }
+        healthOpeningRevision++;
+        annulerModificationCarnet();
+        document.getElementById('health-preview').hidden = true;
+        document.getElementById('demo-chooser').hidden = false;
+        document.getElementById('open-health-preview').focus();
+      }
+    }
   });
   document.querySelector('.roles').addEventListener('click', async event => {
     const button = event.target.closest('button[data-role]');
@@ -97,17 +583,21 @@
     status.textContent = 'Ouverture de l’espace fictif…';
     try {
       await verifierDemoLocale();
+      const account = accounts[button.dataset.role];
+      if (!account.address || !account.address.trim()) throw new Error('Une adresse fictive est nécessaire pour ce compte de démonstration.');
       const response = await fetch('/api/auth/login', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: accounts[button.dataset.role], password: 'Local-only-synthetic-2026!' })
+        body: JSON.stringify({ email: account.email, password: 'Local-only-synthetic-2026!' })
       });
       const result = await response.json();
       if (!response.ok || !result.token) throw new Error(result.error || 'Connexion au compte fictif impossible.');
-      localStorage.setItem('generation-liaison-mobile-session', result.token);
       if (button.dataset.role === 'admin') {
+        sessionStorage.setItem('generation-liaison-demo-admin-session', result.token);
         sessionStorage.setItem('generation-liaison-admin-code', 'local-only-administrator-code-2026');
         location.assign('/admin.html');
       } else {
+        localStorage.setItem('generation-liaison-mobile-session', result.token);
+        sessionStorage.removeItem('generation-liaison-demo-admin-session');
         sessionStorage.removeItem('generation-liaison-admin-code');
         location.assign('/app-mobile.html');
       }
