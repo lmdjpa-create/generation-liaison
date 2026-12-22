@@ -413,6 +413,51 @@ function createAuthService(pool) {
           read_at TIMESTAMPTZ,
           created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
+        CREATE TABLE IF NOT EXISTS app_lost_person_consent (
+          senior_user_id UUID PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+          consented BOOLEAN NOT NULL DEFAULT FALSE,
+          consented_at TIMESTAMPTZ,
+          revoked_at TIMESTAMPTZ,
+          consent_version VARCHAR(32) NOT NULL DEFAULT '',
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS app_lost_person_events (
+          id UUID PRIMARY KEY,
+          senior_user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          status VARCHAR(16) NOT NULL DEFAULT 'active'
+            CHECK (status IN ('active', 'closed', 'expired', 'failed')),
+          opened_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          closed_at TIMESTAMPTZ,
+          closed_by UUID REFERENCES app_users(id) ON DELETE SET NULL,
+          close_reason VARCHAR(32),
+          expires_at TIMESTAMPTZ NOT NULL,
+          consent_version VARCHAR(32) NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS app_lost_person_events_senior_active_idx
+          ON app_lost_person_events (senior_user_id, opened_at DESC)
+          WHERE status = 'active';
+        CREATE TABLE IF NOT EXISTS app_lost_person_positions (
+          id UUID PRIMARY KEY,
+          event_id UUID NOT NULL REFERENCES app_lost_person_events(id) ON DELETE CASCADE,
+          latitude DOUBLE PRECISION NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+          longitude DOUBLE PRECISION NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+          accuracy_meters DOUBLE PRECISION CHECK (accuracy_meters IS NULL OR accuracy_meters >= 0),
+          captured_at TIMESTAMPTZ NOT NULL,
+          source VARCHAR(16) NOT NULL CHECK (source IN ('device', 'address')),
+          created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS app_lost_person_positions_event_idx
+          ON app_lost_person_positions (event_id, captured_at DESC);
+        CREATE TABLE IF NOT EXISTS app_lost_person_recipients (
+          event_id UUID NOT NULL REFERENCES app_lost_person_events(id) ON DELETE CASCADE,
+          recipient_user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          recipient_kind VARCHAR(16) NOT NULL CHECK (recipient_kind IN ('aidant', 'establishment')),
+          notified_at TIMESTAMPTZ,
+          acknowledged_at TIMESTAMPTZ,
+          delivery_status VARCHAR(16) NOT NULL DEFAULT 'pending'
+            CHECK (delivery_status IN ('pending', 'queued', 'delivered', 'failed', 'closed')),
+          PRIMARY KEY (event_id, recipient_user_id)
+        );
         CREATE TABLE IF NOT EXISTS app_site_alert_state (
           area VARCHAR(32) PRIMARY KEY,
           last_sent_at TIMESTAMPTZ NOT NULL

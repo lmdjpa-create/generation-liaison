@@ -181,6 +181,10 @@
     .nav-item:nth-of-type(4n + 3):not(.active) { background: #eee5f7; color: #44305a; }
     .nav-item:nth-of-type(4n):not(.active) { background: #faeedb; color: #60431e; }
     .nav-item span { flex: 0 0 24px; text-align: center; }
+    .nav-item.local-demo-nav { flex-wrap: wrap; }
+    .nav-item .local-demo-badge { flex: 0 1 auto; padding: 3px 7px; border-radius: 6px; background: #9c1720; color: #fff; font-size: .82rem; text-align: left; }
+    .nav-item .local-demo-badge.unavailable { background: #4a4a4a; }
+    .local-demo-live { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
     .nav-item:hover { background: var(--mint); }
     .nav-item.active { background: var(--green); color: #fff; }
     .nav-item:focus-visible { outline: 3px solid #163b72; outline-offset: -3px; }
@@ -375,13 +379,18 @@
 <body data-gl-hide-toolbar>
 <a id="local-demo-banner" href="/demo-locale.html" hidden style="position:fixed;top:0;right:0;z-index:10000;padding:8px 12px;background:#563b00;color:#fff;font-weight:bold;border-radius:0 0 0 8px">Démonstration locale · changer de compte fictif</a>
 <script>
+  window.adminLocalDemoVerification = Promise.resolve(false);
   if (location.protocol === 'http:' && location.hostname === '127.0.0.1' && location.port === '3081') {
-    fetch('/api/local-demo', { cache: 'no-store' }).then(response => {
+    window.adminLocalDemoVerification = fetch('/api/local-demo', { cache: 'no-store' }).then(response => {
       if (!response.ok) return null;
       return response.json();
     }).then(result => {
       if (result && result.localDemo === true) document.getElementById('local-demo-banner').hidden = false;
-    }).catch(error => console.error('Vérification de la démonstration locale impossible.', error));
+      return result?.localDemo === true;
+    }).catch(error => {
+      console.error('Vérification de la démonstration locale impossible.', error);
+      return false;
+    });
   }
 </script>
   <main class="shell">
@@ -424,10 +433,18 @@
         <div class="notice"><strong>Données protégées :</strong> cet espace ne présente ni notes de soins, ni transmissions médicales, ni contacts d’urgence, ni téléphones privés des clients. Les adresses de livraison et les coordonnées des établissements restent réservées au suivi administratif. Pour les demandes de clôture, Lia reçoit uniquement le rôle, la catégorie de formule et des décomptes de dossiers ; elle donne un pré-jugement indicatif, jamais une décision. L’administration vérifie les dossiers réels et confirme seule la clôture.</div>
       </details>
       <div id="page-status" class="status" role="status" aria-live="polite"></div>
+      <div id="admin-local-lost-session-message" class="notice" role="status" aria-live="polite" hidden>
+        La session fictive a changé ou a été fermée. Le suivi et ses chiffres dans cet onglet ont été effacés.
+        <a href="/demo-locale.html">Rouvrir les comptes fictifs</a>.
+      </div>
+      <div id="admin-local-lost-check-message" class="notice" role="status" aria-live="polite" hidden>
+        Suivi fictif indisponible : les droits administrateur requis ne sont pas confirmés. Les observations dans cet onglet ont été effacées. Utilisez Actualiser pour réessayer.
+      </div>
+      <div id="admin-local-lost-live" class="local-demo-live" role="status" aria-live="polite" aria-atomic="true"></div>
       <div class="admin-body">
         <nav class="side-nav" id="admin-nav" aria-label="Rubriques de l’administration">
           <button type="button" class="nav-item active" data-target="overview"><span aria-hidden="true">📊</span> Vue d’ensemble</button>
-          <button type="button" class="nav-item" data-target="demo"><span aria-hidden="true">👁️</span> Vérifier les espaces</button>
+          <button type="button" class="nav-item local-demo-nav" data-target="demo"><span aria-hidden="true">👁️</span> Vérifier les espaces <span id="admin-local-lost-badge" class="local-demo-badge" hidden></span></button>
           <button type="button" class="nav-item" data-target="accounts"><span aria-hidden="true">👥</span> Comptes et abonnements</button>
           <button type="button" class="nav-item" data-target="announcements"><span aria-hidden="true">📣</span> Messages aux inscrits</button>
           <button type="button" class="nav-item" data-target="independent-services"><span aria-hidden="true">🤝</span> Services indépendants</button>
@@ -491,6 +508,14 @@
           <div class="panel-head"><div><h2>Vérifier les espaces</h2></div></div>
           <p id="demo-information">Ouvrez les véritables interfaces avec des comptes fictifs, dans une application locale séparée. Le service de démonstration doit être démarré sur cet ordinateur ; sa version doit être actualisée après les mises à jour du site. Aucune donnée réelle ne doit y être saisie.</p>
           <a class="button secondary" href="http://127.0.0.1:3081/demo-locale.html" target="_blank" rel="noopener noreferrer">Ouvrir les espaces de démonstration</a>
+          <div id="admin-local-lost-demo" class="notice" hidden>
+            <h3>État fictif de « Je suis perdu »</h3>
+            <p>Exemple limité à ce navigateur, sans identité ni position affichée. Le changement d’état est visible seulement ici ; ce n’est ni une alerte réelle ni une notification envoyée.</p>
+            <p id="admin-local-lost-status"></p>
+            <p id="admin-local-lost-count"></p>
+            <p id="admin-local-lost-duration"></p>
+            <p>Ces chiffres couvrent uniquement les demandes fictives observées dans cet onglet depuis son ouverture. Ce ne sont ni un total d’utilisateurs ni un temps d’intervention. Ils disparaissent au changement de session ou au rechargement.</p>
+          </div>
         </section>
         <section class="panel" data-section="overview">
           <div class="panel-head">
@@ -865,6 +890,19 @@
   <script>
     const SESSION_KEY = 'generation-liaison-mobile-session';
     const ADMIN_CODE_KEY = 'generation-liaison-admin-code';
+    const LOCAL_ADMIN_SESSION_KEY = 'generation-liaison-demo-admin-session';
+    let localAdminSession = false;
+    function adminSessionToken() {
+      return localAdminSession ? sessionStorage.getItem(LOCAL_ADMIN_SESSION_KEY) : localStorage.getItem(SESSION_KEY);
+    }
+    function setAdminSessionToken(token) {
+      if (localAdminSession) sessionStorage.setItem(LOCAL_ADMIN_SESSION_KEY, token);
+      else localStorage.setItem(SESSION_KEY, token);
+    }
+    function clearAdminSessionToken() {
+      if (localAdminSession) sessionStorage.removeItem(LOCAL_ADMIN_SESSION_KEY);
+      else localStorage.removeItem(SESSION_KEY);
+    }
     const loginView = document.getElementById('login-view');
     const adminView = document.getElementById('admin-view');
     let overviewRefreshTimer = null;
@@ -959,7 +997,7 @@
     }
 
     function authHeaders() {
-      const token = localStorage.getItem(SESSION_KEY);
+      const token = adminSessionToken();
       return token ? { Authorization: 'Bearer ' + token } : {};
     }
 
@@ -1192,6 +1230,167 @@
       showAdminSection(document.querySelector('#admin-nav .active')?.dataset.target || 'overview');
     }
 
+    let localLostDemoToken = null;
+    let localLostDemoCode = null;
+    let localLostDemoUser = null;
+    let localLostDemoCheckRevision = 0;
+    let localLostDemoActive = null;
+    let localLostDemoObservedId = null;
+    let localLostDemoObservedAt = null;
+    let localLostDemoLastDuration = null;
+    let localLostDemoTimer = null;
+    const localLostDemoSeen = new Set();
+    function actualiserDureeAdminFictif() {
+      const duration = document.getElementById('admin-local-lost-duration');
+      const seconds = localLostDemoObservedAt === null
+        ? localLostDemoLastDuration
+        : Math.floor((performance.now() - localLostDemoObservedAt) / 1000);
+      if (seconds === null) {
+        duration.textContent = 'Aucune durée fictive observée.';
+        return;
+      }
+      const label = localLostDemoObservedAt === null ? 'dernière demande fictive' : 'demande fictive en cours';
+      duration.textContent = `Durée observée de la ${label} dans cet onglet : ${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, '0')} s.`;
+    }
+
+    function reinitialiserStatistiquesAdminFictives() {
+      clearInterval(localLostDemoTimer);
+      localLostDemoTimer = null;
+      localLostDemoObservedId = null;
+      localLostDemoObservedAt = null;
+      localLostDemoLastDuration = null;
+      localLostDemoSeen.clear();
+      document.getElementById('admin-local-lost-count').textContent = '';
+      document.getElementById('admin-local-lost-duration').textContent = '';
+    }
+
+    function observerDemandeAdminFictive(id) {
+      if (id !== localLostDemoObservedId) {
+        clearInterval(localLostDemoTimer);
+        localLostDemoTimer = null;
+        if (localLostDemoObservedAt !== null) {
+          localLostDemoLastDuration = Math.floor((performance.now() - localLostDemoObservedAt) / 1000);
+        }
+        localLostDemoObservedId = id;
+        localLostDemoObservedAt = id === null ? null : performance.now();
+        if (id !== null) {
+          localLostDemoSeen.add(id);
+          localLostDemoTimer = setInterval(actualiserDureeAdminFictif, 1000);
+        }
+      }
+      document.getElementById('admin-local-lost-count').textContent =
+        `Comptes fictifs distincts observés dans cet onglet : ${localLostDemoSeen.size}.`;
+      actualiserDureeAdminFictif();
+    }
+
+    function afficherEtatAdminFictif() {
+      const panel = document.getElementById('admin-local-lost-demo');
+      const badge = document.getElementById('admin-local-lost-badge');
+      const live = document.getElementById('admin-local-lost-live');
+      const sessionMessage = document.getElementById('admin-local-lost-session-message');
+      const sessionMatches = localLostDemoToken && adminSessionToken() === localLostDemoToken &&
+        sessionStorage.getItem(ADMIN_CODE_KEY) === localLostDemoCode;
+      if (!sessionMatches || adminView.hidden) {
+        if (localLostDemoToken && !sessionMatches) {
+          sessionMessage.hidden = false;
+          localLostDemoToken = null;
+          localLostDemoCode = null;
+        }
+        localLostDemoActive = null;
+        reinitialiserStatistiquesAdminFictives();
+        panel.hidden = true;
+        badge.hidden = true;
+        live.textContent = '';
+        return;
+      }
+      const status = document.getElementById('admin-local-lost-status');
+      try {
+        const id = localStorage.getItem('generation-liaison-lost-demo-alert-v1');
+        if (id !== null && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+          throw new Error('État fictif illisible.');
+        }
+        const active = id !== null && localStorage.getItem(`generation-liaison-location-demo-choice-${id}`) === 'accepted';
+        observerDemandeAdminFictive(active ? id : null);
+        badge.classList.remove('unavailable');
+        badge.textContent = 'Demande fictive en cours';
+        badge.hidden = !active;
+        if (active !== localLostDemoActive) {
+          status.textContent = active
+            ? localLostDemoActive === false
+              ? 'Une nouvelle demande fictive est en cours sur ce navigateur.'
+              : 'Demande fictive en cours sur ce navigateur.'
+            : localLostDemoActive === true
+              ? 'La demande fictive n’est plus en cours : elle est terminée ou le choix fictif a été retiré.'
+              : 'Aucune demande fictive en cours sur ce navigateur.';
+          live.textContent = status.textContent;
+          localLostDemoActive = active;
+        }
+      } catch (error) {
+        console.error('Lecture de l’état fictif impossible.', error);
+        localLostDemoActive = null;
+        clearInterval(localLostDemoTimer);
+        localLostDemoTimer = null;
+        localLostDemoObservedId = null;
+        localLostDemoObservedAt = null;
+        localLostDemoLastDuration = null;
+        document.getElementById('admin-local-lost-duration').textContent = 'Durée fictive indisponible.';
+        status.textContent = 'État fictif indisponible sur ce navigateur.';
+        if (live.textContent !== status.textContent) live.textContent = status.textContent;
+        badge.textContent = 'État fictif indisponible';
+        badge.classList.add('unavailable');
+        badge.hidden = false;
+      }
+      panel.hidden = false;
+    }
+
+    window.addEventListener('storage', event => {
+      if (event.key === null || event.key === SESSION_KEY || event.key === LOCAL_ADMIN_SESSION_KEY || event.key === ADMIN_CODE_KEY ||
+          event.key === 'generation-liaison-lost-demo-alert-v1' ||
+          event.key.startsWith('generation-liaison-location-demo-choice-')) afficherEtatAdminFictif();
+    });
+
+    async function initialiserEtatAdminFictif(user, isCurrent = () => true) {
+      localLostDemoToken = null;
+      localLostDemoCode = null;
+      localLostDemoActive = null;
+      reinitialiserStatistiquesAdminFictives();
+      document.getElementById('admin-local-lost-demo').hidden = true;
+      document.getElementById('admin-local-lost-badge').hidden = true;
+      document.getElementById('admin-local-lost-live').textContent = '';
+      document.getElementById('admin-local-lost-session-message').hidden = true;
+      const token = adminSessionToken();
+      const code = sessionStorage.getItem(ADMIN_CODE_KEY);
+      if (user.email !== 'admin@example.test' || user.isActive !== true || user.passwordChangeRequired || !adminCan('full') || !token || !code) return;
+      if (!await window.adminLocalDemoVerification || adminSessionToken() !== token ||
+          sessionStorage.getItem(ADMIN_CODE_KEY) !== code || adminView.hidden || !isCurrent()) return;
+      localLostDemoToken = token;
+      localLostDemoCode = code;
+      afficherEtatAdminFictif();
+    }
+
+    async function actualiserVueAdmin(options) {
+      const revision = ++localLostDemoCheckRevision;
+      const user = localLostDemoUser;
+      const token = adminSessionToken();
+      const code = sessionStorage.getItem(ADMIN_CODE_KEY);
+      const loaded = await loadOverview(options);
+      if (revision !== localLostDemoCheckRevision || !user || user.email !== 'admin@example.test') return loaded;
+      if (adminSessionToken() !== token || sessionStorage.getItem(ADMIN_CODE_KEY) !== code || adminView.hidden) {
+        afficherEtatAdminFictif();
+        return loaded;
+      }
+      if (loaded && adminCan('full')) {
+        document.getElementById('admin-local-lost-check-message').hidden = true;
+        if (!localLostDemoToken) await initialiserEtatAdminFictif(user, () => revision === localLostDemoCheckRevision);
+      } else if (localLostDemoToken) {
+        localLostDemoToken = null;
+        localLostDemoCode = null;
+        afficherEtatAdminFictif();
+        document.getElementById('admin-local-lost-check-message').hidden = false;
+      }
+      return loaded;
+    }
+
     function setAdminView(user) {
       if (!user || user.isAdmin !== true) {
         throw new Error('Ce compte n’est pas autorisé à accéder à l’administration.');
@@ -1199,6 +1398,7 @@
       loginView.hidden = true;
       adminView.hidden = false;
       adminPermissions = user.adminPermissions || { read: true, accounts: false, tablets: false, full: false };
+      localLostDemoUser = user;
       const role = adminCan('full') ? 'Administration complète' : adminCan('accounts') && adminCan('tablets') ? 'Comptes et tablettes' :
         adminCan('accounts') ? 'Gestion des comptes' : adminCan('tablets') ? 'Suivi des tablettes' : 'Consultation seule';
       document.getElementById('admin-name').textContent = `${user.name} · ${window.generationLiaisonTranslate(role)}`;
@@ -1213,9 +1413,9 @@
       }
       clearInterval(overviewRefreshTimer);
       overviewRefreshTimer = setInterval(() => {
-        if (!document.hidden) loadOverview({ quiet: true });
+        if (!document.hidden) void actualiserVueAdmin({ quiet: true });
       }, 30000);
-      return loadOverview();
+      return actualiserVueAdmin();
     }
 
     function formatDate(value) {
@@ -4629,6 +4829,7 @@
       button.textContent = window.generationLiaisonTranslate('Connexion en cours…');
       showLoginError('');
       try {
+        await window.adminLocalDemoVerification;
         const adminCode = document.getElementById('admin-code').value;
         if (adminCode.length < 32) {
           const adminCodeInput = document.getElementById('admin-code');
@@ -4650,11 +4851,11 @@
         if (!result.user.isAdmin) {
           throw new Error('Ce compte n’est pas autorisé à accéder à l’administration.');
         }
-        localStorage.setItem(SESSION_KEY, result.token);
+        setAdminSessionToken(result.token);
         sessionStorage.setItem(ADMIN_CODE_KEY, adminCode);
         await setAdminView(result.user);
       } catch (error) {
-        localStorage.removeItem(SESSION_KEY);
+        clearAdminSessionToken();
         sessionStorage.removeItem(ADMIN_CODE_KEY);
         showLoginError(window.generationLiaisonTranslateError(error.message, 'Connexion impossible.'), false);
       } finally {
@@ -4664,7 +4865,7 @@
       }
     });
 
-    document.getElementById('refresh-button').addEventListener('click', loadOverview);
+    document.getElementById('refresh-button').addEventListener('click', () => { void actualiserVueAdmin(); });
     document.getElementById('care-visit-form').addEventListener('submit', createCareVisit);
     document.getElementById('assistant-toggle-button').addEventListener('click', async event => {
       const button = event.currentTarget;
@@ -4687,9 +4888,12 @@
     document.getElementById('logout-button').addEventListener('click', async () => {
       clearInterval(overviewRefreshTimer);
       overviewRefreshTimer = null;
+      localLostDemoCheckRevision++;
+      localLostDemoUser = null;
       const headers = authHeaders();
-      localStorage.removeItem(SESSION_KEY);
+      clearAdminSessionToken();
       sessionStorage.removeItem(ADMIN_CODE_KEY);
+      afficherEtatAdminFictif();
       try {
         if (headers.Authorization) {
           const response = await fetch('/api/auth/logout', { method: 'POST', headers });
@@ -4704,7 +4908,8 @@
     });
 
     async function initAdmin() {
-      const token = localStorage.getItem(SESSION_KEY);
+      localAdminSession = await window.adminLocalDemoVerification && !!sessionStorage.getItem(LOCAL_ADMIN_SESSION_KEY);
+      const token = adminSessionToken();
       if (!token) return;
       if (!sessionStorage.getItem(ADMIN_CODE_KEY)) {
         showLoginError('Reconnectez-vous et saisissez le code secret d’administration.');
@@ -4714,7 +4919,7 @@
         const result = await adminRequest('/api/auth/me');
         await setAdminView(result.user);
       } catch (error) {
-        localStorage.removeItem(SESSION_KEY);
+        clearAdminSessionToken();
         showLoginError(window.generationLiaisonTranslateError(error.message, 'Session expirée. Connectez-vous à nouveau.'), false);
       }
     }

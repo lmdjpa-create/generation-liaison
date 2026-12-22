@@ -108,7 +108,7 @@ test('establishment tablet interest labels translate known values and preserve u
 
 test('background dashboard refreshes preserve the current status on success and report failures', async () => {
   const admin = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
-  assert.match(admin, /if \(!document\.hidden\) loadOverview\(\{ quiet: true \}\);/);
+  assert.match(admin, /if \(!document\.hidden\) void actualiserVueAdmin\(\{ quiet: true \}\);/);
   const start = admin.indexOf('    async function loadOverview(');
   const end = admin.indexOf('    function createEstablishmentAccountForm(', start);
   assert.ok(start >= 0 && end > start);

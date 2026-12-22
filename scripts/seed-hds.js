@@ -86,7 +86,7 @@ async function seedSyntheticAccounts() {
        ON CONFLICT DO NOTHING`,
       ['dominique.tuteur@example.test', residents[0].senior_id, residents[0].id]
     );
-    await pool.query("UPDATE app_users SET verification_status = 'approved' WHERE email = $1 AND role = 'pro'", ['alex.pro@example.test']);
+    await pool.query("UPDATE app_users SET verification_status = 'approved', verification_reviewed_at = CURRENT_TIMESTAMP WHERE email = $1 AND role = 'pro'", ['alex.pro@example.test']);
     await pool.query("UPDATE app_users SET establishment_subscription_active = TRUE WHERE email = $1 AND role = 'establishment'", ['residence@example.test']);
     await pool.query("UPDATE app_users SET role = 'staff' WHERE email = $1 AND role = 'aidant'", ['sacha.soignant@example.test']);
     await pool.query(
