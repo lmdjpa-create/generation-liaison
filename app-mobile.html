@@ -3503,6 +3503,8 @@
       <details class="senior-tab-disclosure">
         <summary>Lia et autorisations de cet appareil</summary>
         <label class="notification-choice"><input id="louis-auto-open" data-louis-auto-open type="checkbox" onchange="reglerOuvertureLouis(this.checked)"> Ouvrir Lia automatiquement après 5 secondes</label>
+        <label class="notification-choice"><input id="louis-listen-while-speaking" type="checkbox" onchange="reglerEcoutePendantLectureLouis(this.checked)"> Écouter les commandes pendant que Lia parle</label>
+        <p class="helper-text">Facultatif : le microphone écoute pendant la lecture. Le fournisseur de reconnaissance vocale peut entendre ce que Lia lit. La voix de Lia peut être confondue avec la vôtre ; les commandes ne sont pas garanties sur tous les appareils.</p>
         <button type="button" onclick="commencerAccueilLouis()">Ouvrir Lia maintenant</button>
         <button type="button" onclick="fermerAccueilLouis()">Fermer Lia</button>
         <label for="louis-speech-rate">Débit de la voix de Lia</label>
@@ -9309,6 +9311,7 @@
 
     const LOUIS_AUTO_OPEN_STORAGE_PREFIX = 'generation-liaison-louis-auto-open-';
     const LOUIS_MICRO_STORAGE_PREFIX = 'generation-liaison-louis-micro-';
+    const LOUIS_BARGE_IN_STORAGE_PREFIX = 'generation-liaison-louis-barge-in-';
     const LOUIS_SPEECH_RATE = 1.15;
     const LOUIS_SPEECH_RATE_STORAGE_PREFIX = 'generation-liaison-louis-speech-rate-';
     const LOUIS_SPEECH_VOICE_STORAGE_PREFIX = 'generation-liaison-louis-speech-voice-';
@@ -9333,6 +9336,7 @@
     let louisSoundTest = null;
     let louisSoundRetryNotice = null;
     const louisUnconfirmedMicrophones = new Set();
+    const louisControlUnconfirmedMicrophones = new Set();
     const louisTargets = {
         senior: { detailsId: 'senior-auto-louis-details', prefix: 'senior-louis' },
         aidant: { detailsId: 'personal-auto-louis-details', prefix: 'personal-louis' },
@@ -9506,7 +9510,8 @@
 
     function accueilLouisActif(cycle) {
         return louisAccueil === cycle && connectedUser?.id === cycle.user.id &&
-            connectedUser?.role === cycle.user.role && connectedUser?.isPremium && !document.hidden;
+            connectedUser?.role === cycle.user.role && connectedUser?.isPremium && !document.hidden &&
+            (!cycle.isCurrent || cycle.isCurrent());
     }
 
     function verifierAccesLouis(prefix) {
@@ -9529,8 +9534,11 @@
     }
 
     function microLouisEnArret(prefix) {
-        if (!louisStoppedRecognition && (!louisAccueil?.recognitionStopping || !accueilLouisActif(louisAccueil))) return false;
-        const message = 'Arrêt du micro en cours. Patientez avant de reprendre l’écoute.';
+        if (!louisStoppedRecognition && !louisControlUnconfirmedMicrophones.size &&
+            (!(louisAccueil?.recognitionStopping || louisAccueil?.controlStopping) || !accueilLouisActif(louisAccueil))) return false;
+        const message = louisControlUnconfirmedMicrophones.size && !louisStoppedRecognition
+            ? 'La fin de l’écoute n’a pas été confirmée. Désactivez le micro dans votre navigateur avant de réessayer.'
+            : 'Arrêt du micro en cours. Patientez avant de reprendre l’écoute.';
         statutAccueilLouis(prefix, message);
         const status = prefix && document.getElementById(`${prefix}-welcome-status`);
         if (louisStoppedRecognition && status && connectedUser) {
@@ -9554,12 +9562,14 @@
         window.speechSynthesis?.cancel();
         if (!cycle) return;
         window.clearTimeout(cycle.timer);
+        window.clearTimeout(cycle.controlTimer);
         cycle.controller.abort();
         let stoppedNotice = null;
-        if (cycle.recognition) {
-            louisUnconfirmedMicrophones.add(cycle.recognition);
-            if ((cycle.recognitionStopping || protegerReconnaissance) && !cycle.recognitionStopTimedOut) {
-                const recognition = cycle.recognition;
+        const recognition = cycle.recognition || cycle.controlRecognition;
+        if (recognition) {
+            louisUnconfirmedMicrophones.add(recognition);
+            if (cycle.controlRecognition === recognition) louisControlUnconfirmedMicrophones.add(recognition);
+            if ((cycle.recognitionStopping || cycle.controlRecognition || protegerReconnaissance) && !cycle.recognitionStopTimedOut) {
                 louisStoppedRecognition = recognition;
                 louisStopGuardNotice = null;
                 window.clearTimeout(louisStopGuardTimer);
@@ -9574,8 +9584,8 @@
                     }
                 }, 10000);
             }
-            window.generationLiaisonListenings?.delete(cycle.recognition);
-            try { cycle.recognition.abort(); }
+            window.generationLiaisonListenings?.delete(recognition);
+            try { recognition.abort(); }
             catch (error) { console.error('Arrêt de la dictée Lia impossible :', error); }
         }
         statutAccueilLouis(cycle.prefix, message);
@@ -9750,6 +9760,8 @@
         const microphone = document.getElementById('louis-microphone-enabled');
         const microphoneEnabled = localStorage.getItem(`${LOUIS_MICRO_STORAGE_PREFIX}${user.id}`) === 'true';
         if (microphone) microphone.checked = microphoneEnabled;
+        const bargeIn = document.getElementById('louis-listen-while-speaking');
+        if (bargeIn) bargeIn.checked = localStorage.getItem(`${LOUIS_BARGE_IN_STORAGE_PREFIX}${user.id}`) === 'true';
         document.querySelectorAll('[data-louis-welcome]').forEach(container => {
             const button = document.getElementById(`${container.dataset.louisWelcome}-enable-microphone`);
             if (button) button.hidden = microphoneEnabled;
@@ -10208,7 +10220,17 @@
             statutAccueilLouis(prefix, 'Votre réponse est en cours d’enregistrement. Attendez un instant ou arrêtez Lia.');
             return false;
         }
+        if (previous.pausedSpeech) {
+            if (previous.recognition) {
+                statutAccueilLouis(prefix, 'Lecture en pause. Dites reprendre, répéter ou suivant.');
+                return true;
+            }
+            ecouterAccueilLouis(previous, previous.stage || 'commands');
+            if (previous.recognition) statutAccueilLouis(prefix, 'Lecture en pause. Dites reprendre, répéter ou suivant.');
+            return Boolean(previous.recognition);
+        }
         arreterAccueilLouis();
+        if (microLouisEnArret(prefix)) return false;
         const cycle = {
             user: connectedUser, prefix, controller: new AbortController(),
             stage: previous.stage || 'commands', pendingAction: previous.pendingAction,
@@ -10218,6 +10240,141 @@
         louisAccueil = cycle;
         ecouterAccueilLouis(cycle, cycle.stage);
         return true;
+    }
+
+    function reglerEcoutePendantLectureLouis(enabled) {
+        if (!connectedUser) return;
+        localStorage.setItem(`${LOUIS_BARGE_IN_STORAGE_PREFIX}${connectedUser.id}`, String(enabled));
+        if (!enabled && louisAccueil?.controlRecognition) {
+            arreterAccueilLouis('L’écoute pendant la lecture est désactivée. Vous pouvez reparler avec Lia.', true);
+        } else if (enabled && louisAccueil?.speech) {
+            ecouterPendantLectureLouis(louisAccueil);
+        }
+    }
+
+    function confirmerFinMicroLouis(recognition) {
+        window.generationLiaisonListenings?.delete(recognition);
+        louisUnconfirmedMicrophones.delete(recognition);
+        louisControlUnconfirmedMicrophones.delete(recognition);
+        if (!louisUnconfirmedMicrophones.size && louisSoundRetryNotice) {
+            const notice = louisSoundRetryNotice;
+            louisSoundRetryNotice = null;
+            const status = document.getElementById('louis-permission-status');
+            if (connectedUser?.id === notice.userId && connectedUser?.role === notice.role &&
+                !louisAccueil?.recognition && !louisAccueil?.controlRecognition &&
+                !messageDictation && !taskDictation && !wellbeingDictation && !emergencyVoiceRecognition &&
+                (status.textContent === notice.text ||
+                 status.textContent === window.generationLiaisonTranslate(LOUIS_SOUND_WAIT_MICROPHONE))) {
+                statutAutorisationAppareil('Le microphone est arrêté. Vous pouvez tester la voix.');
+            }
+        }
+        if (louisStoppedRecognition === recognition) {
+            louisStoppedRecognition = null;
+            window.clearTimeout(louisStopGuardTimer);
+            louisStopGuardTimer = null;
+            const notice = louisStopGuardNotice;
+            louisStopGuardNotice = null;
+            if (statutLouisCorrespondNotice(notice)) {
+                const message = localStorage.getItem(`${LOUIS_MICRO_STORAGE_PREFIX}${notice.userId}`) === 'true'
+                    ? 'Le micro est arrêté. Vous pouvez parler avec Lia.'
+                    : 'Utilisez Autoriser le micro et parler, ou les réglages, pour activer le dialogue vocal. L’écriture reste disponible en secours.';
+                statutAccueilLouis(notice.prefix, message);
+            }
+        }
+    }
+
+    function arreterMicroLectureLouis(cycle, next) {
+        const recognition = cycle.controlRecognition;
+        if (!recognition) { next(); return; }
+        cycle.controlNext = next;
+        if (cycle.controlStopping) return;
+        cycle.controlStopping = true;
+        cycle.controlTimer = window.setTimeout(() => {
+            if (!accueilLouisActif(cycle) || cycle.controlRecognition !== recognition) return;
+            cycle.recognitionStopTimedOut = true;
+            arreterAccueilLouis();
+            ouvrirEcritureLouis(cycle.prefix);
+            statutAccueilLouis(cycle.prefix, 'La fin de l’écoute n’a pas été confirmée. Désactivez le micro dans votre navigateur avant de réessayer.');
+        }, 10000);
+        try { recognition.abort(); }
+        catch (error) {
+            console.error('Arrêt du micro pendant la lecture impossible :', error);
+            arreterAccueilLouis('Impossible d’arrêter le micro. Désactivez-le dans votre navigateur.', true);
+            ouvrirEcritureLouis(cycle.prefix);
+        }
+    }
+
+    function ecouterPendantLectureLouis(cycle) {
+        if (!accueilLouisActif(cycle) || cycle.controlRecognition || cycle.controlFailed ||
+            localStorage.getItem(`${LOUIS_MICRO_STORAGE_PREFIX}${cycle.user.id}`) !== 'true' ||
+            localStorage.getItem(`${LOUIS_BARGE_IN_STORAGE_PREFIX}${cycle.user.id}`) !== 'true') return;
+        if (louisUnconfirmedMicrophones.size || louisStoppedRecognition || messageDictation ||
+            taskDictation || wellbeingDictation || emergencyVoiceRecognition) {
+            cycle.controlFailed = true;
+            statutAccueilLouis(cycle.prefix, 'Arrêt du micro en cours. Patientez avant de reprendre l’écoute.');
+            return;
+        }
+        const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!Recognition) {
+            cycle.controlFailed = true;
+            ouvrirEcritureLouis(cycle.prefix);
+            statutAccueilLouis(cycle.prefix, 'L’écoute pendant la lecture est indisponible. Utilisez les boutons pour contrôler Lia.');
+            return;
+        }
+        try {
+            const recognition = new Recognition();
+            cycle.controlRecognition = recognition;
+            cycle.controlStopping = false;
+            recognition.lang = cycle.speechLanguage || window.generationLiaisonLocale();
+            recognition.continuous = true;
+            recognition.interimResults = false;
+            recognition.onresult = event => {
+                if (!accueilLouisActif(cycle)) {
+                    if (louisAccueil === cycle) arreterAccueilLouis(undefined, true);
+                    return;
+                }
+                if (cycle.controlStopping || !cycle.speech) return;
+                const results = Array.from(event.results).slice(event.resultIndex || 0);
+                const text = results.filter(result => result.isFinal !== false).map(result => result[0].transcript.trim()).join(' ');
+                const action = comprendreCommandeLouis(text);
+                if (!['pause', 'repeat', 'resume', 'next', 'stop'].includes(action)) return;
+                const spoken = normaliserCommandeLouis(cycle.utterance?.text || '');
+                const heard = normaliserCommandeLouis(text);
+                if (heard && (` ${spoken} `).includes(` ${heard} `)) return;
+                commanderLectureLouis(cycle, action);
+            };
+            recognition.onerror = event => {
+                if (!accueilLouisActif(cycle) || cycle.controlStopping || event.error === 'aborted') return;
+                cycle.controlFailed = true;
+                ouvrirEcritureLouis(cycle.prefix);
+                statutAccueilLouis(cycle.prefix, 'L’écoute pendant la lecture a échoué. Utilisez les boutons pour contrôler Lia.');
+            };
+            recognition.onend = () => {
+                confirmerFinMicroLouis(recognition);
+                if (cycle.controlRecognition !== recognition) return;
+                window.clearTimeout(cycle.controlTimer);
+                cycle.controlRecognition = null;
+                const next = cycle.controlNext;
+                cycle.controlNext = null;
+                cycle.controlStopping = false;
+                if (!accueilLouisActif(cycle)) return;
+                if (next) next();
+                else {
+                    cycle.controlFailed = true;
+                    ouvrirEcritureLouis(cycle.prefix);
+                    statutAccueilLouis(cycle.prefix, 'L’écoute pendant la lecture s’est arrêtée. Utilisez les boutons pour contrôler Lia.');
+                }
+            };
+            (window.generationLiaisonListenings ||= new Set()).add(recognition);
+            recognition.start();
+        } catch (error) {
+            console.error('Écoute pendant la lecture impossible :', error);
+            if (cycle.controlRecognition) window.generationLiaisonListenings?.delete(cycle.controlRecognition);
+            cycle.controlRecognition = null;
+            cycle.controlFailed = true;
+            ouvrirEcritureLouis(cycle.prefix);
+            statutAccueilLouis(cycle.prefix, 'L’écoute pendant la lecture est indisponible. Utilisez les boutons pour contrôler Lia.');
+        }
     }
 
     function decouperLectureLouis(text) {
@@ -10255,36 +10412,56 @@
         return parts;
     }
 
-    function parlerAccueilLouis(cycle, text, next = () => {}) {
+    function parlerAccueilLouis(cycle, text, next = () => {}, resumed = null) {
         if (!accueilLouisActif(cycle)) return false;
-        const spokenText = texteVocalLouis(window.generationLiaisonTranslate(text));
+        const spokenText = texteVocalLouis(cycle.alreadyLocalized ? text : window.generationLiaisonTranslate(text), cycle.speechLanguage);
         if (!spokenText) { next(); return true; }
         if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
             ouvrirEcritureLouis(cycle.prefix);
             statutAccueilLouis(cycle.prefix, 'La voix n’est pas disponible. Vous pouvez écrire votre réponse et utiliser les boutons.');
             return false;
         }
-        const parts = decouperLectureLouis(spokenText);
+        const speech = resumed || { text: spokenText, parts: decouperLectureLouis(spokenText), index: 0, offset: 0, next };
+        cycle.speech = speech;
         cycle.lastSpokenText = spokenText;
-        let index = 0;
         const lirePartie = () => {
-            if (!accueilLouisActif(cycle)) return false;
+            if (!accueilLouisActif(cycle) || cycle.speech !== speech) return false;
             try {
-                const part = parts[index++];
+                const part = speech.parts[speech.index].slice(speech.offset);
                 const utterance = new SpeechSynthesisUtterance(part);
                 utterance.rate = debitVoixLouis(cycle.user);
-                utterance.lang = window.generationLiaisonLocale();
+                utterance.lang = cycle.speechLanguage || window.generationLiaisonLocale();
                 appliquerVoixLouis(utterance, cycle.user);
                 cycle.utterance = utterance;
+                const startOffset = speech.offset;
+                utterance.onboundary = event => {
+                    if (accueilLouisActif(cycle) && cycle.utterance === utterance &&
+                        Number.isInteger(event.charIndex) && event.charIndex >= 0 && event.charIndex < part.length) {
+                        speech.offset = startOffset + event.charIndex;
+                    }
+                };
                 utterance.onend = () => {
-                    if (!accueilLouisActif(cycle) || cycle.utterance !== utterance) return;
+                    if (!accueilLouisActif(cycle)) {
+                        if (louisAccueil === cycle) arreterAccueilLouis(undefined, true);
+                        return;
+                    }
+                    if (cycle.utterance !== utterance) return;
                     window.clearTimeout(cycle.timer);
                     cycle.utterance = null;
-                    if (index < parts.length) lirePartie();
-                    else next();
+                    speech.index++;
+                    speech.offset = 0;
+                    if (speech.index < speech.parts.length) lirePartie();
+                    else {
+                        cycle.speech = null;
+                        arreterMicroLectureLouis(cycle, speech.next);
+                    }
                 };
                 utterance.onerror = event => {
-                    if (!accueilLouisActif(cycle) || cycle.utterance !== utterance) return;
+                    if (!accueilLouisActif(cycle)) {
+                        if (louisAccueil === cycle) arreterAccueilLouis(undefined, true);
+                        return;
+                    }
+                    if (cycle.utterance !== utterance) return;
                     arreterAccueilLouis();
                     if (!['canceled', 'interrupted'].includes(event.error)) {
                         ouvrirEcritureLouis(cycle.prefix);
@@ -10292,12 +10469,17 @@
                     }
                 };
                 cycle.timer = window.setTimeout(() => {
-                    if (!accueilLouisActif(cycle) || cycle.utterance !== utterance) return;
+                    if (!accueilLouisActif(cycle)) {
+                        if (louisAccueil === cycle) arreterAccueilLouis(undefined, true);
+                        return;
+                    }
+                    if (cycle.utterance !== utterance) return;
                     arreterAccueilLouis();
                     ouvrirEcritureLouis(cycle.prefix);
                     statutAccueilLouis(cycle.prefix, 'La voix n’a pas terminé. Appuyez sur Parler avec Lia pour réessayer.');
                 }, Math.max(15000, part.length * 150));
                 window.speechSynthesis.speak(utterance);
+                ecouterPendantLectureLouis(cycle);
                 return true;
             } catch (error) {
                 console.error('Accueil vocal de Lia impossible :', error);
@@ -10340,7 +10522,7 @@
         try {
             const recognition = new Recognition();
             cycle.recognition = recognition;
-            recognition.lang = window.generationLiaisonLocale();
+            recognition.lang = cycle.speechLanguage || window.generationLiaisonLocale();
             recognition.continuous = false;
             recognition.interimResults = false;
             recognition.maxAlternatives = 1;
@@ -10350,6 +10532,7 @@
                     .filter(Boolean).join(' ');
             };
             recognition.onerror = event => {
+                if (cycle.controlAfterListening && event.error === 'aborted') return;
                 if (!accueilLouisActif(cycle) || (failed && event.error === 'aborted')) return;
                 failed = true;
                 if (event.error === 'no-speech') {
@@ -10368,35 +10551,16 @@
                 ouvrirEcritureLouis(cycle.prefix);
             };
             recognition.onend = () => {
-                window.generationLiaisonListenings?.delete(recognition);
-                louisUnconfirmedMicrophones.delete(recognition);
-                if (!louisUnconfirmedMicrophones.size && louisSoundRetryNotice) {
-                    const notice = louisSoundRetryNotice;
-                    louisSoundRetryNotice = null;
-                    const status = document.getElementById('louis-permission-status');
-                    if (connectedUser?.id === notice.userId && connectedUser?.role === notice.role &&
-                        !louisAccueil?.recognition && !messageDictation && !taskDictation &&
-                        !wellbeingDictation && !emergencyVoiceRecognition &&
-                        (status.textContent === notice.text ||
-                         status.textContent === window.generationLiaisonTranslate(LOUIS_SOUND_WAIT_MICROPHONE))) {
-                        statutAutorisationAppareil('Le microphone est arrêté. Vous pouvez tester la voix.');
-                    }
-                }
-                if (louisStoppedRecognition === recognition) {
-                    louisStoppedRecognition = null;
-                    window.clearTimeout(louisStopGuardTimer);
-                    louisStopGuardTimer = null;
-                    const notice = louisStopGuardNotice;
-                    louisStopGuardNotice = null;
-                    if (statutLouisCorrespondNotice(notice)) {
-                        const message = localStorage.getItem(`${LOUIS_MICRO_STORAGE_PREFIX}${notice.userId}`) === 'true'
-                            ? 'Le micro est arrêté. Vous pouvez parler avec Lia.'
-                            : 'Utilisez Autoriser le micro et parler, ou les réglages, pour activer le dialogue vocal. L’écriture reste disponible en secours.';
-                        statutAccueilLouis(notice.prefix, message);
-                    }
-                }
+                confirmerFinMicroLouis(recognition);
                 window.clearTimeout(cycle.timer);
                 cycle.recognition = null;
+                if (accueilLouisActif(cycle) && cycle.controlAfterListening) {
+                    const action = cycle.controlAfterListening;
+                    cycle.controlAfterListening = null;
+                    cycle.recognitionStopping = false;
+                    commanderLectureLouis(cycle, action);
+                    return;
+                }
                 if (accueilLouisActif(cycle) && failed && cycle.recognitionStopping) {
                     cycle.recognitionStopping = false;
                     statutAccueilLouis(cycle.prefix, 'Aucune réponse reconnue. Appuyez sur Reprendre l’écoute pour réessayer.');
@@ -10412,6 +10576,8 @@
                     statutAccueilLouis(cycle.prefix, 'Aucune réponse reconnue. Appuyez sur Reprendre l’écoute pour réessayer.');
                 } else if (action === 'stop') {
                     arreterAccueilLouis();
+                } else if (['pause', 'resume', 'next'].includes(action) || (action === 'repeat' && cycle.pausedSpeech)) {
+                    commanderLectureLouis(cycle, action);
                 } else if (['reading', 'agenda-reading', 'recipe-reading'].includes(stage)) {
                     executerCommandeLouis(cycle, transcript);
                 } else if (stage === 'wellbeing' && ['messages', 'read-journal', 'read-agenda', 'journal', 'agenda', 'contacts', 'shopping', 'shopping-add', 'emergency', 'emergency-call', 'refuse', 'next-visit', 'settings', 'weather', 'time', 'passport', 'games', 'recipe', 'greeting', 'repeat', 'speed-up', 'slow-down', 'help', 'identity', 'thanks', 'chat'].includes(action)) {
@@ -10453,6 +10619,7 @@
     function commencerAccueilLouis(user = connectedUser) {
         if (user && microLouisEnArret(louisTargets[user.role]?.prefix)) return false;
         arreterAccueilLouis();
+        if (user && microLouisEnArret(louisTargets[user.role]?.prefix)) return false;
         if (!user || connectedUser?.id !== user.id || connectedUser?.role !== user.role ||
             document.hidden || user.passwordChangeRequired ||
             (user.role === 'pro' && user.verificationStatus !== 'approved') ||
@@ -10549,6 +10716,7 @@
         }
         if (louisAccueil?.saving) return;
         arreterAccueilLouis();
+        if (microLouisEnArret(prefix)) return;
         const cycle = { user: connectedUser, prefix, controller: new AbortController(), stage: 'wellbeing' };
         louisAccueil = cycle;
         cycle.saving = true;
@@ -10584,6 +10752,7 @@
         if (!verifierAccesLouis(prefix)) return;
         if (microLouisEnArret(prefix)) return;
         arreterAccueilLouis();
+        if (microLouisEnArret(prefix)) return;
         const cycle = { user: connectedUser, prefix, controller: new AbortController(), proposerAgenda };
         louisAccueil = cycle;
         statutAccueilLouis(prefix, 'Chargement de vos messages et notifications…');
@@ -10682,6 +10851,9 @@
 
     function comprendreCommandeLouis(transcript) {
         const command = normaliserCommandeLouis(transcript);
+        if (/^(?:lia )?(?:(?:stop|spot|arret|c est bon)(?: lia)?|arrete|arreter|pause)(?: merci| s il te plait| please)?$/.test(command)) return 'pause';
+        if (/^(?:lia )?(?:reprends|reprend|reprendre|continue|continuer|resume)(?: lia| merci| s il te plait| please)?$/.test(command)) return 'resume';
+        if (/^(?:lia )?(?:(?:passe|passer)(?: (?:au |a la )?(?:message suivant|notification suivante|suivant|suivante))?|suivant|suivante|message suivant|notification suivante|next|skip)(?: lia| merci| s il te plait| please)?$/.test(command)) return 'next';
         if (/^(?:lia )?(?:(?:je n ai pas|j ai pas)(?: bien)? (?:compris|entendu)|j ai mal entendu|je ne comprends pas)(?: lia)?$/.test(command)) return 'repeat';
         const speed = command.match(/^(?:lia )?(?:(?:peux tu|pouvez vous) )?(?:(?:parle|parlez|parler) )?(?:un peu )?(plus vite|moins vite|plus lentement)(?: s il (?:te|vous) plait| lia)?$/);
         if (speed) return speed[1] === 'plus vite' ? 'speed-up' : 'slow-down';
@@ -10731,14 +10903,70 @@
         return '';
     }
 
-    function lireListeLouis(cycle, texts, finished = () => proposerSuiteLouis(cycle)) {
-        const readNext = () => {
+    function commanderLectureLouis(cycle, action) {
+        if (!accueilLouisActif(cycle)) return;
+        if (action === 'stop') { arreterAccueilLouis(undefined, true); return; }
+        const speech = action === 'resume' ? cycle.pausedSpeech : cycle.speech || cycle.pausedSpeech;
+        if (action === 'pause' && !cycle.speech) {
+            if (!cycle.pausedSpeech) { arreterAccueilLouis(); return; }
+            ecouterAccueilLouis(cycle, cycle.stage || 'commands');
+            if (cycle.recognition) statutAccueilLouis(cycle.prefix, 'Lecture en pause. Dites reprendre, répéter ou suivant.');
+            return;
+        }
+        if (action === 'resume' && !cycle.pausedSpeech) {
+            if (cycle.speech) statutAccueilLouis(cycle.prefix, 'Il n’y a pas de lecture en pause.');
+            else repondreConversationLouis(cycle, 'Il n’y a pas de lecture en pause.', cycle.stage || 'commands');
+            return;
+        }
+        if (action === 'next' && !cycle.reading) {
+            if (cycle.speech) statutAccueilLouis(cycle.prefix, 'Il n’y a pas de message ou de notification suivante.');
+            else if (cycle.pausedSpeech) {
+                ecouterAccueilLouis(cycle, cycle.stage || 'commands');
+                if (cycle.recognition) statutAccueilLouis(cycle.prefix, 'Il n’y a pas de message ou de notification suivante.');
+            } else repondreConversationLouis(cycle, 'Il n’y a pas de message ou de notification suivante.', cycle.stage || 'commands');
+            return;
+        }
+        if (action === 'repeat' && !speech) {
+            repondreConversationLouis(cycle, cycle.lastReadText || cycle.lastSpokenText || 'Je peux vous aider avec votre carnet et vos messages.');
+            return;
+        }
+        if (cycle.speech) {
+            cycle.speech = null;
+            cycle.utterance = null;
+            window.clearTimeout(cycle.timer);
+            window.speechSynthesis?.cancel();
+        }
+        cycle.pausedSpeech = speech;
+        arreterMicroLectureLouis(cycle, () => {
             if (!accueilLouisActif(cycle)) return;
-            if (texts.length) {
-                cycle.lastReadText = texts.shift();
+            if (action === 'pause') {
+                ecouterAccueilLouis(cycle, cycle.stage || 'commands');
+                if (cycle.recognition) statutAccueilLouis(cycle.prefix, 'Lecture en pause. Dites reprendre, répéter ou suivant.');
+            } else if (action === 'next') {
+                cycle.pausedSpeech = null;
+                cycle.reading.next();
+            } else {
+                cycle.pausedSpeech = null;
+                if (action === 'repeat') { speech.index = 0; speech.offset = 0; }
+                parlerAccueilLouis(cycle, speech.text, speech.next, speech);
+            }
+        });
+    }
+
+    function lireListeLouis(cycle, texts, finished = () => proposerSuiteLouis(cycle)) {
+        const reading = { texts: [...texts], index: 0 };
+        cycle.reading = reading;
+        const readNext = () => {
+            if (!accueilLouisActif(cycle) || cycle.reading !== reading) return;
+            if (reading.index < reading.texts.length) {
+                cycle.lastReadText = reading.texts[reading.index++];
                 parlerAccueilLouis(cycle, cycle.lastReadText, readNext);
-            } else finished();
+            } else {
+                cycle.reading = null;
+                finished();
+            }
         };
+        reading.next = readNext;
         readNext();
     }
 
@@ -10816,6 +11044,11 @@
     function executerCommandeLouis(cycle, transcript) {
         if (!accueilLouisActif(cycle)) return;
         const action = comprendreCommandeLouis(transcript);
+        if (['pause', 'resume', 'next'].includes(action) ||
+            (action === 'repeat' && (cycle.speech || cycle.pausedSpeech))) {
+            commanderLectureLouis(cycle, action);
+            return;
+        }
         if (['emergency', 'emergency-call'].includes(action) &&
             ['wellbeing', 'reading', 'agenda-reading', 'recipe-reading'].includes(cycle.stage)) {
             cycle.stage = 'commands';
@@ -11036,15 +11269,53 @@
             statutAccueilLouis(prefix, 'Écrivez une demande de 1 à 1 200 caractères.');
             return;
         }
+        const action = comprendreCommandeLouis(input.value.trim());
+        if (louisAccueil?.prefix === prefix && accueilLouisActif(louisAccueil) &&
+            ['pause', 'resume', 'next', 'repeat'].includes(action) &&
+            (louisAccueil.speech || louisAccueil.pausedSpeech || louisAccueil.reading)) {
+            demanderCommandeLectureLouis(louisAccueil, action);
+            return;
+        }
         const previous = louisAccueil?.prefix === prefix && accueilLouisActif(louisAccueil)
             ? { pendingAction: louisAccueil.pendingAction, lastSpokenText: louisAccueil.lastSpokenText,
                 lastReadText: louisAccueil.lastReadText, stage: louisAccueil.stage,
                 proposerAgenda: louisAccueil.proposerAgenda, pendingEmergencyRevision: louisAccueil.pendingEmergencyRevision }
             : {};
         arreterAccueilLouis();
+        if (microLouisEnArret(prefix)) return;
         const cycle = { ...previous, user: connectedUser, prefix, controller: new AbortController() };
         louisAccueil = cycle;
         executerCommandeLouis(cycle, input.value.trim());
+    }
+
+    function demanderCommandeLectureLouis(cycle, action) {
+        if (!accueilLouisActif(cycle)) return;
+        if (cycle.controlStopping) {
+            statutAccueilLouis(cycle.prefix, 'Arrêt du micro en cours. Patientez avant de reprendre l’écoute.');
+            return;
+        }
+        if (!cycle.recognition) { commanderLectureLouis(cycle, action); return; }
+        if (cycle.recognitionStopping) {
+            statutAccueilLouis(cycle.prefix, 'Arrêt du micro en cours. Patientez avant de reprendre l’écoute.');
+            return;
+        }
+        const recognition = cycle.recognition;
+        cycle.controlAfterListening = action;
+        cycle.recognitionStopping = true;
+        window.clearTimeout(cycle.timer);
+        cycle.timer = window.setTimeout(() => {
+            if (!accueilLouisActif(cycle) || cycle.recognition !== recognition) return;
+            cycle.recognitionStopTimedOut = true;
+            arreterAccueilLouis();
+            ouvrirEcritureLouis(cycle.prefix);
+            statutAccueilLouis(cycle.prefix, 'La fin de l’écoute n’a pas été confirmée. Désactivez le micro dans votre navigateur avant de réessayer.');
+        }, 10000);
+        try { recognition.abort(); }
+        catch (error) {
+            console.error('Arrêt de la dictée Lia impossible :', error);
+            arreterAccueilLouis('Impossible d’arrêter le micro. Désactivez-le dans votre navigateur.', true);
+            ouvrirEcritureLouis(cycle.prefix);
+        }
     }
 
     function reprendrePhraseLouis(prefix) {
@@ -11195,6 +11466,10 @@
             const microphoneButton = button('Autoriser le micro et parler', () => { void autoriserEtParlerLouis(prefix); });
             microphoneButton.id = `${prefix}-enable-microphone`;
             microphoneButton.hidden = Boolean(connectedUser && localStorage.getItem(`${LOUIS_MICRO_STORAGE_PREFIX}${connectedUser.id}`) === 'true');
+            const controlButton = (text, action) => button(text, () => {
+                if (louisAccueil?.prefix === prefix && accueilLouisActif(louisAccueil)) demanderCommandeLectureLouis(louisAccueil, action);
+                else statutAccueilLouis(prefix, 'Aucune lecture de Lia en cours.');
+            });
             const recap = document.createElement('div');
             if (prefix === 'senior-louis' || prefix === 'personal-louis') {
                 recap.id = `${prefix}-daily-recap-container`;
@@ -11208,10 +11483,15 @@
                 recap.append(recapButton, makeTextElement('p', window.generationLiaisonTranslate('Ce résumé reste à l’écran et n’est pas partagé automatiquement. Vérifiez-le avant de le communiquer.'), 'helper-text'), recapResult);
             }
             container.append(makeTextElement('p', window.generationLiaisonTranslate('Lia personnelle est disponible uniquement avec la version payante active.'), 'helper-text'),
-                makeTextElement('p', window.generationLiaisonTranslate('Lia pose sa question, puis vous écoute. Dites répéter ou arrêter Lia. Votre réponse dictée est enregistrée dans votre carnet personnel.'), 'helper-text'),
+                makeTextElement('p', window.generationLiaisonTranslate('Après sa question, Lia vous écoute. Dites répéter ou arrêter Lia. Votre réponse dictée est enregistrée dans votre carnet personnel.'), 'helper-text'),
+                makeTextElement('p', window.generationLiaisonTranslate('Pour interrompre Lia par la voix, activez l’écoute pendant la lecture dans ses réglages. Les boutons restent disponibles sans cette option.'), 'helper-text'),
                 button('Parler avec Lia', () => commencerAccueilLouis()),
                 microphoneButton, button('Reprendre l’écoute', () => reprendreEcouteLouis(prefix)),
                 button('Arrêter Lia', arreterLouisAvecConfirmation), status,
+                controlButton('Mettre la lecture en pause', 'pause'),
+                controlButton('Reprendre la lecture', 'resume'),
+                controlButton('Répéter la lecture', 'repeat'),
+                controlButton('Message ou notification suivante', 'next'),
                 button('Lire mes messages et notifications', () => { void lireMessagesLouis(prefix); }), recap, journal,
                 written);
             container.parentElement.addEventListener('toggle', () => {
@@ -11457,14 +11737,21 @@
                 item.append(makeTextElement('strong', 'Lia : '), document.createTextNode(result.text));
                 messages.prepend(item);
             }
-            if (window.speechSynthesis && typeof SpeechSynthesisUtterance !== 'undefined') {
-                window.speechSynthesis.cancel();
-                const utterance = new SpeechSynthesisUtterance(texteVocalLouis(result.text, language));
-                utterance.rate = debitVoixLouis();
-                utterance.lang = language === 'en' ? 'en-US' : 'fr-FR';
-                appliquerVoixLouis(utterance);
-                window.speechSynthesis.speak(utterance);
+            arreterAccueilLouis();
+            if (microLouisEnArret(prefix)) {
+                status.textContent = window.generationLiaisonTranslate('Arrêt du micro en cours. Patientez avant de reprendre l’écoute.');
+                return;
             }
+            const cycle = {
+                user: connectedUser, prefix, controller: new AbortController(), stage: 'commands',
+                speechLanguage: language === 'en' ? 'en-US' : 'fr-FR', alreadyLocalized: true, isCurrent: current
+            };
+            louisAccueil = cycle;
+            parlerAccueilLouis(cycle, result.text, () => {
+                if (localStorage.getItem(`${LOUIS_BARGE_IN_STORAGE_PREFIX}${userId}`) === 'true') {
+                    ecouterAccueilLouis(cycle, 'commands');
+                }
+            });
         } catch (error) {
             if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de lire les informations du jour.');
         }
@@ -18144,6 +18431,9 @@
             reinitialiserPartagesAgenda();
             directoryBookingsLoadId++;
             document.getElementById('directory-requester-bookings').replaceChildren();
+            if (louisAccueil?.isCurrent && activeSeniorProfileId !== event.currentTarget.value) {
+                arreterLouisAvecConfirmation();
+            }
             activeSeniorProfileId = event.currentTarget.value;
             actualiserVisibiliteListesCourses('aidant');
             document.getElementById('guardian-task-profile').value = activeSeniorProfileId;
