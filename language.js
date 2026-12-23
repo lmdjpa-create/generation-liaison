@@ -1,6 +1,23 @@
 (() => {
   const storageKey = 'generation-liaison-language';
   const knownErrorTranslations = {
+    'Écouter les commandes pendant que Lia parle': 'Listen for commands while Lia speaks',
+    'Après sa question, Lia vous écoute. Dites répéter ou arrêter Lia. Votre réponse dictée est enregistrée dans votre carnet personnel.': 'After asking a question, Lia listens to you. Say repeat or stop Lia. Your dictated answer is saved in your private journal.',
+    'Pour interrompre Lia par la voix, activez l’écoute pendant la lecture dans ses réglages. Les boutons restent disponibles sans cette option.': 'To interrupt Lia by voice, enable listening during playback in Lia’s settings. The buttons remain available without this option.',
+    'Facultatif : le microphone écoute pendant la lecture. Le fournisseur de reconnaissance vocale peut entendre ce que Lia lit. La voix de Lia peut être confondue avec la vôtre ; les commandes ne sont pas garanties sur tous les appareils.': 'Optional: the microphone listens during playback. The speech recognition provider may hear what Lia reads. Lia’s voice may be mistaken for yours; commands are not guaranteed on every device.',
+    'L’écoute pendant la lecture est désactivée. Vous pouvez reparler avec Lia.': 'Listening during playback is disabled. You can speak with Lia again.',
+    'L’écoute pendant la lecture a échoué. Utilisez les boutons pour contrôler Lia.': 'Listening during playback failed. Use the buttons to control Lia.',
+    'L’écoute pendant la lecture s’est arrêtée. Utilisez les boutons pour contrôler Lia.': 'Listening during playback stopped. Use the buttons to control Lia.',
+    'L’écoute pendant la lecture est indisponible. Utilisez les boutons pour contrôler Lia.': 'Listening during playback is unavailable. Use the buttons to control Lia.',
+    'Lecture en pause. Dites reprendre, répéter ou suivant.': 'Playback paused. Say resume, repeat or next.',
+    'La lecture est déjà en pause.': 'Playback is already paused.',
+    'Il n’y a pas de lecture en pause.': 'There is no paused playback.',
+    'Il n’y a pas de message ou de notification suivante.': 'There is no next message or notification.',
+    'Aucune lecture de Lia en cours.': 'Lia is not currently reading.',
+    'Mettre la lecture en pause': 'Pause reading',
+    'Reprendre la lecture': 'Resume reading',
+    'Répéter la lecture': 'Repeat reading',
+    'Message ou notification suivante': 'Next message or notification',
     'Écouter la musique': 'Play music',
     'Mettre la musique en pause': 'Pause music',
     'Musique en pause.': 'Music paused.',

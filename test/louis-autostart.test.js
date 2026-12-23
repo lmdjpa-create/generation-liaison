@@ -1467,6 +1467,226 @@ test('message reading names the tulip only after explicit consent', async () => 
   assert.equal(view.utterances.at(-1).text, 'Famille : Bonjour émoji tulipe');
 });
 
+test('voice controls pause at a word boundary, resume, repeat and skip between messages and notifications', async () => {
+  const view = createContext(undefined, {
+    'generation-liaison-louis-micro-senior-1': 'true',
+    'generation-liaison-louis-barge-in-senior-1': 'true'
+  });
+  view.context.planningRequest = async path => path === '/api/messages/inbox'
+    ? { messages: [{ senderName: 'Famille', body: 'Bonjour, nous arrivons demain.' }] }
+    : { notifications: [{ title: 'Rappel', message: 'Visite demain.' }] };
+  await view.context.readMessages('senior-louis');
+  const first = view.utterances[0];
+  assert.equal(view.recognitions.length, 1);
+  first.onboundary({ charIndex: first.text.indexOf('nous') });
+  view.recognitions[0].onresult({ results: [[{ transcript: 'stop' }]], resultIndex: 0 });
+  assert.equal(view.recognitions[0].aborted, true);
+  assert.match(view.element('senior-louis-welcome-status').textContent, /pause/);
+  first.onend();
+  assert.equal(view.utterances.length, 1);
+  view.recognitions[1].respond('reprendre');
+  assert.equal(view.utterances[1].text, 'nous arrivons demain.');
+  view.recognitions[2].onresult({ results: [[{ transcript: 'répète' }]], resultIndex: 0 });
+  assert.equal(view.utterances[2].text, 'Famille : Bonjour, nous arrivons demain.');
+  view.recognitions[3].onresult({ results: [[{ transcript: 'suivant' }]], resultIndex: 0 });
+  assert.equal(view.utterances[3].text, 'Rappel. Visite demain.');
+  view.recognitions[4].onresult({ results: [[{ transcript: 'passe' }]], resultIndex: 0 });
+  assert.match(view.utterances[4].text, /recette du jour/);
+});
+
+test('simultaneous listening needs both permissions and ignores Lia’s own spoken command', async () => {
+  for (const preferences of [
+    { 'generation-liaison-louis-micro-senior-1': 'true' },
+    { 'generation-liaison-louis-barge-in-senior-1': 'true' }
+  ]) {
+    const view = createContext(undefined, preferences);
+    await view.context.readMessages('senior-louis');
+    assert.equal(view.recognitions.length, 0);
+  }
+  const view = createContext(undefined, {
+    'generation-liaison-louis-micro-senior-1': 'true',
+    'generation-liaison-louis-barge-in-senior-1': 'true'
+  });
+  view.context.planningRequest = async path => path === '/api/messages/inbox'
+    ? { messages: [{ senderName: 'Famille', body: 'Stop.' }] } : { notifications: [] };
+  await view.context.readMessages('senior-louis');
+  view.recognitions[0].onresult({ results: [[{ transcript: 'stop' }]], resultIndex: 0 });
+  assert.equal(view.recognitions[0].aborted, undefined);
+  view.recognitions[0].onresult({ results: [[{ transcript: 'oui' }]], resultIndex: 0 });
+  assert.equal(view.recognitions[0].aborted, undefined);
+  view.utterances[0].onend();
+  assert.match(view.utterances[1].text, /recette du jour/);
+});
+
+test('listening during speech is opted in separately for each account and can be disabled', async () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.context.reglerEcoutePendantLectureLouis(true);
+  assert.equal(view.values.get('generation-liaison-louis-barge-in-senior-1'), 'true');
+  await view.context.readMessages('senior-louis');
+  assert.equal(view.recognitions.length, 1);
+  view.context.reglerEcoutePendantLectureLouis(false);
+  assert.equal(view.recognitions[0].aborted, true);
+  assert.equal(view.values.get('generation-liaison-louis-barge-in-senior-1'), 'false');
+  view.context.connectedUser = { id: 'other', role: 'senior', isPremium: true };
+  view.context.reglerEcoutePendantLectureLouis(true);
+  assert.equal(view.values.get('generation-liaison-louis-barge-in-other'), 'true');
+  assert.equal(view.values.get('generation-liaison-louis-barge-in-senior-1'), 'false');
+});
+
+test('without word boundaries a paused reading restarts its current segment and never survives stopping Lia', async () => {
+  const view = createContext(undefined, {
+    'generation-liaison-louis-micro-senior-1': 'true',
+    'generation-liaison-louis-barge-in-senior-1': 'true'
+  });
+  await view.context.readMessages('senior-louis');
+  const first = view.utterances[0];
+  view.recognitions[0].onresult({ results: [[{ transcript: 'c’est bon' }]], resultIndex: 0 });
+  view.recognitions[1].respond('reprends');
+  assert.equal(view.utterances[1].text, first.text);
+  const late = view.utterances[1];
+  view.context.stopLouis();
+  late.onend();
+  view.tick(60000);
+  assert.equal(view.utterances.length, 2);
+});
+
+test('a control microphone that does not confirm shutdown blocks another reading until it ends', async () => {
+  const view = createContext(undefined, {
+    'generation-liaison-louis-micro-senior-1': 'true',
+    'generation-liaison-louis-barge-in-senior-1': 'true'
+  });
+  await view.context.readMessages('senior-louis');
+  const recognition = view.recognitions[0];
+  recognition.abort = () => {};
+  recognition.onresult({ results: [[{ transcript: 'arrêt' }]], resultIndex: 0 });
+  assert.equal(view.recognitions.length, 1);
+  view.tick(10000);
+  assert.match(view.element('senior-louis-welcome-status').textContent, /désactivez le micro/i);
+  await view.context.readMessages('senior-louis');
+  assert.equal(view.utterances.length, 1);
+  recognition.onend();
+  await view.context.readMessages('senior-louis');
+  assert.equal(view.utterances.length, 2);
+});
+
+test('a reading does not start again while control microphone shutdown is pending', async () => {
+  const view = createContext(undefined, {
+    'generation-liaison-louis-micro-senior-1': 'true',
+    'generation-liaison-louis-barge-in-senior-1': 'true'
+  });
+  await view.context.readMessages('senior-louis');
+  const recognition = view.recognitions[0];
+  recognition.abort = () => {};
+  recognition.onresult({ results: [[{ transcript: 'stop' }]], resultIndex: 0 });
+  await view.context.readMessages('senior-louis');
+  assert.equal(view.utterances.length, 1);
+  assert.match(view.element('senior-louis-welcome-status').textContent, /Arrêt du micro/);
+  recognition.onend();
+  assert.equal(view.recognitions.length, 2);
+  view.recognitions[1].respond('reprendre');
+  assert.equal(view.utterances.length, 2);
+});
+
+test('the daily Lia reading also supports stopping and repeating without rerequesting private data', async () => {
+  const view = createContext(undefined, {
+    'generation-liaison-louis-micro-senior-1': 'true',
+    'generation-liaison-louis-barge-in-senior-1': 'true'
+  });
+  view.context.planningRequest = async () => ({ text: 'Voici votre journée.' });
+  await view.context.readToday('senior-louis');
+  view.recognitions[0].onresult({ results: [[{ transcript: 'stop' }]], resultIndex: 0 });
+  view.recognitions[1].respond('répète');
+  assert.equal(view.utterances[1].text, 'Voici votre journée.');
+});
+
+test('a stale daily reading shuts down its microphone without reading the next segment', async () => {
+  const view = createContext({ id: 'alice', role: 'aidant', isPremium: true }, {
+    'generation-liaison-louis-micro-alice': 'true',
+    'generation-liaison-louis-barge-in-alice': 'true'
+  });
+  view.context.planningRequest = async () => ({ text: 'Information privée. '.repeat(30) });
+  await view.context.readToday('personal-louis');
+  const utterance = view.utterances[0];
+  const recognition = view.recognitions[0];
+  view.context.activeSeniorProfileId = 'senior-2';
+  utterance.onend();
+  assert.equal(recognition.aborted, true);
+  assert.equal(view.utterances.length, 1);
+});
+
+test('a stop command at the wellbeing question is not saved as a journal answer', () => {
+  const view = createContext(undefined, { 'generation-liaison-louis-micro-senior-1': 'true' });
+  view.context.startWelcome();
+  view.utterances[0].onend();
+  view.recognitions[0].respond('stop');
+  assert.equal(view.requests.length, 0);
+  assert.match(view.element('senior-louis-welcome-status').textContent, /Lia est arrêtée/);
+});
+
+test('typed playback commands preserve the paused item and do not fetch messages again', async () => {
+  const view = createContext();
+  await view.context.readMessages('senior-louis');
+  const first = view.utterances[0];
+  view.element('senior-louis-command').value = 'arrêt';
+  view.context.askLouis('senior-louis');
+  view.element('senior-louis-command').value = 'reprendre';
+  view.context.askLouis('senior-louis');
+  assert.equal(view.utterances[1].text, first.text);
+  assert.equal(view.requests.filter(request => request.path === '/api/messages/inbox').length, 1);
+});
+
+test('a typed resume tolerates the expected aborted recognition error before microphone shutdown', async () => {
+  const view = createContext(undefined, {
+    'generation-liaison-louis-micro-senior-1': 'true',
+    'generation-liaison-louis-barge-in-senior-1': 'true'
+  });
+  await view.context.readMessages('senior-louis');
+  view.recognitions[0].onresult({ results: [[{ transcript: 'stop' }]], resultIndex: 0 });
+  view.recognitions[1].abort = function () {
+    this.onerror({ error: 'aborted' });
+    this.onend();
+  };
+  view.element('senior-louis-command').value = 'reprendre';
+  view.context.askLouis('senior-louis');
+  assert.equal(view.utterances.length, 2);
+  assert.equal(view.utterances[1].text, view.utterances[0].text);
+});
+
+test('asking for the next message during a paused question keeps the question available for resumption', () => {
+  const view = createContext(undefined, {
+    'generation-liaison-louis-micro-senior-1': 'true',
+    'generation-liaison-louis-barge-in-senior-1': 'true'
+  });
+  view.context.startWelcome();
+  const question = view.utterances[0].text;
+  view.recognitions[0].onresult({ results: [[{ transcript: 'stop' }]], resultIndex: 0 });
+  view.recognitions[1].respond('suivant');
+  assert.match(view.element('senior-louis-welcome-status').textContent, /pas de message/);
+  view.recognitions[2].respond('reprendre');
+  assert.equal(view.utterances[1].text, question);
+  assert.equal(view.requests.length, 0);
+});
+
+test('playback controls never grant consent to read messages while a question is pending', async () => {
+  const view = createContext(undefined, {
+    'generation-liaison-louis-micro-senior-1': 'true',
+    'generation-liaison-louis-barge-in-senior-1': 'true'
+  });
+  view.element('senior-louis-welcome-response').value = 'Bien';
+  await view.context.saveResponse('senior-louis');
+  assert.match(view.utterances[0].text, /Voulez-vous/);
+  view.recognitions[0].onresult({ results: [[{ transcript: 'suivant' }]], resultIndex: 0 });
+  assert.equal(view.requests.some(request => request.path === '/api/messages/inbox'), false);
+  view.recognitions[0].onresult({ results: [[{ transcript: 'stop' }]], resultIndex: 0 });
+  view.recognitions[1].respond('reprendre');
+  assert.match(view.utterances[1].text, /Voulez-vous/);
+  view.utterances[1].onend();
+  assert.equal(view.requests.some(request => request.path === '/api/messages/inbox'), false);
+  view.recognitions.at(-1).respond('oui');
+  await flush();
+  assert.equal(view.requests.some(request => request.path === '/api/messages/inbox'), true);
+});
+
 test('daily information reads emoji names in the chosen language', async () => {
   const view = createContext();
   view.element('senior-louis-language').value = 'en';

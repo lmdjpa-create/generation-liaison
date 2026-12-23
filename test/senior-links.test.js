@@ -173,6 +173,58 @@ test('unfinished lost-person routes remain disabled even when configured on', as
   assert.deepEqual(rows[0], { events: 0, consents: 0 });
 });
 
+test('Lia playback controls work in the browser with explicitly enabled microphone commands',
+  { skip: !browserPath, timeout: 60000 }, async () => {
+    const senior = await register('lia-playback-browser@example.test', 'senior');
+    await db.query("UPDATE app_users SET premium_status = 'active', premium_until = NULL WHERE id = $1", [senior.user.id]);
+    await db.query(`INSERT INTO app_notifications (id, user_id, notification_type, title, message, created_at)
+      VALUES ($1, $3, 'test', 'Premier rappel', 'Bonjour à tous.', CURRENT_TIMESTAMP),
+             ($2, $3, 'test', 'Deuxième rappel', 'Rendez-vous demain.', CURRENT_TIMESTAMP - INTERVAL '1 minute')`,
+    [randomUUID(), randomUUID(), senior.user.id]);
+    const browser = await launchBrowser();
+    try {
+      const page = await browser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
+      await page.evaluate(`localStorage.setItem('generation-liaison-louis-auto-open-${senior.user.id}', 'false');
+        localStorage.setItem('generation-liaison-louis-micro-${senior.user.id}', 'true');`);
+      await page.fill('#auth-email', senior.user.email);
+      await page.fill('#auth-password', 'a-test-password-123');
+      await page.click('#login-submit');
+      await page.wait("document.querySelector('#screen-senior.active') && connectedUser?.isPremium", 30000);
+      await page.evaluate(`(() => {
+        window.testUtterances = [];
+        window.testRecognitions = [];
+        window.SpeechSynthesisUtterance = function(text) { this.text = text; };
+        Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: {
+          speak(utterance) { window.testUtterances.push(utterance); },
+          cancel() {}, getVoices() { return []; }
+        }});
+        window.SpeechRecognition = class {
+          constructor() { window.testRecognitions.push(this); }
+          start() {}
+          abort() { this.onend?.(); }
+          respond(text) { this.onresult({ results: [[{ transcript: text }]], resultIndex: 0 }); this.onend?.(); }
+        };
+        document.getElementById('louis-listen-while-speaking').click();
+        document.getElementById('louis-automatic-panel').hidden = false;
+        const details = document.getElementById('senior-auto-louis-details');
+        details.hidden = false;
+        details.open = true;
+        [...details.querySelectorAll('button')].find(button => button.textContent === 'Lire mes messages et notifications').click();
+      })()`);
+      await page.wait("window.testUtterances.length === 1 && window.testRecognitions.length === 1");
+      assert.match(await page.evaluate('window.testUtterances[0].text'), /Premier rappel/);
+      await page.evaluate(`testRecognitions[0].onresult({ results: [[{ transcript: 'stop' }]], resultIndex: 0 })`);
+      assert.match(await page.text('#senior-louis-welcome-status'), /Lecture en pause/);
+      await page.evaluate("testRecognitions[1].respond('reprendre')");
+      assert.match(await page.evaluate('testUtterances[1].text'), /Premier rappel/);
+      await page.evaluate(`testRecognitions[2].onresult({ results: [[{ transcript: 'passe au message suivant' }]], resultIndex: 0 })`);
+      assert.match(await page.evaluate('testUtterances[2].text'), /Deuxième rappel/);
+      assert.equal((await db.query('SELECT COUNT(*)::int AS count FROM app_notifications WHERE user_id = $1 AND read_at IS NOT NULL', [senior.user.id])).rows[0].count, 0);
+    } finally {
+      await browser.close();
+    }
+  });
+
 test('full senior home exposes meal responses and video calls even with a saved simplified preference',
   { skip: !browserPath, timeout: 60000 }, async t => {
     const senior = await register('browser-senior-meal-video@example.test', 'senior');
