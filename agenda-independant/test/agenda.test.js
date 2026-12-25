@@ -798,7 +798,7 @@ test('public search places advertising placeholders after every ten visible resu
     await page.click('#national-submit');
     await page.wait(`document.querySelectorAll('#national-results article').length === ${count}`);
     const expected = Array.from({ length: Math.floor(count / 10) }, (_, index) =>
-      ({ position: (index + 1) * 10, previousIsEvent: true, label: 'Publicité en préparation' }));
+      ({ position: (index + 1) * 10, previousIsEvent: true, label: 'Publicité' }));
     assert.deepEqual(await positions('#national-results'), expected);
   }
   for (const width of [1200, 320]) {
@@ -828,7 +828,7 @@ test('public search places advertising placeholders after every ten visible resu
   }
   await page.evaluate("(() => { const input = document.getElementById('date-start'); input.value = '2027-06-16'; input.dispatchEvent(new Event('input', { bubbles: true })); })()");
   assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 13);
-  assert.deepEqual(await positions('#national-results'), [{ position: 10, previousIsEvent: true, label: 'Publicité en préparation' }]);
+  assert.deepEqual(await positions('#national-results'), [{ position: 10, previousIsEvent: true, label: 'Publicité' }]);
   await page.click('#national-dates-clear');
   await page.evaluate('window.resultCount = 9');
   await page.click('#national-next');
@@ -843,8 +843,8 @@ test('public search places advertising placeholders after every ten visible resu
   assert.equal(await page.evaluate("window.searchScrolls.at(-1)"), 'collectivite-status');
   assert.equal(await page.evaluate("document.querySelectorAll('#collectivite-results .date-group article.event').length"), 25);
   assert.deepEqual(await positions('#collectivite-results'), [
-    { position: 10, previousIsEvent: true, label: 'Publicité en préparation' },
-    { position: 20, previousIsEvent: true, label: 'Publicité en préparation' }
+    { position: 10, previousIsEvent: true, label: 'Publicité' },
+    { position: 20, previousIsEvent: true, label: 'Publicité' }
   ]);
   assert.ok((await page.evaluate('window.requestedHosts')).every(host =>
     ['geo.api.gouv.fr', 'tabular-api.data.gouv.fr', 'opendata.clermontmetropole.eu'].includes(host)));

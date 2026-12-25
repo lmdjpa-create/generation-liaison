@@ -4,8 +4,10 @@ const { searchDatatourisme } = require('./datatourisme');
 const { searchCollectivite } = require('./collectivites');
 const { findCommunes } = require('./communes');
 const { validDate, parsePeriods, formatPeriods, boundsDay, groupByDay, groupEventsByPeriod, dayLabel } = require('./periodes');
+const { ADSENSE_SLOTS, createAdsenseManager } = require('./adsense');
 
 const byId = id => document.getElementById(id);
+const adsense = createAdsenseManager({ window, document, location });
 const fetchPublic = (url, options) => fetch(url, { ...options, credentials: 'omit', referrerPolicy: 'no-referrer' });
 function combinedSignal(signals) {
   if (typeof AbortSignal.any === 'function') return AbortSignal.any(signals);
@@ -149,13 +151,17 @@ function appendResult(parent, card, position) {
   if (position % 10 !== 0) return;
   const ad = document.createElement('aside');
   ad.className = 'ad-slot result-ad';
-  ad.setAttribute('aria-label', 'Publicité en préparation');
+  ad.setAttribute('aria-label', 'Publicité');
   const title = document.createElement('strong');
   title.textContent = 'Publicité · en préparation';
   const notice = document.createElement('p');
   notice.textContent = 'Emplacement réservé : aucune publicité ni suivi publicitaire n’est activé.';
-  ad.append(title, notice);
+  const placeholder = document.createElement('div');
+  placeholder.className = 'ad-slot-placeholder';
+  placeholder.append(title, notice);
+  ad.append(placeholder);
   parent.append(ad);
+  adsense.mount(ad, ADSENSE_SLOTS.results);
 }
 
 function link(parent, url, label) {
@@ -652,3 +658,11 @@ byId('event-proposal').addEventListener('submit', event => {
   byId('proposal-status').textContent = 'E-mail prêt à être ouvert.';
   byId('proposal-email').focus();
 });
+
+for (const [id, slotId] of [
+  ['publicite-apres-recherche', ADSENSE_SLOTS.afterSearch],
+  ['publicite-entre-agendas', ADSENSE_SLOTS.betweenAgendas],
+  ['publicite-apres-agendas', ADSENSE_SLOTS.afterAgendas]
+]) {
+  adsense.mount(byId(id), slotId);
+}

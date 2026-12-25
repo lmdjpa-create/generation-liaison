@@ -491,6 +491,85 @@
     }
   });
 
+  // agenda-independant/adsense.js
+  var require_adsense = __commonJS({
+    "agenda-independant/adsense.js"(exports, module) {
+      "use strict";
+      var ADSENSE_CLIENT = "ca-pub-0597328941133117";
+      var ADSENSE_ORIGIN = "https://generation-liaison.fr";
+      var ADSENSE_SLOTS = Object.freeze({
+        afterSearch: "8678334580",
+        betweenAgendas: "6377448180",
+        afterAgendas: "7814332131",
+        results: "9957600547"
+      });
+      function createAdsenseManager({ window: window2, document: document2, location: location2 }) {
+        let state = "idle";
+        const pendingAds = [];
+        function restorePlaceholder(ad) {
+          ad.element.remove();
+          ad.placeholder.hidden = false;
+        }
+        function requestAd(ad) {
+          try {
+            (window2.adsbygoogle = window2.adsbygoogle || []).push({});
+          } catch (error) {
+            console.error("Impossible d’initialiser un emplacement AdSense.", error);
+            restorePlaceholder(ad);
+          }
+        }
+        function loadScript() {
+          const script = document2.createElement("script");
+          script.async = true;
+          script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}`;
+          script.crossOrigin = "anonymous";
+          script.onload = () => {
+            state = "loaded";
+            for (const ad of pendingAds.splice(0)) {
+              if (ad.element.isConnected) requestAd(ad);
+            }
+          };
+          script.onerror = (error) => {
+            state = "failed";
+            console.error("Impossible de charger le script Google AdSense.", error);
+            for (const ad of pendingAds.splice(0)) {
+              if (ad.element.isConnected) restorePlaceholder(ad);
+            }
+          };
+          state = "loading";
+          document2.head.append(script);
+        }
+        function mount(container, slotId) {
+          if (location2.origin !== ADSENSE_ORIGIN || !container || state === "failed") return false;
+          const placeholder = container.querySelector(".ad-slot-placeholder");
+          if (!placeholder) return false;
+          const element = document2.createElement("ins");
+          element.className = "adsbygoogle";
+          element.style.display = "block";
+          element.setAttribute("data-ad-client", ADSENSE_CLIENT);
+          element.setAttribute("data-ad-slot", slotId);
+          element.setAttribute("data-ad-format", "auto");
+          element.setAttribute("data-full-width-responsive", "true");
+          placeholder.hidden = true;
+          container.append(element);
+          const ad = { element, placeholder };
+          if (state === "loaded") {
+            if (element.isConnected) requestAd(ad);
+            return true;
+          }
+          for (let index = pendingAds.length - 1; index >= 0; index--) {
+            if (!pendingAds[index].element.isConnected) pendingAds.splice(index, 1);
+          }
+          pendingAds.push(ad);
+          if (state === "idle") loadScript();
+          return true;
+        }
+        return { mount };
+      }
+      module.exports = { ADSENSE_SLOTS, createAdsenseManager };
+    }
+  });
+
   // agenda-independant/public.js
   var require_public = __commonJS({
     "agenda-independant/public.js"() {
@@ -498,7 +577,9 @@
       var { searchCollectivite } = require_collectivites();
       var { findCommunes } = require_communes();
       var { validDate, parsePeriods, formatPeriods, boundsDay, groupByDay, groupEventsByPeriod, dayLabel } = require_periodes();
+      var { ADSENSE_SLOTS, createAdsenseManager } = require_adsense();
       var byId = (id) => document.getElementById(id);
+      var adsense = createAdsenseManager({ window, document, location });
       var fetchPublic = (url, options) => fetch(url, { ...options, credentials: "omit", referrerPolicy: "no-referrer" });
       function combinedSignal(signals) {
         if (typeof AbortSignal.any === "function") return AbortSignal.any(signals);
@@ -633,13 +714,17 @@
         if (position % 10 !== 0) return;
         const ad = document.createElement("aside");
         ad.className = "ad-slot result-ad";
-        ad.setAttribute("aria-label", "Publicité en préparation");
+        ad.setAttribute("aria-label", "Publicité");
         const title = document.createElement("strong");
         title.textContent = "Publicité · en préparation";
         const notice = document.createElement("p");
         notice.textContent = "Emplacement réservé : aucune publicité ni suivi publicitaire n’est activé.";
-        ad.append(title, notice);
+        const placeholder = document.createElement("div");
+        placeholder.className = "ad-slot-placeholder";
+        placeholder.append(title, notice);
+        ad.append(placeholder);
         parent.append(ad);
+        adsense.mount(ad, ADSENSE_SLOTS.results);
       }
       function link(parent, url, label) {
         const element = document.createElement("a");
@@ -1121,6 +1206,13 @@
         byId("proposal-status").textContent = "E-mail prêt à être ouvert.";
         byId("proposal-email").focus();
       });
+      for (const [id, slotId] of [
+        ["publicite-apres-recherche", ADSENSE_SLOTS.afterSearch],
+        ["publicite-entre-agendas", ADSENSE_SLOTS.betweenAgendas],
+        ["publicite-apres-agendas", ADSENSE_SLOTS.afterAgendas]
+      ]) {
+        adsense.mount(byId(id), slotId);
+      }
     }
   });
   require_public();
