@@ -308,6 +308,12 @@ test('draft legal pages are excluded from search indexing', async () => {
   }
 });
 
+test('sales terms show the confirmed VAT identification number', async () => {
+  const response = await fetch(`${baseUrl}/cgv.html`);
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /Numéro de TVA intracommunautaire, le cas échéant : <strong>FR03133545038<\/strong>/);
+});
+
 test('sitemap lists accessible canonical public pages without noindex directives', async () => {
   const robots = await fetch(`${baseUrl}/robots.txt`);
   assert.equal(robots.status, 200);
