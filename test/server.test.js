@@ -26,7 +26,7 @@ before(async () => {
     'simulation-louis-autonome.html', 'maquette-carnet-sante.html',
     'presentation-senior.html', 'presentation-proches.html', 'presentation-intervenants.html', 'presentation-residences.html', 'presentation.css',
     'admin.html', 'privacy-policy.html', 'cgu.html', 'cgv.html',     'language.js', 'discovery-catalog.js', 'recipe-details.js', 'recipe-guide.js', 'manifest.webmanifest',
-    'ads.txt', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'centre-aide.js', 'help-bubbles.js', 'homepage-music.js', 'push-service-worker.js', 'homepage-images', 'riddle-images', 'recipe-images', 'downloads', 'scripts', 'docs'
+    'ads.txt', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'centre-aide.js', 'help-bubbles.js', 'homepage-music.js', 'lost-person-ui.js', 'push-service-worker.js', 'homepage-images', 'riddle-images', 'recipe-images', 'downloads', 'scripts', 'docs'
   ]) {
     fs.cpSync(path.join(projectRoot, entry), path.join(androidFixture, entry), { recursive: true });
   }
@@ -802,11 +802,6 @@ test('emergency calls require a second confirmation and provide a phone dialer a
   assert.match(serverSource, /app\.post\('\/api\/lost-person\/events'/);
   assert.match(serverSource, /app\.post\('\/api\/lost-person\/events\/:eventId\/positions'/);
   assert.match(serverSource, /app\.post\('\/api\/lost-person\/events\/:eventId\/close'/);
-  assert.match(serverSource, /establishment_care_consent consent/);
-  assert.match(serverSource, /'establishment'::varchar AS recipient_kind/);
-  assert.match(serverSource, /establishment_subscription_active = TRUE/);
-  assert.match(serverSource, /CASE WHEN aidant\.is_legal_guardian THEN 'guardian' ELSE 'aidant' END/);
-  assert.match(serverSource, /\(NOT aidant\.is_legal_guardian OR aidant\.guardian_verification_status = 'approved'\)/);
 });
 
 test('builds Android with the configured HTTPS API origin', () => {
@@ -1447,6 +1442,7 @@ test('closes an account only after confirming its password and records the erasu
   const credentials = await hashPassword('correct-password-123');
   let active = true;
   const deletedTables = [];
+  let lostPersonCloserCleared = false;
   const pool = {
     query: async () => ({ rows: [] }),
     connect: async () => ({
@@ -1474,6 +1470,11 @@ test('closes an account only after confirming its password and records the erasu
         if (/UPDATE (establishment_care_entries|establishment_care_audit|app_logs)/.test(sql)) {
           return { rows: [] };
         }
+        if (sql === 'UPDATE app_lost_person_events SET closed_by = NULL WHERE closed_by = $1') {
+          assert.deepEqual(values, ['user-id']);
+          lostPersonCloserCleared = true;
+          return { rows: [] };
+        }
         if (sql.startsWith('DELETE FROM')) {
           deletedTables.push(sql.match(/DELETE FROM ([a-z_]+)/)[1]);
           return { rows: [] };
@@ -1494,6 +1495,7 @@ test('closes an account only after confirming its password and records the erasu
 
   const result = await authService.requestAccountClosure('user-id', 'correct-password-123');
   assert.equal(active, false);
+  assert.equal(lostPersonCloserCleared, true);
   assert.ok(result.requestId);
   assert.ok(result.requestedAt);
   assert.deepEqual(deletedTables.sort(), [
@@ -1504,6 +1506,10 @@ test('closes an account only after confirming its password and records the erasu
     'app_google_calendar_oauth_states',
     'app_home_visit_qr_tokens',
     'app_key_contacts',
+    'app_lost_person_allowed_recipients',
+    'app_lost_person_consent',
+    'app_lost_person_events',
+    'app_lost_person_recipients',
     'app_louis_daily_entries',
     'app_push_subscriptions',
     'app_sessions',

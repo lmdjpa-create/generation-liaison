@@ -203,6 +203,14 @@ function notificationUrl(notificationId) {
   return url.toString();
 }
 
+async function lostPersonDeliveryCurrent(delivery) {
+  if (delivery.notification_type !== 'lost_person_request') return true;
+  const { LOST_PERSON_REAL_FEATURE_ENABLED } = require('./lost-person-feature');
+  if (!LOST_PERSON_REAL_FEATURE_ENABLED) return false;
+  const { mayNotifyLostPerson } = require('./lost-person-store');
+  return mayNotifyLostPerson(delivery.pool, delivery.entity_id, delivery.user_id);
+}
+
 async function sendPush(delivery) {
   const subscriptions = delivery.subscriptions || [];
   if (!subscriptions.length) return false;
@@ -233,6 +241,7 @@ async function sendPush(delivery) {
     for (const [language, candidates] of nativeGroups) {
       const group = await stillRegistered(candidates);
       if (!group.length) continue;
+      if (!await lostPersonDeliveryCurrent(delivery)) break;
       const result = await getMessaging(getFirebaseApp()).sendEachForMulticast({
         tokens: group.map(subscription => subscription.token),
         notification: externalNotification(delivery.notification_type, language),
@@ -261,7 +270,7 @@ async function sendPush(delivery) {
   }
 
   const currentWebSubscriptions = await stillRegistered(webCandidates);
-  if (currentWebSubscriptions.length) {
+  if (currentWebSubscriptions.length && await lostPersonDeliveryCurrent(delivery)) {
     if (!process.env.WEB_PUSH_PUBLIC_KEY || !process.env.WEB_PUSH_PRIVATE_KEY || !process.env.WEB_PUSH_SUBJECT) {
       throw new Error('Configuration Web Push incomplète.');
     }
@@ -376,6 +385,7 @@ async function deliver(delivery) {
   );
   const account = rows[0];
   if (!account) return false;
+  if (!await lostPersonDeliveryCurrent(delivery)) return false;
   if (delivery.channel === 'sms') {
     if (!account.sms_notifications_enabled || !account.notification_phone) return false;
     const client = getTwilioClient();

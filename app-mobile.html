@@ -3441,6 +3441,35 @@
     <h1>Réglages</h1>
     <button id="settings-logout" type="button" onclick="deconnecterUtilisateur()">Se déconnecter</button>
     <p><a href="/centre-aide.html" target="_blank" rel="noopener">Centre d’aide</a></p>
+    <section class="form-card" id="lost-person-settings" hidden>
+      <details class="senior-tab-disclosure">
+        <summary>Recherche d’une personne perdue</summary>
+        <p>En cas de danger, appelez le <a href="tel:112">112</a>. Cette fonction ne garantit ni la réception des alertes ni l’obtention d’une position.</p>
+        <div id="lost-person-senior" hidden>
+          <p>Avec votre accord, les personnes que vous choisissez peuvent demander la position de votre téléphone pour vous retrouver, même lorsque l’application est fermée. Vous pouvez retirer cet accord. Les positions sont supprimées à la fin de la recherche ou au retrait de votre accord.</p>
+          <label class="notification-choice"><input type="checkbox" id="lost-person-consent-confirm"> J’ai compris et je souhaite autoriser cette utilisation de ma localisation.</label>
+          <button type="button" id="lost-person-enable">Autoriser la localisation</button>
+          <button type="button" id="lost-person-disable">Retirer mon autorisation</button>
+          <p id="lost-person-consent-status" role="status" aria-live="polite"></p>
+          <fieldset id="lost-person-recipient-fieldset" disabled>
+            <legend>Personnes autorisées</legend>
+            <div id="lost-person-recipient-list"></div>
+            <button type="button" id="lost-person-save-recipients">Enregistrer mon choix</button>
+          </fieldset>
+          <button type="button" id="lost-person-senior-start" disabled>Je suis perdu : demander de l’aide</button>
+          <button type="button" id="lost-person-update-location" hidden>Actualiser ma position</button>
+        </div>
+        <div id="lost-person-requester" hidden>
+          <label for="lost-person-target">Personne à rechercher</label>
+          <select id="lost-person-target"></select>
+          <button type="button" id="lost-person-request" disabled>Demander sa position</button>
+        </div>
+        <button type="button" id="lost-person-refresh">Actualiser</button>
+        <button type="button" id="lost-person-close" hidden>Terminer la recherche et supprimer les positions</button>
+        <p id="lost-person-status" role="status" aria-live="polite"></p>
+        <p id="lost-person-position" aria-live="polite"></p>
+      </details>
+    </section>
     <section class="form-card" id="settings-location-demo" hidden>
       <details class="senior-tab-disclosure">
         <summary>Localisation — choix fictif</summary>
@@ -4235,6 +4264,7 @@
 </div>
 
 <script src="/urgent-call-client.js"></script>
+<script src="/lost-person-ui.js"></script>
 <script>
     const SERVER_URL = window.APP_API_BASE_URL || window.location.origin;
     async function ouvrirAgendaPublic(event) {
@@ -4264,6 +4294,14 @@
         getSession: () => connectedUser ? {
             id: connectedUser.id, role: connectedUser.role, authorization: authHeaders(false).Authorization
         } : null
+    });
+    const lostPersonUi = window.createLostPersonUi?.({
+        request: (...args) => seniorLinksRequest(...args),
+        getSession: () => connectedUser ? {
+            id: connectedUser.id, role: connectedUser.role, authorization: authHeaders(false).Authorization
+        } : null,
+        capturePosition: () => obtenirPositionActuelle({ maximumAge: 0 }),
+        backgroundReady: () => false
     });
     let accountPhotoObjectUrl = null;
     let accountProfileRevision = 0;
@@ -5716,8 +5754,8 @@
         return 'Impossible de relever la position. Vérifiez les autorisations et les services de localisation.';
     }
 
-    async function obtenirPositionActuelle() {
-        const options = { enableHighAccuracy: true, timeout: 30000, maximumAge: 60000 };
+    async function obtenirPositionActuelle(overrides = {}) {
+        const options = { enableHighAccuracy: true, timeout: 30000, maximumAge: 60000, ...overrides };
         if (window.Capacitor?.isNativePlatform?.()) {
             const geolocation = window.GenerationLiaisonGeolocation;
             if (!geolocation) {
@@ -5735,7 +5773,8 @@
                 return {
                     latitude: position.coords.latitude,
                     longitude: position.coords.longitude,
-                    accuracy: position.coords.accuracy
+                    accuracy: position.coords.accuracy,
+                    timestamp: position.timestamp
                 };
             } catch (error) {
                 throw new Error(messageErreurPosition(error));
@@ -5750,7 +5789,8 @@
                 position => resolve({
                     latitude: position.coords.latitude,
                     longitude: position.coords.longitude,
-                    accuracy: position.coords.accuracy
+                    accuracy: position.coords.accuracy,
+                    timestamp: position.timestamp
                 }),
                 error => reject(new Error(messageErreurPosition(error))),
                 options
@@ -6451,6 +6491,7 @@
         }
         connectedUser = user;
         urgentCallUi?.setSession(user);
+        lostPersonUi?.setSession(user);
         currentUser = user;
         actualiserReglageOuvertureLouis(user);
         if (openingAccountSession) proposerAutorisationsAppareil(user);
@@ -6472,6 +6513,7 @@
             document.getElementById('screen-resident-password').classList.add('active');
             return;
         }
+        if (user.role === 'senior') void reconcilePendingAndroidLostPersonGrant();
         document.getElementById('admin-announcements').hidden = false;
         void chargerMessagesAdministration();
         announcementRefreshTimer = setInterval(chargerMessagesAdministration, 60000);
@@ -6922,6 +6964,53 @@
             headers['X-Senior-Profile-Id'] = activeSeniorProfileId;
         }
         return headers;
+    }
+
+    async function reconcilePendingAndroidLostPersonGrant() {
+        if (window.Capacitor?.getPlatform?.() !== 'android' ||
+                typeof window.GenerationLiaisonLostPersonGrantRecovery?.reconcilePending !== 'function') return;
+        const authorization = authHeaders(false).Authorization;
+        const userId = connectedUser?.id;
+        if (!authorization || !userId || connectedUser?.role !== 'senior') return;
+        try {
+            await window.GenerationLiaisonLostPersonGrantRecovery.reconcilePending();
+        } catch {
+            if (connectedUser?.id === userId && connectedUser?.role === 'senior' &&
+                    authHeaders(false).Authorization === authorization) {
+                console.warn('Une révocation Android en attente n’a pas pu être confirmée.');
+            }
+        }
+    }
+
+    async function prepareAndroidLostPersonSessionRevocation() {
+        if (window.Capacitor?.getPlatform?.() !== 'android' ||
+                typeof window.GenerationLiaisonLostPersonGrantRecovery?.prepareSessionRevocation !== 'function' ||
+                !localStorage.getItem(SESSION_KEY)) return;
+        try {
+            await window.GenerationLiaisonLostPersonGrantRecovery.prepareSessionRevocation();
+        } catch {
+            console.warn('La révocation Android ne peut pas être préparée.');
+        }
+    }
+
+    async function clearRevokedAndroidLostPersonGrant() {
+        if (window.Capacitor?.getPlatform?.() !== 'android' ||
+                typeof window.GenerationLiaisonLostPersonGrantRecovery?.clearPendingAfterSessionRevocation !== 'function') return;
+        try {
+            await window.GenerationLiaisonLostPersonGrantRecovery.clearPendingAfterSessionRevocation();
+        } catch {
+            console.warn('Les données Android de localisation liées à cette session n’ont pas pu être effacées.');
+        }
+    }
+
+    async function abortAndroidLostPersonSessionRevocation() {
+        if (window.Capacitor?.getPlatform?.() !== 'android' ||
+                typeof window.GenerationLiaisonLostPersonGrantRecovery?.abortSessionRevocation !== 'function') return;
+        try {
+            await window.GenerationLiaisonLostPersonGrantRecovery.abortSessionRevocation();
+        } catch {
+            console.warn('La préparation de révocation Android n’a pas pu être annulée.');
+        }
     }
 
     async function readResponse(response) {
@@ -18836,6 +18925,8 @@
                 }
                 return;
             }
+            await clearRevokedAndroidLostPersonGrant();
+            if (!isCurrentRequest()) return;
             newSessionToken = result.token;
             localStorage.setItem(SESSION_KEY, result.token);
             reinitialiserSuiviPartage();
@@ -20131,9 +20222,17 @@
             showToast(window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.'), false);
             return;
         }
+        const isCurrentLogout = () => localStorage.getItem(SESSION_KEY) === sessionToken;
+        if (window.Capacitor?.getPlatform?.() === 'android' && sessionToken) {
+            await prepareAndroidLostPersonSessionRevocation();
+            if (!isCurrentLogout()) {
+                await abortAndroidLostPersonSessionRevocation();
+                showToast(window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.'), false);
+                return;
+            }
+        }
         if (videoCallState.active) terminerAppelVideo(false, false);
         authenticatedViewRevision++;
-        const isCurrentLogout = () => localStorage.getItem(SESSION_KEY) === sessionToken;
         actualiserSessionDemandeAssociation(null);
         actualiserSessionPreferencesNotification(null);
         reinitialiserConfirmationUrgence();
@@ -20189,6 +20288,7 @@
         actualiserFiltreMessagesNonLusSenior();
         const headers = sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {};
         let revocationFailed = false;
+        let serverSessionRevoked = sessionAlreadyRevoked;
         const storedPush = localStorage.getItem(PUSH_TOKEN_KEY);
         let registeredPush;
         try {
@@ -20205,6 +20305,7 @@
             try {
                 const response = await fetch(`${SERVER_URL}/api/auth/logout`, { method: 'POST', headers });
                 if (!response.ok) throw new Error(window.generationLiaisonTranslate('Le serveur n’a pas confirmé la fermeture de session.'));
+                serverSessionRevoked = true;
             } catch (error) {
                 console.error('Révocation de session impossible :', error);
                 revocationFailed = true;
@@ -20231,6 +20332,8 @@
         }
         if (!isCurrentLogout()) {
             await revoquerSessionServeur();
+            if (serverSessionRevoked) await clearRevokedAndroidLostPersonGrant();
+            else await abortAndroidLostPersonSessionRevocation();
             return;
         }
         localStorage.removeItem(SESSION_KEY);
@@ -20257,6 +20360,7 @@
         document.getElementById('guardian-task-profile').replaceChildren();
         stopReadAloud();
         urgentCallUi?.setSession(null);
+        lostPersonUi?.setSession(null);
         connectedUser = null;
         reinitialiserCalendrier(true);
         reinitialiserPartagesAgenda();
@@ -20333,6 +20437,8 @@
         document.getElementById('aidant-no-senior-panel').style.display = 'none';
         document.getElementById('aidant-senior-selector').style.display = 'none';
         await revoquerSessionServeur();
+        if (serverSessionRevoked) await clearRevokedAndroidLostPersonGrant();
+        else await abortAndroidLostPersonSessionRevocation();
         if (localStorage.getItem(SESSION_KEY) !== null) return;
 
         document.getElementById('auth-box').style.display = 'block';
@@ -22060,6 +22166,8 @@
             document.getElementById('nav-bar').style.display = 'none';
             document.getElementById('auth-box').style.display = 'block';
             if (sessionRejected) {
+                await clearRevokedAndroidLostPersonGrant();
+                if (localStorage.getItem(SESSION_KEY) !== token) return;
                 localStorage.removeItem(SESSION_KEY);
                 afficherConnexionInitiale();
             }

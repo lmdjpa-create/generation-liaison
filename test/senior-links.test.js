@@ -154,11 +154,21 @@ test('unfinished lost-person routes remain disabled even when configured on', as
   assert.deepEqual(status.data, { enabled: false, active: false });
 
   for (const [path, method, body] of [
+    ['/api/lost-person/consent', 'GET'],
     ['/api/lost-person/consent', 'PUT', { consented: true, consentVersion: '1' }],
+    ['/api/lost-person/device-grants', 'POST', { registrationId: randomUUID(), attemptId: randomUUID() }],
+    ['/api/lost-person/device-grants/cancel', 'POST', { registrationId: randomUUID(), attemptId: randomUUID() }],
+    ['/api/lost-person/device/grant', 'DELETE'],
+    ['/api/lost-person/device/search', 'GET'],
+    [`/api/lost-person/device/events/${eventId}/positions`, 'POST', {}],
+    ['/api/lost-person/recipients', 'GET'],
+    ['/api/lost-person/recipients', 'PUT', { recipientIds: [] }],
     ['/api/lost-person/events', 'POST', {}],
+    ['/api/lost-person/requests', 'POST', { seniorUserId: senior.user.id }],
     [`/api/lost-person/events/${eventId}/positions`, 'POST', {
       latitude: 48, longitude: 2, accuracyMeters: 10, capturedAt: new Date().toISOString(), source: 'device'
     }],
+    [`/api/lost-person/events/${eventId}/position`, 'GET'],
     [`/api/lost-person/events/${eventId}/close`, 'POST', { reason: 'cancelled' }]
   ]) {
     const response = await request(path, { user: senior, method, body });
@@ -171,6 +181,45 @@ test('unfinished lost-person routes remain disabled even when configured on', as
     [senior.user.id]
   );
   assert.deepEqual(rows[0], { events: 0, consents: 0 });
+});
+
+test('account closure removes lost-person location data and recipient grants', async () => {
+  const senior = await register('lost-person-closure-senior@example.test', 'senior');
+  const aidant = await register('lost-person-closure-aidant@example.test', 'aidant');
+  const eventId = randomUUID();
+  await db.query(
+    `INSERT INTO app_lost_person_consent (senior_user_id, consented, consent_version)
+     VALUES ($1, TRUE, '1')`,
+    [senior.user.id]
+  );
+  await db.query(
+    `INSERT INTO app_lost_person_allowed_recipients (senior_user_id, recipient_user_id) VALUES ($1, $2)`,
+    [senior.user.id, aidant.user.id]
+  );
+  await db.query(
+    `INSERT INTO app_lost_person_events (id, senior_user_id, consent_version) VALUES ($1, $2, '1')`,
+    [eventId, senior.user.id]
+  );
+  await db.query(
+    `INSERT INTO app_lost_person_positions (id, event_id, latitude, longitude, captured_at, source)
+     VALUES ($1, $2, 48, 2, CURRENT_TIMESTAMP, 'device')`,
+    [randomUUID(), eventId]
+  );
+  await db.query(
+    `INSERT INTO app_lost_person_recipients (event_id, recipient_user_id, recipient_kind) VALUES ($1, $2, 'aidant')`,
+    [eventId, aidant.user.id]
+  );
+  assert.equal((await request('/api/account/closure-request', {
+    user: aidant, body: { password: 'a-test-password-123' }
+  })).status, 200);
+  assert.equal((await db.query('SELECT count(*)::int AS count FROM app_lost_person_allowed_recipients WHERE recipient_user_id = $1', [aidant.user.id])).rows[0].count, 0);
+  assert.equal((await db.query('SELECT count(*)::int AS count FROM app_lost_person_recipients WHERE recipient_user_id = $1', [aidant.user.id])).rows[0].count, 0);
+  assert.equal((await db.query('SELECT count(*)::int AS count FROM app_lost_person_positions WHERE event_id = $1', [eventId])).rows[0].count, 1);
+  assert.equal((await request('/api/account/closure-request', {
+    user: senior, body: { password: 'a-test-password-123' }
+  })).status, 200);
+  assert.equal((await db.query('SELECT count(*)::int AS count FROM app_lost_person_positions WHERE event_id = $1', [eventId])).rows[0].count, 0);
+  assert.equal((await db.query('SELECT count(*)::int AS count FROM app_lost_person_consent WHERE senior_user_id = $1', [senior.user.id])).rows[0].count, 0);
 });
 
 test('Lia playback controls work in the browser with explicitly enabled microphone commands',

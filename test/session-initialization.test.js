@@ -55,6 +55,7 @@ function createApp(response) {
       if (response instanceof Error) throw response;
       return response;
     },
+    clearRevokedAndroidLostPersonGrant: async () => {},
     setAuthenticatedView: async user => calls.push({ user }),
     showToast: (message, success) => calls.push({ message, success }),
     configurerFormulairesCoordination() {},
@@ -924,10 +925,14 @@ function createLogout(push) {
     },
     window: { generationLiaisonTranslate: text => text },
     navigator: {}, console: { error() {} },
+    prepareAndroidLostPersonSessionRevocation: async () => {},
+    clearRevokedAndroidLostPersonGrant: async () => {},
+    abortAndroidLostPersonSessionRevocation: async () => {},
     SESSION_KEY: 'session', USER_KEY: 'user', PUSH_TOKEN_KEY: 'push', SERVER_URL: '',
     videoCallState: { active: false },
     connectedUser: { id: 'old-user', role: 'senior' },
     urgentCallUi: { setSession() {} },
+    lostPersonUi: { setSession() {} },
     notificationPreferencesSession: { userId: 'old-user', role: 'senior', authorization: 'Bearer old-token' },
     authHeaders: () => ({ Authorization: 'Bearer old-token' }),
     authenticatedViewRevision: 0, homeVisitQrRevision: 0, louisPermissionRevision: 0, louisProfileRevisions: {},
@@ -1237,6 +1242,38 @@ test('normal logout still clears the session and reports completion', async () =
   assert.equal(app.element('nav-bar').style.display, 'none');
   assert.equal(app.calls.length, 1);
   assert.equal(app.calls[0][0], 'Déconnexion réussie');
+});
+
+test('Android logout prepares the session before local removal and cleans only after server confirmation', async () => {
+  for (const confirmed of [true, false]) {
+    const app = createLogout();
+    const events = [];
+    let finishPreparation;
+    const preparation = new Promise(resolve => { finishPreparation = resolve; });
+    app.context.window.Capacitor = { getPlatform: () => 'android' };
+    app.context.prepareAndroidLostPersonSessionRevocation = () => {
+      events.push(['prepare', app.storage.get('session')]);
+      return preparation;
+    };
+    app.context.clearRevokedAndroidLostPersonGrant = async () => { events.push(['clear']); };
+    app.context.abortAndroidLostPersonSessionRevocation = async () => { events.push(['abort']); };
+    app.context.fetch = async () => {
+      events.push(['logout', app.storage.has('session')]);
+      if (!confirmed) throw new Error('server unavailable');
+      return { ok: true };
+    };
+
+    const logout = app.context.logout();
+    assert.deepEqual(events, [['prepare', 'old-token']]);
+    assert.equal(app.storage.get('session'), 'old-token');
+    finishPreparation();
+    await logout;
+
+    assert.deepEqual(events, [
+      ['prepare', 'old-token'], ['logout', false], [confirmed ? 'clear' : 'abort']
+    ]);
+    assert.equal(app.storage.has('session'), false);
+  }
 });
 
 test('logout revokes the account session without a stale selected senior profile', async () => {

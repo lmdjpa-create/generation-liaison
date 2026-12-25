@@ -4,6 +4,18 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { test } = require('node:test');
 
+test('experimental Android transport is not exposed through the Capacitor bridge', () => {
+  const root = path.join(__dirname, '..');
+  for (const variant of ['debug', 'release']) {
+    const registrar = fs.readFileSync(path.join(root, 'android', 'app', 'src', variant, 'java', 'com', 'generationliaison', 'app', 'LostPersonBuildPlugins.java'), 'utf8');
+    assert.doesNotMatch(registrar, /registerPlugin\s*\(\s*LostPersonDebugTransport(?:Plugin)?\.class/);
+  }
+  const client = fs.readFileSync(path.join(root, 'scripts', 'geolocation-client.js'), 'utf8');
+  assert.doesNotMatch(client, /registerPlugin\s*\(\s*['"]LostPersonDebugTransport['"]/);
+  const transport = fs.readFileSync(path.join(root, 'android', 'app', 'src', 'debug', 'java', 'com', 'generationliaison', 'app', 'LostPersonDebugTransport.java'), 'utf8');
+  assert.doesNotMatch(transport, /@CapacitorPlugin|@PluginMethod|PluginCall/);
+});
+
 test('web builds require current downloads and native assets omit downloadable builds', () => {
   const root = path.join(__dirname, '..');
   const fixture = fs.mkdtempSync(path.join(root, 'node_modules', '.android-assets-test-'));
@@ -14,7 +26,7 @@ test('web builds require current downloads and native assets omit downloadable b
       'presentation-senior.html', 'presentation-proches.html', 'presentation-intervenants.html', 'presentation-residences.html', 'presentation.css',
       'reset-password.html', 'admin.html', 'privacy-policy.html', 'cgu.html', 'cgv.html',
       'language.js', 'discovery-catalog.js', 'recipe-details.js', 'recipe-guide.js', 'manifest.webmanifest', 'ads.txt', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'help-bubbles.js',
-      'homepage-music.js',
+      'homepage-music.js', 'lost-person-ui.js',
       'homepage-images', 'riddle-images', 'recipe-images', 'push-service-worker.js', 'scripts', 'docs'
     ]) {
       fs.cpSync(path.join(root, entry), path.join(fixture, entry), { recursive: true });
@@ -25,10 +37,17 @@ test('web builds require current downloads and native assets omit downloadable b
     for (const file of ['app-generation-liaison.apk', 'app-generation-liaison.aab']) {
       fs.writeFileSync(path.join(fixture, 'downloads', file), 'previous release');
     }
-    const build = args => spawnSync(process.execPath, [path.join(fixture, 'scripts', 'build-web.js'), ...args], {
+    const build = (args, apiUrl = 'https://generation-liaison.onrender.com') => spawnSync(process.execPath, [path.join(fixture, 'scripts', 'build-web.js'), ...args], {
       cwd: fixture, encoding: 'utf8',
-      env: { ...process.env, CAPACITOR_API_URL: 'https://generation-liaison.onrender.com' }
+      env: { ...process.env, CAPACITOR_API_URL: apiUrl }
     });
+    for (const invalid of ['https://example.test/api', 'https://example.test?test=1', 'https://example.test#fragment',
+      'https://example.test?', 'https://example.test#']) {
+      const result = build(['--android'], invalid);
+      assert.notEqual(result.status, 0, invalid);
+      assert.match(result.stderr, /HTTPS origin without a path, query or fragment/);
+      assert.equal(fs.existsSync(path.join(fixture, 'dist')), false);
+    }
     const web = build([]);
     assert.equal(web.status, 0, web.stderr);
     const musicFile = 'musique-generation-liaison-note-aigue.mp3';
@@ -54,6 +73,8 @@ test('web builds require current downloads and native assets omit downloadable b
     };
     assertMusic();
     assertRecipes();
+    assert.deepEqual(fs.readFileSync(path.join(fixture, 'dist', 'lost-person-ui.js')),
+      fs.readFileSync(path.join(root, 'lost-person-ui.js')));
     const audienceRoutes = {
       'presentation-senior.html': '/seniors',
       'presentation-proches.html': '/aidants-familiaux',
@@ -101,6 +122,9 @@ test('web builds require current downloads and native assets omit downloadable b
     assert.equal(fs.readFileSync(publicApk, 'utf8'), 'old release');
     const android = build(['--android']);
     assert.equal(android.status, 0, android.stderr);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(fixture, 'dist', 'lost-person-native.json'), 'utf8')), {
+      apiOrigin: 'https://generation-liaison.onrender.com'
+    });
     assertMusic();
     assertRecipes();
     assertAudienceLinks(true);
@@ -120,6 +144,7 @@ test('web builds require current downloads and native assets omit downloadable b
     assert.match(fs.readFileSync(path.join(fixture, 'dist', 'app-mobile.html'), 'utf8'), /generation-liaison\.onrender\.com/);
     const ios = build(['--ios']);
     assert.equal(ios.status, 0, ios.stderr);
+    assert.equal(fs.existsSync(path.join(fixture, 'dist', 'lost-person-native.json')), false);
     assertMusic();
     assertRecipes();
     assertAudienceLinks(true);
@@ -138,6 +163,11 @@ test('web builds require current downloads and native assets omit downloadable b
     const iosEntry = fs.readFileSync(path.join(publicPath, 'index.html'), 'utf8');
     assert.match(iosEntry, /const SERVER_URL = "https:\/\/generation-liaison\.onrender\.com";/);
     assert.match(iosEntry, /id="auth-box"/);
+    const normalizedAndroid = build(['--android'], 'https://GENERATION-LIAISON.ONRENDER.COM:443/');
+    assert.equal(normalizedAndroid.status, 0, normalizedAndroid.stderr);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(fixture, 'dist', 'lost-person-native.json'), 'utf8')), {
+      apiOrigin: 'https://generation-liaison.onrender.com'
+    });
     const invalidIos = spawnSync(process.execPath, [path.join(fixture, 'scripts', 'build-web.js'), '--ios'], {
       cwd: fixture, encoding: 'utf8', env: { ...process.env, CAPACITOR_API_URL: 'http://example.test' }
     });
