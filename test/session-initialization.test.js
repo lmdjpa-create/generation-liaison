@@ -417,6 +417,7 @@ function createResidentPasswordChange(phase) {
     document: { getElementById: id => nodes[id], querySelectorAll: () => [] },
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
     reinitialiserSuiviPartage() {},
+    clearRevokedAndroidLostPersonGrant: async () => {},
     setAuthenticatedView: async user => {
       context.connectedUser = user;
       context.notificationPreferencesSession = { userId: user.id, role: user.role, authorization: 'Bearer rotated-token' };
