@@ -91,6 +91,20 @@ test('homepage emergency numbers are direct telephone links', () => {
   assert.equal((source.match(/href="tel:112"/g) || []).length >= 3, true);
 });
 
+test('homepage links to the separate public Mon espace santé service', () => {
+  const safetyNotice = source.match(/<p class="audience-safety">([\s\S]*?)<\/p>/)?.[0];
+  assert.ok(safetyNotice);
+  assert.match(safetyNotice, /Génération Liaison ne remplace ni un dossier médical/);
+  assert.match(safetyNotice, /<a href="https:\/\/www\.monespacesante\.fr\/">Mon espace santé<\/a>/);
+  const window = { localStorage: { getItem: () => 'en' } };
+  const document = { documentElement: {}, addEventListener() {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8'), { window, document });
+  assert.equal(
+    window.generationLiaisonTranslate('Pour vos documents de santé, rendez-vous sur le service public'),
+    'For your health documents, visit the public service'
+  );
+});
+
 test('homepage introduces the service and offers clear entry points in both languages', () => {
   const header = source.slice(source.indexOf('<header class="audience-header">'), source.indexOf('</header>'));
   assert.match(header, /<a class="landing-login" href="\/app-mobile\.html#inscription">Créer un espace gratuitement<\/a>/);
