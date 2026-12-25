@@ -1567,6 +1567,8 @@ function createView(response) {
     nextVisitMessage: '',
     connectedUser: null,
     urgentCallUi: { setSession() {} },
+    lostPersonUi: { setSession() {} },
+    reconcilePendingAndroidLostPersonGrant: async () => {},
     videoCallState: { active: false },
     currentUser: null,
     activeSeniorProfileId: '',
