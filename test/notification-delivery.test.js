@@ -122,6 +122,85 @@ test('push delivery skips registrations changed before each provider request', a
   }
 });
 
+test('lost-person push stops between providers when consent or access is withdrawn', async () => {
+  let allowed = true;
+  let enabled = true;
+  const sent = [];
+  const mocks = {
+    'firebase-admin/app': { applicationDefault: () => ({}), getApps: () => [{}] },
+    'firebase-admin/messaging': { getMessaging: () => ({ sendEachForMulticast: async message => {
+      sent.push(Array.from(message.tokens));
+      allowed = false;
+      return { responses: [{ success: true }], failureCount: 0 };
+    } }) },
+    'web-push': { setVapidDetails() {}, sendNotification: async () => { throw new Error('stale push sent'); } },
+    './lost-person-feature': { get LOST_PERSON_REAL_FEATURE_ENABLED() { return enabled; } },
+    './lost-person-store': { mayNotifyLostPerson: async () => allowed },
+    twilio: {}, resend: {}
+  };
+  const context = {
+    require: name => mocks[name],
+    process: { env: { WEB_PUSH_PUBLIC_KEY: 'test', WEB_PUSH_PRIVATE_KEY: 'test', WEB_PUSH_SUBJECT: 'mailto:test@example.test' } },
+    module: { exports: {} }, URL, console
+  };
+  vm.runInNewContext(`${source}\nglobalThis.testSendPush = sendPush;`, context);
+  const subscriptions = [
+    { id: 'fr', platform: 'android', language: 'fr', token: 'first' },
+    { id: 'en', platform: 'android', language: 'en', token: 'second' },
+    { id: 'web', platform: 'web', token: JSON.stringify({ endpoint: 'https://push.example.test/device' }) }
+  ];
+  const delivery = {
+    user_id: 'user', entity_id: 'event', notification_id: 'notice',
+    notification_type: 'lost_person_request', subscriptions,
+    pool: { query: async (sql, params) => ({ rows: params[1].map(id => ({ id })) }) }
+  };
+  assert.equal(await context.testSendPush(delivery), true);
+  assert.deepEqual(sent, [['first']]);
+  assert.equal(await context.testSendPush(delivery), false);
+  allowed = true;
+  enabled = false;
+  assert.equal(await context.testSendPush(delivery), false);
+  assert.deepEqual(sent, [['first']]);
+});
+
+test('lost-person SMS and email are suppressed when the search is no longer authorized', async () => {
+  let allowed = false;
+  const sent = [];
+  const mocks = {
+    'firebase-admin/app': {}, 'firebase-admin/messaging': {}, 'web-push': {},
+    './lost-person-feature': { LOST_PERSON_REAL_FEATURE_ENABLED: true },
+    './lost-person-store': { mayNotifyLostPerson: async () => allowed },
+    twilio: () => ({ messages: { create: async () => { sent.push('sms'); } } }),
+    resend: { Resend: class { constructor() { this.emails = { send: async () => { sent.push('email'); return {}; } }; } } }
+  };
+  const context = {
+    require: name => mocks[name],
+    process: { env: {
+      TWILIO_ACCOUNT_SID: 'test', TWILIO_AUTH_TOKEN: 'test', TWILIO_FROM_NUMBER: '+33123456789',
+      RESEND_API_KEY: 'test', NOTIFICATIONS_FROM_EMAIL: 'notifications@example.test',
+      PUBLIC_APP_URL: 'https://example.test'
+    } },
+    module: { exports: {} }, URL, console
+  };
+  vm.runInNewContext(`${source}\nglobalThis.testDeliver = deliver;`, context);
+  const delivery = {
+    user_id: 'user', entity_id: 'event', notification_id: 'notice', notification_type: 'lost_person_request',
+    pool: { query: async () => ({ rows: [{
+      email: 'person@example.test', notification_phone: '+33622222222',
+      email_notifications_enabled: true, sms_notifications_enabled: true
+    }] }) }
+  };
+  for (const channel of ['sms', 'email']) {
+    assert.equal(await context.testDeliver({ ...delivery, channel }), false);
+  }
+  assert.deepEqual(sent, []);
+  allowed = true;
+  for (const channel of ['sms', 'email']) {
+    assert.equal(await context.testDeliver({ ...delivery, channel }), true);
+  }
+  assert.deepEqual(sent, ['sms', 'email']);
+});
+
 test('SMS and email use current account consent and destination before sending', async () => {
   const db = new PGlite();
   await db.query(`CREATE TABLE app_users (

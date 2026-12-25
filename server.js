@@ -35,6 +35,13 @@ const { createSiteMonitor, siteArea } = require('./site-monitor');
 const { startSiteAlertWorker } = require('./site-monitor-alerts');
 const { createWeatherService } = require('./weather');
 const { isLocalDemoEnvironment } = require('./local-demo');
+const { LOST_PERSON_REAL_FEATURE_ENABLED } = require('./lost-person-feature');
+const {
+  eligibleRecipientsSql, listLostPersonRecipients, setLostPersonRecipients,
+  setLostPersonConsent, createLostPersonDeviceGrant, cancelLostPersonDeviceGrantAttempt, revokeLostPersonDeviceGrant,
+  getLostPersonDeviceSearch, recordLostPersonDevicePosition, validLostPersonPosition,
+  startLostPersonEvent, getLostPersonPosition, closeLostPersonEvent
+} = require('./lost-person-store');
 const {
   availableSlots,
   dateInTimeZone,
@@ -49,7 +56,6 @@ require('dotenv').config();
 
 const app = express();
 const SENIOR_GENERATIVE_CHAT_ENABLED = false;
-const LOST_PERSON_REAL_FEATURE_ENABLED = false;
 if (process.env.LOST_PERSON_REAL_FEATURE_ENABLED === 'true') {
   console.error('Le dispositif de localisation réelle est incomplet et reste désactivé malgré la configuration.');
 }
@@ -597,11 +603,23 @@ app.get('/api/lost-person/status', requireAuth, async (req, res) => {
   }
   try {
     const where = req.authUser.role === 'senior'
-      ? 'WHERE senior_user_id = $1'
-      : 'WHERE id IN (SELECT event_id FROM app_lost_person_recipients WHERE recipient_user_id = $1)';
+      ? 'WHERE event.senior_user_id = $1'
+      : `WHERE EXISTS (
+           SELECT 1 FROM app_lost_person_recipients recipient
+           JOIN app_lost_person_allowed_recipients allowed
+             ON allowed.senior_user_id = event.senior_user_id AND allowed.recipient_user_id = recipient.recipient_user_id
+           JOIN app_lost_person_consent consent ON consent.senior_user_id = event.senior_user_id AND consent.consented = TRUE
+           WHERE recipient.event_id = event.id AND recipient.recipient_user_id = $1
+         ) AND EXISTS (
+           SELECT 1 FROM (${eligibleRecipientsSql('event.senior_user_id')}) eligible
+           JOIN app_lost_person_allowed_recipients allowed
+             ON allowed.senior_user_id = event.senior_user_id AND allowed.recipient_user_id = eligible.id
+            AND allowed.relationship_at = eligible.relationship_at
+           WHERE eligible.id = $1
+         )`;
     const { rows } = await pool.query(
-      `SELECT id, status, opened_at, closed_at, expires_at
-       FROM app_lost_person_events
+      `SELECT event.id, event.senior_user_id, event.status, event.opened_at, event.closed_at, event.expires_at
+       FROM app_lost_person_events event
        ${where}
        ORDER BY opened_at DESC LIMIT 1`,
       [req.authUser.id]
@@ -610,6 +628,23 @@ app.get('/api/lost-person/status', requireAuth, async (req, res) => {
     res.json({ enabled: true, active: event?.status === 'active', event });
   } catch (error) {
     sendApiError(res, error, 'Impossible de lire l’état du dispositif réel.');
+  }
+});
+
+app.get('/api/lost-person/consent', requireAuth, async (req, res) => {
+  if (!LOST_PERSON_REAL_FEATURE_ENABLED) return realLostPersonFeatureDisabled(res);
+  if (req.authUser.role !== 'senior') {
+    return res.status(403).json({ error: 'Le consentement est réservé au senior concerné.' });
+  }
+  try {
+    const { rows } = await pool.query(
+      'SELECT consented, consent_version FROM app_lost_person_consent WHERE senior_user_id = $1',
+      [req.authUser.id]
+    );
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ consented: rows[0]?.consented === true, consentVersion: rows[0]?.consent_version || null });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de charger le consentement.');
   }
 });
 
@@ -624,19 +659,7 @@ app.put('/api/lost-person/consent', requireAuth, async (req, res) => {
     return res.status(400).json({ error: 'Consentement ou version de consentement invalide.' });
   }
   try {
-    await pool.query(
-      `INSERT INTO app_lost_person_consent
-       (senior_user_id, consented, consented_at, revoked_at, consent_version)
-       VALUES ($1, $2, CASE WHEN $2 THEN CURRENT_TIMESTAMP ELSE NULL END,
-               CASE WHEN $2 THEN NULL ELSE CURRENT_TIMESTAMP END, $3)
-       ON CONFLICT (senior_user_id) DO UPDATE SET
-         consented = EXCLUDED.consented,
-         consented_at = CASE WHEN EXCLUDED.consented THEN COALESCE(app_lost_person_consent.consented_at, CURRENT_TIMESTAMP) ELSE app_lost_person_consent.consented_at END,
-         revoked_at = CASE WHEN EXCLUDED.consented THEN NULL ELSE CURRENT_TIMESTAMP END,
-         consent_version = EXCLUDED.consent_version,
-         updated_at = CURRENT_TIMESTAMP`,
-      [req.authUser.id, consented, consentVersion.trim()]
-    );
+    await setLostPersonConsent(pool, req.authUser.id, consented, consentVersion.trim());
     res.set('Cache-Control', 'private, no-store');
     res.json({ consented, consentVersion: consentVersion.trim() });
   } catch (error) {
@@ -644,108 +667,201 @@ app.put('/api/lost-person/consent', requireAuth, async (req, res) => {
   }
 });
 
+app.post('/api/lost-person/device-grants', requireAuth, async (req, res) => {
+  if (!LOST_PERSON_REAL_FEATURE_ENABLED) return realLostPersonFeatureDisabled(res);
+  res.set('Cache-Control', 'private, no-store');
+  if (req.authUser.role !== 'senior') {
+    return res.status(403).json({ error: 'Cette autorisation est réservée au senior concerné.' });
+  }
+  const { registrationId, attemptId } = req.body || {};
+  if (!isValidUuid(registrationId) || !isValidUuid(attemptId)) {
+    return res.status(400).json({ error: 'Inscription ou tentative Android invalide.' });
+  }
+  try {
+    const sessionHash = createHash('sha256').update(req.authToken).digest('hex');
+    const credential = await createLostPersonDeviceGrant(pool, req.authUser.id, sessionHash, registrationId, attemptId);
+    if (!credential) return res.status(403).json({ error: 'Consentement ou inscription Android indisponible.' });
+    res.status(201).json({ credential });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible d’autoriser cet appareil.');
+  }
+});
+
+app.post('/api/lost-person/device-grants/cancel', requireAuth, async (req, res) => {
+  if (!LOST_PERSON_REAL_FEATURE_ENABLED) return realLostPersonFeatureDisabled(res);
+  res.set('Cache-Control', 'private, no-store');
+  if (req.authUser.role !== 'senior') {
+    return res.status(403).json({ error: 'Cette autorisation est réservée au senior concerné.' });
+  }
+  const { registrationId, attemptId } = req.body || {};
+  if (!isValidUuid(registrationId) || !isValidUuid(attemptId)) {
+    return res.status(400).json({ error: 'Inscription ou tentative Android invalide.' });
+  }
+  try {
+    const sessionHash = createHash('sha256').update(req.authToken).digest('hex');
+    const cancelled = await cancelLostPersonDeviceGrantAttempt(pool, req.authUser.id, sessionHash, registrationId, attemptId);
+    if (!cancelled) return res.status(403).json({ error: 'Inscription Android indisponible.' });
+    res.json({ cancelled: true });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible d’annuler cette autorisation.');
+  }
+});
+
+app.delete('/api/lost-person/device/grant', async (req, res) => {
+  if (!LOST_PERSON_REAL_FEATURE_ENABLED) return realLostPersonFeatureDisabled(res);
+  res.set('Cache-Control', 'private, no-store');
+  const credential = (req.get('authorization') || '').match(/^Bearer ([a-f0-9]{64})$/)?.[1];
+  if (!credential) return res.status(401).json({ error: 'Autorisation de l’appareil invalide.' });
+  try {
+    await revokeLostPersonDeviceGrant(pool, credential);
+    res.json({ revoked: true });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de retirer l’autorisation de cet appareil.');
+  }
+});
+
+app.get('/api/lost-person/device/search', async (req, res) => {
+  if (!LOST_PERSON_REAL_FEATURE_ENABLED) return realLostPersonFeatureDisabled(res);
+  res.set('Cache-Control', 'private, no-store');
+  const credential = (req.get('authorization') || '').match(/^Bearer ([a-f0-9]{64})$/)?.[1];
+  if (!credential) return res.status(401).json({ error: 'Autorisation de l’appareil invalide.' });
+  try {
+    const result = await getLostPersonDeviceSearch(pool, credential);
+    if (!result) return res.status(401).json({ error: 'Autorisation de l’appareil expirée ou retirée.' });
+    res.json({ active: Boolean(result.eventId), eventId: result.eventId });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de vérifier la recherche sur cet appareil.');
+  }
+});
+
+app.post('/api/lost-person/device/events/:eventId/positions', async (req, res) => {
+  if (!LOST_PERSON_REAL_FEATURE_ENABLED) return realLostPersonFeatureDisabled(res);
+  res.set('Cache-Control', 'private, no-store');
+  const credential = (req.get('authorization') || '').match(/^Bearer ([a-f0-9]{64})$/)?.[1];
+  if (!credential) return res.status(401).json({ error: 'Autorisation de l’appareil invalide.' });
+  if (!isValidUuid(req.params.eventId)) return res.status(400).json({ error: 'Identifiant de recherche invalide.' });
+  try {
+    const result = await recordLostPersonDevicePosition(pool, credential, req.params.eventId, req.body);
+    if (!result) return res.status(401).json({ error: 'Autorisation de l’appareil expirée ou retirée.' });
+    if (result.error === 'invalid_position') return res.status(400).json({ error: 'Position, précision ou heure invalide.' });
+    if (result.error === 'inactive_event') return res.status(409).json({ error: 'Cette recherche n’est plus active.' });
+    res.status(201).json(result);
+  } catch (error) {
+    sendApiError(res, error, 'Impossible d’enregistrer la position de cet appareil.');
+  }
+});
+
+app.get('/api/lost-person/recipients', requireAuth, async (req, res) => {
+  if (!LOST_PERSON_REAL_FEATURE_ENABLED) return realLostPersonFeatureDisabled(res);
+  if (req.authUser.role !== 'senior') {
+    return res.status(403).json({ error: 'Cette liste est réservée au senior concerné.' });
+  }
+  try {
+    const recipients = await listLostPersonRecipients(pool, req.authUser.id);
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ recipients });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de charger les destinataires.');
+  }
+});
+
+app.put('/api/lost-person/recipients', requireAuth, async (req, res) => {
+  if (!LOST_PERSON_REAL_FEATURE_ENABLED) return realLostPersonFeatureDisabled(res);
+  if (req.authUser.role !== 'senior') {
+    return res.status(403).json({ error: 'Seul le senior concerné peut choisir les destinataires.' });
+  }
+  const { recipientIds } = req.body || {};
+  if (!Array.isArray(recipientIds) || recipientIds.length > 100 ||
+      recipientIds.some(id => !isValidUuid(id)) ||
+      new Set(recipientIds.map(id => id.toLowerCase())).size !== recipientIds.length) {
+    return res.status(400).json({ error: 'Liste de destinataires invalide.' });
+  }
+  try {
+    const result = await setLostPersonRecipients(pool, req.authUser.id, recipientIds.map(id => id.toLowerCase()));
+    if (result === 'consent_required') return res.status(403).json({ error: 'Le consentement à la localisation est requis.' });
+    if (result === 'ineligible_recipient') return res.status(400).json({ error: 'Un destinataire choisi n’est plus autorisé.' });
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ saved: true });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible d’enregistrer les destinataires.');
+  }
+});
+
+async function beginLostPersonSearch(req, res, seniorId) {
+  try {
+    const result = await startLostPersonEvent(pool, seniorId, req.authUser.id, async (client, event) => {
+      if (event.actorId !== event.seniorId) {
+        await insertAppNotification(
+          client, event.seniorId, 'lost_person_request', 'Demande de localisation',
+          'Une recherche a été ouverte par une personne autorisée. La position peut être indisponible.',
+          'lost_person', event.eventId
+        );
+      }
+      for (const recipient of event.recipients) {
+        if (recipient.id === event.actorId) continue;
+        await insertAppNotification(
+          client, recipient.id, 'lost_person_request', 'Recherche ouverte',
+          'Une recherche a été ouverte. La position peut être indisponible. En cas de danger, appelez le 112.',
+          'lost_person', event.eventId
+        );
+      }
+    });
+    if (result.error === 'consent_required') {
+      return res.status(403).json({ error: 'Un consentement réel est requis avant le déclenchement.' });
+    }
+    if (result.error === 'not_authorized') {
+      return res.status(403).json({ error: 'Vous n’êtes pas autorisé à demander cette localisation.' });
+    }
+    res.set('Cache-Control', 'private, no-store');
+    res.status(result.created ? 201 : 200).json({ eventId: result.eventId, active: true });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de déclencher le dispositif réel.');
+  }
+}
+
 app.post('/api/lost-person/events', requireAuth, async (req, res) => {
   if (!LOST_PERSON_REAL_FEATURE_ENABLED) return realLostPersonFeatureDisabled(res);
   if (req.authUser.role !== 'senior') {
     return res.status(403).json({ error: 'Seul le senior peut déclencher son suivi.' });
   }
-  let client;
-  try {
-    client = await pool.connect();
-    await client.query('BEGIN');
-    const { rows: consentRows } = await client.query(
-      `SELECT consented, consent_version
-       FROM app_lost_person_consent
-       WHERE senior_user_id = $1 AND consented = TRUE
-       FOR SHARE`,
-      [req.authUser.id]
-    );
-    const consent = consentRows[0];
-    if (!consent) {
-      await client.query('ROLLBACK');
-      return res.status(403).json({ error: 'Un consentement réel est requis avant le déclenchement.' });
-    }
-    const { rows: activeRows } = await client.query(
-      `SELECT id FROM app_lost_person_events
-       WHERE senior_user_id = $1 AND status = 'active' AND expires_at > CURRENT_TIMESTAMP
-       LIMIT 1 FOR UPDATE`,
-      [req.authUser.id]
-    );
-    if (activeRows[0]) {
-      await client.query('COMMIT');
-      res.set('Cache-Control', 'private, no-store');
-      return res.status(200).json({ eventId: activeRows[0].id, active: true });
-    }
-    const eventId = randomUUID();
-    await client.query(
-      `INSERT INTO app_lost_person_events
-       (id, senior_user_id, status, expires_at, consent_version)
-       VALUES ($1, $2, 'active', CURRENT_TIMESTAMP + INTERVAL '24 hours', $3)`,
-      [eventId, req.authUser.id, consent.consent_version]
-    );
-    const { rows: aidants } = await client.query(
-      `SELECT recipient_id, recipient_kind
-       FROM (
-         SELECT link.aidant_user_id AS recipient_id,
-                CASE WHEN aidant.is_legal_guardian THEN 'guardian' ELSE 'aidant' END AS recipient_kind
-         FROM app_aidant_senior_links link
-         JOIN app_users aidant ON aidant.id = link.aidant_user_id
-         WHERE link.senior_profile_id = (SELECT senior_id FROM app_users WHERE id = $1)
-           AND link.suspended_at IS NULL
-           AND aidant.is_active = TRUE
-           AND (NOT aidant.is_legal_guardian OR aidant.guardian_verification_status = 'approved')
-         UNION
-         SELECT consent.establishment_user_id AS recipient_id,
-                'establishment'::varchar AS recipient_kind
-         FROM establishment_care_consent consent
-         JOIN app_users establishment ON establishment.id = consent.establishment_user_id
-         WHERE consent.resident_user_id = $1
-           AND consent.consented_at IS NOT NULL
-           AND consent.revoked_at IS NULL
-           AND establishment.is_active = TRUE
-           AND establishment.establishment_subscription_active = TRUE
-       ) recipients`,
-      [req.authUser.id]
-    );
-    for (const recipient of aidants) {
-      await client.query(
-        `INSERT INTO app_lost_person_recipients
-         (event_id, recipient_user_id, recipient_kind)
-         VALUES ($1, $2, $3)
-         ON CONFLICT (event_id, recipient_user_id) DO NOTHING`,
-        [eventId, recipient.recipient_id, recipient.recipient_kind]
-      );
-    }
-    await client.query('COMMIT');
-    res.set('Cache-Control', 'private, no-store');
-    res.status(201).json({ eventId, active: true, expiresInMinutes: 1440 });
-  } catch (error) {
-    if (client) await client.query('ROLLBACK');
-    sendApiError(res, error, 'Impossible de déclencher le dispositif réel.');
-  } finally {
-    client?.release();
+  await beginLostPersonSearch(req, res, req.authUser.id);
+});
+
+app.post('/api/lost-person/requests', requireAuth, async (req, res) => {
+  if (!LOST_PERSON_REAL_FEATURE_ENABLED) return realLostPersonFeatureDisabled(res);
+  if (!['aidant', 'establishment'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Cette demande est réservée aux aidants et établissements autorisés.' });
   }
+  const { seniorUserId } = req.body || {};
+  if (!isValidUuid(seniorUserId)) return res.status(400).json({ error: 'Compte senior invalide.' });
+  await beginLostPersonSearch(req, res, seniorUserId.toLowerCase());
 });
 
 app.post('/api/lost-person/events/:eventId/positions', requireAuth, async (req, res) => {
   if (!LOST_PERSON_REAL_FEATURE_ENABLED) return realLostPersonFeatureDisabled(res);
   if (!isValidUuid(req.params.eventId)) return res.status(400).json({ error: 'Identifiant d’événement invalide.' });
   const { latitude, longitude, accuracyMeters, capturedAt, source } = req.body || {};
-  if (!hasValidCoordinates(latitude, longitude) ||
-      typeof accuracyMeters !== 'number' || !Number.isFinite(accuracyMeters) || accuracyMeters < 0 ||
-      typeof capturedAt !== 'string' || !Number.isFinite(Date.parse(capturedAt)) ||
-      !['device', 'address'].includes(source)) {
+  if (!validLostPersonPosition(req.body) || !['device', 'address'].includes(source)) {
     return res.status(400).json({ error: 'Position, précision ou heure invalide.' });
   }
   let client;
   try {
     client = await pool.connect();
     await client.query('BEGIN');
+    const { rows: consent } = await client.query(
+      `SELECT senior_user_id FROM app_lost_person_consent
+       WHERE senior_user_id = $1 AND consented = TRUE FOR SHARE`,
+      [req.authUser.id]
+    );
+    if (!consent[0]) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'Le consentement à la localisation n’est plus actif.' });
+    }
     const { rows } = await client.query(
       `SELECT id
        FROM app_lost_person_events
        WHERE id = $1 AND senior_user_id = $2 AND status = 'active'
-         AND expires_at > CURRENT_TIMESTAMP
+         AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)
        FOR UPDATE`,
       [req.params.eventId, req.authUser.id]
     );
@@ -771,6 +887,19 @@ app.post('/api/lost-person/events/:eventId/positions', requireAuth, async (req, 
   }
 });
 
+app.get('/api/lost-person/events/:eventId/position', requireAuth, async (req, res) => {
+  if (!LOST_PERSON_REAL_FEATURE_ENABLED) return realLostPersonFeatureDisabled(res);
+  if (!isValidUuid(req.params.eventId)) return res.status(400).json({ error: 'Identifiant d’événement invalide.' });
+  try {
+    const result = await getLostPersonPosition(pool, req.params.eventId, req.authUser.id);
+    if (!result) return res.status(404).json({ error: 'Recherche introuvable ou inaccessible.' });
+    res.set('Cache-Control', 'private, no-store');
+    res.json(result);
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de charger la position.');
+  }
+});
+
 app.post('/api/lost-person/events/:eventId/close', requireAuth, async (req, res) => {
   if (!LOST_PERSON_REAL_FEATURE_ENABLED) return realLostPersonFeatureDisabled(res);
   if (!isValidUuid(req.params.eventId)) return res.status(400).json({ error: 'Identifiant d’événement invalide.' });
@@ -779,31 +908,10 @@ app.post('/api/lost-person/events/:eventId/close', requireAuth, async (req, res)
     return res.status(400).json({ error: 'Motif de clôture invalide.' });
   }
   try {
-    const { rows } = await pool.query(
-      `UPDATE app_lost_person_events event
-       SET status = 'closed', closed_at = CURRENT_TIMESTAMP, closed_by = $2, close_reason = $3
-       WHERE event.id = $1
-         AND event.status = 'active'
-         AND (
-           event.senior_user_id = $2
-           OR EXISTS (
-             SELECT 1 FROM app_lost_person_recipients recipient
-             WHERE recipient.event_id = event.id
-               AND recipient.recipient_user_id = $2
-           )
-         )
-       RETURNING id, status, closed_at`,
-      [req.params.eventId, req.authUser.id, reason]
-    );
-    if (!rows[0]) return res.status(409).json({ error: 'Cette alerte ne peut pas être clôturée par ce compte.' });
-    await pool.query(
-      `UPDATE app_lost_person_recipients
-       SET delivery_status = 'closed'
-       WHERE event_id = $1`,
-      [req.params.eventId]
-    );
+    const event = await closeLostPersonEvent(pool, req.params.eventId, req.authUser.id, reason);
+    if (!event) return res.status(409).json({ error: 'Cette alerte ne peut pas être clôturée par ce compte.' });
     res.set('Cache-Control', 'private, no-store');
-    res.json(rows[0]);
+    res.json(event);
   } catch (error) {
     sendApiError(res, error, 'Impossible de clôturer la demande.');
   }

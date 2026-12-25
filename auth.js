@@ -421,6 +421,15 @@ function createAuthService(pool) {
           consent_version VARCHAR(32) NOT NULL DEFAULT '',
           updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
+        CREATE TABLE IF NOT EXISTS app_lost_person_allowed_recipients (
+          senior_user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          recipient_user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          authorized_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          relationship_at TIMESTAMPTZ,
+          PRIMARY KEY (senior_user_id, recipient_user_id),
+          CHECK (senior_user_id <> recipient_user_id)
+        );
+        ALTER TABLE app_lost_person_allowed_recipients ADD COLUMN IF NOT EXISTS relationship_at TIMESTAMPTZ;
         CREATE TABLE IF NOT EXISTS app_lost_person_events (
           id UUID PRIMARY KEY,
           senior_user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
@@ -430,9 +439,10 @@ function createAuthService(pool) {
           closed_at TIMESTAMPTZ,
           closed_by UUID REFERENCES app_users(id) ON DELETE SET NULL,
           close_reason VARCHAR(32),
-          expires_at TIMESTAMPTZ NOT NULL,
+          expires_at TIMESTAMPTZ,
           consent_version VARCHAR(32) NOT NULL
         );
+        ALTER TABLE app_lost_person_events ALTER COLUMN expires_at DROP NOT NULL;
         CREATE INDEX IF NOT EXISTS app_lost_person_events_senior_active_idx
           ON app_lost_person_events (senior_user_id, opened_at DESC)
           WHERE status = 'active';
@@ -701,6 +711,27 @@ function createAuthService(pool) {
         CREATE INDEX IF NOT EXISTS app_push_subscriptions_session_idx
           ON app_push_subscriptions (session_token_hash)
           WHERE session_token_hash IS NOT NULL;
+        CREATE TABLE IF NOT EXISTS app_lost_person_grant_attempts (
+          subscription_id UUID NOT NULL REFERENCES app_push_subscriptions(id) ON UPDATE CASCADE ON DELETE CASCADE,
+          session_token_hash CHAR(64) NOT NULL REFERENCES app_sessions(token_hash) ON DELETE CASCADE,
+          attempt_id UUID NOT NULL,
+          senior_user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          status VARCHAR(16) NOT NULL CHECK (status IN ('issued', 'cancelled')),
+          created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (subscription_id, session_token_hash, attempt_id)
+        );
+        CREATE TABLE IF NOT EXISTS app_lost_person_device_grants (
+          subscription_id UUID PRIMARY KEY REFERENCES app_push_subscriptions(id) ON UPDATE CASCADE ON DELETE CASCADE,
+          issued_subscription_id UUID NOT NULL,
+          senior_user_id UUID NOT NULL REFERENCES app_lost_person_consent(senior_user_id) ON DELETE CASCADE,
+          session_token_hash CHAR(64) NOT NULL REFERENCES app_sessions(token_hash) ON DELETE CASCADE,
+          credential_hash CHAR(64) NOT NULL UNIQUE,
+          attempt_id UUID,
+          consent_version VARCHAR(32) NOT NULL,
+          consented_at TIMESTAMPTZ NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        ALTER TABLE app_lost_person_device_grants ADD COLUMN IF NOT EXISTS attempt_id UUID;
         CREATE TABLE IF NOT EXISTS app_password_resets (
           user_id UUID PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
           token_hash CHAR(64) NOT NULL UNIQUE,
@@ -1934,6 +1965,14 @@ function createAuthService(pool) {
         [userId, 'senior']
       );
       await client.query('DELETE FROM app_push_subscriptions WHERE user_id = $1', [userId]);
+      await client.query('DELETE FROM app_lost_person_events WHERE senior_user_id = $1', [userId]);
+      await client.query('DELETE FROM app_lost_person_consent WHERE senior_user_id = $1', [userId]);
+      await client.query(
+        'DELETE FROM app_lost_person_allowed_recipients WHERE senior_user_id = $1 OR recipient_user_id = $1',
+        [userId]
+      );
+      await client.query('DELETE FROM app_lost_person_recipients WHERE recipient_user_id = $1', [userId]);
+      await client.query('UPDATE app_lost_person_events SET closed_by = NULL WHERE closed_by = $1', [userId]);
       await client.query('DELETE FROM app_google_calendar_oauth_states WHERE user_id = $1', [userId]);
       await client.query(
         `DELETE FROM app_user_contacts

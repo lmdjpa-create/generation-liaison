@@ -14,6 +14,7 @@ const buildAndroid = process.argv.includes('--android');
 const buildIos = process.argv.includes('--ios');
 const buildNative = buildAndroid || buildIos;
 const apiUrl = (process.env.CAPACITOR_API_URL || '').replace(/\/+$/, '');
+let nativeAndroidOrigin;
 const pages = [
   'index.html',
   'discover-en.html',
@@ -54,6 +55,13 @@ if (buildNative) {
     console.error('CAPACITOR_API_URL must be a valid HTTPS URL to build a native app.');
     process.exit(1);
   }
+  if (buildAndroid) {
+    if (endpoint.pathname !== '/' || endpoint.href !== `${endpoint.origin}/`) {
+      console.error('CAPACITOR_API_URL must be an HTTPS origin without a path, query or fragment for Android.');
+      process.exit(1);
+    }
+    nativeAndroidOrigin = endpoint.origin;
+  }
 }
 
 if (!buildNative) {
@@ -66,9 +74,15 @@ if (!buildNative) {
 }
 
 fs.mkdirSync(output, { recursive: true });
+const nativeLocationConfig = path.join(output, 'lost-person-native.json');
+if (buildAndroid) {
+  fs.writeFileSync(nativeLocationConfig, JSON.stringify({ apiOrigin: nativeAndroidOrigin }));
+} else {
+  fs.rmSync(nativeLocationConfig, { force: true });
+}
 
 fs.copyFileSync(path.join(root, 'language.js'), path.join(output, 'language.js'));
-for (const file of ['ads.txt', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'presentation.css', 'help-bubbles.js', 'centre-aide.js', 'manifest.webmanifest', 'discovery-catalog.js', 'recipe-details.js', 'recipe-guide.js']) {
+for (const file of ['ads.txt', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'presentation.css', 'help-bubbles.js', 'centre-aide.js', 'manifest.webmanifest', 'discovery-catalog.js', 'recipe-details.js', 'recipe-guide.js', 'lost-person-ui.js']) {
   fs.copyFileSync(path.join(root, file), path.join(output, file));
 }
 fs.copyFileSync(path.join(root, 'scripts', 'homepage-analytics.js'), path.join(output, 'homepage-analytics.js'));
