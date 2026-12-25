@@ -174,12 +174,14 @@ test('serves the homepage music with byte range support', async () => {
 
 test('public agenda exposes a single canonical URL and serves its resources', async () => {
   const original = fs.readFileSync(path.join(projectRoot, 'docs', 'index.html'), 'utf8');
+  assert.match(original, /<link rel="canonical" href="https:\/\/generation-liaison\.fr\/evenements\/">/);
   for (const route of ['/evenements', '/evenements/', '/evenements/index.html']) {
     const response = await fetch(`${baseUrl}${route}`);
     assert.equal(response.status, 200);
     const html = await response.text();
     assert.match(html, /<meta name="referrer" content="strict-origin">/);
-    assert.match(html, /<link rel="canonical" href="https:\/\/lmdjpa-create\.github\.io\/generation-liaison\/">/);
+    assert.match(html, /<link rel="canonical" href="https:\/\/generation-liaison\.fr\/evenements\/">/);
+    assert.match(html, /<meta property="og:url" content="https:\/\/generation-liaison\.fr\/evenements\/">/);
     assert.match(html, /<title>Agenda près de chez vous : sorties et brocantes \| Génération Liaison<\/title>/);
     for (const [file, attribute, contentType] of [
       ['consultation.css', 'href', /text\/css/],
@@ -240,6 +242,29 @@ test('public profile pages describe their audiences and keep canonical URLs', as
   }
 });
 
+test('privacy policy and Android guide declare canonical metadata', async () => {
+  for (const [route, description] of [
+    ['/privacy-policy.html', /Données personnelles, usages, partage, conservation et droits/],
+    ['/aide-installation-android.html', /installer Génération Liaison sur Android/i]
+  ]) {
+    const response = await fetch(`${baseUrl}${route}`);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    const canonical = html.match(/<link rel="canonical" href="([^"]+)"\s*\/?>/);
+    assert.equal(canonical?.[1], `https://generation-liaison.fr${route}`);
+    const metaDescription = html.match(/<meta name="description" content="([^"]+)"\s*\/?>/);
+    assert.ok(metaDescription);
+    assert.match(metaDescription[1], description);
+    const title = html.match(/<title>([^<]+)<\/title>/);
+    const ogTitle = html.match(/<meta property="og:title" content="([^"]+)"\s*\/?>/);
+    const ogDescription = html.match(/<meta property="og:description" content="([^"]+)"\s*\/?>/);
+    const ogUrl = html.match(/<meta property="og:url" content="([^"]+)"\s*\/?>/);
+    assert.equal(ogTitle?.[1], title?.[1]);
+    assert.equal(ogDescription?.[1], metaDescription[1]);
+    assert.equal(ogUrl?.[1], canonical[1]);
+  }
+});
+
 test('serves the authorized advertising sellers file at the domain root', async () => {
   const response = await fetch(`${baseUrl}/ads.txt`);
   assert.equal(response.status, 200);
@@ -258,6 +283,14 @@ test('crawlers can read noindex directives on application screens', async () => 
   }
 });
 
+test('draft legal pages are excluded from search indexing', async () => {
+  for (const path of ['/cgu.html', '/cgv.html']) {
+    const response = await fetch(`${baseUrl}${path}`);
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /<meta\s+name=["']robots["'][^>]*content=["'][^"']*\bnoindex\b/i);
+  }
+});
+
 test('sitemap lists accessible canonical public pages without noindex directives', async () => {
   const robots = await fetch(`${baseUrl}/robots.txt`);
   assert.equal(robots.status, 200);
@@ -268,6 +301,11 @@ test('sitemap lists accessible canonical public pages without noindex directives
   const urls = Array.from((await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g), match => match[1]);
   assert.ok(urls.includes('https://generation-liaison.fr/centre-aide.html'));
   assert.ok(urls.includes('https://generation-liaison.fr/discover-en.html'));
+  assert.ok(urls.includes('https://generation-liaison.fr/evenements/'));
+  assert.ok(urls.includes('https://generation-liaison.fr/aide-installation-android.html'));
+  assert.ok(urls.includes('https://generation-liaison.fr/privacy-policy.html'));
+  assert.ok(!urls.includes('https://generation-liaison.fr/cgu.html'));
+  assert.ok(!urls.includes('https://generation-liaison.fr/cgv.html'));
   assert.equal(new Set(urls).size, urls.length);
   for (const url of urls) {
     const parsed = new URL(url);

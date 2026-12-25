@@ -570,7 +570,7 @@ test('privacy and health data information remains available near the top without
 test('homepage exposes an indexable public agenda link', () => {
   assert.match(source, /href="\/evenements">Agenda Génération Liaison : sorties, brocantes et vide-greniers près de chez vous<\/a>/);
   const sitemap = fs.readFileSync(path.join(__dirname, '..', 'sitemap.xml'), 'utf8');
-  assert.doesNotMatch(sitemap, /https:\/\/generation-liaison\.fr\/evenements/);
+  assert.match(sitemap, /<loc>https:\/\/generation-liaison\.fr\/evenements\/<\/loc>/);
 });
 
 test('homepage metadata and reassurance match the updated presentation', () => {
