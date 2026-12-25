@@ -425,7 +425,7 @@ test('radius selection works on local and public agenda', { skip: !browserPath, 
     fetchDatatourisme: async () => new Response(JSON.stringify({ data: [further, nearby, outside], meta: { total: 26 } }))
   });
   const publicDir = path.resolve(__dirname, '..', '..', 'docs');
-  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261221a', 'public.js'], ['/consultation.css?v=20261217a', 'consultation.css']]);
+  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261225a', 'public.js'], ['/consultation.css?v=20261217a', 'consultation.css']]);
   const server = http.createServer(async (req, res) => {
     const filename = assets.get(req.url);
     if (!filename) { res.writeHead(404); res.end(); return; }
@@ -633,7 +633,7 @@ test('one search combines events and commune choices without mixing homonyms', {
     fetchDatatourisme: async () => new Response(JSON.stringify({ data: records, meta: { total: 2 } }))
   });
   const publicDir = path.resolve(__dirname, '..', '..', 'docs');
-  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261221a', 'public.js'], ['/consultation.css?v=20261217a', 'consultation.css']]);
+  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261225a', 'public.js'], ['/consultation.css?v=20261217a', 'consultation.css']]);
   const server = http.createServer(async (req, res) => {
     const filename = assets.get(req.url);
     if (!filename) { res.writeHead(404); res.end(); return; }
@@ -738,7 +738,7 @@ test('public search places advertising placeholders after every ten visible resu
   skip: !browserPath, timeout: 120000
 }, async t => {
   const publicDir = path.resolve(__dirname, '..', '..', 'docs');
-  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261221a', 'public.js'], ['/consultation.css?v=20261217a', 'consultation.css']]);
+  const assets = new Map([['/', 'index.html'], ['/public.js?v=20261225a', 'public.js'], ['/consultation.css?v=20261217a', 'consultation.css']]);
   const server = http.createServer(async (req, res) => {
     const filename = assets.get(req.url);
     if (!filename) { res.writeHead(404); res.end(); return; }
@@ -798,7 +798,7 @@ test('public search places advertising placeholders after every ten visible resu
     await page.click('#national-submit');
     await page.wait(`document.querySelectorAll('#national-results article').length === ${count}`);
     const expected = Array.from({ length: Math.floor(count / 10) }, (_, index) =>
-      ({ position: (index + 1) * 10, previousIsEvent: true, label: 'Publicité en préparation' }));
+      ({ position: (index + 1) * 10, previousIsEvent: true, label: 'Publicité' }));
     assert.deepEqual(await positions('#national-results'), expected);
   }
   for (const width of [1200, 320]) {
@@ -828,7 +828,7 @@ test('public search places advertising placeholders after every ten visible resu
   }
   await page.evaluate("(() => { const input = document.getElementById('date-start'); input.value = '2027-06-16'; input.dispatchEvent(new Event('input', { bubbles: true })); })()");
   assert.equal(await page.evaluate("document.querySelectorAll('#national-results article').length"), 13);
-  assert.deepEqual(await positions('#national-results'), [{ position: 10, previousIsEvent: true, label: 'Publicité en préparation' }]);
+  assert.deepEqual(await positions('#national-results'), [{ position: 10, previousIsEvent: true, label: 'Publicité' }]);
   await page.click('#national-dates-clear');
   await page.evaluate('window.resultCount = 9');
   await page.click('#national-next');
@@ -843,8 +843,8 @@ test('public search places advertising placeholders after every ten visible resu
   assert.equal(await page.evaluate("window.searchScrolls.at(-1)"), 'collectivite-status');
   assert.equal(await page.evaluate("document.querySelectorAll('#collectivite-results .date-group article.event').length"), 25);
   assert.deepEqual(await positions('#collectivite-results'), [
-    { position: 10, previousIsEvent: true, label: 'Publicité en préparation' },
-    { position: 20, previousIsEvent: true, label: 'Publicité en préparation' }
+    { position: 10, previousIsEvent: true, label: 'Publicité' },
+    { position: 20, previousIsEvent: true, label: 'Publicité' }
   ]);
   assert.ok((await page.evaluate('window.requestedHosts')).every(host =>
     ['geo.api.gouv.fr', 'tabular-api.data.gouv.fr', 'opendata.clermontmetropole.eu'].includes(host)));
@@ -1840,7 +1840,7 @@ test('public site searches open sources without accessing or writing local data'
   const publicDir = path.resolve(__dirname, '..', '..', 'docs');
   const allowed = new Map([
     ['/', ['index.html', 'text/html; charset=utf-8']],
-    ['/public.js?v=20261221a', ['public.js', 'text/javascript; charset=utf-8']],
+    ['/public.js?v=20261225a', ['public.js', 'text/javascript; charset=utf-8']],
     ['/consultation.css?v=20261217a', ['consultation.css', 'text/css; charset=utf-8']]
   ]);
   const requests = [];
@@ -2674,7 +2674,7 @@ test('public site searches open sources without accessing or writing local data'
   assert.equal(await page.evaluate("document.querySelector('section[aria-labelledby=collectivites]').nextElementSibling.id"), 'publicite-entre-agendas');
   assert.equal(await page.evaluate("document.getElementById('publicite-entre-agendas').nextElementSibling.getAttribute('aria-labelledby')"), 'autres');
   assert.equal(await page.evaluate("document.querySelector('section[aria-labelledby=autres]').nextElementSibling.className"), 'ad-slot');
-  assert.deepEqual(requests.filter(request => request.path !== '/favicon.ico').map(request => request.path).sort(), ['/', '/consultation.css?v=20261217a', '/public.js?v=20261221a']);
+  assert.deepEqual(requests.filter(request => request.path !== '/favicon.ico').map(request => request.path).sort(), ['/', '/consultation.css?v=20261217a', '/public.js?v=20261225a']);
   const national = { ...sourceRecord, Nom_du_POI: '<img src=x onerror=alert(1)>', Code_postal_et_commune: '65360#Saint-Martin',
     Periodes_regroupees: '2027-06-15<->2027-06-16|2027-02-29<->2027-03-01' };
   await page.evaluate(`window.publicRequests = []; window.fetch = async (input, options) => {
