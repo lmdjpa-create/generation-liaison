@@ -629,7 +629,7 @@ test('homepage leads with available features and clear access options', () => {
     'Voir un aperçu du carnet',
     'Découvrir l’agenda près de chez vous'
   ]) assert.ok(section.includes(text), `Missing available feature: ${text}`);
-  assert.match(source, /Disponible dès aujourd’hui[\s\S]*sur le web sans installer de fichier[\s\S]*application Android[\s\S]*Sur iPhone, ajoutez le site à l’écran d’accueil depuis Safari/);
+  assert.match(source, /Disponible dès aujourd’hui[\s\S]*sur le web sans installer de fichier[\s\S]*application Android[\s\S]*Sur iPhone, ajoutez le site à l’écran d’accueil depuis Safari[\s\S]*Pas besoin d’acheter une tablette dédiée pour commencer/);
   assert.doesNotMatch(source, /aggregateRating|reviewCount/);
 });
 
@@ -648,7 +648,7 @@ test('updated homepage copy remains available in English', () => {
     'Carnet et messages partagés',
     'Rendez-vous et tâches',
     'Des jeux gratuits pour les seniors',
-    'Disponible dès aujourd’hui : accédez au service sur le web sans installer de fichier, ou téléchargez l’application Android. Sur iPhone, ajoutez le site à l’écran d’accueil depuis Safari.',
+    'Disponible dès aujourd’hui : accédez au service sur le web sans installer de fichier, ou téléchargez l’application Android. Sur iPhone, ajoutez le site à l’écran d’accueil depuis Safari. Pas besoin d’acheter une tablette dédiée pour commencer : utilisez le téléphone ou la tablette connectés à Internet que vous avez déjà.',
     'Des outils concrets, déjà accessibles gratuitement',
     'Voici ce que vous pouvez utiliser dès votre première connexion.',
     'Carnet de liaison partagé',

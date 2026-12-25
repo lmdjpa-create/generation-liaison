@@ -2999,8 +2999,8 @@
     'Carnet et messages partagés': 'Shared journal and messages',
     'Rendez-vous et tâches': 'Appointments and tasks',
     'Une vue simplifiée pour les seniors': 'A simplified view for older adults',
-    'Disponible dès aujourd’hui : accédez au service sur le web sans installer de fichier, ou téléchargez l’application Android. Sur iPhone, ajoutez le site à l’écran d’accueil depuis Safari.':
-      'Available now: access the service on the web without installing a file, or download the Android app. On iPhone, add the website to your home screen from Safari.',
+    'Disponible dès aujourd’hui : accédez au service sur le web sans installer de fichier, ou téléchargez l’application Android. Sur iPhone, ajoutez le site à l’écran d’accueil depuis Safari. Pas besoin d’acheter une tablette dédiée pour commencer : utilisez le téléphone ou la tablette connectés à Internet que vous avez déjà.':
+      'Available now: access the service on the web without installing a file, or download the Android app. On iPhone, add the website to your home screen from Safari. You do not need to buy a dedicated tablet to get started: use the phone or tablet you already have with an internet connection.',
     'Des outils concrets, déjà accessibles gratuitement': 'Practical tools, available now for free',
     'Voici ce que vous pouvez utiliser dès votre première connexion.': 'Here is what you can use as soon as you sign in.',
     'Carnet de liaison partagé': 'Shared journal',
