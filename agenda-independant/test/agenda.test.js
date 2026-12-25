@@ -30,13 +30,12 @@ test('public date groups retain precise days without inventing dates for ranges'
   assert.deepEqual(days('2027-08-01', '', true), []);
 });
 
-test('public sitemap lists only the canonical agenda page', async () => {
+test('public agenda mirror points to the official canonical URL', async () => {
   const publicDir = path.resolve(__dirname, '..', '..', 'docs');
   const html = await fs.readFile(path.join(publicDir, 'index.html'), 'utf8');
-  const sitemap = await fs.readFile(path.join(publicDir, 'sitemap.xml'), 'utf8');
   const canonical = html.match(/<link rel="canonical" href="([^"]+)">/u);
-  assert.ok(canonical);
-  assert.deepEqual([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/gu)].map(match => match[1]), [canonical[1]]);
+  assert.equal(canonical?.[1], 'https://generation-liaison.fr/evenements/');
+  assert.match(html, /<meta property="og:url" content="https:\/\/generation-liaison\.fr\/evenements\/">/u);
   assert.match(html, /<title>Agenda près de chez vous : sorties et brocantes \| Génération Liaison<\/title>/u);
   assert.match(html, /<meta property="og:title" content="Agenda près de chez vous \| Génération Liaison">/u);
   assert.match(html, /<h2 id="comment-chercher">Comment trouver une sortie près de chez vous \?<\/h2>/u);
@@ -1912,9 +1911,9 @@ test('public site searches open sources without accessing or writing local data'
   assert.match(await page.evaluate("document.querySelector('meta[name=description]').content"), /sorties, brocantes et vide-greniers par commune ou code postal en France et outre-mer.*agendas locaux/u);
   assert.match(await page.evaluate("document.querySelector('header p').textContent"), /sortie.*annuaire d’agendas locaux/u);
   assert.match(await page.evaluate("document.querySelector('meta[name=robots]').content"), /index.*follow/u);
-  assert.equal(await page.evaluate("document.querySelector('meta[property=\"og:url\"]').content"), 'https://lmdjpa-create.github.io/generation-liaison/');
+  assert.equal(await page.evaluate("document.querySelector('meta[property=\"og:url\"]').content"), 'https://generation-liaison.fr/evenements/');
   assert.equal(await page.evaluate("document.head.querySelector('meta[name=google-site-verification]').content"), 'ihMML2QQTh8hv83kEtm1gY7LrLhttkKtwCdTv42bsts');
-  assert.equal(await page.evaluate("document.querySelector('link[rel=canonical]').href"), 'https://lmdjpa-create.github.io/generation-liaison/');
+  assert.equal(await page.evaluate("document.querySelector('link[rel=canonical]').href"), 'https://generation-liaison.fr/evenements/');
   assert.equal(await page.evaluate("document.querySelector('meta[name=robots]')?.content.includes('noindex') || false"), false);
   await page.evaluate("document.getElementById('national-results').innerHTML = '<h3 class=\"date-heading\">Date</h3><article class=\"event\">Exemple 1</article><article class=\"event\">Exemple 2</article>'");
   for (const width of [1200, 320]) {
