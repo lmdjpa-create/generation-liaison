@@ -94,14 +94,19 @@ test('worker activation removes only older generation-liaison shell caches', asy
   vm.runInNewContext(source, {
     self, URL,
     caches: {
-      keys: async () => ['generation-liaison-shell-v1', 'generation-liaison-shell-v2', 'other-app'],
+      keys: async () => [
+        'generation-liaison-shell-v1',
+        'generation-liaison-shell-v2',
+        'generation-liaison-shell-v3',
+        'other-app'
+      ],
       delete: async key => deleted.push(key)
     }
   });
   let work;
   listeners.activate({ waitUntil: promise => { work = promise; } });
   await work;
-  assert.deepEqual(deleted, ['generation-liaison-shell-v1']);
+  assert.deepEqual(deleted, ['generation-liaison-shell-v1', 'generation-liaison-shell-v2']);
   assert.equal(claimed, true);
 });
 

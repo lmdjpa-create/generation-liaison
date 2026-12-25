@@ -1,4 +1,4 @@
-const LIAISON_CACHE = 'generation-liaison-shell-v2';
+const LIAISON_CACHE = 'generation-liaison-shell-v3';
 const LIAISON_SHELL = [
   '/app-mobile.html',
   '/centre-aide.html',
@@ -6,6 +6,10 @@ const LIAISON_SHELL = [
   '/manifest.webmanifest',
   '/language.js',
   '/logo-generation-liaison.jpg',
+  '/apple-touch-icon.png',
+  '/pwa-icon-192.png',
+  '/pwa-icon-512.png',
+  '/pwa-icon-512-maskable.png',
   '/accessibility.css',
   '/accessibility-controls.js',
   '/presentation.css',

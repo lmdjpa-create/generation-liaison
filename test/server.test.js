@@ -26,7 +26,7 @@ before(async () => {
     'simulation-louis-autonome.html', 'maquette-carnet-sante.html',
     'presentation-senior.html', 'presentation-proches.html', 'presentation-intervenants.html', 'presentation-residences.html', 'presentation.css',
     'admin.html', 'privacy-policy.html', 'cgu.html', 'cgv.html',     'language.js', 'discovery-catalog.js', 'recipe-details.js', 'recipe-guide.js', 'manifest.webmanifest',
-    'ads.txt', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'centre-aide.js', 'help-bubbles.js', 'homepage-music.js', 'lost-person-ui.js', 'push-service-worker.js', 'homepage-images', 'riddle-images', 'recipe-images', 'downloads', 'scripts', 'docs'
+    'ads.txt', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'apple-touch-icon.png', 'pwa-icon-192.png', 'pwa-icon-512.png', 'pwa-icon-512-maskable.png', 'accessibility.css', 'accessibility-controls.js', 'centre-aide.js', 'help-bubbles.js', 'homepage-music.js', 'lost-person-ui.js', 'push-service-worker.js', 'homepage-images', 'riddle-images', 'recipe-images', 'downloads', 'scripts', 'docs'
   ]) {
     fs.cpSync(path.join(projectRoot, entry), path.join(androidFixture, entry), { recursive: true });
   }
@@ -283,12 +283,35 @@ test('crawlers can read noindex directives on application screens', async () => 
   }
 });
 
+test('PWA manifest exposes standard and maskable PNG icons', async () => {
+  const response = await fetch(`${baseUrl}/manifest.webmanifest`);
+  assert.equal(response.status, 200);
+  const manifest = await response.json();
+  assert.ok(manifest.icons.some(icon => icon.src === '/pwa-icon-192.png' && icon.sizes === '192x192'));
+  assert.ok(manifest.icons.some(icon => icon.src === '/pwa-icon-512.png' && icon.sizes === '512x512' && icon.purpose === 'any'));
+  assert.ok(manifest.icons.some(icon => icon.src === '/pwa-icon-512-maskable.png' && icon.sizes === '512x512' && icon.purpose === 'maskable'));
+  for (const icon of manifest.icons.filter(item => item.type === 'image/png')) {
+    const image = await fetch(`${baseUrl}${icon.src}`);
+    assert.equal(image.status, 200, icon.src);
+    assert.match(image.headers.get('content-type') || '', /image\/png/i);
+  }
+  const appleIcon = await fetch(`${baseUrl}/apple-touch-icon.png`);
+  assert.equal(appleIcon.status, 200);
+  assert.match(appleIcon.headers.get('content-type') || '', /image\/png/i);
+});
+
 test('draft legal pages are excluded from search indexing', async () => {
   for (const path of ['/cgu.html', '/cgv.html']) {
     const response = await fetch(`${baseUrl}${path}`);
     assert.equal(response.status, 200);
     assert.match(await response.text(), /<meta\s+name=["']robots["'][^>]*content=["'][^"']*\bnoindex\b/i);
   }
+});
+
+test('sales terms show the confirmed VAT identification number', async () => {
+  const response = await fetch(`${baseUrl}/cgv.html`);
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /Numéro de TVA intracommunautaire, le cas échéant : <strong>FR03133545038<\/strong>/);
 });
 
 test('sitemap lists accessible canonical public pages without noindex directives', async () => {
@@ -472,7 +495,8 @@ test('privacy notice contains no internal draft notes', () => {
   const policy = fs.readFileSync(path.join(projectRoot, 'privacy-policy.html'), 'utf8')
     .replace(/\s+/g, ' ');
   assert.doesNotMatch(policy, /Version de travail|Vérifiez que cette adresse|restent à (préciser|vérifier|établir|confirmer)|avant publication définitive/);
-  assert.match(policy, /M\. Pina Pierre, également éditeur, directeur de la publication et vendeur du service/);
+  assert.match(policy, /responsable du traitement et l’éditeur du service sont la société GENERATION LIAISON/);
+  assert.doesNotMatch(policy, /L’éditeur est une personne physique/);
   assert.match(policy, /2632 route de l’Église de Fromentas, 32290 Aignan/);
   assert.match(policy, /ne définit pas de durée automatique de suppression pour ce registre/);
   assert.match(policy, /identifiant de session dans le stockage local du navigateur/);
