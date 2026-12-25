@@ -4040,13 +4040,14 @@ test('draft sales terms translate completely and retain the French version', () 
   assert.match(html, /<script src="\/language\.js" defer><\/script>/);
   assert.match(html, /Numéro SIRET : <strong>133 545 038 00019<\/strong>/);
   const body = html.match(/<body>([\s\S]*?)<\/body>/)[1];
-  const unchanged = new Set(['← Génération Liaison', 'mail@generation-liaison.fr', 'M. Pina Pierre', '133 545 038', '133 545 038 00019', 'R.C.S. Auch', 'FR3201.133545038', '.', ';']);
+  const unchanged = new Set(['← Génération Liaison', 'GENERATION LIAISON', 'mail@generation-liaison.fr', 'M. Pina Pierre', '2632 route de l’Église de Fromentas, 32290 Aignan', '133 545 038', '133 545 038 00019', 'R.C.S. Auch', 'FR3201.133545038', '.', ';']);
   const texts = body.split(/<[^>]*>/).map(text => text.trim()).filter(text => text && !unchanged.has(text));
   const app = setup('en', texts);
   for (let i = 0; i < texts.length; i++) {
     assert.notEqual(app.nodes[i].textContent, texts[i], `Untranslated sales terms: ${texts[i]}`);
   }
-  assert.match(app.nodes.map(node => node.textContent).join(' '), /provisional.*legal professional/i);
+  assert.match(app.nodes.map(node => node.textContent).join(' '), /No consumer mediator has been appointed yet/);
+  assert.match(app.nodes.map(node => node.textContent).join(' '), /single-member simplified joint-stock company \(SASU\)/);
   assert.match(app.nodes.map(node => node.textContent).join(' '), /€25 excluding tax.*12-month commitment.*€299 including tax/);
   app.window.generationLiaisonSetLanguage('fr');
   assert.deepEqual(app.nodes.map(node => node.textContent), texts);
@@ -4057,14 +4058,15 @@ test('draft terms of use translate completely and preserve safety limitations', 
   assert.match(html, /<script src="\/language\.js" defer><\/script>/);
   assert.match(html, /Numéro SIRET : <strong>133 545 038 00019<\/strong>/);
   const body = html.match(/<body>([\s\S]*?)<\/body>/)[1];
-  const unchanged = new Set(['← Génération Liaison', 'mail@generation-liaison.fr', 'M. Pina Pierre', '133 545 038', '133 545 038 00019', 'R.C.S. Auch', 'FR3201.133545038', '.', ';']);
+  const unchanged = new Set(['← Génération Liaison', 'GENERATION LIAISON', 'mail@generation-liaison.fr', 'M. Pina Pierre', '2632 route de l’Église de Fromentas, 32290 Aignan', '133 545 038', '133 545 038 00019', 'R.C.S. Auch', 'FR3201.133545038', '.', ';']);
   const texts = body.split(/<[^>]*>/).map(text => text.trim()).filter(text => text && !unchanged.has(text));
   const app = setup('en', texts);
   for (let i = 0; i < texts.length; i++) {
     assert.notEqual(app.nodes[i].textContent, texts[i], `Untranslated terms of use: ${texts[i]}`);
   }
   const english = app.nodes.map(node => node.textContent).join(' ');
-  assert.match(english, /provisional.*legal professional/i);
+  assert.match(english, /To be validated before publication as a contractual document/);
+  assert.match(english, /single-member simplified joint-stock company \(SASU\)/);
   assert.match(english, /no call is initiated in that case/);
   assert.match(english, /senior must still initiate the call/);
   assert.match(english, /Do not rely on this detection to obtain help/);
@@ -4083,7 +4085,8 @@ test('privacy policy translates completely and preserves important safeguards', 
     assert.notEqual(app.nodes[i].textContent, texts[i], `Untranslated privacy policy: ${texts[i]}`);
   }
   const english = app.nodes.map(node => node.textContent).join(' ');
-  assert.match(english, /provisional.*legal professional/i);
+  assert.match(english, /Last updated: December 25, 2026/);
+  assert.doesNotMatch(english, /provisional.*legal professional/i);
   assert.match(english, /without an automatic call/);
   assert.match(english, /does not itself contact emergency services/);
   assert.match(english, /at most 30 days/);

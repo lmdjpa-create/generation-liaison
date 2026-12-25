@@ -194,9 +194,9 @@ test('shared sections and senior subsections have an accessible sticky home navi
 test('mobile app and PWA shell support tablette installation', () => {
   assert.match(source, /<link rel="manifest" href="\/manifest\.webmanifest">/);
   assert.match(source, /<meta name="theme-color" content="#17684f">/);
-  assert.match(source, /<link rel="apple-touch-icon" href="\/logo-generation-liaison\.jpg">/);
+  assert.match(source, /<link rel="apple-touch-icon" href="\/apple-touch-icon\.png">/);
   const pushWorker = fs.readFileSync(path.join(__dirname, '..', 'push-service-worker.js'), 'utf8');
-  assert.match(pushWorker, /generation-liaison-shell-v2/);
+  assert.match(pushWorker, /generation-liaison-shell-v3/);
   assert.doesNotMatch(pushWorker, /api\/.*cache|cache.*(message|conversation|history)/i);
 });
 

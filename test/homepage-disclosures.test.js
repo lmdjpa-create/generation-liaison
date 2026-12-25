@@ -19,11 +19,16 @@ test('future paid offers are clearly distinguished from available services', () 
   const start = source.indexOf('<summary>Offres et paiements : ce qui est prévu</summary>');
   assert.ok(start >= 0);
   const offers = source.slice(start, source.indexOf('</details>', start));
+  const tabletPricingWarning = 'Ces prix sont indicatifs et à confirmer par devis et selon disponibilité. Le total TTC de la location avec Premium reste à confirmer selon la TVA applicable. Premium n’est pas encore disponible et aucun partenaire de location n’est confirmé. Indiquer votre intérêt ne constitue ni une commande, ni un paiement, ni un engagement.';
+  const tabletInterestNotice = `${tabletPricingWarning} L’administration pourra consulter votre réponse et, si vous êtes intéressé(e), votre adresse pour vous contacter.`;
+  assert.ok(source.includes(tabletPricingWarning));
+  assert.ok(mobileSource.includes(tabletPricingWarning));
+  assert.ok(salesTerms.includes(tabletPricingWarning));
   assert.match(offers, /Aucun paiement ni abonnement payant en ligne n’est actuellement activé/);
   assert.match(offers, /PayPal et Stripe pour le paiement par carte sont prévus, mais ne sont pas encore configurés/);
   assert.match(offers, /carnet de soins Premium est envisagé à 9,90 € TTC par mois, mais n’est pas disponible/);
   assert.match(offers, /carnet actuel ne doit pas contenir de données de santé/);
-  assert.match(offers, /exprimer son intérêt ne crée ni commande ni paiement/);
+  assert.match(offers, /Indiquer votre intérêt ne constitue ni une commande, ni un paiement, ni un engagement/);
   assert.match(offers, /leurs tarifs et modalités restent à préciser/);
   assert.match(offers, /<h3>Feuille de route des offres<\/h3>/);
   assert.match(offers, /Aucune date de lancement n’est confirmée/);
@@ -38,6 +43,7 @@ test('future paid offers are clearly distinguished from available services', () 
   const document = { documentElement: {}, addEventListener() {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8'), { window, document });
   assert.match(window.generationLiaisonTranslate(louisOffer), /does not yet exist/);
+  assert.notEqual(window.generationLiaisonTranslate(tabletInterestNotice), tabletInterestNotice);
   for (const text of [
     'Offres et paiements : ce qui est prévu',
     'Feuille de route des offres',
@@ -50,7 +56,7 @@ test('future paid offers are clearly distinguished from available services', () 
     'Les comptes senior et proches sont actuellement gratuits.',
     'PayPal et Stripe pour le paiement par carte sont prévus, mais ne sont pas encore configurés.',
     'Un futur carnet de soins Premium est envisagé à 9,90 € TTC par mois, mais n’est pas disponible. Ses fonctions et ses conditions restent à définir. Le carnet actuel ne doit pas contenir de données de santé.',
-    'Les options de tablette sont indicatives : exprimer son intérêt ne crée ni commande ni paiement. Le prix et la disponibilité restent à confirmer par devis.',
+    tabletPricingWarning,
     'Les prestations à domicile sont réalisées par les intervenants ; leurs tarifs et modalités restent à préciser. Aucun paiement n’est prélevé par l’application.',
     'Avant toute offre payante, le prix total, les conditions de paiement et de résiliation seront précisés.'
   ]) assert.notEqual(window.generationLiaisonTranslate(text), text);
@@ -757,9 +763,9 @@ test('tablet purchase and rental are visible without opening further information
   assert.match(section, /299 € TTC/);
   assert.match(section, /25 € HT par mois sur 12 mois/);
   assert.match(section, /Premium à 9,90 € TTC par mois en supplément/);
-  assert.match(section, /sous réserve de devis et de disponibilité/);
-  assert.match(section, /Aucun partenaire de location n’est confirmé/);
-  assert.match(section, /ne constitue ni une commande ni un paiement/);
+  assert.match(section, /à confirmer par devis et selon disponibilité/);
+  assert.match(section, /aucun partenaire de location n’est confirmé/i);
+  assert.match(section, /ne constitue ni une commande, ni un paiement, ni un engagement/);
   assert.match(section, /href="\/app-mobile\.html#inscription"/);
 });
 

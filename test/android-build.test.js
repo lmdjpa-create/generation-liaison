@@ -25,7 +25,7 @@ test('web builds require current downloads and native assets omit downloadable b
       'simulation-louis-autonome.html', 'maquette-carnet-sante.html',
       'presentation-senior.html', 'presentation-proches.html', 'presentation-intervenants.html', 'presentation-residences.html', 'presentation.css',
       'reset-password.html', 'admin.html', 'privacy-policy.html', 'cgu.html', 'cgv.html',
-      'language.js', 'discovery-catalog.js', 'recipe-details.js', 'recipe-guide.js', 'manifest.webmanifest', 'ads.txt', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'help-bubbles.js',
+      'language.js', 'discovery-catalog.js', 'recipe-details.js', 'recipe-guide.js', 'manifest.webmanifest', 'ads.txt', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'apple-touch-icon.png', 'pwa-icon-192.png', 'pwa-icon-512.png', 'pwa-icon-512-maskable.png', 'accessibility.css', 'accessibility-controls.js', 'help-bubbles.js',
       'homepage-music.js', 'lost-person-ui.js',
       'homepage-images', 'riddle-images', 'recipe-images', 'push-service-worker.js', 'scripts', 'docs'
     ]) {
@@ -95,6 +95,9 @@ test('web builds require current downloads and native assets omit downloadable b
     };
     assertAudienceLinks(false);
     assert.equal(fs.existsSync(path.join(fixture, 'dist', 'manifest.webmanifest')), true);
+    for (const icon of ['apple-touch-icon.png', 'pwa-icon-192.png', 'pwa-icon-512.png', 'pwa-icon-512-maskable.png']) {
+      assert.equal(fs.existsSync(path.join(fixture, 'dist', icon)), true, `${icon} was not copied to the web build`);
+    }
     assert.equal(fs.readFileSync(path.join(fixture, 'dist', 'ads.txt'), 'utf8'),
       fs.readFileSync(path.join(root, 'ads.txt'), 'utf8'));
     const webAgenda = fs.readFileSync(path.join(fixture, 'dist', 'evenements', 'index.html'), 'utf8');

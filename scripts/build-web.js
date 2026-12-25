@@ -82,7 +82,7 @@ if (buildAndroid) {
 }
 
 fs.copyFileSync(path.join(root, 'language.js'), path.join(output, 'language.js'));
-for (const file of ['ads.txt', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'accessibility.css', 'accessibility-controls.js', 'presentation.css', 'help-bubbles.js', 'centre-aide.js', 'manifest.webmanifest', 'discovery-catalog.js', 'recipe-details.js', 'recipe-guide.js', 'lost-person-ui.js']) {
+for (const file of ['ads.txt', 'robots.txt', 'sitemap.xml', 'logo-generation-liaison.jpg', 'apple-touch-icon.png', 'pwa-icon-192.png', 'pwa-icon-512.png', 'pwa-icon-512-maskable.png', 'accessibility.css', 'accessibility-controls.js', 'presentation.css', 'help-bubbles.js', 'centre-aide.js', 'manifest.webmanifest', 'discovery-catalog.js', 'recipe-details.js', 'recipe-guide.js', 'lost-person-ui.js']) {
   fs.copyFileSync(path.join(root, file), path.join(output, file));
 }
 fs.copyFileSync(path.join(root, 'scripts', 'homepage-analytics.js'), path.join(output, 'homepage-analytics.js'));
