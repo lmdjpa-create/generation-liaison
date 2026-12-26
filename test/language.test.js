@@ -3898,6 +3898,7 @@ test('English professional registration explains SMS, location and radius errors
     setAttribute(name, value) { this.attributes[name] = value; },
     getAttribute(name) { return this.attributes[name] ?? null; },
     removeAttribute(name) { delete this.attributes[name]; },
+    after() {},
     focus() { this.focused = true; }
   };
   element('reg-role').value = 'pro';
@@ -3983,6 +3984,7 @@ test('switching registration language updates the current step without changing 
     setAttribute(name, value) { this.attributes[name] = value; },
     getAttribute(name) { return this.attributes[name] ?? null; },
     removeAttribute(name) { delete this.attributes[name]; },
+    after() {},
     focus() { focusCount++; },
     querySelector: () => ({ focus() { focusCount++; } })
   };

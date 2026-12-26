@@ -48,6 +48,7 @@ function createRegistration(role = 'aidant') {
       setAttribute(name, value) { this.attributes[name] = value; },
       getAttribute(name) { return this.attributes[name] ?? null; },
       removeAttribute(name) { delete this.attributes[name]; },
+      after() {},
       focus() { focused = id; },
       querySelector() { return { focus() { focused = id; } }; }
     });
@@ -608,7 +609,7 @@ test('address errors follow real browser input and change events', { skip: !brow
   const end = source.indexOf('    function actualiserConsentementInscription(', start);
   assert.ok(address && start >= 0 && end > start);
   const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"></head><body>
-    ${address[0]}<p id="reg-step-error" role="alert" hidden></p>
+    ${address[0]}<span id="reg-step-error-anchor" hidden></span><p id="reg-step-error" role="alert" hidden></p>
     <script>window.generationLiaisonTranslate = text => text; ${source.slice(start, end)}</script></body></html>`;
   const server = http.createServer((request, response) => {
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -623,6 +624,7 @@ test('address errors follow real browser input and change events', { skip: !brow
     await page.viewport(390, 844);
     await page.evaluate("afficherErreurEtapeInscription({ field: 'reg-postal-address', message: 'Complétez toute votre adresse postale.' })");
     assert.equal(await page.evaluate("document.activeElement.id"), 'reg-postal-address');
+    assert.equal(await page.evaluate("document.getElementById('reg-postal-address').nextElementSibling.id"), 'reg-step-error');
     assert.equal(await page.evaluate("document.getElementById('reg-postal-address').getAttribute('aria-describedby')"), 'reg-postal-explanation reg-step-error');
     await page.fill('#reg-postal-city', 'Paris');
     assert.equal(await page.evaluate("document.getElementById('reg-step-error').hidden"), false);
@@ -630,6 +632,7 @@ test('address errors follow real browser input and change events', { skip: !brow
     assert.equal(await page.evaluate("document.getElementById('reg-step-error').hidden"), false);
     await page.fill('#reg-postal-address', '10 rue des Lilas');
     assert.equal(await page.evaluate("document.getElementById('reg-step-error').hidden"), true);
+    assert.equal(await page.evaluate("document.getElementById('reg-step-error-anchor').nextElementSibling.id"), 'reg-step-error');
     assert.equal(await page.evaluate("document.getElementById('reg-postal-address').getAttribute('aria-invalid')"), null);
     assert.equal(await page.evaluate("document.getElementById('reg-postal-address').getAttribute('aria-describedby')"), 'reg-postal-explanation');
     await page.evaluate(`(() => {
@@ -673,7 +676,8 @@ test('public registration preserves and describes address errors through navigat
     browser = await launchBrowser();
     const page = await browser.page(`http://127.0.0.1:${server.address().port}/app-mobile.html`,
       "document.readyState === 'complete' && !!window.generationLiaisonSetLanguage");
-    await page.viewport(390, 844);
+    await page.viewport(320, 700);
+    await page.reduceMotion(true);
     await page.evaluate('basculerFormulaire(true)');
     await page.select('#reg-role', 'aidant');
     await page.click('#reg-next');
@@ -691,12 +695,18 @@ test('public registration preserves and describes address errors through navigat
     await page.click('#reg-next');
     await page.wait("!document.getElementById('reg-step-error').hidden");
     assert.equal(await page.evaluate('document.activeElement.id'), 'reg-postal-address');
+    assert.equal(await page.evaluate("document.getElementById('reg-postal-address').nextElementSibling.id"), 'reg-step-error');
+    assert.equal(await page.evaluate(`(() => {
+      const rect = document.getElementById('reg-step-error').getBoundingClientRect();
+      return rect.top >= 0 && rect.bottom <= innerHeight;
+    })()`), true);
     assert.equal(await page.evaluate("document.getElementById('reg-postal-address').getAttribute('aria-describedby')"), 'reg-postal-explanation reg-step-error');
     await page.evaluate("window.generationLiaisonSetLanguage('en')");
     assert.equal(await page.text('#reg-step-error'), 'Complete your full postal address.');
     assert.equal(await page.evaluate('document.activeElement.id'), 'reg-postal-address');
     await page.fill('#reg-postal-address', '10 rue des Lilas');
     assert.equal(await page.evaluate("document.getElementById('reg-step-error').hidden"), true);
+    assert.equal(await page.evaluate("document.getElementById('reg-step-error-anchor').nextElementSibling.id"), 'reg-step-error');
     assert.equal(await page.evaluate("document.getElementById('reg-postal-address').getAttribute('aria-describedby')"), 'reg-postal-explanation');
     await page.fill('#reg-postal-code', '75001');
     await page.fill('#reg-postal-city', 'Paris');
@@ -707,6 +717,16 @@ test('public registration preserves and describes address errors through navigat
     await page.click('#reg-previous');
     assert.equal(await page.evaluate("document.getElementById('reg-postal-address').value"), '10 rue des Lilas');
     assert.equal(await page.evaluate("document.getElementById('reg-postal-country').value"), 'France');
+    await page.fill('#reg-postal-address', '');
+    await page.click('#reg-next');
+    await page.wait("!document.getElementById('reg-step-error').hidden");
+    await page.click('#reg-previous');
+    await page.fill('#reg-email', '');
+    await page.click('#reg-next');
+    await page.wait("!document.getElementById('reg-step-error').hidden");
+    assert.equal(await page.evaluate('document.activeElement.id'), 'reg-email');
+    assert.equal(await page.evaluate("document.getElementById('reg-step-error-anchor').nextElementSibling.id"), 'reg-step-error');
+    assert.equal(await page.evaluate("getComputedStyle(document.getElementById('reg-step-error')).display !== 'none'"), true);
   } finally {
     if (browser) await browser.close();
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

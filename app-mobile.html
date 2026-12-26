@@ -1589,6 +1589,7 @@
             <p id="reg-terms-error" class="terms-error" role="alert" hidden>Veuillez accepter les conditions générales d’utilisation pour créer votre compte.</p>
             </div>
             <p id="reg-step-status" class="helper-text" role="status" aria-live="polite"></p>
+            <span id="reg-step-error-anchor" hidden></span>
             <p id="reg-step-error" class="terms-error" role="alert" hidden></p>
             <button id="reg-previous" type="button" onclick="etapePrecedenteInscription()" hidden>Précédent</button>
             <button id="reg-next" type="button" onclick="etapeSuivanteInscription()">Continuer</button>
@@ -5719,8 +5720,11 @@
         message.dataset.registrationField = error.field;
         message.textContent = window.generationLiaisonTranslate(error.message);
         message.dataset.registrationRendered = message.textContent;
-        message.hidden = false;
         const field = document.getElementById(error.field);
+        if (['reg-postal-address', 'reg-postal-code', 'reg-postal-city', 'reg-postal-country'].includes(error.field)) {
+            field.after(message);
+            message.dataset.registrationInline = 'true';
+        }
         field.setAttribute?.('aria-invalid', 'true');
         field.setAttribute?.('aria-errormessage', 'reg-step-error');
         const descriptions = (field.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
@@ -5729,6 +5733,7 @@
             field.setAttribute('aria-describedby', descriptions.join(' '));
             message.dataset.registrationDescriptionAdded = 'true';
         }
+        message.hidden = false;
         field.focus();
         field.scrollIntoView?.({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'center' });
     }
@@ -5736,6 +5741,10 @@
     function masquerErreurEtapeInscription() {
         const message = document.getElementById('reg-step-error');
         message.hidden = true;
+        if (message.dataset.registrationInline) {
+            document.getElementById('reg-step-error-anchor').after(message);
+            delete message.dataset.registrationInline;
+        }
         if (message.dataset.registrationField) {
             const field = document.getElementById(message.dataset.registrationField);
             field?.removeAttribute('aria-invalid');
