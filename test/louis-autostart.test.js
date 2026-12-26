@@ -690,6 +690,7 @@ test('the emergency number buttons invalidate a pending Lia confirmation', () =>
   view.utterances.at(-1).onend();
   view.recognitions.at(-1).respond('oui');
   assert.equal(view.context.emergencyNumberSelected, '112');
+  assert.equal(view.element('emergency-call-details').open, true);
   buttons[1].click();
   view.utterances.at(-1).onend();
   view.recognitions.at(-1).respond('je confirme l’appel d’urgence');
@@ -739,6 +740,7 @@ test('a spoken call for help during a reading question is not mistaken for readi
   vm.runInNewContext("ecouterAccueilLouis(louisAccueil, 'reading')", view.context);
   view.recognitions[0].respond('Au secours Lia');
   assert.equal(view.requests.length, 0);
+  assert.equal(view.element('emergency-call-details').open, true);
   assert.match(view.utterances.at(-1).text, /danger immédiat/);
   assert.match(view.utterances.at(-1).text, /Je n’appelle personne/);
 });

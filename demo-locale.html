@@ -26,6 +26,37 @@
     .health-form fieldset { display: grid; gap: .5rem; border: 0; padding: 0; min-width: 0; }
     .health-form input, .health-form select, .health-form textarea { box-sizing: border-box; width: 100%; padding: .7rem; font: inherit; }
     .health-form textarea { min-height: 6rem; }
+    #health-preview-title { margin: 0 0 1rem; padding: 1rem; border: 2px solid #28658e; border-radius: 1rem; background: linear-gradient(120deg, #f3f9ff, #dcecf9); color: #1b3d58; text-align: center; overflow-wrap: anywhere; }
+    .health-identity { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin-bottom: 1rem; }
+    .health-identity p { display: grid; gap: .25rem; margin: 0; padding: .85rem 1rem; border: 2px solid #28658e; border-radius: 1rem; background: linear-gradient(120deg, #f3fbf7, #dcefe7); overflow-wrap: anywhere; }
+    .health-identity #health-user { background: linear-gradient(120deg, #f3f9ff, #dcecf9); }
+    .health-identity span { font-size: .95rem; color: #36554b; }
+    .health-identity strong { font-size: 1.15rem; color: #183c34; }
+    #health-navigation { display: flex; gap: .75rem; flex-wrap: wrap; margin-bottom: 1rem; }
+    #health-navigation > :is(button, a) { flex: 1; min-width: 0; box-sizing: border-box; text-align: center; overflow-wrap: anywhere; }
+    #health-preview :is(button, a) { border: 2px solid #28658e; border-radius: .75rem; background: linear-gradient(120deg, #f3fbf7, #dcefe7); color: #183c34; }
+    #health-preview button:hover { background: #dcefe7; }
+    #health-preview .health-grid article { border: 2px solid #28658e; border-radius: 1rem; background: linear-gradient(120deg, #f3fbf7, #dcefe7); }
+    #health-preview .health-grid article:nth-child(2) { background: linear-gradient(120deg, #f3f9ff, #dcecf9); }
+    #health-preview .health-grid article:nth-child(3) { background: linear-gradient(120deg, #fcf8ff, #ece2f7); }
+    #health-preview .health-grid article:nth-child(4) { background: linear-gradient(120deg, #fffaf3, #faecd6); }
+    #health-preview .health-grid button { max-width: 100%; overflow-wrap: anywhere; }
+    #health-preview .health-form { border: 2px solid #28658e; border-radius: 1rem; padding: 1rem; }
+    #health-preview .health-form :is(input, select, textarea) { border: 1px solid #28658e; border-radius: .5rem; background: #fff; color: #183c34; }
+    #health-preview .health-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    #health-preview .health-grid article { display: flex; flex-direction: column; min-width: 0; padding: 1rem; }
+    #health-preview .health-grid ul { flex: 1; }
+    #health-preview .health-grid li { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+    #health-preview .health-grid li > :is(strong, p, details) { grid-column: 1 / -1; }
+    #health-preview .health-grid li button { margin: 0; padding: .6rem; }
+    #health-preview .health-grid summary { min-height: 44px; box-sizing: border-box; padding: .5rem 0; cursor: pointer; }
+    #health-preview .health-grid article > button { width: 100%; min-height: 56px; margin: .75rem 0 0; }
+    #health-preview .health-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .5rem; }
+    #health-preview .health-actions button { margin: 0; }
+    @media (max-width: 600px) {
+      #health-preview .health-grid { grid-template-columns: 1fr; }
+      .health-identity { grid-template-columns: 1fr; }
+    }
     .location-map { margin: 1rem 0; }
     .location-map svg { display: block; width: 100%; max-width: 35rem; height: auto; border: 1px solid #81928a; border-radius: .6rem; background: #e9f1e7; }
     .location-alert-indicator { display: inline-block; width: 1rem; height: 1rem; margin-right: .4rem; border: 2px solid #6f1117; border-radius: 50%; background: #b31b25; vertical-align: middle; }
@@ -38,7 +69,7 @@
   <h1>Espaces de démonstration locale</h1>
   <p>Les vraies interfaces utilisent ici uniquement des comptes fictifs, sur une base temporaire séparée. Ne saisissez aucune donnée réelle. Les changements disparaissent à la suppression du bac à sable.</p>
   <p>Cette copie ne se met pas automatiquement à jour avec le site publié. Actualisez-la après chaque publication. Les liens externes peuvent quitter la démonstration.</p>
-  <p>Tous les comptes de cette démonstration utilisent l’adresse fictive obligatoire : <strong>12 allée du Nuage, 00000 Ville Imaginaire</strong>. Elle n’est pas enregistrée dans les comptes et ne correspond pas à une adresse réelle.</p>
+  <p>Tous les comptes de cette démonstration utilisent l’adresse fictive obligatoire : <strong>12 allée du Nuage, 00000 Ville Imaginaire</strong>. Elle est enregistrée dans la base temporaire lors de la création des comptes et ne correspond pas à une adresse réelle.</p>
   <div class="roles">
     <button type="button" data-role="senior">Senior</button>
     <button type="button" data-role="resident">Résident en établissement</button>
@@ -54,34 +85,38 @@
   <p id="status" role="status" aria-live="polite"></p>
  </section>
  <section id="health-preview" hidden>
-  <button type="button" id="health-preview-back">← Espaces de démonstration</button>
-  <a href="/app-mobile.html" id="health-return-app">Retour à mon espace fictif</a>
-  <h1 tabindex="-1" id="health-preview-title">Carnet de santé — Exemple fictif</h1>
+  <h1 tabindex="-1" id="health-preview-title">Carnet de santé — Exemple</h1>
+  <div id="health-navigation">
+    <button type="button" id="health-preview-back">← Espaces de démonstration</button>
+    <a href="/app-mobile.html" id="health-return-app">Retour à mon espace</a>
+  </div>
+  <div class="health-identity" id="health-identity">
+    <p><span>Personne accompagnée :</span> <strong>Alex Exemple</strong></p>
+    <p id="health-user"><span>Compte fictif connecté :</span> <strong id="health-user-name"></strong></p>
+  </div>
   <p class="health-notice"><strong>Démonstration fictive uniquement.</strong> Ne saisissez aucune donnée réelle. Les modifications restent dans cet onglet pour la session et ne sont ni synchronisées ni enregistrées dans un dossier médical. Ce prototype ne constitue pas un carnet de santé disponible pour les patients.</p>
-  <p>Personne accompagnée : Alex Exemple</p>
-  <p id="health-user"></p>
   <div class="health-grid">
-    <article><h3>📅 Rendez-vous <span id="health-count-appointments"></span></h3><ul id="health-appointments"></ul><button type="button" data-health-add="appointments">Ajouter un rendez-vous fictif</button></article>
-    <article><h3>📄 Documents fictifs <span id="health-count-documents"></span></h3><ul id="health-documents"></ul><button type="button" data-health-add="documents">Ajouter un document fictif</button></article>
-    <article><h3>💊 Traitements <span id="health-count-treatments"></span></h3><ul id="health-treatments"></ul><button type="button" data-health-add="treatments">Ajouter un traitement fictif</button></article>
-    <article><h3>📋 Informations importantes <span id="health-count-information"></span></h3><ul id="health-information"></ul><button type="button" data-health-add="information">Ajouter une information fictive</button></article>
+    <article><h3>📅 Rendez-vous <span id="health-count-appointments"></span></h3><ul id="health-appointments"></ul><button type="button" data-health-add="appointments">Ajouter un rendez-vous</button></article>
+    <article><h3>📄 Documents <span id="health-count-documents"></span></h3><ul id="health-documents"></ul><button type="button" data-health-add="documents">Ajouter un document</button></article>
+    <article><h3>💊 Traitements <span id="health-count-treatments"></span></h3><ul id="health-treatments"></ul><button type="button" data-health-add="treatments">Ajouter un traitement</button></article>
+    <article><h3>📋 Informations importantes <span id="health-count-information"></span></h3><ul id="health-information"></ul><button type="button" data-health-add="information">Ajouter une information</button></article>
   </div>
   <p>La connexion à Doctolib n’est pas disponible dans cette démonstration : aucune ordonnance n’est récupérée automatiquement.</p>
   <form class="health-form" id="health-form">
     <fieldset id="health-fields">
-    <h2 id="health-form-title">Ajouter une information fictive</h2>
+    <h2 id="health-form-title">Ajouter une information</h2>
     <label for="health-category">Rubrique</label>
     <select id="health-category" required>
       <option value="appointments">Rendez-vous</option>
-      <option value="documents">Document fictif</option>
+      <option value="documents">Document</option>
       <option value="treatments">Traitement</option>
       <option value="information">Information importante</option>
     </select>
-    <label for="health-title" id="health-title-label">Titre du rendez-vous fictif</label>
+    <label for="health-title" id="health-title-label">Titre du rendez-vous</label>
     <input id="health-title" maxlength="120" required>
-    <label for="health-date" id="health-date-label">Date du rendez-vous fictif</label>
+    <label for="health-date" id="health-date-label">Date du rendez-vous</label>
     <input type="date" id="health-date">
-    <label for="health-content" id="health-content-label">Détails fictifs du rendez-vous</label>
+    <label for="health-content" id="health-content-label">Détails du rendez-vous</label>
     <textarea id="health-content" maxlength="2000" required></textarea>
     <p id="health-document-help" hidden>Les documents sont créés ici sous forme de texte fictif ; aucun fichier ne peut être importé.</p>
     <div class="health-actions">
@@ -305,12 +340,12 @@
     });
   }
   const healthKey = 'generation-liaison-health-demo-v1';
-  const healthLabels = { appointments: 'Rendez-vous', documents: 'Document fictif', treatments: 'Traitement', information: 'Information importante' };
+  const healthLabels = { appointments: 'Rendez-vous', documents: 'Document', treatments: 'Traitement', information: 'Information importante' };
   const healthFieldLabels = {
-    appointments: ['Titre du rendez-vous fictif', 'Détails fictifs du rendez-vous'],
-    documents: ['Titre du document fictif', 'Contenu du document fictif'],
-    treatments: ['Titre du traitement fictif', 'Détails fictifs du traitement'],
-    information: ['Titre de l’information fictive', 'Détails de l’information fictive']
+    appointments: ['Titre du rendez-vous', 'Détails du rendez-vous'],
+    documents: ['Titre du document', 'Contenu du document'],
+    treatments: ['Titre du traitement', 'Détails du traitement'],
+    information: ['Titre de l’information', 'Détails de l’information']
   };
   const healthForm = document.getElementById('health-form');
   const healthFields = document.getElementById('health-fields');
@@ -387,7 +422,7 @@
     healthForm.reset();
     afficherChampsCarnet();
     healthDraftBaseline = etatBrouillonCarnet();
-    document.getElementById('health-form-title').textContent = 'Ajouter une information fictive';
+    document.getElementById('health-form-title').textContent = 'Ajouter une information';
     document.getElementById('health-save').textContent = 'Ajouter';
     document.getElementById('health-cancel').hidden = true;
   }
@@ -399,7 +434,7 @@
       document.getElementById(`health-count-${category}`).textContent = `(${entries.length})`;
       if (!entries.length) {
         const empty = document.createElement('li');
-        empty.textContent = 'Aucune information fictive.';
+        empty.textContent = 'Aucune information.';
         list.append(empty);
       }
       for (const entry of entries) {
@@ -415,7 +450,7 @@
         }
         const details = document.createElement('details');
         const summary = document.createElement('summary');
-        summary.textContent = category === 'documents' ? 'Consulter le document fictif' : 'Voir les détails';
+        summary.textContent = category === 'documents' ? 'Consulter le document' : 'Voir les détails';
         const content = document.createElement('p');
         content.textContent = entry.content;
         details.append(summary, content);
@@ -439,7 +474,7 @@
             healthContent.value = entry.content;
             afficherChampsCarnet();
             healthDraftBaseline = etatBrouillonCarnet();
-            document.getElementById('health-form-title').textContent = 'Modifier l’information fictive';
+            document.getElementById('health-form-title').textContent = 'Modifier l’information';
             document.getElementById('health-save').textContent = 'Enregistrer';
             document.getElementById('health-cancel').hidden = false;
             healthStatus.textContent = '';
@@ -526,7 +561,7 @@
       healthEntries = chargerCarnetFictif();
       annulerModificationCarnet();
       afficherCarnetFictif();
-      document.getElementById('health-user').textContent = `Compte fictif connecté : ${user.name}`;
+      document.getElementById('health-user-name').textContent = user.name;
       healthStatus.textContent = '';
       status.textContent = '';
       document.getElementById('demo-chooser').hidden = true;

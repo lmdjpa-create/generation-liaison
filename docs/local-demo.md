@@ -1,5 +1,17 @@
 # Démonstration locale des comptes
 
+Dans le compte Entreprise / résidence, « Gérer les accès résidents » propose
+la chambre, l’étage et l’aile facultatifs à la création, puis leur modification
+pour chaque résident. Les indications apparaissent à côté du nom dans les
+comptes autorisés. Ce panneau présente aussi l’historique en lecture seule des
+consultations du carnet de liaison : nom, rôle, date et heure de Paris, sans
+bouton de suppression. Une ouverture autorisée du carnet via le compte
+Soignant en établissement enregistre une consultation dans la base locale.
+Ne tester qu’avec les comptes synthétiques ; ce carnet réel et son historique
+sont distincts de la maquette « Carnet de santé fictif ». La suppression de
+l’environnement de démonstration supprime sa base ; elle ne simule pas une
+conservation réglementaire.
+
 L'administration propose un lien vers une copie locale de l'application, séparée
 du site et de sa base de données. Elle affiche les véritables interfaces, avec
 des comptes fictifs : senior, résident, aidant, tuteur, intervenant,
@@ -7,9 +19,9 @@ des comptes fictifs : senior, résident, aidant, tuteur, intervenant,
 Les liens externes peuvent quitter la démonstration.
 
 Chaque compte du sélecteur possède une même adresse entièrement fictive,
-obligatoire pour l'ouverture de l'espace depuis ce sélecteur. C'est une
-donnée de scénario en mémoire : elle n'est pas enregistrée dans les comptes,
-ne sert pas au GPS et n'impose aucune adresse aux comptes réels.
+obligatoire pour l'ouverture de l'espace depuis ce sélecteur. Cette adresse
+est enregistrée dans la base temporaire lors de la création des comptes ; elle
+ne sert pas au GPS et n'impose aucune adresse aux comptes réels existants.
 
 La maquette « Retrouver une personne » est réservée aux comptes fictifs aidant,
 tuteur approuvé et directeur actifs, après vérification de la session et de
@@ -159,6 +171,18 @@ bracelet ou de traceur n'est pas encore choisi.
 Le tuteur fictif est associé à deux profils afin de tester leur sélection et
 les tâches propres à chacun. Les changements effectués restent dans la base
 temporaire, y compris les demandes de retrait.
+
+Dans « Entreprise / résidence », ouvrez « Messages de l’équipe et de
+l’établissement », cochez les résidents ou soignants destinataires, puis
+confirmez l’envoi. Seuls les comptes cochés reçoivent le message dans leur
+encart de profil ; il expire 24 heures après l’envoi, même marqué comme lu.
+Les contacts externes ne sont pas proposés. Une notification peut rester
+dans l’historique après l’expiration de cet encart.
+
+Dans « Proche / aidant », le lien « Retrouver une personne » est rouge.
+Le carnet de liaison porte le titre « Carnet de la personne suivie »,
+avec un seul encadrement arrondi bleu. Le lien vers le carnet de santé
+reste explicitement identifié comme une démonstration fictive.
 
 Sur l'ordinateur qui doit consulter les espaces, avec Podman Compose ou Docker
 Compose installé, depuis ce dépôt :

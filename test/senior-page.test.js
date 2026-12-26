@@ -2399,11 +2399,12 @@ test('senior chat availability hides OpenAI controls but keeps local assistance 
   assert.equal(elements.get('senior-louis-send').hidden, false);
 });
 
-test('wellbeing, video call, companionship, meal delivery and emergency lead the senior home', () => {
+test('emergency and passport appear at the end of the senior home', () => {
   const dashboard = extract('<div id="main-app-senior"', '<!-- 👨‍👩‍👧 2. INTERFACE AIDANT -->');
   const order = ['id="wellbeing-checkin-details"', 'onclick="ouvrirVisioSenior()"',
     'id="senior-assistant-details"', 'Livraison de repas',
-    'class="form-card emergency-call-card"', 'id="senior-more-button"'].map(item => dashboard.indexOf(item));
+    'id="senior-more-button"', 'id="senior-pro-button"',
+    'class="form-card emergency-call-card"', 'id="senior-passport-section"'].map(item => dashboard.indexOf(item));
   assert.ok(order.every((position, index) => position >= 0 && (index === 0 || order[index - 1] < position)));
   assert.equal(dashboard.split('id="senior-assistant-details"').length - 1, 1);
   assert.equal(dashboard.split('id="wellbeing-checkin-details"').length - 1, 1);
@@ -2895,7 +2896,7 @@ test('check-in loading retries failures and ignores another account’s late res
 
 test('check-in is collapsed while safety follow-up remains outside the collapsed content', () => {
   const checkin = extract('        <section class="form-card" id="wellbeing-checkin-panel"',
-    '        <section class="form-card emergency-call-card"');
+    '        <button type="button" class="action-tile senior-action-tile senior-full-only" onclick="ouvrirVisioSenior()"');
   assert.match(checkin, /<details class="senior-disclosure" id="wellbeing-checkin-details">/);
   assert.match(checkin, /Le texte envoyé est transmis à OpenAI pour produire un signal indicatif de sécurité/);
   assert.match(checkin, /L’application affiche un message fixe, et non une réponse générée librement par l’IA/);
@@ -4347,9 +4348,9 @@ test('caregivers and professionals can open older unread pages without automatic
   }
 });
 
-test('professional workspace heading and subtitle contrast with the dark header', () => {
-  assert.match(source, /#professional-workspace > \.header-mobile > h3,\s*#professional-workspace > \.header-mobile > span\s*\{\s*color:\s*#fff;/);
-  assert.match(source, /id="professional-workspace">[\s\S]*?<div class="header-mobile" style="background: #34495e;">/);
+test('professional heading and subtitle keep their readable colour in the pastel header', () => {
+  assert.match(source, /#professional-header > h3,\s*#professional-header > span,\s*#professional-header > p\s*\{\s*color:\s*#1b3d58;/);
+  assert.match(source, /id="professional-header"[^>]*>[\s\S]*?<h3/);
 });
 
 test('soft button colours cover care roles and are cleared on logout', () => {
@@ -5715,15 +5716,19 @@ test('disabling web push preserves the device subscription for a later activatio
   assert.deepEqual(calls.map(call => call.options.method || 'GET'), ['DELETE', 'GET', 'POST']);
 });
 
-test('emergency details are optional while numbers, confirmation and status stay accessible', () => {
+test('emergency choices retain safety guidance, confirmation and local numbers', () => {
   const emergency = extract('<section class="form-card emergency-call-card"', '<section class="form-card" id="notifications-panel-senior"');
-  assert.match(emergency, /<details class="senior-disclosure senior-explanation" data-help-for="\[data-emergency-number\]">\s*<summary>Explications sur l’appel<\/summary>/);
-  assert.match(emergency, /<\/details>\s*<p class="helper-text">En France, utilisez ces numéros\. Dans un autre pays, contactez les secours locaux\.<\/p>\s*<div class="emergency-call-actions">/);
+  assert.doesNotMatch(emergency, /<summary>Explications sur l’appel<\/summary>/);
+  assert.match(emergency, /En France, utilisez ces numéros\. Dans un autre pays, contactez les secours locaux\./);
   assert.match(emergency, /<button type="button" data-emergency-number="15">/);
   assert.match(emergency, /<button type="button" data-emergency-number="112">/);
+  assert.match(emergency, /<details id="senior-lost-guidance">\s*<summary>Je suis perdu<\/summary>/);
+  assert.match(emergency, /Aucun proche n’est prévenu automatiquement et aucune position n’est envoyée/);
+  assert.match(emergency, /id="urgent-aidant-start" disabled/);
+  assert.match(emergency, /<summary>Autre numéro de secours local<\/summary>\s*<form id="local-emergency-form"/);
   assert.match(emergency, /<\/details>\s*<div class="emergency-call-actions">\s*<button type="button" id="emergency-call-confirm-click">/);
   assert.match(emergency, /<\/div>\s*<p id="emergency-call-status"[^>]*role="status"/);
-  assert.match(emergency, /Vous devrez lancer l’appel sur votre téléphone/);
+  assert.match(emergency, /vous devrez lancer l’appel sur votre téléphone/i);
 });
 
 test('a known local emergency number opens the dialer without notifying caregivers', () => {
