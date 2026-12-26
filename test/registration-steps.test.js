@@ -696,6 +696,8 @@ test('public registration preserves and describes address errors through navigat
     await page.wait("!document.getElementById('reg-step-error').hidden");
     assert.equal(await page.evaluate('document.activeElement.id'), 'reg-postal-address');
     assert.equal(await page.evaluate("document.getElementById('reg-postal-address').nextElementSibling.id"), 'reg-step-error');
+    await page.wait("getComputedStyle(document.getElementById('reg-postal-address')).borderColor === 'rgb(180, 35, 24)'");
+    assert.equal(await page.evaluate("getComputedStyle(document.getElementById('reg-postal-address')).outlineStyle"), 'solid');
     assert.equal(await page.evaluate(`(() => {
       const rect = document.getElementById('reg-step-error').getBoundingClientRect();
       return rect.top >= 0 && rect.bottom <= innerHeight;
@@ -706,6 +708,8 @@ test('public registration preserves and describes address errors through navigat
     assert.equal(await page.evaluate('document.activeElement.id'), 'reg-postal-address');
     await page.fill('#reg-postal-address', '10 rue des Lilas');
     assert.equal(await page.evaluate("document.getElementById('reg-step-error').hidden"), true);
+    await page.wait("getComputedStyle(document.getElementById('reg-postal-address')).borderColor !== 'rgb(180, 35, 24)'");
+    assert.equal(await page.evaluate("getComputedStyle(document.getElementById('reg-postal-address')).boxShadow"), 'none');
     assert.equal(await page.evaluate("document.getElementById('reg-step-error-anchor').nextElementSibling.id"), 'reg-step-error');
     assert.equal(await page.evaluate("document.getElementById('reg-postal-address').getAttribute('aria-describedby')"), 'reg-postal-explanation');
     await page.fill('#reg-postal-code', '75001');
@@ -725,6 +729,7 @@ test('public registration preserves and describes address errors through navigat
     await page.click('#reg-next');
     await page.wait("!document.getElementById('reg-step-error').hidden");
     assert.equal(await page.evaluate('document.activeElement.id'), 'reg-email');
+    await page.wait("getComputedStyle(document.getElementById('reg-email')).borderColor === 'rgb(180, 35, 24)'");
     assert.equal(await page.evaluate("document.getElementById('reg-step-error-anchor').nextElementSibling.id"), 'reg-step-error');
     assert.equal(await page.evaluate("getComputedStyle(document.getElementById('reg-step-error')).display !== 'none'"), true);
   } finally {
