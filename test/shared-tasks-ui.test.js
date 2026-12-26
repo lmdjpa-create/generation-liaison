@@ -1409,7 +1409,8 @@ test('professional sees only returned assignments and can update their state', a
   };
   const start = source.indexOf('    async function chargerTachesIntervenant()');
   const end = source.indexOf('    async function chargerListeCourses()', start);
-  vm.runInNewContext(source.slice(start, end), context);
+  const label = source.slice(source.indexOf('    function libellerPersonne('), source.indexOf('    function afficherAccueilSenior('));
+  vm.runInNewContext(label + source.slice(start, end), context);
   await context.chargerTachesIntervenant();
   const row = context.document.getElementById('pro-intervention-tasks-list').children[0];
   assert.equal(row.children[0].textContent, 'Laver le sol');

@@ -4348,9 +4348,9 @@ test('caregivers and professionals can open older unread pages without automatic
   }
 });
 
-test('professional workspace heading and subtitle contrast with the dark header', () => {
-  assert.match(source, /#professional-workspace > \.header-mobile > h3,\s*#professional-workspace > \.header-mobile > span\s*\{\s*color:\s*#fff;/);
-  assert.match(source, /id="professional-workspace">[\s\S]*?<div class="header-mobile" style="background: #34495e;">/);
+test('professional heading and subtitle keep their readable colour in the pastel header', () => {
+  assert.match(source, /#professional-header > h3,\s*#professional-header > span,\s*#professional-header > p\s*\{\s*color:\s*#1b3d58;/);
+  assert.match(source, /id="professional-header"[^>]*>[\s\S]*?<h3/);
 });
 
 test('soft button colours cover care roles and are cleared on logout', () => {
