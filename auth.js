@@ -23,7 +23,7 @@ class AuthError extends Error {
   }
 }
 
-function validateTabletSettings(tabletInterest, postalAddress) {
+function validateTabletSettings(tabletInterest, postalAddress, { requireAddress = false } = {}) {
   if (!['none', 'purchase', 'purchase_premium', 'rental_premium'].includes(tabletInterest)) {
     throw new AuthError(400, 'Indiquez votre choix concernant la tablette.');
   }
@@ -34,12 +34,12 @@ function validateTabletSettings(tabletInterest, postalAddress) {
         Object.entries(limits).some(([key, limit]) =>
           typeof postalAddress[key] !== 'string' || !postalAddress[key].trim() ||
           postalAddress[key].trim().length > limit || /[\u0000-\u001f\u007f]/.test(postalAddress[key]))) {
-      throw new AuthError(400, 'Pour une livraison de tablette, complétez toute l’adresse.');
+      throw new AuthError(400, 'Complétez toute votre adresse postale.');
     }
     address = Object.fromEntries(Object.keys(limits).map(key => [key, postalAddress[key].trim()]));
   }
-  if (tabletInterest !== 'none' && !address) {
-    throw new AuthError(400, 'Pour une livraison de tablette, complétez toute l’adresse.');
+  if ((requireAddress || tabletInterest !== 'none') && !address) {
+    throw new AuthError(400, 'Complétez toute votre adresse postale.');
   }
   return address;
 }
@@ -1393,7 +1393,7 @@ function createAuthService(pool) {
          !Number.isFinite(accountCommune.longitude) || accountCommune.longitude < -180 || accountCommune.longitude > 180)) {
       throw new AuthError(400, 'Choisissez une commune de compte valide.');
     }
-    const deliveryAddress = validateTabletSettings(tabletInterest, postalAddress);
+    const deliveryAddress = validateTabletSettings(tabletInterest, postalAddress, { requireAddress: true });
 
     const userId = randomUUID();
     const seniorId = randomUUID();

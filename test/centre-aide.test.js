@@ -96,7 +96,11 @@ test('help search, language, printable guide and no-script fallback', { skip: !b
     await page.fill('#help-query', 'tablette adresse');
     assert.equal(await page.evaluate("!document.getElementById('help-tablet').hidden"), true);
     assert.match(await page.text('#help-tablet'), /ne crée ni commande, ni paiement, ni engagement/);
-    assert.match(await page.text('#help-tablet'), /videz les champs et enregistrez/);
+    assert.match(await page.text('#help-tablet'), /compte établissement, connectez-vous et retrouvez ce choix dans les actions de l’établissement/);
+    assert.match(await page.text('#help-tablet'), /votre choix et votre adresse complète/);
+    assert.match(await page.text('#help-tablet'), /votre ancien compte n’a pas d’adresse, il reste accessible/);
+    assert.match(await page.text('#help-tablet'), /avant de lancer l’enregistrement, les modifications non enregistrées sont perdues/);
+    assert.match(await page.text('#help-tablet'), /Si l’enregistrement échoue, votre saisie reste affichée tant que la rubrique reste ouverte/);
     await page.fill('#help-query', 'introuvablexyz');
     await page.evaluate("window.generationLiaisonSetLanguage('en')");
     assert.equal(await page.text('h1'), 'Help centre');
@@ -128,6 +132,11 @@ test('help search, language, printable guide and no-script fallback', { skip: !b
     await page.fill('#help-query', 'tablet address');
     assert.equal(await page.evaluate("!document.getElementById('help-tablet').hidden"), true);
     assert.match(await page.text('#help-tablet'), /does not create an order, payment or commitment/);
+    assert.match(await page.text('#help-tablet'), /organization account, find this choice in the organization actions/);
+    assert.match(await page.text('#help-tablet'), /your choice and full address/);
+    assert.match(await page.text('#help-tablet'), /existing account has no address, it remains accessible/);
+    assert.match(await page.text('#help-tablet'), /before starting to save, unsaved changes are lost/);
+    assert.match(await page.text('#help-tablet'), /If saving fails, your entries remain visible while the section stays open/);
     await page.fill('#help-query', '“device permissions” ?');
     assert.equal(await page.evaluate("!document.getElementById('help-permissions').hidden"), true);
     await page.fill('#help-query', 'decline request');
