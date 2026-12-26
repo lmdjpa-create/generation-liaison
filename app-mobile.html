@@ -3664,6 +3664,12 @@
           <p id="lost-person-recipient-status" role="status" aria-live="polite"></p>
           <button type="button" id="lost-person-senior-start" disabled>Je suis perdu : partager ma position</button>
           <button type="button" id="lost-person-update-location" hidden>Partager ma position actuelle</button>
+          <div id="lost-person-android-settings" hidden>
+            <p><strong>État des réglages Android</strong></p>
+            <p>Cette vérification lit seulement les autorisations du téléphone. Elle ne demande aucune permission, ne déclenche pas le GPS et ne donne aucun accord de partage. Le déclenchement à distance reste indisponible.</p>
+            <button type="button" id="lost-person-android-check">Vérifier mes réglages Android</button>
+            <p id="lost-person-android-status" role="status" aria-live="polite"></p>
+          </div>
         </div>
         <div id="lost-person-requester" hidden>
           <label for="lost-person-target">Personne à rechercher</label>
@@ -4512,6 +4518,12 @@
             id: connectedUser.id, role: connectedUser.role, authorization: authHeaders(false).Authorization
         } : null,
         capturePosition: () => obtenirPositionActuelle({ maximumAge: 0 }),
+        inspectAndroid: window.Capacitor?.isNativePlatform?.() && window.Capacitor?.getPlatform?.() === 'android'
+            ? () => {
+                const permissions = window.GenerationLiaisonLostPersonPermission;
+                if (typeof permissions?.inspect !== 'function') throw new Error('La vérification Android est indisponible.');
+                return permissions.inspect();
+            } : null,
         foregroundReady: () => window.isSecureContext && Boolean(navigator.geolocation) &&
             !window.Capacitor?.isNativePlatform?.(),
         labelPerson: person => libellerPersonne(person),

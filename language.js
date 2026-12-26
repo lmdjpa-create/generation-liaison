@@ -1,6 +1,23 @@
 (() => {
   const storageKey = 'generation-liaison-language';
   const knownErrorTranslations = {
+    'État des réglages Android': 'Android settings status',
+    'Cette vérification lit seulement les autorisations du téléphone. Elle ne demande aucune permission, ne déclenche pas le GPS et ne donne aucun accord de partage. Le déclenchement à distance reste indisponible.': 'This check only reads phone permissions. It does not request any permission, start GPS or grant sharing consent. Remote activation remains unavailable.',
+    'Vérifier mes réglages Android': 'Check my Android settings',
+    'Vérification des réglages Android…': 'Checking Android settings…',
+    'La vérification Android est indisponible.': 'Android settings checking is unavailable.',
+    'La vérification Android a dépassé le délai. Réessayez.': 'Android settings checking timed out. Try again.',
+    'La réponse Android est incomplète. Mettez l’application à jour et réessayez.': 'The Android response is incomplete. Update the app and try again.',
+    'Vérification Android impossible :': 'Unable to check Android settings:',
+    'Localisation du téléphone : activée.': 'Phone location: enabled.',
+    'Localisation du téléphone : désactivée.': 'Phone location: disabled.',
+    'Localisation : précise.': 'Location: precise.',
+    'Localisation : approximative.': 'Location: approximate.',
+    'Localisation : non autorisée.': 'Location: not permitted.',
+    'Localisation en arrière-plan : autorisée.': 'Background location: permitted.',
+    'Localisation en arrière-plan : non autorisée.': 'Background location: not permitted.',
+    'Notifications Android : activées.': 'Android notifications: enabled.',
+    'Notifications Android : désactivées.': 'Android notifications: disabled.',
     'Écouter les commandes pendant que Lia parle': 'Listen for commands while Lia speaks',
     'Après sa question, Lia vous écoute. Dites répéter ou arrêter Lia. Votre réponse dictée est enregistrée dans votre carnet personnel.': 'After asking a question, Lia listens to you. Say repeat or stop Lia. Your dictated answer is saved in your private journal.',
     'Pour interrompre Lia par la voix, activez l’écoute pendant la lecture dans ses réglages. Les boutons restent disponibles sans cette option.': 'To interrupt Lia by voice, enable listening during playback in Lia’s settings. The buttons remain available without this option.',
