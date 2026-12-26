@@ -4516,7 +4516,7 @@
         if (!connectedUser || card.hidden) return;
         switchScreen('settings');
         card.querySelector('details').open = true;
-        card.scrollIntoView({ block: 'start' });
+        card.scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
         card.querySelector('summary').focus();
     }
     let accountPhotoObjectUrl = null;
