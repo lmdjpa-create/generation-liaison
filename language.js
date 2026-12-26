@@ -1414,6 +1414,7 @@
     'J’ai déjà un compte': 'I already have an account',
     'Découvrir l’agenda près de chez vous': 'Discover events near you',
     'Génération Liaison ne remplace ni un dossier médical ni un service d’urgence. En cas d’urgence en France, appelez le': 'Génération Liaison does not replace a medical record or an emergency service. In an emergency in France, call',
+    'Pour vos documents de santé, rendez-vous sur le service public': 'For your health documents, visit the public service',
     'Le carnet de l’établissement est destiné aux nouvelles du quotidien, pas aux informations de santé. En cas d’urgence en France, appelez le': 'The residence journal is intended for everyday updates, not health information. In an emergency in France, call',
     'Génération Liaison facilite l’organisation du quotidien et ne remplace pas un service d’urgence. En cas d’urgence en France, appelez le': 'Génération Liaison helps organize daily life and does not replace an emergency service. In an emergency in France, call',
     'Cette aide ne garantit pas une confidentialité absolue et ne remplace ni un dossier médical ni un service d’urgence. En cas d’urgence en France, appelez le': 'This help does not guarantee absolute confidentiality and does not replace a medical record or an emergency service. In an emergency in France, call',
