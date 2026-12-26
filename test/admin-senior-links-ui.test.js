@@ -313,7 +313,8 @@ function makeAccountsContext() {
   const emailStart = source.indexOf('    function emailNode(');
   const emailEnd = source.indexOf('    function addContactCell(', emailStart);
   const helpers = source.slice(source.indexOf('    let adminAccountsCache'), source.indexOf('    let accountDetailsController'));
-  vm.runInNewContext(`${helpers}\n${source.slice(emailStart, emailEnd)}\n${source.slice(start, end)}\nglobalThis.render = renderAccounts; globalThis.isRecent = isRecentAdminAccount;`, context);
+  const locationLabel = source.slice(source.indexOf('    function libellerCompteAdmin('), source.indexOf('    function createEstablishmentAccountForm('));
+  vm.runInNewContext(`${locationLabel}\n${helpers}\n${source.slice(emailStart, emailEnd)}\n${source.slice(start, end)}\nglobalThis.render = renderAccounts; globalThis.isRecent = isRecentAdminAccount;`, context);
   const filtersStart = source.indexOf("    document.getElementById('admin-account-country').addEventListener");
   const filtersEnd = source.indexOf("    document.getElementById('admin-account-details-close')", filtersStart);
   assert.ok(filtersStart >= 0 && filtersEnd > filtersStart);

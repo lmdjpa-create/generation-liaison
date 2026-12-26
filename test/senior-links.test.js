@@ -36,6 +36,8 @@ let failConsentListing = false;
 let beforePushInsert = null;
 let beforePushLanguageUpdate = null;
 let beforePushDelete = null;
+let failCareHistoryInsert = false;
+let schemaSql;
 const wellbeingAdvisoryLockKeys = [];
 
 before(async () => {
@@ -43,6 +45,9 @@ before(async () => {
   await db.waitReady;
   pg.Pool = class {
     async query(sql, values) {
+      if (failCareHistoryInsert && sql.includes('INSERT INTO establishment_care_consultations')) {
+        throw new Error('test care history write failure');
+      }
       if (sql.includes('pg_advisory_xact_lock')) {
         wellbeingAdvisoryLockKeys.push(values[0]);
         return { rows: [] };
@@ -60,6 +65,7 @@ before(async () => {
         throw new Error('test consent listing failure');
       }
       if (sql.includes('CREATE TABLE IF NOT EXISTS senior_profiles')) {
+        schemaSql = sql;
         authSchemaSql = sql;
         await db.exec(sql);
         return { rows: [] };
@@ -355,9 +361,63 @@ test('senior urgent-call controls report disabled service in a real browser',
     await page.fill('#auth-email', account.user.email);
     await page.fill('#auth-password', 'a-test-password-123');
     await page.click('#login-submit');
-    await page.wait("!document.getElementById('senior-urgent-aidant').hidden && document.getElementById('urgent-aidant-status').textContent.includes('ne sont pas activés')", 30000);
+    await page.wait("document.querySelector('#screen-senior.active') && document.getElementById('main-app-senior').getClientRects().length > 0 && !document.getElementById('senior-urgent-aidant').hidden && document.getElementById('urgent-aidant-status').textContent.includes('ne sont pas activés')", 30000);
+    await page.reduceMotion();
+    if (await page.evaluate("document.querySelector('#device-permission-intro [onclick=\"terminerAutorisationsAppareil()\"]')?.getClientRects().length > 0")) {
+      await page.click('#device-permission-intro [onclick="terminerAutorisationsAppareil()"]');
+    }
     assert.equal(await page.evaluate("document.getElementById('urgent-aidant-start').disabled"), true);
     assert.equal(await page.evaluate("document.getElementById('urgent-aidant-end').hidden"), true);
+    assert.equal(await page.evaluate(`(() => {
+      const weather = document.getElementById('senior-weather-card');
+      return weather.nextElementSibling.querySelector('a[onclick="ouvrirAgendaPublic(event)"]')?.textContent.trim() === 'Agenda des sorties';
+    })()`), true);
+    assert.equal(await page.evaluate(`(() => {
+      const home = document.getElementById('main-app-senior');
+      return home.lastElementChild.id === 'senior-passport-section' &&
+        home.lastElementChild.previousElementSibling.classList.contains('emergency-call-card') &&
+        home.lastElementChild.previousElementSibling.previousElementSibling.id === 'senior-pro-button';
+    })()`), true);
+    const alertRequests = () => page.requests.filter(request =>
+      request.method === 'POST' && /\/api\/(?:emergency-alert|lost-person\/|urgent-calls)/.test(request.url)).length;
+    const beforeAlerts = alertRequests();
+    assert.equal(await page.evaluate("document.getElementById('emergency-call-details').open"), false);
+    assert.equal(await page.evaluate("document.getElementById('senior-lost-demo-link').closest('#emergency-call-details') !== null"), true);
+    await page.click('#senior-sos-shortcut');
+    assert.equal(await page.evaluate("document.getElementById('emergency-call-details').open"), true);
+    assert.equal(await page.evaluate("document.activeElement.id"), 'emergency-call-heading');
+    assert.equal(alertRequests(), beforeAlerts);
+    for (const width of [320, 1024]) {
+      await page.viewport(width, 800);
+      assert.equal(await page.evaluate("document.querySelector('.emergency-primary').children.length"), 4);
+      const controls = await page.evaluate("[...document.querySelector('.emergency-primary').children].map(element => ({ id: element.id, tag: element.tagName, visible: element.getClientRects().length > 0, display: getComputedStyle(element).display }))");
+      assert.equal(controls.every(element => element.visible), true, JSON.stringify(controls));
+      const heights = await page.evaluate(`[
+        ...document.querySelectorAll('.emergency-primary > button'),
+        document.querySelector('#senior-lost-guidance summary'),
+        document.getElementById('urgent-aidant-start')
+      ].map(element => element.getBoundingClientRect().height)`);
+      assert.ok(heights.every(height => height >= 80 && Math.abs(height - heights[0]) < 1), JSON.stringify(heights));
+      assert.equal(await page.evaluate("document.getElementById('urgent-aidant-status').getBoundingClientRect().left < document.getElementById('urgent-aidant-start').getBoundingClientRect().left || innerWidth <= 480"), true);
+      assert.equal(await page.evaluate("document.querySelector('.emergency-call-card').scrollWidth <= document.querySelector('.emergency-call-card').clientWidth"), true);
+    }
+    await page.click('#emergency-call-heading');
+    assert.equal(await page.evaluate("document.getElementById('emergency-call-details').open"), false);
+    await page.click('#senior-sos-shortcut');
+    assert.equal(await page.evaluate("document.getElementById('emergency-call-details').open"), true);
+    assert.equal(await page.evaluate("document.activeElement.id"), 'emergency-call-heading');
+    assert.equal(alertRequests(), beforeAlerts);
+    await page.click('#senior-lost-guidance summary');
+    assert.equal(await page.evaluate("document.getElementById('senior-lost-guidance').open"), true);
+    assert.match(await page.text('#senior-lost-guidance'), /Aucun proche n’est prévenu automatiquement et aucune position n’est envoyée/);
+    await page.click('#senior-lost-guidance summary');
+    for (const number of ['112', '15']) {
+      await page.click(`[data-emergency-number="${number}"]`);
+      assert.equal(await page.evaluate("document.getElementById('emergency-call-confirmation').hidden"), false);
+      await page.click('#emergency-call-cancel');
+      assert.equal(await page.evaluate("document.getElementById('emergency-call-confirmation').hidden"), true);
+    }
+    assert.equal(alertRequests(), beforeAlerts);
     await page.evaluate(`window.urgentRefreshRequests = 0;
       window.originalUrgentFetch = window.fetch;
       window.fetch = (...args) => {
@@ -491,6 +551,8 @@ test('senior discovers an activity, prepares sharing and controls reminders in a
     assert.equal(await page.evaluate("document.getElementById('senior-recipe-search').open"), false);
     assert.equal(await page.evaluate("document.activeElement === document.querySelector('#senior-discovery-result h3')"), true);
     await page.click("#senior-discovery-choices button[onclick=\"choisirDecouverte('recette')\"]");
+    assert.equal(await page.text('#senior-discovery-result'), '');
+    await page.click("#senior-discovery-choices button[onclick=\"choisirDecouverte('recette')\"]");
     assert.match(await page.text('#senior-discovery-result'), /allergies/);
     const firstRecipe = await page.text('#senior-discovery-result h3');
     await page.clickText('#senior-discovery-result', 'Non, passer à la suite');
@@ -507,6 +569,8 @@ test('senior discovers an activity, prepares sharing and controls reminders in a
     await page.clickText('#senior-discovery-result', 'Non, passer à la suite');
     assert.notEqual(await page.evaluate("document.querySelector('#senior-discovery-result img').src"), firstPhoto);
     assert.deepEqual((await request('/api/account/discovery-favorites', { user: account })).data.favorites, savedPhotos);
+    await page.click("#senior-discovery-choices button[onclick=\"choisirDecouverte('photo')\"]");
+    assert.equal(await page.text('#senior-discovery-result'), '');
     await page.click("#senior-discovery-choices button[onclick=\"choisirDecouverte('photo')\"]");
     assert.equal(await page.evaluate("document.querySelector('#senior-discovery-result img').src"), firstPhoto);
     assert.equal(await page.evaluate("document.querySelector('#senior-discovery-result [data-discovery-like]').getAttribute('aria-pressed')"), 'true');
@@ -610,6 +674,43 @@ test('messages between mutual contacts do not grant profile access',
     await relativePage.fill('#message-text-aidant', 'Hello');
     assert.equal((await request(`/api/messages/${relative.user.id}`, { user: senior })).data.messages.length, 1);
     assert.equal(await relativePage.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+  });
+
+test('caregivers can search and select a recipe on narrow and wide screens',
+  { skip: !browserPath, timeout: 60000 }, async t => {
+    const account = await register('recipe-layout-aidant@example.test', 'aidant');
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const page = await browser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
+    await page.fill('#auth-email', account.user.email);
+    await page.fill('#auth-password', 'a-test-password-123');
+    await page.click('#login-submit');
+    await page.wait("document.querySelector('#screen-aidant.active') && document.querySelector('#aidant-discovery-choices button')", 30000);
+    if (await page.evaluate("!document.getElementById('device-permission-intro').hidden")) {
+      await page.click('#device-permission-intro [onclick="terminerAutorisationsAppareil()"]');
+    }
+    await page.click('#aidant-recipe-search summary');
+    for (const width of [320, 1024]) {
+      await page.viewport(width, 800);
+      await page.fill('#aidant-recipe-query', '');
+      await page.wait("document.querySelectorAll('#aidant-recipe-results button').length === 50");
+      assert.match(await page.text('#aidant-recipe-count'), /50 recettes trouvées/);
+      assert.equal(await page.evaluate("document.getElementById('aidant-discovery-choice-card').scrollWidth <= document.getElementById('aidant-discovery-choice-card').clientWidth"), true);
+      assert.equal(await page.evaluate("getComputedStyle(document.getElementById('aidant-discovery-choices')).display"), 'grid');
+      assert.equal(await page.evaluate(`(() => {
+        const summary = document.querySelector('#aidant-recipe-search > summary');
+        const bounds = summary.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(summary);
+        const text = range.getBoundingClientRect();
+        return Math.abs((text.left + text.right - bounds.left - bounds.right) / 2) <= 12;
+      })()`), true);
+      await page.fill('#aidant-recipe-query', 'epinards');
+      await page.wait("document.querySelectorAll('#aidant-recipe-results button').length === 1");
+    }
+    await page.click('#aidant-recipe-results button');
+    assert.equal(await page.text('#aidant-discovery-result h3'), 'Omelette aux épinards');
+    assert.equal(await page.evaluate("document.getElementById('aidant-recipe-search').open"), false);
   });
 
 test('caregivers can explicitly view a discovery photo with or without photo interests',
@@ -1431,6 +1532,62 @@ test('announcements are authorized, role-targeted and confined to the director�
   assert.ok((await request('/api/announcements', { user: senior })).data.announcements.some(item => item.id === notification.id && item.read));
   const staffOnly = await request('/api/establishment/announcements', { user: director, body: { ...directorPayload, audience: 'staff', title: 'Soignants uniquement' } });
   assert.equal(staffOnly.data.recipients, 1);
+
+  assert.equal((await request('/api/establishment/announcements/recipients', { user: caregiver })).status, 403);
+  assert.equal((await request('/api/establishment/announcements/recipients', { user: otherDirector })).status, 403);
+  await db.query("UPDATE app_users SET room_number = '12B', wing = 'Est' WHERE id = $1", [senior.user.id]);
+  const recipients = await request('/api/establishment/announcements/recipients', { user: director });
+  assert.equal(recipients.status, 200);
+  assert.deepEqual(new Set(recipients.data.recipients.map(item => item.id)), new Set([senior.user.id, staff.user.id]));
+  assert.equal(recipients.data.recipients.find(item => item.id === senior.user.id).roomNumber, '12B');
+
+  const selectedPayload = { ...directorPayload, audience: 'selected', title: 'Sélection nominative', recipientIds: [staff.user.id, staff.user.id] };
+  const selected = await request('/api/establishment/announcements', { user: director, body: selectedPayload });
+  assert.equal(selected.status, 201);
+  assert.equal(selected.data.recipients, 1);
+  assert.ok(Number.isFinite(Date.parse(selected.data.expiresAt)));
+  const selectedRows = await db.query('SELECT id, user_id, created_at FROM app_notifications WHERE title = $1', [selectedPayload.title]);
+  assert.equal(selectedRows.rows.length, 1);
+  assert.equal(selectedRows.rows[0].user_id, staff.user.id);
+  assert.equal(Date.parse(selected.data.expiresAt) - new Date(selectedRows.rows[0].created_at).getTime(), 24 * 60 * 60 * 1000);
+  assert.ok(!(await request('/api/announcements', { user: senior })).data.announcements.some(item => item.title === selectedPayload.title));
+  const selectedId = selectedRows.rows[0].id;
+  await request(`/api/announcements/${selectedId}`, { user: staff, method: 'PATCH', body: { read: true } });
+  const selectedMessage = (await request('/api/announcements', { user: staff })).data.announcements.find(item => item.id === selectedId);
+  assert.equal(selectedMessage.read, true);
+  assert.ok(selectedMessage.remainingMs > 0 && selectedMessage.remainingMs <= 24 * 60 * 60 * 1000);
+
+  for (const [recipientIds, status] of [
+    [undefined, 400], [[], 400], [['invalid'], 400], [staff.user.id, 400],
+    [[senior.user.id, otherSenior.user.id], 403], [[senior.user.id, inactive.user.id], 403],
+    [[caregiver.user.id], 403]
+  ]) {
+    const invalid = { ...selectedPayload, title: 'Aucune insertion partielle', recipientIds };
+    assert.equal((await request('/api/establishment/announcements', { user: director, body: invalid })).status, status);
+    assert.equal((await db.query('SELECT id FROM app_notifications WHERE title = $1', [invalid.title])).rows.length, 0);
+  }
+  assert.equal((await request('/api/establishment/announcements', { user: director, body: { ...selectedPayload, audience: 'senior', title: 'Mauvaise catégorie' } })).status, 403);
+
+  await db.query("UPDATE app_notifications SET created_at = CURRENT_TIMESTAMP - INTERVAL '23 hours 59 minutes 50 seconds' WHERE id = $1", [selectedId]);
+  const almostExpired = (await request('/api/announcements', { user: staff })).data.announcements.find(item => item.id === selectedId);
+  assert.ok(almostExpired.remainingMs > 0 && almostExpired.remainingMs <= 10000);
+  await db.query("UPDATE app_notifications SET created_at = CURRENT_TIMESTAMP - INTERVAL '24 hours' WHERE id = $1", [selectedId]);
+  assert.ok(!(await request('/api/announcements', { user: staff })).data.announcements.some(item => item.id === selectedId));
+  assert.equal((await db.query('SELECT id FROM app_notifications WHERE id = $1', [selectedId])).rows.length, 1);
+  await db.query("UPDATE app_notifications SET created_at = CURRENT_TIMESTAMP - INTERVAL '3 days' WHERE user_id = $1 AND notification_type = 'admin_announcement'", [senior.user.id]);
+  assert.ok((await request('/api/announcements', { user: senior })).data.announcements.some(item => item.title === payload.title));
+  await db.query("UPDATE app_notifications SET created_at = CURRENT_TIMESTAMP WHERE id = $1", [selectedId]);
+  for (const [type, count] of [['admin_announcement', 50], ['establishment_announcement', 51]]) {
+    await db.query(
+      `INSERT INTO app_notifications (id, user_id, notification_type, title, message)
+       SELECT id, $2, $3, 'Nombreux messages', 'Information' FROM unnest($1::uuid[]) AS id`,
+      [Array.from({ length: count }, () => randomUUID()), staff.user.id, type]
+    );
+  }
+  const crowded = (await request('/api/announcements', { user: staff })).data.announcements;
+  assert.ok(crowded.some(item => item.id === selectedId && item.read));
+  assert.equal(crowded.filter(item => item.type === 'admin_announcement').length, 50);
+  assert.ok(crowded.filter(item => item.type === 'establishment_announcement').length > 50);
 });
 
 test('Lia shares daily context with AI only when requested and uses the selected linked senior', async () => {
@@ -2074,8 +2231,13 @@ test('establishment care requires consent and isolates staff, family messages an
       user: adminLogin, admin: true, method: 'PATCH', body: { active: true }
     })).status, 200);
   }
-  const residentDetails = { firstName: 'Resident', lastName: 'Test', birthDate: '1945-01-02', password: 'temporary-password-123' };
+  const residentDetails = { firstName: 'Resident', lastName: 'Test', birthDate: '1945-01-02', password: 'temporary-password-123',
+    roomNumber: ' 12B ', floor: ' 2 ', wing: ' Est ' };
   const staffDetails = { firstName: 'Staff', lastName: 'Test', birthDate: '1980-03-04', password: 'temporary-password-456' };
+  for (const invalid of [{ roomNumber: 12 }, { roomNumber: 'x'.repeat(41) }, { floor: 'x'.repeat(41) }, { wing: 'x'.repeat(81) }, { wing: 'Est\nOuest' }]) {
+    assert.equal((await request('/api/establishment/residents', { user: owner, body: { ...residentDetails, ...invalid } })).status, 400);
+  }
+  assert.equal((await request('/api/establishment/staff', { user: owner, body: { ...staffDetails, roomNumber: '12' } })).status, 400);
   const residentCreated = await request('/api/establishment/residents', { user: owner, body: residentDetails });
   const staffCreated = await request('/api/establishment/staff', { user: owner, body: staffDetails });
   const otherCreated = await request('/api/establishment/staff', { user: outsider, body: staffDetails });
@@ -2103,6 +2265,25 @@ test('establishment care requires consent and isolates staff, family messages an
     [aidant.user.id, resident.user.seniorId, resident.user.id]
   );
   const residentId = resident.user.id;
+  assert.deepEqual([resident.user.roomNumber, resident.user.floor, resident.user.wing], ['12B', '2', 'Est']);
+  assert.equal((await request('/api/auth/me', { user: resident })).data.user.roomNumber, '12B');
+  assert.equal((await request('/api/establishment/residents', { user: owner })).data.residents[0].roomNumber, '12B');
+  assert.equal((await request('/api/establishment/residents', { user: owner })).data.residents[0].name, 'Resident Test');
+  const locationPath = `/api/establishment/residents/${residentId}/location`;
+  assert.equal((await request(locationPath, { user: outsider, method: 'PUT', body: { roomNumber: '99' } })).status, 403);
+  assert.equal((await request(locationPath, { user: resident, method: 'PUT', body: { roomNumber: '99' } })).status, 403);
+  assert.equal((await request(locationPath, { user: owner, method: 'PUT', body: [] })).status, 400);
+  assert.deepEqual((await request(locationPath, { user: owner, method: 'PUT', body: { roomNumber: '14A', floor: 'RDC', wing: '' } })).data,
+    { roomNumber: '14A', floor: 'RDC', wing: null });
+  assert.equal((await request('/api/auth/me', { user: resident })).data.user.roomNumber, '14A');
+  assert.equal((await request('/api/aidant/seniors', { user: aidant })).data.seniors[0].roomNumber, '14A');
+  for (const reader of [aidant, staff, outsider]) {
+    await db.query('INSERT INTO app_user_contacts (id, user_id, contact_user_id) VALUES ($1, $2, $3)',
+      [randomUUID(), reader.user.id, residentId]);
+  }
+  assert.equal((await request('/api/contacts', { user: aidant })).data.contacts[0].roomNumber, '14A');
+  assert.equal((await request('/api/contacts', { user: staff })).data.contacts[0].roomNumber, null);
+  assert.equal((await request('/api/contacts', { user: outsider })).data.contacts[0].roomNumber, null);
   assert.equal((await request('/api/care/residents', { user: staff })).data.residents.length, 0);
   assert.equal((await request(`/api/care/entries?residentId=${residentId}`, { user: staff })).status, 403);
   assert.equal((await request('/api/care/consent', { user: aidant, seniorId: resident.user.seniorId, body: { consented: true } })).status, 403);
@@ -2112,6 +2293,8 @@ test('establishment care requires consent and isolates staff, family messages an
   assert.equal((await request('/api/care/consent', { user: resident })).data.establishment.decided, true);
   assert.equal((await request('/api/care/consent', { user: resident, body: { consented: true } })).status, 200);
   assert.equal((await request('/api/care/residents', { user: staff })).data.residents.length, 1);
+  assert.deepEqual((await request('/api/care/residents', { user: staff })).data.residents.map(person => [person.roomNumber, person.floor, person.wing]), [['14A', 'RDC', null]]);
+  assert.equal((await request('/api/contacts', { user: staff })).data.contacts[0].roomNumber, '14A');
   assert.equal((await request(`/api/care/entries?residentId=${residentId}`, { user: otherStaff })).status, 403);
   assert.equal((await request('/api/care/entries', { user: staff, body: { residentId, kind: 'transmission', content: 'Transmission' } })).status, 400);
   assert.equal((await request('/api/care/entries', { user: staff, body: { residentId, kind: 'transmission', content: 'Transmission', nonMedical: true } })).status, 201);
@@ -2132,6 +2315,60 @@ test('establishment care requires consent and isolates staff, family messages an
   const staffEntries = await request(`/api/care/entries?residentId=${residentId}`, { user: staff });
   assert.equal(staffEntries.data.entries.find(entry => entry.content === 'Message privé').mine, false);
   assert.equal(staffEntries.data.entries.find(entry => entry.content === 'Réponse').mine, true);
+  const historyPath = `/api/establishment/residents/${residentId}/care-history`;
+  const history = await request(historyPath, { user: owner });
+  assert.equal(history.status, 200);
+  assert.equal(history.data.consultations.length, 3);
+  const staffConsultation = history.data.consultations.find(entry => entry.user_role === 'staff');
+  assert.equal(staffConsultation.user_name, 'Staff Test');
+  assert.ok(Number.isFinite(Date.parse(staffConsultation.created_at)));
+  assert.doesNotMatch(JSON.stringify(history.data), /Transmission|Message privé|Réponse/);
+  for (const unauthorized of [outsider, staff, aidant, resident]) {
+    assert.equal((await request(historyPath, { user: unauthorized })).status, 403);
+  }
+  assert.equal((await request(`${historyPath}?before=${randomUUID()}`, { user: owner })).status, 400);
+  const foreignCursor = randomUUID();
+  await db.query(
+    `INSERT INTO establishment_care_consultations (id, resident_user_id, establishment_user_id, user_id, user_name, user_role)
+     VALUES ($1, $2, $3, $4, 'Other Staff', 'staff')`, [foreignCursor, randomUUID(), outsider.user.id, otherStaff.user.id]
+  );
+  assert.equal((await request(`${historyPath}?before=${foreignCursor}`, { user: owner })).status, 400);
+  for (const method of ['POST', 'PATCH', 'DELETE']) {
+    assert.equal((await fetch(`${baseUrl}${historyPath}`, { method, headers: { Authorization: `Bearer ${owner.token}` } })).status, 404);
+  }
+  await db.query('UPDATE app_users SET name = $1 WHERE id = $2', ['Nouveau nom du soignant', staff.user.id]);
+  assert.equal((await request(historyPath, { user: owner })).data.consultations.find(entry => entry.id === staffConsultation.id).user_name, 'Staff Test');
+  for (const statement of [
+    'UPDATE establishment_care_consultations SET user_name = $1 WHERE id = $2',
+    'DELETE FROM establishment_care_consultations WHERE user_name = $1 AND id = $2'
+  ]) {
+    await assert.rejects(db.query(statement, ['Staff Test', staffConsultation.id]), /ne peut être modifié ni supprimé/);
+  }
+  await assert.rejects(db.query('TRUNCATE establishment_care_consultations'), /ne peut être modifié ni supprimé/);
+  await db.exec(schemaSql);
+  assert.equal((await request(historyPath, { user: owner })).data.consultations.length, 3);
+  await assert.rejects(db.query('DELETE FROM establishment_care_consultations'), /ne peut être modifié ni supprimé/);
+  const countBeforeFailure = history.data.consultations.length;
+  failCareHistoryInsert = true;
+  try {
+    const failed = await request(`/api/care/entries?residentId=${residentId}`, { user: staff });
+    assert.equal(failed.status, 500);
+    assert.equal(failed.data.entries, undefined);
+  } finally {
+    failCareHistoryInsert = false;
+  }
+  assert.equal((await request(historyPath, { user: owner })).data.consultations.length, countBeforeFailure);
+  await db.query(
+    `INSERT INTO establishment_care_consultations (id, resident_user_id, establishment_user_id, user_id, user_name, user_role, created_at)
+     SELECT gen_random_uuid(), $1, $2, $3, 'Staff Test', 'staff', CURRENT_TIMESTAMP + series * INTERVAL '1 second'
+     FROM generate_series(1, 105) series`, [residentId, owner.user.id, staff.user.id]
+  );
+  const firstHistoryPage = await request(historyPath, { user: owner });
+  assert.equal(firstHistoryPage.data.consultations.length, 100);
+  const secondHistoryPage = await request(`${historyPath}?before=${firstHistoryPage.data.nextCursor}`, { user: owner });
+  assert.equal(secondHistoryPage.data.consultations.length, 8);
+  assert.equal(secondHistoryPage.data.nextCursor, null);
+  assert.equal(new Set([...firstHistoryPage.data.consultations, ...secondHistoryPage.data.consultations].map(entry => entry.id)).size, 108);
   const transmissionId = staffEntries.data.entries.find(entry => entry.kind === 'transmission').id;
   assert.equal(staffEntries.data.entries.find(entry => entry.id === careMessageId).read, false);
   assert.equal((await request(`/api/care/entries/${careMessageId}?residentId=${residentId}`, { user: staff, method: 'DELETE' })).status, 404);
@@ -2148,22 +2385,28 @@ test('establishment care requires consent and isolates staff, family messages an
     user: adminLogin, admin: true, method: 'PATCH', body: { active: false }
   })).status, 200);
   assert.equal((await request(`/api/care/entries?residentId=${residentId}`, { user: staff })).status, 403);
+  assert.equal((await request(historyPath, { user: owner })).status, 403);
+  assert.equal((await request(locationPath, { user: owner, method: 'PUT', body: { roomNumber: '99' } })).status, 403);
   assert.equal((await request(`/api/admin/establishments/${owner.user.id}/subscription`, {
     user: adminLogin, admin: true, method: 'PATCH', body: { active: true }
   })).status, 200);
   await db.query('UPDATE app_aidant_senior_links SET suspended_at = CURRENT_TIMESTAMP WHERE aidant_user_id = $1 AND senior_profile_id = $2',
     [aidant.user.id, resident.user.seniorId]);
   assert.equal((await request('/api/care/entries', { user: aidant, seniorId: resident.user.seniorId })).status, 403);
+  assert.equal((await request('/api/contacts', { user: aidant })).data.contacts[0].roomNumber, null);
   assert.equal((await request('/api/care/consent', { user: resident, body: { consented: false } })).status, 200);
+  assert.equal((await request(historyPath, { user: owner })).status, 200);
   assert.equal((await request(`/api/care/entries?residentId=${residentId}`, { user: staff })).status, 403);
   assert.equal((await request('/api/care/consent', { user: resident, body: { consented: true } })).status, 200);
   assert.equal((await request(`/api/establishment/staff/${staff.user.id}/disable`, { user: owner, body: {} })).status, 200);
   assert.equal((await request('/api/auth/me', { user: staff })).status, 401);
+  assert.ok((await request(`${historyPath}?before=${firstHistoryPage.data.nextCursor}`, { user: owner })).data.consultations.some(entry => entry.id === staffConsultation.id));
   assert.equal((await request('/api/account/closure-request', {
     user: resident, body: { password: 'a-different-password-456' }
   })).status, 200);
   assert.equal((await db.query('SELECT id FROM establishment_care_entries WHERE resident_user_id = $1', [residentId])).rows.length, 0);
   assert.equal((await db.query('SELECT id FROM establishment_care_audit WHERE resident_user_id = $1', [residentId])).rows.length, 0);
+  assert.ok((await db.query('SELECT id FROM establishment_care_consultations WHERE resident_user_id = $1', [residentId])).rows.length >= 108);
 });
 
 test('doctor recommendations cannot be added to liaison updates', async () => {

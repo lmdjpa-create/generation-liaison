@@ -5,6 +5,69 @@ const vm = require('node:vm');
 const { test } = require('node:test');
 const { browserPath, launchBrowser } = require('../entraide-independante/test/browser-driver');
 
+function personLabelSource(source) {
+  return source.slice(source.indexOf('    function libellerPersonne('), source.indexOf('    function afficherAccueilSenior('));
+}
+
+test('resident identity keeps optional room, floor and wing beside the name without markup', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const context = { window: { generationLiaisonTranslate: text => text } };
+  vm.runInNewContext(personLabelSource(source), context);
+  assert.equal(context.libellerPersonne({ name: 'Marie Exemple' }), 'Marie Exemple');
+  assert.equal(context.libellerPersonne({ first_name: 'Marie', last_name: 'Exemple', roomNumber: '12B', floor: 'RDC', wing: '<Est>' }),
+    'Marie Exemple · Chambre : 12B · Étage : RDC · Aile : <Est>');
+  assert.equal(context.libellerPersonne({ name: 'Marie Exemple', floor: '0' }), 'Marie Exemple · Étage : 0');
+  assert.equal(context.libellerPersonne({ name: 'Lou Résident', first_name: null, last_name: null, roomNumber: '12B' }),
+    'Lou Résident · Chambre : 12B');
+});
+
+test('resident consultation history is read-only, paginated and discards obsolete sessions', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const start = source.indexOf('    function creerHistoriqueCarnetResident(');
+  const end = source.indexOf('    function reinitialiserContactEtablissement()', start);
+  const element = () => ({
+    children: [], style: {}, events: {}, textContent: '', hidden: false, disabled: false,
+    append(...items) { this.children.push(...items); },
+    replaceChildren(...items) { this.children = items; },
+    setAttribute(name, value) { this[name] = value; },
+    addEventListener(name, handler) { this.events[name] = handler; }
+  });
+  let current = true;
+  const requests = [];
+  const context = {
+    document: { createElement: element }, SERVER_URL: '',
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: text => text, generationLiaisonLocale: () => 'fr-FR' },
+    capturerSessionEtablissement: () => ({ current: () => current, headers: { Authorization: 'Bearer test' } }),
+    readResponse: async result => result,
+    fetch: (url, options) => new Promise(resolve => requests.push({ url, options, resolve })),
+    console
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  const history = context.creerHistoriqueCarnetResident('resident-id', () => current);
+  const [summary, notice, refresh, status, wrapper, more] = history.children;
+  assert.match(summary.textContent, /Historique/);
+  assert.match(notice.textContent, /aucune modification ni suppression/);
+  history.open = true;
+  history.events.toggle();
+  assert.equal(requests[0].url, '/api/establishment/residents/resident-id/care-history');
+  requests[0].resolve({ consultations: [{ user_name: '<script>Soignant</script>', user_role: 'staff', created_at: '2026-12-26T17:30:45Z' }], nextCursor: 'cursor' });
+  await new Promise(setImmediate);
+  const body = wrapper.children[0].children[1];
+  assert.deepEqual(body.children[0].children.map(cell => cell.textContent), ['<script>Soignant</script>', 'Soignant', '26/12/2026', '18:30:45']);
+  more.events.click();
+  assert.equal(requests[1].url, '/api/establishment/residents/resident-id/care-history?before=cursor');
+  requests[1].resolve({ consultations: [], nextCursor: null });
+  await new Promise(setImmediate);
+  assert.equal(body.children.length, 1);
+  assert.equal(more.hidden, true);
+  refresh.events.click();
+  current = false;
+  requests[2].resolve({ consultations: [{ user_name: 'Ancien compte', user_role: 'staff', created_at: '2026-12-26T17:30:45Z' }], nextCursor: null });
+  await new Promise(setImmediate);
+  assert.equal(body.children.length, 0);
+  assert.match(status.textContent, /Chargement/);
+});
+
 test('establishment overview distinguishes categories while retaining readable high contrast', { skip: !browserPath }, async () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
   const styles = source.slice(source.indexOf('<style>'), source.indexOf('</style>') + '</style>'.length);
@@ -51,6 +114,38 @@ test('staff screen offers direct residents, journal, QR and Lia shortcuts', () =
   assert.match(shortcuts[0], /chargerCarnetEtablissement\('staff'\)/);
   assert.match(shortcuts[0], /getElementById\('care-staff-qr-details'\)/);
   assert.match(shortcuts[0], /getElementById\('staff-louis-details'\)/);
+});
+
+test('staff settings and resident shortcuts are rounded, spaced and keep their actions', { skip: !browserPath }, async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const styles = source.slice(source.indexOf('<style>'), source.indexOf('</style>') + '</style>'.length);
+  const staff = source.slice(source.indexOf('<div id="screen-staff"'), source.indexOf('<div id="screen-aidant"'));
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(`data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}</head><body class="soft-workspace staff-mode">${staff}<script>function switchScreen(name){window.lastScreen=name} function chargerResidentsSoignant(){window.residentRefreshes=(window.residentRefreshes||0)+1}</script></body></html>`)}`, "document.readyState === 'complete'");
+    await page.evaluate("document.getElementById('screen-staff').classList.add('active')");
+    for (const width of [320, 1024]) {
+      await page.viewport(width, 800);
+      assert.equal(await page.evaluate(`(() => {
+        const settings = document.getElementById('staff-settings-shortcut');
+        const residents = document.querySelector('#staff-shortcuts > button');
+        return [settings, residents].every(button => {
+          const style = getComputedStyle(button);
+          return style.borderRadius === '12px' && style.borderTopWidth === '2px';
+        }) && residents.getBoundingClientRect().top - settings.getBoundingClientRect().bottom >= 16 &&
+          document.documentElement.scrollWidth <= innerWidth;
+      })()`), true);
+    }
+    await page.click('#staff-settings-shortcut');
+    assert.equal(await page.evaluate('window.lastScreen'), 'settings');
+    await page.click('#staff-shortcuts > button:first-child');
+    assert.equal(await page.evaluate('window.residentRefreshes'), 1);
+    assert.equal(await page.evaluate('document.activeElement.id'), 'care-staff-resident');
+    await page.evaluate("document.body.classList.add('high-contrast')");
+    assert.equal(await page.evaluate("[document.getElementById('staff-settings-shortcut'), document.querySelector('#staff-shortcuts > button')].every(button => getComputedStyle(button).borderTopColor === 'rgb(0, 0, 0)')"), true);
+  } finally {
+    await browser.close();
+  }
 });
 
 test('establishment document retry uses the current session and preserves a replacement draft', async () => {
@@ -115,7 +210,7 @@ test('administrator creates associated accounts only through the explicit form',
   function element(tag) {
     return {
       tag, children: [], value: '', checked: false, textContent: '', disabled: false,
-      append(...children) { this.children.push(...children); },
+      append(...children) { children.forEach(child => { child.parentElement = this; }); this.children.push(...children); },
       setAttribute() {},
       addEventListener(name, callback) { this[name] = callback; },
       reset() { this.resetCalled = true; }
@@ -129,20 +224,23 @@ test('administrator creates associated accounts only through the explicit form',
   };
   vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.create = createEstablishmentAccountForm;`, context);
   const inactive = context.create({ id: 'one', active: false, account_active: true });
-  assert.equal(inactive.children[2].children[6].disabled, true);
+  assert.equal(inactive.children[2].children[9].disabled, true);
   const details = context.create({ id: 'one', active: true, account_active: true });
   const form = details.children[2];
-  const inputs = form.children.slice(0, 6).map(label => label.children[0]);
-  [inputs[0].value, inputs[1].value, inputs[2].value, inputs[3].value, inputs[4].value] =
-    ['senior', 'Camille', 'Exemple', '1940-05-01', 'mot-provisoire-123'];
-  inputs[5].checked = true;
+  const inputs = form.children.slice(0, 9).map(label => label.children[0]);
+  [inputs[0].value, inputs[1].value, inputs[2].value, inputs[3].value, inputs[4].value, inputs[5].value, inputs[6].value, inputs[7].value] =
+    ['senior', 'Camille', 'Exemple', '1940-05-01', '12B', '2', 'Est', 'mot-provisoire-123'];
+  inputs[8].checked = true;
   await form.submit({ preventDefault() {} });
   assert.equal(requests[0][0], '/api/admin/establishments/one/accounts');
   assert.equal(requests[0][1].body.confirmed, true);
   assert.equal(requests[0][1].body.role, 'senior');
+  assert.equal(requests[0][1].body.roomNumber, '12B');
+  assert.equal(requests[0][1].body.floor, '2');
+  assert.equal(requests[0][1].body.wing, 'Est');
   assert.equal(form.resetCalled, true);
-  assert.match(form.children[7].textContent, /abc123/);
-  assert.doesNotMatch(form.children[7].textContent, /mot-provisoire/);
+  assert.match(form.children[10].textContent, /abc123/);
+  assert.doesNotMatch(form.children[10].textContent, /mot-provisoire/);
   assert.match(source, /id="establishment-invitation-form"/);
   assert.match(source, /href="\/app-mobile\.html#inscription"/);
 });
@@ -282,7 +380,7 @@ test('director overview separates categories and distinguishes accounts from con
       createElement: element
     }
   };
-  vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.load = chargerTableauEtablissement;`, context);
+  vm.runInNewContext(`${personLabelSource(source)}\n${source.slice(start, end)}\nglobalThis.load = chargerTableauEtablissement;`, context);
   await context.load();
   const rows = category => elements.get(`establishment-overview-${category}`).children.map(row => row.children.map(cell => cell.textContent));
   assert.deepEqual(rows('resident'), [
@@ -344,7 +442,7 @@ function createAccountManagement(kind) {
   let authorization = 'Bearer old', confirm = () => true, getResult, finish, reject;
   const pending = new Promise((resolve, fail) => { finish = resolve; reject = fail; });
   const node = () => ({
-    children: [], handlers: {}, value: '', disabled: false, textContent: '',
+    children: [], handlers: {}, style: {}, value: '', disabled: false, textContent: '',
     append(...children) { this.children.push(...children); },
     replaceChildren(...children) { this.children = children; },
     addEventListener(name, callback) { this.handlers[name] = callback; },
@@ -375,7 +473,7 @@ function createAccountManagement(kind) {
     showToast: (...args) => toasts.push(args),
     console: { error() {} }
   };
-  vm.runInNewContext(source.slice(start, end) + source.slice(residentStart, residentEnd), context);
+  vm.runInNewContext(personLabelSource(source) + source.slice(start, end) + source.slice(residentStart, residentEnd), context);
   return {
     context, list, status, calls, toasts, finish, reject,
     setAuthorization: value => { authorization = value; }, setConfirm: value => { confirm = value; },
@@ -383,6 +481,32 @@ function createAccountManagement(kind) {
     load: () => kind === 'staff' ? context.chargerSoignantsEtablissement() : context.chargerResidentsEtablissement()
   };
 }
+
+test('director room changes persist without overwriting a newer draft or another session', async () => {
+  const management = createAccountManagement('resident');
+  await management.load();
+  const [label, , , form] = management.list.children[0].children;
+  const fields = [form.children[1], form.children[3], form.children[5]];
+  fields[0].value = '12B'; fields[1].value = '2'; fields[2].value = 'Est';
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  management.context.fetch = (url, options) => { management.calls.push({ url, options }); return pending; };
+  const saving = form.handlers.submit({ preventDefault() {} });
+  assert.equal(management.calls.at(-1).options.method, 'PUT');
+  assert.deepEqual(JSON.parse(management.calls.at(-1).options.body), { roomNumber: '12B', floor: '2', wing: 'Est' });
+  const count = management.calls.length;
+  await form.handlers.submit({ preventDefault() {} });
+  assert.equal(management.calls.length, count);
+  fields[0].value = '14A';
+  finish({ roomNumber: '12B', floor: '2', wing: 'Est' });
+  await saving;
+  assert.match(label.textContent, /Camille Exemple · Chambre : 12B · Étage : 2 · Aile : Est/);
+  assert.equal(fields[0].value, '14A');
+  management.setAuthorization('Bearer other');
+  await form.handlers.submit({ preventDefault() {} });
+  assert.equal(management.calls.length, count);
+  assert.match(form.children[7].textContent, /La session a changé/);
+});
 
 test('stale establishment account controls cannot reset or disable another session', async () => {
   for (const [kind, action] of [['staff', 'reset'], ['staff', 'disable'], ['residents', 'reset']]) {
@@ -927,6 +1051,7 @@ function createDirectorSubmission(kind) {
     "    document.getElementById('establishment-contact-cancel').addEventListener", start);
   assert.ok(helperStart >= 0 && helperEnd > helperStart && start >= 0 && end > start);
   let authorization = 'Bearer old', confirmation = () => true, finish, reject;
+  let recipientIds = ['chosen-person'];
   const pending = new Promise((resolve, fail) => { finish = resolve; reject = fail; });
   const nodes = {}, calls = [];
   const element = id => nodes[id] || (nodes[id] = {
@@ -948,8 +1073,10 @@ function createDirectorSubmission(kind) {
     establishmentContactsEditable: true,
     establishmentFields: ['name', 'description', 'address', 'phone', 'email'],
     establishmentProfileSaves: new Set(), establishmentAnnouncementSends: new Set(),
+    establishmentAnnouncementRecipientsReady: true,
+    establishmentAnnouncementRecipientAuthorization: authorization,
     authHeaders: () => ({ Authorization: authorization }),
-    document: { getElementById: element },
+    document: { getElementById: element, querySelectorAll: () => recipientIds.map(value => ({ value })) },
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
     confirm: text => confirmation(text), console: { error() {} },
     SERVER_URL: '',
@@ -961,7 +1088,8 @@ function createDirectorSubmission(kind) {
     context, element, button, calls, finish, reject,
     submit: () => form.handlers.submit({ preventDefault() {}, currentTarget: form }),
     setAuthorization: value => { authorization = value; },
-    setConfirmation: value => { confirmation = value; }
+    setConfirmation: value => { confirmation = value; },
+    setRecipients: value => { recipientIds = value; }
   };
 }
 
@@ -1012,7 +1140,7 @@ test('profile saves and announcements reject duplicate sends and retain edited t
     assert.equal(app.calls.length, 1);
     if (kind === 'announcement') {
       assert.deepEqual(JSON.parse(app.calls[0].options.body), {
-        audience: 'staff', title: 'Titre', message: 'Message'
+        audience: 'selected', recipientIds: ['chosen-person'], title: 'Titre', message: 'Message'
       });
       app.element('establishment-announcement-message').value = 'Edited draft';
     }
@@ -1034,6 +1162,76 @@ test('announcement failure is reported and permits retry', async () => {
   assert.match(app.element('establishment-announcement-status').textContent, /Envoi non confirmé.*network error/);
   assert.equal(app.element('establishment-announcement-title').value, ' Titre ');
   assert.equal(app.button.disabled, false);
+});
+
+test('director announcements require a current list and a nonempty confirmed selection', async () => {
+  const empty = createDirectorSubmission('announcement');
+  empty.setRecipients([]);
+  await empty.submit();
+  assert.equal(empty.calls.length, 0);
+  assert.match(empty.element('establishment-announcement-status').textContent, /au moins une personne/);
+  const unavailable = createDirectorSubmission('announcement');
+  unavailable.context.establishmentAnnouncementRecipientsReady = false;
+  await unavailable.submit();
+  assert.equal(unavailable.calls.length, 0);
+  assert.match(unavailable.element('establishment-announcement-status').textContent, /Actualisez/);
+  const chosen = createDirectorSubmission('announcement');
+  chosen.setRecipients(['resident', 'staff']);
+  chosen.setConfirmation(text => { assert.match(text, /2 personnes cochées.*24 heures/); return true; });
+  const sending = chosen.submit();
+  assert.deepEqual(JSON.parse(chosen.calls[0].options.body).recipientIds, ['resident', 'staff']);
+  chosen.finish({ recipients: 2 });
+  await sending;
+});
+
+test('director recipient choices use text, preserve checked people on refresh and reject old sessions', async () => {
+  for (const stale of [false, true]) {
+    const app = createDirectorSubmission('announcement');
+    const list = app.element('establishment-announcement-recipients');
+    list.children = [];
+    list.append = item => list.children.push(item);
+    list.replaceChildren = () => { list.children = []; };
+    list.querySelectorAll = selector => list.children.map(label => label.children[0]).filter(input => !selector.includes(':checked') || input.checked);
+    app.context.document.querySelectorAll = selector => list.querySelectorAll(selector);
+    app.context.document.createElement = () => ({
+      dataset: {}, children: [], listeners: {},
+      append(...children) { this.children.push(...children); },
+      addEventListener(name, callback) { this.listeners[name] = callback; }
+    });
+    app.context.document.createTextNode = textContent => ({ textContent });
+    app.context.libellerPersonne = person => person.name;
+    app.element('establishment-announcement-audience').value = 'selected';
+    const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+    const start = page.indexOf('    let establishmentAnnouncementRecipientsLoadId');
+    const end = page.indexOf("    document.getElementById('establishment-announcement-form').addEventListener", start);
+    vm.runInNewContext(page.slice(start, end), app.context);
+    const loading = app.context.chargerDestinatairesMessagesEtablissement();
+    if (stale) {
+      app.setAuthorization('Bearer new');
+      app.element('establishment-announcement-recipients-status').textContent = 'New session';
+    }
+    app.finish({ recipients: [
+      { id: 'resident', name: '<img src=x>', role: 'senior' },
+      { id: 'staff', name: 'Soignant', role: 'staff' }
+    ] });
+    await loading;
+    if (stale) {
+      assert.equal(list.children.length, 0);
+      assert.equal(app.element('establishment-announcement-recipients-status').textContent, 'New session');
+      continue;
+    }
+    assert.equal(list.children[0].children[1].textContent, '<img src=x> · Résident');
+    assert.ok(list.children.every(label => !label.children[0].checked));
+    const staff = list.children[1].children[0];
+    staff.checked = true;
+    staff.listeners.change();
+    await app.context.chargerDestinatairesMessagesEtablissement();
+    assert.equal(list.children[0].children[0].checked, false);
+    assert.equal(list.children[1].children[0].checked, true);
+    app.element('establishment-announcement-audience').value = 'all';
+    app.context.selectionnerDestinatairesMessagesEtablissement();
+    assert.ok(list.children.every(label => label.children[0].checked));
+  }
 });
 
 test('a successful announcement clears only its unchanged draft', async () => {
@@ -1072,6 +1270,9 @@ test('a new establishment session resets announcement draft and unlocks its butt
     notificationPreferencesSession: { userId: 'director', role: 'establishment', authorization: 'Bearer new' },
     establishmentProfileLoadId: 0, establishmentContactsEditable: false,
     establishmentAnnouncementAuthorization: 'Bearer old',
+    establishmentAnnouncementRecipientsLoadId: 0,
+    establishmentAnnouncementRecipientsReady: true,
+    establishmentAnnouncementRecipientAuthorization: 'Bearer old',
     establishmentFields: ['name', 'description', 'address', 'phone', 'email'],
     authHeaders: () => ({ Authorization: 'Bearer new' }),
     document: { getElementById: element },
@@ -1095,7 +1296,7 @@ test('home explanations for director and staff start closed without hiding actio
   const director = source.slice(source.indexOf('<div id="screen-establishment"'), source.indexOf('<div id="screen-staff"'));
   const staff = source.slice(source.indexOf('<div id="screen-staff"'), source.indexOf('<div id="screen-aidant"'));
   assert.match(director, /<details class="senior-disclosure" data-close-on-mouse-leave>\s*<summary>Informations sur les tableaux<\/summary>[\s\S]*?<\/details>\s*<div class="form-card overview-group overview-resident"[^>]*><h4>Résidents/);
-  assert.match(staff, /<details class="senior-disclosure" data-close-on-mouse-leave>\s*<summary>Informations sur le carnet et les messages<\/summary>[\s\S]*?<\/details>\s*<button type="button" onclick="chargerResidentsSoignant\(\)"/);
+  assert.match(staff, /<details class="senior-disclosure" id="staff-carnet-information" data-close-on-mouse-leave>\s*<summary>Informations sur le carnet et les messages<\/summary>[\s\S]*?<\/details>\s*<button type="button" id="staff-refresh-residents" onclick="chargerResidentsSoignant\(\)"/);
   assert.match(staff, /id="care-staff-nonmedical"[^>]*required/);
 });
 

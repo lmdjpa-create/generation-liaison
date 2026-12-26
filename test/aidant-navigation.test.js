@@ -6,6 +6,85 @@ const { test } = require('node:test');
 const { browserPath, launchBrowser } = require('../entraide-independante/test/browser-driver');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+const personLabelSource = source.slice(source.indexOf('    function libellerPersonne('), source.indexOf('    function afficherAccueilSenior('));
+
+test('caregiver journal and settings use single rounded cards, a red demo link and usable spacing', { skip: !browserPath }, async () => {
+  const styles = source.slice(source.indexOf('<style>'), source.indexOf('</style>') + '</style>'.length);
+  const linksStart = source.indexOf('<div id="home-informations-aidant">');
+  const links = source.slice(linksStart, source.indexOf('<section class="form-card weather-widget"', linksStart)) + '</div>';
+  const careStart = source.indexOf('<section class="form-card" id="aidant-care-card">');
+  const care = source.slice(careStart, source.indexOf('</section>', careStart) + '</section>'.length);
+  const settingsStart = source.indexOf('<div id="screen-settings"');
+  const settings = source.slice(settingsStart, source.indexOf('<div id="screen-agenda"', settingsStart));
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(`data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}</head><body class="soft-workspace"><div id="screen-aidant" class="screen-container active">${links}${care}</div>${settings}</body></html>`)}`, "document.readyState === 'complete'");
+    await page.evaluate("document.querySelectorAll('.local-health-demo-link, .local-location-demo-link').forEach(link => { link.hidden = false; }); document.getElementById('aidant-care-details').open = true;");
+    assert.equal(await page.evaluate("getComputedStyle(document.querySelector('#screen-aidant .local-location-demo-link')).backgroundColor"), 'rgb(165, 29, 36)');
+    assert.match(await page.evaluate("document.querySelector('#screen-aidant .local-health-demo-link').textContent"), /Carnet de la personne suivie.*démonstration fictive/);
+    assert.match(await page.evaluate("document.querySelector('#aidant-care-details > summary').textContent"), /Carnet de la personne suivie/);
+    assert.equal(await page.evaluate("getComputedStyle(document.getElementById('aidant-care-card')).borderRadius"), '16px');
+    assert.equal(await page.evaluate("getComputedStyle(document.querySelector('#aidant-care-details > summary')).borderTopWidth"), '0px');
+    for (const width of [320, 1024]) {
+      await page.viewport(width, 800);
+      assert.equal(await page.evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
+    }
+    await page.evaluate("document.getElementById('screen-aidant').classList.remove('active'); document.getElementById('screen-settings').classList.add('active'); document.querySelector('#settings-accessibility > details').open = true;");
+    for (const mode of ['soft-workspace', 'senior-mode', 'senior-mode high-contrast']) {
+      await page.evaluate(`document.body.className = ${JSON.stringify(mode)};`);
+      for (const width of [320, 1024]) {
+        await page.viewport(width, 800);
+        assert.equal(await page.evaluate("getComputedStyle(document.getElementById('settings-accessibility')).borderRadius"), '16px');
+        assert.equal(await page.evaluate("getComputedStyle(document.querySelector('#settings-accessibility > details > summary')).borderTopWidth"), '0px');
+        assert.equal(await page.evaluate("getComputedStyle(document.getElementById('senior-large-toggle')).marginTop"), '12px');
+        assert.equal(await page.evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('professional heading comes first with agenda and health demo side by side', { skip: !browserPath }, async () => {
+  const styles = source.slice(source.indexOf('<style>'), source.indexOf('</style>') + '</style>'.length);
+  const start = source.indexOf('<div id="screen-pro"');
+  const header = source.slice(start, source.indexOf('<section class="form-card" id="professional-verification-panel"', start));
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(`data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}</head><body class="soft-workspace">${header}</div></body></html>`)}`, "document.readyState === 'complete'");
+    assert.equal(await page.evaluate("document.getElementById('screen-pro').firstElementChild.id"), 'professional-header');
+    await page.evaluate("document.getElementById('screen-pro').classList.add('active'); document.getElementById('professional-header').hidden = false; document.querySelector('#pro-home-links .local-health-demo-link').hidden = false");
+    assert.equal(await page.evaluate("getComputedStyle(document.getElementById('professional-header')).backgroundImage"), 'linear-gradient(120deg, rgb(243, 249, 255), rgb(220, 236, 249))');
+    assert.equal(await page.evaluate("getComputedStyle(document.querySelector('#professional-header > h3')).color"), 'rgb(27, 61, 88)');
+    for (const width of [320, 1024]) {
+      await page.viewport(width, 800);
+      assert.equal(await page.evaluate(`(() => {
+        const [agenda, health] = Array.from(document.querySelectorAll('#pro-home-links > a'), link => link.getBoundingClientRect());
+        const heading = document.getElementById('professional-header').getBoundingClientRect();
+        return health.left >= agenda.right && Math.abs(health.top - agenda.top) < 1 && agenda.top >= heading.bottom &&
+          document.documentElement.scrollWidth <= innerWidth;
+      })()`), true);
+    }
+    await page.evaluate("document.getElementById('professional-header').hidden = true");
+    assert.equal(await page.evaluate("getComputedStyle(document.getElementById('professional-header')).display"), 'none');
+    assert.equal(await page.evaluate("getComputedStyle(document.querySelector('#pro-home-links .local-health-demo-link')).display"), 'none');
+    assert.notEqual(await page.evaluate("getComputedStyle(document.querySelector('#pro-home-links .public-agenda-link')).display"), 'none');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('the followed person appears beside the caregiver greeting', () => {
+  const start = source.indexOf('<div class="aidant-greeting">');
+  const end = source.indexOf('<div id="home-informations-aidant">', start);
+  assert.ok(start >= 0 && end > start);
+  const header = source.slice(start, end);
+  assert.match(header, /id="welcome-aidant-name"[\s\S]*<\/div>\s*<div class="header-mobile next-visit-card" id="aidant-followed-person"/);
+  assert.match(header, /Suivi de <span id="senior-name-aidant">[\s\S]*Espace Proches/);
+  assert.match(source, /body\.guardian-mode[^{}]*#aidant-followed-person[^{}]*\{\s*display:\s*none/);
+  const home = source.slice(end, source.indexOf('id="aidant-shared-shopping-card"', end));
+  assert.match(home, /onclick="ouvrirAgendaPublic\(event\)">Agenda des sorties<\/a>\s*<a class="public-agenda-link local-health-demo-link"/);
+});
 
 test('guardian summary loads each authorized profile independently and reports failures', async () => {
   const element = () => ({
@@ -167,7 +246,7 @@ test('guardian profile card has borders without a colored background', { skip: !
 test('guardian shortcuts are full-width with icons while caregiver layout stays unchanged', { skip: !browserPath }, async () => {
   const styles = source.slice(source.indexOf('<style>'), source.indexOf('</style>') + '</style>'.length);
   const accessibility = fs.readFileSync(path.join(__dirname, '..', 'accessibility.css'), 'utf8');
-  const shortcuts = source.match(/<div id="aidant-shortcuts"[\s\S]*?<\/div>/)[0];
+  const shortcuts = source.slice(source.indexOf('<div id="aidant-shortcuts"'), source.indexOf('<section class="form-card" id="aidant-respite">'));
   const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}<style>${accessibility}</style></head><body class="guardian-mode soft-workspace"><div id="screen-aidant" class="screen-container active">${shortcuts}</div></body></html>`;
   const browser = await launchBrowser();
   try {
@@ -181,6 +260,51 @@ test('guardian shortcuts are full-width with icons while caregiver layout stays 
     await page.evaluate("document.body.classList.remove('guardian-mode')");
     assert.equal(await page.evaluate("getComputedStyle(document.querySelector('#aidant-shortcuts button')).flexDirection"), 'column');
     assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.guardian-shortcut-icon')).display"), 'none');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('caregiver services stay below shared tasks and follow profile visibility', { skip: !browserPath }, async () => {
+  const styles = source.slice(source.indexOf('<style>'), source.indexOf('</style>') + '</style>'.length);
+  const shortcuts = source.slice(source.indexOf('<div id="aidant-shortcuts"'), source.indexOf('<section class="form-card" id="aidant-respite">'));
+  const tileSetup = source.slice(source.indexOf('    function configurerTuilesAidant()'), source.indexOf('    function configurerExplicationsTemporisees()'));
+  assert.match(source, /getElementById\('aidant-services-card'\)\.hidden = !hasSenior/);
+  assert.equal((source.match(/id="aidant-services-details"/g) || []).length, 1);
+  const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}</head><body class="soft-workspace"><main id="screen-aidant" class="screen-container active">${shortcuts}</main><script>${tileSetup} configurerTuilesAidant();</script></body></html>`;
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`, "document.readyState === 'complete'");
+    assert.equal(await page.evaluate("getComputedStyle(document.getElementById('aidant-services-card')).display"), 'none');
+    await page.evaluate("document.querySelectorAll('#aidant-shortcuts > [hidden]').forEach(item => item.hidden = false)");
+    assert.equal(await page.evaluate(`(() => {
+      const services = getComputedStyle(document.getElementById('aidant-services-card'));
+      const agenda = getComputedStyle(document.querySelector('#aidant-shortcuts > button:nth-of-type(2)'));
+      return services.backgroundImage === agenda.backgroundImage;
+    })()`), true);
+    for (const width of [320, 1024]) {
+      await page.viewport(width, 800);
+      assert.equal(await page.evaluate(`(() => {
+        const tasks = document.getElementById('aidant-tasks-shortcut').getBoundingClientRect();
+        const services = document.getElementById('aidant-services-card').getBoundingClientRect();
+        return Math.abs(tasks.left - services.left) < 1 && services.top >= tasks.bottom;
+      })()`), true);
+      await page.evaluate("document.querySelector('#aidant-services-details > summary').click()");
+      await page.wait("document.getElementById('aidant-services-card').classList.contains('aidant-tile-open')");
+      assert.equal(await page.evaluate("Math.abs(document.getElementById('aidant-services-card').getBoundingClientRect().width - document.getElementById('aidant-shortcuts').getBoundingClientRect().width) < 1"), true);
+      await page.evaluate("document.querySelector('#aidant-services-details > summary').click()");
+      await page.wait("!document.getElementById('aidant-services-card').classList.contains('aidant-tile-open')");
+    }
+    await page.viewport(280, 800);
+    assert.equal(await page.evaluate("document.getElementById('aidant-tasks-shortcut').nextElementSibling.id"), 'aidant-services-card');
+    assert.equal(await page.evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
+    await page.evaluate("document.body.classList.add('guardian-mode', 'guardian-home-no-profile')");
+    assert.equal(await page.evaluate("getComputedStyle(document.getElementById('aidant-services-card')).display"), 'none');
+    await page.evaluate("document.body.classList.replace('guardian-home-no-profile', 'guardian-profile-open')");
+    assert.notEqual(await page.evaluate("getComputedStyle(document.getElementById('aidant-services-card')).display"), 'none');
+    assert.equal(await page.evaluate("getComputedStyle(document.getElementById('aidant-tasks-shortcut')).display"), 'none');
+    await page.evaluate("document.getElementById('aidant-services-card').hidden = true");
+    assert.equal(await page.evaluate("getComputedStyle(document.getElementById('aidant-services-card')).display"), 'none');
   } finally {
     await browser.close();
   }
@@ -235,7 +359,6 @@ test('caregiver profiles and senior and caregiver notification settings start co
 });
 
 test('both home pages open their own association settings', () => {
-  assert.match(source, /<h2>Bonjour <span id="welcome-aidant-name">!<\/span><\/h2>\s*<\/div>\s*<a class="public-agenda-link"[^>]*>[^<]+<\/a>\s*<\/div>\s*<div id="home-informations-aidant">/);
   for (const [sectionId, detailsId] of [['senior-home-links', 'senior-links-details'], ['aidant-home-links', 'aidant-links-details']]) {
     const start = source.indexOf(`id="${sectionId}"`);
     assert.ok(start !== -1);
@@ -1009,7 +1132,7 @@ test('caregiver and professional histories use their authorized tasks and discar
   };
   const start = source.indexOf('    async function chargerHistoriqueQuotidien(role)');
   const end = source.indexOf('    function afficherProchainRendezVous()', start);
-  vm.runInNewContext(source.slice(start, end), context);
+  vm.runInNewContext(personLabelSource + source.slice(start, end), context);
   const pending = context.chargerHistoriqueQuotidien('aidant');
   context.activeSeniorProfileId = 'new';
   await context.chargerHistoriqueQuotidien('aidant');
@@ -1076,7 +1199,7 @@ test('professional summary uses only professional-accessible data and shows pend
   };
   const start = source.indexOf('    function etapesIntervenant(visits)');
   const end = source.indexOf('    function afficherProchainRendezVous()', start);
-  vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.loadSummary = chargerSynthesePro;`, context);
+  vm.runInNewContext(`${personLabelSource}${source.slice(start, end)}\nglobalThis.loadSummary = chargerSynthesePro;`, context);
   await context.loadSummary();
   assert.match(elements.get('pro-summary-visit').textContent, /Visite prévue/);
   assert.equal(elements.get('pro-summary-demands').textContent, 'Demandes de rendez-vous en attente : 1');
@@ -1572,6 +1695,7 @@ function createView(response) {
     videoCallState: { active: false },
     currentUser: null,
     activeSeniorProfileId: '',
+    serviceFamilyLoadIds: { senior: 0, aidant: 0 },
     authenticatedViewRevision: 0,
     directoryLoadId: 0,
     associationLoadId: 0,
@@ -1643,6 +1767,34 @@ function createView(response) {
   );
   return { context, element, calls, bodyClasses, tabDisclosures, featureDisclosures, weatherDisclosures, respite, explanation };
 }
+
+test('professional header shows the current account name and clears it on role changes', async () => {
+  const headerStart = source.indexOf('<div class="header-mobile" id="professional-header"');
+  const header = source.slice(headerStart, source.indexOf('</div>', headerStart));
+  assert.match(header, /<h3[^>]*><span id="professional-name"><\/span>/);
+  assert.doesNotMatch(header, /Espace intervenants/);
+  const { context, element } = createView({ seniors: [] });
+  await context.openView({ id: 'pro-one', role: 'pro', name: 'Alex Intervenant', verificationStatus: 'approved' });
+  assert.equal(element('professional-name').textContent, 'Alex Intervenant');
+  assert.equal(element('professional-header').hidden, false);
+  await context.openView({ id: 'pro-two', role: 'pro', firstName: 'Sam', verificationStatus: 'approved' });
+  assert.equal(element('professional-name').textContent, 'Sam');
+  await context.openView({ id: 'caregiver', role: 'aidant', name: 'Camille Exemple' });
+  assert.equal(element('professional-name').textContent, '');
+  assert.equal(element('professional-header').hidden, true);
+});
+
+test('staff heading uses only the signed-in caregiver name', async () => {
+  const { context, element } = createView({ seniors: [] });
+  await context.openView({ id: 'staff-one', role: 'staff', name: 'Soignant Exemple' });
+  assert.equal(element('staff-name').textContent, 'Soignant Exemple');
+  assert.equal(element('staff-header').hidden, false);
+  await context.openView({ id: 'staff-two', role: 'staff', name: 'Autre Soignant' });
+  assert.equal(element('staff-name').textContent, 'Autre Soignant');
+  await context.openView({ id: 'caregiver', role: 'aidant', name: 'Camille Exemple' });
+  assert.equal(element('staff-name').textContent, '');
+  assert.equal(element('staff-header').hidden, true);
+});
 
 test('public outings require a confirmed date and time before preparing a personal appointment', () => {
   const elements = new Map();
@@ -1851,8 +2003,10 @@ test('older accompanied-profile loads cannot alter a newer authenticated view', 
       const first = context.openView({ id: 'old-user', role: 'aidant' });
       if (change === 'reconnect') authorization = 'Bearer new';
       const second = context.openView({ id: change === 'account' ? 'new-user' : 'old-user', role: 'aidant' });
+      assert.equal(element('aidant-services-card').hidden, true);
       pending[1].resolve({ seniors: [{ id: 'new-profile', name: 'Nouveau profil' }] });
       await second;
+      assert.equal(element('aidant-services-card').hidden, false);
       const callCount = calls.length;
       const select = element('aidant-senior-select');
       assert.equal(select.value, 'new-profile');
@@ -2106,6 +2260,7 @@ test('an aidant without a linked senior can use account navigation without loadi
   assert.equal(element('aidant-home-links').hidden, false);
   assert.equal(element('aidant-no-senior-panel').style.display, 'block');
   assert.equal(element('aidant-senior-content').style.display, 'none');
+  assert.equal(element('aidant-services-card').hidden, true);
   assert.equal(element('notification-settings-aidant').style.display, 'block');
   assert.equal(calls.includes('chargerLogs'), false);
   context.openScreen('directory');
@@ -2281,6 +2436,7 @@ test('a failed senior-profile request is not presented as an empty association l
   await context.openView({ id: 'aidant', role: 'aidant' });
   assert.equal(element('aidant-no-senior-panel').style.display, 'block');
   assert.equal(element('aidant-senior-content').style.display, 'none');
+  assert.equal(element('aidant-services-card').hidden, true);
   assert.equal(element('aidant-daily-summary').hidden, true);
   assert.equal(element('aidant-home-links').hidden, true);
   assert.match(element('aidant-senior-status').textContent, /Impossible de charger/);
@@ -2292,6 +2448,7 @@ test('an aidant with a linked senior still opens the selected senior workspace',
   assert.equal(element('aidant-home-links').hidden, true);
   assert.equal(element('aidant-no-senior-panel').style.display, 'none');
   assert.equal(element('aidant-senior-content').style.display, 'grid');
+  assert.equal(element('aidant-services-card').hidden, false);
   assert.equal(element('aidant-daily-summary').hidden, false);
   assert.equal(element('senior-name-aidant').textContent, 'Profil lié');
   assert.ok(calls.includes('chargerLogs'));

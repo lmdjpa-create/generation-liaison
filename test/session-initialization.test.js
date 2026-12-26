@@ -807,7 +807,8 @@ test('staff resident lists ignore old sessions and older requests', async () => 
     fetch: (url, options) => { requests.push({ url, options }); return new Promise(resolve => pending.push(resolve)); },
     readResponse: async response => response, console: { error() {} }
   };
-  vm.runInNewContext(extract('    async function chargerResidentsSoignant()', "    document.getElementById('care-staff-resident').addEventListener"), context);
+  vm.runInNewContext(extract('    function libellerPersonne(', '    function afficherAccueilSenior(') +
+    extract('    async function chargerResidentsSoignant()', "    document.getElementById('care-staff-resident').addEventListener"), context);
   const first = context.chargerResidentsSoignant();
   const second = context.chargerResidentsSoignant();
   pending[1]({ residents: [{ id: 'two', name: 'Second' }] });
@@ -911,7 +912,7 @@ function createLogout(push) {
     'actualiserCompteurNotifications', 'reinitialiserContactEtablissement', 'actualiserConfirmationInscription',
     'afficherEtapeInscription', 'actualiserLieuInscription', 'reinitialiserCommuneCompte',
     'afficherChampsInscriptionProfessionnel', 'basculerFormulaire',
-    'afficherVoyantFictif', 'fermerAidePerduFictive'
+    'afficherVoyantFictif', 'fermerAidePerduFictive', 'chargerMessagesAdministration'
   ];
   const context = {
     ...Object.fromEntries(noops.map(name => [name, () => {}])),
@@ -937,6 +938,7 @@ function createLogout(push) {
     notificationPreferencesSession: { userId: 'old-user', role: 'senior', authorization: 'Bearer old-token' },
     authHeaders: () => ({ Authorization: 'Bearer old-token' }),
     authenticatedViewRevision: 0, homeVisitQrRevision: 0, louisPermissionRevision: 0, louisProfileRevisions: {},
+    serviceFamilyLoadIds: { senior: 0, aidant: 0 },
     localisationFictiveRevision: 0, localisationFictiveSession: null, destinataireAlerteFictive: null,
     planningRefreshTimer: null, announcementRefreshTimer: null, announcementLoadId: 0,
     associationLoadId: 0, establishmentOverviewLoadId: 0, wellbeingLoadId: 0, aidantSummaryLoadId: 0,

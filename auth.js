@@ -44,6 +44,20 @@ function validateTabletSettings(tabletInterest, postalAddress, { requireAddress 
   return address;
 }
 
+function validateResidentLocation(value = {}) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw new AuthError(400, 'Vérifiez la chambre, l’étage et l’aile.');
+  }
+  const { roomNumber, floor, wing } = value;
+  const fields = { roomNumber, floor, wing };
+  const limits = { roomNumber: 40, floor: 40, wing: 80 };
+  if (Object.entries(fields).some(([key, value]) => value != null &&
+      (typeof value !== 'string' || value.trim().length > limits[key] || /[\u0000-\u001f\u007f]/.test(value)))) {
+    throw new AuthError(400, 'Vérifiez la chambre (40 caractères maximum), l’étage (40) et l’aile (80).');
+  }
+  return Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, value?.trim() || null]));
+}
+
 function hashToken(token) {
   return createHash('sha256').update(token).digest('hex');
 }
@@ -108,6 +122,9 @@ function createAuthService(pool) {
           CHECK (establishment_user_count BETWEEN 1 AND 100000);
         ALTER TABLE app_users ADD COLUMN IF NOT EXISTS admin_password_change_required BOOLEAN NOT NULL DEFAULT FALSE;
         ALTER TABLE app_users ADD COLUMN IF NOT EXISTS created_by_admin UUID REFERENCES app_users(id) ON DELETE SET NULL;
+        ALTER TABLE app_users ADD COLUMN IF NOT EXISTS room_number VARCHAR(40);
+        ALTER TABLE app_users ADD COLUMN IF NOT EXISTS floor VARCHAR(40);
+        ALTER TABLE app_users ADD COLUMN IF NOT EXISTS wing VARCHAR(80);
         ALTER TABLE app_users ALTER COLUMN email DROP NOT NULL;
         CREATE TABLE IF NOT EXISTS establishment_resident_accounts (
           resident_user_id UUID PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
@@ -154,6 +171,28 @@ function createAuthService(pool) {
         ALTER TABLE establishment_care_consent ENABLE ROW LEVEL SECURITY;
         ALTER TABLE establishment_care_entries ENABLE ROW LEVEL SECURITY;
         ALTER TABLE establishment_care_audit ENABLE ROW LEVEL SECURITY;
+        CREATE TABLE IF NOT EXISTS establishment_care_consultations (
+          id UUID PRIMARY KEY,
+          resident_user_id UUID NOT NULL,
+          establishment_user_id UUID NOT NULL,
+          user_id UUID NOT NULL,
+          user_name VARCHAR(120) NOT NULL,
+          user_role VARCHAR(16) NOT NULL CHECK (user_role IN ('senior', 'aidant', 'staff')),
+          created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS establishment_care_consultations_resident_idx
+          ON establishment_care_consultations (establishment_user_id, resident_user_id, created_at DESC, id DESC);
+        ALTER TABLE establishment_care_consultations ENABLE ROW LEVEL SECURITY;
+        CREATE OR REPLACE FUNCTION prevent_care_consultation_changes() RETURNS TRIGGER AS $$
+        BEGIN
+          RAISE EXCEPTION 'L’historique des consultations ne peut être modifié ni supprimé.'
+            USING ERRCODE = '55000';
+        END;
+        $$ LANGUAGE plpgsql;
+        DROP TRIGGER IF EXISTS care_consultations_immutable ON establishment_care_consultations;
+        CREATE TRIGGER care_consultations_immutable
+          BEFORE UPDATE OR DELETE OR TRUNCATE ON establishment_care_consultations
+          FOR EACH STATEMENT EXECUTE FUNCTION prevent_care_consultation_changes();
         CREATE TABLE IF NOT EXISTS establishment_profiles (
           user_id UUID PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
           name VARCHAR(120) NOT NULL,
@@ -1247,6 +1286,7 @@ function createAuthService(pool) {
       name: row.name,
       firstName: row.first_name || null,
       lastName: row.last_name || null,
+      ...(row.role === 'senior' ? { roomNumber: row.room_number || null, floor: row.floor || null, wing: row.wing || null } : {}),
       civility: row.civility || 'unspecified',
       hasAccountPhoto: row.has_account_photo === true,
       shareAccountPhoto: row.share_account_photo === true,
@@ -1588,9 +1628,13 @@ function createAuthService(pool) {
     }
   }
 
-  async function createEstablishmentResident(ownerId, { firstName, lastName, birthDate, password }, accountRole = 'senior') {
+  async function createEstablishmentResident(ownerId, { firstName, lastName, birthDate, password, roomNumber, floor, wing }, accountRole = 'senior') {
     await ensureSchema();
     if (!['senior', 'staff'].includes(accountRole)) throw new AuthError(400, 'Type de compte invalide.');
+    const location = validateResidentLocation({ roomNumber, floor, wing });
+    if (accountRole !== 'senior' && Object.values(location).some(Boolean)) {
+      throw new AuthError(400, 'La chambre, l’étage et l’aile concernent uniquement les résidents.');
+    }
     if (typeof firstName !== 'string' || typeof lastName !== 'string' ||
         !firstName.trim() || !lastName.trim() ||
         `${firstName.trim()} ${lastName.trim()}`.length > 120 ||
@@ -1616,9 +1660,10 @@ function createAuthService(pool) {
       if (!rows.length) throw new AuthError(403, 'Un abonnement actif est nécessaire pour créer un accès.');
       await client.query('INSERT INTO senior_profiles (id, name) VALUES ($1, $2)', [seniorId, name]);
       await client.query(
-        `INSERT INTO app_users (id, senior_id, name, first_name, last_name, email, role, password_salt, password_hash)
-         VALUES ($1, $2, $3, $4, $5, NULL, $6, $7, $8)`,
-        [userId, seniorId, name, firstName.trim(), lastName.trim(), accountRole, credentials.salt, credentials.hash]
+        `INSERT INTO app_users (id, senior_id, name, first_name, last_name, email, role, password_salt, password_hash, room_number, floor, wing)
+         VALUES ($1, $2, $3, $4, $5, NULL, $6, $7, $8, $9, $10, $11)`,
+        [userId, seniorId, name, firstName.trim(), lastName.trim(), accountRole, credentials.salt, credentials.hash,
+          location.roomNumber, location.floor, location.wing]
       );
       await client.query(
         `INSERT INTO establishment_resident_accounts (resident_user_id, establishment_user_id, identifier, birth_date)
@@ -1782,6 +1827,7 @@ function createAuthService(pool) {
       await client.query('BEGIN');
       const { rows } = await client.query(
         `SELECT u.id, u.senior_id, u.name, u.first_name, u.last_name, u.email, u.role, u.is_active,
+                u.room_number, u.floor, u.wing,
               u.verification_status,
               u.is_legal_guardian, u.guardian_verification_status,
               u.home_latitude, u.home_longitude, u.service_radius_km,
@@ -1820,6 +1866,7 @@ function createAuthService(pool) {
     await ensureSchema();
     const { rows } = await pool.query(
       `SELECT u.id, u.senior_id, u.name, u.first_name, u.last_name, u.email, u.role, u.is_active,
+              u.room_number, u.floor, u.wing,
               u.verification_status,
               u.is_legal_guardian, u.guardian_verification_status,
               u.home_latitude, u.home_longitude, u.service_radius_km,
@@ -2007,5 +2054,6 @@ module.exports = {
   createAuthService,
   hashPassword,
   validateTabletSettings,
+  validateResidentLocation,
   verifyPassword
 };

@@ -2510,7 +2510,7 @@
         const name = document.createElement('button');
         name.type = 'button';
         name.className = 'account-name';
-        name.textContent = account.name;
+        name.textContent = libellerCompteAdmin(account);
         name.setAttribute('aria-haspopup', 'dialog');
         name.setAttribute('aria-controls', 'admin-account-details');
         name.addEventListener('click', () => ouvrirFicheCompteAdmin(account.id));
@@ -2556,7 +2556,7 @@
         for (const account of people) {
           const item = document.createElement('li');
           const button = document.createElement('button');
-          button.type = 'button'; button.className = 'account-name'; button.textContent = account.name;
+          button.type = 'button'; button.className = 'account-name'; button.textContent = libellerCompteAdmin(account);
           button.addEventListener('click', () => ouvrirFicheCompteAdmin(account.id));
           item.append(button); list.append(item);
         }
@@ -2647,7 +2647,7 @@
       const body = document.getElementById('admin-account-details-body');
       const account = data.account;
       body.replaceChildren();
-      document.getElementById('admin-account-details-title').textContent = account.name;
+      document.getElementById('admin-account-details-title').textContent = libellerCompteAdmin(account);
       adminProfileFields(body, account);
       if (account.company) {
         const company = document.createElement('p');
@@ -3109,7 +3109,7 @@
         const name = document.createElement('button');
         name.type = 'button';
         name.className = 'account-name';
-        name.textContent = account.name;
+        name.textContent = libellerCompteAdmin(account);
         name.setAttribute('aria-haspopup', 'dialog');
         name.setAttribute('aria-controls', 'admin-account-details');
         name.addEventListener('click', () => ouvrirFicheCompteAdmin(account.id));
@@ -3999,6 +3999,14 @@
       }
     }
 
+    function libellerCompteAdmin(account) {
+      return [account.name,
+        account.roomNumber ? window.generationLiaisonTranslate('Chambre : {value}').replace('{value}', () => account.roomNumber) : '',
+        account.floor ? window.generationLiaisonTranslate('Étage : {value}').replace('{value}', () => account.floor) : '',
+        account.wing ? window.generationLiaisonTranslate('Aile : {value}').replace('{value}', () => account.wing) : ''
+      ].filter(Boolean).join(' · ');
+    }
+
     function createEstablishmentAccountForm(item) {
       const details = document.createElement('details');
       const summary = document.createElement('summary');
@@ -4034,6 +4042,19 @@
       const lastName = input('Nom ', 'text');
       firstName.maxLength = lastName.maxLength = 120;
       const birthDate = input('Date de naissance ', 'date');
+      const locationFields = ['roomNumber', 'floor', 'wing'].map((name, index) => {
+        const element = input(['Numéro de chambre (facultatif)', 'Étage (facultatif)', 'Aile (facultatif)'][index], 'text');
+        element.required = false;
+        element.maxLength = name === 'wing' ? 80 : 40;
+        element.name = name;
+        return element;
+      });
+      role.addEventListener('change', () => {
+        locationFields.forEach(element => {
+          element.disabled = role.value !== 'senior';
+          element.parentElement.hidden = element.disabled;
+        });
+      });
       const password = input('Mot de passe provisoire (12 caractères minimum) ', 'password');
       password.minLength = 12;
       password.maxLength = 256;
@@ -4056,9 +4077,11 @@
           const account = await adminRequest(`/api/admin/establishments/${encodeURIComponent(item.id)}/accounts`, {
             method: 'POST',
             body: { role: role.value, firstName: firstName.value.trim(), lastName: lastName.value.trim(),
-              birthDate: birthDate.value, password: password.value, confirmed: confirmed.checked }
+              birthDate: birthDate.value, password: password.value, confirmed: confirmed.checked,
+              ...(role.value === 'senior' ? Object.fromEntries(locationFields.map(element => [element.name, element.value.trim()])) : {}) }
           });
           form.reset();
+          locationFields.forEach(element => { element.disabled = false; element.parentElement.hidden = false; });
           status.textContent = window.generationLiaisonTranslate('Compte créé. Identifiant à remettre en privé : {identifier}. Transmettez aussi le mot de passe provisoire séparément.').replace('{identifier}', account.identifier);
         } catch (error) {
           status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de créer le compte.');

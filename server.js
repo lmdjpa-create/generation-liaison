@@ -4,7 +4,7 @@ const path = require('path');
 const { createHash, randomBytes, randomUUID, timingSafeEqual } = require('node:crypto');
 const { databaseCapacity, readContainerMemory } = require('./resource-capacity');
 const { Pool } = require('pg');
-const { AuthError, createAuthService, TERMS_VERSION, validateTabletSettings } = require('./auth');
+const { AuthError, createAuthService, TERMS_VERSION, validateTabletSettings, validateResidentLocation } = require('./auth');
 const { reviewAccountClosure } = require('./account-closure-review');
 const { isAiProviderConfigured } = require('./ai-provider');
 const { getServiceDistance } = require('./distance');
@@ -288,9 +288,12 @@ function requireAuth(req, res, next) {
         (['GET', 'POST'].includes(req.method) && req.path === '/api/establishment/contacts') ||
         (['PUT', 'DELETE'].includes(req.method) && /^\/api\/establishment\/contacts\/[0-9a-f-]+$/i.test(req.path)) ||
         (['GET', 'POST'].includes(req.method) && req.path === '/api/establishment/residents') ||
+        (req.method === 'GET' && /^\/api\/establishment\/residents\/[0-9a-f-]+\/care-history$/i.test(req.path)) ||
+        (req.method === 'PUT' && /^\/api\/establishment\/residents\/[0-9a-f-]+\/location$/i.test(req.path)) ||
         (req.method === 'POST' && /^\/api\/establishment\/residents\/[0-9a-f-]+\/reset-password$/i.test(req.path)) ||
         (['GET', 'POST'].includes(req.method) && req.path === '/api/establishment/staff') ||
         (req.method === 'POST' && req.path === '/api/establishment/announcements') ||
+        (req.method === 'GET' && req.path === '/api/establishment/announcements/recipients') ||
         (req.method === 'POST' && /^\/api\/establishment\/staff\/[0-9a-f-]+\/(reset-password|disable)$/i.test(req.path))
       )) {
         return res.status(403).json({ error: 'Cette fonction n’est pas disponible dans l’espace établissement.' });
@@ -2323,20 +2326,44 @@ app.post('/api/admin/announcements', requireAuth, requireAdmin, async (req, res)
   }
 });
 
+app.get('/api/establishment/announcements/recipients', requireAuth, async (req, res) => {
+  if (req.authUser.role !== 'establishment') return res.status(403).json({ error: 'Accès réservé à l’établissement.' });
+  try {
+    const { rows } = await pool.query(
+      `SELECT owner.id, (
+         SELECT COALESCE(json_agg(json_build_object('id', recipient.id, 'name', recipient.name, 'role', recipient.role,
+           'roomNumber', recipient.room_number, 'floor', recipient.floor, 'wing', recipient.wing)
+           ORDER BY recipient.name, recipient.id), '[]'::json)
+         FROM establishment_resident_accounts account JOIN app_users recipient ON recipient.id = account.resident_user_id
+         WHERE account.establishment_user_id = owner.id AND recipient.is_active AND recipient.role IN ('senior', 'staff')
+       ) AS recipients FROM app_users owner
+       WHERE owner.id = $1 AND owner.role = 'establishment' AND owner.is_active AND owner.establishment_subscription_active`,
+      [req.authUser.id]
+    );
+    if (!rows.length) return res.status(403).json({ error: 'L’abonnement de l’établissement doit être actif.' });
+    res.set('Cache-Control', 'private, no-store').json({ recipients: rows[0].recipients });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de charger les destinataires de l’établissement.');
+  }
+});
+
 app.post('/api/establishment/announcements', requireAuth, async (req, res) => {
   if (req.authUser.role !== 'establishment') {
     return res.status(403).json({ error: 'Accès réservé à l’établissement.' });
   }
-  const { audience, title, message } = req.body || {};
-  if (!validAnnouncement({ audience, title, message }, ['all', 'senior', 'staff'])) {
+  const { audience, title, message, recipientIds } = req.body || {};
+  if (!validAnnouncement({ audience, title, message }, ['all', 'senior', 'staff', 'selected']) ||
+      (recipientIds !== undefined && (!Array.isArray(recipientIds) || !recipientIds.length || !recipientIds.every(isValidUuid))) ||
+      (audience === 'selected' && recipientIds === undefined)) {
     return res.status(400).json({ error: 'Choisissez les destinataires et renseignez un titre et un message valides.' });
   }
+  const selectedIds = recipientIds === undefined ? null : [...new Set(recipientIds)];
   let client;
   try {
     client = await pool.connect();
     await client.query('BEGIN');
     const owner = await client.query(
-      `SELECT id FROM app_users WHERE id = $1 AND role = 'establishment'
+      `SELECT id, CURRENT_TIMESTAMP + INTERVAL '24 hours' AS expires_at FROM app_users WHERE id = $1 AND role = 'establishment'
        AND is_active = TRUE AND establishment_subscription_active = TRUE FOR UPDATE`,
       [req.authUser.id]
     );
@@ -2349,15 +2376,24 @@ app.post('/api/establishment/announcements', requireAuth, async (req, res) => {
        FROM establishment_resident_accounts account
        JOIN app_users recipient ON recipient.id = account.resident_user_id
        WHERE account.establishment_user_id = $1 AND recipient.is_active = TRUE
-         AND recipient.role = ANY($2::varchar[])`,
-      [req.authUser.id, audience === 'all' ? ['senior', 'staff'] : [audience]]
+         AND recipient.role = ANY($2::varchar[]) AND ($3::uuid[] IS NULL OR recipient.id = ANY($3))
+       ORDER BY recipient.name, recipient.id FOR SHARE OF account, recipient`,
+      [req.authUser.id, ['all', 'selected'].includes(audience) ? ['senior', 'staff'] : [audience], selectedIds]
     );
+    if (selectedIds && rows.length !== selectedIds.length) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'Un destinataire n’est plus accessible à votre établissement. Actualisez la liste.' });
+    }
+    if (!rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Aucun destinataire actif ne correspond à votre choix.' });
+    }
     const announcementId = randomUUID();
     for (const user of rows) {
       await insertAppNotification(client, user.id, 'establishment_announcement', title.trim(), message.trim(), 'establishment_announcement', announcementId);
     }
     await client.query('COMMIT');
-    res.status(201).json({ recipients: rows.length });
+    res.status(201).json({ recipients: rows.length, expiresAt: owner.rows[0].expires_at });
   } catch (error) {
     if (client) await client.query('ROLLBACK');
     sendApiError(res, error, 'Impossible d’envoyer le message de l’établissement.');
@@ -2369,15 +2405,27 @@ app.post('/api/establishment/announcements', requireAuth, async (req, res) => {
 app.get('/api/announcements', requireAuth, async (req, res) => {
   try {
     const { rows } = await pool.query(
-      `SELECT id, title, message, notification_type, read_at, created_at FROM app_notifications
-       WHERE user_id = $1 AND notification_type IN ('admin_announcement', 'establishment_announcement')
-       ORDER BY (read_at IS NULL) DESC, created_at DESC LIMIT 50`,
+      `WITH visible_announcements AS (
+         (SELECT id, title, message, notification_type, read_at, created_at
+          FROM app_notifications WHERE user_id = $1 AND notification_type = 'admin_announcement'
+          ORDER BY (read_at IS NULL) DESC, created_at DESC LIMIT 50)
+         UNION ALL
+         SELECT id, title, message, notification_type, read_at, created_at
+         FROM app_notifications WHERE user_id = $1 AND notification_type = 'establishment_announcement'
+           AND created_at > CURRENT_TIMESTAMP - INTERVAL '24 hours'
+       )
+       SELECT id, title, message, notification_type, read_at, created_at,
+          CASE WHEN notification_type = 'establishment_announcement' THEN created_at + INTERVAL '24 hours' END AS expires_at,
+          CASE WHEN notification_type = 'establishment_announcement'
+            THEN (EXTRACT(EPOCH FROM (created_at + INTERVAL '24 hours' - CURRENT_TIMESTAMP)) * 1000)::double precision END AS remaining_ms
+       FROM visible_announcements
+       ORDER BY (read_at IS NULL) DESC, created_at DESC`,
       [req.authUser.id]
     );
     res.set('Cache-Control', 'private, no-store');
     res.json({ announcements: rows.map(row => ({
       id: row.id, title: row.title, message: row.message, type: row.notification_type,
-      read: Boolean(row.read_at), createdAt: row.created_at
+      read: Boolean(row.read_at), createdAt: row.created_at, expiresAt: row.expires_at, remainingMs: row.remaining_ms
     })) });
   } catch (error) {
     sendApiError(res, error, 'Impossible de charger les messages de l’administration.');
@@ -2463,9 +2511,27 @@ app.get('/api/contacts', requireAuth, async (req, res) => {
               c.city, c.postal_code, (c.private_photo IS NOT NULL) AS has_private_photo,
               u.profile_photo_url AS photo_url,
               ((u.role = 'pro' OR u.share_account_photo) AND u.account_photo IS NOT NULL AND u.is_active) AS has_shared_photo,
-              u.premium_status, u.premium_until
+              u.premium_status, u.premium_until,
+              location.room_number AS "roomNumber", location.floor, location.wing
        FROM app_user_contacts c
        JOIN app_users u ON u.id = c.contact_user_id
+       LEFT JOIN LATERAL (
+         SELECT u.room_number, u.floor, u.wing WHERE u.role = 'senior' AND (
+           EXISTS (SELECT 1 FROM app_aidant_senior_links link WHERE link.aidant_user_id = $1
+             AND link.senior_profile_id = u.senior_id AND link.suspended_at IS NULL)
+           OR EXISTS (SELECT 1 FROM app_shared_directory directory WHERE directory.professional_user_id = $1
+             AND directory.senior_id = u.senior_id)
+           OR EXISTS (SELECT 1 FROM establishment_resident_accounts membership
+             WHERE membership.resident_user_id = u.id AND membership.establishment_user_id = $1)
+           OR EXISTS (SELECT 1 FROM establishment_resident_accounts staff_membership
+             JOIN app_users staff ON staff.id = staff_membership.resident_user_id AND staff.role = 'staff' AND staff.is_active
+             JOIN app_users owner ON owner.id = staff_membership.establishment_user_id AND owner.is_active AND owner.establishment_subscription_active
+             JOIN establishment_resident_accounts resident_membership ON resident_membership.establishment_user_id = owner.id
+             JOIN establishment_care_consent consent ON consent.resident_user_id = resident_membership.resident_user_id
+               AND consent.establishment_user_id = owner.id AND consent.consented_at IS NOT NULL AND consent.revoked_at IS NULL
+             WHERE staff.id = $1 AND resident_membership.resident_user_id = u.id)
+         )
+       ) location ON TRUE
        WHERE c.user_id = $1
        ORDER BY u.name ASC` ,
       [req.authUser.id]
@@ -2475,6 +2541,7 @@ app.get('/api/contacts', requireAuth, async (req, res) => {
         id: row.contact_user_id,
         contactId: row.contact_user_id,
         name: [row.first_name, row.last_name].filter(Boolean).join(' ') || row.nickname || row.name,
+        roomNumber: row.roomNumber, floor: row.floor, wing: row.wing,
         role: row.role,
         phone: row.phone || null,
         firstName: row.first_name || '',
@@ -2943,6 +3010,7 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
       ),
       pool.query(
         `SELECT user_account.id, user_account.name, user_account.email, user_account.role,
+                user_account.room_number, user_account.floor, user_account.wing,
                 user_account.is_active, user_account.verification_status,
                 user_account.premium_status, user_account.premium_until,
                 CASE WHEN user_account.role = 'staff' THEN COALESCE((
@@ -3142,6 +3210,7 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
         premiumActive: hasActivePremium(row),
         administrator: typeof row.email === 'string' && adminEmails.has(row.email.toLowerCase()),
         profileName: row.profile_name,
+        roomNumber: row.room_number, floor: row.floor, wing: row.wing,
         country: row.country,
         tabletStatus: row.tablet_status ?? 'unknown',
         tabletEmailUnconfirmed: Boolean(row.tablet_email_unconfirmed_at),
@@ -3215,6 +3284,7 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
 
 const administrativeAccountColumns = `
   account.id, account.name, account.email, account.role, account.is_active,
+  account.room_number, account.floor, account.wing,
   account.premium_status, account.premium_until, account.created_at,
   account.verification_status, account.verification_reviewed_at,
   account.is_legal_guardian, account.guardian_verification_status, account.guardian_reviewed_at,
@@ -3240,6 +3310,7 @@ function administrativeAccount(row) {
   return {
     id: row.id, profileId: row.profile_id, registered: Boolean(row.id),
     name: row.name ?? row.profile_name, email: row.email, role: row.role,
+    roomNumber: row.room_number, floor: row.floor, wing: row.wing,
     active: row.is_active, country: row.country, profileName: row.profile_name,
     createdAt: row.created_at, profileCreatedAt: row.profile_created_at, premiumStatus: row.premium_status,
     premiumActive: row.id ? hasActivePremium(row) : null,
@@ -5001,7 +5072,8 @@ app.get('/api/establishment/residents', requireAuth, async (req, res) => {
   if (req.authUser.role !== 'establishment') return res.status(403).json({ error: 'Accès réservé à l’établissement.' });
   try {
     const { rows } = await pool.query(
-      `SELECT u.id, u.first_name, u.last_name, account.identifier
+      `SELECT u.id, u.name, u.first_name, u.last_name, account.identifier,
+              u.room_number AS "roomNumber", u.floor, u.wing
        FROM establishment_resident_accounts account JOIN app_users u ON u.id = account.resident_user_id
        WHERE account.establishment_user_id = $1 AND u.is_active = TRUE AND u.role = 'senior' ORDER BY u.name, u.id`,
       [req.authUser.id]
@@ -5022,6 +5094,38 @@ app.post('/api/establishment/residents', requireAuth, async (req, res) => {
   }
 });
 
+app.put('/api/establishment/residents/:id/location', requireAuth, async (req, res) => {
+  if (req.authUser.role !== 'establishment') return res.status(403).json({ error: 'Accès réservé à l’établissement.' });
+  if (!isValidUuid(req.params.id)) return res.status(400).json({ error: 'Identifiant invalide.' });
+  let client;
+  try {
+    const location = validateResidentLocation(req.body || {});
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `SELECT resident.id FROM establishment_resident_accounts account
+       JOIN app_users owner ON owner.id = account.establishment_user_id
+       JOIN app_users resident ON resident.id = account.resident_user_id
+       WHERE owner.id = $1 AND owner.role = 'establishment' AND owner.is_active
+         AND owner.establishment_subscription_active AND resident.id = $2 AND resident.role = 'senior' AND resident.is_active
+       FOR UPDATE OF owner, account, resident`, [req.authUser.id, req.params.id]
+    );
+    if (!rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'Résident inaccessible ou abonnement inactif.' });
+    }
+    await client.query('UPDATE app_users SET room_number = $2, floor = $3, wing = $4 WHERE id = $1',
+      [req.params.id, location.roomNumber, location.floor, location.wing]);
+    await client.query('COMMIT');
+    res.set('Cache-Control', 'private, no-store').json(location);
+  } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    sendApiError(res, error, 'Impossible d’enregistrer la chambre, l’étage et l’aile.');
+  } finally {
+    if (client) client.release();
+  }
+});
+
 app.post('/api/establishment/residents/:id/reset-password', requireAuth, async (req, res) => {
   if (req.authUser.role !== 'establishment') return res.status(403).json({ error: 'Accès réservé à l’établissement.' });
   if (!isValidUuid(req.params.id)) return res.status(400).json({ error: 'Identifiant invalide.' });
@@ -5037,7 +5141,7 @@ app.get('/api/establishment/staff', requireAuth, async (req, res) => {
   if (req.authUser.role !== 'establishment') return res.status(403).json({ error: 'Accès réservé à l’établissement.' });
   try {
     const { rows } = await pool.query(
-      `SELECT u.id, u.first_name, u.last_name, account.identifier
+      `SELECT u.id, u.name, u.first_name, u.last_name, account.identifier
        FROM establishment_resident_accounts account JOIN app_users u ON u.id = account.resident_user_id
        WHERE account.establishment_user_id = $1 AND u.is_active = TRUE AND u.role = 'staff'
        ORDER BY u.name, u.id`, [req.authUser.id]
@@ -5189,7 +5293,7 @@ app.get('/api/care/residents', requireAuth, async (req, res) => {
   if (req.authUser.role !== 'staff') return res.status(403).json({ error: 'Accès réservé aux soignants.' });
   try {
     const { rows } = await pool.query(
-      `SELECT resident.id, resident.name
+      `SELECT resident.id, resident.name, resident.room_number AS "roomNumber", resident.floor, resident.wing
        FROM establishment_resident_accounts staff_link
        JOIN app_users staff ON staff.id = staff_link.resident_user_id AND staff.is_active AND staff.role = 'staff'
        JOIN app_users owner ON owner.id = staff_link.establishment_user_id AND owner.is_active
@@ -5339,6 +5443,14 @@ async function careEntries(req, res) {
       `INSERT INTO establishment_care_audit (id, resident_user_id, user_id, action) VALUES ($1, $2, $3, $4)`,
       [randomUUID(), target.id, req.authUser.id, isWrite ? `write_${kind}` : isDelete ? 'hide_message' : 'read']
     );
+    if (req.method === 'GET') {
+      await client.query(
+        `INSERT INTO establishment_care_consultations
+         (id, resident_user_id, establishment_user_id, user_id, user_name, user_role)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [randomUUID(), target.id, target.owner_id, req.authUser.id, req.authUser.name, req.authUser.role]
+      );
+    }
     await client.query('COMMIT');
     if (isDelete) return res.json({ deleted: true });
     if (isRead) return res.json({ read: true });
@@ -5358,6 +5470,65 @@ app.get('/api/care/entries', requireAuth, requireAidantSeniorContext, careEntrie
 app.post('/api/care/entries', requireAuth, requireAidantSeniorContext, careEntries);
 app.delete('/api/care/entries/:id', requireAuth, requireAidantSeniorContext, careEntries);
 app.patch('/api/care/entries/:id/read', requireAuth, requireAidantSeniorContext, careEntries);
+
+app.get('/api/establishment/residents/:id/care-history', requireAuth, async (req, res) => {
+  if (req.authUser.role !== 'establishment') {
+    return res.status(403).json({ error: 'Accès réservé à l’établissement.' });
+  }
+  const before = req.query.before;
+  if (!isValidUuid(req.params.id) || (before !== undefined && !isValidUuid(before))) {
+    return res.status(400).json({ error: 'Identifiant ou repère de l’historique invalide.' });
+  }
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const target = await client.query(
+      `SELECT resident.id
+       FROM establishment_resident_accounts account
+       JOIN app_users owner ON owner.id = account.establishment_user_id
+       JOIN app_users resident ON resident.id = account.resident_user_id
+       WHERE owner.id = $1 AND owner.role = 'establishment' AND owner.is_active
+         AND owner.establishment_subscription_active AND resident.id = $2 AND resident.role = 'senior'
+       FOR SHARE OF owner, account, resident`, [req.authUser.id, req.params.id]
+    );
+    if (!target.rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'Cet historique n’est pas accessible à votre établissement.' });
+    }
+    if (before) {
+      const cursor = await client.query(
+        `SELECT id FROM establishment_care_consultations
+         WHERE id = $1 AND establishment_user_id = $2 AND resident_user_id = $3`,
+        [before, req.authUser.id, req.params.id]
+      );
+      if (!cursor.rows.length) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'Repère de l’historique invalide.' });
+      }
+    }
+    const { rows } = await client.query(
+      `SELECT id, user_name, user_role, created_at
+       FROM establishment_care_consultations
+       WHERE establishment_user_id = $1 AND resident_user_id = $2
+         AND ($3::uuid IS NULL OR (created_at, id) <
+           (SELECT created_at, id FROM establishment_care_consultations WHERE id = $3))
+       ORDER BY created_at DESC, id DESC LIMIT 101`,
+      [req.authUser.id, req.params.id, before || null]
+    );
+    await client.query('COMMIT');
+    const consultations = rows.slice(0, 100);
+    res.set('Cache-Control', 'private, no-store').json({
+      consultations,
+      nextCursor: rows.length > 100 ? consultations[consultations.length - 1].id : null
+    });
+  } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    sendApiError(res, error, 'Impossible de charger l’historique des consultations.');
+  } finally {
+    if (client) client.release();
+  }
+});
 
 app.get('/api/admin/establishments', requireAuth, requireAdmin, async (req, res) => {
   try {
@@ -7089,7 +7260,7 @@ app.get('/api/aidant/seniors', requireAuth, async (req, res) => {
   }
   try {
     const { rows } = await pool.query(
-      `SELECT profile.id, profile.name
+      `SELECT profile.id, profile.name, senior.room_number AS "roomNumber", senior.floor, senior.wing
        FROM app_aidant_senior_links link
        JOIN app_users senior
          ON senior.senior_id = link.senior_profile_id
@@ -7102,7 +7273,7 @@ app.get('/api/aidant/seniors', requireAuth, async (req, res) => {
       [req.authUser.id]
     );
     res.set('Cache-Control', 'private, no-store');
-    res.json({ seniors: rows.map(row => ({ id: row.id, name: row.name })) });
+    res.json({ seniors: rows.map(row => ({ id: row.id, name: row.name, roomNumber: row.roomNumber, floor: row.floor, wing: row.wing })) });
   } catch (error) {
     sendApiError(res, error, 'Impossible de charger les profils seniors associés.');
   }
@@ -10493,7 +10664,7 @@ app.get('/api/intervention-tasks', requireAuth, async (req, res) => {
   try {
     const { rows } = await pool.query(
       `SELECT task.id, task.title, task.completed, to_char(task.due_date, 'YYYY-MM-DD') AS "dueDate",
-              senior.name AS "seniorName"
+              senior.name AS "seniorName", senior.room_number AS "roomNumber", senior.floor, senior.wing
        FROM app_shared_tasks task
        JOIN app_shared_directory entry ON entry.senior_id = task.senior_id
          AND entry.professional_user_id = task.assignee_user_id

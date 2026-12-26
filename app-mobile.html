@@ -85,10 +85,17 @@
         .public-agenda-link:hover { background: #10513c; }
         .local-health-demo-link[hidden], .local-location-demo-link[hidden], .local-location-demo-alert[hidden], #senior-lost-demo-link[hidden] { display: none; }
         .local-location-demo-link { gap: .6rem; flex-wrap: wrap; }
+        :is(#screen-establishment, #screen-aidant) .local-location-demo-link {
+            background: #a51d24; border-color: #a51d24; color: #fff;
+        }
+        :is(#screen-establishment, #screen-aidant) .local-location-demo-link:hover { background: #81171c; }
         .local-location-demo-alert { padding: .3rem .6rem; border: 2px solid #fff; border-radius: .4rem; background: #a51d24; color: #fff; font-weight: 800; }
-        #senior-lost-demo-link { display: flex; justify-content: center; box-sizing: border-box; width: 100%; min-height: 64px; margin: 12px 0; background: #a51d24; border-color: #a51d24; color: #fff; font-size: 1.2rem; text-align: center; }
-        #senior-lost-demo-link:hover { background: #7e1218; }
-        body.high-contrast #senior-lost-demo-link { background: #fff; border-color: #8d1515; color: #8d1515; }
+        #senior-sos-shortcut, #senior-lost-demo-link { display: flex; justify-content: center; box-sizing: border-box; width: 100%; min-height: 64px; margin: 12px 0; border-color: #a51d24; text-align: center; }
+        #senior-sos-shortcut { background: #a51d24; color: #fff; font-size: 1.2rem; }
+        #senior-sos-shortcut:hover { background: #7e1218; }
+        #senior-lost-demo-link { background: #fff0ee; color: #8d1515; }
+        #senior-lost-demo-link:hover { background: #f9dedb; }
+        body.high-contrast :is(#senior-sos-shortcut, #senior-lost-demo-link) { background: #fff; border-color: #8d1515; color: #8d1515; }
         .card { background: white; padding: 25px; border-radius: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); margin-top: 20px; text-align: center; }
         input, select, textarea { width: 100%; padding: 15px; margin-bottom: 15px; border: 2px solid #ddd; border-radius: 8px; box-sizing: border-box; font-size: 1rem; }
         textarea { height: 100px; resize: none; }
@@ -201,7 +208,8 @@
         .wellbeing-mood-choices { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
         .wellbeing-mood-choices button { flex: 1 1 7rem; min-height: 56px; padding: 10px; }
         #senior-today-visit, #senior-today-tasks { white-space: pre-line; font-weight: 700; overflow-wrap: anywhere; }
-        #senior-today-card, #senior-next-visit { border: 2px solid var(--brand); }
+        #senior-today-card, #senior-next-visit, #senior-weather-card,
+        #senior-discovery-card, #wellbeing-checkin-panel { border: 2px solid var(--brand); }
         :is(#senior-today-card, #aidant-today-card).has-daily-photo {
             box-sizing: border-box;
             min-height: 290px;
@@ -265,6 +273,17 @@
         #senior-daily-summary p:not(.helper-text) { font-size: 1.1rem; }
         .senior-disclosure > summary { cursor: pointer; font-weight: 700; padding: 10px 0; }
         #screen-aidant .senior-disclosure > summary { padding: 16px; border-radius: 12px; background: #2c3e50; color: white; }
+        #aidant-shared-shopping-details > summary,
+        #pro-shared-shopping-details > summary { display: flex; align-items: center; gap: 12px; list-style: none; }
+        #aidant-shared-shopping-details > summary::-webkit-details-marker,
+        #pro-shared-shopping-details > summary::-webkit-details-marker { display: none; }
+        #aidant-shared-shopping-details > summary::before,
+        #pro-shared-shopping-details > summary::before {
+            content: ""; flex: 0 0 auto; border-top: 6px solid transparent;
+            border-bottom: 6px solid transparent; border-left: 8px solid currentColor;
+        }
+        #aidant-shared-shopping-details[open] > summary::before,
+        #pro-shared-shopping-details[open] > summary::before { transform: rotate(90deg); }
         .senior-explanation > summary { color: #155e48; }
         #main-app-senior .senior-explanation > summary,
         #screen-aidant .senior-explanation > summary {
@@ -300,12 +319,25 @@
         .weather-widget details > summary { min-height: 44px; padding: 4px 12px; color: white !important; font-weight: 700; cursor: pointer; text-align: center; text-shadow: 0 1px 3px rgba(0,0,0,0.4); }
         .weather-widget ul { list-style: none; margin: 4px 0 0; padding: 0; text-align: left; }
         .weather-widget li { margin: 6px 0; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,0.25); color: white; font-weight: 600; }
-        .weather-widget .helper-text, .weather-widget .helper-text a { margin: 2px 0 0; font-size: 0.9375rem; color: rgba(255,255,255,0.9); }        .emergency-call-card > #emergency-call-heading { margin-bottom: 28px; }
-        #main-app-senior .emergency-call-card > .senior-explanation > summary { text-align: center; list-style-position: inside; min-height: 44px; padding: 8px 18px; }
-        #main-app-senior .emergency-call-card > .senior-explanation { margin: 0 0 8px; }
+        .weather-widget .helper-text, .weather-widget .helper-text a { margin: 2px 0 0; font-size: 0.9375rem; color: rgba(255,255,255,0.9); }
+        #emergency-call-heading { display: flex; align-items: center; justify-content: center; min-height: 56px; color: #8b1e25; cursor: pointer; text-align: center; }
+        #emergency-call-heading h2 { margin: 0; font-size: 1.4rem; }
+        #emergency-call-heading::after { content: "+"; margin-left: .6rem; font-size: 1.6rem; }
+        #emergency-call-details[open] > #emergency-call-heading::after { content: "−"; }
         .emergency-call-actions { display: flex; flex-wrap: wrap; gap: 10px; }
         .emergency-call-actions button { min-height: 52px; flex: 1 1 140px; background: #b42318; }
         .emergency-call-actions a { display: grid; min-height: 52px; flex: 1 1 180px; place-items: center; padding: 10px 12px; border-radius: 8px; background: #8b1e25; color: white; font-weight: bold; text-align: center; text-decoration: none; }
+        .emergency-call-actions.emergency-primary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+        #main-app-senior .emergency-primary > button, #main-app-senior .emergency-primary > details > summary,
+        #main-app-senior #urgent-aidant-start { box-sizing: border-box; width: 100%; min-height: 80px; padding: 14px 18px; font-size: 1.125rem; line-height: 1.3; }
+        .emergency-primary > details > summary { display: grid; place-items: center; border-radius: 12px; background: #981b1b; color: white; font-weight: bold; text-align: center; cursor: pointer; }
+        .emergency-primary > details > summary:focus-visible { outline: 3px solid #163b72; outline-offset: 3px; }
+        #senior-urgent-aidant { min-width: 0; }
+        .emergency-aidant-info { display: grid; gap: 8px; padding: 12px 0; }
+        .emergency-aidant-info p { margin: 0; }
+        #urgent-aidant-list:empty { display: none; }
+        #main-app-senior .form-card #urgent-aidant-refresh { min-height: 44px; padding: 8px; background: transparent; color: #681710; text-decoration: underline; }
+        @media (max-width: 480px) { .emergency-call-actions.emergency-primary { grid-template-columns: 1fr; } }
         .emergency-confirmation { margin-top: 12px; padding: 12px; border: 1px solid #e3a09b; border-radius: 10px; background: white; }
         .form-card h4 { margin: 0 0 12px; color: var(--primary); }
         .form-card input, .form-card select, .form-card textarea { margin-bottom: 10px; }
@@ -611,8 +643,39 @@
         .header-mobile { display: flex; flex-direction: column; gap: 2px; background: var(--brand-soft); color: var(--ink); border-radius: 18px; padding: 16px; box-shadow: 0 6px 18px rgba(31, 58, 77, 0.05); }
         .header-mobile h3 { color: var(--ink); }
         .header-mobile span { color: #3f6a5c; }
-        #professional-workspace > .header-mobile > h3,
-        #professional-workspace > .header-mobile > span { color: #fff; }
+        #professional-header, #staff-header { background: linear-gradient(120deg, #f3f9ff, #dcecf9); }
+        #professional-header > h3,
+        #professional-header > span,
+        #professional-header > p { color: #1b3d58; }
+        #staff-header > h2 { margin: 0; color: #1b3d58; overflow-wrap: anywhere; }
+        #staff-header[hidden] { display: none; }
+        #staff-carnet-information, #staff-display-settings, #establishment-display-settings { border: 2px solid #28658e; border-radius: 12px; padding: 12px; margin: 14px 0; }
+        :is(#staff-display-settings, #establishment-display-settings) { background: linear-gradient(120deg, #f3f9ff, #dcecf9); text-align: left; }
+        :is(#staff-display-settings, #establishment-display-settings) > summary { border: 0; color: #1b3d58; }
+        .display-settings-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+        .display-settings-actions > button { flex: 1 1 220px; margin: 0; min-width: 0; }
+        #aidant-care-card { border: 2px solid #28658e; border-radius: 16px; background: linear-gradient(120deg, #f3f9ff, #dcecf9); text-align: left; }
+        #aidant-care-card > details { border: 0; background: transparent; padding: 0; margin: 0; }
+        #aidant-care-card > details > summary { border: 0; background: transparent; color: #1b3d58; }
+        body.high-contrast #aidant-care-card { background: #fff; border-color: #000; color: #000; }
+        body.high-contrast #aidant-care-card > details > summary { color: #000; }
+        body.high-contrast :is(#staff-display-settings, #establishment-display-settings) { background: #fff; border-color: #000; color: #000; }
+        body.high-contrast :is(#staff-display-settings, #establishment-display-settings) > summary { color: #000; }
+        #staff-refresh-residents, #staff-logout { display: block; margin: 16px 0 14px; }
+        #staff-settings-shortcut, #staff-shortcuts > .action-tile { box-sizing: border-box; border: 2px solid #28658e; border-radius: 12px; padding: 14px 16px; margin: 0; min-width: 0; font-size: 1.125rem; font-weight: 700; overflow-wrap: anywhere; }
+        #staff-settings-shortcut { display: block; width: 100%; min-height: 64px; text-align: center; }
+        #staff-shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 16px 0 20px; }
+        #staff-shortcuts > .action-tile { min-height: 112px; justify-content: center; text-align: center; }
+        @media (max-width: 600px) {
+            #staff-shortcuts { grid-template-columns: 1fr; }
+            #staff-shortcuts > .action-tile { flex-direction: row; min-height: 80px; }
+            #staff-shortcuts .tile-icon { flex-shrink: 0; }
+        }
+        #professional-name { overflow-wrap: anywhere; }
+        #professional-header[hidden] { display: none; }
+        #pro-home-links, #staff-home-links { display: flex; gap: 12px; margin-bottom: 14px; }
+        #pro-home-links > a, #staff-home-links > a { flex: 1; min-width: 0; margin: 0; box-sizing: border-box; overflow-wrap: anywhere; }
+        #professional-header[hidden] + #pro-home-links .local-health-demo-link { display: none; }
         .nav-bar { border-radius: 0 0 22px 22px; box-shadow: 0 6px 18px rgba(31, 58, 77, 0.08); }
         .nav-item { color: #7a8f9d; }
         .nav-item.active { color: var(--brand-dark); font-weight: 700; }
@@ -622,7 +685,8 @@
         .calendar-event { background: var(--brand-soft); border-radius: 8px; }
         .visit-time { color: var(--brand-dark); }
         .next-visit-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; margin: 0 0 16px; padding: 18px; border-radius: 20px; color: white; background: linear-gradient(135deg, #34b087, var(--brand-dark)); box-shadow: 0 8px 20px rgba(31, 127, 97, 0.25); }
-        #aidant-followed-person { justify-content: center; text-align: center; }
+        #aidant-followed-person { justify-content: center; text-align: center; background: linear-gradient(135deg, #17684f, #0e4b39); }
+        #aidant-followed-person #senior-name-aidant { color: inherit; }
         #aidant-daily-summary-title { text-align: center; }
         #senior-next-visit .next-visit-text { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
         .next-visit-label { margin: 0 0 4px; font-size: 1.1rem; font-weight: 800; }
@@ -660,7 +724,10 @@
         }
         #pro-notifications-tile { width: 100%; }
         .tile-icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; font-size: 1.6rem; }
-        .aidant-greeting { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; }
+        .aidant-heading-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+        .aidant-greeting { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px; border: 2px solid var(--brand); border-radius: 20px; background: white; }
+        .aidant-greeting h2, #aidant-followed-person { overflow-wrap: anywhere; }
+        .aidant-heading-row #aidant-followed-person { min-width: 0; margin: 0; }
         .aidant-avatar { display: grid; place-items: center; flex: 0 0 52px; width: 52px; height: 52px; border-radius: 50%; background: var(--brand-soft); color: var(--brand-dark); font-size: 1.5rem; }
         .account-avatar { display: inline-grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; overflow: hidden; background: var(--brand-soft); font-size: 1.5rem; vertical-align: middle; }
         .account-avatar img { width: 100%; height: 100%; object-fit: cover; }
@@ -716,8 +783,23 @@
             }
         }
         #aidant-senior-content summary:focus-visible { outline: 3px solid #163b72; outline-offset: 3px; }
-        #screen-aidant #aidant-shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 14px; }
+        #screen-aidant #aidant-shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row dense; margin-bottom: 14px; }
         #screen-aidant #aidant-shortcuts .action-tile { min-height: 132px; justify-content: center; flex-direction: column; text-align: center; }
+        #aidant-services-card { grid-column: 2; margin: 0; padding: 0; min-width: 0; }
+        #screen-aidant #aidant-services-card { border-color: #0b4937; }
+        #aidant-services-card.aidant-tile-open { grid-column: 1 / -1; padding: 14px; }
+        #aidant-services-details > summary {
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            gap: 8px; min-height: 132px; height: 100%; text-align: center; overflow-wrap: anywhere;
+        }
+        #aidant-services-card.aidant-tile-open #aidant-services-details > summary { min-height: 80px; margin-bottom: 14px; }
+        #aidant-services-details summary:focus-visible { outline: 3px solid #163b72; outline-offset: 3px; }
+        #aidant-services-details .senior-explanation[data-help-enhanced] > summary { display: none; }
+        @media (hover: none) {
+            #aidant-services-details .senior-explanation[data-help-enhanced] > summary {
+                display: inline-flex; width: auto; min-height: 44px; padding: 10px 14px; font-size: 1rem;
+            }
+        }
         .daily-recipe-box { margin-top: 14px; padding: 16px; border: 2px solid #d5a548; border-radius: 14px; background: #fff5df; color: #253842; text-align: left; }
         .daily-recipe-box h3 { margin-top: 0; }
         #senior-daily-recipe .daily-recipe-box > h3:first-child,
@@ -732,13 +814,38 @@
         .recipe-search input { width: 100%; max-width: 420px; }
         .recipe-search-results { max-height: 300px; overflow-y: auto; padding-left: 1.5em; }
         .recipe-search-results button { text-align: left; margin: 4px 0; }
+        #aidant-discovery-choice-card :is(.discovery-choices, .discovery-actions) {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+            gap: 10px;
+        }
+        #aidant-discovery-choice-card :is(.discovery-choices, .discovery-actions) button { width: 100%; }
+        #aidant-recipe-search > summary {
+            display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px;
+            box-sizing: border-box; padding: 14px 18px; border-radius: 12px;
+            background: #e6f4ee; color: #155e48; font-weight: 700; text-align: center;
+            list-style: none; cursor: pointer;
+        }
+        #aidant-recipe-search > summary::-webkit-details-marker { display: none; }
+        #aidant-recipe-search > summary::before {
+            content: ""; flex: 0 0 auto; border-top: 6px solid transparent;
+            border-bottom: 6px solid transparent; border-left: 8px solid currentColor;
+        }
+        #aidant-recipe-search[open] > summary::before { transform: rotate(90deg); }
+        #aidant-recipe-query { box-sizing: border-box; max-width: 100%; }
+        #aidant-recipe-results {
+            display: grid; gap: 8px; list-style: none; padding: 0;
+        }
+        #aidant-recipe-results button { box-sizing: border-box; width: 100%; margin: 0; }
         .recipe-illustration { display: block; width: 100%; max-width: 440px; height: auto; border-radius: 12px; margin: 12px auto; }
+        .discovery-result .daily-photo { aspect-ratio: 3 / 2; }
         .discovery-result button { margin: 4px 8px 4px 0; }
         #aidant-respite, #aidant-respite > details > summary { text-align: center; }
         #aidant-respite > details > summary { list-style-position: inside; }
         @media (max-width: 300px) {
             #aidant-senior-content { grid-template-columns: 1fr; }
             #screen-aidant #aidant-shortcuts { grid-template-columns: 1fr; }
+            #aidant-services-card { grid-column: auto; }
         }
         #main-app-senior button, #main-app-senior .senior-disclosure > summary, #screen-aidant .senior-disclosure > summary,
         #main-app-senior .emergency-call-actions a {
@@ -849,7 +956,7 @@
             background: #17684f;
             color: white;
         }
-        :is(#main-app-senior, #screen-aidant, #screen-pro, #screen-settings) button.account-avatar {
+        :is(#main-app-senior, #screen-aidant, #screen-pro, #screen-staff, #screen-settings) button.account-avatar {
             box-sizing: border-box;
             width: 56px;
             height: 56px;
@@ -863,6 +970,27 @@
         #screen-settings .form-card .account-closure button { background: #8b1e25; }
         #screen-settings #settings-logout { width: 100%; margin: 0 0 14px; border: 2px solid #8b1e25; border-radius: 12px; background: white; color: #8b1e25; font-weight: 700; cursor: pointer; }
         :is(#screen-aidant, #screen-pro) .form-card .notification-actions button.decline { background: #8b1e25; }
+        #screen-aidant .form-card, #screen-aidant .header-mobile {
+            border: 2px solid var(--brand);
+        }
+        :is(#screen-pro, #screen-staff) .form-card, :is(#screen-pro, #screen-staff) .header-mobile {
+            border: 2px solid #28658e;
+        }
+        #screen-staff button, #screen-staff a.public-agenda-link, #screen-staff button.account-avatar {
+            box-sizing: border-box;
+            border: 2px solid #28658e;
+        }
+        #screen-pro button, #screen-pro a.public-agenda-link,
+        #screen-pro button.account-avatar {
+            box-sizing: border-box;
+            border: 2px solid #28658e;
+        }
+        :is(#screen-pro, #screen-staff) .form-card > details > summary { border: 0; }
+        #screen-aidant button, #screen-aidant summary, #screen-aidant a.public-agenda-link,
+        #screen-aidant button.account-avatar {
+            box-sizing: border-box;
+            border: 2px solid #0b4937;
+        }
         #screen-agenda :is(.calendar-toolbar, .calendar-day) button[aria-pressed="true"] {
             background: #17684f;
             color: white;
@@ -1086,31 +1214,46 @@
             color: #60431e;
             border-color: #ebdcc5;
         }
+        body.soft-workspace #aidant-services-card { background: linear-gradient(120deg, #f3f9ff, #dcecf9); }
+        body.soft-workspace #screen-aidant #aidant-services-details > summary {
+            background: transparent;
+            color: #1b3d58;
+            border: 0;
+        }
+        body.soft-workspace :is(#screen-pro, #screen-staff) :is(button, a.public-agenda-link, button.account-avatar) {
+            border: 2px solid #28658e;
+        }
         #guardian-header, #guardian-dashboard { display: none; }
         body.guardian-mode #guardian-header { display: flex; }
         body.guardian-mode #guardian-dashboard { display: block; }
         #aidant-shortcuts .guardian-shortcut-icon { display: none; }
         body.guardian-mode #screen-aidant #aidant-shortcuts { grid-template-columns: 1fr; }
+        body.guardian-mode #aidant-services-card { grid-column: auto; }
+        body.guardian-mode #aidant-services-card.aidant-tile-open { grid-column: 1 / -1; }
+        body.guardian-mode #aidant-services-details > summary { min-height: 64px; flex-direction: row; justify-content: flex-start; text-align: left; }
         body.guardian-mode #screen-aidant #aidant-shortcuts .action-tile {
             min-height: 64px; flex-direction: row; justify-content: flex-start; text-align: left;
         }
         body.guardian-mode #aidant-shortcuts .guardian-shortcut-icon { display: grid; }
         #guardian-summary { display: none; }
         body.guardian-mode #guardian-summary { display: block; }
+        body.guardian-mode .aidant-heading-row { grid-template-columns: 1fr; }
         body.guardian-mode #aidant-daily-summary { display: none; }
         body.guardian-mode #aidant-album-card, body.guardian-mode #aidant-journal-card, body.guardian-mode #aidant-followed-person, body.guardian-mode #aidant-respite,
         body.guardian-mode #aidant-discovery-choice-card { display: none; }
-        #guardian-profiles, body.guardian-mode #aidant-today-card { border: 1px solid #83a9c5; border-left: 5px solid #28658e; }
+        #screen-aidant #guardian-profiles, body.guardian-mode #aidant-today-card { border: 1px solid #83a9c5; border-left: 5px solid #28658e; }
         #guardian-profiles { color: #18352e; }
         #guardian-selected-profile:not(:empty), #guardian-person-name:not(:empty) {
             padding: 10px 12px; border: 1px solid #86b5a0; border-radius: 10px;
             background: #d7eee3; color: #174735; font-weight: 700;
         }
-        body.high-contrast #guardian-profiles { background: #fff; border-color: #000; color: #000; }
+        body.high-contrast #screen-aidant #guardian-profiles { background: #fff; border-color: #000; color: #000; }
         body.high-contrast.guardian-mode #aidant-today-card { border-color: #000; }
         body.high-contrast :is(#guardian-selected-profile, #guardian-person-name) { background: #fff; border-color: #000; color: #000; }
         #guardian-person-page { display: none; }
-        body.guardian-mode.guardian-profile-open #screen-aidant > :not(#guardian-person-page):not(#aidant-senior-content):not(#home-informations-aidant) { display: none !important; }
+        body.guardian-mode.guardian-profile-open #screen-aidant > :not(#guardian-person-page):not(#aidant-senior-content):not(#home-informations-aidant):not(#aidant-shortcuts) { display: none !important; }
+        body.guardian-mode.guardian-profile-open #aidant-shortcuts > button { display: none; }
+        body.guardian-mode.guardian-home-no-profile #aidant-services-card { display: none; }
         body.guardian-mode:not(.guardian-profile-open) #aidant-shared-shopping-card { display: none; }
         body.guardian-mode.guardian-home-no-profile #aidant-senior-content { display: none !important; }
         body.guardian-mode.guardian-profile-open #home-informations-aidant > :not(#aidant-shared-shopping-card):not(.local-location-demo-link) { display: none; }
@@ -1133,6 +1276,9 @@
             background: linear-gradient(120deg, #fff7f5, #f8dedb) !important;
             color: #812c27 !important;
             border: 1px solid #dfa8a2;
+        }
+        body.soft-workspace #screen-aidant button:nth-of-type(n):not(.decline, .btn-danger, [data-close-account]) {
+            border: 2px solid #0b4937;
         }
         body.soft-workspace .screen-container button.rating-pill.selected.rating-orange {
             box-shadow: inset 0 0 0 2px #a56400;
@@ -1241,6 +1387,20 @@
         }
         body.staff-mode #screen-settings > section:not(#louis-startup-settings):not(#staff-louis-panel) { display: none; }
         body.establishment-mode #screen-settings > section:not(#louis-startup-settings) { display: none; }
+        #screen-settings > h1 { text-align: center; margin: 12px 0 20px; }
+        #screen-settings > .form-card { border: 2px solid #28658e; border-radius: 16px; background: linear-gradient(120deg, #f3f9ff, #dcecf9); padding: 16px; margin: 18px 0; text-align: left; }
+        #screen-settings > .form-card > details { border: 0; background: transparent; margin: 0; padding: 0; }
+        #screen-settings > .form-card > details > summary,
+        body.senior-mode #screen-settings > .form-card:nth-of-type(n) > details.senior-tab-disclosure > summary { border: 0; border-radius: 12px; background: transparent; color: #1b3d58; margin: 0; }
+        #screen-settings .form-card p { margin: 12px 0; line-height: 1.6; }
+        #screen-settings .form-card button { border-radius: 12px; max-width: 100%; margin: 12px 0 0; overflow-wrap: anywhere; }
+        #screen-settings .form-card button + button { margin-left: 12px; max-width: calc(100% - 12px); }
+        body.high-contrast #screen-settings > .form-card { background: #fff; border-color: #000; color: #000; }
+        body.high-contrast #screen-settings > .form-card:nth-of-type(n) > details.senior-tab-disclosure > summary { color: #000; }
+        @media (max-width: 600px) {
+            #screen-settings .form-card button { width: 100%; }
+            #screen-settings .form-card button + button { margin-left: 0; max-width: 100%; }
+        }
         #louis-automatic-panel {
             position: fixed; right: 12px; bottom: 80px; z-index: 900;
             width: min(380px, calc(100% - 24px)); max-height: 70vh;
@@ -1265,7 +1425,7 @@
     </style>
     <link rel="stylesheet" href="/accessibility.css">
 </head>
-<body data-gl-home-toolbar>
+<body data-gl-home-toolbar data-gl-hide-toolbar-agenda>
 <a id="local-demo-banner" href="/demo-locale.html" hidden style="position:fixed;top:0;right:0;z-index:10000;padding:8px 12px;background:#563b00;color:#fff;font-weight:bold;border-radius:0 0 0 8px">Démonstration locale · changer de compte fictif</a>
 <script>
     window.localDemoVerification = Promise.resolve(false);
@@ -1621,43 +1781,8 @@
         <div id="interests-onboarding-senior" hidden></div>
         <h1 aria-live="polite" style="font-size: 2.2rem; margin-top: 10px;">Bonjour <span id="welcome-senior-name">Personne accompagnée</span> ! <button type="button" class="account-avatar" aria-label="Ajouter ou modifier ma photo de profil" onclick="ouvrirPhotoProfil()"><img alt="" hidden><span aria-hidden="true">🧑</span></button></h1>
         <div id="home-informations-senior" style="text-align:left;">
-            <a class="public-agenda-link" id="senior-lost-demo-link" href="#senior-lost-demo" aria-controls="senior-lost-demo" aria-expanded="false" onclick="ouvrirAidePerduFictive(event)" hidden>Je suis perdu — simulation</a>
-            <section class="form-card" id="senior-lost-demo" hidden aria-labelledby="senior-lost-demo-title">
-                <h2 id="senior-lost-demo-title" tabindex="-1">Je suis perdu — simulation fictive</h2>
-                <p><strong>Ceci est une simulation.</strong> Aucun proche ni directeur ne sera prévenu. Aucune position ne sera envoyée.</p>
-                <p>Pour une situation réelle, restez en sécurité et demandez de l’aide à une personne à proximité. En cas de danger, appelez le 112.</p>
-                <p>Vous pouvez écouter les explications. Les personnes autour de vous peuvent les entendre.</p>
-                <div id="senior-lost-demo-read"></div>
-                <div class="senior-lost-actions">
-                <button type="button" class="senior-lost-action" id="senior-lost-demo-route-button" aria-controls="senior-lost-demo-route" aria-expanded="false" onclick="montrerTrajetPerduFictif()">Voir un trajet fictif vers la maison</button>
-                <figure id="senior-lost-demo-route" hidden>
-                    <svg viewBox="0 0 480 200" role="img" aria-labelledby="senior-lost-demo-route-title" style="display:block;width:100%;max-width:30rem;height:auto;border:1px solid #81928a;border-radius:.6rem;background:#e9f1e7;">
-                        <title id="senior-lost-demo-route-title">Plan imaginaire entre une position fictive et une maison fictive</title>
-                        <path d="M75 100 H405" stroke="#fff" stroke-width="36" />
-                        <path d="M75 100 H405" stroke="#17684f" stroke-width="5" stroke-dasharray="10 8" />
-                        <circle cx="75" cy="100" r="13" fill="#17684f" stroke="#fff" stroke-width="3" />
-                        <path d="M375 94 L405 70 L435 94 V125 H375 Z" fill="#163b72" />
-                        <text x="75" y="160" text-anchor="middle" fill="#18352e" font-size="16">Position fictive</text>
-                        <text x="405" y="160" text-anchor="middle" fill="#18352e" font-size="16">Maison fictive</text>
-                    </svg>
-                    <figcaption>
-                        <strong>Départ : position fictive.</strong><br>
-                        <strong>Arrivée : maison fictive.</strong>
-                        <p>Adresse fictive : 12 allée du Nuage, 00000 Ville Imaginaire.</p>
-                        <p>Plan inventé, sans GPS : ce n’est pas un itinéraire réel. Ne l’utilisez pas pour vous déplacer.</p>
-                        <p>Écouter la description du plan fictif :</p>
-                        <div id="senior-lost-demo-route-read"></div>
-                    </figcaption>
-                </figure>
-                <button type="button" class="senior-lost-action" id="senior-lost-demo-simulate" onclick="simulerAidePerduFictive()">Simuler une demande à mon aidant</button>
-                <p>Cet exemple ne prévient personne.</p>
-                <p id="senior-lost-demo-status" role="status" aria-live="polite"></p>
-                <a class="senior-lost-emergency" href="tel:112">Danger réel : appeler le 112</a>
-                <button type="button" class="senior-lost-action" onclick="fermerAidePerduFictive(true)">Fermer la simulation</button>
-                </div>
-            </section>
+            <a class="public-agenda-link" id="senior-sos-shortcut" href="#emergency-call-heading" aria-controls="emergency-call-details" aria-label="SOS : afficher les choix de secours" onclick="ouvrirSectionSecoursSenior(); return false;">SOS</a>
             <div style="text-align:center;">
-                <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/?application=https%3A%2F%2Fgeneration-liaison.fr" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
                 <div style="font-size: 1.2rem; color: #7f8c8d; margin-bottom: 25px; font-weight: bold;" id="date-senior">Chargement...</div>
             </div>
             <section class="form-card weather-widget" id="senior-weather-card" aria-labelledby="senior-weather-title">
@@ -1668,6 +1793,9 @@
                 <details id="senior-weather-week" hidden><summary>Voir les prévisions de la semaine</summary><ul id="senior-weather-days"></ul></details>
                 <p class="helper-text">Prévisions fournies par <a href="https://www.visualcrossing.com/">Visual Crossing</a>.</p>
             </section>
+            <div style="text-align:center;">
+                <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/?application=https%3A%2F%2Fgeneration-liaison.fr" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
+            </div>
             <h2>Mes informations du jour</h2>
             <section class="form-card" id="senior-today-card">
                 <h2>Aujourd’hui</h2>
@@ -1694,7 +1822,7 @@
             <button type="button" onclick="ouvrirGestionAssociations()">Voir les demandes des aidants</button>
         </section>
         <p id="senior-home-links-status" role="status" aria-live="polite"></p>
-        <section class="form-card" aria-labelledby="senior-discovery-choice-title">
+        <section class="form-card" id="senior-discovery-card" aria-labelledby="senior-discovery-choice-title">
             <h2 id="senior-discovery-choice-title">Une idée pour vous</h2>
             <p>Choisissez librement une activité ou préparez un message à un proche.</p>
             <div id="senior-discovery-choices" class="discovery-choices"></div>
@@ -1833,87 +1961,6 @@
             <button type="button" class="action-tile" onclick="actionSenior('Alerte : Repas non reçu', 'meal_delivery')"><span class="tile-icon" aria-hidden="true" style="background:#fff0ee;">👎</span>Non, problème</button>
         </div>
         </section>
-        <section class="form-card emergency-call-card" aria-labelledby="emergency-call-heading">
-            <h2 id="emergency-call-heading" tabindex="-1" style="margin:0 0 28px; color:#8b1e25; text-align:center;">Besoin d’appeler les secours ?</h2>
-            <details class="senior-disclosure senior-explanation" data-help-for="[data-emergency-number]">
-                <summary>Explications sur l’appel</summary>
-                <div class="gl-help-bubble">
-                <p>Choisissez un numéro, puis confirmez. Les aidants actifs seront informés selon leurs préférences. Vous devrez lancer l’appel sur votre téléphone.</p>
-                <p>En cas de danger immédiat en France, vous pouvez appeler le 15 ou le 112. Après votre choix, une deuxième confirmation est obligatoire. Les aidants actifs enregistrés seront informés ; les SMS et e-mails dépendent de leurs préférences. L’application ouvre le composeur du téléphone, mais ne peut pas vérifier que l’appel a été passé ou abouti.</p>
-                </div>
-            </details>
-            <p class="helper-text">En France, utilisez ces numéros. Dans un autre pays, contactez les secours locaux.</p>
-            <div class="emergency-call-actions">
-                <button type="button" data-emergency-number="15">Appeler le 15</button>
-                <button type="button" data-emergency-number="112">Appeler le 112</button>
-            </div>
-            <form id="local-emergency-form" class="form-grid">
-                <label for="local-emergency-number">Autre numéro de secours local</label>
-                <p class="helper-text">Saisissez le numéro de secours que vous connaissez pour l’endroit où vous êtes. L’application ne détermine pas votre position ni le numéro local. Cet appel ne prévient pas vos aidants : vous devrez lancer l’appel sur votre téléphone.</p>
-                <input id="local-emergency-number" type="tel" inputmode="tel" maxlength="16" autocomplete="off" aria-describedby="local-emergency-status" oninput="actualiserNumeroSecoursLocal()">
-                <button type="submit">Ouvrir le téléphone avec ce numéro</button>
-                <p id="local-emergency-status" class="helper-text" role="status" aria-live="polite"></p>
-            </form>
-            <div id="emergency-call-confirmation" class="emergency-confirmation" hidden>
-                <h3 id="emergency-call-confirmation-title">Confirmer l’appel</h3>
-                <p>Confirmez pour préparer l’alerte aux aidants et ouvrir le téléphone. Lancez ensuite l’appel.</p>
-                <details class="senior-disclosure senior-explanation" data-help-for="#emergency-call-confirm-voice">
-                    <summary>Explications sur la confirmation vocale</summary>
-                    <div class="gl-help-bubble">
-                    <p class="helper-text">Pour confirmer par la voix, dites : « Je confirme l’appel d’urgence ». La confirmation vocale dépend du navigateur et peut être traitée par son fournisseur ; Génération Liaison ne conserve pas l’audio. Le bouton de confirmation reste disponible.</p>
-                    </div>
-                </details>
-                <div class="emergency-call-actions">
-                    <button type="button" id="emergency-call-confirm-click">Confirmer et ouvrir le téléphone</button>
-                    <button type="button" id="emergency-call-confirm-voice">Confirmer par la voix</button>
-                    <button type="button" id="emergency-call-cancel" style="background:#5b6573;">Annuler</button>
-                </div>
-            </div>
-            <p id="emergency-call-status" class="helper-text" role="status" aria-live="polite"></p>
-            <section id="senior-urgent-aidant" hidden aria-labelledby="urgent-aidant-title">
-              <h3 id="urgent-aidant-title">Appel urgent à mon aidant</h3>
-              <details class="senior-disclosure senior-explanation" data-help-for="#urgent-aidant-start">
-                <summary>Explications</summary>
-                <div class="gl-help-bubble">
-                  <p>Parlez avec votre aidant depuis cet appareil, par Internet (Wi-Fi ou données mobiles). Son téléphone reçoit un appel du service ; il entend votre nom au décrochage et doit appuyer sur 1 pour accepter. Sans réponse, le prochain aidant choisi est appelé.</p>
-                  <p>Gardez cette page ouverte et autorisez le microphone. La connexion et la réception ne sont pas garanties.</p>
-                </div>
-              </details>
-              <p>En cas de danger immédiat en France, appelez le 15 ou le 112 ; ailleurs, contactez les secours locaux.</p>
-              <div id="urgent-aidant-list"></div>
-              <div class="emergency-call-actions">
-                <button type="button" id="urgent-aidant-start" disabled>Appel urgent à mon aidant</button>
-                <button type="button" id="urgent-aidant-end" hidden>Raccrocher</button>
-                <button type="button" id="urgent-aidant-refresh">Actualiser les aidants disponibles</button>
-              </div>
-              <p id="urgent-aidant-status" role="status" aria-live="polite"></p>
-            </section>
-            <div id="emergency-call-next-action" class="emergency-confirmation" hidden>
-                <div class="emergency-call-actions">
-                    <a id="emergency-call-link" href="tel:112">Ouvrir le composeur</a>
-                </div>
-            </div>
-        </section>
-        <section class="form-card" id="senior-passport-section" style="text-align:left;">
-            <details id="senior-emergency-passport-details">
-              <summary>Passeport d’urgence imprimable</summary>
-              <p class="helper-text">Ajoutez les informations que vous souhaitez faire figurer. Elles restent dans cette page et ne sont pas enregistrées par l’application. Vérifiez le document et sa confidentialité avant de l’imprimer.</p>
-              <label for="senior-passport-address">Adresse du domicile</label>
-              <textarea id="senior-passport-address" maxlength="500" rows="2"></textarea>
-              <label for="senior-passport-allergies">Allergies ou alertes déclarées</label>
-              <textarea id="senior-passport-allergies" maxlength="800" rows="3"></textarea>
-              <label for="senior-passport-treatments">Traitements habituels (à vérifier)</label>
-              <textarea id="senior-passport-treatments" maxlength="800" rows="3"></textarea>
-              <label for="senior-passport-routines">Habitudes et informations utiles</label>
-              <textarea id="senior-passport-routines" maxlength="800" rows="3"></textarea>
-              <label for="senior-passport-providers">Professionnels et prestataires utiles</label>
-              <textarea id="senior-passport-providers" maxlength="800" rows="3"></textarea>
-              <button type="button" id="senior-passport-prepare">Préparer le passeport</button>
-              <button type="button" id="senior-passport-print" hidden>Imprimer / enregistrer en PDF</button>
-              <p id="senior-passport-status" role="status" aria-live="polite"></p>
-              <div id="senior-passport-preview" hidden></div>
-            </details>
-        </section>
         <section class="form-card" id="senior-key-contacts-section" style="text-align:left;">
           <details class="senior-disclosure" id="senior-key-contacts-details">
             <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🧑‍⚕️</span><span>Contacts utiles</span></summary>
@@ -1983,6 +2030,119 @@
         </section>
         <button type="button" id="senior-more-button" class="action-tile senior-action-tile" onclick="switchScreen('more')"><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">&#10133;</span>Proche : messages, contacts, jeux, album et journal</button>
         <button type="button" id="senior-pro-button" class="action-tile senior-action-tile" onclick="switchScreen('senior-pro')"><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">&#129658;</span>Pro : services, interventions, équipe, historique et tâches</button>
+        <section class="form-card emergency-call-card" aria-labelledby="emergency-call-heading">
+          <details id="emergency-call-details">
+            <summary id="emergency-call-heading" tabindex="-1"><h2>Besoin d’appeler les secours ?</h2></summary>
+            <p class="helper-text">En France, utilisez ces numéros. Dans un autre pays, contactez les secours locaux.</p>
+            <div class="emergency-call-actions emergency-primary">
+                <button type="button" data-emergency-number="112">Appeler le 112</button>
+                <button type="button" data-emergency-number="15">Appeler le 15</button>
+                <details id="senior-lost-guidance">
+                    <summary>Je suis perdu</summary>
+                    <p>Restez dans un endroit sûr et demandez de l’aide à une personne à proximité ou contactez un proche de confiance. En cas de danger immédiat, appelez les secours.</p>
+                    <p>Aucun proche n’est prévenu automatiquement et aucune position n’est envoyée.</p>
+                    <a class="public-agenda-link" id="senior-lost-demo-link" href="#senior-lost-demo" aria-controls="senior-lost-demo" aria-expanded="false" onclick="ouvrirAidePerduFictive(event)" hidden>Je suis perdu — simulation</a>
+                </details>
+                <section id="senior-urgent-aidant" aria-labelledby="urgent-aidant-start">
+                    <button type="button" id="urgent-aidant-start" disabled>Appel urgent à mon aidant</button>
+                </section>
+            </div>
+            <section class="form-card" id="senior-lost-demo" hidden aria-labelledby="senior-lost-demo-title">
+                <h2 id="senior-lost-demo-title" tabindex="-1">Je suis perdu — simulation fictive</h2>
+                <p><strong>Ceci est une simulation.</strong> Aucun proche ni directeur ne sera prévenu. Aucune position ne sera envoyée.</p>
+                <p>Pour une situation réelle, restez en sécurité et demandez de l’aide à une personne à proximité. En cas de danger, appelez le 112.</p>
+                <p>Vous pouvez écouter les explications. Les personnes autour de vous peuvent les entendre.</p>
+                <div id="senior-lost-demo-read"></div>
+                <div class="senior-lost-actions">
+                <button type="button" class="senior-lost-action" id="senior-lost-demo-route-button" aria-controls="senior-lost-demo-route" aria-expanded="false" onclick="montrerTrajetPerduFictif()">Voir un trajet fictif vers la maison</button>
+                <figure id="senior-lost-demo-route" hidden>
+                    <svg viewBox="0 0 480 200" role="img" aria-labelledby="senior-lost-demo-route-title" style="display:block;width:100%;max-width:30rem;height:auto;border:1px solid #81928a;border-radius:.6rem;background:#e9f1e7;">
+                        <title id="senior-lost-demo-route-title">Plan imaginaire entre une position fictive et une maison fictive</title>
+                        <path d="M75 100 H405" stroke="#fff" stroke-width="36" />
+                        <path d="M75 100 H405" stroke="#17684f" stroke-width="5" stroke-dasharray="10 8" />
+                        <circle cx="75" cy="100" r="13" fill="#17684f" stroke="#fff" stroke-width="3" />
+                        <path d="M375 94 L405 70 L435 94 V125 H375 Z" fill="#163b72" />
+                        <text x="75" y="160" text-anchor="middle" fill="#18352e" font-size="16">Position fictive</text>
+                        <text x="405" y="160" text-anchor="middle" fill="#18352e" font-size="16">Maison fictive</text>
+                    </svg>
+                    <figcaption>
+                        <strong>Départ : position fictive.</strong><br>
+                        <strong>Arrivée : maison fictive.</strong>
+                        <p>Adresse fictive : 12 allée du Nuage, 00000 Ville Imaginaire.</p>
+                        <p>Plan inventé, sans GPS : ce n’est pas un itinéraire réel. Ne l’utilisez pas pour vous déplacer.</p>
+                        <p>Écouter la description du plan fictif :</p>
+                        <div id="senior-lost-demo-route-read"></div>
+                    </figcaption>
+                </figure>
+                <button type="button" class="senior-lost-action" id="senior-lost-demo-simulate" onclick="simulerAidePerduFictive()">Simuler une demande à mon aidant</button>
+                <p>Cet exemple ne prévient personne.</p>
+                <p id="senior-lost-demo-status" role="status" aria-live="polite"></p>
+                <a class="senior-lost-emergency" href="tel:112">Danger réel : appeler le 112</a>
+                <button type="button" class="senior-lost-action" onclick="fermerAidePerduFictive(true)">Fermer la simulation</button>
+                </div>
+            </section>
+            <div class="emergency-aidant-info">
+                <p class="helper-text">L’appel utilise Internet et nécessite le microphone. La réception n’est pas garantie.</p>
+                <div id="urgent-aidant-list"></div>
+                <p id="urgent-aidant-status" role="status" aria-live="polite">Les appels urgents ne sont pas activés. Utilisez votre téléphone ou les secours.</p>
+                <div class="emergency-call-actions">
+                    <button type="button" id="urgent-aidant-end" hidden>Raccrocher</button>
+                    <button type="button" id="urgent-aidant-refresh">Actualiser les aidants disponibles</button>
+                </div>
+            </div>
+            <details>
+              <summary>Autre numéro de secours local</summary>
+              <form id="local-emergency-form" class="form-grid">
+                <label for="local-emergency-number">Autre numéro de secours local</label>
+                <p class="helper-text">Saisissez le numéro de secours que vous connaissez pour l’endroit où vous êtes. L’application ne détermine pas votre position ni le numéro local. Cet appel ne prévient pas vos aidants : vous devrez lancer l’appel sur votre téléphone.</p>
+                <input id="local-emergency-number" type="tel" inputmode="tel" maxlength="16" autocomplete="off" aria-describedby="local-emergency-status" oninput="actualiserNumeroSecoursLocal()">
+                <button type="submit">Ouvrir le téléphone avec ce numéro</button>
+                <p id="local-emergency-status" class="helper-text" role="status" aria-live="polite"></p>
+              </form>
+            </details>
+            <div id="emergency-call-confirmation" class="emergency-confirmation" hidden>
+                <h3 id="emergency-call-confirmation-title">Confirmer l’appel</h3>
+                <p>Confirmez pour préparer l’alerte aux aidants et ouvrir le téléphone. Lancez ensuite l’appel.</p>
+                <details class="senior-disclosure senior-explanation" data-help-for="#emergency-call-confirm-voice">
+                    <summary>Explications sur la confirmation vocale</summary>
+                    <div class="gl-help-bubble">
+                    <p class="helper-text">Pour confirmer par la voix, dites : « Je confirme l’appel d’urgence ». La confirmation vocale dépend du navigateur et peut être traitée par son fournisseur ; Génération Liaison ne conserve pas l’audio. Le bouton de confirmation reste disponible.</p>
+                    </div>
+                </details>
+                <div class="emergency-call-actions">
+                    <button type="button" id="emergency-call-confirm-click">Confirmer et ouvrir le téléphone</button>
+                    <button type="button" id="emergency-call-confirm-voice">Confirmer par la voix</button>
+                    <button type="button" id="emergency-call-cancel" style="background:#5b6573;">Annuler</button>
+                </div>
+            </div>
+            <p id="emergency-call-status" class="helper-text" role="status" aria-live="polite"></p>
+            <div id="emergency-call-next-action" class="emergency-confirmation" hidden>
+                <div class="emergency-call-actions">
+                    <a id="emergency-call-link" href="tel:112">Ouvrir le composeur</a>
+                </div>
+            </div>
+          </details>
+        </section>
+        <section class="form-card" id="senior-passport-section" style="text-align:left;">
+            <details id="senior-emergency-passport-details">
+              <summary>Passeport d’urgence imprimable</summary>
+              <p class="helper-text">Ajoutez les informations que vous souhaitez faire figurer. Elles restent dans cette page et ne sont pas enregistrées par l’application. Vérifiez le document et sa confidentialité avant de l’imprimer.</p>
+              <label for="senior-passport-address">Adresse du domicile</label>
+              <textarea id="senior-passport-address" maxlength="500" rows="2"></textarea>
+              <label for="senior-passport-allergies">Allergies ou alertes déclarées</label>
+              <textarea id="senior-passport-allergies" maxlength="800" rows="3"></textarea>
+              <label for="senior-passport-treatments">Traitements habituels (à vérifier)</label>
+              <textarea id="senior-passport-treatments" maxlength="800" rows="3"></textarea>
+              <label for="senior-passport-routines">Habitudes et informations utiles</label>
+              <textarea id="senior-passport-routines" maxlength="800" rows="3"></textarea>
+              <label for="senior-passport-providers">Professionnels et prestataires utiles</label>
+              <textarea id="senior-passport-providers" maxlength="800" rows="3"></textarea>
+              <button type="button" id="senior-passport-prepare">Préparer le passeport</button>
+              <button type="button" id="senior-passport-print" hidden>Imprimer / enregistrer en PDF</button>
+              <p id="senior-passport-status" role="status" aria-live="polite"></p>
+              <div id="senior-passport-preview" hidden></div>
+            </details>
+        </section>
     </div>
 </div>
 
@@ -2451,34 +2611,43 @@
         <button type="button" data-establishment-panel="establishment-contacts-panel" aria-expanded="false" aria-controls="establishment-contacts-panel" onclick="ouvrirActionEtablissement(this)">Gérer les coordonnées</button>
         <button type="button" data-establishment-panel="establishment-residents-panel" aria-expanded="false" aria-controls="establishment-residents-panel" onclick="ouvrirActionEtablissement(this)">Gérer les accès résidents</button>
         <button type="button" data-establishment-panel="establishment-staff-panel" aria-expanded="false" aria-controls="establishment-staff-panel" onclick="ouvrirActionEtablissement(this)">Gérer les comptes soignants</button>
-        <button type="button" data-establishment-panel="establishment-announcement-panel" aria-expanded="false" aria-controls="establishment-announcement-panel" onclick="ouvrirActionEtablissement(this)">Messages aux inscrits</button>
+        <button type="button" data-establishment-panel="establishment-announcement-panel" aria-expanded="false" aria-controls="establishment-announcement-panel" onclick="ouvrirActionEtablissement(this)">Messages de l’équipe et de l’établissement</button>
         <button type="button" data-establishment-panel="establishment-login-panel" aria-expanded="false" aria-controls="establishment-login-panel" onclick="ouvrirActionEtablissement(this)">Connexion résident ou soignant sans e-mail</button>
         <button type="button" data-establishment-panel="establishment-closure-panel" aria-expanded="false" aria-controls="establishment-closure-panel" onclick="ouvrirActionEtablissement(this)">Clôturer mon compte</button>
         <button type="button" onclick="deconnecterUtilisateur()">Déconnexion</button>
         </div>
-        <details class="senior-disclosure">
+        <details class="senior-disclosure" id="establishment-display-settings">
             <summary>Réglages d’affichage</summary>
             <p>La vue simplifiée est activée par défaut sur cet appareil et pour ce compte.</p>
+            <div class="display-settings-actions">
             <button type="button" class="simple-view-enable" onclick="changerVueSimplifiee(true)">Activer la vue simplifiée</button>
             <button type="button" class="simple-view-disable" onclick="changerVueSimplifiee(false)">Utiliser l’affichage standard</button>
+            </div>
         </details>
         <div id="establishment-tablet-settings"></div>
     </section>
     <section class="form-card" id="establishment-announcement-panel" hidden>
-        <h3>Messages aux inscrits</h3>
-        <p>La notification est envoyée uniquement aux comptes résidents et soignants actifs créés pour votre établissement. Les contacts ajoutés au répertoire ne sont pas inclus.</p>
+        <h3>Messages de l’équipe et de l’établissement</h3>
+        <p>Choisissez les personnes qui recevront le message parmi les résidents et soignants actifs rattachés à votre établissement. Il apparaît dans l’encart de leur profil pendant 24 heures après l’envoi, même s’il est marqué comme lu. Les simples contacts du répertoire ne sont pas inclus.</p>
         <form id="establishment-announcement-form" class="form-grid">
-            <label for="establishment-announcement-audience">Destinataires</label>
+            <label for="establishment-announcement-audience">Sélection rapide des destinataires</label>
             <select id="establishment-announcement-audience">
+                <option value="selected">Choisir des personnes</option>
                 <option value="all">Tous les comptes rattachés</option>
                 <option value="senior">Résidents</option>
                 <option value="staff">Soignants</option>
             </select>
+            <fieldset>
+                <legend>Personnes qui recevront le message</legend>
+                <p id="establishment-announcement-recipients-status" role="status" aria-live="polite"></p>
+                <div id="establishment-announcement-recipients" style="max-height:360px;overflow:auto;"></div>
+                <button type="button" onclick="chargerDestinatairesMessagesEtablissement()">Actualiser les destinataires</button>
+            </fieldset>
             <label for="establishment-announcement-title">Titre</label>
             <input id="establishment-announcement-title" maxlength="160" required>
             <label for="establishment-announcement-message">Message</label>
             <textarea id="establishment-announcement-message" maxlength="500" required></textarea>
-            <button type="submit">Envoyer la notification</button>
+            <button type="submit">Envoyer le message pour 24 heures</button>
             <p id="establishment-announcement-status" role="status" aria-live="polite"></p>
         </form>
     </section>
@@ -2589,6 +2758,9 @@
             <label for="establishment-resident-first-name">Prénom</label><input id="establishment-resident-first-name" required maxlength="120">
             <label for="establishment-resident-last-name">Nom</label><input id="establishment-resident-last-name" required maxlength="120">
             <label for="establishment-resident-birth-date">Date de naissance</label><input id="establishment-resident-birth-date" type="date" required>
+            <label for="establishment-resident-room-number">Numéro de chambre (facultatif)</label><input id="establishment-resident-room-number" maxlength="40">
+            <label for="establishment-resident-floor">Étage (facultatif)</label><input id="establishment-resident-floor" maxlength="40" placeholder="Ex. : rez-de-chaussée, 2">
+            <label for="establishment-resident-wing">Aile (facultatif)</label><input id="establishment-resident-wing" maxlength="80" placeholder="Ex. : Est, bâtiment B">
             <label for="establishment-resident-password">Mot de passe provisoire (12 caractères minimum)</label><input id="establishment-resident-password" type="password" minlength="12" maxlength="256" required autocomplete="new-password">
             <button type="submit">Créer l’accès résident</button>
         </form>
@@ -2621,11 +2793,15 @@
     </div>
 </div>
 <div id="screen-staff" class="screen-container">
-    <section class="form-card">
-        <h2>Espace soignant</h2>
-        <a class="public-agenda-link local-health-demo-link" href="/demo-locale.html#carnet-sante" hidden>🩺 Carnet de santé fictif</a>
+    <div class="header-mobile" id="staff-header" hidden>
+        <h2><span id="staff-name"></span> <button type="button" class="account-avatar" aria-label="Ajouter ou modifier ma photo de profil" onclick="ouvrirPhotoProfil()"><img alt="" hidden><span aria-hidden="true">🧑</span></button></h2>
+    </div>
+    <div id="staff-home-links">
         <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/?application=https%3A%2F%2Fgeneration-liaison.fr" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
-        <button type="button" onclick="switchScreen('settings')">Plus — Réglages</button>
+        <a class="public-agenda-link local-health-demo-link" href="/demo-locale.html#carnet-sante" hidden>🩺 Carnet de santé fictif</a>
+    </div>
+    <section class="form-card">
+        <button type="button" id="staff-settings-shortcut" onclick="switchScreen('settings')">Plus — Réglages</button>
         <div id="staff-shortcuts" class="action-tiles">
             <button type="button" class="action-tile" onclick="chargerResidentsSoignant(); document.getElementById('care-staff-resident').focus()"><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">👥</span><span>Résidents</span></button>
             <button type="button" class="action-tile" onclick="chargerCarnetEtablissement('staff'); document.getElementById('care-staff-status').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'})"><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">📒</span><span>Carnet</span></button>
@@ -2633,11 +2809,11 @@
             <button type="button" class="action-tile" onclick="document.getElementById('care-staff-qr-details').open = true; document.getElementById('care-staff-qr-details').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'})"><span class="tile-icon" aria-hidden="true" style="background:#fff1d8;">▦</span><span>QR carnet</span></button>
             <button type="button" class="action-tile" onclick="document.getElementById('staff-louis-details').open = true; document.getElementById('staff-louis-details').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'})"><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🤝</span><span>Lia</span></button>
         </div>
-        <details class="senior-disclosure" data-close-on-mouse-leave>
+        <details class="senior-disclosure" id="staff-carnet-information" data-close-on-mouse-leave>
             <summary>Informations sur le carnet et les messages</summary>
             <p>Ce carnet de liaison est réservé aux nouvelles du quotidien : ne saisissez pas de données de santé, de traitement ou de notes familiales privées. Les nouvelles sont visibles par le résident et ses proches associés. Les messages sont visibles par les proches associés et tous les soignants autorisés, mais pas par le résident.</p>
         </details>
-        <button type="button" onclick="chargerResidentsSoignant()">Actualiser les résidents autorisés</button>
+        <button type="button" id="staff-refresh-residents" onclick="chargerResidentsSoignant()">Actualiser les résidents autorisés</button>
         <label for="care-staff-resident">Résident</label><select id="care-staff-resident"><option value="">Choisir un résident</option></select>
         <button type="button" onclick="chargerCarnetEtablissement('staff')">Afficher le carnet</button>
         <details id="care-staff-qr-details">
@@ -2710,12 +2886,14 @@
                 <button type="button" class="lia-close-button" onclick="fermerAccueilLouis()">Fermer Lia</button>
             </details>
         </section>
-        <button type="button" onclick="deconnecterUtilisateur()">Déconnexion</button>
-        <details class="senior-disclosure">
+        <button type="button" id="staff-logout" onclick="deconnecterUtilisateur()">Déconnexion</button>
+        <details class="senior-disclosure" id="staff-display-settings">
             <summary>Réglages d’affichage</summary>
             <p>La vue simplifiée est activée par défaut sur cet appareil et pour ce compte.</p>
+            <div class="display-settings-actions">
             <button type="button" class="simple-view-enable" onclick="changerVueSimplifiee(true)">Activer la vue simplifiée</button>
             <button type="button" class="simple-view-disable" onclick="changerVueSimplifiee(false)">Utiliser l’affichage standard</button>
+            </div>
         </details>
     </section>
 </div>
@@ -2738,24 +2916,24 @@
     </section>
     <div id="interests-onboarding-aidant" hidden></div>
     <div class="header-mobile" id="guardian-header"><h2>Espace tuteur légal</h2></div>
-    <div class="aidant-greeting">
+    <div class="aidant-heading-row">
+      <div class="aidant-greeting">
         <button type="button" class="account-avatar aidant-avatar" aria-label="Ajouter ou modifier ma photo de profil" onclick="ouvrirPhotoProfil()"><img alt="" hidden><span aria-hidden="true">🧑</span></button>
         <div>
             <h2>Bonjour <span id="welcome-aidant-name">!</span></h2>
         </div>
-        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/?application=https%3A%2F%2Fgeneration-liaison.fr" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
+      </div>
+      <div class="header-mobile next-visit-card" id="aidant-followed-person" style="flex-direction:row;">
+        <div>
+            <p class="next-visit-label">Suivi de <span id="senior-name-aidant">Senior</span></p>
+            <p class="next-visit-text">Espace Proches 👨‍👩‍👧‍👦</p>
+        </div>
+      </div>
     </div>
     <div id="home-informations-aidant">
-        <a class="public-agenda-link local-health-demo-link" href="/demo-locale.html#carnet-sante" hidden>🩺 Carnet de santé fictif</a>
+        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/?application=https%3A%2F%2Fgeneration-liaison.fr" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
+        <a class="public-agenda-link local-health-demo-link" href="/demo-locale.html#carnet-sante" hidden>🩺 Carnet de la personne suivie — démonstration fictive</a>
         <a class="public-agenda-link local-location-demo-link" href="/demo-locale.html#retrouver-personne" hidden>Retrouver une personne — démonstration fictive <span class="local-location-demo-alert" role="status" aria-live="polite" hidden>Alerte fictive en cours</span></a>
-        <section class="form-card" id="aidant-shared-shopping-card">
-          <details class="senior-disclosure" id="aidant-shared-shopping-details">
-            <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">🛒</span>Listes de courses partagées</summary>
-            <p class="helper-text">Les seniors vous ont autorisé à consulter et modifier ces listes. Les changements sont synchronisés avec les autres personnes autorisées.</p>
-            <p id="aidant-shared-shopping-status" role="status" aria-live="polite"></p>
-            <div id="aidant-shared-shopping-lists"></div>
-          </details>
-        </section>
         <section class="form-card weather-widget" id="aidant-weather-card" aria-labelledby="aidant-weather-title">
             <h2 id="aidant-weather-title">Météo</h2>
             <div class="weather-hero" id="aidant-weather-hero" hidden><span class="weather-icon" id="aidant-weather-icon" aria-hidden="true"></span><span class="weather-temp" id="aidant-weather-temp"></span></div>
@@ -2763,6 +2941,14 @@
             <button type="button" onclick="chargerMeteo('aidant')">Actualiser</button>
             <details id="aidant-weather-week" hidden><summary>Voir les prévisions de la semaine</summary><ul id="aidant-weather-days"></ul></details>
             <p class="helper-text">Prévisions fournies par <a href="https://www.visualcrossing.com/">Visual Crossing</a>.</p>
+        </section>
+        <section class="form-card" id="aidant-shared-shopping-card">
+          <details class="senior-disclosure" id="aidant-shared-shopping-details">
+            <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">🛒</span>Listes de courses partagées</summary>
+            <p class="helper-text">Les seniors vous ont autorisé à consulter et modifier ces listes. Les changements sont synchronisés avec les autres personnes autorisées.</p>
+            <p id="aidant-shared-shopping-status" role="status" aria-live="polite"></p>
+            <div id="aidant-shared-shopping-lists"></div>
+          </details>
         </section>
         <h2>Mes informations du jour</h2>
         <section class="form-card" id="aidant-today-card" aria-labelledby="aidant-daily-summary-title">
@@ -2815,17 +3001,23 @@
         <p>Votre demande marque votre accord ; la personne doit l’accepter. Tuteur légal : contactez l’administration.</p>
         <button type="button" onclick="ouvrirGestionAssociations()">Gérer mes profils accompagnés</button>
     </section>
-    <div class="header-mobile next-visit-card" id="aidant-followed-person" style="flex-direction:row;">
-        <div>
-            <p class="next-visit-label">Suivi de <span id="senior-name-aidant">Senior</span></p>
-            <p class="next-visit-text">Espace Proches 👨‍👩‍👧‍👦</p>
-        </div>
-    </div>
     <div id="aidant-shortcuts" class="action-tiles">
         <button type="button" id="aidant-notifications-tile" class="action-tile" onclick="ouvrirNotifications()"><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">💬</span>Messages</button>
         <button type="button" class="action-tile" onclick="ouvrirAgenda()"><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">📅</span>Agenda</button>
         <button type="button" class="action-tile" onclick="ouvrirGestionAssociations()"><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">👥</span><span>Profils accompagnés</span></button>
         <button type="button" id="aidant-tasks-shortcut" class="action-tile" hidden onclick="ouvrirRaccourciAidant('aidant-tasks-details')"><span class="tile-icon guardian-shortcut-icon" aria-hidden="true" style="background:#fff1d8;">✅</span>Tâches partagées</button>
+        <section class="form-card" id="aidant-services-card" hidden>
+          <details class="senior-disclosure" id="aidant-services-details">
+            <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">🏠</span>Services du quotidien</summary>
+            <details class="senior-disclosure senior-explanation" data-help-for="#aidant-services-details > summary">
+              <summary>Explications</summary>
+              <div class="gl-help-bubble">
+                <p class="helper-text">Repas, coiffure et ménage à domicile. Cet espace est distinct du suivi des soins et ne transmet aucune donnée médicale aux prestataires. Les demandes doivent être confirmées par le partenaire ; les tarifs et paiements restent à définir.</p>
+              </div>
+            </details>
+            <div id="aidant-service-area" aria-live="polite">Chargement des services…</div>
+          </details>
+        </section>
         <button type="button" id="aidant-news-shortcut" class="action-tile" hidden onclick="ouvrirRaccourciAidant('aidant-checkins-details')"><span class="tile-icon guardian-shortcut-icon" aria-hidden="true" style="background:#e6f4ee;">💚</span>Nouvelles partagées</button>
     </div>
     <section class="form-card" id="aidant-respite">
@@ -2861,9 +3053,9 @@
         </details>
     </section>
     <div id="aidant-senior-content" style="display:none;">
-    <section class="form-card">
+    <section class="form-card" id="aidant-care-card">
       <details class="senior-disclosure" id="aidant-care-details">
-        <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">📒</span>Carnet de l’établissement</summary>
+        <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">📒</span>Carnet de la personne suivie</summary>
         <details class="senior-disclosure senior-explanation" data-help-for="#aidant-care-refresh">
           <summary>Explications</summary>
           <div class="gl-help-bubble">
@@ -3037,18 +3229,6 @@
         </form>
       </details>
     </section>
-    <section class="form-card">
-      <details class="senior-disclosure" id="aidant-services-details">
-        <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">🏠</span>Services du quotidien</summary>
-        <details class="senior-disclosure senior-explanation" data-help-for="#aidant-services-details > summary">
-          <summary>Explications</summary>
-          <div class="gl-help-bubble">
-            <p class="helper-text">Repas, coiffure et ménage à domicile. Cet espace est distinct du suivi des soins et ne transmet aucune donnée médicale aux prestataires. Les demandes doivent être confirmées par le partenaire ; les tarifs et paiements restent à définir.</p>
-          </div>
-        </details>
-        <div id="aidant-service-area" aria-live="polite">Chargement des services…</div>
-      </details>
-    </section>
     <section class="form-card" id="aidant-daily-recipe">
       <details class="senior-disclosure">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">🌼</span>Mes découvertes du jour</summary>
@@ -3068,7 +3248,13 @@
 
 <!-- 🩺 3. INTERFACE PROFESSIONNEL -->
 <div id="screen-pro" class="screen-container" style="background-color: var(--pro-bg);">
-    <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/?application=https%3A%2F%2Fgeneration-liaison.fr" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
+    <div class="header-mobile" id="professional-header" hidden>
+        <h3 style="margin:0;"><span id="professional-name"></span> <button type="button" class="account-avatar" aria-label="Ajouter ou modifier ma photo de profil" onclick="ouvrirPhotoProfil()"><img alt="" hidden><span aria-hidden="true">🧑</span></button></h3>
+    </div>
+    <div id="pro-home-links">
+        <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/?application=https%3A%2F%2Fgeneration-liaison.fr" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
+        <a class="public-agenda-link local-health-demo-link" href="/demo-locale.html#carnet-sante" hidden>🩺 Carnet de santé fictif</a>
+    </div>
     <section class="form-card" id="professional-verification-panel" style="display:none;">
         <h3>Vérification de votre dossier intervenant</h3>
         <p id="professional-verification-message" class="helper-text" aria-live="polite">Votre dossier est en attente de vérification manuelle. L’accès à l’espace intervenant sera ouvert après validation.</p>
@@ -3082,10 +3268,6 @@
         </form>
     </section>
     <div id="professional-workspace">
-    <a class="public-agenda-link local-health-demo-link" href="/demo-locale.html#carnet-sante" hidden>🩺 Carnet de santé fictif</a>
-    <div class="header-mobile" style="background: #34495e;">
-        <h3 style="margin:0;">Espace intervenants <button type="button" class="account-avatar" aria-label="Ajouter ou modifier ma photo de profil" onclick="ouvrirPhotoProfil()"><img alt="" hidden><span aria-hidden="true">🧑</span></button></h3>
-    </div>
     <div id="home-informations-pro">
         <section class="form-card">
           <details class="senior-disclosure" id="pro-shared-shopping-details">
@@ -3108,7 +3290,6 @@
             <div id="notification-opened-pro" aria-live="polite"></div>
             <div id="notifications-pro" aria-live="polite"></div>
             <p id="pro-summary-following" role="status">Chargement des étapes d’intervention…</p>
-            <p class="helper-text">Suivi de l’équipe limité aux 100 dernières étapes sur 30 jours et 100 visites entre 30 jours avant et 30 jours après aujourd’hui. Une visite terminée ne précise pas les tâches réalisées.</p>
         </section>
     </div>
     <section class="form-card" id="pro-workspace-information">
@@ -4666,7 +4847,7 @@
 
                 const info = document.createElement('div');
                 info.style.flex = '1';
-                info.append(makeTextElement('strong', contact.name || 'Contact'));
+                info.append(makeTextElement('strong', libellerPersonne(contact, contact.name || 'Contact')));
                 info.append(document.createElement('br'));
                 info.append(makeTextElement('span', window.generationLiaisonTranslate(contact.role || 'Contact'), 'helper-text'));
                 header.append(info);
@@ -5036,6 +5217,7 @@
 
     function ouvrirSectionSecoursSenior() {
         if (connectedUser?.role !== 'senior') return;
+        document.getElementById('emergency-call-details').open = true;
         const heading = document.getElementById('emergency-call-heading');
         heading.focus({ preventScroll: true });
         heading.closest('.emergency-call-card')?.scrollIntoView({
@@ -6497,12 +6679,20 @@
         clearInterval(announcementRefreshTimer);
         announcementRefreshTimer = null;
         announcementLoadId++;
+        chargerMessagesAdministration.expiryState?.timers.forEach(clearTimeout);
+        chargerMessagesAdministration.expiryState = null;
         document.getElementById('admin-announcements').hidden = true;
         document.getElementById('admin-announcements-list').replaceChildren();
         associationLoadId++;
         document.getElementById('senior-home-links').hidden = true;
         document.getElementById('senior-home-links-status').textContent = '';
         document.getElementById('aidant-home-links').hidden = true;
+        document.getElementById('aidant-services-card').hidden = true;
+        if (connectedUser?.id !== user.id || connectedUser?.role !== user.role) {
+            serviceFamilyLoadIds.aidant++;
+            document.getElementById('aidant-service-area').replaceChildren();
+            document.getElementById('aidant-services-details').open = false;
+        }
         document.getElementById('guardian-profiles').hidden = true;
         document.getElementById('guardian-profile-buttons').replaceChildren();
         document.getElementById('guardian-selected-profile').textContent = '';
@@ -6552,6 +6742,9 @@
             document.getElementById('aidant-task-reminders-status').textContent = '';
         }
         connectedUser = user;
+        document.getElementById('staff-header').hidden = user.role !== 'staff' || !!user.passwordChangeRequired;
+        document.getElementById('staff-name').textContent =
+            user.role === 'staff' ? (user.name || user.firstName || '') : '';
         urgentCallUi?.setSession(user);
         lostPersonUi?.setSession(user);
         currentUser = user;
@@ -6652,6 +6845,9 @@
         document.getElementById('aidant-no-senior-panel').style.display = 'none';
         document.getElementById('professional-workspace').style.display =
             pendingAccess ? 'none' : 'block';
+        document.getElementById('professional-header').hidden = user.role !== 'pro' || pendingAccess;
+        document.getElementById('professional-name').textContent =
+            user.role === 'pro' ? (user.name || user.firstName || '') : '';
         ['senior', 'aidant', 'pro'].forEach(role => {
             document.getElementById(`notifications-panel-${role}`).style.display =
                 role === user.role && !pendingAccess ? 'block' : 'none';
@@ -6736,6 +6932,7 @@
             document.getElementById('aidant-senior-selector').style.display = hasSenior ? 'block' : 'none';
             document.getElementById('aidant-daily-summary').hidden = !hasSenior;
             document.getElementById('aidant-tasks-shortcut').hidden = !hasSenior;
+            document.getElementById('aidant-services-card').hidden = !hasSenior;
             document.getElementById('aidant-news-shortcut').hidden = !hasSenior;
             document.getElementById('aidant-no-senior-panel').style.display = hasSenior ? 'none' : 'block';
             document.getElementById('aidant-senior-content').style.display = hasSenior ? 'grid' : 'none';
@@ -6860,7 +7057,7 @@
             if (!isCurrentView()) return false;
             const select = document.getElementById('aidant-senior-select');
             const isGuardian = connectedUser.isLegalGuardian === true && connectedUser.guardianVerificationStatus === 'approved';
-            const options = result.seniors.map(senior => new Option(senior.name, senior.id));
+            const options = result.seniors.map(senior => new Option(libellerPersonne(senior), senior.id));
             select.replaceChildren(...(isGuardian ? [new Option(window.generationLiaisonTranslate('Accueil'), ''), ...options] : options));
             let home;
             if (isGuardian) {
@@ -6886,13 +7083,13 @@
             select.value = activeSeniorProfileId;
             if (activeSeniorProfileId) localStorage.setItem('generation-liaison-active-senior', activeSeniorProfileId);
             else localStorage.removeItem('generation-liaison-active-senior');
-            document.getElementById('senior-name-aidant').textContent =
-                result.seniors.find(senior => senior.id === activeSeniorProfileId)?.name || '';
+            const selectedSenior = result.seniors.find(senior => senior.id === activeSeniorProfileId);
+            document.getElementById('senior-name-aidant').textContent = selectedSenior ? libellerPersonne(selectedSenior) : '';
             if (isGuardian) {
                 const buttons = result.seniors.map(senior => {
                     const button = document.createElement('button');
                     button.type = 'button';
-                    button.textContent = senior.name;
+                    button.textContent = libellerPersonne(senior);
                     button.dataset.profileId = senior.id;
                     button.setAttribute('aria-pressed', String(senior.id === activeSeniorProfileId));
                     button.addEventListener('click', () => {
@@ -6906,7 +7103,7 @@
                 document.getElementById('guardian-profile-buttons').replaceChildren(home, ...buttons);
                 actualiserSelectionTuteur();
                 const taskSelect = document.getElementById('guardian-task-profile');
-                taskSelect.replaceChildren(...result.seniors.map(senior => new Option(senior.name, senior.id)));
+                taskSelect.replaceChildren(...result.seniors.map(senior => new Option(libellerPersonne(senior), senior.id)));
                 taskSelect.value = activeSeniorProfileId;
                 document.getElementById('guardian-task-profile-field').hidden = false;
             }
@@ -6935,10 +7132,21 @@
         ));
     }
 
+    function libellerPersonne(person, name = person.name || [person.firstName || person.first_name, person.lastName || person.last_name].filter(Boolean).join(' ')) {
+        const t = window.generationLiaisonTranslate;
+        const location = [
+            person.roomNumber ? t('Chambre : {value}').replace('{value}', () => person.roomNumber) : '',
+            person.floor ? t('Étage : {value}').replace('{value}', () => person.floor) : '',
+            person.wing ? t('Aile : {value}').replace('{value}', () => person.wing) : ''
+        ].filter(Boolean);
+        return [name, ...location].join(' · ');
+    }
+
     function afficherAccueilSenior(user) {
         const displayName = user.name || user.seniorName || window.generationLiaisonTranslate('Personne accompagnée');
         const firstName = user.firstName || displayName.trim().split(/\s+/)[0] || window.generationLiaisonTranslate('Personne accompagnée');
-        document.getElementById('welcome-senior-name').textContent = firstName;
+        document.getElementById('welcome-senior-name').textContent =
+            libellerPersonne(user, user.roomNumber || user.floor || user.wing ? displayName : firstName);
         document.getElementById('welcome-aidant-name').textContent = firstName;
         mettreAJourDateSenior();
         if (!window.dateSeniorTimer) {
@@ -7469,6 +7677,14 @@
         if (type === 'jeux' && role === 'senior') return ouvrirJeuxSenior();
         if (!['recette', 'photo', 'musique'].includes(type)) return;
         const result = document.getElementById(`${role}-discovery-result`);
+        if (arguments.length === 1 && decouverteAffichee?.userId === connectedUser.id &&
+            decouverteAffichee.role === role && decouverteAffichee.type === type) {
+            result.replaceChildren();
+            decouverteAffichee = null;
+            decouverteAPartager = null;
+            document.getElementById(`message-discovery-${role}`).hidden = true;
+            return;
+        }
         result.replaceChildren();
         const t = window.generationLiaisonTranslate;
         const preferences = centresInteretEffectifs() || [];
@@ -8369,7 +8585,7 @@
                 row.className = 'card';
                 row.append(makeTextElement('strong', task.title));
                 row.append(makeTextElement('p', window.generationLiaisonTranslate('Pour : {name}')
-                    .replace('{name}', task.seniorName)));
+                    .replace('{name}', () => libellerPersonne(task, task.seniorName))));
                 row.append(makeTextElement('p', task.dueDate
                     ? window.generationLiaisonTranslate('Date prévue : {date}').replace('{date}',
                         new Date(`${task.dueDate}T00:00:00Z`).toLocaleDateString(window.generationLiaisonLocale(), { timeZone: 'UTC' }))
@@ -8947,6 +9163,7 @@
     document.querySelectorAll('[data-emergency-number]').forEach(button => {
         button.addEventListener('click', () => {
             if (emergencyAlertStarted) return;
+            document.getElementById('emergency-call-details').open = true;
             annulerConfirmationVocaleUrgence();
             emergencyNumberSelected = button.dataset.emergencyNumber;
             emergencyCheckinId = null;
@@ -9305,6 +9522,7 @@
                 texteTraduitBienEtre(button, option.label);
                 button.addEventListener('click', () => {
                     if (emergencyAlertStarted) return;
+                    document.getElementById('emergency-call-details').open = true;
                     annulerConfirmationVocaleUrgence();
                     emergencyNumberSelected = option.number;
                     emergencyCheckinId = checkin.id;
@@ -11454,9 +11672,13 @@
             cycle.pendingAction = `emergency-ask-${number}`;
             repondreConversationLouis(cycle, `Voulez-vous que j’appelle le ${number} ? Dites oui ou non. Une deuxième vérification suivra.`);
         } else if (action === 'emergency') {
-            const card = document.querySelector('.emergency-call-card');
-            card?.scrollIntoView?.({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
-            repondreConversationLouis(cycle, 'En cas de danger immédiat, appelez le 112 ou le 15. Je n’appelle personne à votre place. Le bouton d’appel des secours est affiché à l’écran.');
+            if (cycle.user.role === 'senior') {
+                document.getElementById('emergency-call-details').open = true;
+                document.querySelector('.emergency-call-card')?.scrollIntoView?.({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
+                repondreConversationLouis(cycle, 'En cas de danger immédiat, appelez le 112 ou le 15. Je n’appelle personne à votre place. Le bouton d’appel des secours est affiché à l’écran.');
+            } else {
+                repondreConversationLouis(cycle, 'En cas de danger immédiat, appelez le 112 ou le 15. Je n’appelle personne à votre place.');
+            }
         } else if (action === 'next-visit') {
             const visit = document.getElementById(`${cycle.prefix}-next-visit-text`)?.textContent?.trim();
             repondreConversationLouis(cycle, visit && !/^Chargement/.test(visit) ? visit : 'Je n’ai pas trouvé de prochaine visite.');
@@ -13566,19 +13788,43 @@
         const loadId = ++announcementLoadId;
         const isCurrentSession = () => connectedUser?.id === userId && connectedUser?.role === role &&
             authHeaders(false).Authorization === authorization && loadId === announcementLoadId;
+        const sameAccount = () => connectedUser?.id === userId && connectedUser?.role === role &&
+            authHeaders(false).Authorization === authorization;
+        let state = chargerMessagesAdministration.expiryState;
+        if (!state || state.userId !== userId || state.role !== role || state.authorization !== authorization) {
+            state?.timers.forEach(clearTimeout);
+            state = { userId, role, authorization, timers: new Set(), opened: new Set() };
+            chargerMessagesAdministration.expiryState = state;
+        }
         const list = document.getElementById('admin-announcements-list');
         const status = document.getElementById('admin-announcements-status');
         try {
             const result = await seniorLinksRequest('/api/announcements');
             if (!isCurrentSession()) return;
+            if (!Array.isArray(result.announcements) || result.announcements.some(item =>
+                item.type === 'establishment_announcement' &&
+                (!Number.isFinite(item.remainingMs) || !Number.isFinite(Date.parse(item.expiresAt))))) {
+                throw new Error('Réponse des messages de l’établissement invalide.');
+            }
+            const receivedAt = performance.now();
+            let visibleItems = result.announcements.filter(item => item.type !== 'establishment_announcement' || item.remainingMs > 0);
+            state.timers.forEach(clearTimeout);
+            state.timers.clear();
+            state.opened = new Set(Array.from(state.opened).filter(id => visibleItems.some(item => item.id === id)));
             list.replaceChildren();
-            const unread = result.announcements.filter(item => !item.read).length;
-            document.getElementById('admin-announcements-summary').textContent =
-                unread
+            status.textContent = '';
+            let renderedStatus = '';
+            const updateSummary = () => {
+                const unread = visibleItems.filter(item => !item.read).length;
+                document.getElementById('admin-announcements-summary').textContent = unread
                     ? window.generationLiaisonTranslate('Messages de l’équipe et de l’établissement ({count} non lu(s))').replace('{count}', unread)
                     : window.generationLiaisonTranslate('Messages de l’équipe et de l’établissement');
-            status.textContent = result.announcements.length ? '' : window.generationLiaisonTranslate('Aucun message pour le moment.');
-            result.announcements.forEach(item => {
+                const nextStatus = visibleItems.length ? '' : window.generationLiaisonTranslate('Aucun message pour le moment.');
+                if (status.textContent === renderedStatus) status.textContent = nextStatus;
+                renderedStatus = nextStatus;
+            };
+            updateSummary();
+            visibleItems.forEach(item => {
                 const card = document.createElement('article');
                 card.className = `notification-card${item.read ? '' : ' unread'}`;
                 card.append(makeTextElement('small', window.generationLiaisonTranslate(item.type === 'establishment_announcement' ? 'Votre établissement' : 'Administration'), 'helper-text'));
@@ -13586,6 +13832,22 @@
                 const message = makeTextElement('p', item.message);
                 message.style.whiteSpace = 'pre-wrap';
                 card.append(message, makeTextElement('small', `${formatDateTime(item.createdAt)} · ${window.generationLiaisonTranslate(item.read ? 'Lu' : 'Non lu')}`, 'helper-text'));
+                if (item.type === 'establishment_announcement') {
+                    card.append(makeTextElement('small', window.generationLiaisonTranslate('Affiché jusqu’au {date}')
+                        .replace('{date}', () => formatDateTime(item.expiresAt)), 'helper-text'));
+                    if (!state.opened.has(item.id)) {
+                        document.getElementById('admin-announcements-details').open = true;
+                        state.opened.add(item.id);
+                    }
+                    const timer = setTimeout(() => {
+                        state.timers.delete(timer);
+                        if (!sameAccount() || card.parentNode !== list) return;
+                        card.remove();
+                        visibleItems = visibleItems.filter(current => current.id !== item.id);
+                        updateSummary();
+                    }, Math.max(0, item.remainingMs - (performance.now() - receivedAt)));
+                    state.timers.add(timer);
+                }
                 if (!item.read) {
                     const button = document.createElement('button');
                     button.type = 'button';
@@ -13633,7 +13895,7 @@
                 }
                 list.append(card);
             });
-            return result;
+            return { ...result, announcements: visibleItems };
         } catch (error) {
             if (isCurrentSession()) {
                 status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les messages de l’administration.');
@@ -16482,7 +16744,7 @@
                 const date = task.dueDate ? new Date(`${task.dueDate}T00:00:00Z`).toLocaleDateString(
                     window.generationLiaisonLocale(), { timeZone: 'UTC' }
                 ) : '';
-                return `• ${task.title}${role === 'pro' && task.seniorName ? ` — ${task.seniorName}` : ''}` +
+                return `• ${task.title}${role === 'pro' && task.seniorName ? ` — ${libellerPersonne(task, task.seniorName)}` : ''}` +
                     (date ? ` · ${t('Date prévue')} : ${date}${role === 'pro' && task.dueDate < today ? ` (${t('En retard')})` : ''}` : '') +
                     (role === 'aidant' && task.assigneeName ? ` · ${task.assigneeName}` : '');
             });
@@ -16595,7 +16857,7 @@
         if (tasks.status === 'fulfilled') {
             tasks.value.tasks.forEach(task => {
                 if (task.dueDate && task.dueDate >= from && task.dueDate < today) entries.push({
-                    sort: new Date(`${task.dueDate}T12:00:00Z`).getTime(), text: `${dateLabel(`${task.dueDate}T12:00:00Z`)} · ${window.generationLiaisonTranslate('Tâche')} : ${task.title}${role === 'pro' && task.seniorName ? ` — ${task.seniorName}` : ''} — ${window.generationLiaisonTranslate(task.completed ? 'Terminée' : 'À faire')}`
+                    sort: new Date(`${task.dueDate}T12:00:00Z`).getTime(), text: `${dateLabel(`${task.dueDate}T12:00:00Z`)} · ${window.generationLiaisonTranslate('Tâche')} : ${task.title}${role === 'pro' && task.seniorName ? ` — ${libellerPersonne(task, task.seniorName)}` : ''} — ${window.generationLiaisonTranslate(task.completed ? 'Terminée' : 'À faire')}`
                 });
             });
         }
@@ -19190,6 +19452,60 @@
     const establishmentProfileSaves = new Set();
     const establishmentAnnouncementSends = new Set();
     let establishmentAnnouncementAuthorization = null;
+    let establishmentAnnouncementRecipientsLoadId = 0;
+    let establishmentAnnouncementRecipientAuthorization = null;
+    let establishmentAnnouncementRecipientsReady = false;
+
+    function selectionnerDestinatairesMessagesEtablissement() {
+        const audience = document.getElementById('establishment-announcement-audience').value;
+        if (audience === 'selected') return;
+        document.querySelectorAll('#establishment-announcement-recipients input').forEach(input => {
+            input.checked = audience === 'all' || input.dataset.recipientRole === audience;
+        });
+    }
+
+    async function chargerDestinatairesMessagesEtablissement() {
+        const session = capturerSessionEtablissement();
+        if (!session.current()) return;
+        const list = document.getElementById('establishment-announcement-recipients');
+        const status = document.getElementById('establishment-announcement-recipients-status');
+        const selected = establishmentAnnouncementRecipientAuthorization === session.headers.Authorization
+            ? Array.from(list.querySelectorAll('input:checked'), input => input.value) : [];
+        const revision = ++establishmentAnnouncementRecipientsLoadId;
+        const current = () => session.current() && revision === establishmentAnnouncementRecipientsLoadId;
+        establishmentAnnouncementRecipientAuthorization = session.headers.Authorization;
+        establishmentAnnouncementRecipientsReady = false;
+        list.replaceChildren();
+        status.textContent = window.generationLiaisonTranslate('Chargement des destinataires…');
+        try {
+            const result = await readResponse(await fetch(`${SERVER_URL}/api/establishment/announcements/recipients`, { headers: session.headers }));
+            if (!current()) return;
+            if (!Array.isArray(result.recipients)) throw new Error('Réponse des destinataires invalide.');
+            for (const person of result.recipients) {
+                const label = document.createElement('label');
+                label.className = 'notification-choice';
+                const input = document.createElement('input');
+                input.type = 'checkbox';
+                input.name = 'recipientIds';
+                input.value = person.id;
+                input.dataset.recipientRole = person.role;
+                input.checked = selected.includes(person.id);
+                input.addEventListener('change', () => {
+                    if (current()) document.getElementById('establishment-announcement-audience').value = 'selected';
+                });
+                label.append(input, document.createTextNode(`${libellerPersonne(person)} · ${window.generationLiaisonTranslate(person.role === 'staff' ? 'Soignant' : 'Résident')}`));
+                list.append(label);
+            }
+            selectionnerDestinatairesMessagesEtablissement();
+            establishmentAnnouncementRecipientsReady = true;
+            status.textContent = window.generationLiaisonTranslate(result.recipients.length ? 'Cochez les personnes qui recevront le message.' : 'Aucun destinataire actif.');
+        } catch (error) {
+            if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les destinataires de l’établissement.');
+            else console.error('Liste de destinataires devenue obsolète :', error);
+        }
+    }
+
+    document.getElementById('establishment-announcement-audience').addEventListener('change', selectionnerDestinatairesMessagesEtablissement);
 
     document.getElementById('establishment-announcement-form').addEventListener('submit', async event => {
         event.preventDefault();
@@ -19205,6 +19521,15 @@
             return;
         }
         if (button.disabled || establishmentAnnouncementSends.has(session.headers.Authorization)) return;
+        if (!establishmentAnnouncementRecipientsReady || establishmentAnnouncementRecipientAuthorization !== session.headers.Authorization) {
+            status.textContent = window.generationLiaisonTranslate('Actualisez les destinataires avant d’envoyer le message.');
+            return;
+        }
+        const recipientIds = Array.from(document.querySelectorAll('#establishment-announcement-recipients input:checked'), input => input.value);
+        if (!recipientIds.length) {
+            status.textContent = window.generationLiaisonTranslate('Choisissez au moins une personne.');
+            return;
+        }
         const audienceValue = audience.value;
         const titleValue = titleField.value;
         const messageValue = messageField.value;
@@ -19214,8 +19539,8 @@
             status.textContent = window.generationLiaisonTranslate('Renseignez un titre et un message.');
             return;
         }
-        if (!confirm(window.generationLiaisonTranslate('Envoyer cette notification à : {audience} ?')
-            .replace('{audience}', audience.options[audience.selectedIndex].text))) return;
+        if (!confirm(window.generationLiaisonTranslate('Envoyer ce message aux {count} personnes cochées ? Il sera affiché pendant 24 heures.')
+            .replace('{count}', recipientIds.length))) return;
         if (!session.current()) return;
         establishmentAnnouncementSends.add(session.headers.Authorization);
         button.disabled = true;
@@ -19223,7 +19548,7 @@
         try {
             const result = await readResponse(await fetch(`${SERVER_URL}/api/establishment/announcements`, {
                 method: 'POST', headers: { ...session.headers, 'Content-Type': 'application/json' },
-                body: JSON.stringify({ audience: audienceValue, title, message })
+                body: JSON.stringify({ audience: 'selected', recipientIds, title, message })
             }));
             if (!session.current()) return;
             status.textContent = window.generationLiaisonTranslate('Notification enregistrée pour {count} compte(s).').replace('{count}', result.recipients);
@@ -19257,6 +19582,7 @@
         fermerActionsEtablissement();
         if (opening) {
             panel.hidden = false;
+            if (panel.id === 'establishment-announcement-panel') void chargerDestinatairesMessagesEtablissement();
             button.setAttribute('aria-expanded', 'true');
             panel.scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
             const heading = panel.querySelector('h3');
@@ -19300,11 +19626,11 @@
             }
             const rows = [
                 ...residents.residents.map(item => [
-                    'resident', `${item.first_name} ${item.last_name}`,
+                    'resident', libellerPersonne(item),
                     window.generationLiaisonTranslate('Compte individuel'), '—'
                 ]),
                 ...staff.staff.map(item => [
-                    'caregiver', `${item.first_name} ${item.last_name}`,
+                    'caregiver', libellerPersonne(item),
                     window.generationLiaisonTranslate('Compte individuel'), '—'
                 ]),
                 ...contacts.contacts.map(item => [
@@ -19382,13 +19708,13 @@
             for (const staff of result.staff) {
                 const item = document.createElement('div');
                 const label = document.createElement('p');
-                label.textContent = `${staff.first_name} ${staff.last_name} · ${window.generationLiaisonTranslate('Identifiant')} : ${staff.identifier}`;
+                label.textContent = `${libellerPersonne(staff)} · ${window.generationLiaisonTranslate('Identifiant')} : ${staff.identifier}`;
                 const form = document.createElement('form');
                 const password = document.createElement('input');
                 password.type = 'password'; password.minLength = 12; password.maxLength = 256;
                 password.required = true; password.autocomplete = 'new-password';
                 password.setAttribute('aria-label', window.generationLiaisonTranslate('Nouveau mot de passe provisoire pour {name}')
-                    .replace('{name}', `${staff.first_name} ${staff.last_name}`));
+                    .replace('{name}', () => libellerPersonne(staff)));
                 const reset = document.createElement('button');
                 reset.type = 'submit'; reset.textContent = window.generationLiaisonTranslate('Réinitialiser le mot de passe');
                 const disable = document.createElement('button');
@@ -19686,7 +20012,7 @@
         try {
             const result = await readResponse(await fetch(`${SERVER_URL}/api/care/residents`, { headers }));
             if (!current()) return;
-            for (const resident of result.residents) select.add(new Option(resident.name, resident.id));
+            for (const resident of result.residents) select.add(new Option(libellerPersonne(resident), resident.id));
             status.textContent = window.generationLiaisonTranslate(result.residents.length ? 'Choisissez un résident.' : 'Aucun résident autorisé ou abonnement inactif.');
             return true;
         } catch (error) {
@@ -19931,7 +20257,11 @@
             for (const resident of residents) {
                 const item = document.createElement('div');
                 const label = document.createElement('p');
-                label.textContent = `${resident.first_name} ${resident.last_name} · ${window.generationLiaisonTranslate('Identifiant')} : ${resident.identifier}`;
+                const updateLabel = location => {
+                    Object.assign(resident, location);
+                    label.textContent = `${libellerPersonne(resident)} · ${window.generationLiaisonTranslate('Identifiant')} : ${resident.identifier}`;
+                };
+                updateLabel({});
                 const form = document.createElement('form');
                 const password = document.createElement('input');
                 password.type = 'password';
@@ -19940,7 +20270,7 @@
                 password.required = true;
                 password.autocomplete = 'new-password';
                 password.setAttribute('aria-label', window.generationLiaisonTranslate('Nouveau mot de passe provisoire pour {name}')
-                    .replace('{name}', `${resident.first_name} ${resident.last_name}`));
+                    .replace('{name}', () => libellerPersonne(resident)));
                 const reset = document.createElement('button');
                 reset.type = 'submit';
                 reset.textContent = window.generationLiaisonTranslate('Réinitialiser le mot de passe');
@@ -19974,6 +20304,8 @@
                     }
                 });
                 item.append(label, form);
+                item.append(creerHistoriqueCarnetResident(resident.id, current));
+                item.append(creerLocalisationResidentEtablissement(resident, current, updateLabel));
                 list.append(item);
             }
             return true;
@@ -19982,6 +20314,153 @@
             else console.error('Chargement des résidents devenu obsolète :', error);
             return false;
         }
+    }
+
+    function creerLocalisationResidentEtablissement(resident, isCurrent, onSaved) {
+        const session = capturerSessionEtablissement();
+        const form = document.createElement('form');
+        form.className = 'form-grid';
+        const fields = ['roomNumber', 'floor', 'wing'].map((name, index) => {
+            const input = document.createElement('input');
+            input.id = `resident-${resident.id}-${name}`;
+            input.name = name;
+            input.maxLength = name === 'wing' ? 80 : 40;
+            input.value = resident[name] || '';
+            input.disabled = !establishmentContactsEditable;
+            const label = document.createElement('label');
+            label.htmlFor = input.id;
+            label.textContent = window.generationLiaisonTranslate(['Numéro de chambre (facultatif)', 'Étage (facultatif)', 'Aile (facultatif)'][index]);
+            form.append(label, input);
+            return input;
+        });
+        const save = document.createElement('button');
+        save.type = 'submit';
+        save.disabled = !establishmentContactsEditable;
+        save.textContent = window.generationLiaisonTranslate('Enregistrer la chambre, l’étage et l’aile');
+        const status = document.createElement('p');
+        status.setAttribute('role', 'status');
+        form.append(save, status);
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (!isCurrent() || !session.current()) {
+                status.textContent = window.generationLiaisonTranslate('La session a changé. Rechargez la liste avant de continuer.');
+                return;
+            }
+            if (save.disabled) return;
+            const values = fields.map(field => field.value);
+            save.disabled = true;
+            try {
+                const location = await readResponse(await fetch(
+                    `${SERVER_URL}/api/establishment/residents/${encodeURIComponent(resident.id)}/location`,
+                    { method: 'PUT', headers: { ...session.headers, 'Content-Type': 'application/json' },
+                        body: JSON.stringify(Object.fromEntries(fields.map((field, index) => [field.name, values[index]]))) }
+                ));
+                if (!isCurrent() || !session.current()) return;
+                onSaved(location);
+                if (fields.every((field, index) => field.value === values[index])) {
+                    fields.forEach(field => { field.value = location[field.name] || ''; });
+                }
+                status.textContent = window.generationLiaisonTranslate('Chambre, étage et aile enregistrés.');
+            } catch (error) {
+                if (isCurrent() && session.current()) {
+                    status.textContent = window.generationLiaisonTranslateError(error.message, 'Enregistrement non confirmé. Actualisez la liste pour vérifier avant de réessayer.');
+                } else console.error('Enregistrement de la chambre devenu obsolète :', error);
+            } finally {
+                if (isCurrent() && session.current()) save.disabled = !establishmentContactsEditable;
+            }
+        });
+        return form;
+    }
+
+    function creerHistoriqueCarnetResident(residentId, isCurrent) {
+        const details = document.createElement('details');
+        details.className = 'senior-disclosure';
+        const summary = document.createElement('summary');
+        summary.textContent = window.generationLiaisonTranslate('Historique des consultations du carnet');
+        const notice = document.createElement('p');
+        notice.className = 'helper-text';
+        notice.textContent = window.generationLiaisonTranslate('Historique en lecture seule : aucune modification ni suppression. Dates et heures de Paris. Les consultations antérieures à son activation ne sont pas reconstituées.');
+        const refresh = document.createElement('button');
+        refresh.type = 'button';
+        refresh.textContent = window.generationLiaisonTranslate('Actualiser l’historique');
+        const status = document.createElement('p');
+        status.setAttribute('role', 'status');
+        const wrapper = document.createElement('div');
+        wrapper.style.overflowX = 'auto';
+        const table = document.createElement('table');
+        table.setAttribute('aria-label', window.generationLiaisonTranslate('Historique des consultations du carnet'));
+        const head = document.createElement('thead');
+        const headings = document.createElement('tr');
+        ['Nom', 'Rôle', 'Date', 'Heure'].forEach(label => {
+            const cell = document.createElement('th');
+            cell.scope = 'col';
+            cell.textContent = window.generationLiaisonTranslate(label);
+            headings.append(cell);
+        });
+        head.append(headings);
+        const body = document.createElement('tbody');
+        table.append(head, body);
+        wrapper.append(table);
+        const more = document.createElement('button');
+        more.type = 'button';
+        more.textContent = window.generationLiaisonTranslate('Voir les consultations plus anciennes');
+        more.hidden = true;
+        details.append(summary, notice, refresh, status, wrapper, more);
+        let loadId = 0;
+        let cursor = null;
+        async function load(append = false) {
+            const session = capturerSessionEtablissement();
+            if (!isCurrent() || !session.current() || !details.open) return;
+            const revision = ++loadId;
+            const current = () => revision === loadId && isCurrent() && session.current() && details.open;
+            refresh.disabled = more.disabled = true;
+            status.textContent = window.generationLiaisonTranslate('Chargement de l’historique…');
+            if (!append) {
+                body.replaceChildren();
+                cursor = null;
+                more.hidden = true;
+            }
+            try {
+                const query = append && cursor ? `?before=${encodeURIComponent(cursor)}` : '';
+                const result = await readResponse(await fetch(
+                    `${SERVER_URL}/api/establishment/residents/${encodeURIComponent(residentId)}/care-history${query}`,
+                    { headers: session.headers }
+                ));
+                if (!current()) return;
+                if (!Array.isArray(result.consultations) || result.consultations.some(entry =>
+                    typeof entry.user_name !== 'string' || !['staff', 'aidant', 'senior'].includes(entry.user_role) ||
+                    !Number.isFinite(Date.parse(entry.created_at)))) {
+                    throw new Error('Réponse de l’historique invalide.');
+                }
+                const locale = window.generationLiaisonLocale();
+                const dateFormat = new Intl.DateTimeFormat(locale, { timeZone: 'Europe/Paris', dateStyle: 'short' });
+                const timeFormat = new Intl.DateTimeFormat(locale, { timeZone: 'Europe/Paris', timeStyle: 'medium' });
+                const roles = { staff: 'Soignant', aidant: 'Proche / aidant', senior: 'Résident' };
+                result.consultations.forEach(entry => {
+                    const row = document.createElement('tr');
+                    [entry.user_name, window.generationLiaisonTranslate(roles[entry.user_role]),
+                        dateFormat.format(new Date(entry.created_at)), timeFormat.format(new Date(entry.created_at))]
+                        .forEach(value => {
+                            const cell = document.createElement('td');
+                            cell.textContent = value;
+                            row.append(cell);
+                        });
+                    body.append(row);
+                });
+                cursor = result.nextCursor;
+                more.hidden = !cursor;
+                status.textContent = body.children.length ? '' : window.generationLiaisonTranslate('Aucune consultation enregistrée.');
+            } catch (error) {
+                if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger l’historique des consultations.');
+                else console.error('Historique des consultations devenu obsolète :', error);
+            } finally {
+                if (revision === loadId) refresh.disabled = more.disabled = false;
+            }
+        }
+        details.addEventListener('toggle', () => { if (details.open) void load(); else loadId++; });
+        refresh.addEventListener('click', () => void load());
+        more.addEventListener('click', () => void load(true));
+        return details;
     }
 
     function reinitialiserContactEtablissement() {
@@ -20126,6 +20605,11 @@
             announcementForm.reset();
             announcementForm.querySelector('button[type="submit"]').disabled = false;
             document.getElementById('establishment-announcement-status').textContent = '';
+            establishmentAnnouncementRecipientsLoadId++;
+            establishmentAnnouncementRecipientsReady = false;
+            establishmentAnnouncementRecipientAuthorization = null;
+            document.getElementById('establishment-announcement-recipients').replaceChildren();
+            document.getElementById('establishment-announcement-recipients-status').textContent = '';
             establishmentAnnouncementAuthorization = session.headers.Authorization;
         }
         const loadId = ++establishmentProfileLoadId;
@@ -20227,7 +20711,8 @@
         }
         if (button.disabled || establishmentResidentCreations.has(session.headers.Authorization)) return;
         const fields = ['establishment-resident-first-name', 'establishment-resident-last-name',
-            'establishment-resident-birth-date', 'establishment-resident-password'].map(id => document.getElementById(id));
+            'establishment-resident-birth-date', 'establishment-resident-password', 'establishment-resident-room-number',
+            'establishment-resident-floor', 'establishment-resident-wing'].map(id => document.getElementById(id));
         const values = fields.map(field => field.value);
         establishmentResidentCreations.add(session.headers.Authorization);
         button.disabled = true;
@@ -20236,7 +20721,8 @@
             created = await readResponse(await fetch(`${SERVER_URL}/api/establishment/residents`, {
                 method: 'POST', headers: { ...session.headers, 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    firstName: values[0].trim(), lastName: values[1].trim(), birthDate: values[2], password: values[3]
+                    firstName: values[0].trim(), lastName: values[1].trim(), birthDate: values[2], password: values[3],
+                    roomNumber: values[4].trim(), floor: values[5].trim(), wing: values[6].trim()
                 })
             }));
             if (!session.current()) return;
@@ -20412,6 +20898,10 @@
         }
         if (videoCallState.active) terminerAppelVideo(false, false);
         authenticatedViewRevision++;
+        serviceFamilyLoadIds.aidant++;
+        document.getElementById('aidant-services-card').hidden = true;
+        document.getElementById('aidant-services-details').open = false;
+        document.getElementById('aidant-service-area').replaceChildren();
         actualiserSessionDemandeAssociation(null);
         actualiserSessionPreferencesNotification(null);
         reinitialiserConfirmationUrgence();
@@ -20522,6 +21012,8 @@
         clearInterval(announcementRefreshTimer);
         announcementRefreshTimer = null;
         announcementLoadId++;
+        chargerMessagesAdministration.expiryState?.timers.forEach(clearTimeout);
+        chargerMessagesAdministration.expiryState = null;
         document.getElementById('admin-announcements').hidden = true;
         document.getElementById('admin-announcements-details').open = false;
         document.getElementById('admin-announcements-list').replaceChildren();
@@ -21846,7 +22338,7 @@
     });
 
     function configurerTuilesAidant() {
-        document.querySelectorAll('#aidant-senior-content > .form-card > details:not(.senior-explanation)').forEach(details => {
+        document.querySelectorAll('#aidant-senior-content > .form-card > details:not(.senior-explanation), #aidant-services-card > details:not(.senior-explanation)').forEach(details => {
             const update = () => details.parentElement.classList.toggle('aidant-tile-open', details.open);
             details.addEventListener('toggle', update);
             update();

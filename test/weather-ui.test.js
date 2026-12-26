@@ -1,10 +1,124 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const http = require('node:http');
 const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
+const { browserPath, launchBrowser } = require('../entraide-independante/test/browser-driver');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+
+test('staff workspace matches the outlined layout with a named blue heading and paired links', { skip: !browserPath }, async () => {
+  const styles = source.slice(source.indexOf('<style>'), source.indexOf('</style>') + '</style>'.length);
+  const staff = source.slice(source.indexOf('<div id="screen-staff"'), source.indexOf('<div id="screen-aidant"'));
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(`data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}</head><body>${staff}</body></html>`)}`, "document.readyState === 'complete'");
+    await page.evaluate("document.getElementById('screen-staff').classList.add('active'); document.getElementById('staff-header').hidden = false; document.getElementById('staff-name').textContent = 'Soignant Exemple'; document.querySelector('#staff-home-links .local-health-demo-link').hidden = false");
+    for (const mode of ['', 'soft-workspace']) {
+      await page.evaluate(`document.body.className = ${JSON.stringify(mode)}`);
+      for (const width of [320, 1024]) {
+        await page.viewport(width, 800);
+        assert.equal(await page.evaluate(`(() => {
+          const screen = document.getElementById('screen-staff');
+          const links = Array.from(document.querySelectorAll('#staff-home-links > a'), link => link.getBoundingClientRect());
+          const cards = Array.from(screen.querySelectorAll('.form-card, .header-mobile, button, a.public-agenda-link'));
+          return screen.firstElementChild.id === 'staff-header' && Math.abs(links[0].top - links[1].top) < 1 &&
+            links[1].left >= links[0].right && cards.every(card => {
+              const style = getComputedStyle(card);
+              return ['Top','Right','Bottom','Left'].every(side => style['border'+side+'Width'] === '2px');
+            }) && Array.from(screen.querySelectorAll('.form-card > details > summary')).every(summary =>
+              getComputedStyle(summary).borderTopWidth === '0px') && screen.scrollWidth <= screen.clientWidth;
+        })()`), true);
+        assert.equal(await page.evaluate("getComputedStyle(document.getElementById('staff-header')).backgroundImage"), 'linear-gradient(120deg, rgb(243, 249, 255), rgb(220, 236, 249))');
+        assert.equal(await page.evaluate(`(() => {
+          const information = document.getElementById('staff-carnet-information');
+          const refresh = document.getElementById('staff-refresh-residents');
+          const style = getComputedStyle(information);
+          return style.borderTopWidth === '2px' && parseFloat(style.borderTopLeftRadius) >= 12 &&
+            refresh.getBoundingClientRect().top - information.getBoundingClientRect().bottom >= 14 &&
+            refresh.nextElementSibling.getBoundingClientRect().top - refresh.getBoundingClientRect().bottom >= 14;
+        })()`), true);
+        assert.equal(await page.evaluate(`(() => {
+          const logout = document.getElementById('staff-logout');
+          const settings = document.getElementById('staff-display-settings');
+          const style = getComputedStyle(settings);
+          return style.borderTopWidth === '2px' && parseFloat(style.borderTopLeftRadius) >= 12 &&
+            logout.getBoundingClientRect().top - logout.previousElementSibling.getBoundingClientRect().bottom >= 14 &&
+            settings.getBoundingClientRect().top - logout.getBoundingClientRect().bottom >= 14;
+        })()`), true);
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('professional cards have one blue outline and buttons stay bordered in both display modes', { skip: !browserPath }, async () => {
+  const styles = source.slice(source.indexOf('<style>'), source.indexOf('</style>') + '</style>'.length);
+  const cards = ['pro-daily-summary', 'pro-workspace-information', 'pro-home-visit-qr-section'].map(id => {
+    const match = source.match(new RegExp(`<section\\b[^>]*id="${id}"[^>]*>[\\s\\S]*?<\\/section>`));
+    assert.ok(match, id);
+    return match[0];
+  }).join('');
+  const headerStart = source.indexOf('<div class="header-mobile" id="professional-header"');
+  const header = source.slice(headerStart, source.indexOf('</div>', headerStart) + '</div>'.length).replace(' hidden>', '>');
+  const shortcutsStart = source.indexOf('<div id="pro-shortcuts"');
+  const shortcuts = source.slice(shortcutsStart, source.indexOf('</div>', shortcutsStart) + '</div>'.length);
+  const linksStart = source.indexOf('<div id="pro-home-links"');
+  const links = source.slice(linksStart, source.indexOf('</div>', linksStart) + '</div>'.length);
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(`data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}</head><body><main id="screen-pro" class="screen-container active">${header}${links}${shortcuts}${cards}</main></body></html>`)}`, "document.readyState === 'complete'");
+    for (const mode of ['', 'soft-workspace']) {
+      await page.evaluate(`document.body.className = ${JSON.stringify(mode)}`);
+      for (const width of [320, 1024]) {
+        await page.viewport(width, 800);
+        const borders = await page.evaluate(`Array.from(document.querySelectorAll('#screen-pro .form-card, #professional-header, #screen-pro button, #screen-pro a.public-agenda-link'), card => {
+          const style = getComputedStyle(card);
+          return ['Top', 'Right', 'Bottom', 'Left'].map(side => [style['border' + side + 'Width'], style['border' + side + 'Style'], style['border' + side + 'Color']]);
+        })`);
+        for (const card of borders) for (const side of card) assert.deepEqual(side, ['2px', 'solid', 'rgb(40, 101, 142)']);
+        assert.equal(await page.evaluate(`Array.from(document.querySelectorAll('#screen-pro .form-card > details > summary')).every(summary => {
+          const style = getComputedStyle(summary);
+          return ['Top', 'Right', 'Bottom', 'Left'].every(side => style['border' + side + 'Width'] === '0px');
+        })`), true);
+        assert.equal(await page.evaluate("document.getElementById('screen-pro').scrollWidth <= document.getElementById('screen-pro').clientWidth"), true);
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('professional shopping triangle sits next to the cart and toggles the panel', { skip: !browserPath }, async () => {
+  const styles = source.slice(source.indexOf('<style>'), source.indexOf('</style>') + '</style>'.length);
+  const start = source.indexOf('<details class="senior-disclosure" id="pro-shared-shopping-details">');
+  const details = source.slice(start, source.indexOf('</details>', start) + '</details>'.length);
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(`data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}</head><body><main id="screen-pro" class="screen-container active">${details}</main></body></html>`)}`, "document.readyState === 'complete'");
+    for (const width of [320, 1024]) {
+      await page.viewport(width, 800);
+      assert.equal(await page.evaluate(`(() => {
+        const summary = document.querySelector('#pro-shared-shopping-details > summary');
+        const icon = summary.querySelector('.tile-icon');
+        const style = getComputedStyle(summary);
+        const triangle = getComputedStyle(summary, '::before');
+        return style.display === 'flex' && style.listStyleType === 'none' &&
+          triangle.borderLeftWidth === '8px' && icon.getBoundingClientRect().left > summary.getBoundingClientRect().left &&
+          document.documentElement.scrollWidth <= innerWidth;
+      })()`), true);
+      await page.click('#pro-shared-shopping-details > summary');
+      assert.equal(await page.evaluate("document.getElementById('pro-shared-shopping-details').open"), true);
+      assert.notEqual(await page.evaluate("getComputedStyle(document.querySelector('#pro-shared-shopping-details > summary'), '::before').transform"), 'none');
+      await page.click('#pro-shared-shopping-details > summary');
+      assert.equal(await page.evaluate("document.getElementById('pro-shared-shopping-details').open"), false);
+    }
+  } finally {
+    await browser.close();
+  }
+});
 
 function setup() {
   const elements = new Map();
@@ -51,6 +165,129 @@ const data = {
   }))
 };
 
+test('senior weather, discovery and wellbeing cards have a complete border', { skip: !browserPath }, async () => {
+  const styles = source.slice(source.indexOf('<style>'), source.indexOf('</style>') + '</style>'.length);
+  const section = id => {
+    const match = source.match(new RegExp(`<section\\b[^>]*id="${id}"[^>]*>[\\s\\S]*?<\\/section>`));
+    assert.ok(match, id);
+    return match[0];
+  };
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(`<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}</head>
+      <body class="senior-mode"><main class="screen-container active">
+      ${section('senior-weather-card')}${section('senior-discovery-card')}${section('wellbeing-checkin-panel')}
+      ${section('senior-next-visit')}${section('aidant-weather-card')}</main></body></html>`);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  let browser;
+  try {
+    browser = await launchBrowser();
+    const page = await browser.page(`http://127.0.0.1:${server.address().port}`, "document.readyState === 'complete'");
+    for (const width of [320, 1024]) {
+      await page.viewport(width, 800);
+      for (const expanded of [false, true]) {
+        await page.evaluate(`document.getElementById('wellbeing-checkin-details').open = ${expanded}`);
+        for (const sky of ['', 'cloud', 'rain', 'storm', 'snow', 'fog']) {
+          await page.evaluate(`document.getElementById('senior-weather-card').dataset.sky = ${JSON.stringify(sky)}`);
+          const result = await page.evaluate(`(() => {
+            const ids = ['senior-weather-card', 'senior-discovery-card', 'wellbeing-checkin-panel'];
+            const sides = ['Top', 'Right', 'Bottom', 'Left'];
+            const reference = getComputedStyle(document.getElementById('senior-next-visit')).borderTopColor;
+            return { reference, borders: ids.map(id => {
+              const style = getComputedStyle(document.getElementById(id));
+              return sides.map(side => [style['border' + side + 'Width'], style['border' + side + 'Style'], style['border' + side + 'Color']]);
+            }) };
+          })()`);
+          for (const borders of result.borders) {
+            for (const border of borders) assert.deepEqual(border, ['2px', 'solid', result.reference]);
+          }
+        }
+      }
+    }
+    assert.equal(await page.evaluate("getComputedStyle(document.getElementById('aidant-weather-card')).borderTopWidth"), '0px');
+  } finally {
+    if (browser) await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('caregiver cards and controls have complete borders without changing the senior view', { skip: !browserPath }, async () => {
+  const styles = source.slice(source.indexOf('<style>'), source.indexOf('</style>') + '</style>'.length);
+  const heading = source.slice(source.indexOf('<div class="aidant-heading-row">'), source.indexOf('<div id="home-informations-aidant">'));
+  const section = id => {
+    const match = source.match(new RegExp(`<section\\b[^>]*id="${id}"[^>]*>[\\s\\S]*?<\\/section>`));
+    assert.ok(match, id);
+    return match[0];
+  };
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(`<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}</head>
+      <body class="soft-workspace"><main id="screen-aidant" class="screen-container active">
+      ${heading}<a class="public-agenda-link" href="#">Agenda</a>
+      ${section('aidant-shared-shopping-card')}${section('aidant-weather-card')}
+      ${section('aidant-today-card')}${section('aidant-discovery-choice-card')}
+      <button id="caregiver-button">Messages</button>
+      </main>${section('senior-next-visit')}</body></html>`);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  let browser;
+  try {
+    browser = await launchBrowser();
+    const page = await browser.page(`http://127.0.0.1:${server.address().port}`, "document.readyState === 'complete'");
+    for (const width of [320, 1024]) {
+      await page.viewport(width, 800);
+      for (const sky of ['', 'cloud', 'rain', 'storm', 'snow', 'fog']) {
+        await page.evaluate(`document.getElementById('aidant-weather-card').dataset.sky = ${JSON.stringify(sky)}`);
+        const borders = await page.evaluate(`(() => {
+          const selectors = ['.aidant-greeting', '#aidant-followed-person', '#aidant-shared-shopping-card', '#aidant-weather-card', '#aidant-today-card',
+            '#aidant-discovery-choice-card', '#aidant-weather-card button', '#caregiver-button', '#screen-aidant .account-avatar',
+            '#screen-aidant .public-agenda-link', '#aidant-shared-shopping-details > summary'];
+          return selectors.map(selector => {
+            const style = getComputedStyle(document.querySelector(selector));
+            return ['Top', 'Right', 'Bottom', 'Left'].map(side =>
+              [style['border' + side + 'Width'], style['border' + side + 'Style']]);
+          });
+        })()`);
+        for (const border of borders) {
+          for (const side of border) assert.deepEqual(side, ['2px', 'solid']);
+        }
+      }
+      assert.equal(await page.evaluate("document.getElementById('screen-aidant').scrollWidth <= document.getElementById('screen-aidant').clientWidth"), true);
+      assert.equal(await page.evaluate(`(() => {
+        const greeting = document.querySelector('.aidant-greeting').getBoundingClientRect();
+        const followed = document.getElementById('aidant-followed-person').getBoundingClientRect();
+        return followed.left >= greeting.right && Math.abs(followed.top - greeting.top) < 1;
+      })()`), true);
+      assert.equal(await page.evaluate(`(() => {
+        const summary = document.querySelector('#aidant-shared-shopping-details > summary');
+        const icon = summary.querySelector('.tile-icon').getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(summary.lastChild);
+        const label = range.getBoundingClientRect();
+        return getComputedStyle(summary).display === 'flex' && icon.right < label.left &&
+          icon.top < label.bottom && label.top < icon.bottom &&
+          getComputedStyle(summary, '::before').borderLeftWidth === '8px';
+      })()`), true);
+    }
+    await page.click('#aidant-shared-shopping-details .tile-icon');
+    assert.equal(await page.evaluate("document.getElementById('aidant-shared-shopping-details').open"), true);
+    await page.evaluate("document.querySelector('#aidant-shared-shopping-details > summary').focus()");
+    assert.equal(await page.evaluate("document.activeElement === document.querySelector('#aidant-shared-shopping-details > summary')"), true);
+    await page.click('#aidant-shared-shopping-details > summary');
+    assert.equal(await page.evaluate("document.getElementById('aidant-shared-shopping-details').open"), false);
+    await page.evaluate("document.body.classList.add('guardian-mode')");
+    assert.equal(await page.evaluate("getComputedStyle(document.getElementById('aidant-followed-person')).display"), 'none');
+    await page.pressKey('Tab', 9);
+    await page.evaluate("document.getElementById('caregiver-button').focus()");
+    assert.notEqual(await page.evaluate("getComputedStyle(document.getElementById('caregiver-button')).outlineStyle"), 'none');
+    assert.equal(await page.evaluate("getComputedStyle(document.getElementById('senior-next-visit')).borderTopWidth"), '2px');
+  } finally {
+    if (browser) await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
 test('home screens show weather before the daily information', () => {
   const seniorInfo = source.slice(source.indexOf('id="home-informations-senior"'), source.indexOf('id="senior-home-links"'));
   const aidantInfo = source.slice(source.indexOf('id="home-informations-aidant"'), source.indexOf('id="aidant-home-links"'));
@@ -61,6 +298,7 @@ test('home screens show weather before the daily information', () => {
   assert.match(aidantInfo, /id="aidant-daily-summary"/);
   assert.ok(seniorInfo.indexOf('id="senior-weather-title"') < seniorInfo.indexOf('id="senior-next-visit"'));
   assert.ok(aidantInfo.indexOf('id="aidant-weather-title"') < aidantInfo.indexOf('id="aidant-daily-summary"'));
+  assert.ok(aidantInfo.indexOf('id="aidant-weather-card"') < aidantInfo.indexOf('id="aidant-shared-shopping-card"'));
   assert.match(source, /id="settings-weather"[\s\S]*id="weather-enabled"[^>]*type="checkbox"[^>]*checked/);
   const warning = 'Les prévisions peuvent être inexactes ou indisponibles. Consultez les alertes officielles pour votre sécurité.';
   const settings = source.slice(source.indexOf('id="settings-weather"'), source.indexOf('id="settings-senior-voice"'));

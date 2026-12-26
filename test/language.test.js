@@ -6,6 +6,13 @@ const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8');
 
+test('lost-person guidance keeps its safety limits in English', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('Je suis perdu'), 'I am lost');
+  assert.match(translate('Restez dans un endroit sûr et demandez de l’aide à une personne à proximité ou contactez un proche de confiance. En cas de danger immédiat, appelez les secours.'), /ask someone nearby for help.*call emergency services/);
+  assert.match(translate('Aucun proche n’est prévenu automatiquement et aucune position n’est envoyée.'), /No one is notified automatically and no location is sent/);
+});
+
 test('guardian dashboard labels translate to English', () => {
   const translate = setup('en').window.generationLiaisonTranslate;
   assert.equal(translate('Espace tuteur légal'), 'Legal guardian workspace');
@@ -445,7 +452,7 @@ test('Lia simulation renders its dynamic stages and decision in the selected lan
       children: [], events: {},
       classList: { toggle() {} },
       replaceChildren(...children) { this.children = children; },
-      append(...children) { this.children.push(...children); },
+    append(...children) { this.children.push(...children); },
       addEventListener(type, handler) { this.events[type] = handler; }
     });
     return elements.get(id);
@@ -1592,7 +1599,7 @@ test('English linked-account form preserves the consent and temporary-password w
   const app = setup('en');
   const node = () => ({
     value: '', checked: false, children: [], handlers: {},
-    append(...children) { this.children.push(...children); },
+    append(...children) { children.forEach(child => { child.parentElement = this; }); this.children.push(...children); },
     setAttribute() {},
     addEventListener(name, callback) { this.handlers[name] = callback; },
     reset() {}
@@ -1607,17 +1614,17 @@ test('English linked-account form preserves the consent and temporary-password w
   assert.match(details.children[1].textContent, /Anyone who knows that password can activate the account/);
   assert.match(details.children[1].textContent, /separate consent/);
   const form = details.children[2];
-  assert.match(form.children[5].textContent, /agreement/);
+  assert.match(form.children[8].textContent, /agreement/);
   assert.equal(form.children[0].children[0].children[1].textContent, 'Care worker');
-  const inputs = form.children.slice(0, 6).map(label => label.children[0]);
-  [inputs[0].value, inputs[1].value, inputs[2].value, inputs[3].value, inputs[4].value] =
-    ['senior', 'Camille', 'Exemple', '1940-05-01', 'mot-provisoire-123'];
-  inputs[5].checked = true;
+  const inputs = form.children.slice(0, 9).map(label => label.children[0]);
+  [inputs[0].value, inputs[1].value, inputs[2].value, inputs[3].value, inputs[4].value, inputs[5].value, inputs[6].value, inputs[7].value] =
+    ['senior', 'Camille', 'Exemple', '1940-05-01', '12B', '2', 'East', 'mot-provisoire-123'];
+  inputs[8].checked = true;
   await form.handlers.submit({ preventDefault() {} });
   assert.equal(request.body.confirmed, true);
   assert.equal(request.body.password, 'mot-provisoire-123');
-  assert.match(form.children[7].textContent, /abc123/);
-  assert.doesNotMatch(form.children[7].textContent, /mot-provisoire/);
+  assert.match(form.children[10].textContent, /abc123/);
+  assert.doesNotMatch(form.children[10].textContent, /mot-provisoire/);
 });
 
 test('English facility journal preserves the consent choice and personal messages', async () => {
@@ -2040,8 +2047,9 @@ test('English announcements translate controls and preserve messages from staff'
   const elements = {};
   const element = id => elements[id] ||= node();
   const item = { id: 'notice', title: 'Votre réponse', message: 'Votre réponse',
-    type: 'establishment_announcement', read: false, createdAt: '2026-01-01' };
+    type: 'establishment_announcement', read: false, createdAt: '2026-01-01', remainingMs: 60000, expiresAt: '2026-01-02' };
   const context = {
+    performance: { now: () => 0 }, setTimeout: () => 1, clearTimeout() {},
     window: app.window, connectedUser: { id: 'resident' }, announcementLoadId: 0,
     authHeaders: () => ({ Authorization: 'Bearer session' }),
     document: { getElementById: element, createElement: node },
@@ -2063,8 +2071,8 @@ test('English announcements translate controls and preserve messages from staff'
   assert.equal(card.children[1].textContent, 'Votre réponse');
   assert.equal(card.children[2].textContent, 'Votre réponse');
   assert.match(card.children[3].textContent, /Unread/);
-  assert.equal(card.children[4].textContent, 'Mark as read');
-  await card.children[4].listeners.click();
+  assert.equal(card.children[5].textContent, 'Mark as read');
+  await card.children[5].listeners.click();
   assert.equal(element('admin-announcements-summary').textContent, 'Messages from the team and the facility');
   assert.match(element('admin-announcements-list').children[0].children[3].textContent, /Read/);
 });

@@ -5,6 +5,12 @@ const { createAuthService, TERMS_VERSION } = require('../auth');
 
 const DATABASE_URL = process.env.DATABASE_URL || '';
 const PASSWORD = process.env.HDS_TEST_PASSWORD || 'Local-only-synthetic-2026!';
+const POSTAL_ADDRESS = {
+  street: '12 allée du Nuage',
+  postalCode: '00000',
+  city: 'Ville Imaginaire',
+  country: 'France'
+};
 const ACCOUNTS = [
   { name: 'Alice Exemple', email: 'alice.senior@example.test', role: 'senior', birthDate: '1950-01-01' },
   { name: 'Camille Exemple', email: 'camille.aidant@example.test', role: 'aidant', seniorName: 'Alice Exemple', birthDate: '1980-01-01' },
@@ -36,9 +42,9 @@ function assertSafeTestEnvironment() {
   }
 }
 
-async function seedSyntheticAccounts() {
+async function seedSyntheticAccounts(PoolClass = Pool) {
   assertSafeTestEnvironment();
-  const pool = new Pool({ connectionString: DATABASE_URL, max: 1 });
+  const pool = new PoolClass({ connectionString: DATABASE_URL, max: 1 });
   const auth = createAuthService(pool);
   try {
     await auth.ensureSchema();
@@ -48,6 +54,7 @@ async function seedSyntheticAccounts() {
       await auth.register({
         ...account,
         password: PASSWORD,
+        postalAddress: POSTAL_ADDRESS,
         acceptedTerms: true,
         acceptedTermsVersion: TERMS_VERSION
       });
@@ -111,7 +118,11 @@ async function seedSyntheticAccounts() {
   }
 }
 
-seedSyntheticAccounts().catch(error => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  seedSyntheticAccounts().catch(error => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { seedSyntheticAccounts };

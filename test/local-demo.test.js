@@ -1,9 +1,70 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { test } = require('node:test');
 const { isLocalDemoEnvironment } = require('../local-demo');
 const { browserPath, launchBrowser } = require('../entraide-independante/test/browser-driver');
+
+test('fictional health preview uses rounded cards and bordered controls without overflow', { skip: !browserPath }, async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'demo-locale.html'), 'utf8');
+  const styles = source.slice(source.indexOf('<style>'), source.indexOf('</style>') + '</style>'.length);
+  const section = source.slice(source.indexOf('<section id="health-preview"'), source.indexOf('<section id="location-preview"'));
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(`data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}</head><body><main>${section}</main></body></html>`)}`, "document.readyState === 'complete'");
+    await page.evaluate("document.getElementById('health-preview').hidden = false");
+    await page.evaluate(`document.querySelectorAll('#health-preview .health-grid ul').forEach(list => {
+      const item = document.createElement('li');
+      item.innerHTML = '<strong>Exemple</strong><details><summary>Voir les détails</summary><p>Contenu de démonstration</p></details><button type="button">Modifier</button><button type="button">Supprimer</button>';
+      list.append(item);
+    })`);
+    for (const width of [320, 1024]) {
+      await page.viewport(width, 800);
+      assert.equal(await page.evaluate(`(() => {
+        const preview = document.getElementById('health-preview');
+        const cards = preview.querySelectorAll('h1, .health-identity p, article, form, button, a');
+        return preview.firstElementChild.id === 'health-preview-title' && Array.from(cards).every(card => {
+          const style = getComputedStyle(card);
+          return style.borderTopWidth === '2px' && parseFloat(style.borderTopLeftRadius) >= 12;
+        }) && document.documentElement.scrollWidth <= innerWidth;
+      })()`), true);
+      assert.equal(await page.evaluate("getComputedStyle(document.getElementById('health-preview-title')).textAlign"), 'center');
+      assert.equal(await page.evaluate(`(() => {
+        const identity = document.getElementById('health-identity');
+        const cards = Array.from(identity.querySelectorAll('p'), card => card.getBoundingClientRect());
+        return identity.querySelector('strong').textContent === 'Alex Exemple' &&
+          Boolean(document.getElementById('health-user-name')) &&
+          (innerWidth <= 600 ? cards[1].top >= cards[0].bottom : Math.abs(cards[1].top - cards[0].top) < 1);
+      })()`), true);
+      assert.match(await page.text('#health-preview'), /Démonstration fictive uniquement/);
+      assert.doesNotMatch(await page.evaluate("Array.from(document.querySelectorAll('#health-preview h1, #health-preview h2, #health-preview h3, #health-preview button, #health-preview label, #health-preview option'), element => element.textContent).join(' ')"), /ficti/i);
+      assert.equal(await page.evaluate("document.querySelectorAll('#health-preview input[type=file]').length"), 0);
+      assert.equal(await page.evaluate(`(() => {
+        const cards = Array.from(document.querySelectorAll('#health-preview .health-grid article'));
+        const rectangles = cards.map(card => card.getBoundingClientRect());
+        const expectedColumns = innerWidth <= 600 ? 1 : 2;
+        const columns = rectangles.filter(rectangle => Math.abs(rectangle.top - rectangles[0].top) < 1).length;
+        return columns === expectedColumns && cards.every(card => {
+          const [edit, remove] = Array.from(card.querySelectorAll('li button'), button => button.getBoundingClientRect());
+          return Math.abs(edit.top - remove.top) < 1 && remove.left >= edit.right;
+        });
+      })()`), true);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+async function showLostDemoLink(page) {
+  if (!await page.evaluate("document.getElementById('emergency-call-details').open")) {
+    await page.click('#senior-sos-shortcut');
+  }
+  if (!await page.evaluate("document.getElementById('senior-lost-guidance').open")) {
+    await page.click('#senior-lost-guidance summary');
+  }
+}
 
 test('local demo marker is limited to the explicit isolated test configuration', () => {
   const env = { NODE_ENV: 'test', HDS_TEST_SYNTHETIC_DATA: 'true', DATABASE_URL: 'postgres://test:test@db/lia_test' };
@@ -327,6 +388,7 @@ test('fictional senior request requires consent and lights caregiver and directo
       await page.click('#device-permission-intro button:last-of-type');
     }
     await page.wait("document.getElementById('senior-lost-demo-link').hidden === false");
+    await showLostDemoLink(page);
     await page.click('#senior-lost-demo-link');
     assert.match(await page.text('#senior-lost-demo-status'), /Aucune demande fictive de ce compte/);
     await page.click('#senior-lost-demo-simulate');
@@ -370,6 +432,7 @@ test('fictional senior request requires consent and lights caregiver and directo
     await page.click('#location-preview-back');
     await page.click('[data-role="senior"]');
     await page.wait("location.pathname === '/app-mobile.html' && document.getElementById('senior-lost-demo-link')?.hidden === false");
+    await showLostDemoLink(page);
     await page.click('#senior-lost-demo-link');
     assert.match(await page.text('#senior-lost-demo-status'), /Aucune demande fictive de ce compte/);
     await page.click('#senior-lost-demo-simulate');
@@ -399,6 +462,7 @@ test('local demo admin sees only the fictional request state on this browser', {
     await page.wait("location.pathname === '/app-mobile.html' && document.getElementById('location-demo-intro')?.hidden === false");
     await page.click('#location-demo-intro button:first-of-type');
     await page.wait("document.getElementById('senior-lost-demo-link').hidden === false");
+    await showLostDemoLink(page);
     await page.click('#senior-lost-demo-link');
     await page.click('#senior-lost-demo-simulate');
     await page.wait("document.getElementById('senior-lost-demo-status').textContent.includes('Demande simulée')");
@@ -497,6 +561,7 @@ test('demo admin observes a senior request and caregiver closure in separate tab
       await person.click('#device-permission-intro button:last-of-type');
     }
     await person.wait("document.getElementById('senior-lost-demo-link').hidden === false");
+    await showLostDemoLink(person);
     await person.click('#senior-lost-demo-link');
     await person.click('#senior-lost-demo-simulate');
     await admin.wait("document.getElementById('admin-local-lost-status').textContent.includes('nouvelle demande fictive')");
@@ -578,6 +643,7 @@ test('fictional location choice persists per demo senior and is reversible', {
       await page.click('#device-permission-intro button:last-of-type');
     }
     await page.wait("document.getElementById('senior-lost-demo-link').hidden === false");
+    await showLostDemoLink(page);
     await page.viewport(320, 800);
     assert.ok(await page.evaluate("document.getElementById('senior-lost-demo-link').getBoundingClientRect().height >= 56"));
     const background = await page.evaluate("getComputedStyle(document.getElementById('senior-lost-demo-link')).backgroundColor");
@@ -690,7 +756,7 @@ test('fictional health record is available to demo care accounts for this tab se
     }
     await page.click('[data-health-add="documents"]');
     assert.equal(await page.evaluate("document.getElementById('health-category').value"), 'documents');
-    assert.equal(await page.text('#health-content-label'), 'Contenu du document fictif');
+    assert.equal(await page.text('#health-content-label'), 'Contenu du document');
     assert.equal(await page.evaluate("document.getElementById('health-date').hidden"), true);
     await page.fill('#health-title', 'Brouillon fictif');
     await page.fill('#health-content', 'À conserver');
@@ -730,7 +796,7 @@ test('fictional health record is available to demo care accounts for this tab se
     }
     assert.equal(await page.text('#health-count-documents'), '(2)');
     await page.click('#health-documents button[aria-label="Modifier Ordonnance test"]');
-    await page.wait("document.getElementById('health-form-title').textContent === 'Modifier l’information fictive'");
+    await page.wait("document.getElementById('health-form-title').textContent === 'Modifier l’information'");
     await page.fill('#health-title', 'Ordonnance modifiée');
     await page.evaluate("window.originalHealthConfirm = window.confirm; window.confirm = () => false");
     await page.click('#health-cancel');
@@ -760,7 +826,7 @@ test('fictional health record is available to demo care accounts for this tab se
         assert.equal(await page.evaluate("document.querySelectorAll('#health-information img').length"), 0);
       } else {
         await page.click('#health-information button[aria-label="Modifier Note du professionnel"]');
-        await page.wait("document.getElementById('health-form-title').textContent === 'Modifier l’information fictive'");
+        await page.wait("document.getElementById('health-form-title').textContent === 'Modifier l’information'");
         await page.fill('#health-title', 'Note du soignant');
         await page.click('#health-save');
         await page.wait("document.getElementById('health-information').textContent.includes('Note du soignant')");
@@ -780,7 +846,7 @@ test('fictional health record is available to demo care accounts for this tab se
     await page.wait("!document.getElementById('health-documents').textContent.includes('Ordonnance modifiée')");
     await page.wait("document.getElementById('health-status').textContent.includes('a changé ou a été supprimée')");
     assert.equal(await page.evaluate("document.getElementById('health-title').value"), '');
-    assert.equal(await page.evaluate("document.getElementById('health-form-title').textContent"), 'Ajouter une information fictive');
+    assert.equal(await page.evaluate("document.getElementById('health-form-title').textContent"), 'Ajouter une information');
     await page.evaluate("window.fetch = window.originalHealthFetch");
     await page.click('#health-preview-back');
     await page.click('[data-role="senior"]');

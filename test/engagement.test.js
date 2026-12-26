@@ -144,34 +144,75 @@ test('recipe discovery cycles through at least 50 distinct complete recipes', ()
   assert.equal(seen.has(result.children[0].textContent), true);
 });
 
-test('recipe discovery reserves space while its illustration loads', { skip: !browserPath, timeout: 30000 }, async () => {
+test('discovery buttons close on a second click for every supported account profile', () => {
+  for (const user of [
+    { id: 'senior', role: 'senior' },
+    { id: 'caregiver', role: 'aidant', seniorId: 'person' },
+    { id: 'unlinked', role: 'aidant' },
+    { id: 'guardian', role: 'aidant', isLegalGuardian: true }
+  ]) {
+    const { context, document } = setup();
+    context.connectedUser = user;
+    const panel = document.getElementById(`${user.role}-discovery-result`);
+    const draft = document.getElementById(`message-text-${user.role}`);
+    draft.value = 'Brouillon conservé';
+    for (const type of ['recette', 'photo', 'musique']) {
+      context.choisirDecouverte(type);
+      assert.ok(panel.children.length > 0);
+      panel.children.find(child => child.textContent === 'Non, passer à la suite').listeners.click();
+      assert.ok(panel.children.length > 0);
+      context.choisirDecouverte(type);
+      assert.equal(panel.children.length, 0);
+      assert.equal(document.getElementById(`message-discovery-${user.role}`).hidden, true);
+      context.choisirDecouverte(type);
+      assert.ok(panel.children.length > 0);
+      context.choisirDecouverte(type);
+      document.getElementById(`message-contact-${user.role}`).value = 'contact';
+      context.ajouterDecouverteAuMessage();
+      assert.equal(draft.value, 'Brouillon conservé');
+    }
+    context.choisirDecouverte('photo');
+    context.choisirDecouverte('musique');
+    assert.ok(panel.children.some(child => child.href));
+  }
+});
+
+test('discovery images reserve space while loading', { skip: !browserPath, timeout: 30000 }, async () => {
   const choose = extract('    function choisirDecouverte(', '    function actualiserLangueDecouverte()');
-  const style = source.match(/\.recipe-illustration\s*\{[^}]+\}/)[0];
+  const styles = [
+    source.match(/\.recipe-illustration\s*\{[^}]+\}/)[0],
+    source.match(/\.daily-photo\s*\{[^}]+\}/)[0],
+    source.match(/\.discovery-result \.daily-photo\s*\{[^}]+\}/)[0]
+  ].join('\n');
   const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1"><style>${style}</style>
+    <meta name="viewport" content="width=device-width, initial-scale=1"><style>${styles}</style>
     <script src="/discovery-catalog.js"></script></head><body>
-    <div id="senior-discovery-result"></div><button id="message-discovery-senior" hidden></button>
+    <div id="senior-discovery-result" class="discovery-result"></div><button id="message-discovery-senior" hidden></button>
     <script>
       const connectedUser = { id: 'test', role: 'senior' };
       const favorisDecouvertes = new Set();
+      const { photosNature: photosNatureDecouverte, photosAnimaux: photosAnimauxDecouverte,
+        photosAutres: photosAutresDecouverte } = window.GenerationLiaisonDiscoveryCatalog;
       let decouverteAffichee, decouverteAPartager;
       window.generationLiaisonTranslate = text => text;
       function centresInteretEffectifs() { return []; }
+      function themesDuTexte() { return { photos: [] }; }
       function selectionRecettesDecouverte() { return window.GenerationLiaisonDiscoveryCatalog.recettes; }
-      function dateCheckinBienEtre() { return '2026-03-28'; }
+      function dateCheckinBienEtre() { return window.testDate; }
       function cleFavoriDecouverte(type, id) { return type + ':' + id; }
       function actualiserBoutonFavori() {}
       ${choose}
     </script></body></html>`;
   let imageResponse;
-    let markImageRequested;
-    const imageRequested = new Promise(resolve => { markImageRequested = resolve; });
+  let markImageRequested;
+  let imageFile;
   const server = http.createServer((request, response) => {
     if (request.url === '/discovery-catalog.js') {
       response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' });
       response.end(fs.readFileSync(path.join(__dirname, '..', 'discovery-catalog.js')));
-    } else if (request.url.startsWith('/recipe-images/')) {
+    } else if (request.url.startsWith('/recipe-images/') || request.url.startsWith('/riddle-images/')) {
       imageResponse = response;
+      imageFile = path.join(__dirname, '..', request.url.startsWith('/recipe-images/') ? 'recipe-images' : 'riddle-images', path.basename(request.url));
       markImageRequested();
     } else {
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -185,34 +226,37 @@ test('recipe discovery reserves space while its illustration loads', { skip: !br
     const page = await browser.page(`http://127.0.0.1:${server.address().port}/`,
       "document.readyState === 'complete' && !!window.GenerationLiaisonDiscoveryCatalog");
     await page.viewport(375, 750);
-    await page.evaluate("choisirDecouverte('recette')");
-    await page.wait("document.querySelector('.recipe-illustration') && !document.querySelector('.recipe-illustration').complete");
-    let timer;
-    try {
-      await Promise.race([imageRequested, new Promise((resolve, reject) => {
-        timer = setTimeout(() => reject(new Error('Recipe image request timed out.')), 10000);
-      })]);
-    } finally {
-      clearTimeout(timer);
+    for (const [type, selector, date] of [
+      ['recette', '.recipe-illustration', '2026-03-28'],
+      ['photo', '.daily-photo', '2026-03-28'],
+      ['photo', '.daily-photo', '2026-03-29']
+    ]) {
+      const imageRequested = new Promise(resolve => { markImageRequested = resolve; });
+      await page.evaluate(`window.testDate = '${date}'; choisirDecouverte('${type}', 0)`);
+      await page.wait(`document.querySelector('${selector}') && !document.querySelector('${selector}').complete`);
+      let timer;
+      try {
+        await Promise.race([imageRequested, new Promise((resolve, reject) => {
+          timer = setTimeout(() => reject(new Error('Discovery image request timed out.')), 10000);
+        })]);
+      } finally {
+        clearTimeout(timer);
+      }
+      const positions = `(() => {
+        const image = document.querySelector('${selector}');
+        const next = [...document.querySelectorAll('#senior-discovery-result button')]
+          .find(button => button.textContent === 'Non, passer à la suite');
+        return { height: image.getBoundingClientRect().height, buttonTop: next.getBoundingClientRect().top };
+      })()`;
+      const before = await page.evaluate(positions);
+      assert.ok(before.height > 0, `${type} ${date}`);
+      imageResponse.writeHead(200, { 'Content-Type': 'image/jpeg' });
+      imageResponse.end(fs.readFileSync(imageFile));
+      await page.wait(`document.querySelector('${selector}').naturalWidth > 0`);
+      const after = await page.evaluate(positions);
+      assert.ok(Math.abs(after.height - before.height) < 1, `${type} ${date}`);
+      assert.ok(Math.abs(after.buttonTop - before.buttonTop) < 1, `${type} ${date}`);
     }
-    const before = await page.evaluate(`(() => {
-      const image = document.querySelector('.recipe-illustration');
-      const next = [...document.querySelectorAll('#senior-discovery-result button')]
-        .find(button => button.textContent === 'Non, passer à la suite');
-      return { height: image.getBoundingClientRect().height, buttonTop: next.getBoundingClientRect().top };
-    })()`);
-    assert.ok(before.height > 0);
-    imageResponse.writeHead(200, { 'Content-Type': 'image/jpeg' });
-    imageResponse.end(fs.readFileSync(path.join(__dirname, '..', 'recipe-images', 'omelette-aux-courgettes.jpg')));
-    await page.wait("document.querySelector('.recipe-illustration').naturalWidth > 0");
-    const after = await page.evaluate(`(() => {
-      const image = document.querySelector('.recipe-illustration');
-      const next = [...document.querySelectorAll('#senior-discovery-result button')]
-        .find(button => button.textContent === 'Non, passer à la suite');
-      return { height: image.getBoundingClientRect().height, buttonTop: next.getBoundingClientRect().top };
-    })()`);
-    assert.ok(Math.abs(after.height - before.height) < 1);
-    assert.ok(Math.abs(after.buttonTop - before.buttonTop) < 1);
   } finally {
     if (imageResponse && !imageResponse.writableEnded) imageResponse.end();
     if (browser) await browser.close();
@@ -341,7 +385,7 @@ test('French discovery displays detailed steps while English retains its transla
   assert.equal(panel.children.find(child => child.className === 'recipe-illustration').src, '/recipe-images/compote-pomme-poire.jpg');
   context.window.generationLiaisonLocale = () => 'en-US';
   context.window.generationLiaisonTranslate = text => text === recipe[1] ? 'Translated summary' : text;
-  context.choisirDecouverte('recette');
+  context.actualiserLangueDecouverte();
   panel = document.getElementById('senior-discovery-result');
   assert.equal(panel.children.find(child => child.className === 'daily-recipe-content').textContent, 'Translated summary');
 });
@@ -439,7 +483,7 @@ test('heart saves and removes a favorite while no skips without changing interes
   assert.notEqual(panel.children[0].src, first);
   assert.equal(requests.length, 1);
   assert.deepEqual(context.centresInteretEffectifs(), ['musique', 'jeux']);
-  context.choisirDecouverte('photo');
+  context.choisirDecouverte('photo', 0);
   assert.equal(panel.children[0].src, first);
   assert.equal(heart().attributes['aria-pressed'], 'true');
   await heart().listeners.click();
