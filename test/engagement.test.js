@@ -1,8 +1,10 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const http = require('node:http');
 const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
+const { browserPath, launchBrowser } = require('../entraide-independante/test/browser-driver');
 const catalog = require('../discovery-catalog');
 const recipeDetails = require('../recipe-details');
 const recipeGuide = require('../recipe-guide');
@@ -140,6 +142,82 @@ test('recipe discovery cycles through at least 50 distinct complete recipes', ()
   }
   assert.equal(seen.size, recipes.length);
   assert.equal(seen.has(result.children[0].textContent), true);
+});
+
+test('recipe discovery reserves space while its illustration loads', { skip: !browserPath, timeout: 30000 }, async () => {
+  const choose = extract('    function choisirDecouverte(', '    function actualiserLangueDecouverte()');
+  const style = source.match(/\.recipe-illustration\s*\{[^}]+\}/)[0];
+  const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1"><style>${style}</style>
+    <script src="/discovery-catalog.js"></script></head><body>
+    <div id="senior-discovery-result"></div><button id="message-discovery-senior" hidden></button>
+    <script>
+      const connectedUser = { id: 'test', role: 'senior' };
+      const favorisDecouvertes = new Set();
+      let decouverteAffichee, decouverteAPartager;
+      window.generationLiaisonTranslate = text => text;
+      function centresInteretEffectifs() { return []; }
+      function selectionRecettesDecouverte() { return window.GenerationLiaisonDiscoveryCatalog.recettes; }
+      function dateCheckinBienEtre() { return '2026-03-28'; }
+      function cleFavoriDecouverte(type, id) { return type + ':' + id; }
+      function actualiserBoutonFavori() {}
+      ${choose}
+    </script></body></html>`;
+  let imageResponse;
+    let markImageRequested;
+    const imageRequested = new Promise(resolve => { markImageRequested = resolve; });
+  const server = http.createServer((request, response) => {
+    if (request.url === '/discovery-catalog.js') {
+      response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' });
+      response.end(fs.readFileSync(path.join(__dirname, '..', 'discovery-catalog.js')));
+    } else if (request.url.startsWith('/recipe-images/')) {
+      imageResponse = response;
+      markImageRequested();
+    } else {
+      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      response.end(html);
+    }
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  let browser;
+  try {
+    browser = await launchBrowser();
+    const page = await browser.page(`http://127.0.0.1:${server.address().port}/`,
+      "document.readyState === 'complete' && !!window.GenerationLiaisonDiscoveryCatalog");
+    await page.viewport(375, 750);
+    await page.evaluate("choisirDecouverte('recette')");
+    await page.wait("document.querySelector('.recipe-illustration') && !document.querySelector('.recipe-illustration').complete");
+    let timer;
+    try {
+      await Promise.race([imageRequested, new Promise((resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('Recipe image request timed out.')), 10000);
+      })]);
+    } finally {
+      clearTimeout(timer);
+    }
+    const before = await page.evaluate(`(() => {
+      const image = document.querySelector('.recipe-illustration');
+      const next = [...document.querySelectorAll('#senior-discovery-result button')]
+        .find(button => button.textContent === 'Non, passer à la suite');
+      return { height: image.getBoundingClientRect().height, buttonTop: next.getBoundingClientRect().top };
+    })()`);
+    assert.ok(before.height > 0);
+    imageResponse.writeHead(200, { 'Content-Type': 'image/jpeg' });
+    imageResponse.end(fs.readFileSync(path.join(__dirname, '..', 'recipe-images', 'omelette-aux-courgettes.jpg')));
+    await page.wait("document.querySelector('.recipe-illustration').naturalWidth > 0");
+    const after = await page.evaluate(`(() => {
+      const image = document.querySelector('.recipe-illustration');
+      const next = [...document.querySelectorAll('#senior-discovery-result button')]
+        .find(button => button.textContent === 'Non, passer à la suite');
+      return { height: image.getBoundingClientRect().height, buttonTop: next.getBoundingClientRect().top };
+    })()`);
+    assert.ok(Math.abs(after.height - before.height) < 1);
+    assert.ok(Math.abs(after.buttonTop - before.buttonTop) < 1);
+  } finally {
+    if (imageResponse && !imageResponse.writableEnded) imageResponse.end();
+    if (browser) await browser.close();
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
 });
 
 test('recipe search matches names and ingredients without accents and opens the selected recipe', () => {

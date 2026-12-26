@@ -7511,6 +7511,8 @@
             heading.textContent = title;
             const illustration = document.createElement('img');
             illustration.className = 'recipe-illustration';
+            illustration.width = 1000;
+            illustration.height = 667;
             illustration.src = catalog.recipeIllustration(item);
             illustration.alt = '';
             illustration.loading = 'lazy';
