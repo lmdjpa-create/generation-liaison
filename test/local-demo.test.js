@@ -374,7 +374,7 @@ test('fictional senior choice stays current across tabs of the same session', {
   }
 });
 
-test('fictional senior request requires consent and lights caregiver and director indicators on this browser', {
+test('fictional senior requests stay in the simulation without caregiver or director alert badges', {
   skip: !browserPath || process.env.LOCAL_DEMO_TEST !== 'true', timeout: 120000
 }, async () => {
   const browser = await launchBrowser();
@@ -420,8 +420,8 @@ test('fictional senior request requires consent and lights caregiver and directo
       await page.evaluate("location.assign('/demo-locale.html')");
       await page.wait("location.pathname === '/demo-locale.html' && !!document.querySelector('[data-role]')");
       await page.click(`[data-role="${role}"]`);
-      await page.wait(`location.pathname === '/app-mobile.html' && document.querySelector('#screen-${screen} .local-location-demo-alert')?.hidden === false`);
-      assert.match(await page.text(`#screen-${screen} .local-location-demo-alert`), /Alerte fictive en cours/);
+      await page.wait(`location.pathname === '/app-mobile.html' && document.querySelector('#screen-${screen} .local-location-demo-link')?.hidden === false`);
+      assert.equal(await page.evaluate(`document.querySelector('#screen-${screen} .local-location-demo-alert')`), null);
     }
     await page.click('#screen-establishment .local-location-demo-link');
     await page.wait("location.pathname === '/demo-locale.html' && document.getElementById('location-preview')?.hidden === false");

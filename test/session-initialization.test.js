@@ -912,7 +912,7 @@ function createLogout(push) {
     'actualiserCompteurNotifications', 'reinitialiserContactEtablissement', 'actualiserConfirmationInscription',
     'afficherEtapeInscription', 'actualiserLieuInscription', 'reinitialiserCommuneCompte',
     'afficherChampsInscriptionProfessionnel', 'basculerFormulaire',
-    'afficherVoyantFictif', 'fermerAidePerduFictive', 'chargerMessagesAdministration'
+    'afficherLiensLocalisationFictive', 'fermerAidePerduFictive', 'chargerMessagesAdministration'
   ];
   const context = {
     ...Object.fromEntries(noops.map(name => [name, () => {}])),

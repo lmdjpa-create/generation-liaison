@@ -103,11 +103,12 @@ elle ne crée aucune donnée réelle, ne poursuit aucun suivi et ne garantit
 aucun retour du service.
 
 Après acceptation du choix fictif, une demande simulée par le compte senior
-allume un voyant chez l'aidant ou directeur fictif sur ce navigateur. Un
-identifiant de compte fictif est conservé localement jusqu'à l'arrêt de la
-simulation ou au retrait du choix fictif. Le voyant et son libellé ne sont
-ni une notification réelle ni un système de localisation. Sur un autre
-navigateur ou appareil, la simulation n'est pas synchronisée.
+reste visible uniquement dans les panneaux de simulation, sans badge d'alerte
+fictive sur les espaces Aidant et Directeur. Un identifiant de compte fictif
+est conservé localement jusqu'à l'arrêt de la simulation ou au retrait du
+choix fictif. Ce n'est ni une notification réelle ni un système de
+localisation. Sur un autre navigateur ou appareil, la simulation n'est pas
+synchronisée.
 Après clôture, le message de confirmation reste affiché dans l'écran courant
 sans enregistrer d'historique et ne confirme aucune intervention réelle.
 Le senior peut rouvrir le panneau pour vérifier si sa demande fictive est
