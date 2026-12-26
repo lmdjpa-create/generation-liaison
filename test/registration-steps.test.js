@@ -42,7 +42,7 @@ function createRegistration(role = 'aidant') {
     if (!elements.has(id)) elements.set(id, {
       value: '', hidden: false, disabled: false, checked: false, files: [],
       textContent: '', validity: { valid: true },
-      attributes: {},
+      attributes: {}, dataset: {},
       setAttribute(name, value) { this.attributes[name] = value; },
       removeAttribute(name) { delete this.attributes[name]; },
       focus() { focused = id; },
@@ -55,7 +55,9 @@ function createRegistration(role = 'aidant') {
     'reg-role': role, 'reg-first-name': 'Marie', 'reg-last-name': 'Martin',
     'reg-email': 'marie@example.com', 'reg-password': 'un-code-secret',
     'reg-confirm-password': 'un-code-secret', 'reg-service-radius': '30',
-    'reg-tablet-interest': 'none', 'reg-account-location': 'france', 'reg-birth-date': '1950-01-01'
+    'reg-tablet-interest': 'none', 'reg-account-location': 'france', 'reg-birth-date': '1950-01-01',
+    'reg-postal-address': '10 rue des Lilas', 'reg-postal-code': '75001',
+    'reg-postal-city': 'Paris', 'reg-postal-country': 'France'
   };
   for (const [id, value] of Object.entries(fields)) get(id).value = value;
   if (role === 'establishment') {
@@ -427,22 +429,27 @@ test('retrying a commune search clears the old error and reports a new failure',
   assert.equal(app.get('reg-next').disabled, false);
 });
 
-test('a tablet interest requires a complete address and preserves it when returning', async () => {
-  for (const choice of ['purchase', 'purchase_premium', 'rental_premium']) {
+test('every tablet choice requires a complete address and preserves it when returning', async () => {
+  for (const choice of ['none', 'purchase', 'purchase_premium', 'rental_premium']) {
     const app = createRegistration('establishment');
     await app.context.etapeSuivanteInscription();
     await app.context.etapeSuivanteInscription();
     app.get('reg-tablet-interest').value = choice;
+    for (const id of ['reg-postal-address', 'reg-postal-code', 'reg-postal-city', 'reg-postal-country']) app.get(id).value = '';
     await app.context.etapeSuivanteInscription();
     assert.equal(app.get('reg-progress').value, 3);
     assert.equal(app.focused(), 'reg-postal-address');
+    assert.equal(app.get('reg-postal-address').attributes['aria-invalid'], 'true');
     app.get('reg-postal-address').value = '10 rue des Lilas';
     await app.context.etapeSuivanteInscription();
     assert.equal(app.focused(), 'reg-postal-code');
+    assert.equal(app.get('reg-postal-address').attributes['aria-invalid'], undefined);
+    assert.equal(app.get('reg-postal-code').attributes['aria-invalid'], 'true');
     app.get('reg-postal-code').value = '75001';
     app.get('reg-postal-city').value = 'Paris';
     app.get('reg-postal-country').value = 'France';
     await app.context.etapeSuivanteInscription();
+    assert.equal(app.get('reg-postal-code').attributes['aria-invalid'], undefined);
     assert.equal(app.get('reg-tablet-interest').value, choice);
     assert.match(app.get('reg-postal-summary').textContent, /75001 Paris/);
     await app.context.inscrireUtilisateur();
@@ -465,8 +472,25 @@ test('tablet choice and delivery address are requested together before the revie
   assert.equal(app.get('reg-progress').value, 4);
   assert.match(app.get('reg-tablet-summary').textContent, /Choix de tablette/);
   app.get('reg-tablet-interest').value = 'purchase';
+  app.get('reg-postal-address').value = '';
   await app.context.inscrireUtilisateur();
   assert.equal(app.submissions(), 0);
   assert.equal(app.get('reg-progress').value, 3);
   assert.equal(app.focused(), 'reg-postal-address');
+});
+
+test('registration identifies an address field containing a control character before review', async () => {
+  const app = createRegistration('establishment');
+  app.get('reg-postal-city').value = 'Pa\u0007ris';
+  await app.context.etapeSuivanteInscription();
+  await app.context.etapeSuivanteInscription();
+  await app.context.etapeSuivanteInscription();
+  assert.equal(app.get('reg-progress').value, 3);
+  assert.equal(app.focused(), 'reg-postal-city');
+  assert.match(app.get('reg-step-error').textContent, /caractère invisible non autorisé/);
+  assert.equal(app.get('reg-postal-city').attributes['aria-invalid'], 'true');
+  app.get('reg-postal-city').value = 'Paris';
+  await app.context.etapeSuivanteInscription();
+  assert.equal(app.get('reg-progress').value, 4);
+  assert.equal(app.get('reg-postal-city').attributes['aria-invalid'], undefined);
 });

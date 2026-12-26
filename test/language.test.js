@@ -942,6 +942,17 @@ test('concurrent authentication error translates to English', () => {
     'A sign-in or account creation is already in progress.');
 });
 
+test('tablet address validation is translated for both form and server errors', () => {
+  const app = setup('en');
+  for (const [message, expected] of [
+    ['Complétez toute votre adresse postale.', 'Complete your full postal address.'],
+    ['Indiquez votre choix concernant la tablette.', 'Choose your tablet preference.']
+  ]) {
+    assert.equal(app.window.generationLiaisonTranslate(message), expected);
+    assert.equal(app.window.generationLiaisonTranslateError(message), expected);
+  }
+});
+
 test('push session conflict translates to English', () => {
   const app = setup('en');
   assert.equal(app.window.generationLiaisonTranslateError(
@@ -3882,9 +3893,13 @@ test('English professional registration explains SMS, location and radius errors
   assert.equal(app.window.generationLiaisonTranslate('Position du domicile non enregistrée : relevez-la depuis votre domicile.'),
     'Home location not saved: obtain your location from home.');
   const elements = {};
-  const element = id => elements[id] ||= { value: '', files: [], checked: false, focus() { this.focused = true; } };
+  const element = id => elements[id] ||= { value: '', files: [], checked: false, dataset: {}, focus() { this.focused = true; } };
   element('reg-role').value = 'pro';
   element('reg-tablet-interest').value = 'none';
+  element('reg-postal-address').value = '10 rue des Lilas';
+  element('reg-postal-code').value = '75001';
+  element('reg-postal-city').value = 'Paris';
+  element('reg-postal-country').value = 'France';
   element('reg-identity-document').files = [{ type: 'application/pdf', size: 10 }];
   element('reg-kbis-document').files = [{ type: 'application/pdf', size: 10 }];
   element('reg-sms-notifications').checked = true;
@@ -3958,7 +3973,9 @@ test('switching registration language updates the current step without changing 
   const elements = {};
   let focusCount = 0;
   const element = id => elements[id] ||= {
-    value: '', hidden: false, textContent: '', files: [],
+    value: '', hidden: false, textContent: '', files: [], dataset: {},
+    setAttribute() {}, removeAttribute() {},
+    focus() { focusCount++; },
     querySelector: () => ({ focus() { focusCount++; } })
   };
   element('reg-role').options = [{ text: 'Senior' }];
@@ -3992,6 +4009,20 @@ test('switching registration language updates the current step without changing 
   assert.equal(focusCount, firstFocusCount);
   app.window.generationLiaisonSetLanguage('fr');
   assert.match(element('reg-step-progress').textContent, /^Étape 4 sur 4/);
+  context.afficherEtapeInscription(3);
+  context.afficherErreurEtapeInscription({ message: 'Complétez toute votre adresse postale.', field: 'reg-postal-address' });
+  const errorFocusCount = focusCount;
+  app.window.generationLiaisonSetLanguage('en');
+  assert.equal(element('reg-step-error').textContent, 'Complete your full postal address.');
+  assert.equal(focusCount, errorFocusCount);
+  app.window.generationLiaisonSetLanguage('fr');
+  assert.equal(element('reg-step-error').textContent, 'Complétez toute votre adresse postale.');
+  element('reg-step-error').textContent = 'Message remplacé';
+  app.window.generationLiaisonSetLanguage('en');
+  assert.equal(element('reg-step-error').textContent, 'Message remplacé');
+  context.afficherEtapeInscription(4);
+  app.window.generationLiaisonSetLanguage('fr');
+  assert.equal(element('reg-step-error').hidden, true);
   assert.match(page, /addEventListener\('generationliaisonlanguagechange', actualiserTextesEtapeInscription\)/);
 });
 

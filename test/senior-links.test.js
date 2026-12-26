@@ -132,6 +132,7 @@ async function request(path, { user, body, method = body === undefined ? 'GET' :
 
 // Six months away from today, so automatic birthdays never fall in date-relative calendar assertions.
 const SAFE_BIRTH_DATE = `1950-${new Date(Date.now() + 180 * 86400000).toISOString().slice(5, 10)}`.replace('02-29', '02-28');
+const TEST_ADDRESS = { street: '10 rue des Lilas', postalCode: '75001', city: 'Paris', country: 'France' };
 
 async function register(email, role, isLegalGuardian = false) {
   const result = await request('/api/auth/register', {
@@ -139,7 +140,7 @@ async function register(email, role, isLegalGuardian = false) {
       name: email, email, password: 'a-test-password-123', role, isLegalGuardian,
       ...(role === 'pro' ? { homeLatitude: 48.8566, homeLongitude: 2.3522, serviceRadiusKm: 30 } : {}),
       ...(role !== 'pro' ? { accountCommune: { name: 'Paris', code: '75056', latitude: 48.86, longitude: 2.35 } } : {}),
-      acceptedTerms: true, acceptedTermsVersion: TERMS_VERSION, birthDate: SAFE_BIRTH_DATE
+      acceptedTerms: true, acceptedTermsVersion: TERMS_VERSION, birthDate: SAFE_BIRTH_DATE, postalAddress: TEST_ADDRESS
     }
   });
   assert.equal(result.status, 201, JSON.stringify(result.data));
@@ -2988,7 +2989,8 @@ test('account municipality is required, private, validated and cleared on accoun
   const accountCommune = { name: 'Lyon', code: '69123', latitude: 45.76, longitude: 4.84 };
   const base = {
     name: 'Compte météo', email: 'account-weather@example.test', password: 'a-test-password-123',
-    role: 'senior', birthDate: '1950-06-15', acceptedTerms: true, acceptedTermsVersion: TERMS_VERSION, requireAccountCommune: true
+    role: 'senior', birthDate: '1950-06-15', acceptedTerms: true, acceptedTermsVersion: TERMS_VERSION, requireAccountCommune: true,
+    postalAddress: TEST_ADDRESS
   };
   const invalid = await request('/api/auth/register', {
     body: { ...base, email: 'invalid-weather@example.test', accountCommune: { ...accountCommune, latitude: 91 } }
@@ -3023,7 +3025,8 @@ test('senior and caregiver accounts can register without a French municipality',
     const email = `without-municipality-${role}@example.test`;
     const body = {
       name: 'Compte sans commune', email, password: 'a-test-password-123',
-      role, birthDate: '1950-06-15', acceptedTerms: true, acceptedTermsVersion: TERMS_VERSION, requireAccountCommune: false
+      role, birthDate: '1950-06-15', acceptedTerms: true, acceptedTermsVersion: TERMS_VERSION, requireAccountCommune: false,
+      postalAddress: TEST_ADDRESS
     };
     const created = await request('/api/auth/register', { body });
     assert.equal(created.status, 201);
@@ -3034,14 +3037,33 @@ test('senior and caregiver accounts can register without a French municipality',
   }
 });
 
-test('tablet interest requires an address, is private, editable and cleared on closure', async () => {
+test('public registration requires a complete address for every account role', async () => {
+  for (const role of ['senior', 'aidant', 'pro', 'establishment']) {
+    const body = {
+      name: 'Adresse Test', email: `address-required-${role}@example.test`,
+      password: 'a-test-password-123', role, birthDate: '1950-06-15',
+      acceptedTerms: true, acceptedTermsVersion: TERMS_VERSION,
+      ...(role === 'pro' ? { homeLatitude: 48.86, homeLongitude: 2.35, serviceRadiusKm: 30 } : {})
+    };
+    for (const postalAddress of [undefined, null, { ...TEST_ADDRESS, city: '' }]) {
+      const result = await request('/api/auth/register', { body: { ...body, postalAddress, tabletInterest: 'none' } });
+      assert.equal(result.status, 400);
+      assert.match(result.data.error, /adresse postale/i);
+    }
+    const created = await request('/api/auth/register', { body: { ...body, postalAddress: TEST_ADDRESS } });
+    assert.equal(created.status, 201, JSON.stringify(created.data));
+    assert.deepEqual((await request('/api/account/tablet-interest', { user: created.data })).data.postalAddress, TEST_ADDRESS);
+  }
+});
+
+test('tablet interest and address are private, editable and cleared on closure', async () => {
   const base = {
     name: 'Client tablette', email: 'tablet-buyer@example.test', password: 'a-test-password-123',
     role: 'establishment', birthDate: '1950-06-15', acceptedTerms: true, acceptedTermsVersion: TERMS_VERSION
   };
   const postalAddress = { street: '  10 rue des Lilas  ', postalCode: '75001', city: 'Paris', country: 'France' };
   const expected = { ...postalAddress, street: '10 rue des Lilas' };
-  for (const tabletInterest of ['purchase', 'purchase_premium', 'rental_premium']) {
+  for (const tabletInterest of ['none', 'purchase', 'purchase_premium', 'rental_premium']) {
     assert.equal((await request('/api/auth/register', { body: { ...base, tabletInterest } })).status, 400);
   }
   assert.equal((await request('/api/auth/register', {
@@ -3058,9 +3080,18 @@ test('tablet interest requires an address, is private, editable and cleared on c
     tabletInterest: 'purchase_premium', postalAddress: expected
   });
   const other = await register('tablet-other@example.test', 'aidant');
-  assert.equal((await request('/api/account/tablet-interest', { user: other })).data.postalAddress, null);
-  assert.equal((await request('/api/admin/tablet-interests', { user: other })).status, 403);
   const admin = await register('tablet-admin@example.test', 'aidant');
+  await db.query('UPDATE app_users SET delivery_street = NULL WHERE id = $1', [other.user.id]);
+  const partialAddress = { ...TEST_ADDRESS, street: null };
+  assert.deepEqual((await request('/api/account/tablet-interest', { user: other })).data.postalAddress, partialAddress);
+  const details = await request(`/api/admin/accounts/${other.user.id}/details`, { user: admin, admin: true });
+  assert.equal(details.status, 200);
+  assert.deepEqual(details.data.account.deliveryAddress, partialAddress);
+  await db.query('UPDATE app_users SET delivery_street = NULL, delivery_postal_code = NULL, delivery_city = NULL, delivery_country = NULL WHERE id = $1', [other.user.id]);
+  assert.equal((await request('/api/auth/login', { body: { email: 'tablet-other@example.test', password: 'a-test-password-123' } })).status, 200);
+  assert.equal((await request('/api/account/tablet-interest', { user: other })).data.postalAddress, null);
+  assert.equal((await request('/api/account/tablet-interest', { user: other, body: { tabletInterest: 'none', postalAddress: null }, method: 'PUT' })).status, 200);
+  assert.equal((await request('/api/admin/tablet-interests', { user: other })).status, 403);
   const list = await request('/api/admin/tablet-interests', { user: admin, admin: true });
   assert.equal(list.status, 200);
   assert.deepEqual(list.data.interests.find(item => item.email === base.email).postalAddress, expected);
@@ -3070,6 +3101,8 @@ test('tablet interest requires an address, is private, editable and cleared on c
   assert.equal((await put({ tabletInterest: 'rental_premium', postalAddress })).status, 200);
   assert.equal((await request('/api/account/tablet-interest', { user })).data.tabletInterest, 'rental_premium');
   assert.equal((await put({ tabletInterest: 'none', postalAddress: null })).status, 200);
+  assert.equal((await put({ tabletInterest: 'none', postalAddress: expected })).status, 200);
+  assert.deepEqual((await request('/api/account/tablet-interest', { user })).data.postalAddress, expected);
   assert.equal((await request('/api/admin/tablet-interests', { user: admin, admin: true })).data.interests.some(item => item.email === base.email), false);
   assert.equal((await put({ tabletInterest: 'purchase', postalAddress })).status, 200);
   assert.equal((await request('/api/account/closure-request', { user, body: { password: base.password } })).status, 200);
@@ -4391,7 +4424,7 @@ test('all account roles store separate names without altering legacy accounts', 
     const body = {
       firstName: ' Marie Claire ', lastName: ' Dupont Martin ', email,
       password: 'a-test-password-123', role, birthDate: '1950-06-15', acceptedTerms: true,
-      acceptedTermsVersion: TERMS_VERSION
+      acceptedTermsVersion: TERMS_VERSION, postalAddress: TEST_ADDRESS
     };
     if (role === 'pro') Object.assign(body, { homeLatitude: 43.7, homeLongitude: 0.1, serviceRadiusKm: 30 });
     else body.accountCommune = { name: 'Paris', code: '75056', latitude: 48.86, longitude: 2.35 };
@@ -4876,7 +4909,7 @@ test('deleting a personal appointment removes its reminders only for its owner',
 test('registration requires a birth date and adds it to the agenda and shared agenda', async () => {
   const base = {
     name: 'Naissance Test', email: 'birth-required@example.test', password: 'a-test-password-123',
-    role: 'senior', acceptedTerms: true, acceptedTermsVersion: TERMS_VERSION
+    role: 'senior', acceptedTerms: true, acceptedTermsVersion: TERMS_VERSION, postalAddress: TEST_ADDRESS
   };
   for (const birthDate of [undefined, '', '2001-02-29', '1899-12-31', '9999-01-01']) {
     assert.equal((await request('/api/auth/register', { body: { ...base, birthDate } })).status, 400);

@@ -20,7 +20,7 @@ test('future paid offers are clearly distinguished from available services', () 
   assert.ok(start >= 0);
   const offers = source.slice(start, source.indexOf('</details>', start));
   const tabletPricingWarning = 'Ces prix sont indicatifs et à confirmer par devis et selon disponibilité. Premium n’est pas encore disponible. Indiquer votre intérêt ne constitue ni une commande, ni un paiement, ni un engagement.';
-  const tabletInterestNotice = `${tabletPricingWarning} L’administration pourra consulter votre réponse et, si vous êtes intéressé(e), votre adresse pour vous contacter.`;
+  const tabletInterestNotice = `${tabletPricingWarning} L’administration autorisée peut consulter votre réponse et votre adresse.`;
   assert.ok(source.includes(tabletPricingWarning));
   assert.ok(mobileSource.includes(tabletPricingWarning));
   assert.ok(salesTerms.includes(tabletPricingWarning));
@@ -779,7 +779,8 @@ test('tablet purchase and rental are visible without opening further information
   assert.match(section, /Premium obligatoire à 9 € TTC par mois : soit 38,90 € TTC par mois, avec un engagement minimum de 12 mois/);
   assert.match(section, /à confirmer par devis et selon disponibilité/);
   assert.match(section, /location par Génération Liaison/);
-  assert.match(section, /Vous avez déjà un compte \? Connectez-vous et ouvrez « Réglages », puis « Tablette et adresse de livraison »/);
+  assert.match(section, /compte senior, proche ou intervenant \? Connectez-vous et ouvrez « Réglages », puis « Tablette et adresse de livraison »/);
+  assert.match(section, /Pour un compte établissement, retrouvez ce choix dans les actions de l’établissement/);
   assert.match(section, /Les marques et modèles proposés évoluent selon les stocks disponibles et seront indiqués avant toute commande/);
   assert.match(salesTerms, /Les marques et modèles proposés évoluent selon les stocks disponibles et seront indiqués avant toute commande/);
   assert.match(section, /ne constitue ni une commande, ni un paiement, ni un engagement/);

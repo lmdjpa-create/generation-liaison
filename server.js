@@ -3254,6 +3254,14 @@ function administrativeAccount(row) {
   };
 }
 
+function savedPostalAddress(row) {
+  const address = {
+    street: row.delivery_street, postalCode: row.delivery_postal_code,
+    city: row.delivery_city, country: row.delivery_country
+  };
+  return Object.values(address).some(Boolean) ? address : null;
+}
+
 app.get('/api/admin/accounts/:accountId/details', requireAuth, requireAdmin, async (req, res) => {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.accountId)) {
     return res.status(400).json({ error: 'Identifiant de compte invalide.' });
@@ -3378,10 +3386,7 @@ app.get('/api/admin/accounts/:accountId/details', requireAuth, requireAdmin, asy
           updatedAt: row.updated_at, purchaseInterest: row.tablet_purchase_interest,
           establishmentInterest: row.tablet_interest, quantityRequested: row.tablet_quantity
         },
-        deliveryAddress: row.delivery_street ? {
-          street: row.delivery_street, postalCode: row.delivery_postal_code,
-          city: row.delivery_city, country: row.delivery_country
-        } : null
+        deliveryAddress: savedPostalAddress(row)
       },
       tabletTransactions,
       peopleCount: people.size, people: [...people.values()]
@@ -4721,10 +4726,7 @@ app.get('/api/account/tablet-interest', requireAuth, async (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.json({
       tabletInterest: row.tablet_purchase_interest,
-      postalAddress: row.delivery_street ? {
-        street: row.delivery_street, postalCode: row.delivery_postal_code,
-        city: row.delivery_city, country: row.delivery_country
-      } : null
+      postalAddress: savedPostalAddress(row)
     });
   } catch (error) {
     sendApiError(res, error, 'Impossible de charger votre choix de tablette.');

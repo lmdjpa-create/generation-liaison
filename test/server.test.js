@@ -1394,6 +1394,7 @@ test('allows an aidant account to register before any senior has joined', async 
     password: 'motdepassevalide',
     role: 'aidant',
     birthDate: '1980-03-20',
+    postalAddress: { street: '10 rue des Lilas', postalCode: '75001', city: 'Paris', country: 'France' },
     accountCommune: { name: 'Paris', code: '75056', latitude: 48.86, longitude: 2.35 },
     acceptedTerms: true,
     acceptedTermsVersion: '2026-11-03.1'
@@ -1446,6 +1447,7 @@ test('registers legal guardians as pending and limits them to verification until
     role: 'aidant',
     isLegalGuardian: true,
     birthDate: '1980-03-20',
+    postalAddress: { street: '10 rue des Lilas', postalCode: '75001', city: 'Paris', country: 'France' },
     accountCommune: { name: 'Paris', code: '75056', latitude: 48.86, longitude: 2.35 },
     acceptedTerms: true,
     acceptedTermsVersion: '2026-11-03.1'
