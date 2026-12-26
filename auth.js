@@ -6,6 +6,7 @@ const {
   scrypt: scryptCallback,
   timingSafeEqual
 } = require('node:crypto');
+const { LOST_PERSON_WEB_FEATURE_ENABLED, LOST_PERSON_WEB_CONSENT_VERSION } = require('./lost-person-feature');
 
 const scrypt = promisify(scryptCallback);
 const SESSION_DURATION_DAYS = 30;
@@ -1351,12 +1352,22 @@ function createAuthService(pool) {
     emailNotificationsEnabled = false,
     smsNotificationsEnabled = false,
     acceptedTerms,
-    acceptedTermsVersion
+    acceptedTermsVersion,
+    locationSharingConsent = false,
+    locationSharingConsentVersion
   }) {
     await ensureSchema();
 
     if (acceptedTerms !== true || acceptedTermsVersion !== TERMS_VERSION) {
       throw new AuthError(400, 'Vous devez accepter les conditions générales d’utilisation en vigueur.');
+    }
+    if (typeof locationSharingConsent !== 'boolean' ||
+        (locationSharingConsent && (role !== 'senior' ||
+          locationSharingConsentVersion !== LOST_PERSON_WEB_CONSENT_VERSION))) {
+      throw new AuthError(400, 'Le consentement à la localisation doit être donné par le senior et correspondre à la version en vigueur.');
+    }
+    if (locationSharingConsent && !LOST_PERSON_WEB_FEATURE_ENABLED) {
+      throw new AuthError(503, 'La localisation web n’est pas disponible.');
     }
 
     const hasSeparateNames = firstName !== undefined || lastName !== undefined;
@@ -1501,6 +1512,14 @@ function createAuthService(pool) {
           birthDate
         ]
       );
+      if (locationSharingConsent) {
+        await client.query(
+          `INSERT INTO app_lost_person_consent
+           (senior_user_id, consented, consented_at, consent_version)
+           VALUES ($1, TRUE, CURRENT_TIMESTAMP, $2)`,
+          [userId, LOST_PERSON_WEB_CONSENT_VERSION]
+        );
+      }
       const birthdayEventId = randomUUID();
       await client.query(
         `INSERT INTO app_personal_events

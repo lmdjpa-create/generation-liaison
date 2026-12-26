@@ -1208,6 +1208,12 @@
   };
 
   const translations = {
+    'Localisation volontaire — facultative': 'Voluntary location sharing — optional',
+    'J’autorise le partage volontaire de ma position, pour m’aider si je suis perdu, avec les personnes que je choisirai dans les réglages.': 'I authorize voluntary sharing of my location to help me if I am lost, with the people I will choose in settings.',
+    'Cet accord n’active pas le GPS et ne désigne aucun destinataire. Après connexion, choisissez les personnes autorisées dans « Retrouver une personne ». Le partage reste manuel, avec la page ouverte et visible, sans suivi en arrière-plan ni secours garanti.': 'This agreement does not activate GPS or select any recipients. After signing in, choose authorized people under “Find a person”. Sharing remains manual, with the page open and visible, with no background tracking or guaranteed rescue.',
+    'Vous pouvez créer votre compte sans cet accord, l’activer plus tard ou le retirer à tout moment dans les réglages.': 'You can create your account without this agreement, enable it later or withdraw it at any time in settings.',
+    'Le consentement à la localisation doit être donné par le senior et correspondre à la version en vigueur.': 'Location consent must be given by the senior and match the current version.',
+    'La localisation web n’est pas disponible.': 'Web location sharing is unavailable.',
     'Choisissez une personne à rechercher.': 'Choose a person to search for.',
     'Terminer la recherche et supprimer les positions enregistrées ?': 'End the search and delete stored locations?',
     'OpenStreetMap :': 'OpenStreetMap:',

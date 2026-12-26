@@ -1742,6 +1742,16 @@
             <p id="reg-summary"></p>
             <p id="reg-tablet-summary"></p>
             <p id="reg-postal-summary"></p>
+            <section class="form-card" id="reg-location-consent-panel" hidden>
+                <h3>Localisation volontaire — facultative</h3>
+                <label class="notification-choice" for="reg-location-consent">
+                    <input id="reg-location-consent" type="checkbox" data-consent-version="2026-12-26-web-v1" aria-describedby="reg-location-consent-explanation">
+                    <span>J’autorise le partage volontaire de ma position, pour m’aider si je suis perdu, avec les personnes que je choisirai dans les réglages.</span>
+                </label>
+                <p id="reg-location-consent-explanation" class="helper-text">Cet accord n’active pas le GPS et ne désigne aucun destinataire. Après connexion, choisissez les personnes autorisées dans « Retrouver une personne ». Le partage reste manuel, avec la page ouverte et visible, sans suivi en arrière-plan ni secours garanti.</p>
+                <p class="helper-text">Vous pouvez créer votre compte sans cet accord, l’activer plus tard ou le retirer à tout moment dans les réglages.</p>
+                <a href="/privacy-policy.html" target="_blank" rel="noopener">Lire la politique de confidentialité</a>
+            </section>
             <section class="form-card">
                 <h3>Préparer cet appareil</h3>
                 <label class="notification-choice"><input id="reg-device-settings-accepted" type="checkbox" onchange="preparerAppareilInscription(this.checked)"> J’autorise la préparation du microphone, de la caméra, de la localisation et du son, ainsi que le démarrage automatique de Lia lorsque mon compte est Premium.</label>
@@ -5739,6 +5749,7 @@
     }
 
     function basculerFormulaire(estInscription) {
+        if (!estInscription) document.getElementById('reg-location-consent').checked = false;
         const preparation = document.getElementById('reg-device-settings-accepted');
         if (!estInscription && preparation.checked) {
             preparation.checked = false;
@@ -5754,6 +5765,8 @@
 
     function afficherChampsInscriptionProfessionnel() {
         const role = document.getElementById('reg-role').value;
+        document.getElementById('reg-location-consent-panel').hidden = role !== 'senior';
+        if (role !== 'senior') document.getElementById('reg-location-consent').checked = false;
         const isProfessional = role === 'pro';
         document.getElementById('reg-account-photo-label').textContent = window.generationLiaisonTranslate(
             isProfessional ? 'Photo de profil (obligatoire)' : 'Photo de profil (facultative)'
@@ -21173,6 +21186,7 @@
         afficherEtapeInscription(1);
         document.querySelectorAll('[id^="close-account-password-"]').forEach(input => { input.value = ''; });
         document.getElementById('reg-terms-accepted').checked = false;
+        document.getElementById('reg-location-consent').checked = false;
         document.getElementById('reg-device-settings-accepted').checked = false;
         document.getElementById('reg-legal-guardian').checked = false;
         document.getElementById('reg-terms-error').hidden = true;
@@ -21397,6 +21411,10 @@
                 requireAccountCommune: ['senior', 'aidant'].includes(role) &&
                     document.getElementById('reg-account-location').value === 'france'
             };
+            if (role === 'senior' && document.getElementById('reg-location-consent').checked) {
+                credentials.locationSharingConsent = true;
+                credentials.locationSharingConsentVersion = document.getElementById('reg-location-consent').dataset.consentVersion;
+            }
             if (credentials.requireAccountCommune) {
                 const commune = await choisirCommune(
                     'account', 'reg-account-city', 'reg-account-postcode', 'reg-account-city-select', 'reg-account-city-label'

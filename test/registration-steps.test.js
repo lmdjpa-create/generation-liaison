@@ -44,7 +44,7 @@ function createRegistration(role = 'aidant') {
     if (!elements.has(id)) elements.set(id, {
       id, value: '', hidden: false, disabled: false, checked: false, files: [],
       textContent: '', validity: { valid: true },
-      attributes: {}, dataset: {},
+      attributes: {}, dataset: {}, style: {},
       setAttribute(name, value) { this.attributes[name] = value; },
       getAttribute(name) { return this.attributes[name] ?? null; },
       removeAttribute(name) { delete this.attributes[name]; },
@@ -286,6 +286,52 @@ test('registration sends a municipality only when the French option is chosen', 
     if (location === 'france') assert.equal(credentials.accountCommune.code, '75056');
     else assert.equal(credentials.accountCommune, undefined);
   }
+});
+
+test('registration location agreement is optional and sent only for an explicit senior choice', async () => {
+  const input = source.match(/<input[^>]*id="reg-location-consent"[^>]*>/)?.[0];
+  assert.ok(input);
+  assert.doesNotMatch(input, /\b(?:checked|required)\b/);
+  const version = input.match(/data-consent-version="([^"]+)"/)[1];
+  for (const [role, checked] of [['senior', false], ['senior', true], ['aidant', true]]) {
+    const app = createRegistration(role);
+    app.get('reg-account-location').value = 'other';
+    app.get('reg-terms-accepted').checked = true;
+    app.get('reg-location-consent').checked = checked;
+    app.get('reg-location-consent').dataset.consentVersion = version;
+    let credentials;
+    app.context.requestSession = async (path, body) => { credentials = body; };
+    app.context.showToast = () => {};
+    app.context.obtenirPositionActuelle = () => { throw new Error('Registration must not capture GPS.'); };
+    const start = source.indexOf('    async function soumettreInscription()');
+    const end = source.indexOf('    function reinitialiserAlbumJournal()', start);
+    vm.runInNewContext(source.slice(start, end), app.context);
+    await app.context.soumettreInscription();
+    assert.ok(credentials);
+    assert.equal(credentials.locationSharingConsent, role === 'senior' && checked ? true : undefined);
+    assert.equal(credentials.locationSharingConsentVersion, role === 'senior' && checked ? version : undefined);
+  }
+});
+
+test('registration clears location agreement on a role change or return to sign-in', () => {
+  const app = createRegistration('senior');
+  const start = source.indexOf('    function basculerFormulaire(');
+  const end = source.indexOf('    function actualiserLieuInscription()', start);
+  vm.runInNewContext(source.slice(start, end), app.context);
+  app.get('reg-location-consent').checked = true;
+  app.context.afficherChampsInscriptionProfessionnel();
+  assert.equal(app.get('reg-location-consent-panel').hidden, false);
+  assert.equal(app.get('reg-location-consent').checked, true);
+  app.get('reg-role').value = 'aidant';
+  app.context.afficherChampsInscriptionProfessionnel();
+  assert.equal(app.get('reg-location-consent-panel').hidden, true);
+  assert.equal(app.get('reg-location-consent').checked, false);
+  app.get('reg-role').value = 'senior';
+  app.context.afficherChampsInscriptionProfessionnel();
+  assert.equal(app.get('reg-location-consent').checked, false);
+  app.get('reg-location-consent').checked = true;
+  app.context.basculerFormulaire(false);
+  assert.equal(app.get('reg-location-consent').checked, false);
 });
 
 test('registration sends the completed address even when no tablet is wanted', async () => {
