@@ -35,9 +35,13 @@ La recherche simulée manuellement reste distincte d'une demande fictive du
 senior ; une nouvelle demande prend le relais si elle apparaît pendant le
 scénario manuel. Les modifications sans lien avec la recherche affichée ne
 suppriment pas sa position imaginaire.
-Pour une future solution réelle, l'objectif est d'obtenir la meilleure
-précision disponible et d'indiquer l'incertitude et l'heure de la position,
-sans garantir qu'elle soit exacte ou disponible.
+Le parcours réel est séparé : `app-mobile.html#retrouver-personne`, avec un
+compte connecté, un accord individuel et des destinataires associés choisis
+par la personne. La personne partage explicitement sa position depuis une
+page visible ; aucune recherche ne déclenche le GPS à distance. La dernière
+position reçue indique son heure et sa précision, sans garantie d'exactitude
+ou de disponibilité. La page fictive offre un lien vers ce parcours mais ne
+transforme pas ses choix locaux ni ses coordonnées inventées en données réelles.
 L'administration future devrait disposer d'un compteur de personnes ayant
 utilisé le dispositif et de l'état des alertes, sans identité ni position,
 avec notification au déclenchement et à la clôture. La durée entre ces deux
@@ -111,10 +115,12 @@ toujours en cours sur ce navigateur. Son état est aussi actualisé lorsqu'un
 autre onglet modifie la simulation, tant que sa session fictive reste valide.
 Cela ne confirme aucune prise en charge réelle.
 
-## Avant une mise en service réelle
+## Avant une mise en service étendue
 
-La simulation ne doit pas être activée comme dispositif réel. Sa mise en
-service nécessite notamment :
+La simulation ne doit pas être activée comme dispositif réel. Le parcours web
+avec partage manuel ne démontre ni un suivi en arrière-plan, ni une
+notification externe fiable, ni un service de secours. Une extension à ces
+usages nécessite notamment :
 
 - un accord réel, éclairé et révocable, et des contrôles côté serveur limitant
   l'accès aux seules personnes effectivement autorisées ;

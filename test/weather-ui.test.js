@@ -8,6 +8,47 @@ const { browserPath, launchBrowser } = require('../entraide-independante/test/br
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
 
+test('weekly forecast disclosures keep a dark blue outline in every display mode', { skip: !browserPath }, async () => {
+  const styles = source.slice(source.indexOf('<style>'), source.indexOf('</style>') + '</style>'.length);
+  const accessibility = fs.readFileSync(path.join(__dirname, '..', 'accessibility.css'), 'utf8');
+  const cards = ['senior', 'aidant'].map(role => {
+    const match = source.match(new RegExp(`<section\\b[^>]*id="${role}-weather-card"[^>]*>[\\s\\S]*?<\\/section>`));
+    assert.ok(match, role);
+    return match[0];
+  }).join('');
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(`data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>${accessibility}</style>${styles}</head><body>${cards}</body></html>`)}`, "document.readyState === 'complete'");
+    await page.evaluate("document.querySelectorAll('.weather-widget details').forEach(details => details.hidden = false)");
+    for (const mode of ['', 'senior-mode', 'soft-workspace', 'guardian-mode', 'high-contrast', 'senior-mode high-contrast']) {
+      await page.evaluate(`document.body.className = ${JSON.stringify(mode)}; document.documentElement.dataset.glHighContrast = ${JSON.stringify(String(mode.includes('high-contrast')))}`);
+      for (const width of [320, 1024]) {
+        await page.viewport(width, 800);
+        for (const role of ['senior', 'aidant']) {
+          const selector = `#${role}-weather-week > summary`;
+          assert.equal(await page.evaluate(`(() => {
+            const summary = document.querySelector(${JSON.stringify(selector)});
+            const style = getComputedStyle(summary);
+            return ['Top', 'Right', 'Bottom', 'Left'].every(side =>
+              style['border' + side + 'Color'] === 'rgb(22, 59, 114)' &&
+              style['border' + side + 'Width'] === '2px' &&
+              style['border' + side + 'Style'] === 'solid') &&
+              parseFloat(style.borderTopLeftRadius) >= 12 &&
+              summary.getBoundingClientRect().height >= 44 &&
+              summary.getBoundingClientRect().right <= innerWidth;
+          })()`), true, `${role}: ${mode || 'default'}, ${width}px`);
+          await page.click(selector);
+          assert.equal(await page.evaluate(`document.getElementById('${role}-weather-week').open`), true);
+          await page.click(selector);
+          assert.equal(await page.evaluate(`document.getElementById('${role}-weather-week').open`), false);
+        }
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test('staff workspace matches the outlined layout with a named blue heading and paired links', { skip: !browserPath }, async () => {
   const styles = source.slice(source.indexOf('<style>'), source.indexOf('</style>') + '</style>'.length);
   const staff = source.slice(source.indexOf('<div id="screen-staff"'), source.indexOf('<div id="screen-aidant"'));

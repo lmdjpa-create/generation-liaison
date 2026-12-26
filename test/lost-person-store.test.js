@@ -134,6 +134,28 @@ async function fixture() {
   return { db, pool, senior, otherSenior, recipient, establishment, event, otherEvent };
 }
 
+test('web searches require their own consent version and retire incompatible searches', async () => {
+  const f = await fixture();
+  try {
+    await setLostPersonConsent(f.pool, f.senior, true, 'old-version');
+    assert.deepEqual(await startLostPersonEvent(f.pool, f.senior, f.senior, async () => {}, 'web-version'),
+      { error: 'consent_required' });
+    assert.equal(await getLostPersonPosition(f.pool, f.event, f.senior, 'web-version'), null);
+    await setLostPersonConsent(f.pool, f.senior, true, 'web-version');
+    const started = await startLostPersonEvent(f.pool, f.senior, f.senior, async () => {}, 'web-version');
+    assert.equal(started.created, true);
+    assert.notEqual(started.eventId, f.event);
+    assert.deepEqual(await getLostPersonPosition(f.pool, started.eventId, f.senior, 'web-version'),
+      { eventId: started.eventId, position: null });
+    assert.equal((await f.db.query('SELECT count(*)::int AS count FROM app_lost_person_positions WHERE event_id = $1',
+      [f.event])).rows[0].count, 0);
+    assert.equal((await f.db.query('SELECT status FROM app_lost_person_events WHERE id = $1',
+      [f.event])).rows[0].status, 'closed');
+  } finally {
+    await f.db.close();
+  }
+});
+
 test('device grant is bound to consent, Android registration, and the active session', async () => {
   const f = await fixture();
   try {

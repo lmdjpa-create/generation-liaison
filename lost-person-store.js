@@ -410,7 +410,7 @@ async function recordLostPersonDevicePosition(pool, credential, eventId, positio
   });
 }
 
-async function startLostPersonEvent(pool, seniorId, actorId, onStarted) {
+async function startLostPersonEvent(pool, seniorId, actorId, onStarted, consentVersion = null) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -419,7 +419,7 @@ async function startLostPersonEvent(pool, seniorId, actorId, onStarted) {
        WHERE senior_user_id = $1 AND consented = TRUE FOR UPDATE`,
       [seniorId]
     );
-    if (!consent[0]) {
+    if (!consent[0] || (consentVersion !== null && consent[0].consent_version !== consentVersion)) {
       await client.query('ROLLBACK');
       return { error: 'consent_required' };
     }
@@ -436,15 +436,27 @@ async function startLostPersonEvent(pool, seniorId, actorId, onStarted) {
       return { error: 'not_authorized' };
     }
     const { rows: active } = await client.query(
-      `SELECT id FROM app_lost_person_events
+      `SELECT id, consent_version FROM app_lost_person_events
        WHERE senior_user_id = $1 AND status = 'active'
          AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)
        LIMIT 1 FOR UPDATE`,
       [seniorId]
     );
-    if (active[0]) {
+    if (active[0] && (consentVersion === null || active[0].consent_version === consentVersion)) {
       await client.query('COMMIT');
       return { eventId: active[0].id, created: false };
+    }
+    if (active[0]) {
+      await client.query(
+        `UPDATE app_lost_person_events SET status = 'closed', closed_at = CURRENT_TIMESTAMP,
+         closed_by = $2, close_reason = 'consent_changed' WHERE id = $1`,
+        [active[0].id, seniorId]
+      );
+      await client.query('DELETE FROM app_lost_person_positions WHERE event_id = $1', [active[0].id]);
+      await client.query(
+        "UPDATE app_lost_person_recipients SET delivery_status = 'closed' WHERE event_id = $1",
+        [active[0].id]
+      );
     }
     const eventId = randomUUID();
     await client.query(
@@ -470,7 +482,7 @@ async function startLostPersonEvent(pool, seniorId, actorId, onStarted) {
   }
 }
 
-async function getLostPersonPosition(db, eventId, actorId) {
+async function getLostPersonPosition(db, eventId, actorId, consentVersion = null) {
   const { rows } = await db.query(
     `SELECT event.id AS event_id, position.latitude, position.longitude,
             position.accuracy_meters, position.captured_at, position.source
@@ -483,6 +495,7 @@ async function getLostPersonPosition(db, eventId, actorId) {
        ORDER BY captured_at DESC, created_at DESC LIMIT 1
      ) position ON TRUE
      WHERE event.id = $1 AND event.status = 'active'
+       AND ($3::text IS NULL OR (event.consent_version = $3 AND consent.consent_version = $3))
        AND (event.expires_at IS NULL OR event.expires_at > CURRENT_TIMESTAMP)
        AND (event.senior_user_id = $2 OR (
          EXISTS (
@@ -499,7 +512,7 @@ async function getLostPersonPosition(db, eventId, actorId) {
            WHERE eligible.id = $2
          )
        ))`,
-    [eventId, actorId]
+    [eventId, actorId, consentVersion]
   );
   if (!rows[0]) return null;
   const row = rows[0];
