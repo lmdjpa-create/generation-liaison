@@ -83,7 +83,7 @@
             font-weight: 700; text-decoration: underline; text-underline-offset: .2em;
         }
         .public-agenda-link:hover { background: #10513c; }
-        .local-health-demo-link[hidden], .local-location-demo-link[hidden], .local-location-demo-alert[hidden], .real-location-link[hidden], #senior-lost-demo-link[hidden] { display: none; }
+        .local-health-demo-link[hidden], .local-location-demo-link[hidden], .real-location-link[hidden], #senior-lost-demo-link[hidden] { display: none; }
         .real-location-link { display: flex; justify-content: center; min-height: 48px; margin: 12px 0; border-color: #a51d24; background: #a51d24; color: #fff; text-align: center; }
         .real-location-link:hover { background: #81171c; }
         #lost-person-settings :is(button, select) { box-sizing: border-box; width: 100%; min-height: 48px; margin: 8px 0; }
@@ -94,7 +94,6 @@
             background: #a51d24; border-color: #a51d24; color: #fff;
         }
         :is(#screen-establishment, #screen-aidant) .local-location-demo-link:hover { background: #81171c; }
-        .local-location-demo-alert { padding: .3rem .6rem; border: 2px solid #fff; border-radius: .4rem; background: #a51d24; color: #fff; font-weight: 800; }
         #senior-sos-shortcut, #senior-lost-demo-link { display: flex; justify-content: center; box-sizing: border-box; width: 100%; min-height: 64px; margin: 12px 0; border-color: #a51d24; text-align: center; }
         #senior-sos-shortcut { background: #a51d24; color: #fff; font-size: 1.2rem; }
         #senior-sos-shortcut:hover { background: #7e1218; }
@@ -2605,7 +2604,7 @@
 <div id="screen-establishment" class="screen-container">
     <div class="header-mobile"><h2>Espace Directeur · Entreprise / Résidence</h2></div>
     <a class="public-agenda-link real-location-link" data-location-role="establishment" href="#retrouver-personne" onclick="ouvrirRecherchePersonne(event)" hidden>Retrouver une personne</a>
-    <a class="public-agenda-link local-location-demo-link" href="/demo-locale.html#retrouver-personne" hidden>Retrouver une personne — démonstration fictive <span class="local-location-demo-alert" role="status" aria-live="polite" hidden>Alerte fictive en cours</span></a>
+    <a class="public-agenda-link local-location-demo-link" href="/demo-locale.html#retrouver-personne" hidden>Retrouver une personne — démonstration fictive</a>
     <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/?application=https%3A%2F%2Fgeneration-liaison.fr" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
     <div class="establishment-layout">
     <section class="form-card establishment-actions">
@@ -2941,7 +2940,7 @@
         <a class="public-agenda-link real-location-link" data-location-role="aidant" href="#retrouver-personne" onclick="ouvrirRecherchePersonne(event)" hidden>Retrouver une personne</a>
         <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/?application=https%3A%2F%2Fgeneration-liaison.fr" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
         <a class="public-agenda-link local-health-demo-link" href="/demo-locale.html#carnet-sante" hidden>🩺 Carnet de la personne suivie — démonstration fictive</a>
-        <a class="public-agenda-link local-location-demo-link" href="/demo-locale.html#retrouver-personne" hidden>Retrouver une personne — démonstration fictive <span class="local-location-demo-alert" role="status" aria-live="polite" hidden>Alerte fictive en cours</span></a>
+        <a class="public-agenda-link local-location-demo-link" href="/demo-locale.html#retrouver-personne" hidden>Retrouver une personne — démonstration fictive</a>
         <section class="form-card weather-widget" id="aidant-weather-card" aria-labelledby="aidant-weather-title">
             <h2 id="aidant-weather-title">Météo</h2>
             <div class="weather-hero" id="aidant-weather-hero" hidden><span class="weather-icon" id="aidant-weather-icon" aria-hidden="true"></span><span class="weather-temp" id="aidant-weather-temp"></span></div>
@@ -10335,32 +10334,21 @@
         return localStorage.getItem(`generation-liaison-location-demo-choice-${id}`) === 'accepted';
     }
 
-    function afficherVoyantFictif() {
-        const badges = document.querySelectorAll('.local-location-demo-alert');
+    function afficherLiensLocalisationFictive() {
         const links = document.querySelectorAll('.local-location-demo-link');
         if (!destinataireAlerteFictive || connectedUser?.id !== destinataireAlerteFictive.id) {
             links.forEach(link => { link.hidden = true; });
-            badges.forEach(badge => { badge.hidden = true; });
             return;
         }
         try {
             if (localStorage.getItem(SESSION_KEY) !== destinataireAlerteFictive.token) {
                 links.forEach(link => { link.hidden = true; });
-                badges.forEach(badge => { badge.hidden = true; });
                 return;
             }
             links.forEach(link => { link.hidden = false; });
-            const active = lireAlerteFictive();
-            badges.forEach(badge => {
-                badge.textContent = 'Alerte fictive en cours';
-                badge.hidden = !active;
-            });
         } catch (error) {
-            console.error('Lecture de l’alerte fictive impossible.', error);
-            badges.forEach(badge => {
-                badge.textContent = 'État de la simulation indisponible';
-                badge.hidden = false;
-            });
+            console.error('Vérification de la session de démonstration impossible.', error);
+            links.forEach(link => { link.hidden = true; });
         }
     }
 
@@ -10369,7 +10357,7 @@
         const token = localStorage.getItem(SESSION_KEY);
         localisationFictiveSession = null;
         destinataireAlerteFictive = null;
-        afficherVoyantFictif();
+        afficherLiensLocalisationFictive();
         document.getElementById('location-demo-intro').hidden = true;
         document.getElementById('settings-location-demo').hidden = true;
         document.getElementById('senior-lost-demo-link').hidden = true;
@@ -10384,7 +10372,7 @@
             connectedUser?.id !== user.id || !token || localStorage.getItem(SESSION_KEY) !== token) return;
         if (destinataireFictif) {
             destinataireAlerteFictive = { id: user.id, token };
-            afficherVoyantFictif();
+            afficherLiensLocalisationFictive();
             return;
         }
         localisationFictiveSession = { id: user.id, token };
@@ -20966,7 +20954,7 @@
         localisationFictiveRevision++;
         localisationFictiveSession = null;
         destinataireAlerteFictive = null;
-        afficherVoyantFictif();
+        afficherLiensLocalisationFictive();
         document.getElementById('location-demo-intro').hidden = true;
         document.getElementById('settings-location-demo').hidden = true;
         document.getElementById('senior-lost-demo-link').hidden = true;
@@ -22441,7 +22429,7 @@
         window.addEventListener('storage', event => {
             if (event.key === null || event.key === SESSION_KEY || event.key === alerteFictiveKey ||
                 event.key.startsWith('generation-liaison-location-demo-choice-')) {
-                afficherVoyantFictif();
+                afficherLiensLocalisationFictive();
                 if (localisationFictiveSession && sessionAidePerduFictiveValide() &&
                     (event.key === null || event.key === `generation-liaison-location-demo-choice-${localisationFictiveSession.id}`)) {
                     actualiserChoixLocalisationFictive();

@@ -14,6 +14,7 @@ test('caregiver location access belongs to the caregiver home, not the director 
   assert.match(caregiverHome, /<a class="public-agenda-link real-location-link" data-location-role="aidant"[^>]*onclick="ouvrirRecherchePersonne\(event\)"/);
   assert.match(directorHome, /<a class="public-agenda-link real-location-link" data-location-role="establishment"[^>]*onclick="ouvrirRecherchePersonne\(event\)"/);
   assert.doesNotMatch(directorHome, /data-location-role="aidant"/);
+  assert.doesNotMatch(app, /local-location-demo-alert|Alerte fictive en cours/);
 });
 
 async function createFixture() {
