@@ -5,6 +5,17 @@ const http = require('node:http');
 const path = require('node:path');
 const { browserPath, launchBrowser } = require('../entraide-independante/test/browser-driver');
 
+test('caregiver location access belongs to the caregiver home, not the director screen', () => {
+  const app = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const caregiverHome = app.slice(app.indexOf('<div id="home-informations-aidant">'),
+    app.indexOf('<section class="form-card weather-widget" id="aidant-weather-card"'));
+  const directorHome = app.slice(app.indexOf('<div id="screen-establishment"'),
+    app.indexOf('<div class="establishment-layout">'));
+  assert.match(caregiverHome, /<a class="public-agenda-link real-location-link" data-location-role="aidant"[^>]*onclick="ouvrirRecherchePersonne\(event\)"/);
+  assert.match(directorHome, /<a class="public-agenda-link real-location-link" data-location-role="establishment"[^>]*onclick="ouvrirRecherchePersonne\(event\)"/);
+  assert.doesNotMatch(directorHome, /data-location-role="aidant"/);
+});
+
 async function createFixture() {
   const root = path.join(__dirname, '..');
   const app = fs.readFileSync(path.join(root, 'app-mobile.html'), 'utf8');
@@ -49,6 +60,7 @@ async function createFixture() {
             if (url.endsWith('/recipients') && !options.method) return { recipients: [{ id: 'aidant', name: 'Aidant', authorized: state.selected.includes('aidant') }] };
             if (url.endsWith('/recipients')) { state.selected = options.body.recipientIds; return {}; }
             if (url.endsWith('/senior-links')) return { links: [{ senior_user_id: 'senior', senior_name: 'Personne', suspended_at: null }] };
+            if (url.endsWith('/establishment/residents')) return { residents: [{ id: 'senior', name: 'Personne' }] };
             if (url.endsWith('/events')) { state.active = true; return { eventId: 'event' }; }
             if (url.endsWith('/requests')) { state.remoteTarget = options.body.seniorUserId; state.active = true; return { eventId: 'event' }; }
             if (url.endsWith('/positions')) { state.sentPosition = options.body; return {}; }
@@ -139,6 +151,14 @@ test('location controls require foreground readiness, explicit sharing and the a
     await page.wait("document.getElementById('lost-person-status').textContent.includes('Choisissez une personne à rechercher')");
     assert.equal(await page.evaluate("document.getElementById('lost-person-target').value"), '');
     assert.equal(await page.evaluate("document.getElementById('lost-person-map').hidden"), true);
+    await page.evaluate("window.testSession = { id: 'director', role: 'establishment', authorization: 'Bearer director' }; window.testUi.setSession(window.testSession)");
+    await page.wait("document.getElementById('lost-person-status').textContent.includes('Recherche en cours')");
+    assert.equal(await page.evaluate("document.querySelector('[data-location-role=\"establishment\"]').hidden"), false);
+    assert.equal(await page.evaluate("document.querySelector('[data-location-role=\"aidant\"]').hidden"), true);
+    assert.equal(await page.evaluate("document.getElementById('lost-person-target').value"), 'senior');
+    assert.equal(await page.evaluate("window.testState.requests.some(request => request.url === '/api/establishment/residents')"), true);
+    await page.click('#lost-person-refresh');
+    assert.equal(await page.evaluate('window.testState.captures'), captures);
     const beforeLogout = await page.evaluate("window.testState.requests.filter(request => request.url.endsWith('/positions')).length");
     await page.evaluate("window.testState.consented = true; window.testState.ready = true; window.testState.captureFail = false; window.testSession = { id: 'senior', role: 'senior', authorization: 'Bearer new-session' }; window.testUi.setSession(window.testSession)");
     await page.wait("!document.getElementById('lost-person-update-location').disabled && !document.getElementById('lost-person-update-location').hidden");
