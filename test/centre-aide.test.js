@@ -55,7 +55,7 @@ test('help search, language, printable guide and no-script fallback', { skip: !b
     await page.click('#help-clear');
     assert.equal(await page.evaluate("document.activeElement.id === 'help-query' && document.getElementById('help-query').value === ''"), true);
     assert.equal(await page.evaluate("document.getElementById('help-clear').hidden && document.getElementById('help-no-results-contact').hidden"), true);
-    assert.equal(await page.evaluate("document.querySelectorAll('.help-topics details:not([hidden])').length"), 14);
+    assert.equal(await page.evaluate("document.querySelectorAll('.help-topics details:not([hidden])').length"), 15);
     await page.fill('#help-query', 'accepter demande proche');
     assert.equal(await page.evaluate("!document.getElementById('help-association').hidden"), true);
     assert.match(await page.text('#help-association'), /Vérifiez l’identité/);
@@ -72,11 +72,15 @@ test('help search, language, printable guide and no-script fallback', { skip: !b
     await page.fill('#help-query', 'messages non-lus');
     assert.equal(await page.evaluate("!document.getElementById('help-messages').hidden"), true);
     assert.match(await page.text('#help-messages'), /contacts mutuels/);
+    for (const selector of ['#help-privacy', '#guide']) {
+      assert.equal(await page.evaluate(`document.querySelector('${selector} a[href="https://www.monespacesante.fr/"]').textContent`), 'Mon espace santé');
+      assert.match(await page.text(selector), /aucune synchronisation n’est mise en place/);
+    }
     assert.equal(await page.evaluate("['#help-messages', '#guide'].every(selector => document.querySelector(`${selector} a[href=\"tel:15\"]`) && document.querySelector(`${selector} a[href=\"tel:112\"]`))"), true);
     await page.fill('#help-query', 'messages non lus ?');
     assert.equal(await page.evaluate("!document.getElementById('help-messages').hidden"), true);
     await page.fill('#help-query', '?!');
-    assert.equal(await page.evaluate("document.querySelectorAll('.help-topics details:not([hidden])').length"), 14);
+    assert.equal(await page.evaluate("document.querySelectorAll('.help-topics details:not([hidden])').length"), 15);
     await page.fill('#help-query', 'découvertes rappel');
     assert.equal(await page.evaluate("!document.getElementById('help-discoveries').hidden"), true);
     assert.match(await page.text('#help-discoveries'), /désactivé par défaut/);
@@ -84,9 +88,15 @@ test('help search, language, printable guide and no-script fallback', { skip: !b
     await page.fill('#help-query', 'microphone');
     assert.equal(await page.evaluate("!document.getElementById('help-permissions').hidden"), true);
     assert.match(await page.text('#help-permissions'), /carnet personnel privé pendant 30 jours/);
+    await page.fill('#help-query', 'mon espace santé');
+    assert.equal(await page.evaluate("!document.getElementById('help-privacy').hidden"), true);
     await page.fill('#help-query', 'iphone modifier actions');
     assert.equal(await page.evaluate("!document.getElementById('help-installation').hidden"), true);
     assert.match(await page.text('#help-installation'), /Modifier les actions/);
+    await page.fill('#help-query', 'tablette adresse');
+    assert.equal(await page.evaluate("!document.getElementById('help-tablet').hidden"), true);
+    assert.match(await page.text('#help-tablet'), /ne crée ni commande, ni paiement, ni engagement/);
+    assert.match(await page.text('#help-tablet'), /videz les champs et enregistrez/);
     await page.fill('#help-query', 'introuvablexyz');
     await page.evaluate("window.generationLiaisonSetLanguage('en')");
     assert.equal(await page.text('h1'), 'Help centre');
@@ -113,6 +123,11 @@ test('help search, language, printable guide and no-script fallback', { skip: !b
     await page.fill('#help-query', 'device permissions');
     assert.equal(await page.evaluate("!document.getElementById('help-permissions').hidden"), true);
     assert.match(await page.text('#help-permissions'), /private personal journal for 30 days/);
+    await page.fill('#help-query', 'health documents');
+    assert.equal(await page.evaluate("!document.getElementById('help-privacy').hidden"), true);
+    await page.fill('#help-query', 'tablet address');
+    assert.equal(await page.evaluate("!document.getElementById('help-tablet').hidden"), true);
+    assert.match(await page.text('#help-tablet'), /does not create an order, payment or commitment/);
     await page.fill('#help-query', '“device permissions” ?');
     assert.equal(await page.evaluate("!document.getElementById('help-permissions').hidden"), true);
     await page.fill('#help-query', 'decline request');
@@ -131,6 +146,9 @@ test('help search, language, printable guide and no-script fallback', { skip: !b
     assert.match(await page.text('#help-messages'), /mutual contacts/);
     assert.match(await page.text('#help-messages'), /In an emergency in France, call 15 or 112/);
     assert.match(await page.text('#guide'), /In an emergency in France, call 15 or 112/);
+    for (const selector of ['#help-privacy', '#guide']) {
+      assert.match(await page.text(selector), /no synchronization is in place/);
+    }
     assert.equal(await page.text('#guide-title'), 'Printable getting-started guide');
     assert.match(await page.text('#guide'), /Check your loved one’s identity/);
     assert.match(await page.text('#guide'), /linked caregivers and supported people, or between mutual contacts/);
@@ -140,7 +158,7 @@ test('help search, language, printable guide and no-script fallback', { skip: !b
     await page.click('#print-guide');
     assert.equal(await page.evaluate('window.guidePrintRequested'), true);
     const noScript = await browser.page(`${origin}/noscript`, "document.readyState === 'complete'");
-    assert.equal(await noScript.evaluate("document.querySelector('.help-search').hidden && document.querySelectorAll('.help-topics details:not([hidden])').length === 14 && !document.querySelector('.help-guide').hidden"), true);
+    assert.equal(await noScript.evaluate("document.querySelector('.help-search').hidden && document.querySelectorAll('.help-topics details:not([hidden])').length === 15 && !document.querySelector('.help-guide').hidden"), true);
     assert.match(await noScript.text('#guide'), /Vérifiez l’identité de votre proche/);
     assert.match(await noScript.text('#guide'), /aidants associés et personnes accompagnées, ou entre contacts mutuels/);
     const linked = await browser.page(`${origin}/centre-aide.html#help-association`, "document.readyState === 'complete' && document.getElementById('help-association').open");

@@ -779,6 +779,7 @@ test('tablet purchase and rental are visible without opening further information
   assert.match(section, /Premium obligatoire à 9 € TTC par mois : soit 38,90 € TTC par mois, avec un engagement minimum de 12 mois/);
   assert.match(section, /à confirmer par devis et selon disponibilité/);
   assert.match(section, /location par Génération Liaison/);
+  assert.match(section, /Vous avez déjà un compte \? Connectez-vous et ouvrez « Réglages », puis « Tablette et adresse de livraison »/);
   assert.match(section, /Les marques et modèles proposés évoluent selon les stocks disponibles et seront indiqués avant toute commande/);
   assert.match(salesTerms, /Les marques et modèles proposés évoluent selon les stocks disponibles et seront indiqués avant toute commande/);
   assert.match(section, /ne constitue ni une commande, ni un paiement, ni un engagement/);

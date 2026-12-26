@@ -3990,6 +3990,7 @@
           </fieldset>
         </form>
         <p data-tablet-status role="status" aria-live="polite"></p>
+        <button type="button" data-tablet-retry hidden>Réessayer</button>
       </details>
     </section>
 </template>
@@ -7755,6 +7756,7 @@
             details.querySelector('form').reset();
             details.querySelector('fieldset').disabled = true;
             details.querySelector('[data-tablet-status]').textContent = '';
+            details.querySelector('[data-tablet-retry]').hidden = true;
         });
     }
 
@@ -7767,17 +7769,24 @@
             const form = details.querySelector('form');
             const fieldset = details.querySelector('fieldset');
             const status = details.querySelector('[data-tablet-status]');
-            details.addEventListener('toggle', async () => {
-                if (!details.open) {
-                    tabletSettingsRevision++;
-                    form.reset();
-                    fieldset.disabled = true;
-                    status.textContent = '';
-                    return;
+            const retry = details.querySelector('[data-tablet-retry]');
+            const textes = [];
+            const parcours = document.createTreeWalker(details, NodeFilter.SHOW_TEXT);
+            while (parcours.nextNode()) {
+                if (parcours.currentNode.textContent.trim()) {
+                    textes.push({ noeud: parcours.currentNode, original: parcours.currentNode.textContent });
                 }
+            }
+            const traduireTextes = () => {
+                for (const { noeud, original } of textes) noeud.textContent = window.generationLiaisonTranslate(original);
+            };
+            traduireTextes();
+            window.addEventListener('generationliaisonlanguagechange', traduireTextes);
+            async function chargerChoixTablette() {
+                if (!details.open || !connectedUser?.id) return;
                 const revision = ++tabletSettingsRevision;
-                const userId = connectedUser?.id;
-                if (!userId) return;
+                const userId = connectedUser.id;
+                retry.hidden = true;
                 fieldset.disabled = true;
                 status.textContent = window.generationLiaisonTranslate('Chargement...');
                 try {
@@ -7791,11 +7800,29 @@
                     status.textContent = '';
                     fieldset.disabled = false;
                 } catch (error) {
-                    if (revision === tabletSettingsRevision && connectedUser?.id === userId) {
+                    if (revision === tabletSettingsRevision && connectedUser?.id === userId && details.open) {
                         status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger votre choix de tablette.');
+                        retry.hidden = false;
                     }
                 }
+            }
+            retry.addEventListener('click', chargerChoixTablette);
+            details.addEventListener('toggle', () => {
+                if (!details.open) {
+                    tabletSettingsRevision++;
+                    form.reset();
+                    fieldset.disabled = true;
+                    status.textContent = '';
+                    retry.hidden = true;
+                    return;
+                }
+                return chargerChoixTablette();
             });
+            const effacerStatutModifie = () => {
+                if (!fieldset.disabled) status.textContent = '';
+            };
+            form.addEventListener('input', effacerStatutModifie);
+            form.addEventListener('change', effacerStatutModifie);
             form.addEventListener('submit', async event => {
                 event.preventDefault();
                 const revision = tabletSettingsRevision;
@@ -7805,6 +7832,7 @@
                 for (const key of ['street', 'postalCode', 'city', 'country']) values[key] = form.elements[key].value.trim();
                 const postalAddress = Object.values(values).some(Boolean) ? values : null;
                 fieldset.disabled = true;
+                status.textContent = window.generationLiaisonTranslate('Enregistrement en cours. Patientez.');
                 try {
                     const response = await fetch(`${SERVER_URL}/api/account/tablet-interest`, {
                         method: 'PUT', headers: { ...authHeaders(false), 'Content-Type': 'application/json' },
@@ -7815,7 +7843,7 @@
                         status.textContent = window.generationLiaisonTranslate('Choix enregistré. Ce n’est pas une commande.');
                     }
                 } catch (error) {
-                    if (revision === tabletSettingsRevision && connectedUser?.id === userId) {
+                    if (revision === tabletSettingsRevision && connectedUser?.id === userId && details.open) {
                         status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer votre choix de tablette.');
                     }
                 } finally {
