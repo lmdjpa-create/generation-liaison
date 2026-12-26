@@ -83,7 +83,12 @@
             font-weight: 700; text-decoration: underline; text-underline-offset: .2em;
         }
         .public-agenda-link:hover { background: #10513c; }
-        .local-health-demo-link[hidden], .local-location-demo-link[hidden], .local-location-demo-alert[hidden], #senior-lost-demo-link[hidden] { display: none; }
+        .local-health-demo-link[hidden], .local-location-demo-link[hidden], .local-location-demo-alert[hidden], .real-location-link[hidden], #senior-lost-demo-link[hidden] { display: none; }
+        .real-location-link { display: flex; justify-content: center; min-height: 48px; margin: 12px 0; border-color: #a51d24; background: #a51d24; color: #fff; text-align: center; }
+        .real-location-link:hover { background: #81171c; }
+        #lost-person-settings :is(button, select) { box-sizing: border-box; width: 100%; min-height: 48px; margin: 8px 0; }
+        #lost-person-position:not(:empty), #lost-person-recipient-status:not(:empty) { padding: 12px; border: 2px solid #163b72; border-radius: 12px; background: #f0f7fc; color: #173c55; overflow-wrap: anywhere; }
+        #lost-person-map[hidden] { display: none; }
         .local-location-demo-link { gap: .6rem; flex-wrap: wrap; }
         :is(#screen-establishment, #screen-aidant) .local-location-demo-link {
             background: #a51d24; border-color: #a51d24; color: #fff;
@@ -316,7 +321,7 @@
         .weather-widget .weather-temp { font-size: 2.6rem; font-weight: 800; line-height: 1; text-shadow: 0 2px 6px rgba(0,0,0,0.3); }
         .weather-widget [role="status"] { margin: 2px 0 8px; font-size: 1rem; font-weight: 700; color: white; text-shadow: 0 1px 3px rgba(0,0,0,0.4); }
         #main-app-senior .form-card.weather-widget button, .form-card.weather-widget button { min-height: 48px; padding: 6px 18px; font-size: 1rem; background: rgba(255,255,255,0.92) !important; color: #145a86 !important; border: 0; font-weight: 700; }
-        .weather-widget details > summary { min-height: 44px; padding: 4px 12px; color: white !important; font-weight: 700; cursor: pointer; text-align: center; text-shadow: 0 1px 3px rgba(0,0,0,0.4); }
+        .weather-widget details > summary { min-height: 44px; padding: 4px 12px; box-sizing: border-box; border: 2px solid #163b72 !important; border-radius: 12px; color: white !important; font-weight: 700; cursor: pointer; text-align: center; text-shadow: 0 1px 3px rgba(0,0,0,0.4); }
         .weather-widget ul { list-style: none; margin: 4px 0 0; padding: 0; text-align: left; }
         .weather-widget li { margin: 6px 0; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,0.25); color: white; font-weight: 600; }
         .weather-widget .helper-text, .weather-widget .helper-text a { margin: 2px 0 0; font-size: 0.9375rem; color: rgba(255,255,255,0.9); }
@@ -1256,7 +1261,7 @@
         body.guardian-mode.guardian-home-no-profile #aidant-services-card { display: none; }
         body.guardian-mode:not(.guardian-profile-open) #aidant-shared-shopping-card { display: none; }
         body.guardian-mode.guardian-home-no-profile #aidant-senior-content { display: none !important; }
-        body.guardian-mode.guardian-profile-open #home-informations-aidant > :not(#aidant-shared-shopping-card):not(.local-location-demo-link) { display: none; }
+        body.guardian-mode.guardian-profile-open #home-informations-aidant > :not(#aidant-shared-shopping-card):not(.local-location-demo-link):not(.real-location-link) { display: none; }
         body.guardian-person-messaging :is(#safety-messages-details, label[for="message-contact-aidant"], #message-contact-aidant) { display: none; }
         body.guardian-mode.guardian-profile-open #guardian-person-page { display: block; }
         #guardian-profile-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -2041,6 +2046,7 @@
                     <summary>Je suis perdu</summary>
                     <p>Restez dans un endroit sûr et demandez de l’aide à une personne à proximité ou contactez un proche de confiance. En cas de danger immédiat, appelez les secours.</p>
                     <p>Aucun proche n’est prévenu automatiquement et aucune position n’est envoyée.</p>
+                    <a class="public-agenda-link real-location-link" data-location-role="senior" href="#retrouver-personne" onclick="ouvrirRecherchePersonne(event)" hidden>Je suis perdu — partager ma position</a>
                     <a class="public-agenda-link" id="senior-lost-demo-link" href="#senior-lost-demo" aria-controls="senior-lost-demo" aria-expanded="false" onclick="ouvrirAidePerduFictive(event)" hidden>Je suis perdu — simulation</a>
                 </details>
                 <section id="senior-urgent-aidant" aria-labelledby="urgent-aidant-start">
@@ -2598,6 +2604,8 @@
 </div>
 <div id="screen-establishment" class="screen-container">
     <div class="header-mobile"><h2>Espace Directeur · Entreprise / Résidence</h2></div>
+    <a class="public-agenda-link real-location-link" data-location-role="establishment" href="#retrouver-personne" onclick="ouvrirRecherchePersonne(event)" hidden>Retrouver une personne</a>
+    <a class="public-agenda-link real-location-link" data-location-role="aidant" href="#retrouver-personne" onclick="ouvrirRecherchePersonne(event)" hidden>Retrouver une personne</a>
     <a class="public-agenda-link local-location-demo-link" href="/demo-locale.html#retrouver-personne" hidden>Retrouver une personne — démonstration fictive <span class="local-location-demo-alert" role="status" aria-live="polite" hidden>Alerte fictive en cours</span></a>
     <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/?application=https%3A%2F%2Fgeneration-liaison.fr" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
     <div class="establishment-layout">
@@ -3629,31 +3637,38 @@
     <p><a href="/centre-aide.html" target="_blank" rel="noopener">Centre d’aide</a></p>
     <section class="form-card" id="lost-person-settings" hidden>
       <details class="senior-tab-disclosure">
-        <summary>Recherche d’une personne perdue</summary>
+        <summary>Retrouver une personne — localisation web</summary>
         <p>En cas de danger, appelez le <a href="tel:112">112</a>. Cette fonction ne garantit ni la réception des alertes ni l’obtention d’une position.</p>
+        <p>Le partage nécessite une page ouverte et visible. Chaque position est envoyée uniquement à la demande de la personne concernée. Il n’y a pas de suivi lorsque la page est fermée ou masquée. Les demandes sont consultables dans l’application ; aucun envoi externe n’est garanti.</p>
         <div id="lost-person-senior" hidden>
-          <p>Avec votre accord, les personnes que vous choisissez peuvent demander la position de votre téléphone pour vous retrouver, même lorsque l’application est fermée. Vous pouvez retirer cet accord. Les positions sont supprimées à la fin de la recherche ou au retrait de votre accord.</p>
+          <p>Avec votre accord, les personnes que vous choisissez peuvent ouvrir une recherche et consulter les positions que vous partagez depuis cette page. Une association avec un proche ou un établissement ne suffit pas : vous devez aussi le choisir ci-dessous. Vous pouvez retirer cet accord. Les positions sont conservées jusqu’à la fin de la recherche ou au retrait de votre accord, puis supprimées.</p>
           <label class="notification-choice"><input type="checkbox" id="lost-person-consent-confirm"> J’ai compris et je souhaite autoriser cette utilisation de ma localisation.</label>
-          <button type="button" id="lost-person-enable">Autoriser la localisation</button>
+          <button type="button" id="lost-person-enable">Autoriser le partage web</button>
           <button type="button" id="lost-person-disable">Retirer mon autorisation</button>
           <p id="lost-person-consent-status" role="status" aria-live="polite"></p>
           <fieldset id="lost-person-recipient-fieldset" disabled>
             <legend>Personnes autorisées</legend>
             <div id="lost-person-recipient-list"></div>
+            <p id="lost-person-recipient-empty" hidden>Aucun destinataire disponible. Associez d’abord un proche ou un établissement.</p>
             <button type="button" id="lost-person-save-recipients">Enregistrer mon choix</button>
           </fieldset>
-          <button type="button" id="lost-person-senior-start" disabled>Je suis perdu : demander de l’aide</button>
-          <button type="button" id="lost-person-update-location" hidden>Actualiser ma position</button>
+          <p id="lost-person-recipient-status" role="status" aria-live="polite"></p>
+          <button type="button" id="lost-person-senior-start" disabled>Je suis perdu : partager ma position</button>
+          <button type="button" id="lost-person-update-location" hidden>Partager ma position actuelle</button>
         </div>
         <div id="lost-person-requester" hidden>
           <label for="lost-person-target">Personne à rechercher</label>
           <select id="lost-person-target"></select>
-          <button type="button" id="lost-person-request" disabled>Demander sa position</button>
+          <button type="button" id="lost-person-request" disabled>Demander le partage de sa position</button>
+          <p>La personne doit avoir autorisé votre compte et partager elle-même sa position. Ouvrir une recherche ne déclenche pas son GPS à distance. Actualisez pour consulter la dernière position reçue.</p>
         </div>
         <button type="button" id="lost-person-refresh">Actualiser</button>
+        <p>La recherche affichée s’actualise toutes les 30 secondes lorsque ce panneau est ouvert et la page visible. Cette actualisation ne déclenche jamais le GPS.</p>
         <button type="button" id="lost-person-close" hidden>Terminer la recherche et supprimer les positions</button>
         <p id="lost-person-status" role="status" aria-live="polite"></p>
         <p id="lost-person-position" aria-live="polite"></p>
+        <a id="lost-person-map" class="public-agenda-link" target="_blank" rel="noopener noreferrer" hidden>Voir la dernière position sur OpenStreetMap</a>
+        <p>La carte s’ouvre uniquement à votre demande et transmet alors les coordonnées à OpenStreetMap. Une position ancienne n’est pas un emplacement actuel garanti.</p>
       </details>
     </section>
     <section class="form-card" id="settings-location-demo" hidden>
@@ -4488,8 +4503,22 @@
             id: connectedUser.id, role: connectedUser.role, authorization: authHeaders(false).Authorization
         } : null,
         capturePosition: () => obtenirPositionActuelle({ maximumAge: 0 }),
-        backgroundReady: () => false
+        foregroundReady: () => window.isSecureContext && Boolean(navigator.geolocation) &&
+            !window.Capacitor?.isNativePlatform?.(),
+        labelPerson: person => libellerPersonne(person),
+        onReady: () => {
+            if (location.hash === '#retrouver-personne') ouvrirRecherchePersonne();
+        }
     });
+    function ouvrirRecherchePersonne(event) {
+        event?.preventDefault();
+        const card = document.getElementById('lost-person-settings');
+        if (!connectedUser || card.hidden) return;
+        switchScreen('settings');
+        card.querySelector('details').open = true;
+        card.scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'start' });
+        card.querySelector('summary').focus();
+    }
     let accountPhotoObjectUrl = null;
     let accountProfileRevision = 0;
     let accountPhotoLoadId = 0;

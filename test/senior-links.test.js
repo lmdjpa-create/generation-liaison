@@ -153,30 +153,22 @@ async function register(email, role, isLegalGuardian = false) {
   return result.data;
 }
 
-test('unfinished lost-person routes remain disabled even when configured on', async () => {
+test('lost-person web mode does not enable unfinished Android device routes', async () => {
   const senior = await register('lost-person-disabled@example.test', 'senior');
   const eventId = randomUUID();
   const status = await request('/api/lost-person/status', { user: senior });
   assert.equal(status.status, 200);
-  assert.deepEqual(status.data, { enabled: false, active: false });
+  assert.equal(status.data.enabled, true);
+  assert.equal(status.data.mode, 'web');
+  assert.equal(status.data.active, false);
+  assert.equal((await request('/api/lost-person/consent', { user: senior })).data.consented, false);
 
   for (const [path, method, body] of [
-    ['/api/lost-person/consent', 'GET'],
-    ['/api/lost-person/consent', 'PUT', { consented: true, consentVersion: '1' }],
     ['/api/lost-person/device-grants', 'POST', { registrationId: randomUUID(), attemptId: randomUUID() }],
     ['/api/lost-person/device-grants/cancel', 'POST', { registrationId: randomUUID(), attemptId: randomUUID() }],
     ['/api/lost-person/device/grant', 'DELETE'],
     ['/api/lost-person/device/search', 'GET'],
-    [`/api/lost-person/device/events/${eventId}/positions`, 'POST', {}],
-    ['/api/lost-person/recipients', 'GET'],
-    ['/api/lost-person/recipients', 'PUT', { recipientIds: [] }],
-    ['/api/lost-person/events', 'POST', {}],
-    ['/api/lost-person/requests', 'POST', { seniorUserId: senior.user.id }],
-    [`/api/lost-person/events/${eventId}/positions`, 'POST', {
-      latitude: 48, longitude: 2, accuracyMeters: 10, capturedAt: new Date().toISOString(), source: 'device'
-    }],
-    [`/api/lost-person/events/${eventId}/position`, 'GET'],
-    [`/api/lost-person/events/${eventId}/close`, 'POST', { reason: 'cancelled' }]
+    [`/api/lost-person/device/events/${eventId}/positions`, 'POST', {}]
   ]) {
     const response = await request(path, { user: senior, method, body });
     assert.equal(response.status, 503, path);
@@ -188,6 +180,117 @@ test('unfinished lost-person routes remain disabled even when configured on', as
     [senior.user.id]
   );
   assert.deepEqual(rows[0], { events: 0, consents: 0 });
+});
+
+test('lost-person web positions require fresh consent, selected recipients and current relationships', async () => {
+  const senior = await register('lost-person-web-senior@example.test', 'senior');
+  const aidant = await register('lost-person-web-aidant@example.test', 'aidant');
+  const outsider = await register('lost-person-web-outsider@example.test', 'aidant');
+  await db.query(`INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
+    VALUES ($1, $2, $1)`, [aidant.user.id, senior.user.seniorId]);
+  const consentVersion = (await request('/api/lost-person/status', { user: senior })).data.consentVersion;
+  const remote = () => request('/api/lost-person/requests', { user: aidant, body: { seniorUserId: senior.user.id } });
+  assert.equal((await remote()).status, 403);
+  assert.equal((await request('/api/lost-person/consent', {
+    user: aidant, method: 'PUT', body: { consented: true, consentVersion }
+  })).status, 403);
+  assert.equal((await request('/api/lost-person/consent', {
+    user: senior, method: 'PUT', body: { consented: true, consentVersion: 'old-android-choice' }
+  })).status, 400);
+  assert.equal((await request('/api/lost-person/consent', {
+    user: senior, method: 'PUT', body: { consented: true, consentVersion }
+  })).status, 200);
+  assert.equal((await remote()).status, 403);
+  assert.equal((await request('/api/lost-person/recipients', {
+    user: senior, method: 'PUT', body: { recipientIds: [aidant.user.id, outsider.user.id] }
+  })).status, 400);
+  assert.equal((await remote()).status, 403);
+  assert.equal((await request('/api/lost-person/recipients', {
+    user: senior, method: 'PUT', body: { recipientIds: [aidant.user.id] }
+  })).status, 200);
+  const started = await remote();
+  assert.equal(started.status, 201, JSON.stringify(started.data));
+  const path = `/api/lost-person/events/${started.data.eventId}`;
+  assert.equal((await request(`${path}/position`, { user: aidant })).data.position, null);
+  const position = { latitude: 48, longitude: 2, accuracyMeters: 18, capturedAt: new Date().toISOString(), source: 'device' };
+  assert.equal((await request(`${path}/positions`, { user: aidant, body: position })).status, 403);
+  assert.equal((await request(`${path}/positions`, { user: senior, body: { ...position, source: 'address' } })).status, 400);
+  assert.equal((await request(`${path}/positions`, {
+    user: senior, body: { ...position, capturedAt: new Date(Date.now() - 121000).toISOString() }
+  })).status, 400);
+  assert.equal((await request(`${path}/positions`, { user: senior, body: position })).status, 201);
+  const read = await request(`${path}/position`, { user: aidant });
+  assert.equal(read.status, 200);
+  assert.deepEqual(read.data.position, position);
+  assert.equal((await request(`${path}/position`, { user: outsider })).status, 404);
+  await db.query('UPDATE app_aidant_senior_links SET suspended_at = CURRENT_TIMESTAMP WHERE aidant_user_id = $1', [aidant.user.id]);
+  assert.equal((await request(`${path}/position`, { user: aidant })).status, 404);
+  assert.equal((await remote()).status, 403);
+  await db.query('UPDATE app_aidant_senior_links SET suspended_at = NULL WHERE aidant_user_id = $1', [aidant.user.id]);
+  assert.equal((await request('/api/lost-person/recipients', {
+    user: senior, method: 'PUT', body: { recipientIds: [] }
+  })).status, 200);
+  assert.equal((await request(`${path}/position`, { user: aidant })).status, 404);
+  assert.equal((await remote()).status, 403);
+  assert.equal((await request('/api/lost-person/consent', {
+    user: senior, method: 'PUT', body: { consented: false, consentVersion }
+  })).status, 200);
+  assert.equal((await request(`${path}/position`, { user: senior })).status, 404);
+  assert.equal((await request(`${path}/positions`, { user: senior, body: position })).status, 403);
+  assert.equal((await db.query('SELECT count(*)::int AS count FROM app_lost_person_positions WHERE event_id = $1',
+    [started.data.eventId])).rows[0].count, 0);
+});
+
+test('lost-person web search closure removes positions and rejects later updates', async () => {
+  const senior = await register('lost-person-web-close@example.test', 'senior');
+  const consentVersion = (await request('/api/lost-person/status', { user: senior })).data.consentVersion;
+  await request('/api/lost-person/consent', { user: senior, method: 'PUT', body: { consented: true, consentVersion } });
+  const started = await request('/api/lost-person/events', { user: senior, body: {} });
+  assert.equal(started.status, 201);
+  const path = `/api/lost-person/events/${started.data.eventId}`;
+  const position = { latitude: 48, longitude: 2, accuracyMeters: 10, capturedAt: new Date().toISOString(), source: 'device' };
+  assert.equal((await request(`${path}/positions`, { user: senior, body: position })).status, 201);
+  assert.equal((await request(`${path}/close`, { user: senior, body: { reason: 'found' } })).status, 200);
+  assert.equal((await request(`${path}/positions`, { user: senior, body: position })).status, 409);
+  assert.equal((await request(`${path}/position`, { user: senior })).status, 404);
+  assert.equal((await db.query('SELECT count(*)::int AS count FROM app_lost_person_positions WHERE event_id = $1',
+    [started.data.eventId])).rows[0].count, 0);
+});
+
+test('lost-person status follows the selected person and never leaks another authorized search', async () => {
+  const seniors = [
+    await register('lost-person-first@example.test', 'senior'),
+    await register('lost-person-second@example.test', 'senior')
+  ];
+  const aidant = await register('lost-person-multiple@example.test', 'aidant');
+  const outsider = await register('lost-person-selection-outsider@example.test', 'aidant');
+  const eventIds = [];
+  for (const senior of seniors) {
+    await db.query(`INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
+      VALUES ($1, $2, $1)`, [aidant.user.id, senior.user.seniorId]);
+    const consentVersion = (await request('/api/lost-person/status', { user: senior })).data.consentVersion;
+    await request('/api/lost-person/consent', { user: senior, method: 'PUT', body: { consented: true, consentVersion } });
+    await request('/api/lost-person/recipients', { user: senior, method: 'PUT', body: { recipientIds: [aidant.user.id] } });
+    const started = await request('/api/lost-person/events', { user: senior, body: {} });
+    assert.equal(started.status, 201);
+    eventIds.push(started.data.eventId);
+  }
+  for (const [index, senior] of seniors.entries()) {
+    const path = `/api/lost-person/status?seniorUserId=${senior.user.id}`;
+    const status = await request(path, { user: aidant });
+    assert.equal(status.status, 200);
+    assert.equal(status.data.event.id, eventIds[index]);
+    const denied = await request(path, { user: outsider });
+    assert.equal(denied.status, 200);
+    assert.equal(denied.data.active, false);
+    assert.equal(denied.data.event, null);
+  }
+  assert.equal((await request(`/api/lost-person/status?seniorUserId=${seniors[1].user.id}`,
+    { user: seniors[0] })).status, 403);
+  assert.equal((await request('/api/lost-person/status?seniorUserId=not-a-uuid', { user: aidant })).status, 400);
+  assert.equal((await request(`/api/lost-person/events/${eventIds[1]}/close`,
+    { user: seniors[1], body: { reason: 'found' } })).status, 200);
+  assert.equal((await request('/api/lost-person/status', { user: aidant })).data.event.id, eventIds[0]);
 });
 
 test('account closure removes lost-person location data and recipient grants', async () => {
