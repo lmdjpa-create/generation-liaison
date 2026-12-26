@@ -4040,15 +4040,16 @@ test('draft sales terms translate completely and retain the French version', () 
   assert.match(html, /<script src="\/language\.js" defer><\/script>/);
   assert.match(html, /Numéro SIRET : <strong>133 545 038 00019<\/strong>/);
   const body = html.match(/<body>([\s\S]*?)<\/body>/)[1];
-  const unchanged = new Set(['← Génération Liaison', 'GENERATION LIAISON', 'mail@generation-liaison.fr', 'M. Pina Pierre', '2632 route de l’Église de Fromentas, 32290 Aignan', '133 545 038', '133 545 038 00019', 'FR03133545038', 'R.C.S. Auch', 'FR3201.133545038', '.', ';']);
+  const unchanged = new Set(['← Génération Liaison', 'GENERATION LIAISON', 'mail@generation-liaison.fr', 'CM2C', 'www.cm2c.net', 'M. Pina Pierre', '2632 route de l’Église de Fromentas, 32290 Aignan', '133 545 038', '133 545 038 00019', 'FR03133545038', 'R.C.S. Auch', 'FR3201.133545038', '.', ';']);
   const texts = body.split(/<[^>]*>/).map(text => text.trim()).filter(text => text && !unchanged.has(text));
   const app = setup('en', texts);
   for (let i = 0; i < texts.length; i++) {
     assert.notEqual(app.nodes[i].textContent, texts[i], `Untranslated sales terms: ${texts[i]}`);
   }
-  assert.match(app.nodes.map(node => node.textContent).join(' '), /No consumer mediator has been appointed yet/);
+  assert.match(app.nodes.map(node => node.textContent).join(' '), /consumer mediator CM2C free of charge/);
+  assert.match(app.nodes.map(node => node.textContent).join(' '), /do not limit the customer’s legal rights/);
   assert.match(app.nodes.map(node => node.textContent).join(' '), /single-member simplified joint-stock company \(SASU\)/);
-  assert.match(app.nodes.map(node => node.textContent).join(' '), /€25 excluding tax.*12-month commitment.*€299 including tax/);
+  assert.match(app.nodes.map(node => node.textContent).join(' '), /€29.90 including tax.*€9 including tax.*€38.90 including tax.*12-month commitment.*€299 including tax/);
   app.window.generationLiaisonSetLanguage('fr');
   assert.deepEqual(app.nodes.map(node => node.textContent), texts);
 });
