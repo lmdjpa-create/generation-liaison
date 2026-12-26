@@ -1488,15 +1488,15 @@
             <p class="helper-text">Ces prix sont indicatifs et à confirmer par devis et selon disponibilité. Premium n’est pas encore disponible. Indiquer votre intérêt ne constitue ni une commande, ni un paiement, ni un engagement. L’administration autorisée peut consulter votre réponse et votre adresse.</p>
             <section class="form-card" style="text-align:left;">
                 <h3>Adresse postale obligatoire</h3>
-                <p class="helper-text">Indiquez votre adresse complète, même si vous ne souhaitez pas de tablette, pour éviter de vous la redemander plus tard. La renseigner ne constitue pas une commande.</p>
+                <p id="reg-postal-explanation" class="helper-text">Indiquez votre adresse complète, même si vous ne souhaitez pas de tablette, pour éviter de vous la redemander plus tard. La renseigner ne constitue pas une commande.</p>
                 <label for="reg-postal-address">Adresse postale</label>
-                <input id="reg-postal-address" type="text" maxlength="300" autocomplete="street-address" required>
+                <input id="reg-postal-address" type="text" maxlength="300" autocomplete="street-address" aria-describedby="reg-postal-explanation" oninput="actualiserErreurAdresseInscription(this)" onchange="actualiserErreurAdresseInscription(this)" required>
                 <label for="reg-postal-code">Code postal</label>
-                <input id="reg-postal-code" type="text" maxlength="20" autocomplete="postal-code" required>
+                <input id="reg-postal-code" type="text" maxlength="20" autocomplete="postal-code" aria-describedby="reg-postal-explanation" oninput="actualiserErreurAdresseInscription(this)" onchange="actualiserErreurAdresseInscription(this)" required>
                 <label for="reg-postal-city">Ville</label>
-                <input id="reg-postal-city" type="text" maxlength="120" autocomplete="address-level2" required>
+                <input id="reg-postal-city" type="text" maxlength="120" autocomplete="address-level2" aria-describedby="reg-postal-explanation" oninput="actualiserErreurAdresseInscription(this)" onchange="actualiserErreurAdresseInscription(this)" required>
                 <label for="reg-postal-country">Pays</label>
-                <input id="reg-postal-country" type="text" maxlength="120" autocomplete="country-name" required>
+                <input id="reg-postal-country" type="text" maxlength="120" autocomplete="country-name" aria-describedby="reg-postal-explanation" oninput="actualiserErreurAdresseInscription(this)" onchange="actualiserErreurAdresseInscription(this)" required>
             </section>
             <div id="reg-senior-fields">
                 <input type="text" id="reg-senior-name" placeholder="Nom de la personne accompagnée (facultatif)" aria-label="Nom de la personne accompagnée (facultatif)">
@@ -5713,6 +5713,7 @@
     }
 
     function afficherErreurEtapeInscription(error) {
+        masquerErreurEtapeInscription();
         const message = document.getElementById('reg-step-error');
         message.dataset.registrationMessage = error.message;
         message.dataset.registrationField = error.field;
@@ -5721,6 +5722,13 @@
         message.hidden = false;
         const field = document.getElementById(error.field);
         field.setAttribute?.('aria-invalid', 'true');
+        field.setAttribute?.('aria-errormessage', 'reg-step-error');
+        const descriptions = (field.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+        if (!descriptions.includes('reg-step-error')) {
+            descriptions.push('reg-step-error');
+            field.setAttribute('aria-describedby', descriptions.join(' '));
+            message.dataset.registrationDescriptionAdded = 'true';
+        }
         field.focus();
         field.scrollIntoView?.({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'center' });
     }
@@ -5729,11 +5737,28 @@
         const message = document.getElementById('reg-step-error');
         message.hidden = true;
         if (message.dataset.registrationField) {
-            document.getElementById(message.dataset.registrationField)?.removeAttribute('aria-invalid');
+            const field = document.getElementById(message.dataset.registrationField);
+            field?.removeAttribute('aria-invalid');
+            field?.removeAttribute('aria-errormessage');
+            if (field && message.dataset.registrationDescriptionAdded) {
+                const descriptions = (field.getAttribute('aria-describedby') || '').split(/\s+/)
+                    .filter(id => id && id !== 'reg-step-error');
+                if (descriptions.length) field.setAttribute('aria-describedby', descriptions.join(' '));
+                else field.removeAttribute('aria-describedby');
+            }
         }
         delete message.dataset.registrationMessage;
         delete message.dataset.registrationRendered;
         delete message.dataset.registrationField;
+        delete message.dataset.registrationDescriptionAdded;
+    }
+
+    function actualiserErreurAdresseInscription(field) {
+        const message = document.getElementById('reg-step-error');
+        if (message.dataset.registrationField === field.id && field.value.trim()
+            && field.validity.valid && !contientCaractereControleAdresse(field.value)) {
+            masquerErreurEtapeInscription();
+        }
     }
 
     function actualiserConsentementInscription(checkbox) {
