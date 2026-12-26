@@ -19,7 +19,7 @@ test('future paid offers are clearly distinguished from available services', () 
   const start = source.indexOf('<summary>Offres et paiements : ce qui est prévu</summary>');
   assert.ok(start >= 0);
   const offers = source.slice(start, source.indexOf('</details>', start));
-  const tabletPricingWarning = 'Ces prix sont indicatifs et à confirmer par devis et selon disponibilité. Le total TTC de la location avec Premium reste à confirmer selon la TVA applicable. Premium n’est pas encore disponible et aucun partenaire de location n’est confirmé. Indiquer votre intérêt ne constitue ni une commande, ni un paiement, ni un engagement.';
+  const tabletPricingWarning = 'Ces prix sont indicatifs et à confirmer par devis et selon disponibilité. Premium n’est pas encore disponible. Indiquer votre intérêt ne constitue ni une commande, ni un paiement, ni un engagement.';
   const tabletInterestNotice = `${tabletPricingWarning} L’administration pourra consulter votre réponse et, si vous êtes intéressé(e), votre adresse pour vous contacter.`;
   assert.ok(source.includes(tabletPricingWarning));
   assert.ok(mobileSource.includes(tabletPricingWarning));
@@ -34,7 +34,7 @@ test('future paid offers are clearly distinguished from available services', () 
   assert.match(offers, /Aucune date de lancement n’est confirmée/);
   assert.match(offers, /Paiements : configurer et vérifier les moyens de paiement, la facturation et la résiliation/);
   assert.match(offers, /Carnet de soins : définir les fonctions[\s\S]*Aucune certification HDS n’est revendiquée/);
-  assert.match(offers, /Tablettes : confirmer les partenaires, les prix et les conditions de livraison/);
+  assert.match(offers, /Tablettes : confirmer les prix et les conditions de livraison/);
   const louisOffer = 'Une option payante Lia pour les professionnels de santé est à l’étude, par exemple pour signaler une allergie médicamenteuse possible. Cette fonction n’existe pas encore ; sa faisabilité, sa sécurité et son statut réglementaire doivent être évalués avec des professionnels avant toute mise en service. Son prix n’est pas défini. Ne saisissez aucune donnée de patient.';
   assert.ok(offers.includes(louisOffer));
   assert.ok(mobileSource.includes(louisOffer));
@@ -50,7 +50,7 @@ test('future paid offers are clearly distinguished from available services', () 
     'Aucune date de lancement n’est confirmée pour ces projets. Les étapes ci-dessous ne constituent pas une promesse de disponibilité.',
     'Paiements : configurer et vérifier les moyens de paiement, la facturation et la résiliation avant toute souscription en ligne.',
     'Carnet de soins : définir les fonctions et vérifier les exigences de sécurité, de protection des données de santé et d’hébergement HDS avant tout lancement. Aucune certification HDS n’est revendiquée.',
-    'Tablettes : confirmer les partenaires, les prix et les conditions de livraison avant toute commande.',
+    'Tablettes : confirmer les prix et les conditions de livraison avant toute commande.',
     'Des informations claires avant toute souscription',
     'Aucun paiement ni abonnement payant en ligne n’est actuellement activé. Les projets ci-dessous ne constituent ni une commande ni un engagement.',
     'Les comptes senior et proches sont actuellement gratuits.',
@@ -676,7 +676,7 @@ test('updated homepage copy remains available in English', () => {
     'Voir un aperçu du carnet',
     'Découvrir l’agenda près de chez vous',
     'Une tablette : achat ou location',
-    'Achat envisagé à 299 € TTC, ou location envisagée à 25 € HT par mois sur 12 mois, avec Premium à 9,90 € TTC par mois en supplément. Le total TTC de la location avec Premium reste à confirmer selon la TVA applicable.',
+    'Achat envisagé à 299 € TTC, ou location par Génération Liaison envisagée à 29,90 € TTC par mois, avec Premium obligatoire à 9 € TTC par mois : soit 38,90 € TTC par mois, avec un engagement minimum de 12 mois.',
     'L’application est gratuite. Le futur carnet de soins Premium est envisagé à 9,90 € TTC par mois ; il n’est pas encore disponible. Aucun paiement n’est actuellement activé dans l’application.',
     'Faut-il télécharger une application sur téléphone ?',
     'Comment sont sélectionnés les prestataires à domicile ?',
@@ -759,7 +759,7 @@ test('homepage pricing distinguishes the free app, medical section and external 
 test('sales terms and partner settings do not present payments as active', () => {
   assert.match(salesTerms, /Compte famille\/senior<\/td><td>Gratuit/);
   assert.match(salesTerms, /Futur carnet de soins Premium<\/td><td>9,90 € TTC \/ mois/);
-  assert.match(salesTerms, /total TTC de la location avec Premium reste à confirmer/);
+  assert.match(salesTerms, /29,90 € TTC \/ mois \/ tablette avec Premium obligatoire à 9 € TTC \/ mois, soit 38,90 € TTC \/ mois avec un engagement minimum de 12 mois/);
   assert.match(salesTerms, /aucun paiement par carte ou PayPal ne sont actuellement activés/);
   assert.doesNotMatch(salesTerms, /1 € HT par prestation réalisée|15 € HT \/ mois/);
   for (const html of [mobileSource, fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8')]) {
@@ -775,10 +775,12 @@ test('tablet purchase and rental are visible without opening further information
   const section = source.slice(start, end);
   assert.match(section, /achat ou location/i);
   assert.match(section, /299 € TTC/);
-  assert.match(section, /25 € HT par mois sur 12 mois/);
-  assert.match(section, /Premium à 9,90 € TTC par mois en supplément/);
+  assert.match(section, /29,90 € TTC par mois/);
+  assert.match(section, /Premium obligatoire à 9 € TTC par mois : soit 38,90 € TTC par mois, avec un engagement minimum de 12 mois/);
   assert.match(section, /à confirmer par devis et selon disponibilité/);
-  assert.match(section, /aucun partenaire de location n’est confirmé/i);
+  assert.match(section, /location par Génération Liaison/);
+  assert.match(section, /Les marques et modèles proposés évoluent selon les stocks disponibles et seront indiqués avant toute commande/);
+  assert.match(salesTerms, /Les marques et modèles proposés évoluent selon les stocks disponibles et seront indiqués avant toute commande/);
   assert.match(section, /ne constitue ni une commande, ni un paiement, ni un engagement/);
   assert.match(section, /href="\/app-mobile\.html#inscription"/);
 });
