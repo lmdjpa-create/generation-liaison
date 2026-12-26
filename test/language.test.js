@@ -3893,7 +3893,13 @@ test('English professional registration explains SMS, location and radius errors
   assert.equal(app.window.generationLiaisonTranslate('Position du domicile non enregistrée : relevez-la depuis votre domicile.'),
     'Home location not saved: obtain your location from home.');
   const elements = {};
-  const element = id => elements[id] ||= { value: '', files: [], checked: false, dataset: {}, focus() { this.focused = true; } };
+  const element = id => elements[id] ||= {
+    value: '', files: [], checked: false, dataset: {}, attributes: {},
+    setAttribute(name, value) { this.attributes[name] = value; },
+    getAttribute(name) { return this.attributes[name] ?? null; },
+    removeAttribute(name) { delete this.attributes[name]; },
+    focus() { this.focused = true; }
+  };
   element('reg-role').value = 'pro';
   element('reg-tablet-interest').value = 'none';
   element('reg-postal-address').value = '10 rue des Lilas';
@@ -3973,8 +3979,10 @@ test('switching registration language updates the current step without changing 
   const elements = {};
   let focusCount = 0;
   const element = id => elements[id] ||= {
-    value: '', hidden: false, textContent: '', files: [], dataset: {},
-    setAttribute() {}, removeAttribute() {},
+    value: '', hidden: false, textContent: '', files: [], dataset: {}, attributes: {},
+    setAttribute(name, value) { this.attributes[name] = value; },
+    getAttribute(name) { return this.attributes[name] ?? null; },
+    removeAttribute(name) { delete this.attributes[name]; },
     focus() { focusCount++; },
     querySelector: () => ({ focus() { focusCount++; } })
   };

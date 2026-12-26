@@ -2,7 +2,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const http = require('node:http');
 const { test } = require('node:test');
+const { browserPath, launchBrowser } = require('../entraide-independante/test/browser-driver');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
 
@@ -40,10 +42,11 @@ function createRegistration(role = 'aidant') {
   const elements = new Map();
   const get = id => {
     if (!elements.has(id)) elements.set(id, {
-      value: '', hidden: false, disabled: false, checked: false, files: [],
+      id, value: '', hidden: false, disabled: false, checked: false, files: [],
       textContent: '', validity: { valid: true },
       attributes: {}, dataset: {},
       setAttribute(name, value) { this.attributes[name] = value; },
+      getAttribute(name) { return this.attributes[name] ?? null; },
       removeAttribute(name) { delete this.attributes[name]; },
       focus() { focused = id; },
       querySelector() { return { focus() { focused = id; } }; }
@@ -60,6 +63,9 @@ function createRegistration(role = 'aidant') {
     'reg-postal-city': 'Paris', 'reg-postal-country': 'France'
   };
   for (const [id, value] of Object.entries(fields)) get(id).value = value;
+  for (const id of ['reg-postal-address', 'reg-postal-code', 'reg-postal-city', 'reg-postal-country']) {
+    get(id).setAttribute('aria-describedby', 'reg-postal-explanation');
+  }
   if (role === 'establishment') {
     get('reg-establishment-country').value = 'France';
     get('reg-establishment-document').files = [{ type: 'application/pdf', size: 10 }];
@@ -281,6 +287,42 @@ test('registration sends a municipality only when the French option is chosen', 
   }
 });
 
+test('registration sends the completed address even when no tablet is wanted', async () => {
+  const app = createRegistration('senior');
+  app.get('reg-account-location').value = 'other';
+  app.get('reg-terms-accepted').checked = true;
+  app.get('reg-postal-address').value = '  10 rue des Lilas  ';
+  app.get('reg-postal-code').value = ' 75001 ';
+  app.get('reg-postal-city').value = ' Paris ';
+  app.get('reg-postal-country').value = ' France ';
+  let request;
+  app.context.requestSession = async (path, body) => { request = { path, body }; };
+  app.context.showToast = () => {};
+  const start = source.indexOf('    async function soumettreInscription()');
+  const end = source.indexOf('    function reinitialiserAlbumJournal()', start);
+  assert.ok(start >= 0 && end > start);
+  vm.runInNewContext(source.slice(start, end), app.context);
+
+  await app.context.etapeSuivanteInscription();
+  await app.context.etapeSuivanteInscription();
+  await app.context.etapeSuivanteInscription();
+  assert.equal(app.get('reg-progress').value, 4);
+  app.get('reg-postal-city').value = '';
+  await app.context.inscrireUtilisateur();
+  assert.equal(request, undefined);
+  assert.equal(app.get('reg-progress').value, 3);
+  assert.equal(app.focused(), 'reg-postal-city');
+
+  app.get('reg-postal-city').value = ' Paris ';
+  await app.context.etapeSuivanteInscription();
+  await app.context.inscrireUtilisateur();
+  assert.equal(request.path, '/api/auth/register');
+  assert.equal(request.body.tabletInterest, 'none');
+  assert.deepEqual(JSON.parse(JSON.stringify(request.body.postalAddress)), {
+    street: '10 rue des Lilas', postalCode: '75001', city: 'Paris', country: 'France'
+  });
+});
+
 test('establishment registration uploads only to the created session and exposes retry on failure', async () => {
   for (const scenario of ['success', 'failure', 'session-changed']) {
     const app = createRegistration('establishment');
@@ -440,16 +482,20 @@ test('every tablet choice requires a complete address and preserves it when retu
     assert.equal(app.get('reg-progress').value, 3);
     assert.equal(app.focused(), 'reg-postal-address');
     assert.equal(app.get('reg-postal-address').attributes['aria-invalid'], 'true');
+    assert.equal(app.get('reg-postal-address').attributes['aria-errormessage'], 'reg-step-error');
     app.get('reg-postal-address').value = '10 rue des Lilas';
     await app.context.etapeSuivanteInscription();
     assert.equal(app.focused(), 'reg-postal-code');
     assert.equal(app.get('reg-postal-address').attributes['aria-invalid'], undefined);
+    assert.equal(app.get('reg-postal-address').attributes['aria-errormessage'], undefined);
     assert.equal(app.get('reg-postal-code').attributes['aria-invalid'], 'true');
+    assert.equal(app.get('reg-postal-code').attributes['aria-errormessage'], 'reg-step-error');
     app.get('reg-postal-code').value = '75001';
     app.get('reg-postal-city').value = 'Paris';
     app.get('reg-postal-country').value = 'France';
     await app.context.etapeSuivanteInscription();
     assert.equal(app.get('reg-postal-code').attributes['aria-invalid'], undefined);
+    assert.equal(app.get('reg-postal-code').attributes['aria-errormessage'], undefined);
     assert.equal(app.get('reg-tablet-interest').value, choice);
     assert.match(app.get('reg-postal-summary').textContent, /75001 Paris/);
     await app.context.inscrireUtilisateur();
@@ -489,8 +535,180 @@ test('registration identifies an address field containing a control character be
   assert.equal(app.focused(), 'reg-postal-city');
   assert.match(app.get('reg-step-error').textContent, /caractère invisible non autorisé/);
   assert.equal(app.get('reg-postal-city').attributes['aria-invalid'], 'true');
+  assert.equal(app.get('reg-postal-city').attributes['aria-errormessage'], 'reg-step-error');
   app.get('reg-postal-city').value = 'Paris';
   await app.context.etapeSuivanteInscription();
   assert.equal(app.get('reg-progress').value, 4);
   assert.equal(app.get('reg-postal-city').attributes['aria-invalid'], undefined);
+  assert.equal(app.get('reg-postal-city').attributes['aria-errormessage'], undefined);
+});
+
+test('correcting the flagged address field clears its error without waiting for the next step', async () => {
+  for (const id of ['reg-postal-address', 'reg-postal-code', 'reg-postal-city', 'reg-postal-country']) {
+    assert.match(source, new RegExp(`<input id="${id}"[^>]*aria-describedby="reg-postal-explanation"`));
+    assert.match(source, new RegExp(`<input id="${id}"[^>]*oninput="actualiserErreurAdresseInscription\\(this\\)"[^>]*onchange="actualiserErreurAdresseInscription\\(this\\)"`));
+    const app = createRegistration('establishment');
+    const field = app.get(id);
+    field.value = '';
+    await app.context.etapeSuivanteInscription();
+    await app.context.etapeSuivanteInscription();
+    await app.context.etapeSuivanteInscription();
+    assert.equal(app.focused(), id);
+    assert.equal(field.attributes['aria-describedby'], 'reg-postal-explanation reg-step-error');
+    field.value = '  ';
+    app.context.actualiserErreurAdresseInscription(field);
+    assert.equal(app.get('reg-step-error').hidden, false);
+    field.value = 'A\u0007B';
+    app.context.actualiserErreurAdresseInscription(field);
+    assert.equal(app.get('reg-step-error').hidden, false);
+    app.context.actualiserErreurAdresseInscription(app.get(id === 'reg-postal-city' ? 'reg-postal-code' : 'reg-postal-city'));
+    assert.equal(app.get('reg-step-error').hidden, false);
+    field.value = 'Valide';
+    field.validity.valid = false;
+    app.context.actualiserErreurAdresseInscription(field);
+    assert.equal(app.get('reg-step-error').hidden, false);
+    field.validity.valid = true;
+    app.context.actualiserErreurAdresseInscription(field);
+    assert.equal(app.get('reg-step-error').hidden, true);
+    assert.equal(field.attributes['aria-invalid'], undefined);
+    assert.equal(field.attributes['aria-errormessage'], undefined);
+    assert.equal(field.attributes['aria-describedby'], 'reg-postal-explanation');
+    assert.equal(app.get('reg-step-error').dataset.registrationMessage, undefined);
+  }
+});
+
+test('registration error descriptions preserve existing and subsequently added help text', () => {
+  const app = createRegistration();
+  const field = app.get('reg-confirm-password');
+  field.setAttribute('aria-describedby', 'reg-password-status');
+  app.context.afficherErreurEtapeInscription({ field: field.id, message: 'Erreur' });
+  assert.equal(field.attributes['aria-describedby'], 'reg-password-status reg-step-error');
+  field.setAttribute('aria-describedby', 'reg-password-status reg-step-error additional-help');
+  app.context.masquerErreurEtapeInscription();
+  assert.equal(field.attributes['aria-describedby'], 'reg-password-status additional-help');
+  field.setAttribute('aria-describedby', 'reg-step-error');
+  app.context.afficherErreurEtapeInscription({ field: field.id, message: 'Erreur' });
+  app.context.masquerErreurEtapeInscription();
+  assert.equal(field.attributes['aria-describedby'], 'reg-step-error');
+  field.setAttribute('aria-describedby', 'reg-password-status');
+  app.context.afficherErreurEtapeInscription({ field: field.id, message: 'Erreur' });
+  const other = app.get('reg-email');
+  app.context.afficherErreurEtapeInscription({ field: other.id, message: 'Autre erreur' });
+  assert.equal(field.attributes['aria-describedby'], 'reg-password-status');
+  assert.equal(field.attributes['aria-invalid'], undefined);
+  assert.equal(other.attributes['aria-describedby'], 'reg-step-error');
+  app.context.masquerErreurEtapeInscription();
+  assert.equal(other.attributes['aria-describedby'], undefined);
+});
+
+test('address errors follow real browser input and change events', { skip: !browserPath }, async () => {
+  const step = source.slice(source.indexOf('id="reg-step-3"'), source.indexOf('id="reg-step-4"'));
+  const address = step.match(/<section class="form-card" style="text-align:left;">\s*<h3>Adresse postale obligatoire<\/h3>[\s\S]*?<\/section>/);
+  const start = source.indexOf('    function contientCaractereControleAdresse(');
+  const end = source.indexOf('    function actualiserConsentementInscription(', start);
+  assert.ok(address && start >= 0 && end > start);
+  const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"></head><body>
+    ${address[0]}<p id="reg-step-error" role="alert" hidden></p>
+    <script>window.generationLiaisonTranslate = text => text; ${source.slice(start, end)}</script></body></html>`;
+  const server = http.createServer((request, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    response.end(html);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  let browser;
+  try {
+    browser = await launchBrowser();
+    const page = await browser.page(`http://127.0.0.1:${server.address().port}/`,
+      "document.readyState === 'complete' && !!document.getElementById('reg-postal-address')");
+    await page.viewport(390, 844);
+    await page.evaluate("afficherErreurEtapeInscription({ field: 'reg-postal-address', message: 'Complétez toute votre adresse postale.' })");
+    assert.equal(await page.evaluate("document.activeElement.id"), 'reg-postal-address');
+    assert.equal(await page.evaluate("document.getElementById('reg-postal-address').getAttribute('aria-describedby')"), 'reg-postal-explanation reg-step-error');
+    await page.fill('#reg-postal-city', 'Paris');
+    assert.equal(await page.evaluate("document.getElementById('reg-step-error').hidden"), false);
+    await page.fill('#reg-postal-address', '   ');
+    assert.equal(await page.evaluate("document.getElementById('reg-step-error').hidden"), false);
+    await page.fill('#reg-postal-address', '10 rue des Lilas');
+    assert.equal(await page.evaluate("document.getElementById('reg-step-error').hidden"), true);
+    assert.equal(await page.evaluate("document.getElementById('reg-postal-address').getAttribute('aria-invalid')"), null);
+    assert.equal(await page.evaluate("document.getElementById('reg-postal-address').getAttribute('aria-describedby')"), 'reg-postal-explanation');
+    await page.evaluate(`(() => {
+      afficherErreurEtapeInscription({ field: 'reg-postal-country', message: 'Complétez toute votre adresse postale.' });
+      const country = document.getElementById('reg-postal-country');
+      country.value = 'France';
+      country.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    assert.equal(await page.evaluate("document.getElementById('reg-step-error').hidden"), true);
+    assert.equal(await page.evaluate("document.getElementById('reg-postal-country').getAttribute('aria-errormessage')"), null);
+    assert.deepEqual(page.errors, []);
+  } finally {
+    if (browser) await browser.close();
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
+test('public registration preserves and describes address errors through navigation and language changes', { skip: !browserPath }, async () => {
+  const files = new Set([
+    'app-mobile.html', 'language.js', 'discovery-catalog.js', 'recipe-details.js',
+    'recipe-guide.js', 'accessibility-controls.js', 'help-bubbles.js', 'geolocation-client.js',
+    'qr-client.js', 'push-client.js', 'urgent-call-client.js', 'lost-person-ui.js', 'accessibility.css'
+  ]);
+  const scripts = new Set(['geolocation-client.js', 'qr-client.js', 'push-client.js', 'urgent-call-client.js']);
+  const server = http.createServer((request, response) => {
+    const file = new URL(request.url, 'http://localhost').pathname.slice(1);
+    if (!files.has(file)) {
+      response.writeHead(404);
+      response.end();
+      return;
+    }
+    response.writeHead(200, {
+      'Content-Type': file.endsWith('.html') ? 'text/html; charset=utf-8'
+        : file.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8'
+    });
+    response.end(fs.readFileSync(path.join(__dirname, '..', ...(scripts.has(file) ? ['scripts', file] : [file]))));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  let browser;
+  try {
+    browser = await launchBrowser();
+    const page = await browser.page(`http://127.0.0.1:${server.address().port}/app-mobile.html`,
+      "document.readyState === 'complete' && !!window.generationLiaisonSetLanguage");
+    await page.viewport(390, 844);
+    await page.evaluate('basculerFormulaire(true)');
+    await page.select('#reg-role', 'aidant');
+    await page.click('#reg-next');
+    await page.wait("document.getElementById('reg-progress').value === 2");
+    await page.fill('#reg-first-name', 'Marie');
+    await page.fill('#reg-last-name', 'Martin');
+    await page.evaluate("document.getElementById('reg-birth-date').value = '1950-01-01'");
+    await page.fill('#reg-email', 'marie@example.test');
+    await page.fill('#reg-password', 'un-code-secret');
+    await page.fill('#reg-confirm-password', 'un-code-secret');
+    await page.click('#reg-next');
+    await page.wait("document.getElementById('reg-progress').value === 3");
+    await page.select('#reg-tablet-interest', 'none');
+    await page.select('#reg-account-location', 'other');
+    await page.click('#reg-next');
+    await page.wait("!document.getElementById('reg-step-error').hidden");
+    assert.equal(await page.evaluate('document.activeElement.id'), 'reg-postal-address');
+    assert.equal(await page.evaluate("document.getElementById('reg-postal-address').getAttribute('aria-describedby')"), 'reg-postal-explanation reg-step-error');
+    await page.evaluate("window.generationLiaisonSetLanguage('en')");
+    assert.equal(await page.text('#reg-step-error'), 'Complete your full postal address.');
+    assert.equal(await page.evaluate('document.activeElement.id'), 'reg-postal-address');
+    await page.fill('#reg-postal-address', '10 rue des Lilas');
+    assert.equal(await page.evaluate("document.getElementById('reg-step-error').hidden"), true);
+    assert.equal(await page.evaluate("document.getElementById('reg-postal-address').getAttribute('aria-describedby')"), 'reg-postal-explanation');
+    await page.fill('#reg-postal-code', '75001');
+    await page.fill('#reg-postal-city', 'Paris');
+    await page.fill('#reg-postal-country', 'France');
+    await page.click('#reg-next');
+    await page.wait("document.getElementById('reg-progress').value === 4");
+    assert.match(await page.text('#reg-postal-summary'), /10 rue des Lilas, 75001 Paris, France/);
+    await page.click('#reg-previous');
+    assert.equal(await page.evaluate("document.getElementById('reg-postal-address').value"), '10 rue des Lilas');
+    assert.equal(await page.evaluate("document.getElementById('reg-postal-country').value"), 'France');
+  } finally {
+    if (browser) await browser.close();
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
 });
