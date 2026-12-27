@@ -1596,6 +1596,7 @@ test('the login screen offers a registration button that opens the registration 
     'login-section': { style: {}, querySelector: () => heading },
     'register-section': { style: {} },
     'reg-step-1': { querySelector: () => heading },
+    'reg-location-consent': { checked: false },
     'reg-device-settings-accepted': { checked: false }
   };
   const context = { document: { getElementById: id => elements[id] } };

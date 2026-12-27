@@ -231,6 +231,11 @@ function createAuthService(pool) {
           uploaded_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
         ALTER TABLE establishment_registration_documents ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE establishment_registration_documents
+          ADD COLUMN IF NOT EXISTS file_name VARCHAR(255),
+          ADD COLUMN IF NOT EXISTS verification_status VARCHAR(16) CHECK (verification_status IN ('pending', 'approved', 'rejected')),
+          ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ,
+          ADD COLUMN IF NOT EXISTS verified_by UUID REFERENCES app_users(id) ON DELETE SET NULL;
         ALTER TABLE app_users
           ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMPTZ,
           ADD COLUMN IF NOT EXISTS terms_version VARCHAR(32);

@@ -2254,17 +2254,26 @@ test('establishment registration documents are private, replaceable and removed 
   const readonly = await register('establishment-doc-read@example.test', 'senior');
   const url = '/api/establishment/registration-document';
   const adminUrl = `/api/admin/establishments/${owner.user.id}/registration-document`;
-  const put = async (user, country, content, type = 'application/pdf') => fetch(
+  const put = async (user, country, content, type = 'application/pdf', fileName) => fetch(
     `${baseUrl}${url}?country=${encodeURIComponent(country)}`, {
-      method: 'PUT', headers: { Authorization: `Bearer ${user.token}`, 'Content-Type': type }, body: content
+      method: 'PUT', headers: { Authorization: `Bearer ${user.token}`, 'Content-Type': type,
+        ...(fileName !== undefined ? { 'X-Document-Name': encodeURIComponent(fileName) } : {}) }, body: content
     });
   const pdf = Buffer.from('%PDF-1.4\njustificatif');
   assert.equal((await put(owner, '', pdf)).status, 400);
   assert.equal((await put(owner, 'France', Buffer.from('not a pdf'))).status, 400);
   assert.equal((await put(owner, 'France', pdf, 'text/plain')).status, 400);
   assert.equal((await put(senior, 'France', pdf)).status, 403);
-  assert.equal((await put(owner, 'Belgique', pdf)).status, 200);
+  assert.equal((await put(owner, 'Belgique', pdf, 'application/pdf', '../document.pdf')).status, 400);
+  assert.equal((await put(owner, 'Belgique', pdf, 'application/pdf', 'a'.repeat(256))).status, 400);
+  assert.equal((await put(owner, 'Belgique', pdf, 'application/pdf', 'registre-équipe.pdf')).status, 200);
   assert.equal((await request(url, { user: owner })).data.document.country, 'Belgique');
+  const metadata = (await request(url, { user: owner })).data.document;
+  assert.equal(metadata.file_name, 'registre-équipe.pdf');
+  assert.equal(metadata.verification_status, 'pending');
+  assert.equal(metadata.verified_at, null);
+  assert.equal(metadata.verified_by, undefined);
+  assert.ok(Number.isFinite(Date.parse(metadata.uploaded_at)));
   assert.equal((await request(url, { user: other })).data.document, null);
   assert.equal((await request(url, { user: senior })).status, 403);
   assert.equal((await fetch(`${baseUrl}${adminUrl}`, { headers: { Authorization: `Bearer ${senior.token}`, 'X-Admin-Access-Code': adminCode } })).status, 403);
@@ -2278,9 +2287,32 @@ test('establishment registration documents are private, replaceable and removed 
   const first = (await list()).data.establishments.find(item => item.id === owner.user.id);
   assert.equal(first.registration_country, 'Belgique');
   assert.equal(first.active, false);
+  assert.equal(first.registration_document_name, 'registre-équipe.pdf');
+  const verificationUrl = `${adminUrl}/verification`;
+  const verification = { revision: first.registration_document_revision, status: 'approved', confirmed: true };
+  for (const body of [{ ...verification, confirmed: false }, { ...verification, status: 'pending' }, { ...verification, revision: 'invalid' }]) {
+    assert.equal((await request(verificationUrl, { user: admin, admin: true, method: 'PATCH', body })).status, 400);
+  }
+  for (const user of [owner, other, readonly]) {
+    assert.equal((await request(verificationUrl, { user, admin: true, method: 'PATCH', body: verification })).status, 403);
+  }
+  const verified = await request(verificationUrl, { user: admin, admin: true, method: 'PATCH', body: verification });
+  assert.equal(verified.status, 200);
+  const approved = (await request(url, { user: owner })).data.document;
+  assert.equal(approved.verification_status, 'approved');
+  assert.ok(Number.isFinite(Date.parse(approved.verified_at)));
+  assert.equal((await db.query('SELECT verified_by FROM establishment_registration_documents WHERE user_id = $1', [owner.user.id])).rows[0].verified_by, admin.user.id);
+  assert.equal((await list()).data.establishments.find(item => item.id === owner.user.id).active, false);
   assert.equal((await put(owner, 'France', pdf)).status, 200);
   const second = (await list()).data.establishments.find(item => item.id === owner.user.id);
+  assert.equal(second.registration_document_name, null);
+  assert.equal(second.registration_document_verification_status, 'pending');
+  assert.equal(second.registration_document_verified_at, null);
   assert.notEqual(first.registration_document_revision, second.registration_document_revision);
+  assert.equal((await request(verificationUrl, { user: admin, admin: true, method: 'PATCH', body: verification })).status, 409);
+  assert.equal((await request(verificationUrl, { user: admin, admin: true, method: 'PATCH',
+    body: { ...verification, revision: second.registration_document_revision, status: 'rejected' } })).status, 200);
+  assert.equal((await request(url, { user: owner })).data.document.verification_status, 'rejected');
   assert.equal((await request(adminUrl, { user: admin, admin: true, method: 'DELETE', body: { revision: first.registration_document_revision } })).status, 409);
   assert.equal((await request(adminUrl, { user: admin, admin: true, method: 'DELETE', body: { revision: second.registration_document_revision } })).status, 200);
   assert.equal((await request(url, { user: owner })).data.document, null);

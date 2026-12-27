@@ -1545,7 +1545,7 @@
                 <p style="margin: 0 0 8px;">Pas encore de compte ?</p>
                 <button id="register-open" class="register-button" type="button" onclick="basculerFormulaire(true)">S’inscrire</button>
             </div>
-            <p id="staff-login-help" class="helper-text" hidden>Votre établissement crée votre compte soignant. Pour une connexion sans e-mail, demandez-lui le lien et vos identifiants.</p>
+            <p id="staff-login-help" class="helper-text" hidden>Votre établissement crée votre compte soignant. Utilisez les identifiants remis en privé. Pour un compte avec e-mail, choisissez Retour.</p>
             <label for="auth-email">Adresse e-mail</label>
             <input type="email" id="auth-email" name="username" autocomplete="username" placeholder="Adresse e-mail" aria-describedby="login-status" oninput="actualiserErreurConnexion()" required>
             <label for="auth-password">Mot de passe</label>
@@ -2612,7 +2612,7 @@
     </section>
 </div>
 <div id="screen-establishment" class="screen-container">
-    <div class="header-mobile"><h2>Espace Directeur · Entreprise / Résidence</h2></div>
+    <div class="header-mobile"><h2>Espace Direction · Entreprise / Résidence / Accueil de jour</h2></div>
     <a class="public-agenda-link real-location-link" data-location-role="establishment" href="#retrouver-personne" onclick="ouvrirRecherchePersonne(event)" hidden>Retrouver une personne</a>
     <a class="public-agenda-link local-location-demo-link" href="/demo-locale.html#retrouver-personne" hidden>Retrouver une personne — démonstration fictive</a>
     <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/?application=https%3A%2F%2Fgeneration-liaison.fr" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
@@ -2625,7 +2625,7 @@
         <button type="button" data-establishment-panel="establishment-profile-panel" aria-expanded="false" aria-controls="establishment-profile-panel" onclick="ouvrirActionEtablissement(this)">Fiche de l’établissement</button>
         <button type="button" data-establishment-panel="establishment-document-panel" aria-expanded="false" aria-controls="establishment-document-panel" onclick="ouvrirActionEtablissement(this); chargerDocumentEtablissement()">Justificatif d’immatriculation</button>
         <button type="button" data-establishment-panel="establishment-contacts-panel" aria-expanded="false" aria-controls="establishment-contacts-panel" onclick="ouvrirActionEtablissement(this)">Gérer les coordonnées</button>
-        <button type="button" data-establishment-panel="establishment-residents-panel" aria-expanded="false" aria-controls="establishment-residents-panel" onclick="ouvrirActionEtablissement(this)">Gérer les accès résidents</button>
+        <button type="button" data-establishment-panel="establishment-residents-panel" aria-expanded="false" aria-controls="establishment-residents-panel" onclick="ouvrirActionEtablissement(this)">Gérer les accès des résidents et personnes accompagnées</button>
         <button type="button" data-establishment-panel="establishment-staff-panel" aria-expanded="false" aria-controls="establishment-staff-panel" onclick="ouvrirActionEtablissement(this)">Gérer les comptes soignants</button>
         <button type="button" data-establishment-panel="establishment-announcement-panel" aria-expanded="false" aria-controls="establishment-announcement-panel" onclick="ouvrirActionEtablissement(this)">Messages de l’équipe et de l’établissement</button>
         <button type="button" data-establishment-panel="establishment-login-panel" aria-expanded="false" aria-controls="establishment-login-panel" onclick="ouvrirActionEtablissement(this)">Connexion résident ou soignant sans e-mail</button>
@@ -2676,15 +2676,16 @@
         <p id="establishment-login-link-status" role="status" aria-live="polite"></p>
     </section>
     <section class="form-card establishment-overview">
-        <h3>Tableaux des résidents, soignants et intervenants</h3>
+        <h3>Tableaux des résidents et personnes accompagnées, des soignants et des intervenants</h3>
         <p id="establishment-subscription-status" role="status" aria-live="polite"></p>
+        <p>Le nombre déclaré par l’administration est indicatif : il n’est pas calculé à partir des comptes actifs et ne limite pas leur création. Les tableaux ci-dessous affichent les comptes réellement rattachés.</p>
         <div class="form-card overview-counts" style="overflow-x:auto">
             <h4>Tableau chiffré</h4>
             <p>Les comptes actifs et les coordonnées saisies sont comptés séparément ; une même personne peut apparaître dans les deux colonnes.</p>
             <table aria-label="Nombre de comptes actifs et de coordonnées saisies">
                 <thead><tr><th>Catégorie</th><th>Comptes actifs</th><th>Coordonnées saisies</th></tr></thead>
                 <tbody>
-                    <tr class="overview-resident"><th scope="row">Résidents</th><td id="establishment-count-residents">—</td><td id="establishment-count-resident-contacts">—</td></tr>
+                    <tr class="overview-resident"><th scope="row">Résidents et personnes accompagnées</th><td id="establishment-count-residents">—</td><td id="establishment-count-resident-contacts">—</td></tr>
                     <tr class="overview-caregiver"><th scope="row">Soignants</th><td id="establishment-count-staff">—</td><td id="establishment-count-caregiver-contacts">—</td></tr>
                     <tr class="overview-intervenant"><th scope="row">Intervenants</th><td>Non disponible</td><td id="establishment-count-intervenant-contacts">—</td></tr>
                 </tbody>
@@ -2694,7 +2695,7 @@
             <summary>Informations sur les tableaux</summary>
             <p>Les comptes et les coordonnées saisies sont distincts : une même personne peut apparaître deux fois. Les intervenants sont les contacts saisis par le directeur et ne reçoivent pas d’accès automatiquement.</p>
         </details>
-        <div class="form-card overview-group overview-resident" style="overflow-x:auto"><h4>Résidents</h4><table>
+        <div class="form-card overview-group overview-resident" style="overflow-x:auto"><h4>Résidents et personnes accompagnées</h4><table>
             <thead><tr><th>Catégorie</th><th>Nom</th><th>Origine</th><th>Coordonnées</th></tr></thead>
             <tbody id="establishment-overview-resident"></tbody>
         </table></div>
@@ -2768,7 +2769,7 @@
         <div id="establishment-contacts-list"></div>
     </section>
     <section class="form-card" id="establishment-residents-panel" hidden>
-        <h3>Accès résidents sans e-mail</h3>
+        <h3>Accès des résidents et personnes accompagnées sans e-mail</h3>
         <p>Créez un accès seulement avec l’accord du résident. Remettez-lui son identifiant et son mot de passe provisoire en privé. Il devra changer ce mot de passe et accepter les conditions. La création n’autorise pas le directeur à consulter son dossier ; toutefois, une personne connaissant le mot de passe provisoire peut activer le compte.</p>
         <form id="establishment-resident-form" class="form-grid">
             <label for="establishment-resident-first-name">Prénom</label><input id="establishment-resident-first-name" required maxlength="120">
@@ -2778,7 +2779,7 @@
             <label for="establishment-resident-floor">Étage (facultatif)</label><input id="establishment-resident-floor" maxlength="40" placeholder="Ex. : rez-de-chaussée, 2">
             <label for="establishment-resident-wing">Aile (facultatif)</label><input id="establishment-resident-wing" maxlength="80" placeholder="Ex. : Est, bâtiment B">
             <label for="establishment-resident-password">Mot de passe provisoire (12 caractères minimum)</label><input id="establishment-resident-password" type="password" minlength="12" maxlength="256" required autocomplete="new-password">
-            <button type="submit">Créer l’accès résident</button>
+            <button type="submit">Créer un accès individuel</button>
         </form>
         <p id="establishment-residents-status" role="status" aria-live="polite"></p>
         <div id="establishment-residents-list"></div>
@@ -19311,8 +19312,9 @@
 
     document.getElementById('resident-login-section').addEventListener('submit', async event => {
         event.preventDefault();
+        const form = event.currentTarget;
         const status = document.getElementById('resident-login-status');
-        const button = event.currentTarget.querySelector('[type="submit"]');
+        const button = form.querySelector('[type="submit"]');
         if (button.disabled) return;
         button.disabled = true;
         try {
@@ -19323,7 +19325,7 @@
                 identifier: document.getElementById('resident-login-identifier').value.trim(),
                 password: document.getElementById('resident-login-password').value
             });
-            event.currentTarget.reset();
+            form.reset();
             status.textContent = '';
         } catch (error) {
             status.textContent = window.generationLiaisonTranslateError(error.message, 'Connexion impossible.');
@@ -19340,6 +19342,7 @@
 
     document.getElementById('resident-password-form').addEventListener('submit', async event => {
         event.preventDefault();
+        const form = event.currentTarget;
         const status = document.getElementById('resident-password-status');
         const userId = connectedUser?.id;
         const role = connectedUser?.role;
@@ -19377,10 +19380,11 @@
             termsInput.scrollIntoView?.({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'center' });
             return;
         }
-        const button = event.currentTarget.querySelector('[type="submit"]');
+        const button = form.querySelector('[type="submit"]');
+        const buttonText = button.textContent;
         if (button.disabled) return;
         button.disabled = true;
-        event.currentTarget.setAttribute?.('aria-busy', 'true');
+        form.setAttribute?.('aria-busy', 'true');
         button.textContent = window.generationLiaisonTranslate('Modification en cours…');
         let newSessionToken = null;
         const isCurrentResult = () => newSessionToken && localStorage.getItem(SESSION_KEY) === newSessionToken &&
@@ -19413,7 +19417,7 @@
             newSessionToken = result.token;
             localStorage.setItem(SESSION_KEY, result.token);
             reinitialiserSuiviPartage();
-            event.currentTarget.reset();
+            form.reset();
             status.textContent = '';
             await setAuthenticatedView(result.user);
             if (!isCurrentResult()) return;
@@ -19446,6 +19450,8 @@
             status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de modifier le mot de passe.');
         } finally {
             button.disabled = false;
+            button.textContent = buttonText;
+            form.removeAttribute?.('aria-busy');
         }
     });
 
@@ -19823,8 +19829,9 @@
 
     document.getElementById('establishment-staff-form').addEventListener('submit', async event => {
         event.preventDefault();
+        const form = event.currentTarget;
         const session = capturerSessionEtablissement();
-        const button = event.currentTarget.querySelector('[type="submit"]');
+        const button = form.querySelector('[type="submit"]');
         const status = document.getElementById('establishment-staff-status');
         if (!session.current()) {
             status.textContent = window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.');
@@ -19844,7 +19851,7 @@
                     birthDate: values[2], password: values[3] })
             }));
             if (!session.current()) return;
-            if (fields.every((field, index) => field.value === values[index])) event.currentTarget.reset();
+            if (fields.every((field, index) => field.value === values[index])) form.reset();
             const listLoaded = await chargerSoignantsEtablissement();
             if (!session.current()) return;
             if (!listLoaded) throw new Error('Actualisation des soignants impossible.');
@@ -20591,7 +20598,8 @@
             throw new Error('Indiquez le pays et choisissez un fichier PDF, JPEG ou PNG valide (10 Mo maximum).');
         }
         await readResponse(await fetch(`${SERVER_URL}/api/establishment/registration-document?country=${encodeURIComponent(country)}`, {
-            method: 'PUT', headers: { ...headers, 'Content-Type': file.type }, body: file
+            method: 'PUT', headers: { ...headers, 'Content-Type': file.type,
+                ...(typeof file.name === 'string' ? { 'X-Document-Name': encodeURIComponent(file.name) } : {}) }, body: file
         }));
     }
 
@@ -20608,9 +20616,23 @@
         try {
             const result = await readResponse(await fetch(`${SERVER_URL}/api/establishment/registration-document`, { headers: session.headers }));
             if (!session.current() || loadId !== establishmentDocumentLoadId) return;
-            status.textContent = result.document
-                ? `${window.generationLiaisonTranslate('Justificatif reçu pour le pays')} : ${result.document.country}`
-                : window.generationLiaisonTranslate('Aucun justificatif enregistré.');
+            if (!result.document) {
+                status.textContent = window.generationLiaisonTranslate('Aucun justificatif enregistré.');
+                return;
+            }
+            const uploadedAt = new Date(result.document.uploaded_at);
+            const verifiedAt = new Date(result.document.verified_at);
+            const verification = {
+                pending: 'En attente de vérification', approved: 'Vérification validée', rejected: 'Vérification refusée'
+            }[result.document.verification_status] || 'Vérification non enregistrée';
+            status.textContent = [
+                `${window.generationLiaisonTranslate('Document')} : ${result.document.file_name || window.generationLiaisonTranslate('Nom non enregistré')}.`,
+                `${window.generationLiaisonTranslate('Justificatif reçu pour le pays')} : ${result.document.country}.`,
+                `${window.generationLiaisonTranslate('Reçu le')} : ${result.document.uploaded_at && Number.isFinite(uploadedAt.getTime())
+                    ? uploadedAt.toLocaleString(window.generationLiaisonLocale?.() || 'fr-FR') : window.generationLiaisonTranslate('Date non enregistrée')}.`,
+                `${window.generationLiaisonTranslate(verification)}${result.document.verified_at && Number.isFinite(verifiedAt.getTime())
+                    ? ` · ${verifiedAt.toLocaleString(window.generationLiaisonLocale?.() || 'fr-FR')}` : ''}.`
+            ].join(' ');
         } catch (error) {
             if (session.current() && loadId === establishmentDocumentLoadId) status.textContent = window.generationLiaisonTranslateError(error.message);
         }
@@ -20744,8 +20766,9 @@
     document.getElementById('establishment-contact-cancel').addEventListener('click', reinitialiserContactEtablissement);
     document.getElementById('establishment-resident-form').addEventListener('submit', async event => {
         event.preventDefault();
+        const form = event.currentTarget;
         const session = capturerSessionEtablissement();
-        const button = event.currentTarget.querySelector('[type="submit"]');
+        const button = form.querySelector('[type="submit"]');
         const status = document.getElementById('establishment-residents-status');
         if (!session.current()) {
             status.textContent = window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.');
@@ -20768,10 +20791,13 @@
                 })
             }));
             if (!session.current()) return;
-            if (fields.every((field, index) => field.value === values[index])) event.currentTarget.reset();
+            if (fields.every((field, index) => field.value === values[index])) form.reset();
             const listLoaded = await chargerResidentsEtablissement();
             if (!session.current()) return;
             if (!listLoaded) throw new Error('Actualisation des résidents impossible.');
+            const overviewLoaded = await chargerTableauEtablissement();
+            if (!session.current()) return;
+            if (!overviewLoaded) throw new Error('Actualisation du tableau impossible.');
             status.textContent = window.generationLiaisonTranslate('Accès créé. Identifiant à remettre au résident : {identifier}.').replace('{identifier}', created.identifier);
         } catch (error) {
             if (session.current()) {
@@ -20870,9 +20896,9 @@
             document.getElementById('reg-role').value = profil;
             afficherChampsInscriptionProfessionnel();
         }
-        if (window.location.hash === '#inscription') {
+        if (!isStaff && window.location.hash === '#inscription') {
             basculerFormulaire(true);
-        } else if (window.location.hash === '#connexion-etablissement') {
+        } else if (isStaff || window.location.hash === '#connexion-etablissement') {
             document.getElementById('login-section').style.display = 'none';
             document.getElementById('resident-login-section').style.display = 'block';
         }

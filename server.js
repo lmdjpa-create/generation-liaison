@@ -5565,7 +5565,10 @@ app.get('/api/admin/establishments', requireAuth, requireAdmin, async (req, res)
               u.establishment_user_count AS user_count,
               p.name, p.description, p.address, p.phone, p.email, p.tablet_interest, p.tablet_quantity,
               document.country AS registration_country, document.uploaded_at AS registration_document_uploaded_at,
-              document.revision AS registration_document_revision
+              document.revision AS registration_document_revision,
+              document.file_name AS registration_document_name,
+              document.verification_status AS registration_document_verification_status,
+              document.verified_at AS registration_document_verified_at
        FROM app_users u LEFT JOIN establishment_profiles p ON p.user_id = u.id
        LEFT JOIN establishment_registration_documents document ON document.user_id = u.id
        WHERE u.role = 'establishment' ORDER BY u.created_at DESC`
@@ -5580,7 +5583,7 @@ app.get('/api/establishment/registration-document', requireAuth, async (req, res
   if (req.authUser.role !== 'establishment') return res.status(403).json({ error: 'Accès réservé à l’établissement.' });
   try {
     const { rows } = await pool.query(
-      'SELECT country, uploaded_at FROM establishment_registration_documents WHERE user_id = $1', [req.authUser.id]
+      'SELECT country, uploaded_at, file_name, verification_status, verified_at FROM establishment_registration_documents WHERE user_id = $1', [req.authUser.id]
     );
     res.set('Cache-Control', 'private, no-store').json({ document: rows[0] || null });
   } catch (error) {
@@ -5594,6 +5597,19 @@ app.put('/api/establishment/registration-document', requireAuth,
     if (req.authUser.role !== 'establishment') return res.status(403).json({ error: 'Accès réservé à l’établissement.' });
     const country = typeof req.query.country === 'string' ? req.query.country.trim() : '';
     const contentType = req.get('content-type')?.split(';')[0].trim().toLowerCase();
+    let fileName = null;
+    const encodedName = req.get('x-document-name');
+    if (encodedName !== undefined) {
+      try {
+        fileName = decodeURIComponent(encodedName).trim();
+      } catch (error) {
+        if (!(error instanceof URIError)) throw error;
+        return res.status(400).json({ error: 'Le nom du fichier est invalide (255 caractères maximum, sans chemin).' });
+      }
+      if (!fileName || fileName.length > 255 || /[\\/\u0000-\u001f\u007f]/.test(fileName)) {
+        return res.status(400).json({ error: 'Le nom du fichier est invalide (255 caractères maximum, sans chemin).' });
+      }
+    }
     if (!country || country.length > 120 || !matchesDocumentSignature(req.body, contentType)) {
       return res.status(400).json({ error: 'Indiquez le pays et choisissez un fichier PDF, JPEG ou PNG valide (10 Mo maximum).' });
     }
@@ -5609,11 +5625,12 @@ app.put('/api/establishment/registration-document', requireAuth,
         return res.status(403).json({ error: 'Compte établissement indisponible.' });
       }
       await client.query(
-        `INSERT INTO establishment_registration_documents (user_id, country, content_type, file_data, revision)
-         VALUES ($1, $2, $3, $4, $5)
+        `INSERT INTO establishment_registration_documents (user_id, country, content_type, file_data, revision, file_name, verification_status)
+         VALUES ($1, $2, $3, $4, $5, $6, 'pending')
          ON CONFLICT (user_id) DO UPDATE SET country = EXCLUDED.country, content_type = EXCLUDED.content_type,
-           file_data = EXCLUDED.file_data, revision = EXCLUDED.revision, uploaded_at = CURRENT_TIMESTAMP`,
-        [req.authUser.id, country, contentType, req.body, randomUUID()]
+           file_data = EXCLUDED.file_data, revision = EXCLUDED.revision, uploaded_at = CURRENT_TIMESTAMP,
+           file_name = EXCLUDED.file_name, verification_status = 'pending', verified_at = NULL, verified_by = NULL`,
+        [req.authUser.id, country, contentType, req.body, randomUUID(), fileName]
       );
       await client.query('COMMIT');
       res.set('Cache-Control', 'private, no-store').json({ uploaded: true });
@@ -5639,6 +5656,27 @@ app.get('/api/admin/establishments/:id/registration-document', requireAuth, requ
       'X-Content-Type-Options': 'nosniff' }).type(rows[0].content_type).send(rows[0].file_data);
   } catch (error) {
     sendApiError(res, error, 'Impossible de télécharger le justificatif.');
+  }
+});
+
+app.patch('/api/admin/establishments/:id/registration-document/verification', requireAuth, requireAdmin, async (req, res) => {
+  const { revision, status, confirmed } = req.body || {};
+  if (!isValidUuid(req.params.id) || !isValidUuid(revision) ||
+      !['approved', 'rejected'].includes(status) || confirmed !== true) {
+    return res.status(400).json({ error: 'Choisissez une décision et confirmez l’examen manuel de cette version du justificatif.' });
+  }
+  try {
+    const { rows } = await pool.query(
+      `UPDATE establishment_registration_documents document
+       SET verification_status = $3, verified_at = CURRENT_TIMESTAMP, verified_by = $4
+       WHERE document.user_id = $1 AND document.revision = $2
+         AND EXISTS (SELECT 1 FROM app_users owner WHERE owner.id = document.user_id AND owner.role = 'establishment')
+       RETURNING verification_status, verified_at`, [req.params.id, revision, status, req.authUser.id]
+    );
+    if (!rows.length) return res.status(409).json({ error: 'Le justificatif a changé ou a déjà été supprimé. Actualisez la liste.' });
+    res.set('Cache-Control', 'private, no-store').json(rows[0]);
+  } catch (error) {
+    sendApiError(res, error, 'Impossible d’enregistrer la vérification du justificatif.');
   }
 });
 

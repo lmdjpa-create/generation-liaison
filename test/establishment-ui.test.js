@@ -157,7 +157,7 @@ test('establishment document retry uses the current session and preserves a repl
   let handler;
   const button = { disabled: false };
   const country = { value: 'Belgique' };
-  const original = { type: 'application/pdf', size: 10 };
+  const original = { type: 'application/pdf', size: 10, name: 'registre-équipe.pdf' };
   const replacement = { type: 'application/pdf', size: 12 };
   const input = { files: [original], value: 'selected' };
   const status = { textContent: '' };
@@ -192,6 +192,7 @@ test('establishment document retry uses the current session and preserves a repl
   const sending = handler({ preventDefault() {}, currentTarget: form });
   assert.equal(calls[1].url, '/api/establishment/registration-document?country=Belgique');
   assert.equal(calls[1].options.headers.Authorization, 'Bearer first');
+  assert.equal(decodeURIComponent(calls[1].options.headers['X-Document-Name']), 'registre-équipe.pdf');
   input.files = [replacement];
   finishUpload({ uploaded: true });
   await sending;
@@ -200,6 +201,34 @@ test('establishment document retry uses the current session and preserves a repl
   authorization = 'Bearer second';
   await handler({ preventDefault() {}, currentTarget: form });
   assert.equal(calls.length, 3);
+});
+
+test('document metadata shows the stored name, dates and actual manual-review status', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const start = source.indexOf('    let establishmentDocumentAuthorization = null;');
+  const end = source.indexOf('    async function chargerEtablissement()', start);
+  const button = { disabled: false };
+  const status = { textContent: '' };
+  const form = { reset() {}, querySelector: () => button, addEventListener() {} };
+  let record = { country: 'France', uploaded_at: '2026-12-27T08:00:00Z', file_name: '<exemple>.pdf', verification_status: 'pending', verified_at: null };
+  const context = {
+    document: { getElementById: id => id === 'establishment-document-form' ? form : status },
+    capturerSessionEtablissement: () => ({ current: () => true, headers: { Authorization: 'Bearer test' } }),
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: text => text },
+    SERVER_URL: '', fetch: async () => ({ document: record }), readResponse: async response => response
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  await context.chargerDocumentEtablissement();
+  assert.match(status.textContent, /Document : <exemple>\.pdf/);
+  assert.match(status.textContent, /Reçu le : .*2026/);
+  assert.match(status.textContent, /En attente de vérification/);
+  record = { ...record, verification_status: 'approved', verified_at: '2026-12-27T09:00:00Z' };
+  await context.chargerDocumentEtablissement();
+  assert.match(status.textContent, /Vérification validée · .*2026/);
+  record = { ...record, file_name: null, verification_status: null, verified_at: null };
+  await context.chargerDocumentEtablissement();
+  assert.match(status.textContent, /Nom non enregistré/);
+  assert.match(status.textContent, /Vérification non enregistrée/);
 });
 
 test('administrator creates associated accounts only through the explicit form', async () => {
@@ -678,8 +707,23 @@ function createAccountForm(kind, phase) {
   vm.runInNewContext(source.slice(helperStart, helperEnd) + source.slice(start, end), context);
   return { context, element, button, form, calls, finish, reject, started: startedPromise, prefix,
     setAuthorization: value => { authorization = value; },
-    submit: () => form.handlers.submit({ preventDefault() {}, currentTarget: form }) };
+    submit: () => {
+      let currentTarget = form;
+      const operation = form.handlers.submit({ preventDefault() {}, get currentTarget() { return currentTarget; } });
+      currentTarget = null;
+      return operation;
+    } };
 }
+
+test('created establishment accounts refresh after the submit event target has been cleared', async () => {
+  for (const kind of ['staff', 'resident']) {
+    const app = createAccountForm(kind, 'normal');
+    await app.submit();
+    assert.equal(app.form.resets, 1);
+    assert.ok(app.calls.some(call => call.refresh === (kind === 'staff' ? 'staff' : 'resident')));
+    assert.doesNotMatch(app.element(`establishment-${kind === 'staff' ? 'staff' : 'residents'}-status`).textContent, /Actualisation impossible/);
+  }
+});
 
 test('stale establishment creation forms cannot use another session', async () => {
   for (const kind of ['staff', 'resident']) {
