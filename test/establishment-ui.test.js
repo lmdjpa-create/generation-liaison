@@ -375,7 +375,7 @@ test('establishment pricing and subscription use closed controls and preserve th
 test('director overview separates categories and distinguishes accounts from contacts', async () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
   const start = source.indexOf('    function reinitialiserChiffresEtablissement()');
-  const end = source.indexOf('    async function chargerSoignantsEtablissement()', start);
+  const end = source.indexOf('    let establishmentStaffLoadId = 0;', start);
   assert.ok(start >= 0 && end > start);
   const elements = new Map();
   function element() {
@@ -386,8 +386,14 @@ test('director overview separates categories and distinguishes accounts from con
       { category: 'intervenant', name: 'Lou', phone: '', email: 'lou@example.test' },
       { category: 'resident', name: 'Marie Exemple', phone: '', email: '' }
     ] },
-    '/api/establishment/residents': { residents: [{ first_name: 'Marie', last_name: 'Exemple' }] },
-    '/api/establishment/staff': { staff: [{ first_name: 'Alex', last_name: 'Exemple' }] }
+    '/api/establishment/residents': { residents: [
+      { first_name: 'Marie', last_name: 'Exemple', active: true },
+      { first_name: 'Camille', last_name: 'Exemple', active: false }
+    ] },
+    '/api/establishment/staff': { staff: [
+      { first_name: 'Alex', last_name: 'Exemple', active: true },
+      { first_name: 'Soignant', last_name: 'Suspendu', active: false }
+    ] }
   };
   const translations = new Map([
     ['Résident', 'Resident'], ['Soignant', 'Caregiver'], ['Intervenant', 'Professional'],
@@ -441,6 +447,7 @@ test('establishment staff empty state follows the selected language', async () =
   assert.ok(start >= 0 && end > start);
   const status = { textContent: '' };
   const list = { replaceChildren() {} };
+  const managerForm = { addEventListener() {} };
   const context = {
     connectedUser: { id: 'director', role: 'establishment' },
     notificationPreferencesSession: { userId: 'director', role: 'establishment', authorization: 'Bearer session' },
@@ -451,7 +458,8 @@ test('establishment staff empty state follows the selected language', async () =
         ? 'No care staff accounts.' : text,
       generationLiaisonTranslateError: message => message
     },
-    document: { getElementById: id => id === 'establishment-staff-list' ? list : status },
+    document: { getElementById: id => id === 'establishment-staff-list' ? list
+      : id.startsWith('staff-manager-') && id.endsWith('-form') ? managerForm : status },
     authHeaders: () => ({ Authorization: 'Bearer session' }),
     fetch: async () => ({ staff: [] }),
     readResponse: async response => response
@@ -468,7 +476,7 @@ function createAccountManagement(kind) {
   const residentStart = source.indexOf('    async function chargerResidentsEtablissement()');
   const residentEnd = source.indexOf('    function reinitialiserContactEtablissement()', residentStart);
   assert.ok(start >= 0 && end > start && residentStart > end && residentEnd > residentStart);
-  let authorization = 'Bearer old', confirm = () => true, getResult, finish, reject;
+  let authorization = 'Bearer old', confirm = () => true, getResult, finish, reject, residentActive = true;
   const pending = new Promise((resolve, fail) => { finish = resolve; reject = fail; });
   const node = () => ({
     children: [], handlers: {}, style: {}, value: '', disabled: false, textContent: '',
@@ -493,8 +501,13 @@ function createAccountManagement(kind) {
     fetch: (url, options) => {
       calls.push({ url, options });
       if (options.method === 'POST') return pending;
+      if (options.method === 'PATCH') {
+        residentActive = JSON.parse(options.body).active;
+        return pending;
+      }
       if (getResult) return getResult;
-      const person = { id: `${kind}-id`, first_name: 'Camille', last_name: 'Exemple', identifier: 'ABC' };
+      const person = { id: `${kind}-id`, first_name: 'Camille', last_name: 'Exemple', identifier: 'ABC',
+        active: residentActive };
       return Promise.resolve(kind === 'staff' ? { staff: [person] } : { residents: [person] });
     },
     readResponse: async response => response,
@@ -597,16 +610,96 @@ test('current establishment password reset preserves a newly edited password', a
   }
 });
 
-test('current staff disable refreshes the account list and overview', async () => {
+test('current staff suspension refreshes the account list and overview', async () => {
   const app = createAccountManagement('staff');
   await app.load();
   const running = app.list.children[0].children[2].handlers.click();
   app.finish({});
   await running;
   assert.equal(app.calls.length, 4);
-  assert.match(app.calls[1].url, /\/staff\/staff-id\/disable$/);
+  assert.match(app.calls[1].url, /\/staff\/staff-id\/status$/);
+  assert.equal(app.calls[1].options.method, 'PATCH');
+  assert.deepEqual(JSON.parse(app.calls[1].options.body), { active: false });
   assert.match(app.calls[2].url, /\/staff$/);
   assert.equal(app.calls[3].overview, true);
+});
+
+test('resident suspension explains preserved data and refreshes access state and counts', async () => {
+  const app = createAccountManagement('resident');
+  await app.load();
+  const item = app.list.children[0];
+  const statusButton = item.children[5];
+  assert.equal(statusButton.textContent, 'Suspendre le compte');
+  const action = statusButton.handlers.click();
+  app.finish({ active: false });
+  await action;
+  assert.deepEqual(JSON.parse(app.calls[1].options.body), { active: false });
+  assert.match(app.calls[1].url, /\/residents\/resident-id\/status$/);
+  assert.deepEqual(app.calls.slice(2).map(call => call.overview ? 'overview' : 'residents'),
+    ['residents', 'overview']);
+  assert.equal(app.list.children[0].children[4].textContent, 'Compte suspendu ; données conservées.');
+  assert.equal(app.list.children[0].children[5].textContent, 'Réactiver le compte');
+  assert.equal(app.list.children[0].children[1].children[0].disabled, true);
+});
+
+test('access-manager account view only loads account lists and can suspend an account', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const start = source.indexOf('    let establishmentStaffLoadId = 0;');
+  const end = source.indexOf('    async function chargerSoignantsEtablissement()', start);
+  assert.ok(start >= 0 && end > start);
+  const nodes = new Map();
+  const node = () => ({
+    children: [], handlers: {}, textContent: '', value: '', disabled: false,
+    append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; },
+    addEventListener(name, callback) { this.handlers[name] = callback; },
+    setAttribute() {}
+  });
+  const calls = [];
+  let residentActive = true;
+  const context = {
+    connectedUser: { id: 'manager', role: 'staff', establishmentStaffRole: 'access_manager' },
+    authHeaders: () => ({ Authorization: 'Bearer manager-session' }),
+    SERVER_URL: '',
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message },
+    document: {
+      getElementById(id) {
+        if (!nodes.has(id)) nodes.set(id, node());
+        return nodes.get(id);
+      },
+      createElement: node
+    },
+    fetch: async (url, options = {}) => {
+      calls.push({ url, options });
+      if (url.endsWith('/residents')) return { residents: [{
+        id: 'resident-id', first_name: 'Camille', last_name: 'Exemple', identifier: 'R1',
+        active: residentActive
+      }] };
+      if (url.endsWith('/staff')) return { staff: [] };
+      if (options.method === 'PATCH') {
+        residentActive = JSON.parse(options.body).active;
+        return { active: residentActive };
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    },
+    readResponse: async response => response,
+    confirm: () => true,
+    libellerPersonne: person => [person.first_name, person.last_name].join(' '),
+    console: { error() {} }
+  };
+  vm.runInNewContext(
+    personLabelSource(source) + source.slice(start, end) +
+      '\nglobalThis.load = chargerComptesGestionnaireEtablissement;',
+    context
+  );
+  assert.equal(await context.load(), true);
+  const list = nodes.get('staff-manager-residents');
+  assert.equal(list.children[0].children[0].textContent, 'Camille Exemple · Résident ou personne accompagnée · Identifiant : R1');
+  assert.equal(await list.children[0].children[3].handlers.click(), undefined);
+  assert.equal(calls[2].options.method, 'PATCH');
+  assert.deepEqual(JSON.parse(calls[2].options.body), { active: false });
+  assert.equal(nodes.get('staff-account-manager-status').textContent, '');
+  assert.ok(calls.every(call => !/\/api\/(?:care|messages|establishment\/announcements)\//.test(call.url)));
 });
 
 test('establishment account lists ignore stale session responses', async () => {
@@ -808,7 +901,7 @@ test('failed account creation keeps the form and reports the error', async () =>
 test('late establishment overview cannot populate a newer session', async () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
   const start = source.indexOf('    function reinitialiserChiffresEtablissement()');
-  const end = source.indexOf('    async function chargerSoignantsEtablissement()', start);
+  const end = source.indexOf('    let establishmentStaffLoadId = 0;', start);
   let authorization = 'Bearer old';
   const pending = [], nodes = new Map();
   const element = id => {

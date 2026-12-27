@@ -2771,6 +2771,7 @@
     <section class="form-card" id="establishment-residents-panel" hidden>
         <h3>Accès des résidents et personnes accompagnées sans e-mail</h3>
         <p>Créez un accès seulement avec l’accord du résident. Remettez-lui son identifiant et son mot de passe provisoire en privé. Il devra changer ce mot de passe et accepter les conditions. La création n’autorise pas le directeur à consulter son dossier ; toutefois, une personne connaissant le mot de passe provisoire peut activer le compte.</p>
+        <p>Vous pouvez suspendre temporairement un compte : la personne ne pourra plus se connecter, ses données seront conservées et ses sessions fermées. Un directeur autorisé peut réactiver son accès.</p>
         <form id="establishment-resident-form" class="form-grid">
             <label for="establishment-resident-first-name">Prénom</label><input id="establishment-resident-first-name" required maxlength="120">
             <label for="establishment-resident-last-name">Nom</label><input id="establishment-resident-last-name" required maxlength="120">
@@ -2791,6 +2792,7 @@
             <label for="staff-first-name">Prénom</label><input id="staff-first-name" required maxlength="120">
             <label for="staff-last-name">Nom</label><input id="staff-last-name" required maxlength="120">
             <label for="staff-birth-date">Date de naissance</label><input id="staff-birth-date" type="date" required>
+            <label for="staff-account-role">Rôle</label><select id="staff-account-role"><option value="care">Soignant</option><option value="access_manager">Gestionnaire des accès (sans accès aux soins)</option></select>
             <label for="staff-password">Mot de passe provisoire (12 caractères minimum)</label><input id="staff-password" type="password" minlength="12" maxlength="256" required autocomplete="new-password">
             <button type="submit">Créer le compte soignant</button>
         </form>
@@ -2813,6 +2815,39 @@
     <div class="header-mobile" id="staff-header" hidden>
         <h2><span id="staff-name"></span> <span class="account-avatar" aria-hidden="true"><img alt="" hidden><span>🧑</span></span></h2>
     </div>
+    <section class="form-card" id="staff-account-manager" hidden>
+        <h2>Gestion des comptes de l’établissement</h2>
+        <p>Vous pouvez créer et gérer des identifiants, réinitialiser des mots de passe et suspendre ou réactiver des comptes. Les données sont conservées lors d’une suspension. Ce rôle ne permet pas de modifier les rôles ni d’accéder aux données de soins, aux messages ou aux annonces.</p>
+        <button type="button" onclick="chargerComptesGestionnaireEtablissement()">Actualiser les comptes</button>
+        <button type="button" onclick="switchScreen('settings')">Réglages</button>
+        <button type="button" onclick="deconnecterUtilisateur()">Se déconnecter</button>
+        <p id="staff-account-manager-status" role="status" aria-live="polite"></p>
+        <details>
+            <summary>Créer un accès résident ou personne accompagnée</summary>
+            <form id="staff-manager-resident-form" class="form-grid">
+                <label for="staff-manager-resident-first-name">Prénom</label><input id="staff-manager-resident-first-name" required maxlength="120">
+                <label for="staff-manager-resident-last-name">Nom</label><input id="staff-manager-resident-last-name" required maxlength="120">
+                <label for="staff-manager-resident-birth-date">Date de naissance</label><input id="staff-manager-resident-birth-date" type="date" required>
+                <label for="staff-manager-resident-password">Mot de passe provisoire (12 caractères minimum)</label><input id="staff-manager-resident-password" type="password" minlength="12" maxlength="256" required autocomplete="new-password">
+                <button type="submit">Créer le compte résident</button>
+            </form>
+        </details>
+        <details>
+            <summary>Créer un compte soignant</summary>
+            <form id="staff-manager-staff-form" class="form-grid">
+                <label for="staff-manager-staff-first-name">Prénom</label><input id="staff-manager-staff-first-name" required maxlength="120">
+                <label for="staff-manager-staff-last-name">Nom</label><input id="staff-manager-staff-last-name" required maxlength="120">
+                <label for="staff-manager-staff-birth-date">Date de naissance</label><input id="staff-manager-staff-birth-date" type="date" required>
+                <label for="staff-manager-staff-password">Mot de passe provisoire (12 caractères minimum)</label><input id="staff-manager-staff-password" type="password" minlength="12" maxlength="256" required autocomplete="new-password">
+                <button type="submit">Créer le compte soignant</button>
+            </form>
+        </details>
+        <h3>Résidents et personnes accompagnées</h3>
+        <div id="staff-manager-residents"></div>
+        <h3>Personnel</h3>
+        <div id="staff-manager-staff"></div>
+    </section>
+    <div id="staff-care-workspace">
     <div id="staff-home-links">
         <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/?application=https%3A%2F%2Fgeneration-liaison.fr" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
         <a class="public-agenda-link local-health-demo-link" href="/demo-locale.html#carnet-sante" hidden>🩺 Carnet de santé fictif</a>
@@ -2913,6 +2948,7 @@
             </div>
         </details>
     </section>
+    </div>
 </div>
 <div id="screen-aidant" class="screen-container" style="background-color: var(--aidant-bg);">
     <section class="form-card" id="guardian-person-page" aria-labelledby="guardian-person-title">
@@ -5432,10 +5468,13 @@
         const pendingGuardian = connectedUser?.role === 'aidant' && connectedUser.isLegalGuardian &&
             connectedUser.guardianVerificationStatus !== 'approved';
         const pendingAccess = pendingProfessional || pendingGuardian;
+        const staffAccessManager = connectedUser?.role === 'staff' &&
+            connectedUser.establishmentStaffRole === 'access_manager';
         const directoryAllowed = screenName === 'directory' &&
             ['senior', 'aidant'].includes(connectedUser?.role);
         const contactsAllowed = screenName === 'contacts' &&
-            ['senior', 'aidant', 'pro', 'staff', 'establishment'].includes(connectedUser?.role);
+            ['senior', 'aidant', 'pro', 'staff', 'establishment'].includes(connectedUser?.role) &&
+            !staffAccessManager;
         const settingsAllowed = screenName === 'settings' &&
             ['senior', 'aidant', 'pro', 'staff', 'establishment'].includes(connectedUser?.role);
         const agendaAllowed = screenName === 'agenda' &&
@@ -5497,10 +5536,10 @@
             document.getElementById('contacts-video-privacy').hidden = !videoAvailable;
         }
         if (connectedUser.role === 'staff') {
-            if (screenName === 'contacts') chargerContacts();
+            if (screenName === 'contacts' && !staffAccessManager) chargerContacts();
             if (screenName === 'settings') {
                 document.getElementById('personal-louis-panel').hidden = true;
-                void chargerProfilLouisSoignant();
+                if (!staffAccessManager) void chargerProfilLouisSoignant();
             }
             return;
         }
@@ -6704,6 +6743,7 @@
     }
 
     async function setAuthenticatedView(user) {
+        const staffAccessManager = user.role === 'staff' && user.establishmentStaffRole === 'access_manager';
         document.body.classList.toggle('guardian-person-messaging', false);
         document.body.classList.toggle('guardian-profile-open', false);
         document.body.classList.toggle('guardian-home-no-profile', false);
@@ -6716,7 +6756,8 @@
             connectedUser?.role === user.role && authHeaders(false).Authorization === authorization;
         actualiserSessionDemandeAssociation(user);
         actualiserSessionPreferencesNotification(user);
-        if (connectedUser?.id !== user.id || connectedUser?.role !== user.role) reinitialiserConfirmationUrgence();
+        if (connectedUser?.id !== user.id || connectedUser?.role !== user.role ||
+            connectedUser?.establishmentStaffRole !== user.establishmentStaffRole) reinitialiserConfirmationUrgence();
         const openingAccountSession = connectedUser?.id !== user.id || connectedUser?.role !== user.role ||
             (connectedUser && !connectedUser.isPremium && user.isPremium) ||
             (connectedUser?.passwordChangeRequired && !user.passwordChangeRequired) ||
@@ -6799,12 +6840,12 @@
         document.getElementById('staff-header').hidden = user.role !== 'staff' || !!user.passwordChangeRequired;
         document.getElementById('staff-name').textContent =
             user.role === 'staff' ? (user.name || user.firstName || '') : '';
-        urgentCallUi?.setSession(user);
-        lostPersonUi?.setSession(user);
+        urgentCallUi?.setSession(staffAccessManager ? null : user);
+        lostPersonUi?.setSession(staffAccessManager ? null : user);
         currentUser = user;
         actualiserReglageOuvertureLouis(user);
-        if (openingAccountSession) proposerAutorisationsAppareil(user);
-        if (openingAccountSession) void initialiserLocalisationFictive(user);
+        if (openingAccountSession && !staffAccessManager) proposerAutorisationsAppareil(user);
+        if (openingAccountSession && !staffAccessManager) void initialiserLocalisationFictive(user);
         document.body.classList.toggle('senior-mode', user.role === 'senior');
         document.body.classList.toggle('staff-mode', user.role === 'staff');
         document.body.classList.toggle('establishment-mode', user.role === 'establishment');
@@ -6824,8 +6865,14 @@
         }
         if (user.role === 'senior') void reconcilePendingAndroidLostPersonGrant();
         document.getElementById('admin-announcements').hidden = false;
-        void chargerMessagesAdministration();
-        announcementRefreshTimer = setInterval(chargerMessagesAdministration, 60000);
+        if (staffAccessManager) {
+            announcementLoadId++;
+            document.getElementById('admin-announcements').hidden = true;
+            document.getElementById('admin-announcements-list').replaceChildren();
+        } else {
+            void chargerMessagesAdministration();
+            announcementRefreshTimer = setInterval(chargerMessagesAdministration, 60000);
+        }
         const restrictedWorkspace = ['staff', 'establishment'].includes(user.role);
         ['staff', 'establishment'].forEach(role => {
             document.getElementById(`nav-${role}`).style.display = role === user.role ? 'flex' : 'none';
@@ -6868,6 +6915,14 @@
             document.getElementById('auth-box').style.display = 'none';
             document.querySelectorAll('.screen-container').forEach(screen => screen.classList.remove('active'));
             document.getElementById('screen-staff').classList.add('active');
+            document.getElementById('staff-account-manager').hidden = !staffAccessManager;
+            document.getElementById('staff-care-workspace').hidden = staffAccessManager;
+            if (staffAccessManager) {
+                await chargerComptesGestionnaireEtablissement();
+                if (!isCurrentView()) return;
+                proposerSortiePublique();
+                return;
+            }
             if (openingAccountSession) ouvrirLouisAuDemarrage(user);
             await chargerResidentsSoignant();
             if (!isCurrentView()) return;
@@ -19666,18 +19721,20 @@
                     .map(async path => readResponse(await fetch(`${SERVER_URL}${path}`, { headers: session.headers })))
             );
             if (!current()) return;
-            document.getElementById('establishment-count-residents').textContent = String(residents.residents.length);
-            document.getElementById('establishment-count-staff').textContent = String(staff.staff.length);
+            document.getElementById('establishment-count-residents').textContent =
+                String(residents.residents.filter(item => item.active !== false).length);
+            document.getElementById('establishment-count-staff').textContent =
+                String(staff.staff.filter(item => item.active !== false).length);
             for (const category of categories) {
                 document.getElementById(`establishment-count-${category}-contacts`).textContent =
                     String(contacts.contacts.filter(item => item.category === category).length);
             }
             const rows = [
-                ...residents.residents.map(item => [
+                ...residents.residents.filter(item => item.active !== false).map(item => [
                     'resident', libellerPersonne(item),
                     window.generationLiaisonTranslate('Compte individuel'), '—'
                 ]),
-                ...staff.staff.map(item => [
+                ...staff.staff.filter(item => item.active !== false).map(item => [
                     'caregiver', libellerPersonne(item),
                     window.generationLiaisonTranslate('Compte individuel'), '—'
                 ]),
@@ -19737,6 +19794,182 @@
     let establishmentResidentLoadId = 0;
     const establishmentStaffCreations = new Set();
     const establishmentResidentCreations = new Set();
+    let establishmentManagerLoadId = 0;
+    const establishmentManagerCreations = new Set();
+    function capturerSessionGestionnaireEtablissement() {
+        const userId = connectedUser?.id;
+        const headers = authHeaders(false);
+        const authorization = headers.Authorization;
+        return {
+            headers,
+            current: () => Boolean(userId && authorization && connectedUser?.id === userId &&
+                connectedUser?.role === 'staff' && connectedUser?.establishmentStaffRole === 'access_manager' &&
+                authHeaders(false).Authorization === authorization)
+        };
+    }
+
+    function ajouterCompteGestionnaireEtablissement(list, kind, account, session) {
+        const item = document.createElement('div');
+        const label = document.createElement('p');
+        const accountType = kind === 'residents' ? 'Résident ou personne accompagnée' : 'Soignant';
+        const roleText = kind === 'staff' && account.accessRole === 'access_manager'
+            ? ' · Gestionnaire des accès' : '';
+        label.textContent = `${libellerPersonne(account)} · ${accountType} · ${window.generationLiaisonTranslate('Identifiant')} : ${account.identifier}${roleText}`;
+        const accountStatus = document.createElement('p');
+        accountStatus.textContent = window.generationLiaisonTranslate(
+            account.active === false ? 'Compte suspendu ; données conservées.' : 'Compte actif.'
+        );
+        const form = document.createElement('form');
+        const password = document.createElement('input');
+        password.type = 'password';
+        password.minLength = 12;
+        password.maxLength = 256;
+        password.required = true;
+        password.autocomplete = 'new-password';
+        password.setAttribute('aria-label', window.generationLiaisonTranslate(
+            'Nouveau mot de passe provisoire pour {name}'
+        ).replace('{name}', () => libellerPersonne(account)));
+        const reset = document.createElement('button');
+        reset.type = 'submit';
+        reset.textContent = window.generationLiaisonTranslate('Réinitialiser le mot de passe');
+        password.disabled = reset.disabled = account.active === false;
+        form.append(password, reset);
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (reset.disabled || !session.current()) return;
+            if (!confirm(window.generationLiaisonTranslate('Réinitialiser le mot de passe et déconnecter ce compte ?'))) return;
+            if (!session.current()) return;
+            const submittedPassword = password.value;
+            reset.disabled = true;
+            try {
+                await readResponse(await fetch(`${SERVER_URL}/api/establishment/${kind}/${encodeURIComponent(account.id)}/reset-password`, {
+                    method: 'POST',
+                    headers: { ...session.headers, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ password: submittedPassword })
+                }));
+                if (session.current()) {
+                    if (password.value === submittedPassword) password.value = '';
+                    document.getElementById('staff-account-manager-status').textContent =
+                        window.generationLiaisonTranslate('Mot de passe réinitialisé. Remettez-le en privé.');
+                }
+            } catch (error) {
+                if (session.current()) document.getElementById('staff-account-manager-status').textContent =
+                    window.generationLiaisonTranslateError(error.message, 'Réinitialisation impossible.');
+                else console.error('Réinitialisation de compte devenue obsolète :', error);
+            } finally {
+                reset.disabled = account.active === false;
+            }
+        });
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        const active = account.active === false;
+        toggle.textContent = window.generationLiaisonTranslate(active ? 'Réactiver le compte' : 'Suspendre le compte');
+        toggle.addEventListener('click', async () => {
+            if (toggle.disabled || !session.current()) return;
+            if (!confirm(window.generationLiaisonTranslate(active
+                ? 'Réactiver ce compte ?'
+                : 'Suspendre ce compte ? Ses données seront conservées et ses sessions fermées.'))) return;
+            if (!session.current()) return;
+            toggle.disabled = true;
+            try {
+                await readResponse(await fetch(`${SERVER_URL}/api/establishment/${kind}/${encodeURIComponent(account.id)}/status`, {
+                    method: 'PATCH',
+                    headers: { ...session.headers, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ active })
+                }));
+                if (session.current()) await chargerComptesGestionnaireEtablissement();
+            } catch (error) {
+                if (session.current()) document.getElementById('staff-account-manager-status').textContent =
+                    window.generationLiaisonTranslateError(error.message, 'Modification du compte impossible.');
+                else console.error('Modification de compte devenue obsolète :', error);
+            } finally {
+                toggle.disabled = false;
+            }
+        });
+        item.append(label, accountStatus, form, toggle);
+        list.append(item);
+    }
+
+    async function chargerComptesGestionnaireEtablissement() {
+        const session = capturerSessionGestionnaireEtablissement();
+        const status = document.getElementById('staff-account-manager-status');
+        const residentsList = document.getElementById('staff-manager-residents');
+        const staffList = document.getElementById('staff-manager-staff');
+        if (!session.current()) {
+            status.textContent = window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.');
+            return false;
+        }
+        const loadId = ++establishmentManagerLoadId;
+        const current = () => session.current() && loadId === establishmentManagerLoadId;
+        residentsList.replaceChildren();
+        staffList.replaceChildren();
+        status.textContent = window.generationLiaisonTranslate('Chargement des comptes…');
+        try {
+            const [residents, staff] = await Promise.all(
+                ['/api/establishment/residents', '/api/establishment/staff']
+                    .map(async path => readResponse(await fetch(`${SERVER_URL}${path}`, { headers: session.headers })))
+            );
+            if (!current()) return false;
+            for (const resident of residents.residents) ajouterCompteGestionnaireEtablissement(residentsList, 'residents', resident, session);
+            for (const member of staff.staff) ajouterCompteGestionnaireEtablissement(staffList, 'staff', member, session);
+            status.textContent = '';
+            return true;
+        } catch (error) {
+            if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les comptes.');
+            else console.error('Chargement des comptes devenu obsolète :', error);
+            return false;
+        }
+    }
+
+    for (const kind of ['resident', 'staff']) {
+        const form = document.getElementById(`staff-manager-${kind}-form`);
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            const session = capturerSessionGestionnaireEtablissement();
+            const button = form.querySelector('[type="submit"]');
+            const status = document.getElementById('staff-account-manager-status');
+            if (!session.current()) {
+                status.textContent = window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.');
+                return;
+            }
+            if (button.disabled || establishmentManagerCreations.has(session.headers.Authorization)) return;
+            const fields = ['first-name', 'last-name', 'birth-date', 'password']
+                .map(name => document.getElementById(`staff-manager-${kind}-${name}`));
+            const values = fields.map(field => field.value);
+            establishmentManagerCreations.add(session.headers.Authorization);
+            button.disabled = true;
+            let created = null;
+            try {
+                created = await readResponse(await fetch(`${SERVER_URL}/api/establishment/${kind === 'resident' ? 'residents' : 'staff'}`, {
+                    method: 'POST',
+                    headers: { ...session.headers, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        firstName: values[0].trim(), lastName: values[1].trim(),
+                        birthDate: values[2], password: values[3],
+                        ...(kind === 'staff' ? { staffAccessRole: 'care' } : {})
+                    })
+                }));
+                if (!session.current()) return;
+                if (fields.every((field, index) => field.value === values[index])) form.reset();
+                if (!await chargerComptesGestionnaireEtablissement() || !session.current()) {
+                    throw new Error('Actualisation des comptes impossible.');
+                }
+                status.textContent = window.generationLiaisonTranslate(
+                    'Compte créé. Identifiant à remettre en privé : {identifier}. Transmettez aussi le mot de passe provisoire séparément.'
+                ).replace('{identifier}', created.identifier);
+            } catch (error) {
+                if (session.current()) status.textContent = created
+                    ? window.generationLiaisonTranslate('Compte créé. Identifiant : {identifier}. Actualisation impossible ; vérifiez la liste avant de réessayer.')
+                        .replace('{identifier}', created.identifier)
+                    : window.generationLiaisonTranslateError(error.message, 'Création impossible.');
+                else console.error('Création de compte devenue obsolète :', error);
+            } finally {
+                establishmentManagerCreations.delete(session.headers.Authorization);
+                if (session.current()) button.disabled = false;
+            }
+        });
+    }
+
     async function chargerSoignantsEtablissement() {
         const session = capturerSessionEtablissement();
         const list = document.getElementById('establishment-staff-list');
@@ -19765,9 +19998,27 @@
                     .replace('{name}', () => libellerPersonne(staff)));
                 const reset = document.createElement('button');
                 reset.type = 'submit'; reset.textContent = window.generationLiaisonTranslate('Réinitialiser le mot de passe');
-                const disable = document.createElement('button');
-                disable.type = 'button'; disable.textContent = window.generationLiaisonTranslate('Désactiver ce soignant');
-                password.disabled = reset.disabled = disable.disabled = !establishmentContactsEditable;
+                const toggleStatus = document.createElement('button');
+                toggleStatus.type = 'button';
+                const active = staff.active !== false;
+                toggleStatus.textContent = window.generationLiaisonTranslate(active ? 'Suspendre le compte' : 'Réactiver le compte');
+                const role = document.createElement('select');
+                role.setAttribute('aria-label', window.generationLiaisonTranslate('Rôle du personnel'));
+                for (const [value, labelText] of [
+                    ['care', 'Soignant — accès aux soins autorisés'],
+                    ['access_manager', 'Gestionnaire des accès — sans accès aux soins']
+                ]) {
+                    const option = document.createElement('option');
+                    option.value = value;
+                    option.textContent = window.generationLiaisonTranslate(labelText);
+                    role.append(option);
+                }
+                role.value = staff.accessRole === 'access_manager' ? 'access_manager' : 'care';
+                const saveRole = document.createElement('button');
+                saveRole.type = 'button';
+                saveRole.textContent = window.generationLiaisonTranslate('Enregistrer le rôle');
+                password.disabled = reset.disabled = !establishmentContactsEditable || staff.active === false;
+                toggleStatus.disabled = role.disabled = saveRole.disabled = !establishmentContactsEditable;
                 form.append(password, reset);
                 form.addEventListener('submit', async event => {
                     event.preventDefault();
@@ -19792,31 +20043,54 @@
                     } catch (error) {
                         if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Réinitialisation impossible.');
                         else console.error('Réinitialisation du soignant devenue obsolète :', error);
-                    } finally { reset.disabled = !establishmentContactsEditable; }
+                    } finally { reset.disabled = staff.active === false || !establishmentContactsEditable; }
                 });
-                disable.addEventListener('click', async () => {
-                    if (disable.disabled) return;
+                toggleStatus.addEventListener('click', async () => {
+                    if (toggleStatus.disabled) return;
                     if (!current()) {
                         showToast(window.generationLiaisonTranslate('La session a changé. Rechargez la page avant de continuer.'), false);
                         return;
                     }
-                    if (!confirm(window.generationLiaisonTranslate('Désactiver ce compte soignant et fermer ses sessions ?'))) return;
+                    if (!confirm(window.generationLiaisonTranslate(active
+                        ? 'Suspendre ce compte ? Ses données seront conservées et ses sessions fermées.'
+                        : 'Réactiver ce compte ?'))) return;
                     if (!current()) return;
-                    disable.disabled = true;
+                    toggleStatus.disabled = true;
                     try {
-                        await readResponse(await fetch(`${SERVER_URL}/api/establishment/staff/${staff.id}/disable`, {
-                            method: 'POST', headers: session.headers
+                        await readResponse(await fetch(`${SERVER_URL}/api/establishment/staff/${staff.id}/status`, {
+                            method: 'PATCH',
+                            headers: { ...session.headers, 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ active: !active })
                         }));
                         if (current()) {
                             await chargerSoignantsEtablissement();
                             if (session.current()) await chargerTableauEtablissement();
                         }
                     } catch (error) {
-                        if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Désactivation impossible.');
+                        if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Modification du compte impossible.');
                         else console.error('Désactivation du soignant devenue obsolète :', error);
-                    } finally { disable.disabled = !establishmentContactsEditable; }
+                    } finally { toggleStatus.disabled = !establishmentContactsEditable; }
                 });
-                item.append(label, form, disable);
+                saveRole.addEventListener('click', async () => {
+                    if (saveRole.disabled || !current()) return;
+                    const accessRole = role.value;
+                    saveRole.disabled = true;
+                    try {
+                        await readResponse(await fetch(`${SERVER_URL}/api/establishment/staff/${staff.id}/role`, {
+                            method: 'PATCH',
+                            headers: { ...session.headers, 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ accessRole })
+                        }));
+                        if (current()) {
+                            await chargerSoignantsEtablissement();
+                            if (session.current()) await chargerTableauEtablissement();
+                        }
+                    } catch (error) {
+                        if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Modification du rôle impossible.');
+                        else console.error('Modification du rôle du soignant devenue obsolète :', error);
+                    } finally { saveRole.disabled = !establishmentContactsEditable; }
+                });
+                item.append(label, form, toggleStatus, role, saveRole);
                 list.append(item);
             }
             return true;
@@ -19848,7 +20122,8 @@
             created = await readResponse(await fetch(`${SERVER_URL}/api/establishment/staff`, {
                 method: 'POST', headers: { ...session.headers, 'Content-Type': 'application/json' },
                 body: JSON.stringify({ firstName: values[0].trim(), lastName: values[1].trim(),
-                    birthDate: values[2], password: values[3] })
+                    birthDate: values[2], password: values[3],
+                    staffAccessRole: document.getElementById('staff-account-role').value })
             }));
             if (!session.current()) return;
             if (fields.every((field, index) => field.value === values[index])) form.reset();
@@ -20323,7 +20598,7 @@
                 const reset = document.createElement('button');
                 reset.type = 'submit';
                 reset.textContent = window.generationLiaisonTranslate('Réinitialiser le mot de passe');
-                password.disabled = reset.disabled = !establishmentContactsEditable;
+                password.disabled = reset.disabled = !establishmentContactsEditable || resident.active === false;
                 form.append(password, reset);
                 form.addEventListener('submit', async event => {
                     event.preventDefault();
@@ -20355,6 +20630,52 @@
                 item.append(label, form);
                 item.append(creerHistoriqueCarnetResident(resident.id, current));
                 item.append(creerLocalisationResidentEtablissement(resident, current, updateLabel));
+                const accountStatus = document.createElement('p');
+                accountStatus.textContent = window.generationLiaisonTranslate(
+                    resident.active === false ? 'Compte suspendu ; données conservées.' : 'Compte actif.'
+                );
+                const toggleStatus = document.createElement('button');
+                toggleStatus.type = 'button';
+                toggleStatus.textContent = window.generationLiaisonTranslate(
+                    resident.active === false ? 'Réactiver le compte' : 'Suspendre le compte'
+                );
+                toggleStatus.disabled = !establishmentContactsEditable;
+                toggleStatus.addEventListener('click', async () => {
+                    if (toggleStatus.disabled) return;
+                    if (!current()) {
+                        showToast(window.generationLiaisonTranslate('La session a changé. Rechargez la liste avant de continuer.'), false);
+                        return;
+                    }
+                    const active = resident.active === false;
+                    if (!confirm(window.generationLiaisonTranslate(active
+                        ? 'Réactiver ce compte résident ?'
+                        : 'Suspendre ce compte résident ? Ses données seront conservées et ses sessions fermées.'))) return;
+                    if (!current()) return;
+                    toggleStatus.disabled = true;
+                    try {
+                        await readResponse(await fetch(`${SERVER_URL}/api/establishment/residents/${encodeURIComponent(resident.id)}/status`, {
+                            method: 'PATCH',
+                            headers: { ...session.headers, 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ active })
+                        }));
+                        if (!current()) return;
+                        const refreshed = await chargerResidentsEtablissement();
+                        if (!session.current()) return;
+                        if (!refreshed) throw new Error('Actualisation des accès impossible.');
+                        const overviewRefreshed = await chargerTableauEtablissement();
+                        if (!session.current()) return;
+                        if (!overviewRefreshed) throw new Error('Actualisation du tableau impossible.');
+                        status.textContent = window.generationLiaisonTranslate(
+                            active ? 'Accès résident réactivé.' : 'Compte suspendu ; données conservées.'
+                        );
+                    } catch (error) {
+                        if (current()) status.textContent = window.generationLiaisonTranslateError(error.message, 'Modification du compte impossible.');
+                        else console.error('Modification du compte résident devenue obsolète :', error);
+                    } finally {
+                        if (current()) toggleStatus.disabled = !establishmentContactsEditable;
+                    }
+                });
+                item.append(accountStatus, toggleStatus);
                 list.append(item);
             }
             return true;
@@ -20687,7 +21008,7 @@
             .forEach(element => { element.disabled = true; });
         document.getElementById('establishment-resident-form').querySelectorAll('input, button')
             .forEach(element => { element.disabled = true; });
-        document.getElementById('establishment-staff-form').querySelectorAll('input, button')
+        document.getElementById('establishment-staff-form').querySelectorAll('input, select, button')
             .forEach(element => { element.disabled = true; });
         document.getElementById('establishment-residents-list').replaceChildren();
         document.getElementById('establishment-contacts-list').replaceChildren();
@@ -20708,7 +21029,7 @@
                 .forEach(element => { element.disabled = !result.active; });
             document.getElementById('establishment-resident-form').querySelectorAll('input, button')
                 .forEach(element => { element.disabled = !result.active; });
-            document.getElementById('establishment-staff-form').querySelectorAll('input, button')
+            document.getElementById('establishment-staff-form').querySelectorAll('input, select, button')
                 .forEach(element => { element.disabled = !result.active; });
             const count = result.userCount === null
                 ? window.generationLiaisonTranslate('Nombre de personnes non renseigné.')

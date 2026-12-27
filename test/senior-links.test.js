@@ -84,7 +84,7 @@ before(async () => {
   };
   process.env.DATABASE_URL = 'postgresql://isolated-test';
   process.env.LOST_PERSON_REAL_FEATURE_ENABLED = 'true';
-  process.env.ADMIN_EMAILS = 'admin@example.test,chat-admin@example.test,photo-admin@example.test,monitor-admin@example.test,establishment-admin@example.test,establishment-admin-2@example.test,care-admin@example.test,closure-admin@example.test,access-admin@example.test,provision-admin@example.test,overview-admin@example.test,broadcast-admin@example.test,tablet-admin@example.test,tablet-details-admin@example.test';
+  process.env.ADMIN_EMAILS = 'admin@example.test,chat-admin@example.test,photo-admin@example.test,monitor-admin@example.test,establishment-admin@example.test,establishment-admin-2@example.test,care-admin@example.test,closure-admin@example.test,access-admin@example.test,account-manager-admin@example.test,provision-admin@example.test,overview-admin@example.test,broadcast-admin@example.test,tablet-admin@example.test,tablet-details-admin@example.test';
   process.env.ADMIN_ACCESS_CODE = adminCode;
   process.env.ADMIN_READONLY_EMAILS = 'rights-read@example.test,rights-pending@example.test';
   process.env.ADMIN_ACCOUNTS_EMAILS = 'rights-accounts@example.test';
@@ -2213,7 +2213,7 @@ test('administrators invite registration and initiate a traceable closure withou
 });
 
 test('administrators invite establishments and create new associated accounts without granting journal access', async () => {
-  const admin = await register('access-admin@example.test', 'senior');
+  const admin = await register('account-manager-admin@example.test', 'senior');
   const owner = await register('access-company@example.test', 'establishment');
   const outsider = await register('access-outsider@example.test', 'aidant');
   const invite = '/api/admin/account-invitations';
@@ -2392,6 +2392,7 @@ test('director-created resident signs in without email and must change the tempo
   assert.equal(created.status, 201);
   assert.match(created.data.identifier, /^[0-9a-f]{24}$/);
   assert.equal((await request('/api/establishment/residents', { user: other })).data.residents.length, 0);
+  assert.equal((await request('/api/establishment/residents', { user: director })).data.residents[0].active, true);
   const reset = `/api/establishment/residents/${created.data.id}/reset-password`;
   assert.equal((await request(reset, { user: other, body: { password: 'autre-provisoire-123' } })).status, 404);
   const credentials = { ...details, identifier: created.data.identifier };
@@ -2424,6 +2425,120 @@ test('director-created resident signs in without email and must change the tempo
   assert.equal((await request('/api/auth/resident-login', { body: { ...credentials, password: 'second-provisoire-123' } })).status, 401);
   await db.query("UPDATE establishment_resident_accounts SET locked_until = CURRENT_TIMESTAMP - INTERVAL '1 minute' WHERE resident_user_id = $1", [created.data.id]);
   assert.equal((await request('/api/auth/resident-login', { body: { ...credentials, password: 'second-provisoire-123' } })).status, 200);
+
+  const statusPath = `/api/establishment/residents/${created.data.id}/status`;
+  const invalidStatus = await request(statusPath, { user: director, method: 'PATCH', body: { active: 'false' } });
+  assert.equal(invalidStatus.status, 400, JSON.stringify(invalidStatus.data));
+  assert.equal((await request(statusPath, { user: other, method: 'PATCH', body: { active: false } })).status, 404);
+  assert.equal((await request('/api/establishment/residents/not-a-uuid/status', {
+    user: director, method: 'PATCH', body: { active: false }
+  })).status, 403);
+  const suspended = await request(statusPath, { user: director, method: 'PATCH', body: { active: false } });
+  assert.equal(suspended.status, 200);
+  assert.equal(suspended.data.active, false);
+  assert.equal((await request('/api/establishment/residents', { user: director })).data.residents[0].active, false);
+  assert.equal((await request('/api/auth/me', { user: relogin.data })).status, 401);
+  assert.equal((await db.query('SELECT is_active FROM app_users WHERE id = $1', [created.data.id])).rows[0].is_active, false);
+  assert.equal((await db.query('SELECT token_hash FROM app_sessions WHERE user_id = $1', [created.data.id])).rows.length, 0);
+  assert.equal((await request('/api/auth/resident-login', {
+    body: { ...credentials, password: 'second-provisoire-123' }
+  })).status, 401);
+  const reactivated = await request(statusPath, { user: director, method: 'PATCH', body: { active: true } });
+  assert.equal(reactivated.status, 200);
+  assert.equal(reactivated.data.active, true);
+  assert.equal((await request('/api/establishment/residents', { user: director })).data.residents[0].active, true);
+  assert.equal((await request('/api/auth/me', { user: relogin.data })).status, 401);
+  assert.equal((await request('/api/auth/resident-login', {
+    body: { ...credentials, password: 'second-provisoire-123' }
+  })).status, 200);
+});
+
+test('establishment access managers are limited to account management', async () => {
+  const suffix = randomUUID();
+  const admin = await register('access-admin@example.test', 'senior');
+  const director = await register(`account-manager-director-${suffix}@example.test`, 'establishment');
+  assert.equal((await request(`/api/admin/establishments/${director.user.id}/subscription`, {
+    user: admin, admin: true, method: 'PATCH', body: { active: true }
+  })).status, 200);
+
+  const managerDetails = {
+    firstName: 'Gestionnaire', lastName: 'Accès', birthDate: SAFE_BIRTH_DATE,
+    password: 'manager-temporary-password-123'
+  };
+  const managerCreated = await request('/api/establishment/staff', {
+    user: director, body: { ...managerDetails, staffAccessRole: 'access_manager' }
+  });
+  assert.equal(managerCreated.status, 201, JSON.stringify(managerCreated.data));
+  const careCreated = await request('/api/establishment/staff', {
+    user: director, body: { ...managerDetails, firstName: 'Soignant' }
+  });
+  assert.equal(careCreated.status, 201);
+  const residentCreated = await request('/api/establishment/residents', {
+    user: director, body: { ...managerDetails, firstName: 'Résident', roomNumber: '12A' }
+  });
+  assert.equal(residentCreated.status, 201);
+
+  const managerLogin = await request('/api/auth/resident-login', {
+    body: { ...managerDetails, identifier: managerCreated.data.identifier }
+  });
+  assert.equal(managerLogin.status, 200);
+  assert.equal(managerLogin.data.user.establishmentStaffRole, 'access_manager');
+  const managerPassword = 'manager-updated-password-456';
+  const managerActivation = await request('/api/auth/change-resident-password', {
+    user: managerLogin.data,
+    body: {
+      currentPassword: managerDetails.password, newPassword: managerPassword,
+      acceptedTerms: true, acceptedTermsVersion: TERMS_VERSION
+    }
+  });
+  assert.equal(managerActivation.status, 200);
+  const manager = managerActivation.data;
+
+  const residents = await request('/api/establishment/residents', { user: manager });
+  assert.equal(residents.status, 200, JSON.stringify(residents.data));
+  assert.equal(residents.data.residents[0].roomNumber, undefined);
+  assert.equal(residents.data.residents[0].floor, undefined);
+  assert.equal(residents.data.residents[0].wing, undefined);
+  assert.equal((await request('/api/establishment/staff', { user: manager })).data.staff.length, 2);
+  assert.equal((await request('/api/establishment/residents', {
+    user: manager, body: { ...managerDetails, firstName: 'Nouvelle' }
+  })).status, 201);
+  assert.equal((await request('/api/establishment/staff', {
+    user: manager, body: { ...managerDetails, firstName: 'Autre', staffAccessRole: 'access_manager' }
+  })).status, 403);
+
+  for (const path of [
+    '/api/care/residents',
+    '/api/care/entries',
+    '/api/messages/inbox',
+    '/api/establishment/announcements/recipients'
+  ]) {
+    assert.equal((await request(path, { user: manager })).status, 403, path);
+  }
+  const rolePath = `/api/establishment/staff/${careCreated.data.id}/role`;
+  const managerRolePath = `/api/establishment/staff/${managerCreated.data.id}/role`;
+  assert.equal((await request(rolePath, {
+    user: manager, method: 'PATCH', body: { accessRole: 'access_manager' }
+  })).status, 403);
+
+  const statusPath = `/api/establishment/staff/${careCreated.data.id}/status`;
+  assert.equal((await request(statusPath, { user: manager, method: 'PATCH', body: { active: false } })).status, 200);
+  assert.equal((await request('/api/auth/resident-login', {
+    body: { ...managerDetails, firstName: 'Soignant', identifier: careCreated.data.identifier }
+  })).status, 401);
+  assert.equal((await request(statusPath, { user: manager, method: 'PATCH', body: { active: true } })).status, 200);
+
+  assert.equal((await request(managerRolePath, {
+    user: director, method: 'PATCH', body: { accessRole: 'care' }
+  })).status, 200);
+  assert.equal((await request('/api/auth/me', { user: manager })).status, 401);
+  const demotedLogin = await request('/api/auth/resident-login', {
+    body: { ...managerDetails, identifier: managerCreated.data.identifier, password: managerPassword }
+  });
+  assert.equal(demotedLogin.status, 200);
+  assert.equal(demotedLogin.data.user.establishmentStaffRole, 'care');
+  assert.equal((await request('/api/establishment/residents', { user: demotedLogin.data })).status, 403);
+  assert.equal((await request('/api/care/residents', { user: demotedLogin.data })).status, 200);
 });
 
 test('establishment care requires consent and isolates staff, family messages and private notes', async () => {

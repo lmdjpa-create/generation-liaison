@@ -132,10 +132,15 @@ function createAuthService(pool) {
           establishment_user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
           identifier VARCHAR(32) NOT NULL UNIQUE,
           birth_date DATE NOT NULL,
+          staff_access_role VARCHAR(24) NOT NULL DEFAULT 'care'
+            CHECK (staff_access_role IN ('care', 'access_manager')),
           password_change_required BOOLEAN NOT NULL DEFAULT TRUE,
           failed_attempts INTEGER NOT NULL DEFAULT 0,
           locked_until TIMESTAMPTZ
         );
+        ALTER TABLE establishment_resident_accounts
+          ADD COLUMN IF NOT EXISTS staff_access_role VARCHAR(24) NOT NULL DEFAULT 'care'
+          CHECK (staff_access_role IN ('care', 'access_manager'));
         ALTER TABLE establishment_resident_accounts ENABLE ROW LEVEL SECURITY;
         CREATE TABLE IF NOT EXISTS establishment_care_consent (
           resident_user_id UUID PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
@@ -1298,6 +1303,7 @@ function createAuthService(pool) {
       shareAccountPhoto: row.share_account_photo === true,
       email: row.email,
       role: row.role,
+      ...(row.role === 'staff' ? { establishmentStaffRole: row.establishment_staff_role || 'care' } : {}),
       passwordChangeRequired: row.password_change_required === true,
       isActive: row.is_active !== false,
       verificationStatus: row.verification_status || 'approved',
@@ -1652,9 +1658,12 @@ function createAuthService(pool) {
     }
   }
 
-  async function createEstablishmentResident(ownerId, { firstName, lastName, birthDate, password, roomNumber, floor, wing }, accountRole = 'senior') {
+  async function createEstablishmentResident(ownerId, { firstName, lastName, birthDate, password, roomNumber, floor, wing }, accountRole = 'senior', staffAccessRole = 'care') {
     await ensureSchema();
     if (!['senior', 'staff'].includes(accountRole)) throw new AuthError(400, 'Type de compte invalide.');
+    if (!['care', 'access_manager'].includes(staffAccessRole) || (accountRole !== 'staff' && staffAccessRole !== 'care')) {
+      throw new AuthError(400, 'Rôle d’accès du personnel invalide.');
+    }
     const location = validateResidentLocation({ roomNumber, floor, wing });
     if (accountRole !== 'senior' && Object.values(location).some(Boolean)) {
       throw new AuthError(400, 'La chambre, l’étage et l’aile concernent uniquement les résidents.');
@@ -1690,8 +1699,8 @@ function createAuthService(pool) {
           location.roomNumber, location.floor, location.wing]
       );
       await client.query(
-        `INSERT INTO establishment_resident_accounts (resident_user_id, establishment_user_id, identifier, birth_date)
-         VALUES ($1, $2, $3, $4)`, [userId, ownerId, identifier, birthDate]
+        `INSERT INTO establishment_resident_accounts (resident_user_id, establishment_user_id, identifier, birth_date, staff_access_role)
+         VALUES ($1, $2, $3, $4, $5)`, [userId, ownerId, identifier, birthDate, staffAccessRole]
       );
       await client.query('COMMIT');
       return { id: userId, identifier };
@@ -1717,7 +1726,7 @@ function createAuthService(pool) {
     try {
       await client.query('BEGIN');
       const { rows } = await client.query(
-        `SELECT u.*, s.name AS senior_name, account.password_change_required, account.failed_attempts,
+        `SELECT u.*, s.name AS senior_name, account.password_change_required, account.staff_access_role AS establishment_staff_role, account.failed_attempts,
                 (account.locked_until > CURRENT_TIMESTAMP) AS locked,
                 account.birth_date::text AS birth_date, (u.account_photo IS NOT NULL) AS has_account_photo
          FROM establishment_resident_accounts account
@@ -1812,6 +1821,7 @@ function createAuthService(pool) {
       await client.query('BEGIN');
       const { rows } = await client.query(
         `SELECT u.*, s.name AS senior_name, account.password_change_required,
+                account.staff_access_role AS establishment_staff_role,
                 (u.account_photo IS NOT NULL) AS has_account_photo
          FROM app_users u JOIN senior_profiles s ON s.id = u.senior_id
          JOIN establishment_resident_accounts account ON account.resident_user_id = u.id
@@ -1851,6 +1861,8 @@ function createAuthService(pool) {
       await client.query('BEGIN');
       const { rows } = await client.query(
         `SELECT u.id, u.senior_id, u.name, u.first_name, u.last_name, u.email, u.role, u.is_active,
+                COALESCE((SELECT account.staff_access_role FROM establishment_resident_accounts account
+                          WHERE account.resident_user_id = u.id), 'care') AS establishment_staff_role,
                 u.room_number, u.floor, u.wing,
               u.verification_status,
               u.is_legal_guardian, u.guardian_verification_status,
@@ -1890,6 +1902,8 @@ function createAuthService(pool) {
     await ensureSchema();
     const { rows } = await pool.query(
       `SELECT u.id, u.senior_id, u.name, u.first_name, u.last_name, u.email, u.role, u.is_active,
+              COALESCE((SELECT account.staff_access_role FROM establishment_resident_accounts account
+                        WHERE account.resident_user_id = u.id), 'care') AS establishment_staff_role,
               u.room_number, u.floor, u.wing,
               u.verification_status,
               u.is_legal_guardian, u.guardian_verification_status,

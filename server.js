@@ -140,6 +140,22 @@ function sendApiError(res, error, fallbackMessage) {
   return res.status(500).json({ error: fallbackMessage });
 }
 
+async function getEstablishmentAccountManagementContext(user) {
+  if (user.role === 'establishment') return { ownerId: user.id, isDirector: true };
+  if (user.role !== 'staff' || user.establishmentStaffRole !== 'access_manager') return null;
+  const { rows } = await pool.query(
+    `SELECT owner.id AS owner_id
+     FROM establishment_resident_accounts membership
+     JOIN app_users manager ON manager.id = membership.resident_user_id
+     JOIN app_users owner ON owner.id = membership.establishment_user_id
+     WHERE manager.id = $1 AND manager.role = 'staff' AND manager.is_active
+       AND membership.staff_access_role = 'access_manager'
+       AND owner.role = 'establishment' AND owner.is_active AND owner.establishment_subscription_active`,
+    [user.id]
+  );
+  return rows[0] ? { ownerId: rows[0].owner_id, isDirector: false } : null;
+}
+
 function canAccessAccountSettings(req) {
   return (req.method === 'GET' && req.path === '/api/notifications/config') ||
     (['GET', 'PUT'].includes(req.method) && req.path === '/api/notifications/preferences') ||
@@ -253,6 +269,15 @@ function canAccessAnnouncements(req) {
     (['PATCH', 'DELETE'].includes(req.method) && /^\/api\/announcements\/[0-9a-f-]+$/i.test(req.path));
 }
 
+function canManageEstablishmentAccounts(req) {
+  return (['GET', 'POST'].includes(req.method) &&
+      ['/api/establishment/residents', '/api/establishment/staff'].includes(req.path)) ||
+    (req.method === 'PATCH' &&
+      /^\/api\/establishment\/(?:residents|staff)\/[0-9a-f-]+\/status$/i.test(req.path)) ||
+    (req.method === 'POST' &&
+      /^\/api\/establishment\/(?:residents|staff)\/[0-9a-f-]+\/reset-password$/i.test(req.path));
+}
+
 function requireAuth(req, res, next) {
   const authorization = req.get('authorization') || '';
   const match = authorization.match(/^Bearer ([a-f0-9]{64})$/i);
@@ -290,17 +315,26 @@ function requireAuth(req, res, next) {
         (['GET', 'POST'].includes(req.method) && req.path === '/api/establishment/contacts') ||
         (['PUT', 'DELETE'].includes(req.method) && /^\/api\/establishment\/contacts\/[0-9a-f-]+$/i.test(req.path)) ||
         (['GET', 'POST'].includes(req.method) && req.path === '/api/establishment/residents') ||
+        (req.method === 'PATCH' && /^\/api\/establishment\/residents\/[0-9a-f-]+\/status$/i.test(req.path)) ||
         (req.method === 'GET' && /^\/api\/establishment\/residents\/[0-9a-f-]+\/care-history$/i.test(req.path)) ||
         (req.method === 'PUT' && /^\/api\/establishment\/residents\/[0-9a-f-]+\/location$/i.test(req.path)) ||
         (req.method === 'POST' && /^\/api\/establishment\/residents\/[0-9a-f-]+\/reset-password$/i.test(req.path)) ||
         (['GET', 'POST'].includes(req.method) && req.path === '/api/establishment/staff') ||
         (req.method === 'POST' && req.path === '/api/establishment/announcements') ||
         (req.method === 'GET' && req.path === '/api/establishment/announcements/recipients') ||
-        (req.method === 'POST' && /^\/api\/establishment\/staff\/[0-9a-f-]+\/(reset-password|disable)$/i.test(req.path))
+        (req.method === 'POST' && /^\/api\/establishment\/staff\/[0-9a-f-]+\/(reset-password|disable)$/i.test(req.path)) ||
+        (req.method === 'PATCH' && /^\/api\/establishment\/staff\/[0-9a-f-]+\/(status|role)$/i.test(req.path))
       )) {
         return res.status(403).json({ error: 'Cette fonction n’est pas disponible dans l’espace établissement.' });
       }
-      if (user.role === 'staff' && !(
+      if (user.role === 'staff' && user.establishmentStaffRole === 'access_manager' &&
+          !((req.method === 'GET' && req.path === '/api/auth/me') ||
+            (req.method === 'POST' && req.path === '/api/auth/logout') ||
+            (req.method === 'POST' && req.path === '/api/auth/change-resident-password') ||
+            canManageEstablishmentAccounts(req))) {
+        return res.status(403).json({ error: 'Cette fonction n’est pas disponible dans le rôle gestionnaire des accès.' });
+      }
+      if (user.role === 'staff' && user.establishmentStaffRole !== 'access_manager' && !(
         canAccessAnnouncements(req) ||
         (req.method === 'GET' && ['/api/notifications', '/api/messages/inbox', '/api/assistant/daily-journal'].includes(req.path)) ||
         (['GET', 'POST'].includes(req.method) && req.path === '/api/contacts') ||
@@ -5096,28 +5130,69 @@ app.delete('/api/establishment/contacts/:id', requireAuth, async (req, res) => {
 });
 
 app.get('/api/establishment/residents', requireAuth, async (req, res) => {
-  if (req.authUser.role !== 'establishment') return res.status(403).json({ error: 'Accès réservé à l’établissement.' });
   try {
+    const context = await getEstablishmentAccountManagementContext(req.authUser);
+    if (!context) return res.status(403).json({ error: 'Accès réservé à la gestion des comptes de l’établissement.' });
     const { rows } = await pool.query(
-      `SELECT u.id, u.name, u.first_name, u.last_name, account.identifier,
+      `SELECT u.id, u.name, u.first_name, u.last_name, u.is_active AS active, account.identifier,
               u.room_number AS "roomNumber", u.floor, u.wing
        FROM establishment_resident_accounts account JOIN app_users u ON u.id = account.resident_user_id
-       WHERE account.establishment_user_id = $1 AND u.is_active = TRUE AND u.role = 'senior' ORDER BY u.name, u.id`,
-      [req.authUser.id]
+       WHERE account.establishment_user_id = $1 AND u.role = 'senior' ORDER BY u.is_active DESC, u.name, u.id`,
+      [context.ownerId]
     );
-    res.set('Cache-Control', 'no-store').json({ residents: rows });
+    const residents = context.isDirector ? rows : rows.map(({ roomNumber, floor, wing, ...resident }) => resident);
+    res.set('Cache-Control', 'no-store').json({ residents });
   } catch (error) {
     sendApiError(res, error, 'Impossible de charger les accès résidents.');
   }
 });
 
 app.post('/api/establishment/residents', requireAuth, async (req, res) => {
-  if (req.authUser.role !== 'establishment') return res.status(403).json({ error: 'Accès réservé à l’établissement.' });
   try {
-    const resident = await authService.createEstablishmentResident(req.authUser.id, req.body || {});
+    const context = await getEstablishmentAccountManagementContext(req.authUser);
+    if (!context) return res.status(403).json({ error: 'Accès réservé à la gestion des comptes de l’établissement.' });
+    const resident = await authService.createEstablishmentResident(context.ownerId, req.body || {});
     res.set('Cache-Control', 'no-store').status(201).json(resident);
   } catch (error) {
     sendApiError(res, error, 'Impossible de créer l’accès résident.');
+  }
+});
+
+app.patch('/api/establishment/residents/:id/status', requireAuth, async (req, res) => {
+  if (!isValidUuid(req.params.id) || typeof req.body?.active !== 'boolean') {
+    return res.status(400).json({ error: 'Identifiant ou état du compte invalide.' });
+  }
+  let client;
+  try {
+    const context = await getEstablishmentAccountManagementContext(req.authUser);
+    if (!context) return res.status(403).json({ error: 'Accès réservé à la gestion des comptes de l’établissement.' });
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `SELECT resident.id, resident.is_active
+       FROM establishment_resident_accounts account
+       JOIN app_users owner ON owner.id = account.establishment_user_id
+       JOIN app_users resident ON resident.id = account.resident_user_id
+       WHERE owner.id = $1 AND owner.role = 'establishment' AND owner.is_active
+         AND owner.establishment_subscription_active
+         AND resident.id = $2 AND resident.role = 'senior'
+       FOR UPDATE OF owner, account, resident`, [context.ownerId, req.params.id]
+    );
+    if (!rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Compte introuvable ou abonnement inactif.' });
+    }
+    if (rows[0].is_active !== req.body.active) {
+      await client.query('UPDATE app_users SET is_active = $2 WHERE id = $1', [req.params.id, req.body.active]);
+      if (!req.body.active) await client.query('DELETE FROM app_sessions WHERE user_id = $1', [req.params.id]);
+    }
+    await client.query('COMMIT');
+    res.set('Cache-Control', 'private, no-store').json({ active: req.body.active });
+  } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    sendApiError(res, error, 'Impossible de modifier l’accès du résident.');
+  } finally {
+    if (client) client.release();
   }
 });
 
@@ -5154,10 +5229,11 @@ app.put('/api/establishment/residents/:id/location', requireAuth, async (req, re
 });
 
 app.post('/api/establishment/residents/:id/reset-password', requireAuth, async (req, res) => {
-  if (req.authUser.role !== 'establishment') return res.status(403).json({ error: 'Accès réservé à l’établissement.' });
   if (!isValidUuid(req.params.id)) return res.status(400).json({ error: 'Identifiant invalide.' });
   try {
-    await authService.resetEstablishmentResidentPassword(req.authUser.id, req.params.id, req.body?.password);
+    const context = await getEstablishmentAccountManagementContext(req.authUser);
+    if (!context) return res.status(403).json({ error: 'Accès réservé à la gestion des comptes de l’établissement.' });
+    await authService.resetEstablishmentResidentPassword(context.ownerId, req.params.id, req.body?.password);
     res.json({ reset: true });
   } catch (error) {
     sendApiError(res, error, 'Impossible de réinitialiser ce mot de passe.');
@@ -5165,13 +5241,15 @@ app.post('/api/establishment/residents/:id/reset-password', requireAuth, async (
 });
 
 app.get('/api/establishment/staff', requireAuth, async (req, res) => {
-  if (req.authUser.role !== 'establishment') return res.status(403).json({ error: 'Accès réservé à l’établissement.' });
   try {
+    const context = await getEstablishmentAccountManagementContext(req.authUser);
+    if (!context) return res.status(403).json({ error: 'Accès réservé à la gestion des comptes de l’établissement.' });
     const { rows } = await pool.query(
-      `SELECT u.id, u.name, u.first_name, u.last_name, account.identifier
+      `SELECT u.id, u.name, u.first_name, u.last_name, u.is_active AS active,
+              account.identifier, account.staff_access_role AS "accessRole"
        FROM establishment_resident_accounts account JOIN app_users u ON u.id = account.resident_user_id
-       WHERE account.establishment_user_id = $1 AND u.is_active = TRUE AND u.role = 'staff'
-       ORDER BY u.name, u.id`, [req.authUser.id]
+       WHERE account.establishment_user_id = $1 AND u.role = 'staff'
+       ORDER BY u.is_active DESC, u.name, u.id`, [context.ownerId]
     );
     res.set('Cache-Control', 'no-store').json({ staff: rows });
   } catch (error) {
@@ -5180,9 +5258,19 @@ app.get('/api/establishment/staff', requireAuth, async (req, res) => {
 });
 
 app.post('/api/establishment/staff', requireAuth, async (req, res) => {
-  if (req.authUser.role !== 'establishment') return res.status(403).json({ error: 'Accès réservé à l’établissement.' });
   try {
-    const staff = await authService.createEstablishmentResident(req.authUser.id, req.body || {}, 'staff');
+    const context = await getEstablishmentAccountManagementContext(req.authUser);
+    if (!context) return res.status(403).json({ error: 'Accès réservé à la gestion des comptes de l’établissement.' });
+    const staffAccessRole = req.body?.staffAccessRole || 'care';
+    if (!['care', 'access_manager'].includes(staffAccessRole)) {
+      return res.status(400).json({ error: 'Rôle d’accès du personnel invalide.' });
+    }
+    if (!context.isDirector && staffAccessRole !== 'care') {
+      return res.status(403).json({ error: 'Seul le Directeur peut attribuer le rôle gestionnaire des accès.' });
+    }
+    const staff = await authService.createEstablishmentResident(
+      context.ownerId, req.body || {}, 'staff', staffAccessRole
+    );
     res.set('Cache-Control', 'no-store').status(201).json(staff);
   } catch (error) {
     sendApiError(res, error, 'Impossible de créer le compte soignant.');
@@ -5190,10 +5278,11 @@ app.post('/api/establishment/staff', requireAuth, async (req, res) => {
 });
 
 app.post('/api/establishment/staff/:id/reset-password', requireAuth, async (req, res) => {
-  if (req.authUser.role !== 'establishment') return res.status(403).json({ error: 'Accès réservé à l’établissement.' });
   if (!isValidUuid(req.params.id)) return res.status(400).json({ error: 'Identifiant invalide.' });
   try {
-    await authService.resetEstablishmentResidentPassword(req.authUser.id, req.params.id, req.body?.password, 'staff');
+    const context = await getEstablishmentAccountManagementContext(req.authUser);
+    if (!context) return res.status(403).json({ error: 'Accès réservé à la gestion des comptes de l’établissement.' });
+    await authService.resetEstablishmentResidentPassword(context.ownerId, req.params.id, req.body?.password, 'staff');
     res.json({ reset: true });
   } catch (error) {
     sendApiError(res, error, 'Impossible de réinitialiser ce mot de passe.');
@@ -5226,6 +5315,84 @@ app.post('/api/establishment/staff/:id/disable', requireAuth, async (req, res) =
   } catch (error) {
     if (client) await client.query('ROLLBACK');
     sendApiError(res, error, 'Impossible de désactiver le compte.');
+  } finally {
+    if (client) client.release();
+  }
+});
+
+app.patch('/api/establishment/staff/:id/status', requireAuth, async (req, res) => {
+  if (!isValidUuid(req.params.id) || typeof req.body?.active !== 'boolean') {
+    return res.status(400).json({ error: 'Identifiant ou état du compte invalide.' });
+  }
+  let client;
+  try {
+    const context = await getEstablishmentAccountManagementContext(req.authUser);
+    if (!context) return res.status(403).json({ error: 'Accès réservé à la gestion des comptes de l’établissement.' });
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `SELECT staff.id, staff.is_active
+       FROM establishment_resident_accounts account
+       JOIN app_users owner ON owner.id = account.establishment_user_id
+       JOIN app_users staff ON staff.id = account.resident_user_id
+       WHERE owner.id = $1 AND owner.role = 'establishment' AND owner.is_active
+         AND owner.establishment_subscription_active
+         AND staff.id = $2 AND staff.role = 'staff'
+       FOR UPDATE OF owner, account, staff`, [context.ownerId, req.params.id]
+    );
+    if (!rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Compte introuvable ou abonnement inactif.' });
+    }
+    if (rows[0].is_active !== req.body.active) {
+      await client.query('UPDATE app_users SET is_active = $2 WHERE id = $1', [req.params.id, req.body.active]);
+      if (!req.body.active) await client.query('DELETE FROM app_sessions WHERE user_id = $1', [req.params.id]);
+    }
+    await client.query('COMMIT');
+    res.set('Cache-Control', 'private, no-store').json({ active: req.body.active });
+  } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    sendApiError(res, error, 'Impossible de modifier l’accès du soignant.');
+  } finally {
+    if (client) client.release();
+  }
+});
+
+app.patch('/api/establishment/staff/:id/role', requireAuth, async (req, res) => {
+  if (req.authUser.role !== 'establishment') return res.status(403).json({ error: 'Seul le Directeur peut modifier les rôles du personnel.' });
+  if (!isValidUuid(req.params.id) || !['care', 'access_manager'].includes(req.body?.accessRole)) {
+    return res.status(400).json({ error: 'Identifiant ou rôle du personnel invalide.' });
+  }
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `SELECT account.resident_user_id, account.staff_access_role
+       FROM establishment_resident_accounts account
+       JOIN app_users owner ON owner.id = account.establishment_user_id
+       JOIN app_users staff ON staff.id = account.resident_user_id
+       WHERE owner.id = $1 AND owner.role = 'establishment' AND owner.is_active
+         AND owner.establishment_subscription_active
+         AND staff.id = $2 AND staff.role = 'staff'
+       FOR UPDATE OF owner, account, staff`, [req.authUser.id, req.params.id]
+    );
+    if (!rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Compte introuvable ou abonnement inactif.' });
+    }
+    if (rows[0].staff_access_role !== req.body.accessRole) {
+      await client.query(
+        'UPDATE establishment_resident_accounts SET staff_access_role = $2 WHERE resident_user_id = $1',
+        [req.params.id, req.body.accessRole]
+      );
+      await client.query('DELETE FROM app_sessions WHERE user_id = $1', [req.params.id]);
+    }
+    await client.query('COMMIT');
+    res.set('Cache-Control', 'private, no-store').json({ accessRole: req.body.accessRole });
+  } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    sendApiError(res, error, 'Impossible de modifier le rôle du personnel.');
   } finally {
     if (client) client.release();
   }
