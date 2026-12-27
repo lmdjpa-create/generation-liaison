@@ -10,6 +10,15 @@ const presentationPages = ['presentation-residences.html', 'presentation-interve
 async function toggleDetails(page, selector) {
   const details = `document.querySelector(${JSON.stringify(selector)}).parentElement`;
   const wasOpen = await page.evaluate(`${details}.open`);
+  await page.evaluate(`new Promise(resolve => {
+    document.querySelector(${JSON.stringify(selector)}).scrollIntoView({behavior:'instant',block:'center'});
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  })`);
+  await page.wait(`(() => {
+    const element = document.querySelector(${JSON.stringify(selector)});
+    const rect = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+  })()`);
   await page.click(selector);
   await page.wait(`${details}.open === ${!wasOpen}`);
 }
