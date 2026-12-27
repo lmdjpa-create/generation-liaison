@@ -1531,7 +1531,7 @@ test('closes an account only after confirming its password and records the erasu
           active = false;
           return { rows: [] };
         }
-        if (/UPDATE (establishment_care_entries|establishment_care_audit|app_logs)/.test(sql)) {
+        if (/UPDATE (establishment_care_entries|establishment_care_audit|establishment_account_audit|app_logs)/.test(sql)) {
           return { rows: [] };
         }
         if (sql === 'UPDATE app_lost_person_events SET closed_by = NULL WHERE closed_by = $1') {
@@ -1580,6 +1580,7 @@ test('closes an account only after confirming its password and records the erasu
     'app_shopping_list_shares',
     'app_shopping_lists',
     'app_user_contacts',
+    'establishment_account_audit',
     'establishment_care_audit',
     'establishment_care_consent',
     'establishment_care_entries',
