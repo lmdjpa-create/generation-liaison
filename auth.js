@@ -24,6 +24,12 @@ class AuthError extends Error {
   }
 }
 
+async function lockAuditActor(client, actorId) {
+  if (!actorId) throw new AuthError(401, 'Cette session n’est plus active.');
+  const { rows } = await client.query('SELECT id FROM app_users WHERE id = $1 AND is_active = TRUE FOR SHARE', [actorId]);
+  if (!rows.length) throw new AuthError(401, 'Cette session n’est plus active.');
+}
+
 function validateTabletSettings(tabletInterest, postalAddress, { requireAddress = false } = {}) {
   if (!['none', 'purchase', 'purchase_premium', 'rental_premium'].includes(tabletInterest)) {
     throw new AuthError(400, 'Indiquez votre choix concernant la tablette.');
@@ -142,6 +148,18 @@ function createAuthService(pool) {
           ADD COLUMN IF NOT EXISTS staff_access_role VARCHAR(24) NOT NULL DEFAULT 'care'
           CHECK (staff_access_role IN ('care', 'access_manager'));
         ALTER TABLE establishment_resident_accounts ENABLE ROW LEVEL SECURITY;
+        CREATE TABLE IF NOT EXISTS establishment_account_audit (
+          id UUID PRIMARY KEY,
+          establishment_user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          target_user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          actor_user_id UUID REFERENCES app_users(id) ON DELETE SET NULL,
+          action VARCHAR(32) NOT NULL CHECK (action IN ('create', 'reset_password', 'suspend', 'reactivate', 'role_change')),
+          detail VARCHAR(24),
+          created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS establishment_account_audit_owner_idx
+          ON establishment_account_audit (establishment_user_id, created_at DESC, id DESC);
+        ALTER TABLE establishment_account_audit ENABLE ROW LEVEL SECURITY;
         CREATE TABLE IF NOT EXISTS establishment_care_consent (
           resident_user_id UUID PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
           establishment_user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
@@ -174,6 +192,7 @@ function createAuthService(pool) {
           action VARCHAR(32) NOT NULL,
           created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
+        ALTER TABLE establishment_care_audit ADD COLUMN IF NOT EXISTS establishment_user_id UUID REFERENCES app_users(id) ON DELETE SET NULL;
         ALTER TABLE establishment_care_consent ENABLE ROW LEVEL SECURITY;
         ALTER TABLE establishment_care_entries ENABLE ROW LEVEL SECURITY;
         ALTER TABLE establishment_care_audit ENABLE ROW LEVEL SECURITY;
@@ -1658,7 +1677,7 @@ function createAuthService(pool) {
     }
   }
 
-  async function createEstablishmentResident(ownerId, { firstName, lastName, birthDate, password, roomNumber, floor, wing }, accountRole = 'senior', staffAccessRole = 'care') {
+  async function createEstablishmentResident(ownerId, { firstName, lastName, birthDate, password, roomNumber, floor, wing }, accountRole = 'senior', staffAccessRole = 'care', actorId = null) {
     await ensureSchema();
     if (!['senior', 'staff'].includes(accountRole)) throw new AuthError(400, 'Type de compte invalide.');
     if (!['care', 'access_manager'].includes(staffAccessRole) || (accountRole !== 'staff' && staffAccessRole !== 'care')) {
@@ -1701,6 +1720,12 @@ function createAuthService(pool) {
       await client.query(
         `INSERT INTO establishment_resident_accounts (resident_user_id, establishment_user_id, identifier, birth_date, staff_access_role)
          VALUES ($1, $2, $3, $4, $5)`, [userId, ownerId, identifier, birthDate, staffAccessRole]
+      );
+      await lockAuditActor(client, actorId);
+      await client.query(
+        `INSERT INTO establishment_account_audit (id, establishment_user_id, target_user_id, actor_user_id, action, detail)
+         VALUES ($1, $2, $3, $4, 'create', $5)`,
+        [randomUUID(), ownerId, userId, actorId, accountRole === 'staff' ? staffAccessRole : null]
       );
       await client.query('COMMIT');
       return { id: userId, identifier };
@@ -1771,7 +1796,7 @@ function createAuthService(pool) {
     return result;
   }
 
-  async function resetEstablishmentResidentPassword(ownerId, residentId, password, accountRole = 'senior') {
+  async function resetEstablishmentResidentPassword(ownerId, residentId, password, accountRole = 'senior', actorId = null) {
     await ensureSchema();
     if (typeof password !== 'string' || password.length < PASSWORD_MIN_LENGTH || password.length > 256) {
       throw new AuthError(400, 'Le mot de passe provisoire doit contenir au moins 12 caractères.');
@@ -1797,6 +1822,12 @@ function createAuthService(pool) {
          WHERE resident_user_id = $1`, [residentId]
       );
       await client.query('DELETE FROM app_sessions WHERE user_id = $1', [residentId]);
+      await lockAuditActor(client, actorId);
+      await client.query(
+        `INSERT INTO establishment_account_audit (id, establishment_user_id, target_user_id, actor_user_id, action)
+         VALUES ($1, $2, $3, $4, 'reset_password')`,
+        [randomUUID(), ownerId, residentId, actorId]
+      );
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK');
@@ -2016,6 +2047,8 @@ function createAuthService(pool) {
       await client.query('DELETE FROM establishment_profiles WHERE user_id = $1', [userId]);
       await client.query('DELETE FROM establishment_registration_documents WHERE user_id = $1', [userId]);
       await client.query('DELETE FROM establishment_contacts WHERE user_id = $1', [userId]);
+      await client.query('DELETE FROM establishment_account_audit WHERE target_user_id = $1 OR establishment_user_id = $1', [userId]);
+      await client.query('UPDATE establishment_account_audit SET actor_user_id = NULL WHERE actor_user_id = $1', [userId]);
       await client.query('DELETE FROM establishment_resident_accounts WHERE resident_user_id = $1', [userId]);
       await client.query('DELETE FROM establishment_care_consent WHERE resident_user_id = $1', [userId]);
       await client.query('DELETE FROM establishment_care_entries WHERE resident_user_id = $1', [userId]);
@@ -2091,6 +2124,7 @@ module.exports = {
   TERMS_VERSION,
   createAuthService,
   hashPassword,
+  lockAuditActor,
   validateTabletSettings,
   validateResidentLocation,
   verifyPassword

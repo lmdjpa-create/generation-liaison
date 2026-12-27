@@ -68,6 +68,45 @@ test('resident consultation history is read-only, paginated and discards obsolet
   assert.match(status.textContent, /Chargement/);
 });
 
+test('director registers paginate safely and discard obsolete session responses', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const start = source.indexOf('    const establishmentRegisters = {');
+  const end = source.indexOf('    let establishmentStaffLoadId', start);
+  const elements = {};
+  for (const kind of ['accounts', 'consent']) {
+    elements[`establishment-register-${kind}-list`] = {
+      children: [], append(item) { this.children.push(item); },
+      replaceChildren() { this.children = []; }
+    };
+    elements[`establishment-register-${kind}-status`] = { textContent: '' };
+    elements[`establishment-register-${kind}-more`] = { hidden: true };
+  }
+  let current = true;
+  const requests = [];
+  const context = {
+    document: { getElementById: id => elements[id] }, SERVER_URL: '',
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: text => text, generationLiaisonLocale: () => 'fr-FR' },
+    capturerSessionEtablissement: () => ({ current: () => current, headers: { Authorization: 'Bearer test' } }),
+    makeTextElement: (tag, text) => ({ tag, textContent: text }),
+    readResponse: async result => result,
+    fetch: url => new Promise(resolve => requests.push({ url, resolve }))
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  const first = context.chargerRegistreEtablissement('accounts');
+  requests[0].resolve({ events: [{ action: 'create', targetName: '<test>', actorName: 'Directeur', createdAt: '2026-12-26T17:30:45Z' }], nextCursor: 'cursor' });
+  await first;
+  assert.match(elements['establishment-register-accounts-list'].children[0].textContent, /<test>.*Compte créé.*Directeur/);
+  assert.equal(elements['establishment-register-accounts-more'].hidden, false);
+  const next = context.chargerRegistreEtablissement('accounts', true);
+  assert.match(requests[1].url, /\?before=cursor$/);
+  current = false;
+  context.reinitialiserRegistresEtablissement();
+  requests[1].resolve({ events: [{ action: 'suspend', targetName: 'Ancien', createdAt: '2026-12-26T17:30:45Z' }], nextCursor: null });
+  await next;
+  assert.equal(elements['establishment-register-accounts-list'].children.length, 0);
+  assert.equal(elements['establishment-register-accounts-more'].hidden, true);
+});
+
 test('establishment overview distinguishes categories while retaining readable high contrast', { skip: !browserPath }, async () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
   const styles = source.slice(source.indexOf('<style>'), source.indexOf('</style>') + '</style>'.length);
