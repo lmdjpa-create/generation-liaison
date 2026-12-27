@@ -4115,7 +4115,15 @@
         identity.prepend(name);
         const documentInfo = document.createElement('p');
         documentInfo.textContent = item.registration_country
-          ? `${window.generationLiaisonTranslate('Justificatif reçu pour le pays')} : ${item.registration_country}`
+          ? [
+              `${window.generationLiaisonTranslate('Document')} : ${item.registration_document_name || window.generationLiaisonTranslate('Nom non enregistré')}.`,
+              `${window.generationLiaisonTranslate('Justificatif reçu pour le pays')} : ${item.registration_country}.`,
+              `${window.generationLiaisonTranslate('Reçu le')} : ${formatDate(item.registration_document_uploaded_at)}.`,
+              window.generationLiaisonTranslate({
+                pending: 'En attente de vérification', approved: 'Vérification validée', rejected: 'Vérification refusée'
+              }[item.registration_document_verification_status] || 'Vérification non enregistrée') +
+                (item.registration_document_verified_at ? ` · ${formatDate(item.registration_document_verified_at)}` : '')
+            ].join(' ')
           : window.generationLiaisonTranslate('Aucun justificatif enregistré.');
         identity.append(documentInfo);
         if (item.registration_document_uploaded_at) {
@@ -4158,6 +4166,42 @@
             }
           });
           identity.append(download, remove);
+          const verificationForm = document.createElement('form');
+          verificationForm.className = 'establishment-account-form';
+          const decision = document.createElement('select');
+          decision.required = true;
+          decision.setAttribute('aria-label', window.generationLiaisonTranslate('Décision de vérification du justificatif'));
+          for (const [value, label] of [['', 'Choisir une décision après examen'], ['approved', 'Valider le justificatif'], ['rejected', 'Refuser le justificatif']]) {
+            const option = document.createElement('option');
+            option.value = value; option.textContent = window.generationLiaisonTranslate(label);
+            decision.append(option);
+          }
+          const confirmation = document.createElement('label');
+          const examined = document.createElement('input');
+          examined.type = 'checkbox'; examined.required = true;
+          confirmation.append(examined, document.createTextNode(window.generationLiaisonTranslate('J’ai examiné manuellement cette version du justificatif.')));
+          const saveDecision = document.createElement('button');
+          saveDecision.type = 'submit'; saveDecision.textContent = window.generationLiaisonTranslate('Enregistrer la vérification');
+          decision.disabled = examined.disabled = saveDecision.disabled = !adminCan('accounts');
+          verificationForm.append(decision, confirmation, saveDecision);
+          verificationForm.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (saveDecision.disabled) return;
+            if (!examined.checked || !['approved', 'rejected'].includes(decision.value)) {
+              setStatus(window.generationLiaisonTranslate('Choisissez une décision et confirmez l’examen manuel de cette version du justificatif.'), true, false);
+              return;
+            }
+            saveDecision.disabled = true;
+            try {
+              await adminRequest(`/api/admin/establishments/${encodeURIComponent(item.id)}/registration-document/verification`, {
+                method: 'PATCH', body: { revision: item.registration_document_revision, status: decision.value, confirmed: true }
+              });
+              await loadEstablishments();
+            } catch (error) {
+              setStatus(window.generationLiaisonTranslateError(error.message), true, false);
+            } finally { saveDecision.disabled = !adminCan('accounts'); }
+          });
+          identity.append(verificationForm);
         }
         addCell(row, item.name);
         addCell(row, item.description);

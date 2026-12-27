@@ -7,6 +7,22 @@ const { browserPath, launchBrowser } = require('../entraide-independante/test/br
 
 const presentationPages = ['presentation-residences.html', 'presentation-intervenants.html', 'presentation-senior.html', 'presentation-proches.html'];
 
+async function toggleDetails(page, selector) {
+  const details = `document.querySelector(${JSON.stringify(selector)}).parentElement`;
+  const wasOpen = await page.evaluate(`${details}.open`);
+  await page.evaluate(`new Promise(resolve => {
+    document.querySelector(${JSON.stringify(selector)}).scrollIntoView({behavior:'instant',block:'center'});
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  })`);
+  await page.wait(`(() => {
+    const element = document.querySelector(${JSON.stringify(selector)});
+    const rect = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+  })()`);
+  await page.click(selector);
+  await page.wait(`${details}.open === ${!wasOpen}`);
+}
+
 test('presentation pages use the compact homepage toolbar', () => {
   for (const file of presentationPages) {
     const source = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
@@ -46,15 +62,15 @@ test('homepage guidance and fictional Lia examples work without personal input',
       }
       assert.deepEqual(await residence.evaluate("[...document.querySelector('.gl-links-row').children].map(el => el.tagName === 'DETAILS' ? el.querySelector('summary').textContent : el.textContent)"),
         ['Accueil', 'Affichage', 'Aide', 'Centre d’aide', 'Agenda près de chez vous', 'Plus']);
-      await residence.click('.gl-display-settings > summary');
+      await toggleDetails(residence, '.gl-display-settings > summary');
       await residence.select('.gl-display-settings select', 'large');
       assert.equal(await residence.evaluate('document.documentElement.dataset.glTextSize'), 'large');
       await residence.select('.gl-display-settings select', 'standard');
-      await residence.click('.gl-display-settings > summary');
-      await residence.click('.gl-quick-help > summary');
+      await toggleDetails(residence, '.gl-display-settings > summary');
+      await toggleDetails(residence, '.gl-quick-help > summary');
       assert.equal(await residence.evaluate("!!document.querySelector('.gl-quick-help a[href=\"/centre-aide.html#help-messages\"]')"), true);
-      await residence.click('.gl-quick-help > summary');
-      await residence.click('.gl-more-links > summary');
+      await toggleDetails(residence, '.gl-quick-help > summary');
+      await toggleDetails(residence, '.gl-more-links > summary');
       for (const href of ['/app-mobile.html', '/reset-password.html', '/app-generation-liaison.apk', '/cgu.html#mentions-legales', '/cgv.html', '/aide-installation-android.html', 'mailto:mail@generation-liaison.fr', '/cgu.html']) {
         assert.equal(await residence.evaluate(`!!document.querySelector('.gl-more-links a[href="${href}"]')`), true, href);
       }
@@ -92,6 +108,7 @@ test('homepage guidance and fictional Lia examples work without personal input',
     await page.wait("Number.isFinite(document.getElementById('homepage-music-primary').duration)");
     await page.evaluate("window.generationLiaisonSetLanguage('en')");
     assert.equal(await page.text('#homepage-music-toggle'), 'Pause music');
+    await page.wait("document.getElementById('homepage-music-status').textContent === 'Music is playing. There will be a one-second pause between plays.'");
     assert.equal(await page.text('#homepage-music-status'), 'Music is playing. There will be a one-second pause between plays.');
     await page.evaluate("window.generationLiaisonSetLanguage('fr')");
     assert.equal(await page.text('#homepage-music-toggle'), 'Mettre la musique en pause');
@@ -149,7 +166,7 @@ test('homepage guidance and fictional Lia examples work without personal input',
     assert.equal(await page.evaluate("document.getElementById('homepage-music-primary').volume"), 0.6);
     await page.click('#homepage-music-toggle');
     await page.evaluate("document.getElementById('homepage-music-primary').play = document.getElementById('homepage-music-primary').originalPlay");
-    await page.click('.gl-display-settings > summary');
+    await toggleDetails(page, '.gl-display-settings > summary');
     await page.select('.gl-display-settings select', 'extra');
     for (const width of [320, 375, 1013]) {
       await page.viewport(width, 700);
@@ -157,21 +174,21 @@ test('homepage guidance and fictional Lia examples work without personal input',
     }
     await page.viewport(320, 700);
     await page.select('.gl-display-settings select', 'standard');
-    await page.click('.gl-display-settings > summary');
+    await toggleDetails(page, '.gl-display-settings > summary');
     assert.deepEqual(await page.evaluate("[...document.querySelector('.gl-links-row').children].map(el => el.tagName === 'DETAILS' ? el.querySelector('summary').textContent : el.textContent)"),
       ['Accueil', 'Affichage', 'Aide', 'Centre d’aide', 'Plus']);
     assert.equal(await page.evaluate("document.querySelector('.gl-links-row > a[href=\"/evenements/\"]')"), null);
     assert.equal(await page.evaluate("document.querySelector('.gl-more-links').open"), false);
-    await page.click('.gl-more-links > summary');
+    await toggleDetails(page, '.gl-more-links > summary');
     assert.equal(await page.evaluate("document.querySelector('.gl-more-options a[href=\"/app-mobile.html\"]').getBoundingClientRect().height > 0"), true);
     assert.equal(await page.evaluate("!!document.querySelector('.gl-links-bar > .gl-language-switch')"), true);
     await page.evaluate("document.querySelector('.gl-more-links > summary').dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))");
     assert.equal(await page.evaluate("!document.querySelector('.gl-more-links').open && document.activeElement.matches('.gl-more-links > summary')"), true);
-    await page.click('.home-guidance > summary');
+    await toggleDetails(page, '.home-guidance > summary');
     assert.equal(await page.evaluate("document.querySelectorAll('.home-guidance li a').length"), 5);
     assert.equal(await page.evaluate("[...document.querySelectorAll('.home-guidance li a')].every(a => document.querySelector(a.getAttribute('href')))"), true);
-    await page.click('.lia-demo > summary');
-    await page.click('.lia-demo details > summary');
+    await toggleDetails(page, '.lia-demo > summary');
+    await toggleDetails(page, '.lia-demo details > summary');
     assert.match(await page.text('.lia-demo'), /exemples fictifs déjà rédigés/);
     assert.match(await page.text('[aria-labelledby="questions-title"] .info-card:nth-child(3)'), /L’application ne vérifie ni son assurance ni la qualité de ses prestations/);
     assert.equal(await page.evaluate("document.querySelector('.lia-demo details').open"), true);

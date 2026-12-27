@@ -52,6 +52,7 @@ public class LostPersonPermissionPlugin extends Plugin {
         result.put("approximate", approximate);
         result.put("background", background);
         result.put("locationEnabled", locationEnabled);
+        result.put("notificationsEnabled", NotificationManagerCompat.from(context).areNotificationsEnabled());
         call.resolve(result);
     }
 

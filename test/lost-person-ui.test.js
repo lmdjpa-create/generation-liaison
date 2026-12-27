@@ -17,7 +17,7 @@ test('caregiver location access belongs to the caregiver home, not the director 
   assert.doesNotMatch(app, /local-location-demo-alert|Alerte fictive en cours/);
 });
 
-async function createFixture() {
+async function createFixture({ android = false } = {}) {
   const root = path.join(__dirname, '..');
   const app = fs.readFileSync(path.join(root, 'app-mobile.html'), 'utf8');
   const section = app.match(/<section class="form-card" id="lost-person-settings" hidden>[\s\S]*?<\/section>/)?.[0];
@@ -39,6 +39,13 @@ async function createFixture() {
         window.testUi = createLostPersonUi({
           getSession: () => window.testSession,
           foregroundReady: () => window.testState.ready,
+          inspectAndroid: ${android ? `async () => {
+            const state = window.testState;
+            state.inspections = (state.inspections || 0) + 1;
+            if (state.holdInspection) await new Promise(resolve => window.releaseInspection = resolve);
+            if (state.inspectionFail) throw new Error('Inspection refusée');
+            return state.permissions || { precise: false, approximate: false, background: false, locationEnabled: false, notificationsEnabled: false };
+          }` : 'null'},
           capturePosition: async () => {
             window.testState.captures = (window.testState.captures || 0) + 1;
             if (window.testState.holdCapture) await new Promise(resolve => window.releaseCapture = resolve);
@@ -90,6 +97,7 @@ test('location controls require foreground readiness, explicit sharing and the a
     await page.evaluate("window.testUi.setSession(null); window.testState.enabled = true; window.testUi.setSession(window.testSession)");
     await page.wait("!document.getElementById('lost-person-settings').hidden");
     assert.equal(await page.evaluate("document.querySelector('[data-location-role=\"senior\"]').hidden"), false);
+    assert.equal(await page.evaluate("document.getElementById('lost-person-android-settings').hidden"), true);
     assert.equal(await page.evaluate("document.querySelector('[data-location-role=\"aidant\"]').hidden"), true);
     await page.evaluate("document.querySelector('#lost-person-settings details').open = true; document.getElementById('lost-person-consent-confirm').click()");
     assert.equal(await page.evaluate("document.getElementById('lost-person-enable').disabled"), true);
@@ -175,6 +183,63 @@ test('location controls require foreground readiness, explicit sharing and the a
     assert.equal(await page.evaluate("Array.from(document.querySelectorAll('.real-location-link')).every(link => link.hidden)"), true);
   } finally {
     if (browser) await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('Android inspection reads only after a click and discards stale, incomplete or failed results', {
+  skip: !browserPath, timeout: 60000
+}, async () => {
+  const server = await createFixture({ android: true });
+  let browser;
+  try {
+    browser = await launchBrowser();
+    const page = await browser.page(`http://127.0.0.1:${server.address().port}`, "window.testState && document.readyState === 'complete'");
+    await page.evaluate("window.testState.enabled = true; window.testUi.setSession(null); window.testUi.setSession(window.testSession)");
+    await page.wait("!document.getElementById('lost-person-android-settings').hidden");
+    await page.evaluate("document.querySelector('#lost-person-settings details').open = true");
+    assert.equal(await page.evaluate('window.testState.inspections || 0'), 0);
+    await page.click('#lost-person-android-check');
+    await page.wait("document.getElementById('lost-person-android-status').textContent.includes('Notifications Android : désactivées.')");
+    assert.match(await page.evaluate("document.getElementById('lost-person-android-status').textContent"), /Localisation : non autorisée/);
+    await page.evaluate("window.testState.permissions = { precise: false, approximate: true, background: true, locationEnabled: true, notificationsEnabled: true }");
+    await page.click('#lost-person-android-check');
+    await page.wait("document.getElementById('lost-person-android-status').textContent.includes('Localisation : approximative.')");
+    assert.match(await page.evaluate("document.getElementById('lost-person-android-settings').textContent"), /Le déclenchement à distance reste indisponible/);
+    await page.evaluate("window.testState.permissions = { precise: true, approximate: true, background: true, locationEnabled: true, notificationsEnabled: true }");
+    await page.click('#lost-person-android-check');
+    await page.wait("document.getElementById('lost-person-android-status').textContent.includes('Localisation : précise.')");
+    await page.evaluate("window.testState.permissions = { precise: true }");
+    await page.click('#lost-person-android-check');
+    await page.wait("document.getElementById('lost-person-android-status').textContent.includes('La réponse Android est incomplète')");
+    await page.evaluate("window.testState.inspectionFail = true");
+    await page.click('#lost-person-android-check');
+    await page.wait("document.getElementById('lost-person-android-status').textContent.includes('Inspection refusée')");
+    assert.equal(await page.evaluate("document.getElementById('lost-person-android-check').disabled"), false);
+    await page.evaluate(`window.testState.inspectionFail = false; window.testState.holdInspection = true;
+      window.nativeInspectionTimeout = window.setTimeout;
+      window.setTimeout = (callback, delay, ...args) => window.nativeInspectionTimeout(callback, delay === 15000 ? 20 : delay, ...args)`);
+    await page.click('#lost-person-android-check');
+    await page.wait("document.getElementById('lost-person-android-status').textContent.includes('a dépassé le délai')");
+    assert.equal(await page.evaluate("document.getElementById('lost-person-android-check').disabled"), false);
+    await page.evaluate("window.setTimeout = window.nativeInspectionTimeout; window.releaseInspection(); window.releaseInspection = null");
+    await page.evaluate("window.testState.inspectionFail = false; window.testState.holdInspection = true");
+    await page.click('#lost-person-android-check');
+    await page.wait('!!window.releaseInspection');
+    await page.evaluate("Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' }); document.dispatchEvent(new Event('visibilitychange')); window.releaseInspection(); window.testState.holdInspection = false");
+    await page.wait("!document.getElementById('lost-person-android-check').disabled");
+    assert.equal(await page.evaluate("document.getElementById('lost-person-android-status').textContent"), '');
+    await page.evaluate("window.testState.holdInspection = true; window.releaseInspection = null");
+    await page.click('#lost-person-android-check');
+    await page.wait('!!window.releaseInspection');
+    await page.evaluate("window.testSession = { id: 'aidant', role: 'aidant', authorization: 'Bearer aidant' }; window.testUi.setSession(window.testSession); window.releaseInspection()");
+    await page.wait("document.querySelectorAll('#lost-person-target option').length === 2");
+    assert.equal(await page.evaluate("document.getElementById('lost-person-android-settings').hidden"), true);
+    assert.equal(await page.evaluate("document.getElementById('lost-person-android-status').textContent"), '');
+    assert.equal(await page.evaluate('window.testState.captures || 0'), 0);
+    assert.equal(await page.evaluate("window.testState.requests.filter(request => request.options.method).length"), 0);
+  } finally {
+    await browser?.close();
     await new Promise(resolve => server.close(resolve));
   }
 });

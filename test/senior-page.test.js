@@ -137,6 +137,7 @@ test('switching between sign-in and registration moves focus into the visible fo
       getElementById(id) {
         return {
           'reg-device-settings-accepted': preparation,
+          'reg-location-consent': { checked: false },
           'login-section': login,
           'register-section': register,
           'reg-step-1': registrationStep

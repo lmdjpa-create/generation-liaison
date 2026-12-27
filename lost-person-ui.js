@@ -1,6 +1,6 @@
 (function () {
   function createLostPersonUi({
-    request: sendRequest, getSession, capturePosition, foregroundReady, onReady = () => {},
+    request: sendRequest, getSession, capturePosition, foregroundReady, inspectAndroid = null, onReady = () => {},
     labelPerson = person => person.name || [person.first_name, person.last_name].filter(Boolean).join(' ')
   }) {
     const element = id => document.getElementById(`lost-person-${id}`);
@@ -25,6 +25,9 @@
     const requestButton = element('request');
     const refresh = element('refresh');
     const close = element('close');
+    const androidSettings = element('android-settings');
+    const androidCheck = element('android-check');
+    const androidStatus = element('android-status');
     let session = null;
     let revision = 0;
     let loadRevision = 0;
@@ -40,6 +43,8 @@
     let recipientDirty = false;
     let targetLoading = false;
     let targetChosen = false;
+    let androidInspection = 0;
+    let androidInspectBusy = false;
     const requests = new Set();
 
     async function request(path, options = {}) {
@@ -80,7 +85,13 @@
     }
 
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') captureRevision++;
+      if (document.visibilityState === 'hidden') {
+        captureRevision++;
+        androidInspection++;
+        androidInspectBusy = false;
+        androidStatus.textContent = '';
+      }
+      updateControls();
       scheduleRefresh();
     });
     card.querySelector('details').addEventListener('toggle', scheduleRefresh);
@@ -122,9 +133,15 @@
       recipientDirty = false;
       targetLoading = false;
       targetChosen = false;
+      androidInspection++;
+      androidInspectBusy = false;
+      androidSettings.hidden = true;
+      androidStatus.textContent = '';
     }
 
     function updateControls() {
+      androidSettings.hidden = session?.role !== 'senior' || typeof inspectAndroid !== 'function';
+      androidCheck.disabled = androidInspectBusy || document.visibilityState === 'hidden';
       const ready = foregroundReady() === true;
       enable.disabled = busy || consented || !ready || !consentConfirmation.checked;
       disable.disabled = busy || !consented;
@@ -301,6 +318,47 @@
         }
       }
     }
+
+    androidCheck.addEventListener('click', async () => {
+      if (card.hidden || androidSettings.hidden || androidCheck.disabled || !session || session.role !== 'senior') return;
+      const version = revision;
+      const checking = ++androidInspection;
+      androidInspectBusy = true;
+      androidStatus.textContent = translate('Vérification des réglages Android…');
+      updateControls();
+      let timeout;
+      try {
+        const result = await Promise.race([
+          Promise.resolve().then(() => inspectAndroid()),
+          new Promise((_, reject) => {
+            timeout = setTimeout(() => reject(new Error('La vérification Android a dépassé le délai. Réessayez.')), 15000);
+          })
+        ]);
+        if (!current(version) || checking !== androidInspection || document.visibilityState === 'hidden') return;
+        if (!result || ['precise', 'approximate', 'background', 'locationEnabled', 'notificationsEnabled']
+            .some(key => typeof result[key] !== 'boolean')) {
+          throw new Error('La réponse Android est incomplète. Mettez l’application à jour et réessayez.');
+        }
+        androidStatus.textContent = [
+          result.locationEnabled ? 'Localisation du téléphone : activée.' : 'Localisation du téléphone : désactivée.',
+          result.precise ? 'Localisation : précise.' : result.approximate ? 'Localisation : approximative.' : 'Localisation : non autorisée.',
+          result.background ? 'Localisation en arrière-plan : autorisée.' : 'Localisation en arrière-plan : non autorisée.',
+          result.notificationsEnabled ? 'Notifications Android : activées.' : 'Notifications Android : désactivées.'
+        ].map(translate).join(' ');
+      } catch (error) {
+        if (current(version) && checking === androidInspection && document.visibilityState !== 'hidden') {
+          const message = typeof error?.message === 'string' && error.message
+            ? error.message : 'La vérification Android est indisponible.';
+          androidStatus.textContent = translate('Vérification Android impossible :') + ' ' + translate(message);
+        }
+      } finally {
+        clearTimeout(timeout);
+        if (current(version) && checking === androidInspection) {
+          androidInspectBusy = false;
+          updateControls();
+        }
+      }
+    });
 
     consentConfirmation.addEventListener('change', updateControls);
     target.addEventListener('change', () => {

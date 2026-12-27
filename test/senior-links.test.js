@@ -37,6 +37,7 @@ let beforePushInsert = null;
 let beforePushLanguageUpdate = null;
 let beforePushDelete = null;
 let failCareHistoryInsert = false;
+let failRegistrationLocationConsent = false;
 let schemaSql;
 const wellbeingAdvisoryLockKeys = [];
 
@@ -45,6 +46,9 @@ before(async () => {
   await db.waitReady;
   pg.Pool = class {
     async query(sql, values) {
+      if (failRegistrationLocationConsent && sql.includes('INSERT INTO app_lost_person_consent')) {
+        throw new Error('test registration location consent failure');
+      }
       if (failCareHistoryInsert && sql.includes('INSERT INTO establishment_care_consultations')) {
         throw new Error('test care history write failure');
       }
@@ -152,6 +156,71 @@ async function register(email, role, isLegalGuardian = false) {
   assert.equal(result.status, 201, JSON.stringify(result.data));
   return result.data;
 }
+
+test('lost-person registration agreement is optional, versioned and grants no automatic access', async () => {
+  const { LOST_PERSON_WEB_CONSENT_VERSION: version } = require('../lost-person-feature');
+  const payload = {
+    name: 'Inscription localisation', password: 'a-test-password-123', role: 'senior',
+    birthDate: SAFE_BIRTH_DATE, postalAddress: TEST_ADDRESS,
+    acceptedTerms: true, acceptedTermsVersion: TERMS_VERSION
+  };
+  const submit = (email, extra = {}) => request('/api/auth/register', { body: { ...payload, email, ...extra } });
+  for (const choice of [undefined, false, true]) {
+    const email = `location-registration-${choice}@example.test`;
+    const result = await submit(email, {
+      locationSharingConsent: choice,
+      ...(choice ? { locationSharingConsentVersion: version } : {})
+    });
+    assert.equal(result.status, 201);
+    const user = result.data;
+    const consent = await request('/api/lost-person/consent', { user });
+    assert.equal(consent.data.consented, choice === true);
+    const { rows } = await db.query(
+      `SELECT (SELECT COUNT(*) FROM app_lost_person_events WHERE senior_user_id = $1)::int AS events,
+              (SELECT COUNT(*) FROM app_lost_person_allowed_recipients WHERE senior_user_id = $1)::int AS recipients`,
+      [user.user.id]
+    );
+    assert.deepEqual(rows[0], { events: 0, recipients: 0 });
+    if (choice) {
+      const stored = await db.query('SELECT consent_version, consented_at FROM app_lost_person_consent WHERE senior_user_id = $1', [user.user.id]);
+      assert.equal(stored.rows[0].consent_version, version);
+      assert.ok(stored.rows[0].consented_at);
+      assert.equal((await request('/api/lost-person/consent', {
+        user, method: 'PUT', body: { consented: false, consentVersion: version }
+      })).status, 200);
+      assert.equal((await request('/api/lost-person/consent', { user })).data.consented, false);
+    }
+  }
+  for (const [index, extra] of [
+    { locationSharingConsent: 'true', locationSharingConsentVersion: version },
+    { locationSharingConsent: true },
+    { locationSharingConsent: true, locationSharingConsentVersion: 'old-choice' },
+    { role: 'aidant', locationSharingConsent: true, locationSharingConsentVersion: version }
+  ].entries()) {
+    const email = `invalid-location-registration-${index}@example.test`;
+    assert.equal((await submit(email, extra)).status, 400);
+    assert.equal((await db.query('SELECT id FROM app_users WHERE email = $1', [email])).rows.length, 0);
+  }
+});
+
+test('lost-person registration consent failure rolls back account creation', async () => {
+  const { LOST_PERSON_WEB_CONSENT_VERSION: version } = require('../lost-person-feature');
+  const email = 'location-registration-rollback@example.test';
+  failRegistrationLocationConsent = true;
+  try {
+    const result = await request('/api/auth/register', { body: {
+      name: 'Inscription interrompue', email, password: 'a-test-password-123', role: 'senior',
+      birthDate: SAFE_BIRTH_DATE, postalAddress: TEST_ADDRESS,
+      acceptedTerms: true, acceptedTermsVersion: TERMS_VERSION,
+      locationSharingConsent: true, locationSharingConsentVersion: version
+    } });
+    assert.equal(result.status, 500);
+    assert.equal((await db.query('SELECT id FROM app_users WHERE email = $1', [email])).rows.length, 0);
+    assert.equal((await db.query("SELECT id FROM senior_profiles WHERE name = 'Inscription interrompue'")).rows.length, 0);
+  } finally {
+    failRegistrationLocationConsent = false;
+  }
+});
 
 test('lost-person web mode does not enable unfinished Android device routes', async () => {
   const senior = await register('lost-person-disabled@example.test', 'senior');
@@ -2185,17 +2254,26 @@ test('establishment registration documents are private, replaceable and removed 
   const readonly = await register('establishment-doc-read@example.test', 'senior');
   const url = '/api/establishment/registration-document';
   const adminUrl = `/api/admin/establishments/${owner.user.id}/registration-document`;
-  const put = async (user, country, content, type = 'application/pdf') => fetch(
+  const put = async (user, country, content, type = 'application/pdf', fileName) => fetch(
     `${baseUrl}${url}?country=${encodeURIComponent(country)}`, {
-      method: 'PUT', headers: { Authorization: `Bearer ${user.token}`, 'Content-Type': type }, body: content
+      method: 'PUT', headers: { Authorization: `Bearer ${user.token}`, 'Content-Type': type,
+        ...(fileName !== undefined ? { 'X-Document-Name': encodeURIComponent(fileName) } : {}) }, body: content
     });
   const pdf = Buffer.from('%PDF-1.4\njustificatif');
   assert.equal((await put(owner, '', pdf)).status, 400);
   assert.equal((await put(owner, 'France', Buffer.from('not a pdf'))).status, 400);
   assert.equal((await put(owner, 'France', pdf, 'text/plain')).status, 400);
   assert.equal((await put(senior, 'France', pdf)).status, 403);
-  assert.equal((await put(owner, 'Belgique', pdf)).status, 200);
+  assert.equal((await put(owner, 'Belgique', pdf, 'application/pdf', '../document.pdf')).status, 400);
+  assert.equal((await put(owner, 'Belgique', pdf, 'application/pdf', 'a'.repeat(256))).status, 400);
+  assert.equal((await put(owner, 'Belgique', pdf, 'application/pdf', 'registre-équipe.pdf')).status, 200);
   assert.equal((await request(url, { user: owner })).data.document.country, 'Belgique');
+  const metadata = (await request(url, { user: owner })).data.document;
+  assert.equal(metadata.file_name, 'registre-équipe.pdf');
+  assert.equal(metadata.verification_status, 'pending');
+  assert.equal(metadata.verified_at, null);
+  assert.equal(metadata.verified_by, undefined);
+  assert.ok(Number.isFinite(Date.parse(metadata.uploaded_at)));
   assert.equal((await request(url, { user: other })).data.document, null);
   assert.equal((await request(url, { user: senior })).status, 403);
   assert.equal((await fetch(`${baseUrl}${adminUrl}`, { headers: { Authorization: `Bearer ${senior.token}`, 'X-Admin-Access-Code': adminCode } })).status, 403);
@@ -2209,9 +2287,32 @@ test('establishment registration documents are private, replaceable and removed 
   const first = (await list()).data.establishments.find(item => item.id === owner.user.id);
   assert.equal(first.registration_country, 'Belgique');
   assert.equal(first.active, false);
+  assert.equal(first.registration_document_name, 'registre-équipe.pdf');
+  const verificationUrl = `${adminUrl}/verification`;
+  const verification = { revision: first.registration_document_revision, status: 'approved', confirmed: true };
+  for (const body of [{ ...verification, confirmed: false }, { ...verification, status: 'pending' }, { ...verification, revision: 'invalid' }]) {
+    assert.equal((await request(verificationUrl, { user: admin, admin: true, method: 'PATCH', body })).status, 400);
+  }
+  for (const user of [owner, other, readonly]) {
+    assert.equal((await request(verificationUrl, { user, admin: true, method: 'PATCH', body: verification })).status, 403);
+  }
+  const verified = await request(verificationUrl, { user: admin, admin: true, method: 'PATCH', body: verification });
+  assert.equal(verified.status, 200);
+  const approved = (await request(url, { user: owner })).data.document;
+  assert.equal(approved.verification_status, 'approved');
+  assert.ok(Number.isFinite(Date.parse(approved.verified_at)));
+  assert.equal((await db.query('SELECT verified_by FROM establishment_registration_documents WHERE user_id = $1', [owner.user.id])).rows[0].verified_by, admin.user.id);
+  assert.equal((await list()).data.establishments.find(item => item.id === owner.user.id).active, false);
   assert.equal((await put(owner, 'France', pdf)).status, 200);
   const second = (await list()).data.establishments.find(item => item.id === owner.user.id);
+  assert.equal(second.registration_document_name, null);
+  assert.equal(second.registration_document_verification_status, 'pending');
+  assert.equal(second.registration_document_verified_at, null);
   assert.notEqual(first.registration_document_revision, second.registration_document_revision);
+  assert.equal((await request(verificationUrl, { user: admin, admin: true, method: 'PATCH', body: verification })).status, 409);
+  assert.equal((await request(verificationUrl, { user: admin, admin: true, method: 'PATCH',
+    body: { ...verification, revision: second.registration_document_revision, status: 'rejected' } })).status, 200);
+  assert.equal((await request(url, { user: owner })).data.document.verification_status, 'rejected');
   assert.equal((await request(adminUrl, { user: admin, admin: true, method: 'DELETE', body: { revision: first.registration_document_revision } })).status, 409);
   assert.equal((await request(adminUrl, { user: admin, admin: true, method: 'DELETE', body: { revision: second.registration_document_revision } })).status, 200);
   assert.equal((await request(url, { user: owner })).data.document, null);

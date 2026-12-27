@@ -188,6 +188,8 @@ test('staff are directed to their establishment, and unknown profiles do not sel
   assert.equal(staff.element('self-registration-choice').hidden, true);
   assert.equal(staff.element('staff-login-help').hidden, false);
   assert.equal(staff.element('reg-role').value, '');
+  assert.equal(staff.element('login-section').style.display, 'none');
+  assert.equal(staff.element('resident-login-section').style.display, 'block');
 
   const invalid = createApp();
   invalid.storage.delete('generation-liaison-mobile-session');
@@ -371,8 +373,9 @@ test('resident sign-in ignores duplicate submissions and restores the button', a
     vm.runInNewContext(source.slice(start, end), context);
     const event = { preventDefault() {}, currentTarget: form };
     const first = form.submit(event);
+    event.currentTarget = null;
     assert.equal(button.disabled, true);
-    await form.submit(event);
+    await form.submit({ preventDefault() {}, currentTarget: form });
     assert.equal(requests.length, 1);
     assert.equal(requests[0].credentials.firstName, 'Jeanne');
     assert.equal(requests[0].credentials.identifier, 'id');
@@ -391,10 +394,12 @@ function createResidentPasswordChange(phase) {
   const pending = new Promise((resolve, reject) => { finish = resolve; fail = reject; });
   const storage = new Map([['session', 'old-token']]);
   const requests = [], toasts = [];
-  const status = { textContent: '' }, button = { disabled: false };
+  const status = { textContent: '' }, button = { disabled: false, textContent: 'Enregistrer mon nouveau mot de passe' };
   const form = {
     addEventListener: (_, listener) => { handler = listener; },
     querySelector: () => button,
+    setAttribute(name, value) { this[name] = value; },
+    removeAttribute(name) { delete this[name]; },
     reset() { this.resets = (this.resets || 0) + 1; }
   };
   const nodes = {
@@ -449,7 +454,12 @@ function createResidentPasswordChange(phase) {
   };
   vm.runInNewContext(extract("    document.getElementById('resident-password-form').addEventListener", '    async function deciderPartageInitial(consented)'), context);
   return { context, storage, requests, toasts, status, form, button, started, finish, fail, result,
-    submit: () => handler({ preventDefault() {}, currentTarget: form }) };
+    submit: () => {
+      let currentTarget = form;
+      const operation = handler({ preventDefault() {}, get currentTarget() { return currentTarget; } });
+      currentTarget = null;
+      return operation;
+    } };
 }
 
 test('a late temporary-password change cannot replace a newer session', async () => {
@@ -487,6 +497,22 @@ test('temporary-password change installs the rotated session and checks consent'
   assert.equal(app.requests[1].options.headers.Authorization, 'Bearer rotated-token');
   assert.equal(app.form.resets, 1);
   assert.equal(app.button.disabled, false);
+  assert.equal(app.button.textContent, 'Enregistrer mon nouveau mot de passe');
+  assert.equal(app.form['aria-busy'], undefined);
+});
+
+test('temporary-password errors release the form and permit another attempt', async () => {
+  const app = createResidentPasswordChange('failure');
+  const changing = app.submit();
+  await app.started;
+  app.fail(new Error('Mot de passe provisoire incorrect ou accès indisponible.'));
+  await changing;
+  assert.match(app.status.textContent, /Mot de passe provisoire incorrect/);
+  assert.equal(app.button.disabled, false);
+  assert.equal(app.button.textContent, 'Enregistrer mon nouveau mot de passe');
+  assert.equal(app.form['aria-busy'], undefined);
+  await app.submit();
+  assert.equal(app.requests.length, 2);
 });
 
 test('a stale resident view cannot change the password of another session', async () => {

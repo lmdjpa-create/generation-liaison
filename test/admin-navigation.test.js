@@ -13,6 +13,66 @@ test('administrator can open the public outings agenda without sharing the sessi
   assert.match(source.slice(start, end), /<a class="button secondary public-agenda-link" href="https:\/\/lmdjpa-create\.github\.io\/generation-liaison\/\?application=https%3A%2F%2Fgeneration-liaison\.fr" target="_blank" rel="noopener noreferrer">Agenda des sorties<\/a>/);
 });
 
+test('document review displays metadata and submits only an explicit decision for its revision', {
+  skip: !browserPath, timeout: 60000
+}, async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('    async function loadEstablishments()');
+  const end = source.indexOf('    let externalProfessionals', start);
+  const html = `<!doctype html><html><body><table><tbody id="establishments-body"></tbody></table><p id="status"></p>
+    <script>
+      window.canManage = true; window.reviewRequests = [];
+      window.record = { id: 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa', account_name: 'Entreprise exemple',
+        account_email: 'exemple@example.test', account_active: true, active: false, user_count: 10,
+        registration_country: 'France', registration_document_name: '<registre>.pdf',
+        registration_document_uploaded_at: '2026-12-27T08:00:00Z',
+        registration_document_revision: 'bbbbbbbb-bbbb-4bbb-abbb-bbbbbbbbbbbb',
+        registration_document_verification_status: 'pending' };
+      window.generationLiaisonTranslate = text => text;
+      window.generationLiaisonTranslateError = text => text;
+      function adminCan() { return window.canManage; }
+      function addCell(row, text) { const cell = document.createElement('td'); cell.textContent = text || '—'; row.append(cell); return cell; }
+      function addContactCell(row, phone, email) { return addCell(row, [phone, email].filter(Boolean).join(' ')); }
+      function createEstablishmentAccountForm() { return document.createElement('form'); }
+      function establishmentTariff() { return 'Grille indicative'; }
+      function formatDate(value) { return new Date(value).toLocaleString('fr-FR'); }
+      function setStatus(text) { document.getElementById('status').textContent = text; }
+      async function adminRequest(url, options) {
+        if (!options) return { establishments: [window.record] };
+        window.reviewRequests.push({ url, options });
+        window.record.registration_document_verification_status = options.body.status;
+        window.record.registration_document_verified_at = '2026-12-27T09:00:00Z';
+        return {};
+      }
+      ${source.slice(start, end)}
+      loadEstablishments();
+    </script></body></html>`;
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`, "document.querySelector('#establishments-body select')");
+    assert.match(await page.text('#establishments-body'), /<registre>\.pdf/);
+    assert.match(await page.text('#establishments-body'), /Reçu le : .*2026/);
+    assert.match(await page.text('#establishments-body'), /En attente de vérification/);
+    assert.equal(await page.evaluate('window.reviewRequests.length'), 0);
+    await page.evaluate(`document.querySelector('.admin-info').open = true;
+      document.querySelector('select').value = 'approved';
+      document.querySelector('select').closest('form').querySelector('button').id = 'save-review'`);
+    await page.click('#save-review');
+    assert.equal(await page.evaluate('window.reviewRequests.length'), 0);
+    await page.click('#establishments-body input[type="checkbox"]');
+    await page.click('#save-review');
+    await page.wait("document.getElementById('establishments-body').textContent.includes('Vérification validée')");
+    const request = await page.evaluate('window.reviewRequests[0]');
+    assert.equal(request.url, '/api/admin/establishments/aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa/registration-document/verification');
+    assert.deepEqual(request.options.body, { revision: 'bbbbbbbb-bbbb-4bbb-abbb-bbbbbbbbbbbb', status: 'approved', confirmed: true });
+    await page.evaluate('window.canManage = false; loadEstablishments()');
+    await page.wait("document.querySelector('select').disabled");
+    assert.equal(await page.evaluate("document.querySelector('select').closest('form').querySelector('button').disabled"), true);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('administrator space checks do not contain the health-record mockup', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
   const start = source.indexOf('<section class="panel" data-section="demo"');
