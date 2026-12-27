@@ -37,6 +37,7 @@ let beforePushInsert = null;
 let beforePushLanguageUpdate = null;
 let beforePushDelete = null;
 let failCareHistoryInsert = false;
+let failAccountAuditInsert = false;
 let failRegistrationLocationConsent = false;
 let schemaSql;
 const wellbeingAdvisoryLockKeys = [];
@@ -51,6 +52,9 @@ before(async () => {
       }
       if (failCareHistoryInsert && sql.includes('INSERT INTO establishment_care_consultations')) {
         throw new Error('test care history write failure');
+      }
+      if (failAccountAuditInsert && sql.includes('INSERT INTO establishment_account_audit')) {
+        throw new Error('test account audit write failure');
       }
       if (sql.includes('pg_advisory_xact_lock')) {
         wellbeingAdvisoryLockKeys.push(values[0]);
@@ -2427,6 +2431,13 @@ test('director-created resident signs in without email and must change the tempo
   assert.equal((await request('/api/auth/resident-login', { body: { ...credentials, password: 'second-provisoire-123' } })).status, 200);
 
   const statusPath = `/api/establishment/residents/${created.data.id}/status`;
+  failAccountAuditInsert = true;
+  try {
+    assert.equal((await request(statusPath, { user: director, method: 'PATCH', body: { active: false } })).status, 500);
+    assert.equal((await db.query('SELECT is_active FROM app_users WHERE id = $1', [created.data.id])).rows[0].is_active, true);
+  } finally {
+    failAccountAuditInsert = false;
+  }
   const invalidStatus = await request(statusPath, { user: director, method: 'PATCH', body: { active: 'false' } });
   assert.equal(invalidStatus.status, 400, JSON.stringify(invalidStatus.data));
   assert.equal((await request(statusPath, { user: other, method: 'PATCH', body: { active: false } })).status, 404);
@@ -2451,6 +2462,13 @@ test('director-created resident signs in without email and must change the tempo
   assert.equal((await request('/api/auth/resident-login', {
     body: { ...credentials, password: 'second-provisoire-123' }
   })).status, 200);
+  const audit = await request('/api/establishment/account-audit', { user: director });
+  assert.equal(audit.status, 200, JSON.stringify(audit.data));
+  assert.deepEqual(audit.data.events.map(event => event.action), ['reactivate', 'suspend', 'reset_password', 'create']);
+  assert.ok(audit.data.events.every(event => event.targetName === 'Camille Exemple'));
+  assert.ok(!JSON.stringify(audit.data).includes('provisoire'));
+  assert.equal((await request('/api/establishment/account-audit', { user: other })).data.events.length, 0);
+  assert.equal((await request(`/api/establishment/account-audit?before=${audit.data.events[1].id}`, { user: other })).status, 400);
 });
 
 test('establishment access managers are limited to account management', async () => {
@@ -2499,10 +2517,26 @@ test('establishment access managers are limited to account management', async ()
   assert.equal(residents.data.residents[0].roomNumber, undefined);
   assert.equal(residents.data.residents[0].floor, undefined);
   assert.equal(residents.data.residents[0].wing, undefined);
+  assert.equal(residents.data.residents[0].careConsent, undefined);
   assert.equal((await request('/api/establishment/staff', { user: manager })).data.staff.length, 2);
   assert.equal((await request('/api/establishment/residents', {
     user: manager, body: { ...managerDetails, firstName: 'Nouvelle' }
   })).status, 201);
+  const accountEvents = await request('/api/establishment/account-audit', { user: director });
+  assert.equal(accountEvents.status, 200);
+  assert.ok(accountEvents.data.events.some(event => event.targetName === 'Nouvelle Accès' && event.actorName === 'Gestionnaire Accès'));
+  await db.query(
+    `INSERT INTO establishment_account_audit (id, establishment_user_id, target_user_id, actor_user_id, action)
+     SELECT gen_random_uuid(), $1, $2, $3, 'reset_password' FROM generate_series(1, 101)`,
+    [director.user.id, residentCreated.data.id, manager.user.id]
+  );
+  const firstPage = await request('/api/establishment/account-audit', { user: director });
+  assert.equal(firstPage.data.events.length, 100);
+  assert.ok(firstPage.data.nextCursor);
+  const secondPage = await request(`/api/establishment/account-audit?before=${firstPage.data.nextCursor}`, { user: director });
+  assert.equal(secondPage.status, 200);
+  const ids = [...firstPage.data.events, ...secondPage.data.events].map(event => event.id);
+  assert.equal(ids.length, new Set(ids).size);
   assert.equal((await request('/api/establishment/staff', {
     user: manager, body: { ...managerDetails, firstName: 'Autre', staffAccessRole: 'access_manager' }
   })).status, 403);
@@ -2511,6 +2545,8 @@ test('establishment access managers are limited to account management', async ()
     '/api/care/residents',
     '/api/care/entries',
     '/api/messages/inbox',
+    '/api/establishment/account-audit',
+    '/api/establishment/consent-audit',
     '/api/establishment/announcements/recipients'
   ]) {
     assert.equal((await request(path, { user: manager })).status, 403, path);
@@ -2539,6 +2575,14 @@ test('establishment access managers are limited to account management', async ()
   assert.equal(demotedLogin.data.user.establishmentStaffRole, 'care');
   assert.equal((await request('/api/establishment/residents', { user: demotedLogin.data })).status, 403);
   assert.equal((await request('/api/care/residents', { user: demotedLogin.data })).status, 200);
+  assert.equal((await request(`/api/admin/accounts/${manager.user.id}/closure`, {
+    user: admin, admin: true, body: { confirmed: true, reason: 'Traitement administratif documenté' }
+  })).status, 201);
+  assert.equal((await db.query('SELECT id FROM establishment_account_audit WHERE target_user_id = $1 OR actor_user_id = $1', [manager.user.id])).rows.length, 0);
+  assert.ok((await db.query(
+    `SELECT id FROM establishment_account_audit WHERE establishment_user_id = $1 AND target_user_id = $2 AND actor_user_id IS NULL`,
+    [director.user.id, residentCreated.data.id]
+  )).rows.length > 0);
 });
 
 test('establishment care requires consent and isolates staff, family messages and private notes', async () => {
@@ -2610,7 +2654,14 @@ test('establishment care requires consent and isolates staff, family messages an
   assert.equal((await request('/api/care/consent', { user: guardian, seniorId: resident.user.seniorId, body: { consented: true } })).status, 200);
   assert.equal((await request('/api/care/consent', { user: guardian, seniorId: resident.user.seniorId, body: { consented: false } })).status, 200);
   assert.equal((await request('/api/care/consent', { user: resident })).data.establishment.decided, true);
+  assert.equal((await request('/api/establishment/residents', { user: owner })).data.residents[0].careConsent, 'refused');
   assert.equal((await request('/api/care/consent', { user: resident, body: { consented: true } })).status, 200);
+  assert.equal((await request('/api/establishment/residents', { user: owner })).data.residents[0].careConsent, 'granted');
+  const decisions = await request('/api/establishment/consent-audit', { user: owner });
+  assert.equal(decisions.status, 200, JSON.stringify(decisions.data));
+  assert.deepEqual(decisions.data.events.map(event => event.action), ['consent', 'revoke', 'consent']);
+  assert.equal((await request('/api/establishment/consent-audit', { user: outsider })).data.events.length, 0);
+  assert.equal((await request(`/api/establishment/consent-audit?before=${decisions.data.events[1].id}`, { user: outsider })).status, 400);
   assert.equal((await request('/api/care/residents', { user: staff })).data.residents.length, 1);
   assert.deepEqual((await request('/api/care/residents', { user: staff })).data.residents.map(person => [person.roomNumber, person.floor, person.wing]), [['14A', 'RDC', null]]);
   assert.equal((await request('/api/contacts', { user: staff })).data.contacts[0].roomNumber, '14A');
@@ -2725,6 +2776,8 @@ test('establishment care requires consent and isolates staff, family messages an
   })).status, 200);
   assert.equal((await db.query('SELECT id FROM establishment_care_entries WHERE resident_user_id = $1', [residentId])).rows.length, 0);
   assert.equal((await db.query('SELECT id FROM establishment_care_audit WHERE resident_user_id = $1', [residentId])).rows.length, 0);
+  assert.equal((await db.query('SELECT id FROM establishment_account_audit WHERE target_user_id = $1', [residentId])).rows.length, 0);
+  assert.equal((await request('/api/establishment/consent-audit', { user: owner })).data.events.length, 0);
   assert.ok((await db.query('SELECT id FROM establishment_care_consultations WHERE resident_user_id = $1', [residentId])).rows.length >= 108);
 });
 

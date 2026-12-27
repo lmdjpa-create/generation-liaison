@@ -4,7 +4,7 @@ const path = require('path');
 const { createHash, randomBytes, randomUUID, timingSafeEqual } = require('node:crypto');
 const { databaseCapacity, readContainerMemory } = require('./resource-capacity');
 const { Pool } = require('pg');
-const { AuthError, createAuthService, TERMS_VERSION, validateTabletSettings, validateResidentLocation } = require('./auth');
+const { AuthError, createAuthService, TERMS_VERSION, validateTabletSettings, validateResidentLocation, lockAuditActor } = require('./auth');
 const { reviewAccountClosure } = require('./account-closure-review');
 const { isAiProviderConfigured } = require('./ai-provider');
 const { getServiceDistance } = require('./distance');
@@ -315,6 +315,7 @@ function requireAuth(req, res, next) {
         (['GET', 'POST'].includes(req.method) && req.path === '/api/establishment/contacts') ||
         (['PUT', 'DELETE'].includes(req.method) && /^\/api\/establishment\/contacts\/[0-9a-f-]+$/i.test(req.path)) ||
         (['GET', 'POST'].includes(req.method) && req.path === '/api/establishment/residents') ||
+        (req.method === 'GET' && ['/api/establishment/account-audit', '/api/establishment/consent-audit'].includes(req.path)) ||
         (req.method === 'PATCH' && /^\/api\/establishment\/residents\/[0-9a-f-]+\/status$/i.test(req.path)) ||
         (req.method === 'GET' && /^\/api\/establishment\/residents\/[0-9a-f-]+\/care-history$/i.test(req.path)) ||
         (req.method === 'PUT' && /^\/api\/establishment\/residents\/[0-9a-f-]+\/location$/i.test(req.path)) ||
@@ -5129,18 +5130,89 @@ app.delete('/api/establishment/contacts/:id', requireAuth, async (req, res) => {
   }
 });
 
+app.get(['/api/establishment/account-audit', '/api/establishment/consent-audit'], requireAuth, async (req, res) => {
+  if (req.authUser.role !== 'establishment') {
+    return res.status(403).json({ error: 'Accès réservé au Directeur.' });
+  }
+  const before = req.query.before;
+  if (before !== undefined && !isValidUuid(before)) {
+    return res.status(400).json({ error: 'Repère du registre invalide.' });
+  }
+  const accountAudit = req.path.endsWith('/account-audit');
+  const table = accountAudit ? 'establishment_account_audit' : 'establishment_care_audit';
+  const targetColumn = accountAudit ? 'target_user_id' : 'resident_user_id';
+  const actorColumn = accountAudit ? 'actor_user_id' : 'user_id';
+  const actionFilter = accountAudit ? '' : "AND event.action IN ('consent', 'revoke')";
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const owner = await client.query(
+      `SELECT id FROM app_users WHERE id = $1 AND role = 'establishment'
+       AND is_active AND establishment_subscription_active FOR SHARE`, [req.authUser.id]
+    );
+    if (!owner.rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'Établissement ou abonnement inactif.' });
+    }
+    if (before) {
+      const cursor = await client.query(
+        `SELECT event.id FROM ${table} event
+         JOIN establishment_resident_accounts account ON account.resident_user_id = event.${targetColumn}
+           AND account.establishment_user_id = event.establishment_user_id
+         WHERE event.id = $1 AND event.establishment_user_id = $2 ${actionFilter}`,
+        [before, req.authUser.id]
+      );
+      if (!cursor.rows.length) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'Repère du registre invalide.' });
+      }
+    }
+    const { rows } = await client.query(
+      `SELECT event.id, event.action, ${accountAudit ? 'event.detail' : 'NULL::varchar AS detail'},
+              event.created_at AS "createdAt", target.name AS "targetName", target.role AS "targetRole",
+              actor.name AS "actorName"
+       FROM ${table} event
+       JOIN establishment_resident_accounts account ON account.resident_user_id = event.${targetColumn}
+         AND account.establishment_user_id = event.establishment_user_id
+       JOIN app_users target ON target.id = event.${targetColumn}
+       LEFT JOIN app_users actor ON actor.id = event.${actorColumn}
+       WHERE event.establishment_user_id = $1 ${actionFilter}
+         AND ($2::uuid IS NULL OR (event.created_at, event.id) <
+           (SELECT created_at, id FROM ${table} WHERE id = $2))
+       ORDER BY event.created_at DESC, event.id DESC LIMIT 101`,
+      [req.authUser.id, before || null]
+    );
+    await client.query('COMMIT');
+    const events = rows.slice(0, 100);
+    res.set('Cache-Control', 'private, no-store').json({
+      events, nextCursor: rows.length > 100 ? events[events.length - 1].id : null
+    });
+  } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    sendApiError(res, error, 'Impossible de charger le registre.');
+  } finally {
+    if (client) client.release();
+  }
+});
+
 app.get('/api/establishment/residents', requireAuth, async (req, res) => {
   try {
     const context = await getEstablishmentAccountManagementContext(req.authUser);
     if (!context) return res.status(403).json({ error: 'Accès réservé à la gestion des comptes de l’établissement.' });
     const { rows } = await pool.query(
       `SELECT u.id, u.name, u.first_name, u.last_name, u.is_active AS active, account.identifier,
-              u.room_number AS "roomNumber", u.floor, u.wing
+              u.room_number AS "roomNumber", u.floor, u.wing,
+              CASE WHEN consent.revoked_at IS NOT NULL THEN 'refused'
+                   WHEN consent.consented_at IS NOT NULL THEN 'granted'
+                   ELSE 'undecided' END AS "careConsent"
        FROM establishment_resident_accounts account JOIN app_users u ON u.id = account.resident_user_id
+       LEFT JOIN establishment_care_consent consent ON consent.resident_user_id = u.id
+         AND consent.establishment_user_id = account.establishment_user_id
        WHERE account.establishment_user_id = $1 AND u.role = 'senior' ORDER BY u.is_active DESC, u.name, u.id`,
       [context.ownerId]
     );
-    const residents = context.isDirector ? rows : rows.map(({ roomNumber, floor, wing, ...resident }) => resident);
+    const residents = context.isDirector ? rows : rows.map(({ roomNumber, floor, wing, careConsent, ...resident }) => resident);
     res.set('Cache-Control', 'no-store').json({ residents });
   } catch (error) {
     sendApiError(res, error, 'Impossible de charger les accès résidents.');
@@ -5151,7 +5223,7 @@ app.post('/api/establishment/residents', requireAuth, async (req, res) => {
   try {
     const context = await getEstablishmentAccountManagementContext(req.authUser);
     if (!context) return res.status(403).json({ error: 'Accès réservé à la gestion des comptes de l’établissement.' });
-    const resident = await authService.createEstablishmentResident(context.ownerId, req.body || {});
+    const resident = await authService.createEstablishmentResident(context.ownerId, req.body || {}, 'senior', 'care', req.authUser.id);
     res.set('Cache-Control', 'no-store').status(201).json(resident);
   } catch (error) {
     sendApiError(res, error, 'Impossible de créer l’accès résident.');
@@ -5183,8 +5255,14 @@ app.patch('/api/establishment/residents/:id/status', requireAuth, async (req, re
       return res.status(404).json({ error: 'Compte introuvable ou abonnement inactif.' });
     }
     if (rows[0].is_active !== req.body.active) {
+      await lockAuditActor(client, req.authUser.id);
       await client.query('UPDATE app_users SET is_active = $2 WHERE id = $1', [req.params.id, req.body.active]);
       if (!req.body.active) await client.query('DELETE FROM app_sessions WHERE user_id = $1', [req.params.id]);
+      await client.query(
+        `INSERT INTO establishment_account_audit (id, establishment_user_id, target_user_id, actor_user_id, action)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [randomUUID(), context.ownerId, req.params.id, req.authUser.id, req.body.active ? 'reactivate' : 'suspend']
+      );
     }
     await client.query('COMMIT');
     res.set('Cache-Control', 'private, no-store').json({ active: req.body.active });
@@ -5233,7 +5311,7 @@ app.post('/api/establishment/residents/:id/reset-password', requireAuth, async (
   try {
     const context = await getEstablishmentAccountManagementContext(req.authUser);
     if (!context) return res.status(403).json({ error: 'Accès réservé à la gestion des comptes de l’établissement.' });
-    await authService.resetEstablishmentResidentPassword(context.ownerId, req.params.id, req.body?.password);
+    await authService.resetEstablishmentResidentPassword(context.ownerId, req.params.id, req.body?.password, 'senior', req.authUser.id);
     res.json({ reset: true });
   } catch (error) {
     sendApiError(res, error, 'Impossible de réinitialiser ce mot de passe.');
@@ -5269,7 +5347,7 @@ app.post('/api/establishment/staff', requireAuth, async (req, res) => {
       return res.status(403).json({ error: 'Seul le Directeur peut attribuer le rôle gestionnaire des accès.' });
     }
     const staff = await authService.createEstablishmentResident(
-      context.ownerId, req.body || {}, 'staff', staffAccessRole
+      context.ownerId, req.body || {}, 'staff', staffAccessRole, req.authUser.id
     );
     res.set('Cache-Control', 'no-store').status(201).json(staff);
   } catch (error) {
@@ -5282,7 +5360,7 @@ app.post('/api/establishment/staff/:id/reset-password', requireAuth, async (req,
   try {
     const context = await getEstablishmentAccountManagementContext(req.authUser);
     if (!context) return res.status(403).json({ error: 'Accès réservé à la gestion des comptes de l’établissement.' });
-    await authService.resetEstablishmentResidentPassword(context.ownerId, req.params.id, req.body?.password, 'staff');
+    await authService.resetEstablishmentResidentPassword(context.ownerId, req.params.id, req.body?.password, 'staff', req.authUser.id);
     res.json({ reset: true });
   } catch (error) {
     sendApiError(res, error, 'Impossible de réinitialiser ce mot de passe.');
@@ -5308,8 +5386,14 @@ app.post('/api/establishment/staff/:id/disable', requireAuth, async (req, res) =
       await client.query('ROLLBACK');
       return res.status(404).json({ error: 'Compte introuvable ou abonnement inactif.' });
     }
+    await lockAuditActor(client, req.authUser.id);
     await client.query('UPDATE app_users SET is_active = FALSE WHERE id = $1', [req.params.id]);
     await client.query('DELETE FROM app_sessions WHERE user_id = $1', [req.params.id]);
+    await client.query(
+      `INSERT INTO establishment_account_audit (id, establishment_user_id, target_user_id, actor_user_id, action)
+       VALUES ($1, $2, $3, $4, 'suspend')`,
+      [randomUUID(), req.authUser.id, req.params.id, req.authUser.id]
+    );
     await client.query('COMMIT');
     res.json({ disabled: true });
   } catch (error) {
@@ -5345,8 +5429,14 @@ app.patch('/api/establishment/staff/:id/status', requireAuth, async (req, res) =
       return res.status(404).json({ error: 'Compte introuvable ou abonnement inactif.' });
     }
     if (rows[0].is_active !== req.body.active) {
+      await lockAuditActor(client, req.authUser.id);
       await client.query('UPDATE app_users SET is_active = $2 WHERE id = $1', [req.params.id, req.body.active]);
       if (!req.body.active) await client.query('DELETE FROM app_sessions WHERE user_id = $1', [req.params.id]);
+      await client.query(
+        `INSERT INTO establishment_account_audit (id, establishment_user_id, target_user_id, actor_user_id, action)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [randomUUID(), context.ownerId, req.params.id, req.authUser.id, req.body.active ? 'reactivate' : 'suspend']
+      );
     }
     await client.query('COMMIT');
     res.set('Cache-Control', 'private, no-store').json({ active: req.body.active });
@@ -5382,11 +5472,17 @@ app.patch('/api/establishment/staff/:id/role', requireAuth, async (req, res) => 
       return res.status(404).json({ error: 'Compte introuvable ou abonnement inactif.' });
     }
     if (rows[0].staff_access_role !== req.body.accessRole) {
+      await lockAuditActor(client, req.authUser.id);
       await client.query(
         'UPDATE establishment_resident_accounts SET staff_access_role = $2 WHERE resident_user_id = $1',
         [req.params.id, req.body.accessRole]
       );
       await client.query('DELETE FROM app_sessions WHERE user_id = $1', [req.params.id]);
+      await client.query(
+        `INSERT INTO establishment_account_audit (id, establishment_user_id, target_user_id, actor_user_id, action, detail)
+         VALUES ($1, $2, $3, $4, 'role_change', $5)`,
+        [randomUUID(), req.authUser.id, req.params.id, req.authUser.id, req.body.accessRole]
+      );
     }
     await client.query('COMMIT');
     res.set('Cache-Control', 'private, no-store').json({ accessRole: req.body.accessRole });
@@ -5470,8 +5566,9 @@ app.post('/api/care/consent', requireAuth, requireAidantSeniorContext, async (re
       [target.id, target.owner_id, req.authUser.id, req.body.consented]
     );
     await client.query(
-      `INSERT INTO establishment_care_audit (id, resident_user_id, user_id, action) VALUES ($1, $2, $3, $4)`,
-      [randomUUID(), target.id, req.authUser.id, req.body.consented ? 'consent' : 'revoke']
+      `INSERT INTO establishment_care_audit (id, resident_user_id, user_id, action, establishment_user_id)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [randomUUID(), target.id, req.authUser.id, req.body.consented ? 'consent' : 'revoke', target.owner_id]
     );
     await client.query('COMMIT');
     res.json({ consented: req.body.consented });
@@ -5868,7 +5965,7 @@ app.post('/api/admin/establishments/:id/accounts', requireAuth, requireAdmin, as
     return res.status(400).json({ error: 'Vérifiez le type de compte et confirmez l’accord de la personne.' });
   }
   try {
-    const account = await authService.createEstablishmentResident(req.params.id, req.body, role);
+    const account = await authService.createEstablishmentResident(req.params.id, req.body, role, 'care', req.authUser.id);
     res.set('Cache-Control', 'no-store').status(201).json(account);
   } catch (error) {
     sendApiError(res, error, 'Impossible de créer le compte rattaché à l’établissement.');

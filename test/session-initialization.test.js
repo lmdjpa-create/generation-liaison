@@ -930,7 +930,7 @@ function createLogout(push) {
     'effacerBrouillonsMessages', 'actualiserFiltreMessagesNonLusSenior', 'stopReadAloud',
     'reinitialiserCalendrier', 'reinitialiserPartagesAgenda', 'reinitialiserSuiviPartage',
     'reinitialiserCheckinBienEtre', 'reinitialiserCentresInteret', 'reinitialiserCarnetEtablissement',
-    'fermerActionsEtablissement', 'reinitialiserChiffresEtablissement', 'reinitialiserPlanningProfessionnel',
+    'fermerActionsEtablissement', 'reinitialiserRegistresEtablissement', 'reinitialiserChiffresEtablissement', 'reinitialiserPlanningProfessionnel',
     'reinitialiserMeteo', 'annulerDicteeMessage', 'annulerPropositionMessage',
     'reinitialiserChargementConversationSenior', 'reinitialiserFiltresMessages', 'reinitialiserAlbumJournal',
     'reinitialiserPhotosContacts', 'reinitialiserPhotoMessages', 'reinitialiserProfil',

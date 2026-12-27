@@ -2627,6 +2627,7 @@
         <button type="button" data-establishment-panel="establishment-contacts-panel" aria-expanded="false" aria-controls="establishment-contacts-panel" onclick="ouvrirActionEtablissement(this)">Gérer les coordonnées</button>
         <button type="button" data-establishment-panel="establishment-residents-panel" aria-expanded="false" aria-controls="establishment-residents-panel" onclick="ouvrirActionEtablissement(this)">Gérer les accès des résidents et personnes accompagnées</button>
         <button type="button" data-establishment-panel="establishment-staff-panel" aria-expanded="false" aria-controls="establishment-staff-panel" onclick="ouvrirActionEtablissement(this)">Gérer les comptes soignants</button>
+        <button type="button" data-establishment-panel="establishment-registers-panel" aria-expanded="false" aria-controls="establishment-registers-panel" onclick="ouvrirActionEtablissement(this); chargerRegistreEtablissement('accounts'); chargerRegistreEtablissement('consent')">Registres des comptes et des accords</button>
         <button type="button" data-establishment-panel="establishment-announcement-panel" aria-expanded="false" aria-controls="establishment-announcement-panel" onclick="ouvrirActionEtablissement(this)">Messages de l’équipe et de l’établissement</button>
         <button type="button" data-establishment-panel="establishment-login-panel" aria-expanded="false" aria-controls="establishment-login-panel" onclick="ouvrirActionEtablissement(this)">Connexion résident ou soignant sans e-mail</button>
         <button type="button" data-establishment-panel="establishment-closure-panel" aria-expanded="false" aria-controls="establishment-closure-panel" onclick="ouvrirActionEtablissement(this)">Clôturer mon compte</button>
@@ -2641,6 +2642,22 @@
             </div>
         </details>
         <div id="establishment-tablet-settings"></div>
+    </section>
+    <section class="form-card" id="establishment-registers-panel" hidden>
+        <h3>Registres des comptes et des accords</h3>
+        <p>Réservé au Directeur. Les événements affichés commencent avec la mise en place de ces registres : les événements antérieurs ne sont pas reconstitués. L’état actuel du partage figure dans la liste des résidents et personnes accompagnées.</p>
+        <h4>Gestion des comptes</h4>
+        <p>Créations, réinitialisations, suspensions, réactivations et changements de rôle, sans mot de passe ni contenu de soins.</p>
+        <button type="button" onclick="chargerRegistreEtablissement('accounts')">Actualiser les actions</button>
+        <p id="establishment-register-accounts-status" role="status" aria-live="polite"></p>
+        <ul id="establishment-register-accounts-list"></ul>
+        <button type="button" id="establishment-register-accounts-more" onclick="chargerRegistreEtablissement('accounts', true)" hidden>Voir les actions précédentes</button>
+        <h4>Accords du carnet</h4>
+        <p>Accords, refus et retraits enregistrés pour le carnet de l’établissement.</p>
+        <button type="button" onclick="chargerRegistreEtablissement('consent')">Actualiser les accords</button>
+        <p id="establishment-register-consent-status" role="status" aria-live="polite"></p>
+        <ul id="establishment-register-consent-list"></ul>
+        <button type="button" id="establishment-register-consent-more" onclick="chargerRegistreEtablissement('consent', true)" hidden>Voir les accords précédents</button>
     </section>
     <section class="form-card" id="establishment-announcement-panel" hidden>
         <h3>Messages de l’équipe et de l’établissement</h3>
@@ -6796,6 +6813,7 @@
         reinitialiserCentresInteret();
         reinitialiserCarnetEtablissement();
         fermerActionsEtablissement();
+        reinitialiserRegistresEtablissement();
         establishmentOverviewLoadId++;
         ['resident', 'caregiver', 'intervenant'].forEach(category => document.getElementById(`establishment-overview-${category}`).replaceChildren());
         reinitialiserChiffresEtablissement();
@@ -19790,6 +19808,73 @@
         };
     }
 
+    const establishmentRegisters = {
+        accounts: { cursor: null, loadId: 0 },
+        consent: { cursor: null, loadId: 0 }
+    };
+    function reinitialiserRegistresEtablissement() {
+        for (const [kind, state] of Object.entries(establishmentRegisters)) {
+            state.loadId++;
+            state.cursor = null;
+            document.getElementById(`establishment-register-${kind}-list`)?.replaceChildren();
+            const status = document.getElementById(`establishment-register-${kind}-status`);
+            const more = document.getElementById(`establishment-register-${kind}-more`);
+            if (status) status.textContent = '';
+            if (more) more.hidden = true;
+        }
+    }
+
+    async function chargerRegistreEtablissement(kind, append = false) {
+        const state = establishmentRegisters[kind];
+        if (!state) return;
+        const session = capturerSessionEtablissement();
+        const list = document.getElementById(`establishment-register-${kind}-list`);
+        const status = document.getElementById(`establishment-register-${kind}-status`);
+        const more = document.getElementById(`establishment-register-${kind}-more`);
+        if (!session.current() || (append && !state.cursor)) return;
+        const loadId = ++state.loadId;
+        const current = () => session.current() && state.loadId === loadId;
+        const cursor = append ? state.cursor : null;
+        if (!append) {
+            list.replaceChildren();
+            state.cursor = null;
+        }
+        more.hidden = true;
+        status.textContent = window.generationLiaisonTranslate('Chargement du registre…');
+        try {
+            const path = kind === 'accounts' ? 'account-audit' : 'consent-audit';
+            const query = cursor ? `?before=${encodeURIComponent(cursor)}` : '';
+            const result = await readResponse(await fetch(`${SERVER_URL}/api/establishment/${path}${query}`, { headers: session.headers }));
+            if (!current()) return;
+            const labels = {
+                create: 'Compte créé', reset_password: 'Mot de passe réinitialisé', suspend: 'Compte suspendu',
+                reactivate: 'Compte réactivé', role_change: 'Rôle modifié', consent: 'Accord donné', revoke: 'Accord refusé ou retiré'
+            };
+            if (!Array.isArray(result.events) || result.events.some(event =>
+                !Object.prototype.hasOwnProperty.call(labels, event.action) || typeof event.targetName !== 'string' ||
+                (event.actorName !== null && typeof event.actorName !== 'string') ||
+                !Number.isFinite(Date.parse(event.createdAt)))) {
+                throw new Error('Réponse du registre invalide.');
+            }
+            for (const event of result.events) {
+                const action = window.generationLiaisonTranslate(labels[event.action]);
+                const detail = event.detail === 'access_manager'
+                    ? window.generationLiaisonTranslate('Gestionnaire des accès')
+                    : event.detail === 'care' ? window.generationLiaisonTranslate('Soignant') : '';
+                const actor = event.actorName || window.generationLiaisonTranslate('Compte clôturé ou inconnu');
+                const date = new Date(event.createdAt).toLocaleString(window.generationLiaisonLocale(), { timeZone: 'Europe/Paris' });
+                list.append(makeTextElement('li', `${date} · ${event.targetName} · ${action}${detail ? ` (${detail})` : ''} · ${actor}`));
+            }
+            state.cursor = result.nextCursor;
+            more.hidden = !state.cursor;
+            status.textContent = list.children.length ? '' : window.generationLiaisonTranslate('Aucun événement enregistré.');
+        } catch (error) {
+            if (!current()) return;
+            more.hidden = !state.cursor;
+            status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger le registre.');
+        }
+    }
+
     let establishmentStaffLoadId = 0;
     let establishmentResidentLoadId = 0;
     const establishmentStaffCreations = new Set();
@@ -20676,6 +20761,16 @@
                     }
                 });
                 item.append(accountStatus, toggleStatus);
+                const consentStatus = document.createElement('p');
+                const consentLabels = {
+                    granted: 'Partage du carnet : accord en cours.',
+                    refused: 'Partage du carnet : refusé ou retiré.',
+                    undecided: 'Partage du carnet : aucune décision enregistrée.'
+                };
+                consentStatus.textContent = window.generationLiaisonTranslate(
+                    consentLabels[resident.careConsent] || 'Partage du carnet : état indisponible.'
+                );
+                item.append(consentStatus);
                 list.append(item);
             }
             return true;
@@ -21432,6 +21527,7 @@
         reinitialiserCentresInteret();
         reinitialiserCarnetEtablissement();
         fermerActionsEtablissement();
+        reinitialiserRegistresEtablissement();
         establishmentOverviewLoadId++;
         ['resident', 'caregiver', 'intervenant'].forEach(category => document.getElementById(`establishment-overview-${category}`).replaceChildren());
         reinitialiserChiffresEtablissement();
