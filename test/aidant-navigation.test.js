@@ -1748,7 +1748,7 @@ function createView(response) {
       'reinitialiserMeteo', 'chargerMeteo', 'actualiserRecetteDuJour', 'reinitialiserCentresInteret',
       'chargerCentresInteret', 'chargerFavorisDecouvertes', 'afficherDecouvertesDuJour',
       'chargerEtablissement',
-      'chargerResidentsSoignant', 'reinitialiserCarnetEtablissement', 'fermerActionsEtablissement', 'reinitialiserChiffresEtablissement',
+      'chargerResidentsSoignant', 'reinitialiserCarnetEtablissement', 'fermerActionsEtablissement', 'reinitialiserRegistresEtablissement', 'reinitialiserChiffresEtablissement',
       'annulerDicteeMessage', 'annulerDicteeTache', 'annulerPropositionTache', 'annulerPropositionMessage', 'reinitialiserChargementConversationSenior', 'reinitialiserFiltresMessages', 'initialiserLectureSenior', 'initialiserVueSenior', 'initialiserPresentation', 'planifierLectureSenior'
     ].map(name => [name, () => { calls.push(name); }])),
     dateCheckinBienEtre: () => '2026-01-01',
