@@ -22771,15 +22771,17 @@
                 const oscillator = context.createOscillator();
                 const gain = context.createGain();
                 const start = context.currentTime;
-                const notes = recu ? [523.25, 659.25, 783.99, 1046.5, 783.99] : [783.99, 659.25, 523.25, 587.33, 523.25];
+                const notes = recu ? [523.25, 659.25, 783.99, 880, 1046.5] : [783.99, 659.25, 523.25, 587.33, 523.25];
+                const offsets = recu ? [0, 0.14, 0.28, 0.42, 0.64] : [0, 0.2, 0.4, 0.6, 0.8];
                 oscillator.type = 'triangle';
                 notes.forEach((note, index) => {
-                    const time = start + index * 0.2;
+                    const time = start + offsets[index];
+                    const duration = recu ? (index === notes.length - 1 ? 0.32 : 0.12) : 0.19;
                     oscillator.frequency.setValueAtTime(note, time);
                     gain.gain.setValueAtTime(0.0001, time);
                     gain.gain.linearRampToValueAtTime(0.2, time + 0.02);
-                    gain.gain.setValueAtTime(0.2, time + 0.14);
-                    gain.gain.linearRampToValueAtTime(0.0001, time + 0.19);
+                    gain.gain.setValueAtTime(0.2, time + duration - 0.05);
+                    gain.gain.linearRampToValueAtTime(0.0001, time + duration);
                 });
                 oscillator.connect(gain);
                 gain.connect(context.destination);

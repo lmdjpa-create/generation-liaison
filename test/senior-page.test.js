@@ -19,7 +19,7 @@ test('meal responses play different short melodies without blocking their journa
     constructor() { this.currentTime = 0; this.destination = {}; }
     resume() { return Promise.resolve(); }
     createOscillator() {
-      const sound = { notes: [], stops: [], frequency: { setValueAtTime: note => sound.notes.push(note) },
+      const sound = { notes: [], times: [], stops: [], frequency: { setValueAtTime: (note, time) => { sound.notes.push(note); sound.times.push(time); } },
         connect() {}, disconnect() {}, start() {}, stop: time => sound.stops.push(time) };
       sounds.push(sound);
       return sound;
@@ -43,6 +43,9 @@ test('meal responses play different short melodies without blocking their journa
   assert.notDeepEqual(sounds[0].notes, sounds[1].notes);
   assert.deepEqual(sounds.map(sound => sound.stops[0]), [1, 1]);
   assert.deepEqual(sounds.map(sound => sound.notes.length), [5, 5]);
+  assert.ok(sounds[0].notes.every((note, index, notes) => index === 0 || note > notes[index - 1]));
+  assert.ok(sounds[0].times[1] < sounds[1].times[1]);
+  assert.deepEqual(sounds[1].times, [0, 0.2, 0.4, 0.6, 0.8]);
   assert.equal(sounds[0].stops.length, 2);
   assert.equal(warnings.length, 0);
 
@@ -69,13 +72,13 @@ test('meal melodies produce distinct audible-level notes in the browser', { skip
       </script>`;
     const page = await browser.page(`data:text/html;charset=utf-8,${encodeURIComponent(markup)}`, "document.readyState === 'complete'");
     const melodies = [];
-    for (const selector of ['#yes', '#no']) {
+    for (const [selector, offsets] of [['#yes', [0, 0.14, 0.28, 0.42, 0.64]], ['#no', [0, 0.2, 0.4, 0.6, 0.8]]]) {
       await page.click(selector);
       melodies.push(await page.evaluate(`(async () => {
         const samples = (await window.lastAudio.startRendering()).getChannelData(0);
-        return Array.from({ length: 5 }, (_, note) => {
-          const begin = Math.floor((note * 0.2 + 0.04) * 48000);
-          const end = Math.floor((note * 0.2 + 0.14) * 48000);
+        return ${JSON.stringify(offsets)}.map(offset => {
+          const begin = Math.floor((offset + 0.04) * 48000);
+          const end = Math.floor((offset + 0.07) * 48000);
           let sum = 0, crossings = 0;
           for (let i = begin; i < end; i++) {
             sum += samples[i] * samples[i];
