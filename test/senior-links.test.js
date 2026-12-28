@@ -493,6 +493,22 @@ test('full senior home exposes meal responses and video calls even with a saved 
       assert.ok(logs.data.some(item => item.log_type === 'meal_delivery' && item.content === expected));
       await page.evaluate("document.getElementById('toast').style.display = 'none'");
     }
+    await page.click('#senior-key-contacts-shortcut');
+    await page.wait("document.querySelector('#screen-contacts.active') && document.getElementById('senior-key-contacts-details').open");
+    assert.equal(await page.evaluate("document.getElementById('senior-key-contacts-section').hidden"), false);
+    await page.fill('#senior-key-contact-name', 'Pharmacie Exemple');
+    await page.fill('#senior-key-contact-description', 'Pharmacie');
+    await page.fill('#senior-key-contact-phone', '0123456789');
+    await page.click('#senior-key-contacts-form button[type="submit"]');
+    await page.wait("document.getElementById('senior-key-contacts-list').textContent.includes('Pharmacie Exemple')");
+    const sharedContacts = await request('/api/key-contacts', { user: senior });
+    assert.equal(sharedContacts.status, 200);
+    assert.ok(sharedContacts.data.contacts.some(item => item.name === 'Pharmacie Exemple'));
+    await page.click('#screen-contacts .section-navigation button');
+    await page.click('#senior-communication-actions button:last-child');
+    await page.wait("document.querySelector('#screen-contacts.active') && document.getElementById('senior-key-contacts-list').textContent.includes('Pharmacie Exemple')");
+    assert.equal(await page.evaluate("document.getElementById('contacts-list').textContent.includes('Pharmacie Exemple')"), false);
+    await page.click('#screen-contacts .section-navigation button');
     assert.equal(await page.evaluate("document.querySelector('#settings-senior-display [onclick^=\"changerVueSenior\"]')"), null);
     await page.click('#nav-agenda');
     await page.click('#agenda-calendar-details > summary');
@@ -506,6 +522,20 @@ test('full senior home exposes meal responses and video calls even with a saved 
     await page.click('#calendar-grid .calendar-day:not(.today):not(.outside) > button');
     assert.equal(await page.evaluate("document.querySelector('#calendar-grid button[aria-current=\"date\"]').getAttribute('aria-pressed')"), 'false');
     assert.equal(await page.evaluate("document.querySelector('#calendar-selected-day').dataset.today"), 'false');
+    await page.evaluate("switchScreen('settings')");
+    await page.click('#settings-logout');
+    await page.wait("document.getElementById('auth-box').style.display === 'block'", 15000);
+    await page.fill('#auth-email', contact.user.email);
+    await page.fill('#auth-password', 'a-test-password-123');
+    await page.click('#login-submit');
+    await page.wait("document.querySelector('#screen-aidant.active')", 30000);
+    if (await page.evaluate("!document.getElementById('device-permission-intro').hidden")) {
+      await page.click('#device-permission-intro [onclick=\"terminerAutorisationsAppareil()\"]');
+    }
+    await page.click('#nav-contacts');
+    await page.wait("document.querySelector('#screen-contacts.active')");
+    assert.equal(await page.evaluate("document.getElementById('senior-key-contacts-section').hidden"), true);
+    assert.equal(await page.evaluate("document.getElementById('senior-key-contacts-list').textContent"), '');
   });
 
 test('urgent calls remain disabled until the provider is enabled in the real application', async () => {

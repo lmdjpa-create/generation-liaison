@@ -14,6 +14,9 @@
       cookies: 'Gestion des cookies', newTab: 'ouvre un nouvel onglet',
       quickHelp: 'Aide rapide', homeHelp: 'Aide', more: 'Plus', agenda: 'Agenda près de chez vous', messages: 'Lire ou envoyer un message', association: 'Accepter une demande',
       request: 'Demander un accès', privacy: 'Protéger mes informations',
+      pauseNavigation: 'Arrêter le défilement de la navigation',
+      resumeNavigation: 'Reprendre le défilement de la navigation',
+      pauseShort: 'Pause', resumeShort: 'Reprendre',
       contactHint: 'N’envoyez pas de mot de passe, de document d’identité ni d’information de santé.'
     },
     en: {
@@ -28,6 +31,9 @@
       cookies: 'Cookie settings', newTab: 'opens in a new tab',
       quickHelp: 'Quick help', homeHelp: 'Help', more: 'More', agenda: 'Events near you', messages: 'Read or send a message', association: 'Accept a request',
       request: 'Request access', privacy: 'Protect my information',
+      pauseNavigation: 'Stop navigation scrolling',
+      resumeNavigation: 'Resume navigation scrolling',
+      pauseShort: 'Pause', resumeShort: 'Resume',
       contactHint: 'Do not send passwords, identity documents or health information.'
     }
   };
@@ -216,9 +222,99 @@
     const skip = document.querySelector('.skip-link, .presentation-skip');
     if (skip) skip.after(toolbar);
     else document.body.prepend(toolbar);
+    let refreshMobileNavigation = () => {};
+    let updateNavigationMotionLabel = () => {};
     const appNavigation = document.getElementById('nav-bar');
     if (appNavigation) {
       linksList.after(appNavigation);
+      const motionButton = document.createElement('button');
+      motionButton.type = 'button';
+      motionButton.className = 'gl-nav-motion-toggle';
+      motionButton.hidden = true;
+      appNavigation.after(motionButton);
+      const mobile = window.matchMedia('(max-width: 600px)');
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+      let paused = false;
+      let frame = 0;
+      let lastTime = 0;
+      let waitUntil = 0;
+      let position = 0;
+      let direction = 1;
+      updateNavigationMotionLabel = () => {
+        const text = labels[document.documentElement.lang === 'en' ? 'en' : 'fr'];
+        const label = paused ? text.resumeNavigation : text.pauseNavigation;
+        motionButton.textContent = paused ? `▶ ${text.resumeShort}` : `⏸ ${text.pauseShort}`;
+        motionButton.setAttribute('aria-label', label);
+        motionButton.title = label;
+      };
+      const stopFrame = () => {
+        if (frame) cancelAnimationFrame(frame);
+        frame = 0;
+        lastTime = 0;
+      };
+      const step = time => {
+        frame = 0;
+        const max = Math.max(0, appNavigation.scrollWidth - appNavigation.clientWidth);
+        if (!max) return;
+        if (!lastTime) {
+          lastTime = time;
+          waitUntil = time + 1000;
+        }
+        if (time >= waitUntil) {
+          position = Math.max(0, Math.min(max, position + direction * Math.min(time - lastTime, 60) * 0.035));
+          appNavigation.scrollLeft = position;
+          if ((direction > 0 && position >= max) || (direction < 0 && position <= 0)) {
+            direction *= -1;
+            waitUntil = time + 1200;
+          }
+        }
+        lastTime = time;
+        frame = requestAnimationFrame(step);
+      };
+      refreshMobileNavigation = () => {
+        const overflow = appNavigation.scrollWidth > appNavigation.clientWidth + 1;
+        const available = mobile.matches && !settings.motion && !reducedMotion.matches &&
+          appNavigation.style.display !== 'none' && overflow;
+        if (available && appNavigation.contains(document.activeElement)) paused = true;
+        motionButton.hidden = !available;
+        linksBar.classList.toggle('gl-nav-auto-active', available);
+        updateNavigationMotionLabel();
+        if (!available || paused || document.hidden || appNavigation.querySelector('details[open]')) {
+          stopFrame();
+        } else if (!frame) {
+          position = appNavigation.scrollLeft;
+          if (position <= 0) direction = 1;
+          stopFrame();
+          frame = requestAnimationFrame(step);
+        }
+      };
+      const pauseNavigation = () => {
+        if (motionButton.hidden || paused) return;
+        paused = true;
+        refreshMobileNavigation();
+      };
+      for (const event of ['pointerdown', 'focusin', 'wheel', 'keydown']) {
+        appNavigation.addEventListener(event, pauseNavigation);
+      }
+      motionButton.addEventListener('click', () => {
+        paused = !paused;
+        refreshMobileNavigation();
+      });
+      for (const details of [panel, quickHelp]) {
+        details.addEventListener('toggle', () => {
+          if (details.open) pauseNavigation();
+          else refreshMobileNavigation();
+        });
+      }
+      window.addEventListener('resize', refreshMobileNavigation);
+      document.addEventListener('visibilitychange', refreshMobileNavigation);
+      for (const query of [mobile, reducedMotion]) {
+        if (query.addEventListener) query.addEventListener('change', refreshMobileNavigation);
+        else if (query.addListener) query.addListener(refreshMobileNavigation);
+      }
+      if (typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(refreshMobileNavigation).observe(appNavigation);
+      }
       const updateNavigation = () => {
         const active = appNavigation.style.display !== 'none';
         toolbar.classList.toggle('gl-auth-navigation', active);
@@ -233,6 +329,7 @@
           if (homeToolbar) rows[0].insertBefore(quickHelp, linkItems.find(item => item.label === 'help').link);
           else rows[0].append(quickHelp);
         }
+        refreshMobileNavigation();
       };
       new MutationObserver(updateNavigation).observe(appNavigation, { attributes: true, subtree: true, attributeFilter: ['style'] });
       updateNavigation();
@@ -290,6 +387,7 @@
         link.textContent = text[label];
         if (link.target === '_blank') link.setAttribute('aria-label', `${text[label]} (${text.newTab})`);
       });
+      refreshMobileNavigation();
     }
     function save() {
       apply();

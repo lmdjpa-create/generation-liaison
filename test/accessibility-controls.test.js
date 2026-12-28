@@ -16,6 +16,72 @@ test('app, help and admin scroll shortcuts respect reduced-motion preferences', 
   }
 });
 
+test('mobile navigation scrolls automatically and remains controllable', { skip: !browserPath }, async () => {
+  const root = path.join(__dirname, '..');
+  const source = fs.readFileSync(path.join(root, 'app-mobile.html'), 'utf8');
+  const styles = source.slice(source.indexOf('<style>'), source.indexOf('</style>') + '</style>'.length);
+  const nav = source.slice(source.indexOf('<nav class="nav-bar"'), source.indexOf('</nav>', source.indexOf('<nav class="nav-bar"')) + '</nav>'.length);
+  const server = http.createServer((req, res) => {
+    if (req.url === '/accessibility-controls.js' || req.url === '/accessibility.css') {
+      res.writeHead(200, { 'Content-Type': req.url.endsWith('.js') ? 'text/javascript' : 'text/css' });
+      res.end(fs.readFileSync(path.join(root, req.url.slice(1))));
+    } else {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(`<!doctype html><html lang="fr"><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}<link rel="stylesheet" href="/accessibility.css"><script defer src="/accessibility-controls.js"></script></head><body class="senior-mode"><a class="skip-link" href="#content">Aller au contenu</a>${nav}<main id="content">Contenu</main><script>function switchScreen() {} function ouvrirAgenda() {} function ouvrirNotifications() {}</script></body></html>`);
+    }
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  let browser;
+  try {
+    browser = await launchBrowser();
+    const page = await browser.page(`http://127.0.0.1:${server.address().port}`, "!!document.querySelector('.gl-nav-motion-toggle')");
+    await page.reduceMotion(false);
+    await page.viewport(320, 800);
+    await page.evaluate(`document.querySelector('#nav-bar').style.display = 'flex';
+      for (const id of ['senior', 'proche', 'contacts', 'agenda', 'settings']) document.querySelector('#nav-' + id).style.display = 'flex';
+      for (const id of ['aidant', 'pro']) document.querySelector('#nav-' + id).style.display = 'none';`);
+    await page.wait("!document.querySelector('.gl-nav-motion-toggle').hidden");
+    await page.wait("document.querySelector('#nav-bar').scrollLeft > 10", 5000);
+    await page.click('.gl-nav-motion-toggle');
+    assert.match(await page.evaluate("document.querySelector('.gl-nav-motion-toggle').getAttribute('aria-label')"), /Reprendre/);
+    const stoppedAt = await page.evaluate("document.querySelector('#nav-bar').scrollLeft");
+    await new Promise(resolve => setTimeout(resolve, 600));
+    assert.equal(await page.evaluate("document.querySelector('#nav-bar').scrollLeft"), stoppedAt);
+    await page.click('.gl-nav-motion-toggle');
+    await page.wait(`document.querySelector('#nav-bar').scrollLeft > ${stoppedAt + 5}`, 5000);
+    await page.evaluate("document.querySelector('#nav-bar').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))");
+    assert.match(await page.evaluate("document.querySelector('.gl-nav-motion-toggle').getAttribute('aria-label')"), /Reprendre/);
+    await page.evaluate("document.querySelector('#nav-bar').scrollLeft = 0");
+    await new Promise(resolve => setTimeout(resolve, 600));
+    assert.equal(await page.evaluate("document.querySelector('#nav-bar').scrollLeft"), 0);
+    await page.click('.gl-nav-motion-toggle');
+    await page.evaluate("document.querySelector('.gl-display-settings').open = true");
+    await page.wait("document.querySelector('.gl-nav-motion-toggle').getAttribute('aria-label').includes('Reprendre')");
+    await page.evaluate("document.querySelector('.gl-display-settings').open = false");
+    await page.click('.gl-nav-motion-toggle');
+    await page.reduceMotion(true);
+    await page.wait("document.querySelector('.gl-nav-motion-toggle').hidden");
+    const reducedAt = await page.evaluate("document.querySelector('#nav-bar').scrollLeft");
+    await new Promise(resolve => setTimeout(resolve, 600));
+    assert.equal(await page.evaluate("document.querySelector('#nav-bar').scrollLeft"), reducedAt);
+    await page.reduceMotion(false);
+    await page.wait("!document.querySelector('.gl-nav-motion-toggle').hidden");
+    await page.evaluate(`(() => { const input = document.querySelector('[data-setting="motion"]');
+      input.checked = true; input.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    assert.equal(await page.evaluate("document.querySelector('.gl-nav-motion-toggle').hidden"), true);
+    await page.evaluate(`(() => { const input = document.querySelector('[data-setting="motion"]');
+      input.checked = false; input.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await page.viewport(1024, 800);
+    await page.wait("document.querySelector('.gl-nav-motion-toggle').hidden");
+    await page.viewport(320, 800);
+    await page.evaluate("document.querySelector('#nav-bar').style.display = 'none'");
+    await page.wait("document.querySelector('.gl-nav-motion-toggle').hidden");
+  } finally {
+    if (browser) await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
 test('display preferences apply, persist across pages, translate and reset', { skip: !browserPath }, async () => {
   const root = path.join(__dirname, '..');
   const server = http.createServer((req, res) => {
