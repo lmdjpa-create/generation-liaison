@@ -3542,6 +3542,7 @@
     'Précision pratique facultative, sans information médicale': 'Optional practical detail, without medical information',
     'Expliquez le problème rencontré (obligatoire pour une pastille rouge).': 'Explain the problem encountered (required for a red rating).',
     'Aucun contact enregistré pour le moment.': 'No contacts saved yet.',
+    'Vos fiches de contacts sont privées.': 'Your contact cards are private.',
     'Numéro de téléphone dans vos contacts': 'Phone number in your contacts',
     'Enregistrer le numéro': 'Save number',
     'Enregistrer le contact': 'Save contact',

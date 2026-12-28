@@ -266,6 +266,26 @@ html[data-gl-reduce-motion="true"] *::after {
   border-radius: 16px 0 0 16px;
   box-shadow: none;
 }
+.gl-links-bar.gl-nav-auto-active {
+  position: relative;
+  padding-bottom: 52px;
+}
+.gl-links-bar .gl-nav-motion-toggle:not([hidden]) {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 2px solid #91c9b3;
+  border-radius: 12px;
+  background: #fff;
+  color: #173c30;
+  font-size: 1.15rem;
+  cursor: pointer;
+}
 .gl-auth-navigation :is(#nav-bar, #admin-nav) :is(.gl-display-settings, .gl-quick-help) > summary {
   display: flex;
   align-items: center;

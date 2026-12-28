@@ -3,8 +3,158 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
+const { browserPath, launchBrowser } = require('../entraide-independante/test/browser-driver');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+
+test('meal responses play different short melodies without blocking their journal entries', async () => {
+  const card = extract('        <section class="form-card meal-delivery-card"', '        <div class="senior-simple-only"');
+  assert.match(card, /onclick="repondreLivraisonRepas\(true\)"/);
+  assert.match(card, /onclick="repondreLivraisonRepas\(false\)"/);
+  assert.doesNotMatch(card, /Votre réponse est enregistrée dans le carnet|Le livreur et vos proches ne reçoivent pas d’alerte automatique/);
+  const sounds = [];
+  const entries = [];
+  const warnings = [];
+  class AudioContext {
+    constructor() { this.currentTime = 0; this.destination = {}; }
+    resume() { return Promise.resolve(); }
+    createOscillator() {
+      const sound = { notes: [], stops: [], frequency: { setValueAtTime: note => sound.notes.push(note) },
+        connect() {}, disconnect() {}, start() {}, stop: time => sound.stops.push(time) };
+      sounds.push(sound);
+      return sound;
+    }
+    createGain() {
+      return { gain: { setValueAtTime() {}, linearRampToValueAtTime() {} }, connect() {}, disconnect() {} };
+    }
+  }
+  const context = {
+    window: { AudioContext },
+    console: { warn: (...args) => warnings.push(args) },
+    actionSenior: (...args) => entries.push(args)
+  };
+  vm.runInNewContext(extract('    let mealAudioContext;', '    const recentSeniorActions = new Map();'), context);
+  context.repondreLivraisonRepas(true);
+  await new Promise(resolve => setImmediate(resolve));
+  context.repondreLivraisonRepas(false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(entries, [['Repas livré avec succès', 'meal_delivery'], ['Alerte : Repas non reçu', 'meal_delivery']]);
+  assert.equal(sounds.length, 2);
+  assert.notDeepEqual(sounds[0].notes, sounds[1].notes);
+  assert.deepEqual(sounds.map(sound => sound.stops[0]), [1, 1]);
+  assert.deepEqual(sounds.map(sound => sound.notes.length), [5, 5]);
+  assert.equal(sounds[0].stops.length, 2);
+  assert.equal(warnings.length, 0);
+
+  context.window.AudioContext = class { constructor() { throw new Error('Audio bloqué'); } };
+  const unavailable = { ...context, actionSenior: (...args) => entries.push(args) };
+  vm.runInNewContext(extract('    let mealAudioContext;', '    const recentSeniorActions = new Map();'), unavailable);
+  unavailable.repondreLivraisonRepas(true);
+  assert.equal(entries.length, 3);
+  assert.equal(warnings.length, 1);
+});
+
+test('meal melodies produce distinct audible-level notes in the browser', { skip: !browserPath }, async () => {
+  const music = extract('    let mealAudioContext;', '    const recentSeniorActions = new Map();');
+  const browser = await launchBrowser();
+  try {
+    const markup = `<!doctype html><button id="yes" onclick="repondreLivraisonRepas(true)">Oui</button><button id="no" onclick="repondreLivraisonRepas(false)">Non</button>
+      <script>
+        window.AudioContext = class extends OfflineAudioContext {
+          constructor() { super(1, 48000, 48000); window.lastAudio = this; }
+          resume() { return Promise.resolve(); }
+        };
+        function actionSenior() {}
+        ${music}
+      </script>`;
+    const page = await browser.page(`data:text/html;charset=utf-8,${encodeURIComponent(markup)}`, "document.readyState === 'complete'");
+    const melodies = [];
+    for (const selector of ['#yes', '#no']) {
+      await page.click(selector);
+      melodies.push(await page.evaluate(`(async () => {
+        const samples = (await window.lastAudio.startRendering()).getChannelData(0);
+        return Array.from({ length: 5 }, (_, note) => {
+          const begin = Math.floor((note * 0.2 + 0.04) * 48000);
+          const end = Math.floor((note * 0.2 + 0.14) * 48000);
+          let sum = 0, crossings = 0;
+          for (let i = begin; i < end; i++) {
+            sum += samples[i] * samples[i];
+            if (i > begin && samples[i - 1] <= 0 && samples[i] > 0) crossings++;
+          }
+          return { rms: Math.sqrt(sum / (end - begin)), crossings };
+        });
+      })()`));
+    }
+    assert.ok(melodies.flat().every(note => note.rms > 0.06), JSON.stringify(melodies));
+    assert.notDeepEqual(melodies[0].map(note => note.crossings), melodies[1].map(note => note.crossings));
+  } finally {
+    await browser.close();
+  }
+});
+
+test('senior communication shortcuts are paired above discovery and keep their actions', { skip: !browserPath }, async () => {
+  const styles = source.slice(source.indexOf('<style>'), source.indexOf('</style>') + '</style>'.length);
+  const actions = extract('        <div id="senior-communication-actions"', '        <section class="form-card" id="senior-discovery-card"');
+  const date = source.match(/<div[^>]*id="date-senior"[^>]*>[\s\S]*?<\/div>/);
+  assert.ok(date);
+  const browser = await launchBrowser();
+  try {
+    const markup = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}</head><body><main id="main-app-senior" class="screen-container active">${date[0]}<section id="senior-today-card"><h2>Mes informations du jour</h2></section><section id="senior-next-visit"><h2 id="senior-next-visit-title">Prochaine visite</h2></section><section class="meal-delivery-card"><h2>Livraison de repas</h2><p class="meal-delivery-question">Avez-vous reçu votre repas ?</p><div class="action-tiles"><button>Oui</button><button>Non</button></div></section><section id="wellbeing-checkin-panel"><div class="wellbeing-mood-bar"><h2 id="wellbeing-mood-title">Vérification de bien-être</h2><div class="wellbeing-mood-choices"><button>Bien</button><button>Moyen</button></div></div></section>${actions}<section id="senior-discovery-card"><h2 id="senior-discovery-choice-title">Une idée pour vous</h2><div class="discovery-choices"><button>Recette</button><button>Photo</button></div></section></main><script>window.ouvrirVisioSenior = () => window.action = 'video'; window.switchScreen = screen => window.action = screen;</script></body></html>`;
+    const page = await browser.page(`data:text/html;charset=utf-8,${encodeURIComponent(markup)}`, "document.readyState === 'complete'");
+    assert.equal(await page.evaluate(`(() => {
+      const style = getComputedStyle(document.getElementById('date-senior'));
+      return parseFloat(style.fontSize) >= 24 && Number(style.fontWeight) >= 700;
+    })()`), true);
+    for (const withPhoto of [false, true]) {
+      await page.evaluate(`document.getElementById('senior-today-card').classList.toggle('has-daily-photo', ${withPhoto})`);
+      assert.equal(await page.evaluate(`['#senior-today-card > h2', '#senior-next-visit-title', '#wellbeing-mood-title', '#senior-discovery-choice-title'].every(selector => {
+        const heading = document.querySelector(selector);
+        const box = heading.getBoundingClientRect();
+        const parent = heading.parentElement.getBoundingClientRect();
+        return getComputedStyle(heading).textAlign === 'center' &&
+          Math.abs((box.left + box.right) / 2 - (parent.left + parent.right) / 2) < 1;
+      })`), true, `centred headings, photo: ${withPhoto}`);
+    }
+    assert.equal(await page.evaluate(`(() => {
+      const headings = ['#senior-today-card > h2', '#senior-next-visit-title', '.meal-delivery-card > h2', '#wellbeing-mood-title', '#senior-discovery-choice-title'];
+      return headings.every(selector => {
+        const style = getComputedStyle(document.querySelector(selector));
+        return style.marginTop === '0px' && style.marginBottom === '12px';
+      }) && ['.meal-delivery-card .action-tiles', '.wellbeing-mood-choices', '.discovery-choices'].every(selector =>
+        getComputedStyle(document.querySelector(selector)).gap === '12px') &&
+        getComputedStyle(document.querySelector('.meal-delivery-card .action-tiles')).marginBottom === '0px';
+    })()`), true);
+    for (const mode of ['senior-mode', 'senior-mode senior-large']) {
+      await page.evaluate(`document.body.className = ${JSON.stringify(mode)}`);
+      for (const width of [320, 1024]) {
+        await page.viewport(width, 800);
+        for (const zoom of mode.includes('senior-large') ? [1] : [1, 2]) {
+          await page.evaluate(`document.body.style.zoom = ${zoom}`);
+          assert.equal(await page.evaluate(`(() => {
+            const group = document.getElementById('senior-communication-actions');
+            const buttons = Array.from(group.querySelectorAll('button'));
+            const [video, contacts] = buttons.map(button => button.getBoundingClientRect());
+            return group.nextElementSibling.id === 'senior-discovery-card' &&
+              buttons.length === 2 && Math.abs(video.width - contacts.width) < 1 &&
+              Math.abs(video.top - contacts.top) < 1 && contacts.left >= video.right &&
+              video.width >= 44 && video.height >= 44 && contacts.height >= 44 &&
+              contacts.right <= innerWidth && group.scrollWidth <= group.clientWidth &&
+              buttons.every(button => button.scrollWidth <= button.clientWidth);
+          })()`), true, `${mode}, ${width}px, zoom ${zoom}`);
+        }
+      }
+    }
+    await page.evaluate("document.body.className = 'senior-mode'; document.body.style.zoom = '1'");
+    await page.click('#senior-communication-actions button:first-child');
+    assert.equal(await page.evaluate('window.action'), 'video');
+    await page.click('#senior-communication-actions button:last-child');
+    assert.equal(await page.evaluate('window.action'), 'contacts');
+    await page.evaluate("document.body.className = 'senior-mode senior-simple'");
+    assert.equal(await page.evaluate("getComputedStyle(document.getElementById('senior-communication-actions')).display"), 'none');
+  } finally {
+    await browser.close();
+  }
+});
 
 test('professional account keeps agenda, tasks, QR arrival and messages in direct shortcuts', () => {
   const professional = source.slice(source.indexOf('<div id="screen-pro"'), source.indexOf('<div id="screen-settings"'));
@@ -2402,8 +2552,8 @@ test('senior chat availability hides OpenAI controls but keeps local assistance 
 
 test('emergency and passport appear at the end of the senior home', () => {
   const dashboard = extract('<div id="main-app-senior"', '<!-- 👨‍👩‍👧 2. INTERFACE AIDANT -->');
-  const order = ['id="wellbeing-checkin-details"', 'onclick="ouvrirVisioSenior()"',
-    'id="senior-assistant-details"', 'Livraison de repas',
+  const order = ['Livraison de repas', 'id="wellbeing-checkin-details"',
+    'id="senior-assistant-details"', 'onclick="ouvrirVisioSenior()"', 'id="senior-discovery-card"',
     'id="senior-more-button"', 'id="senior-pro-button"',
     'class="form-card emergency-call-card"', 'id="senior-passport-section"'].map(item => dashboard.indexOf(item));
   assert.ok(order.every((position, index) => position >= 0 && (index === 0 || order[index - 1] < position)));
@@ -2454,6 +2604,8 @@ test('senior tabs retain controls and results', () => {
   assert.equal((directory.match(/<details class="senior-tab-disclosure">/g) || []).length, 3);
   assert.match(source, /#screen-directory \.senior-tab-disclosure > summary,[\s\S]*?display:\s*flex;/);
   assert.match(contacts, /<details class="senior-tab-disclosure" id="contacts-add-details">[\s\S]*?id="add-app-contact-form"[\s\S]*?<\/details>[\s\S]*?<details class="senior-tab-disclosure">[\s\S]*?id="contacts-list"[\s\S]*?<\/details>/);
+  assert.match(contacts, /id="senior-key-contacts-section" hidden>[\s\S]*?id="senior-key-contacts-details"[\s\S]*?id="senior-key-contacts-list"/);
+  assert.match(contacts, /Vos fiches de contacts sont privées\./);
   assert.match(agenda, /<details class="senior-tab-disclosure" id="agenda-calendar-details">[\s\S]*?id="calendar-selected-day"[\s\S]*?<\/details>/);
   assert.match(agenda, /<details class="senior-tab-disclosure">[\s\S]*?Modifications depuis Google<\/summary>[\s\S]*?id="calendar-google-requests"[\s\S]*?<\/details>/);
   for (const role of ['senior', 'aidant', 'pro']) {
@@ -2897,7 +3049,7 @@ test('check-in loading retries failures and ignores another account’s late res
 
 test('check-in is collapsed while safety follow-up remains outside the collapsed content', () => {
   const checkin = extract('        <section class="form-card" id="wellbeing-checkin-panel"',
-    '        <button type="button" class="action-tile senior-action-tile senior-full-only" onclick="ouvrirVisioSenior()"');
+    '        <section class="form-card" id="assistant-chat-panel">');
   assert.match(checkin, /<details class="senior-disclosure" id="wellbeing-checkin-details">/);
   assert.match(checkin, /Le texte envoyé est transmis à OpenAI pour produire un signal indicatif de sécurité/);
   assert.match(checkin, /L’application affiche un message fixe, et non une réponse générée librement par l’IA/);
@@ -6958,7 +7110,8 @@ test('messages are inside today without a notifications section for each role', 
     const inbox = screen.indexOf(`id="${role}-today-inbox"`);
     const section = screen.lastIndexOf('<section', inbox);
     assert.ok(section >= 0 && inbox > section);
-    assert.match(screen.slice(section, inbox), /Aujourd’hui/);
+    assert.match(screen.slice(section, inbox), role === 'senior' ? /<h2>Mes informations du jour<\/h2>/ : /Aujourd’hui/);
+    if (role === 'senior') assert.equal((screen.match(/<h2>Mes informations du jour<\/h2>/g) || []).length, 1);
     assert.doesNotMatch(screen, /<h[23]>[^<]*notifications/i);
     if (role === 'aidant') {
       assert.match(screen, /<\/div>\s*<h3>Messages reçus<\/h3>/);
@@ -7362,7 +7515,7 @@ test('text enlargement is available to every role, per account', () => {
 
 test('simplified senior view hides secondary home sections', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
-  for (const id of ['assistant-chat-panel', 'senior-key-contacts-section', 'senior-shopping-section', 'senior-daily-recipe', 'senior-funeral-wishes', 'senior-next-visit']) {
+  for (const id of ['assistant-chat-panel', 'senior-shopping-section', 'senior-daily-recipe', 'senior-funeral-wishes', 'senior-next-visit']) {
     assert.match(html, new RegExp('body\\.senior-simple #' + id + '[,\\s{]'), id);
   }
 });
