@@ -2386,6 +2386,8 @@ test('birthday form submits the birth date and keeps it when saving fails', asyn
     'birthday-form': { addEventListener: (_, fn) => { handler = fn; }, reset: () => { resetCount++; }, querySelector: () => birthdayButton },
     'birthday-name': { value: 'Alice' },
     'birthday-date': { value: '1950-02-28' },
+    'birthday-calendar-details': { open: true },
+    'birthday-picker-year': { disabled: false },
     'birthday-message': { textContent: '' }
   };
   const birthdayButton = { disabled: false };
@@ -2398,7 +2400,8 @@ test('birthday form submits the birth date and keeps it when saving fails', asyn
     },
     definirMessageFormulaireAgenda: (element, text) => { element.textContent = text; },
     afficherErreurFormulaireAgenda: (element, error, fallback) => { element.textContent = error.message || fallback; },
-    chargerCalendrier: () => { refreshCount++; }
+    chargerCalendrier: () => { refreshCount++; },
+    actualiserJourAnniversaire() {}
   };
   vm.runInNewContext(extract("        document.getElementById('birthday-form').addEventListener", "        document.getElementById('planning-next-day')"), context);
   await handler({ preventDefault() {} });
