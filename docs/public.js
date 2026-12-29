@@ -84,9 +84,14 @@
         }
         function dayLabel(day) {
           if (!day) return "Dates multiples ou à vérifier";
-          return new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(/* @__PURE__ */ new Date(`${day}T00:00:00Z`));
+          return formatDate(/* @__PURE__ */ new Date(`${day}T00:00:00Z`), { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
         }
-        const api = { validDate, parsePeriods, periodDay, formatPeriods, boundsDay, groupByDay, groupEventsByPeriod, dayLabel };
+        function formatDate(date, options) {
+          return new Intl.DateTimeFormat("fr-FR", options).formatToParts(date).map(
+            (part) => part.type === "weekday" || part.type === "month" ? part.value.replace(/^\p{L}/u, (letter) => letter.toLocaleUpperCase("fr-FR")) : part.value
+          ).join("");
+        }
+        const api = { validDate, parsePeriods, periodDay, formatPeriods, boundsDay, groupByDay, groupEventsByPeriod, dayLabel, formatDate };
         if (typeof module !== "undefined" && module.exports) module.exports = api;
         else root.agendaPeriods = api;
       })(globalThis);
@@ -576,7 +581,7 @@
       var { searchDatatourisme } = require_datatourisme();
       var { searchCollectivite } = require_collectivites();
       var { findCommunes } = require_communes();
-      var { validDate, parsePeriods, formatPeriods, boundsDay, groupByDay, groupEventsByPeriod, dayLabel } = require_periodes();
+      var { validDate, parsePeriods, formatPeriods, boundsDay, groupByDay, groupEventsByPeriod, dayLabel, formatDate } = require_periodes();
       var { ADSENSE_SLOTS, createAdsenseManager } = require_adsense();
       var byId = (id) => document.getElementById(id);
       var adsense = createAdsenseManager({ window, document, location });
@@ -636,7 +641,7 @@
           badge.className = "date-badge";
           badge.setAttribute("aria-hidden", "true");
           const month = document.createElement("span");
-          month.textContent = new Intl.DateTimeFormat("fr-FR", { month: "short", timeZone: "UTC" }).format(date);
+          month.textContent = formatDate(date, { month: "short", timeZone: "UTC" });
           const number = document.createElement("strong");
           number.textContent = String(date.getUTCDate());
           badge.append(month, number);

@@ -5743,6 +5743,8 @@ async function verifyPublicOutingSaved(t, role) {
   const returned = await browser.page(`${baseUrl}/app-mobile.html#${hash}`,
     "document.getElementById('public-event-offer')?.hidden === false && document.getElementById('screen-agenda')?.classList.contains('active')");
   await returned.viewport(390, 844);
+  await returned.reduceMotion();
+  await returned.evaluate("window.scrollTo({ top: window.scrollY, behavior: 'instant' })");
   assert.equal(await returned.evaluate("document.getElementById('auth-box').style.display"), 'none');
   await returned.click('#public-event-cancel');
   assert.equal(await returned.evaluate("document.getElementById('public-event-offer').hidden"), true);

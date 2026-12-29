@@ -190,8 +190,10 @@ test('display preferences apply, persist across pages, translate and reset', { s
     await page.click('.gl-display-settings summary');
     await page.select('.gl-display-settings select', 'large');
     assert.equal(await page.evaluate('getComputedStyle(document.documentElement).fontSize'), '18px');
+    assert.equal(await page.evaluate('getComputedStyle(document.body).fontWeight'), '400');
     await page.select('.gl-display-settings select', 'extra');
     assert.equal(await page.evaluate("[...document.querySelectorAll('.gl-links-row > a, .gl-cookie-settings')].every(element => getComputedStyle(element).fontSize === getComputedStyle(document.querySelector('.gl-display-settings summary')).fontSize)"), true);
+    assert.equal(await page.evaluate("[...document.body.querySelectorAll('*')].every(element => getComputedStyle(element).fontWeight === '700')"), true);
     await page.check('[data-setting="underline"]');
     await page.check('[data-setting="motion"]');
     await page.check('[data-setting="contrast"]');

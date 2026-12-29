@@ -60,7 +60,10 @@ test('monthly accounting charts show actual records, empty and unavailable state
   const nodes = { 'accounting-sales-chart': sales, 'accounting-rentals-chart': rentals };
   const context = {
     document: { getElementById: id => nodes[id], createElement: element },
-    window: { generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' }
+    window: {
+      generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR',
+      generationLiaisonFormatDate: (date, options) => new Intl.DateTimeFormat('fr-FR', options).format(date).replace(/^\p{L}/u, letter => letter.toUpperCase())
+    }
   };
   vm.runInNewContext(`${admin.slice(start, end)}\nthis.render = renderAccountingCharts;`, context);
   context.render(null, true);
@@ -74,7 +77,7 @@ test('monthly accounting charts show actual records, empty and unavailable state
   ]);
   const saleRows = sales.children[0].children;
   assert.equal(saleRows.length, 2);
-  assert.match(saleRows[0].children[0].textContent, /janvier 2020/);
+  assert.match(saleRows[0].children[0].textContent, /Janvier 2020/);
   assert.equal(saleRows[0].children[1].children[0].style.width, '50%');
   assert.equal(saleRows[0].children[1].attributes['aria-hidden'], 'true');
   assert.equal(saleRows[0].children[2].textContent, '2');
