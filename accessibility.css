@@ -98,6 +98,8 @@ select:focus-visible, textarea:focus-visible, .gl-help-bubble:focus-visible {
 
 html[data-gl-text-size="large"] { font-size: 112.5%; }
 html[data-gl-text-size="extra"] { font-size: 125%; }
+html[data-gl-text-size="extra"] body,
+html[data-gl-text-size="extra"] body * { font-weight: 700 !important; }
 html[data-gl-underline-links="true"] a { text-decoration: underline !important; }
 @media screen {
   html[data-gl-high-contrast="true"] body,
