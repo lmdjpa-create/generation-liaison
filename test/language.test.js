@@ -2090,7 +2090,8 @@ test('calendar labels show Paris time and translate controls without altering ev
   assert.equal(context.calendarEventLabel(event), '03:30 · Visit : Visite — Votre réponse (pending) ⚠ overlap');
   app.window.generationLiaisonSetLanguage('fr');
   assert.equal(context.calendarEventLabel(event), '03:30 · Visite : Visite — Votre réponse (en attente) ⚠ chevauchement');
-  assert.match(page, /<label for="personal-event-start">Date et heure de Paris<\/label>/);
+  assert.match(page, /<label for="personal-event-date-button">Date du rendez-vous à Paris<\/label>/);
+  assert.match(page, /<label for="personal-event-time">Heure de Paris<\/label>/);
   const instruction = 'Saisissez l’heure de Paris, même si vous vous trouvez dans un autre fuseau horaire.';
   assert.ok(page.includes(instruction));
   app.window.generationLiaisonSetLanguage('en');
@@ -2109,6 +2110,7 @@ test('English calendar translates dates, empty states and deletion confirmation'
   });
   const elements = {};
   const element = id => elements[id] ||= node();
+  element('personal-event-datepicker').hidden = true;
   let confirmation;
   app.window.confirm = text => { confirmation = text; return false; };
   const context = {
@@ -2153,6 +2155,92 @@ test('English calendar translates dates, empty states and deletion confirmation'
   app.window.generationLiaisonSetLanguage('en');
   context.actualiserLangueAgenda();
   assert.equal(element('calendar-title').textContent, 'mars 2026');
+});
+
+test('personal agenda event entry previews its weekday in the selected language', () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  assert.match(page, /#personal-event-weekday\s*\{[^}]*border:\s*1px solid #17684f;[^}]*background:\s*#e6f4ee;[^}]*font-weight:\s*700;/u);
+  assert.match(page, /#personal-event-date-button,\s*#personal-event-time\s*\{[^}]*border:\s*2px solid #33779d;[^}]*background:\s*#eaf4fb;/u);
+  assert.equal((page.match(/#personal-event-datepicker\[data-month="\d+"\]/gu) || []).length, 12);
+  assert.match(page, /id="personal-event-datepicker" role="dialog"/u);
+  const start = page.indexOf('    function actualiserJourRendezVousSaisi()');
+  const end = page.indexOf('    function dateTimeInputValue(', start);
+  assert.ok(start >= 0 && end > start);
+  const fields = {
+    'personal-event-date': { value: '2026-03-29' },
+    'personal-event-time': { value: '09:00' },
+    'personal-event-start': { value: '' },
+    'personal-event-date-button': { textContent: '' },
+    'personal-event-weekday': { textContent: '', hidden: true }
+  };
+  const context = {
+    document: { getElementById: id => fields[id] },
+    window: setup('fr').window,
+    Intl,
+    Date
+  };
+  vm.runInNewContext(page.slice(start, end), context);
+  context.actualiserJourRendezVousSaisi();
+  assert.equal(fields['personal-event-weekday'].hidden, false);
+  assert.match(fields['personal-event-weekday'].textContent, /dimanche 29 mars 2026/u);
+  assert.match(fields['personal-event-weekday'].textContent, /09:00/u);
+  assert.equal(fields['personal-event-start'].value, '2026-03-29T09:00');
+
+  context.window = setup('en').window;
+  context.actualiserJourRendezVousSaisi();
+  assert.match(fields['personal-event-weekday'].textContent, /Sunday, March 29, 2026/u);
+
+  fields['personal-event-date'].value = '2026-02-31';
+  context.actualiserJourRendezVousSaisi();
+  assert.equal(fields['personal-event-weekday'].textContent, '');
+  assert.equal(fields['personal-event-weekday'].hidden, true);
+});
+
+test('personal agenda date picker applies each month color and saves its selected date', () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const start = page.indexOf('    function dateInputValue(date)');
+  const end = page.indexOf('    function dateTimeInputValue(', start);
+  assert.ok(start >= 0 && end > start);
+  const node = () => ({
+    children: [], attrs: {}, listeners: {}, value: '', hidden: false, textContent: '',
+    append(child) { this.children.push(child); },
+    replaceChildren(...children) { this.children = children; },
+    setAttribute(name, value) { this.attrs[name] = value; },
+    addEventListener(name, callback) { this.listeners[name] = callback; },
+    focus() { this.focused = true; }
+  });
+  const elements = {};
+  const element = id => elements[id] ||= node();
+  element('personal-event-time').value = '10:00';
+  element('personal-event-datepicker').hidden = false;
+  const context = {
+    window: setup('en').window,
+    document: { getElementById: element, createElement: node },
+    makeTextElement: (tag, text, className) => Object.assign(node(), { tag, textContent: text, className }),
+    dateCheckinBienEtre: () => '2027-01-01',
+    personalPickerMonth: '2027-01',
+    Intl,
+    Date
+  };
+  vm.runInNewContext(page.slice(start, end), context);
+  context.renderPersonalEventDatePicker();
+  assert.equal(element('personal-event-datepicker').attrs['data-month'], '0');
+  assert.equal(element('personal-event-picker-month').textContent, 'January 2027');
+  const januaryDays = element('personal-event-picker-grid').children.filter(day => day.className === 'personal-event-picker-day');
+  assert.equal(januaryDays.length, 31);
+
+  context.naviguerMoisChoixRendezVous(1);
+  assert.equal(element('personal-event-datepicker').attrs['data-month'], '1');
+  assert.equal(element('personal-event-picker-month').textContent, 'February 2027');
+  assert.equal(element('personal-event-picker-grid').children.filter(day => day.className === 'personal-event-picker-day').length, 28);
+  context.naviguerMoisChoixRendezVous(-1);
+  const day = element('personal-event-picker-grid').children.find(item => item.attrs['aria-label'] === 'Sunday, January 10, 2027');
+  assert.ok(day);
+  day.listeners.click();
+  assert.equal(element('personal-event-date').value, '2027-01-10');
+  assert.equal(element('personal-event-start').value, '2027-01-10T10:00');
+  assert.equal(element('personal-event-weekday').textContent, 'Sunday, January 10, 2027 · 10:00');
+  assert.equal(element('personal-event-datepicker').hidden, true);
 });
 
 test('English calendar loading and fallback error do not show stale appointments', async () => {

@@ -1877,6 +1877,12 @@
     'Si l’intervenant l’active, les visites et services confirmés sont synchronisés avec un titre privé et sans nom. Une modification depuis Google nécessite l’accord de l’intervenant et de la personne accompagnée ou de son aidant.': 'If enabled by the professional, confirmed visits and services are synchronized with a private title and no name. A change from Google requires agreement from the professional and the person receiving support or their caregiver.',
     'Ajouter un rendez-vous': 'Add an appointment',
     'Date et heure de Paris': 'Date and time in Paris',
+    'Date du rendez-vous à Paris': 'Appointment date in Paris',
+    'Heure de Paris': 'Paris time',
+    'Choisir une date': 'Choose a date',
+    'Mois précédent': 'Previous month',
+    'Mois suivant': 'Next month',
+    'Choisissez une date avant d’ajouter le rendez-vous.': 'Choose a date before adding the appointment.',
     'Saisissez l’heure de Paris, même si vous vous trouvez dans un autre fuseau horaire.':
       'Enter the time in Paris, even if you are in a different time zone.',
     'Visite': 'Visit',
