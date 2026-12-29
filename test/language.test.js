@@ -2131,6 +2131,7 @@ test('English calendar translates dates, empty states and deletion confirmation'
   vm.runInNewContext(page.slice(start, end), context);
   context.renderCalendar();
   assert.match(element('calendar-title').textContent, /^Schedule for Sunday, March 29, 2026$/);
+  assert.equal(element('agenda-calendar-details').attrs['data-month'], '2');
   const details = element('calendar-selected-day').children;
   assert.match(details[0].textContent, /03:30.*Votre réponse/);
   const remove = details.find(item => item.textContent === 'Delete all appointments in this series');
@@ -2148,6 +2149,10 @@ test('English calendar translates dates, empty states and deletion confirmation'
   context.calendarView = 'month';
   context.renderCalendar();
   assert.equal(element('calendar-title').textContent, 'March 2026');
+  context.calendarDate = '2026-04-01';
+  context.renderCalendar();
+  assert.equal(element('agenda-calendar-details').attrs['data-month'], '3');
+  context.calendarDate = '2026-03-29';
   app.window.generationLiaisonSetLanguage('fr');
   context.actualiserLangueAgenda();
   assert.equal(element('calendar-title').textContent, 'Mars 2026');
@@ -2181,7 +2186,7 @@ test('personal agenda event entry previews its weekday in the selected language'
   const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
   assert.match(page, /#personal-event-weekday\s*\{[^}]*border:\s*1px solid #17684f;[^}]*background:\s*#e6f4ee;[^}]*font-weight:\s*700;/u);
   assert.match(page, /#personal-event-date-button,\s*#personal-event-time\s*\{[^}]*border:\s*2px solid #33779d;[^}]*background:\s*#eaf4fb;/u);
-  assert.equal((page.match(/#personal-event-datepicker\[data-month="\d+"\]/gu) || []).length, 12);
+  assert.equal((page.match(/:is\(#personal-event-datepicker, #birthday-datepicker, #agenda-calendar-details\)\[data-month="\d+"\]/gu) || []).length, 12);
   assert.match(page, /id="personal-event-datepicker" role="dialog"/u);
   const start = page.indexOf('    function actualiserJourRendezVousSaisi()');
   const end = page.indexOf('    function dateTimeInputValue(', start);
@@ -2261,6 +2266,53 @@ test('personal agenda date picker applies each month color and saves its selecte
   assert.equal(element('personal-event-start').value, '2027-01-10T10:00');
   assert.equal(element('personal-event-weekday').textContent, 'Sunday, January 10, 2027 · 10:00');
   assert.equal(element('personal-event-datepicker').hidden, true);
+});
+
+test('birthday calendar handles leap days, past years and future dates', () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const start = page.indexOf('    function actualiserJourAnniversaire()');
+  const end = page.indexOf('    function dateTimeInputValue(', start);
+  assert.ok(start >= 0 && end > start);
+  const node = () => ({
+    children: [], attrs: {}, listeners: {}, value: '', textContent: '', hidden: false,
+    append(child) { this.children.push(child); },
+    replaceChildren(...children) { this.children = children; },
+    setAttribute(name, value) { this.attrs[name] = value; },
+    addEventListener(name, callback) { this.listeners[name] = callback; },
+    focus() { this.focused = true; }
+  });
+  const elements = {};
+  const element = id => elements[id] ||= node();
+  const summary = node();
+  const context = {
+    window: setup('fr').window,
+    document: { getElementById: element, createElement: node, querySelector: () => summary },
+    makeTextElement: (tag, text) => Object.assign(node(), { tag, textContent: text }),
+    dateCheckinBienEtre: () => '2027-01-10',
+    birthdayPickerMonth: '2000-02',
+    Date
+  };
+  vm.runInNewContext(page.slice(start, end), context);
+  context.afficherCalendrierAnniversaire();
+  assert.equal(element('birthday-datepicker').attrs['data-month'], '1');
+  const days = () => element('birthday-picker-grid').children.filter(day => day.className === 'personal-event-picker-day');
+  assert.equal(days().length, 29);
+  days()[28].listeners.click();
+  assert.equal(element('birthday-date').value, '2000-02-29');
+  assert.match(element('birthday-weekday').textContent, /Mardi 29 Février 2000/u);
+  assert.equal(element('birthday-calendar-details').open, false);
+  assert.equal(summary.focused, true);
+  context.birthdayPickerMonth = '1900-02';
+  context.afficherCalendrierAnniversaire();
+  assert.equal(days().length, 28);
+  context.birthdayPickerMonth = '2027-01';
+  context.afficherCalendrierAnniversaire();
+  assert.equal(days()[9].disabled, false);
+  assert.equal(days()[10].disabled, true);
+  context.birthdayPickerMonth = '0001-01';
+  context.afficherCalendrierAnniversaire();
+  context.naviguerMoisAnniversaire(-1);
+  assert.equal(context.birthdayPickerMonth, '0001-01');
 });
 
 test('English calendar loading and fallback error do not show stale appointments', async () => {
@@ -3361,7 +3413,7 @@ test('calendar sharing translates consent controls without changing names or dec
   const context = {
     window: app.window, connectedUser: { id: 'senior' }, calendarDate: null,
     activeSeniorProfileId: '', agendaSharesLoadId: 0, agendaSharesRevision: 0, agendaSharesActionPending: false,
-    actualiserJourRendezVousSaisi() {},
+    actualiserJourRendezVousSaisi() {}, actualiserJourAnniversaire() {},
     renderPersonalEventDatePicker() {},
     document: {
       getElementById: element, createElement: tag => Object.assign(node(), { tag }),
@@ -3544,7 +3596,7 @@ test('Google calendar changes translate dates and consent actions without changi
   const context = {
     window: app.window, connectedUser: { id: 'senior', role: 'senior' },
     calendarDate: null, calendarRequestsLoadId: 0, Intl, Date,
-    actualiserJourRendezVousSaisi() {}, renderPersonalEventDatePicker() {},
+    actualiserJourRendezVousSaisi() {}, renderPersonalEventDatePicker() {}, actualiserJourAnniversaire() {},
     document: {
       getElementById: element, createElement: node,
       createTextNode: text => Object.assign(node(), { textContent: text }),
@@ -3821,7 +3873,7 @@ test('appointment and birthday messages translate without altering entered detai
   let refreshes = 0;
   const context = {
     window: app.window, connectedUser: { id: 'senior' }, calendarDate: null, calendarRevision: 0,
-    actualiserJourRendezVousSaisi() {}, renderPersonalEventDatePicker() {},
+    actualiserJourRendezVousSaisi() {}, renderPersonalEventDatePicker() {}, actualiserJourAnniversaire() {},
     document: {
       getElementById: element,
       querySelectorAll: selector => selector.startsWith('#screen-agenda')

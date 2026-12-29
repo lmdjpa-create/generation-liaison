@@ -3557,6 +3557,7 @@
     'Elle est ajoutée à votre agenda comme anniversaire.': 'It is added to your agenda as a birthday.',
     'Renseignez votre date de naissance dans Mon profil.': 'Add your date of birth in My profile.',
     'Date de naissance': 'Date of birth',
+    'Année de naissance': 'Year of birth',
     'Numéro enregistré dans vos contacts.': 'Number saved in your contacts.',
     'Saisissez un numéro de téléphone valide.': 'Enter a valid phone number.',
     'Impossible d’enregistrer le numéro de téléphone.': 'Unable to save the phone number.',

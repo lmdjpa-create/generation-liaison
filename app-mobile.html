@@ -405,7 +405,7 @@
             font-weight: 700;
         }
         #personal-event-date-button { text-align: left; }
-        #personal-event-datepicker {
+        #personal-event-datepicker, #birthday-datepicker {
             --date-month-accent: #356a96;
             --date-month-pale: #e8f2fb;
             margin-top: 10px;
@@ -414,18 +414,22 @@
             border-radius: 12px;
             background: var(--date-month-pale);
         }
-        #personal-event-datepicker[data-month="0"] { --date-month-accent: #2874a6; --date-month-pale: #e5f3fc; }
-        #personal-event-datepicker[data-month="1"] { --date-month-accent: #a63d66; --date-month-pale: #fbeaf1; }
-        #personal-event-datepicker[data-month="2"] { --date-month-accent: #467a39; --date-month-pale: #eef7e9; }
-        #personal-event-datepicker[data-month="3"] { --date-month-accent: #986316; --date-month-pale: #fff4dc; }
-        #personal-event-datepicker[data-month="4"] { --date-month-accent: #68479b; --date-month-pale: #f2ecfb; }
-        #personal-event-datepicker[data-month="5"] { --date-month-accent: #187a70; --date-month-pale: #e4f6f2; }
-        #personal-event-datepicker[data-month="6"] { --date-month-accent: #ad4b2e; --date-month-pale: #fff0e8; }
-        #personal-event-datepicker[data-month="7"] { --date-month-accent: #4559a6; --date-month-pale: #edf0fc; }
-        #personal-event-datepicker[data-month="8"] { --date-month-accent: #9c4d78; --date-month-pale: #f8edf4; }
-        #personal-event-datepicker[data-month="9"] { --date-month-accent: #a54838; --date-month-pale: #f9ece8; }
-        #personal-event-datepicker[data-month="10"] { --date-month-accent: #367462; --date-month-pale: #e8f4ef; }
-        #personal-event-datepicker[data-month="11"] { --date-month-accent: #75612c; --date-month-pale: #f4f0e2; }
+        :is(#personal-event-datepicker, #birthday-datepicker, #agenda-calendar-details)[data-month="0"] { --date-month-accent: #2874a6; --date-month-pale: #e5f3fc; }
+        :is(#personal-event-datepicker, #birthday-datepicker, #agenda-calendar-details)[data-month="1"] { --date-month-accent: #a63d66; --date-month-pale: #fbeaf1; }
+        :is(#personal-event-datepicker, #birthday-datepicker, #agenda-calendar-details)[data-month="2"] { --date-month-accent: #467a39; --date-month-pale: #eef7e9; }
+        :is(#personal-event-datepicker, #birthday-datepicker, #agenda-calendar-details)[data-month="3"] { --date-month-accent: #986316; --date-month-pale: #fff4dc; }
+        :is(#personal-event-datepicker, #birthday-datepicker, #agenda-calendar-details)[data-month="4"] { --date-month-accent: #68479b; --date-month-pale: #f2ecfb; }
+        :is(#personal-event-datepicker, #birthday-datepicker, #agenda-calendar-details)[data-month="5"] { --date-month-accent: #187a70; --date-month-pale: #e4f6f2; }
+        :is(#personal-event-datepicker, #birthday-datepicker, #agenda-calendar-details)[data-month="6"] { --date-month-accent: #ad4b2e; --date-month-pale: #fff0e8; }
+        :is(#personal-event-datepicker, #birthday-datepicker, #agenda-calendar-details)[data-month="7"] { --date-month-accent: #4559a6; --date-month-pale: #edf0fc; }
+        :is(#personal-event-datepicker, #birthday-datepicker, #agenda-calendar-details)[data-month="8"] { --date-month-accent: #9c4d78; --date-month-pale: #f8edf4; }
+        :is(#personal-event-datepicker, #birthday-datepicker, #agenda-calendar-details)[data-month="9"] { --date-month-accent: #a54838; --date-month-pale: #f9ece8; }
+        :is(#personal-event-datepicker, #birthday-datepicker, #agenda-calendar-details)[data-month="10"] { --date-month-accent: #367462; --date-month-pale: #e8f4ef; }
+        :is(#personal-event-datepicker, #birthday-datepicker, #agenda-calendar-details)[data-month="11"] { --date-month-accent: #75612c; --date-month-pale: #f4f0e2; }
+        #agenda-calendar-details[data-month] #calendar-title { color: var(--date-month-accent); }
+        #agenda-calendar-details[data-month] .calendar-weekday { background: var(--date-month-pale); color: #18352e; }
+        #agenda-calendar-details[data-month] .calendar-day:not(.outside):not(.today) { background: var(--date-month-pale); }
+        #birthday-weekday:not([hidden]) { padding: 8px; border: 2px solid #33779d; border-radius: 8px; background: #eaf4fb; font-weight: 700; }
         .personal-event-picker-heading {
             display: grid;
             grid-template-columns: 44px 1fr 44px;
@@ -463,6 +467,15 @@
         }
         .personal-event-picker-day[aria-pressed="true"] {
             color: white;
+            background: var(--date-month-accent);
+        }
+        #birthday-datepicker .personal-event-picker-day {
+            color: #18352e;
+            background: var(--date-month-pale);
+            border: 1px solid var(--date-month-accent);
+        }
+        #birthday-datepicker .personal-event-picker-day[aria-pressed="true"] {
+            color: #fff;
             background: var(--date-month-accent);
         }
         .personal-event-picker-day[data-today="true"] {
@@ -4480,6 +4493,21 @@
           <input id="birthday-name" type="text" maxlength="100" required>
           <label for="birthday-date">Date de naissance</label>
           <input id="birthday-date" type="date" required>
+          <p id="birthday-weekday" aria-live="polite" hidden></p>
+          <details id="birthday-calendar-details">
+            <summary>Choisir une date</summary>
+            <div id="birthday-datepicker">
+              <label for="birthday-picker-year">Année de naissance</label>
+              <input id="birthday-picker-year" type="number" min="1" max="9999" step="1" required disabled>
+              <div class="personal-event-picker-heading">
+                <button id="birthday-picker-previous" type="button" aria-label="Mois précédent">←</button>
+                <h3 id="birthday-picker-month" aria-live="polite"></h3>
+                <button id="birthday-picker-next" type="button" aria-label="Mois suivant">→</button>
+              </div>
+              <div id="birthday-picker-weekdays" class="personal-event-picker-weekdays" aria-hidden="true"></div>
+              <div id="birthday-picker-grid" class="personal-event-picker-grid"></div>
+            </div>
+          </details>
           <p class="helper-text">L’anniversaire revient chaque année. Un rappel avec l’âge apparaît dans vos notifications à partir de 9 h, heure de Paris, si le service est disponible. Les personnes avec qui vous partagez votre agenda peuvent voir le titre de l’anniversaire. Le 29 Février est rappelé le 28 Février les années non bissextiles. Les anciens rendez-vous annuels ne créent pas ce rappel.</p>
           <button type="submit">Ajouter l’anniversaire</button>
         </form>
@@ -4820,6 +4848,7 @@
     let calendarLoadId = 0;
     let calendarRevision = 0;
     let personalPickerMonth = '';
+    let birthdayPickerMonth = '';
     let agendaSharesLoadId = 0;
     let agendaSharesRevision = 0;
     let agendaSharesActionPending = false;
@@ -16919,6 +16948,95 @@
         renderPersonalEventDatePicker();
     }
 
+    function actualiserJourAnniversaire() {
+        const value = document.getElementById('birthday-date').value;
+        const result = document.getElementById('birthday-weekday');
+        result.hidden = !value;
+        result.textContent = value ? window.generationLiaisonFormatDate(new Date(`${value}T12:00:00Z`), {
+            timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+        }) : '';
+    }
+
+    function afficherCalendrierAnniversaire() {
+        const match = /^(\d{4})-(\d{2})$/.exec(birthdayPickerMonth);
+        if (!match) return;
+        const year = Number(match[1]);
+        const month = Number(match[2]) - 1;
+        if (year < 1 || month < 0 || month > 11) return;
+        const first = new Date(0);
+        first.setUTCFullYear(year, month, 1);
+        first.setUTCHours(12, 0, 0, 0);
+        const next = new Date(first);
+        next.setUTCMonth(month + 1);
+        const days = Math.round((next - first) / 86400000);
+        const picker = document.getElementById('birthday-datepicker');
+        picker.setAttribute('data-month', String(month));
+        document.getElementById('birthday-picker-year').value = String(year);
+        document.getElementById('birthday-picker-month').textContent =
+            window.generationLiaisonFormatDate(first, { timeZone: 'UTC', month: 'long', year: 'numeric' });
+        const previous = document.getElementById('birthday-picker-previous');
+        const following = document.getElementById('birthday-picker-next');
+        previous.disabled = year === 1 && month === 0;
+        following.disabled = year === 9999 && month === 11;
+        previous.setAttribute('aria-label', window.generationLiaisonTranslate('Mois précédent'));
+        following.setAttribute('aria-label', window.generationLiaisonTranslate('Mois suivant'));
+        const weekdays = document.getElementById('birthday-picker-weekdays');
+        weekdays.replaceChildren();
+        const locale = window.generationLiaisonLocale();
+        for (let day = 0; day < 7; day++) {
+            weekdays.append(makeTextElement('span', window.generationLiaisonFormatDate(
+                new Date(Date.UTC(2021, 7, 2 + day)), { timeZone: 'UTC', weekday: 'short' }, locale
+            )));
+        }
+        const grid = document.getElementById('birthday-picker-grid');
+        grid.replaceChildren();
+        const leading = (first.getUTCDay() + 6) % 7;
+        const selected = document.getElementById('birthday-date').value;
+        const today = dateCheckinBienEtre();
+        const count = Math.ceil((leading + days) / 7) * 7;
+        for (let cell = 0; cell < count; cell++) {
+            const day = cell - leading + 1;
+            if (day < 1 || day > days) {
+                const blank = document.createElement('span');
+                blank.className = 'personal-event-picker-empty';
+                blank.setAttribute('aria-hidden', 'true');
+                grid.append(blank);
+                continue;
+            }
+            const value = `${birthdayPickerMonth}-${String(day).padStart(2, '0')}`;
+            const date = new Date(first);
+            date.setUTCDate(day);
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'personal-event-picker-day';
+            button.textContent = String(day);
+            button.setAttribute('aria-label', window.generationLiaisonFormatDate(date, {
+                timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+            }, locale));
+            button.setAttribute('aria-pressed', String(value === selected));
+            button.setAttribute('data-today', String(value === today));
+            button.disabled = value > today;
+            button.addEventListener('click', () => {
+                document.getElementById('birthday-date').value = value;
+                actualiserJourAnniversaire();
+                document.getElementById('birthday-picker-year').disabled = true;
+                document.getElementById('birthday-calendar-details').open = false;
+                document.querySelector('#birthday-calendar-details > summary').focus();
+            });
+            grid.append(button);
+        }
+    }
+
+    function naviguerMoisAnniversaire(offset) {
+        const match = /^(\d{4})-(\d{2})$/.exec(birthdayPickerMonth);
+        if (!match) return;
+        const index = Number(match[1]) * 12 + Number(match[2]) - 1 + offset;
+        const year = Math.floor(index / 12);
+        if (year < 1 || year > 9999) return;
+        birthdayPickerMonth = `${String(year).padStart(4, '0')}-${String(index % 12 + 1).padStart(2, '0')}`;
+        afficherCalendrierAnniversaire();
+    }
+
     function dateTimeInputValue(date) {
         const parts = new Intl.DateTimeFormat('en-GB', {
             timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -17305,6 +17423,7 @@
         const { start, end } = calendarBounds();
         const grid = document.getElementById('calendar-grid');
         const selected = new Date(`${calendarDate}T12:00:00`);
+        document.getElementById('agenda-calendar-details').setAttribute('data-month', String(selected.getMonth()));
         const today = calendarEventDate(new Date());
         const locale = window.generationLiaisonLocale();
         const selectedLabel = window.generationLiaisonFormatDate(selected, {
@@ -17419,6 +17538,8 @@
         if (!connectedUser || !document.getElementById('screen-agenda').classList.contains('active')) return;
         actualiserJourRendezVousSaisi();
         if (!document.getElementById('personal-event-datepicker').hidden) renderPersonalEventDatePicker();
+        actualiserJourAnniversaire();
+        if (document.getElementById('birthday-calendar-details').open) afficherCalendrierAnniversaire();
         document.querySelectorAll('#agenda-shares [data-agenda-share-translation]').forEach(element => {
             element.textContent = window.generationLiaisonTranslate(element.dataset.agendaShareTranslation);
         });
@@ -17477,6 +17598,9 @@
             document.getElementById('personal-event-date-button').setAttribute('aria-expanded', 'false');
             actualiserJourRendezVousSaisi();
             birthdayForm.reset();
+            document.getElementById('birthday-picker-year').disabled = true;
+            document.getElementById('birthday-calendar-details').open = false;
+            actualiserJourAnniversaire();
             definirMessageFormulaireAgenda(document.getElementById('personal-event-message'), '', false);
             definirMessageFormulaireAgenda(document.getElementById('birthday-message'), '', false);
         }
@@ -23564,6 +23688,28 @@
             document.getElementById('personal-event-date-button').focus();
         });
         document.getElementById('personal-event-time').addEventListener('input', actualiserJourRendezVousSaisi);
+        document.getElementById('birthday-date').addEventListener('input', () => {
+            actualiserJourAnniversaire();
+            const value = document.getElementById('birthday-date').value;
+            if (value && document.getElementById('birthday-calendar-details').open) {
+                birthdayPickerMonth = value.slice(0, 7);
+                afficherCalendrierAnniversaire();
+            }
+        });
+        document.getElementById('birthday-calendar-details').addEventListener('toggle', event => {
+            document.getElementById('birthday-picker-year').disabled = !event.currentTarget.open;
+            if (!event.currentTarget.open) return;
+            birthdayPickerMonth = (document.getElementById('birthday-date').value || dateCheckinBienEtre()).slice(0, 7);
+            afficherCalendrierAnniversaire();
+        });
+        document.getElementById('birthday-picker-previous').addEventListener('click', () => naviguerMoisAnniversaire(-1));
+        document.getElementById('birthday-picker-next').addEventListener('click', () => naviguerMoisAnniversaire(1));
+        document.getElementById('birthday-picker-year').addEventListener('change', event => {
+            const year = Number(event.currentTarget.value);
+            if (!Number.isInteger(year) || year < 1 || year > 9999) return;
+            birthdayPickerMonth = `${String(year).padStart(4, '0')}-${birthdayPickerMonth.slice(5, 7)}`;
+            afficherCalendrierAnniversaire();
+        });
         document.getElementById('personal-event-form').addEventListener('submit', async event => {
             event.preventDefault();
             const button = document.getElementById('personal-event-form').querySelector('button[type="submit"]');
@@ -23624,7 +23770,12 @@
                 if (revision !== calendarRevision) return;
                 definirMessageFormulaireAgenda(message, 'Anniversaire ajouté. Un rappel est prévu le jour même si le service est disponible.', true);
                 if (document.getElementById('birthday-name').value === name &&
-                    document.getElementById('birthday-date').value === birthDate) form.reset();
+                    document.getElementById('birthday-date').value === birthDate) {
+                    form.reset();
+                    document.getElementById('birthday-picker-year').disabled = true;
+                    document.getElementById('birthday-calendar-details').open = false;
+                    actualiserJourAnniversaire();
+                }
                 chargerCalendrier();
             } catch (error) {
                 if (revision !== calendarRevision) return;
