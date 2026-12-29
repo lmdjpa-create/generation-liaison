@@ -1419,7 +1419,7 @@
     }
 
     function formatDate(value) {
-      return new Date(value).toLocaleString(window.generationLiaisonLocale(), {
+      return window.generationLiaisonFormatDate(new Date(value), {
         day: '2-digit',
         month: 'short',
         year: 'numeric',
@@ -1941,9 +1941,6 @@
         }
       }
       accountingChartState = { months, loading };
-      const formatter = new Intl.DateTimeFormat(window.generationLiaisonLocale(), {
-        timeZone: 'UTC', month: 'long', year: 'numeric'
-      });
       for (const [kind, id] of [['sales', 'accounting-sales-chart'], ['rentals', 'accounting-rentals-chart']]) {
         const container = document.getElementById(id);
         container.replaceChildren();
@@ -1962,7 +1959,9 @@
         entries.forEach(row => {
           const item = document.createElement('li');
           const month = document.createElement('span');
-          month.textContent = formatter.format(new Date(`${row.month}-01T12:00:00Z`));
+          month.textContent = window.generationLiaisonFormatDate(new Date(`${row.month}-01T12:00:00Z`), {
+            timeZone: 'UTC', month: 'long', year: 'numeric'
+          });
           const track = document.createElement('span');
           track.className = 'accounting-chart-track';
           track.setAttribute('aria-hidden', 'true');
@@ -3077,14 +3076,13 @@
       monthList.className = 'closure-month-list';
       monthList.setAttribute('role', 'group');
       monthList.setAttribute('aria-label', window.generationLiaisonTranslate('Derniers mois enregistrés'));
-      const monthFormatter = new Intl.DateTimeFormat(window.generationLiaisonLocale(), {
-        timeZone: 'Europe/Paris', month: 'long', year: 'numeric'
-      });
       for (const entry of [...adminClosureStatsCache.months].sort((a, b) => b.month.localeCompare(a.month)).slice(0, 12)) {
         const button = document.createElement('button');
         button.type = 'button';
         button.value = entry.month;
-        button.textContent = `${monthFormatter.format(new Date(`${entry.month}-01T12:00:00Z`))} · ${entry.count}`;
+        button.textContent = `${window.generationLiaisonFormatDate(new Date(`${entry.month}-01T12:00:00Z`), {
+          timeZone: 'Europe/Paris', month: 'long', year: 'numeric'
+        })} · ${entry.count}`;
         button.addEventListener('click', () => { month.value = entry.month; selectMonth(); });
         monthButtons.push(button);
         monthList.append(button);

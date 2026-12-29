@@ -3,7 +3,7 @@
 const { searchDatatourisme } = require('./datatourisme');
 const { searchCollectivite } = require('./collectivites');
 const { findCommunes } = require('./communes');
-const { validDate, parsePeriods, formatPeriods, boundsDay, groupByDay, groupEventsByPeriod, dayLabel } = require('./periodes');
+const { validDate, parsePeriods, formatPeriods, boundsDay, groupByDay, groupEventsByPeriod, dayLabel, formatDate } = require('./periodes');
 const { ADSENSE_SLOTS, createAdsenseManager } = require('./adsense');
 
 const byId = id => document.getElementById(id);
@@ -67,7 +67,7 @@ function dateHeading(parent, day) {
     badge.className = 'date-badge';
     badge.setAttribute('aria-hidden', 'true');
     const month = document.createElement('span');
-    month.textContent = new Intl.DateTimeFormat('fr-FR', { month: 'short', timeZone: 'UTC' }).format(date);
+    month.textContent = formatDate(date, { month: 'short', timeZone: 'UTC' });
     const number = document.createElement('strong');
     number.textContent = String(date.getUTCDate());
     badge.append(month, number);

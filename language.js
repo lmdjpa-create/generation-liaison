@@ -1556,7 +1556,7 @@
     'Location envisagée : 29,90 € TTC / mois + Premium obligatoire à 9 € TTC / mois, soit 38,90 € TTC / mois (12 mois minimum)': 'Possible rental: €29.90 including tax / month + mandatory Premium at €9 including tax / month, totaling €38.90 including tax / month (12-month minimum)',
     'Ces prix sont indicatifs et à confirmer par devis et selon disponibilité. Premium n’est pas encore disponible. Indiquer votre intérêt ne constitue ni une commande, ni un paiement, ni un engagement. L’administration autorisée peut consulter votre réponse et votre adresse.': 'These prices are indicative and must be confirmed by quote and availability. Premium is not yet available. Expressing interest does not constitute an order, payment or commitment. Authorized administrators can view your response and address.',
     'Ces prix sont indicatifs et à confirmer par devis et selon disponibilité. Premium n’est pas encore disponible. Indiquer votre intérêt ne constitue ni une commande, ni un paiement, ni un engagement.': 'These prices are indicative and must be confirmed by quote and availability. Premium is not yet available. Expressing interest does not constitute an order, payment or commitment.',
-    'Proposition tarifaire de travail · Version du 27 novembre 2026': 'Working pricing proposal · Version of November 27, 2026',
+    'Proposition tarifaire de travail · Version du 27 Novembre 2026': 'Working pricing proposal · Version of November 27, 2026',
     'L’application est gratuite. Le futur carnet de soins Premium est envisagé à 9,90 € TTC par mois et n’est pas encore disponible. Ses modalités restent à préciser. Les prix indicatifs ci-dessous ne constituent ni une offre commerciale, ni une facture, ni un engagement.': 'The app is free. A future Premium care journal is planned at €9.90 including tax per month and is not yet available. Its terms remain to be specified. The indicative prices below do not constitute a commercial offer, invoice or commitment.',
     'Futur carnet de soins Premium': 'Future Premium care journal',
     '9,90 € TTC / mois': '€9.90 including tax / month',
@@ -1911,7 +1911,7 @@
       'Your appointment “{title}” is scheduled for {date} at {time} (Paris time).',
     'Si le jour n’existe pas dans un mois ou une année, le rendez-vous est placé le dernier jour du mois.': 'If the day does not exist in a month or year, the appointment is placed on the last day of the month.',
     'Ajouter un anniversaire': 'Add a birthday',
-    'L’anniversaire revient chaque année. Un rappel avec l’âge apparaît dans vos notifications à partir de 9 h, heure de Paris, si le service est disponible. Les personnes avec qui vous partagez votre agenda peuvent voir le titre de l’anniversaire. Le 29 février est rappelé le 28 février les années non bissextiles. Les anciens rendez-vous annuels ne créent pas ce rappel.': 'The birthday repeats every year. A reminder with the age appears in your notifications from 9 a.m. Paris time if the service is available. People you share your calendar with can see the birthday title. February 29 birthdays are reminded on February 28 in non-leap years. Existing annual appointments do not create this reminder.',
+    'L’anniversaire revient chaque année. Un rappel avec l’âge apparaît dans vos notifications à partir de 9 h, heure de Paris, si le service est disponible. Les personnes avec qui vous partagez votre agenda peuvent voir le titre de l’anniversaire. Le 29 Février est rappelé le 28 Février les années non bissextiles. Les anciens rendez-vous annuels ne créent pas ce rappel.': 'The birthday repeats every year. A reminder with the age appears in your notifications from 9 a.m. Paris time if the service is available. People you share your calendar with can see the birthday title. February 29 birthdays are reminded on February 28 in non-leap years. Existing annual appointments do not create this reminder.',
     'Ajouter l’anniversaire': 'Add the birthday',
     'Rendez-vous ajouté.': 'Appointment added.',
     'Impossible d’ajouter le rendez-vous.': 'Unable to add the appointment.',
@@ -2554,7 +2554,7 @@
     'Voir une illustration complète': 'See a complete illustration',
     'Illustration entièrement fictive, sans valeur juridique. Elle ne constitue pas un document à imprimer ou à signer.': 'Entirely fictional illustration with no legal effect. It is not a document to print or sign.',
     '« Je m’appelle Camille Exemple. Je souhaite une cérémonie civile suivie d’une inhumation. Je demande à Alex Exemple, personne de confiance fictive, de veiller à l’organisation de mes obsèques. »': '“My name is Camille Example. I wish to have a civil ceremony followed by burial. I ask Alex Example, a fictional trusted person, to oversee my funeral arrangements.”',
-    'Date fictive : 1er janvier 2020. Signature fictive : Camille Exemple.': 'Fictional date: 1 January 2020. Fictional signature: Camille Example.',
+    'Date fictive : 1er Janvier 2020. Signature fictive : Camille Exemple.': 'Fictional date: 1 January 2020. Fictional signature: Camille Example.',
     'Un testament olographe personnel ne peut pas être simplement imprimé puis signé : consultez les indications ci-dessous et demandez conseil à un notaire.': 'A personal handwritten will cannot simply be printed and signed: see the guidance below and ask a notary for advice.',
     'Comment préparer un écrit personnel ?': 'How can I prepare a personal document?',
     'Pour un testament olographe en France, Service Public indique qu’il doit être écrit entièrement à la main, daté précisément du jour, du mois et de l’année, et signé. Ces conditions ne garantissent pas à elles seules la validité de l’acte. Les règles peuvent différer selon votre situation ou votre pays.': 'For a handwritten will in France, Service Public says it must be entirely handwritten, dated with the day, month and year, and signed. These conditions alone do not guarantee its validity. Rules may differ depending on your situation or country.',
@@ -2568,7 +2568,7 @@
     'Si vous avez un contrat obsèques, vérifiez ses conditions auprès de l’organisme concerné. Un contrat d’assurance obsèques prévoit un capital pour les frais, mais ne détaille pas nécessairement les prestations.': 'If you have a funeral contract, check its terms with the provider. Funeral insurance provides a sum for expenses but does not necessarily specify the services.',
     'Sources officielles :': 'Official sources:',
     'Service Public : faire un testament': 'Service Public: making a will',
-    'Loi du 15 novembre 1887, article 3': 'Law of 15 November 1887, article 3',
+    'Loi du 15 Novembre 1887, article 3': 'Law of 15 November 1887, article 3',
     'Inhumation': 'Burial',
     'Crémation': 'Cremation',
     'Frais et contrats d’obsèques': 'Funeral expenses and contracts',
@@ -3628,7 +3628,7 @@
     'Seules les 1 000 nouvelles familiales les plus récentes ont été incluses : la gazette peut être incomplète.': 'Only the 1,000 most recent family updates were included: the newsletter may be incomplete.',
     'Photos partagées': 'Shared photos',
     'Aucune photo acceptée cette semaine.': 'No photos accepted this week.',
-    'Dernière mise à jour : 25 décembre 2026': 'Last updated: December 25, 2026',
+    'Dernière mise à jour : 25 Décembre 2026': 'Last updated: December 25, 2026',
     'Politique de confidentialité | Génération Liaison': 'Privacy policy | Génération Liaison',
     'Le service est présenté sous le nom Génération Liaison. Le responsable du traitement et l’éditeur du service sont la société GENERATION LIAISON, société par actions simplifiée unipersonnelle (SASU), dont le siège social est situé au 2632 route de l’Église de Fromentas, 32290 Aignan. M. Pina Pierre est le directeur de la publication. Les données décrites dans cette politique sont utilisées pour fournir et sécuriser l’application et ses services. Les coordonnées complètes de la société sont indiquées dans les mentions légales.': 'The service is presented under the name Génération Liaison. The data controller and publisher are GENERATION LIAISON, a single-member simplified joint-stock company (SASU), whose registered office is at 2632 route de l’Église de Fromentas, 32290 Aignan. Mr Pina Pierre is the publication director. The data described in this policy is used to provide and secure the application and its services. The company’s full details are given in the legal notice.',
     '1. Données collectées': '1. Data collected',
@@ -3777,7 +3777,7 @@
     'Projet de conditions de vente | Génération Liaison': 'Draft terms of sale | Génération Liaison',
     'Conditions d’utilisation | Génération Liaison': 'Terms of use | Génération Liaison',
     'Conditions générales d’utilisation': 'General terms of use',
-    'Projet de conditions d’utilisation · Version du 8 novembre 2026': 'Draft terms of use · Version of 8 November 2026',
+    'Projet de conditions d’utilisation · Version du 8 Novembre 2026': 'Draft terms of use · Version of 8 November 2026',
     'À valider avant publication comme document contractuel.': 'To be validated before publication as a contractual document.',
     'L’application est gratuite. La partie médicale est payante, avec des tarifs et modalités à préciser. Ces conditions ne créent aucun abonnement ni paiement ; une offre payante nécessitera une information et une acceptation distinctes.': 'The application is free. The medical component is paid, with prices and terms yet to be specified. These terms create no subscription or payment; a paid offer will require separate information and acceptance.',
     '1. Éditeur et contact': '1. Publisher and contact',
@@ -5985,6 +5985,15 @@
   window.generationLiaisonTranslateVisitNotice = translatedVisitNotice;
   window.generationLiaisonTranslateAgendaReminder = translatedAgendaReminder;
   window.generationLiaisonLocale = () => language === 'en' ? 'en-US' : 'fr-FR';
+  window.generationLiaisonFormatDate = (date, options, locale = window.generationLiaisonLocale()) => {
+    const formatter = new Intl.DateTimeFormat(locale, options);
+    if (!locale.toLowerCase().startsWith('fr')) return formatter.format(date);
+    return formatter.formatToParts(date).map(part =>
+      part.type === 'weekday' || part.type === 'month'
+        ? part.value.replace(/^\p{L}/u, letter => letter.toLocaleUpperCase(locale))
+        : part.value
+    ).join('');
+  };
   window.generationLiaisonSetLanguage = setLanguage;
 
   document.addEventListener('DOMContentLoaded', () => {

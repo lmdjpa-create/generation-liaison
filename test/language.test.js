@@ -2150,11 +2150,31 @@ test('English calendar translates dates, empty states and deletion confirmation'
   assert.equal(element('calendar-title').textContent, 'March 2026');
   app.window.generationLiaisonSetLanguage('fr');
   context.actualiserLangueAgenda();
-  assert.equal(element('calendar-title').textContent, 'mars 2026');
+  assert.equal(element('calendar-title').textContent, 'Mars 2026');
   element('calendar-message').textContent = 'Chargement…';
   app.window.generationLiaisonSetLanguage('en');
   context.actualiserLangueAgenda();
-  assert.equal(element('calendar-title').textContent, 'mars 2026');
+  assert.equal(element('calendar-title').textContent, 'Mars 2026');
+});
+
+test('formatted dates capitalize French weekdays and months without changing English or numeric dates', () => {
+  const app = setup('fr');
+  const format = app.window.generationLiaisonFormatDate;
+  assert.equal(format(new Date('2027-01-10T12:00:00Z'), {
+    timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+  }), 'Dimanche 10 Janvier 2027');
+  const shortDate = format(new Date('2027-08-02T12:00:00Z'), {
+    timeZone: 'UTC', weekday: 'short', month: 'short'
+  });
+  assert.match(shortDate, /Lun\./u);
+  assert.match(shortDate, /Août/u);
+  assert.equal(format(new Date('2027-01-10T12:00:00Z'), {
+    timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric'
+  }), '10/01/2027');
+  app.window.generationLiaisonSetLanguage('en');
+  assert.equal(format(new Date('2027-01-10T12:00:00Z'), {
+    timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+  }), 'Sunday, January 10, 2027');
 });
 
 test('personal agenda event entry previews its weekday in the selected language', () => {
@@ -2182,7 +2202,7 @@ test('personal agenda event entry previews its weekday in the selected language'
   vm.runInNewContext(page.slice(start, end), context);
   context.actualiserJourRendezVousSaisi();
   assert.equal(fields['personal-event-weekday'].hidden, false);
-  assert.match(fields['personal-event-weekday'].textContent, /dimanche 29 mars 2026/u);
+  assert.match(fields['personal-event-weekday'].textContent, /Dimanche 29 Mars 2026/u);
   assert.match(fields['personal-event-weekday'].textContent, /09:00/u);
   assert.equal(fields['personal-event-start'].value, '2026-03-29T09:00');
 
@@ -2252,9 +2272,11 @@ test('English calendar loading and fallback error do not show stale appointments
     classList: { contains: () => true },
     replaceChildren() { this.children = []; }
   };
+  element('personal-event-datepicker').hidden = true;
   let rejectRequest;
   const context = {
     window: app.window, connectedUser: { id: 'senior' }, calendarDate: '2026-03-29',
+    personalPickerMonth: '',
     calendarView: 'week', calendarLoadId: 0,
     document: {
       getElementById: element,
@@ -3247,6 +3269,7 @@ test('calendar reset removes private data and invalidates a request from a previ
     dataset: { owner: 'alice', googleSettingsTranslation: 'old', enabled: 'true' },
     textContent: 'Private information', hidden: false, disabled: false, children: ['Private information'],
     button: { disabled: true }, querySelector() { return this.button; },
+    setAttribute() {},
     replaceChildren(...items) { this.children = items; },
     reset() { this.resetCount = (this.resetCount || 0) + 1; }
   };
@@ -3254,6 +3277,7 @@ test('calendar reset removes private data and invalidates a request from a previ
   let renders = 0;
   const context = {
     window: app.window, connectedUser: { id: 'alice' }, calendarDate: '2026-03-29',
+    personalPickerMonth: '',
     calendarView: 'week', calendarEvents: [{ title: 'Private information' }],
     calendarLoadId: 0, calendarRevision: 0, calendarRequestsLoadId: 0, calendarSettingsLoadId: 0,
     document: { getElementById: element }, Date,
@@ -3337,6 +3361,8 @@ test('calendar sharing translates consent controls without changing names or dec
   const context = {
     window: app.window, connectedUser: { id: 'senior' }, calendarDate: null,
     activeSeniorProfileId: '', agendaSharesLoadId: 0, agendaSharesRevision: 0, agendaSharesActionPending: false,
+    actualiserJourRendezVousSaisi() {},
+    renderPersonalEventDatePicker() {},
     document: {
       getElementById: element, createElement: tag => Object.assign(node(), { tag }),
       querySelectorAll: selector => selector.startsWith('#agenda-shares')
@@ -3518,6 +3544,7 @@ test('Google calendar changes translate dates and consent actions without changi
   const context = {
     window: app.window, connectedUser: { id: 'senior', role: 'senior' },
     calendarDate: null, calendarRequestsLoadId: 0, Intl, Date,
+    actualiserJourRendezVousSaisi() {}, renderPersonalEventDatePicker() {},
     document: {
       getElementById: element, createElement: node,
       createTextNode: text => Object.assign(node(), { textContent: text }),
@@ -3783,6 +3810,8 @@ test('appointment and birthday messages translate without altering entered detai
   };
   element('personal-event-title').value = 'Votre réponse';
   element('personal-event-start').value = '2026-03-29T03:30';
+  element('personal-event-date').value = '2026-03-29';
+  element('personal-event-time').value = '03:30';
   element('personal-event-duration').value = '30';
   element('personal-event-recurrence').value = 'weekly';
   element('birthday-name').value = 'Votre réponse';
@@ -3792,6 +3821,7 @@ test('appointment and birthday messages translate without altering entered detai
   let refreshes = 0;
   const context = {
     window: app.window, connectedUser: { id: 'senior' }, calendarDate: null, calendarRevision: 0,
+    actualiserJourRendezVousSaisi() {}, renderPersonalEventDatePicker() {},
     document: {
       getElementById: element,
       querySelectorAll: selector => selector.startsWith('#screen-agenda')
@@ -3864,6 +3894,8 @@ test('late appointment and birthday submissions cannot update another calendar s
     reset() { throw new Error('The previous session must not reset the new form'); }
   };
   element('personal-event-start').value = '2026-03-29T03:30';
+  element('personal-event-date').value = '2026-03-29';
+  element('personal-event-time').value = '03:30';
   let finishRequest;
   let refreshes = 0;
   const context = {
@@ -3900,6 +3932,8 @@ test('calendar forms avoid duplicate requests and preserve edits made while savi
   };
   element('personal-event-title').value = 'First title';
   element('personal-event-start').value = '2026-03-29T03:30';
+  element('personal-event-date').value = '2026-03-29';
+  element('personal-event-time').value = '03:30';
   element('personal-event-duration').value = '30';
   element('personal-event-recurrence').value = 'none';
   element('birthday-name').value = 'Alice';

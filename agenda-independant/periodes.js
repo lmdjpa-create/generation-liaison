@@ -71,9 +71,16 @@
   }
   function dayLabel(day) {
     if (!day) return 'Dates multiples ou à vérifier';
-    return new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
+    return formatDate(new Date(`${day}T00:00:00Z`), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   }
-  const api = { validDate, parsePeriods, periodDay, formatPeriods, boundsDay, groupByDay, groupEventsByPeriod, dayLabel };
+  function formatDate(date, options) {
+    return new Intl.DateTimeFormat('fr-FR', options).formatToParts(date).map(part =>
+      part.type === 'weekday' || part.type === 'month'
+        ? part.value.replace(/^\p{L}/u, letter => letter.toLocaleUpperCase('fr-FR'))
+        : part.value
+    ).join('');
+  }
+  const api = { validDate, parsePeriods, periodDay, formatPeriods, boundsDay, groupByDay, groupEventsByPeriod, dayLabel, formatDate };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.agendaPeriods = api;
 })(globalThis);

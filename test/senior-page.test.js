@@ -2430,7 +2430,8 @@ test('next appointment displays Paris time, handles empty and failed loads, and 
     connectedUser: { id: 'senior', role: 'senior' },
     nextVisitLoadId: 0, nextVisitEvent: null, nextVisitMessage: '',
     document: { getElementById: id => id === 'senior-next-visit-read' ? readButton : text },
-    window: { generationLiaisonTranslate: value => value, generationLiaisonLocale: () => 'fr-FR' },
+    window: { generationLiaisonTranslate: value => value, generationLiaisonLocale: () => 'fr-FR',
+      generationLiaisonFormatDate: (date, options) => new Intl.DateTimeFormat('fr-FR', options).format(date) },
     createReadAloudButton: (label, ariaLabel) => ({ label, ariaLabel }),
     stopReadAloud() {},
     planningRequest: async path => {
@@ -2679,7 +2680,8 @@ test('day view displays only the selected day and preserves week and month views
       { kind: 'visit', title: 'Autre jour', scheduledAt: '2026-03-28T22:30:00Z', durationMinutes: 30 }
     ],
     connectedUser: { role: 'senior' },
-    window: { generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR',
+      generationLiaisonFormatDate: (date, options, locale) => new Intl.DateTimeFormat(locale || 'fr-FR', options).format(date) },
     stopReadAloud() {},
     createReadAloudButton: (text, ariaLabel) => ({ tag: 'button', textContent: text, ariaLabel }),
     document: { getElementById: element, createElement: node },
@@ -2763,7 +2765,8 @@ test('weekly summary orders authorized events by Paris day and time', () => {
       { kind: 'visit', title: 'Hors semaine', scheduledAt: '2026-03-29T22:00:00Z', durationMinutes: 30 }
     ],
     connectedUser: { role: 'senior' },
-    window: { generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR',
+      generationLiaisonFormatDate: (date, options, locale) => new Intl.DateTimeFormat(locale || 'fr-FR', options).format(date) },
     stopReadAloud() {},
     createReadAloudButton: (text, ariaLabel) => ({ tag: 'button', textContent: text, ariaLabel }),
     document: { getElementById: element, createElement: node },

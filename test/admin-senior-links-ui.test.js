@@ -292,7 +292,8 @@ function makeAccountsContext() {
         id === 'admin-account-filter-reset' ? resetFilters :
         id === 'admin-priority' ? priority : id === 'admin-recent-accounts' ? recent : monthlyNodes[id] || limit
     },
-    window: { generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR',
+      generationLiaisonFormatDate: (date, options) => new Intl.DateTimeFormat('fr-FR', options).format(date) },
     roleLabels: {},
     adminCan: () => true,
     addCell: (row, value) => {

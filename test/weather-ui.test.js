@@ -175,7 +175,8 @@ function setup() {
   const context = {
     connectedUser: { id: 'one', role: 'senior' },
     SERVER_URL: '',
-    window: { generationLiaisonTranslate: value => value, generationLiaisonLocale: () => 'fr-FR' },
+    window: { generationLiaisonTranslate: value => value, generationLiaisonLocale: () => 'fr-FR',
+      generationLiaisonFormatDate: (date, options) => new Intl.DateTimeFormat('fr-FR', options).format(date) },
     document: { getElementById: element, createElement: () => ({ textContent: '' }) },
     localStorage: {
       getItem: key => values.get(key) || null,

@@ -242,6 +242,7 @@ function createContext(user = { id: 'senior-1', role: 'senior', isPremium: true 
       generationLiaisonTranslate: text => text,
       generationLiaisonTranslateError: (text, fallback) => text || fallback,
       generationLiaisonLocale: () => 'fr-FR',
+      generationLiaisonFormatDate(date, options, locale) { return new Intl.DateTimeFormat(locale || this.generationLiaisonLocale(), options).format(date); },
       setTimeout(callback, delay) { const id = ++nextTimer; timers.set(id, { callback, at: clock + delay }); return id; },
       clearTimeout: id => timers.delete(id),
       addEventListener(name, listener) { (windowListeners[name] ||= []).push(listener); },

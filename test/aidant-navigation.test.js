@@ -1065,7 +1065,8 @@ test('senior history shows dated appointments and tasks for the previous 30 Pari
     connectedUser: { id: 'senior', role: 'senior', seniorId: 'profile' },
     historyLoadId: 0, historyContext: '',
     document: { getElementById: id => id === 'senior-history-details' ? details : list },
-    window: { generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR',
+      generationLiaisonFormatDate: (date, options) => new Intl.DateTimeFormat('fr-FR', options).format(date) },
     dateCheckinBienEtre: () => today, calendarEventLabel: event => event.title,
     makeTextElement: (tag, text) => ({ tag, text }), Date, Intl,
     planningRequest: async path => {
@@ -1119,7 +1120,8 @@ test('caregiver and professional histories use their authorized tasks and discar
     connectedUser: { id: 'user', role: 'aidant' }, activeSeniorProfileId: 'old',
     historyLoadId: 0, historyContext: '',
     document: { getElementById: id => id.endsWith('-details') ? details : lists[id.split('-')[0]] },
-    window: { generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR',
+      generationLiaisonFormatDate: (date, options) => new Intl.DateTimeFormat('fr-FR', options).format(date) },
     dateCheckinBienEtre: () => '2028-03-01',
     calendarEventDate: value => value.slice(0, 10), calendarEventLabel: event => event.title,
     makeTextElement: (tag, text) => ({ tag, text }), Date, Intl,
@@ -1821,7 +1823,10 @@ test('public outings require a confirmed date and time before preparing a person
     },
     URLSearchParams,
     switchScreen: screen => { context.screen = screen; },
-    showToast: text => notices.push(text)
+    showToast: text => notices.push(text),
+    actualiserJourRendezVousSaisi() {
+      element('personal-event-start').value = `${element('personal-event-date').value}T${element('personal-event-time').value}`;
+    }
   };
   const start = source.indexOf('    let propositionSortiePublique = null;');
   const end = source.indexOf('    async function setAuthenticatedView(user)', start);

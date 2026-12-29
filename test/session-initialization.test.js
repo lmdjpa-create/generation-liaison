@@ -69,6 +69,7 @@ function createApp(response) {
     configurerProfil() {},
     configurerChoixTablette() {},
     configurerTuilesAidant() {},
+    actualiserJourRendezVousSaisi() {},
     preparerSortiePublique() {},
     effacerPropositionSortie() {},
     configurerPreferencesNotification() {},

@@ -2315,7 +2315,7 @@
                 <p>Illustration entièrement fictive, sans valeur juridique. Elle ne constitue pas un document à imprimer ou à signer.</p>
                 <blockquote>
                   <p>« Je m’appelle Camille Exemple. Je souhaite une cérémonie civile suivie d’une inhumation. Je demande à Alex Exemple, personne de confiance fictive, de veiller à l’organisation de mes obsèques. »</p>
-                  <p>Date fictive : 1er janvier 2020. Signature fictive : Camille Exemple.</p>
+                  <p>Date fictive : 1er Janvier 2020. Signature fictive : Camille Exemple.</p>
                 </blockquote>
                 <p>Un testament olographe personnel ne peut pas être simplement imprimé puis signé : consultez les indications ci-dessous et demandez conseil à un notaire.</p>
               </details>
@@ -2335,7 +2335,7 @@
               <p>Un testament peut être modifié ou révoqué. Demandez conseil à un notaire pour le faire dans une forme adaptée et éviter des écrits contradictoires. Pensez à informer la personne de confiance qui sait où trouver vos volontés.</p>
               <p>Si vous avez un contrat obsèques, vérifiez ses conditions auprès de l’organisme concerné. Un contrat d’assurance obsèques prévoit un capital pour les frais, mais ne détaille pas nécessairement les prestations.</p>
             </details>
-            <p>Sources officielles : <a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F770" target="_blank" rel="noopener noreferrer">Service Public : faire un testament</a> · <a href="https://www.legifrance.gouv.fr/loda/article_lc/LEGIARTI000022508670/" target="_blank" rel="noopener noreferrer">Loi du 15 novembre 1887, article 3</a>.</p>
+            <p>Sources officielles : <a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F770" target="_blank" rel="noopener noreferrer">Service Public : faire un testament</a> · <a href="https://www.legifrance.gouv.fr/loda/article_lc/LEGIARTI000022508670/" target="_blank" rel="noopener noreferrer">Loi du 15 Novembre 1887, article 3</a>.</p>
             <p><a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F14935" target="_blank" rel="noopener noreferrer">Inhumation</a> · <a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F1558" target="_blank" rel="noopener noreferrer">Crémation</a> · <a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F17059" target="_blank" rel="noopener noreferrer">Frais et contrats d’obsèques</a> : informations de Service Public.</p>
           </details>
         </section>
@@ -4480,7 +4480,7 @@
           <input id="birthday-name" type="text" maxlength="100" required>
           <label for="birthday-date">Date de naissance</label>
           <input id="birthday-date" type="date" required>
-          <p class="helper-text">L’anniversaire revient chaque année. Un rappel avec l’âge apparaît dans vos notifications à partir de 9 h, heure de Paris, si le service est disponible. Les personnes avec qui vous partagez votre agenda peuvent voir le titre de l’anniversaire. Le 29 février est rappelé le 28 février les années non bissextiles. Les anciens rendez-vous annuels ne créent pas ce rappel.</p>
+          <p class="helper-text">L’anniversaire revient chaque année. Un rappel avec l’âge apparaît dans vos notifications à partir de 9 h, heure de Paris, si le service est disponible. Les personnes avec qui vous partagez votre agenda peuvent voir le titre de l’anniversaire. Le 29 Février est rappelé le 28 Février les années non bissextiles. Les anciens rendez-vous annuels ne créent pas ce rappel.</p>
           <button type="submit">Ajouter l’anniversaire</button>
         </form>
         <p id="birthday-message" class="helper-text" role="status" aria-live="polite"></p>
@@ -6483,7 +6483,7 @@
             document.getElementById(`${role}-weather-hero`).hidden = false;
             result.days.forEach(day => {
                 const date = new Date(`${day.date}T12:00:00`);
-                const label = new Intl.DateTimeFormat(window.generationLiaisonLocale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(date);
+                const label = window.generationLiaisonFormatDate(date, { weekday: 'long', day: 'numeric', month: 'long' });
                 const item = document.createElement('li');
                 item.textContent = `${label} : ${iconeMeteo(day.code)} ${texteMeteo(descriptionMeteo(day.code))}, ${Math.round(day.min)} ${english ? 'to' : 'à'} ${Math.round(day.max)} °C.`;
                 list.append(item);
@@ -11994,7 +11994,7 @@
         } else if (action === 'time') {
             const now = new Date();
             const locale = window.generationLiaisonLocale?.() || 'fr';
-            repondreConversationLouis(cycle, `${window.generationLiaisonTranslate('Nous sommes')} ${now.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}, ${now.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}.`);
+            repondreConversationLouis(cycle, `${window.generationLiaisonTranslate('Nous sommes')} ${window.generationLiaisonFormatDate(now, { weekday: 'long', day: 'numeric', month: 'long' }, locale)}, ${now.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}.`);
         } else if (action === 'passport' && cycle.user.role === 'senior') {
             const passport = document.getElementById('senior-emergency-passport-details');
             if (passport) {
@@ -13263,11 +13263,11 @@
                 }[booking.status] || booking.status);
                 item.append(
                     makeTextElement('strong', otherPerson),
-                    makeTextElement('p', `${new Intl.DateTimeFormat(window.generationLiaisonLocale(), {
+                    makeTextElement('p', `${window.generationLiaisonFormatDate(new Date(booking.scheduledAt), {
                         dateStyle: 'medium',
                         timeStyle: 'short',
                         timeZone: booking.timeZone
-                    }).format(new Date(booking.scheduledAt))} · ${booking.durationMinutes} min`),
+                    })} · ${booking.durationMinutes} min`),
                     makeTextElement('p', status, 'visit-status')
                 );
                 if (forProfessional && booking.status === 'pending') {
@@ -16076,7 +16076,7 @@
         const t = value => window.generationLiaisonTranslate(value);
         document.getElementById(`${role}-task-suggest-date`).textContent = dueDate
             ? t('Date proposée : {date} (à vérifier)').replace('{date}',
-                new Date(`${dueDate}T00:00:00Z`).toLocaleDateString(window.generationLiaisonLocale(), {
+                window.generationLiaisonFormatDate(new Date(`${dueDate}T00:00:00Z`), {
                     timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric'
                 }))
             : t('Aucune date proposée : votre date reste inchangée.');
@@ -16797,7 +16797,7 @@
     }
 
     function formatDateTime(value, timeZone) {
-        return new Date(value).toLocaleString(window.generationLiaisonLocale(), {
+        return window.generationLiaisonFormatDate(new Date(value), {
             weekday: 'short',
             day: 'numeric',
             month: 'short',
@@ -16839,9 +16839,9 @@
             preview.hidden = true;
             return;
         }
-        const formattedDate = new Intl.DateTimeFormat(window.generationLiaisonLocale(), {
+        const formattedDate = window.generationLiaisonFormatDate(date, {
             timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
-        }).format(date);
+        });
         dateButton.textContent = formattedDate;
         startField.value = /^\d{2}:\d{2}$/.test(timeField.value || '') ? `${dateValue}T${timeField.value}` : '';
         preview.textContent = startField.value ? `${formattedDate} · ${timeField.value}` : formattedDate;
@@ -16857,9 +16857,9 @@
         if (monthIndex < 0 || monthIndex > 11) return;
         picker.setAttribute('data-month', String(monthIndex));
         document.getElementById('personal-event-picker-month').textContent =
-            new Intl.DateTimeFormat(window.generationLiaisonLocale(), {
+            window.generationLiaisonFormatDate(new Date(Date.UTC(year, monthIndex, 1)), {
                 timeZone: 'UTC', month: 'long', year: 'numeric'
-            }).format(new Date(Date.UTC(year, monthIndex, 1)));
+            });
         document.getElementById('personal-event-picker-previous').setAttribute(
             'aria-label', window.generationLiaisonTranslate('Mois précédent'));
         document.getElementById('personal-event-picker-next').setAttribute(
@@ -16869,7 +16869,7 @@
         const locale = window.generationLiaisonLocale();
         for (let day = 0; day < 7; day++) {
             const date = new Date(Date.UTC(2021, 7, 2 + day));
-            const label = new Intl.DateTimeFormat(locale, { timeZone: 'UTC', weekday: 'short' }).format(date);
+            const label = window.generationLiaisonFormatDate(date, { timeZone: 'UTC', weekday: 'short' }, locale);
             weekdays.append(makeTextElement('span', label));
         }
         const grid = document.getElementById('personal-event-picker-grid');
@@ -16895,9 +16895,9 @@
             button.type = 'button';
             button.className = 'personal-event-picker-day';
             button.textContent = String(day);
-            button.setAttribute('aria-label', new Intl.DateTimeFormat(locale, {
+            button.setAttribute('aria-label', window.generationLiaisonFormatDate(date, {
                 timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
-            }).format(date));
+            }, locale));
             button.setAttribute('aria-pressed', String(dateValue === selected));
             button.setAttribute('data-today', String(dateValue === today));
             button.addEventListener('click', () => {
@@ -17235,9 +17235,9 @@
         if (today !== dateCheckinBienEtre()) return chargerHistoriqueQuotidien(role);
         list.replaceChildren();
         const entries = [];
-        const dateLabel = value => new Intl.DateTimeFormat(window.generationLiaisonLocale(), {
+        const dateLabel = value => window.generationLiaisonFormatDate(new Date(value), {
             timeZone: 'Europe/Paris', day: 'numeric', month: 'long', year: 'numeric'
-        }).format(new Date(value));
+        });
         if (calendar.status === 'fulfilled') {
             calendar.value.events.forEach(event => {
                 if (!event.scheduledAt || !Number.isFinite(new Date(event.scheduledAt).getTime())) return;
@@ -17270,10 +17270,10 @@
             text.textContent = window.generationLiaisonTranslate(nextVisitMessage);
             return;
         }
-        const date = new Intl.DateTimeFormat(window.generationLiaisonLocale(), {
+        const date = window.generationLiaisonFormatDate(new Date(nextVisitEvent.scheduledAt), {
             timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long',
             year: 'numeric', hour: '2-digit', minute: '2-digit'
-        }).format(new Date(nextVisitEvent.scheduledAt));
+        });
         const label = `${date} — ${nextVisitEvent.title}`;
         text.textContent = label;
         const button = createReadAloudButton(label, 'Écouter le rendez-vous');
@@ -17307,14 +17307,14 @@
         const selected = new Date(`${calendarDate}T12:00:00`);
         const today = calendarEventDate(new Date());
         const locale = window.generationLiaisonLocale();
-        const selectedLabel = selected.toLocaleDateString(locale, {
+        const selectedLabel = window.generationLiaisonFormatDate(selected, {
             weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
-        });
+        }, locale);
         document.getElementById('calendar-title').textContent = calendarView === 'day'
             ? `${calendarDate === today ? `${window.generationLiaisonTranslate('Aujourd’hui')} · ` : ''}${window.generationLiaisonTranslate('Agenda du')} ${selectedLabel}`
             : calendarView === 'month'
-                ? selected.toLocaleDateString(locale, { month: 'long', year: 'numeric' })
-                : `${window.generationLiaisonTranslate('Semaine du')} ${start.toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' })}`;
+                ? window.generationLiaisonFormatDate(selected, { month: 'long', year: 'numeric' }, locale)
+                : `${window.generationLiaisonTranslate('Semaine du')} ${window.generationLiaisonFormatDate(start, { day: 'numeric', month: 'long', year: 'numeric' }, locale)}`;
         const summary = document.getElementById('calendar-week-summary');
         const summaryContent = document.getElementById('calendar-week-summary-content');
         summary.hidden = calendarView !== 'week';
@@ -17327,9 +17327,9 @@
                     .sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
                 if (!dayEvents.length) continue;
                 hasEvents = true;
-                summaryContent.append(makeTextElement('h4', date.toLocaleDateString(locale, {
+                summaryContent.append(makeTextElement('h4', window.generationLiaisonFormatDate(date, {
                     weekday: 'long', day: 'numeric', month: 'long'
-                })));
+                }, locale)));
                 dayEvents.forEach(event => {
                     const label = `${calendarEventLabel(event)} · ${event.durationMinutes} min`;
                     summaryContent.append(makeTextElement('p', label,
@@ -17356,7 +17356,7 @@
                 const button = document.createElement('button');
                 button.type = 'button';
                 button.textContent = String(date.getDate());
-                button.setAttribute('aria-label', date.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }));
+                button.setAttribute('aria-label', window.generationLiaisonFormatDate(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }, locale));
                 button.setAttribute('aria-pressed', String(dayValue === calendarDate));
                 if (dayValue === today) button.setAttribute('aria-current', 'date');
                 button.addEventListener('click', () => {
@@ -17609,9 +17609,9 @@
     }
 
     function formaterDateModificationGoogle(date) {
-        return new Intl.DateTimeFormat(window.generationLiaisonLocale(), {
+        return window.generationLiaisonFormatDate(new Date(date), {
             timeZone: 'Europe/Paris', dateStyle: 'medium', timeStyle: 'short'
-        }).format(new Date(date));
+        });
     }
 
     function definirMessageFormulaireAgenda(element, text, canTranslate) {
@@ -17887,7 +17887,7 @@
         const selectedDate = new Date(`${dateValue}T12:00:00`);
         const title = dateValue === dateCheckinBienEtre()
             ? window.generationLiaisonTranslate('Visites du jour')
-            : `${window.generationLiaisonTranslate('Agenda du')} ${selectedDate.toLocaleDateString(window.generationLiaisonLocale(), {
+            : `${window.generationLiaisonTranslate('Agenda du')} ${window.generationLiaisonFormatDate(selectedDate, {
                 weekday: 'long',
                 day: 'numeric',
                 month: 'long',

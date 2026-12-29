@@ -64,7 +64,7 @@ test('date groups keep uncertain periods separate and order exact days', () => {
   assert.equal(boundsDay('2027-06-15T17:00:00+02:00', '2027-06-15T16:00:00+00:00'), '2027-06-15');
   assert.deepEqual(groupByDay(['', '2027-06-16', '2027-06-15', '2027-06-15'], item => item),
     [['2027-06-15', ['2027-06-15', '2027-06-15']], ['2027-06-16', ['2027-06-16']], ['', ['']]]);
-  assert.equal(dayLabel('2027-06-15'), 'mardi 15 juin 2027');
+  assert.equal(dayLabel('2027-06-15'), 'Mardi 15 Juin 2027');
   assert.equal(formatPeriods('2027-06-15<->2027-06-16|inconnue'), '15/06/2027 au 16/06/2027 ; inconnue (à vérifier)');
   assert.equal(formatPeriods('2027-02-29<->2027-03-01'), '2027-02-29<->2027-03-01 (à vérifier)');
   assert.equal(formatPeriods('2027-06-16<->2027-06-15'), '2027-06-16<->2027-06-15 (à vérifier)');
@@ -815,8 +815,8 @@ test('public search places advertising placeholders after every ten visible resu
         left: rect.left, right: rect.right, width: innerWidth, scroll: document.documentElement.scrollWidth };
     })`);
     assert.deepEqual(groups.map(group => group.count), [12, 13]);
-    assert.match(groups[0].label, /15 juin 2027/);
-    assert.match(groups[1].label, /16 juin 2027/);
+    assert.match(groups[0].label, /15 Juin 2027/);
+    assert.match(groups[1].label, /16 Juin 2027/);
     assert.notEqual(groups[0].color, groups[1].color);
     for (const group of groups) {
       assert.equal(group.color, group.badgeColor);
@@ -1806,7 +1806,7 @@ test('public site automatically displays and updates a bounded national preview'
   assert.doesNotMatch(await empty.text('#national-status'), /autres pages|effacez les dates/u);
   const multi = await browser.page(`${base}?multi`, "document.querySelectorAll('#national-results article').length === 3");
   assert.deepEqual(await multi.evaluate("[...document.querySelectorAll('#national-results .date-label')].map(e => e.textContent)"),
-    ['lundi 15 juin 2099', 'mardi 16 juin 2099', 'Dates multiples ou à vérifier']);
+    ['Lundi 15 Juin 2099', 'Mardi 16 Juin 2099', 'Dates multiples ou à vérifier']);
   const destinations = await multi.evaluate(`[...document.querySelectorAll('#national-results .event-save')].map(a => {
     const url = new URL(a.href), data = new URLSearchParams(url.hash.slice(1));
     return {origin: url.origin, path: url.pathname, day: data.get('jour'), title: data.get('titre'), city: data.get('commune'), target: a.target, rel: a.rel};
@@ -1818,7 +1818,7 @@ test('public site automatically displays and updates a bounded national preview'
     document.getElementById('date-end').value = '2099-06-16';
     document.getElementById('date-end').dispatchEvent(new Event('input', {bubbles:true}))`);
   assert.equal(await multi.evaluate("document.querySelectorAll('#national-results article').length"), 1);
-  assert.equal(await multi.text('#national-results .date-label'), 'mardi 16 juin 2099');
+  assert.equal(await multi.text('#national-results .date-label'), 'Mardi 16 Juin 2099');
   assert.match(await multi.text('#national-results article'), /Producteur fictif.*Licence Ouverte 2.0/us);
   assert.equal(await multi.evaluate("document.querySelector('#national-results details').open"), false);
   assert.equal(await multi.evaluate("document.querySelector('#national-results .event-action-show').checkVisibility()"), true);
@@ -2712,7 +2712,7 @@ test('public site searches open sources without accessing or writing local data'
   await page.click('#links-clear');
   await page.wait("document.querySelectorAll('#national-results article').length === 4");
   assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#national-results .date-label')].map(e => e.textContent)"),
-    ['mardi 15 juin 2027', 'mercredi 16 juin 2027', 'Dates multiples ou à vérifier']);
+    ['Mardi 15 Juin 2027', 'Mercredi 16 Juin 2027', 'Dates multiples ou à vérifier']);
   assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#national-results article h3')].map(e => e.textContent)"),
     ['Premier jour', 'Même jour', 'Deuxième jour', '<img src=x onerror=alert(1)>']);
   assert.equal(await page.evaluate("document.querySelector('#national-results article .event-place').textContent"), '65360 Saint-Martin');
@@ -3360,13 +3360,13 @@ test('local browser groups saved and source results by their exact day', {
   t.after(() => browser.close());
   const page = await browser.page(f.base, "document.querySelectorAll('#results article').length === 2");
   assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#results .date-heading')].map(e => e.textContent)"),
-    ['mardi 15 juin 2027', 'mercredi 16 juin 2027']);
+    ['Mardi 15 Juin 2027', 'Mercredi 16 Juin 2027']);
   assert.equal(await page.evaluate("document.querySelector('#results article').firstElementChild.textContent"), example.commune);
   await page.fill('#source-commune', 'Ville-exemple');
   await page.click('#source-submit');
   await page.wait("document.querySelectorAll('#source-results article').length === 3");
   assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#source-results .date-heading')].map(e => e.textContent)"),
-    ['mardi 15 juin 2027', 'Dates multiples ou à vérifier']);
+    ['Mardi 15 Juin 2027', 'Dates multiples ou à vérifier']);
   assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#source-results article h3')].map(e => e.textContent)"),
     ['Jour unique', 'Période', 'Date inconnue']);
   assert.equal(await page.evaluate("document.querySelector('#source-results article').firstElementChild.className"), 'event-place');

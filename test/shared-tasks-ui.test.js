@@ -681,6 +681,7 @@ test('AI task suggestions require confirmation and explicit application and reje
     document: { getElementById: element },
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: message => message,
       generationLiaisonLocale: () => 'fr-FR',
+      generationLiaisonFormatDate(date, options) { return new Intl.DateTimeFormat(this.generationLiaisonLocale(), options).format(date); },
       confirm: message => { confirmations.push(message); return confirmed; } },
     Event: class { constructor(type) { this.type = type; } },
     annulerDicteeTache() {},
