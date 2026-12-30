@@ -1,6 +1,7 @@
 const { isValidIsoDate } = require('./directory');
 
 const graphOrigin = 'https://graph.microsoft.com';
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function validOutlookUtcTime(value, hasSuffix) {
   if (typeof value !== 'string') return false;
@@ -130,6 +131,111 @@ async function stageOutlookCalendars(accessToken, stagePage) {
   });
 }
 
+function uncertainOutlookCreation(cause, status) {
+  const error = new Error('Le résultat de la création Outlook est incertain.', { cause });
+  error.outcome = 'unknown';
+  if (status !== undefined) error.status = status;
+  return error;
+}
+
+function prepareSimpleOutlookCreation({ localEvent, transactionId }) {
+  const fields = [
+    'id', 'owner_user_id', 'title', 'starts_at', 'duration_minutes', 'recurrence',
+    'recurrence_timezone', 'recurrence_start_date', 'recurrence_local_time',
+    'birth_date', 'reminder_minutes', 'is_private'
+  ];
+  if (!localEvent || typeof localEvent !== 'object' || Array.isArray(localEvent) ||
+      fields.some(key => !Object.hasOwn(localEvent, key)) ||
+      Object.keys(localEvent).some(key => !fields.includes(key)) ||
+      typeof localEvent.id !== 'string' || !uuidPattern.test(localEvent.id) ||
+      typeof localEvent.owner_user_id !== 'string' || !uuidPattern.test(localEvent.owner_user_id) ||
+      typeof transactionId !== 'string' || !uuidPattern.test(transactionId) ||
+      typeof localEvent.title !== 'string' || !localEvent.title.trim() ||
+      Array.from(localEvent.title).length > 120 ||
+      !validOutlookUtcTime(localEvent.starts_at, false) ||
+      !Number.isInteger(localEvent.duration_minutes) || localEvent.duration_minutes < 5 ||
+      localEvent.duration_minutes > 1440 || localEvent.recurrence !== 'none' ||
+      ['recurrence_timezone', 'recurrence_start_date', 'recurrence_local_time', 'birth_date', 'reminder_minutes']
+        .some(key => localEvent[key] !== null) ||
+      localEvent.is_private !== true) {
+    throw new TypeError('Cet événement local ne peut pas être préparé pour Outlook sans perte.');
+  }
+  const start = localEvent.starts_at;
+  const endDate = new Date(Date.parse(`${start.slice(0, 19)}Z`) + localEvent.duration_minutes * 60000);
+  if (!Number.isFinite(endDate.getTime()) || endDate.getUTCFullYear() < 1 || endDate.getUTCFullYear() > 9999) {
+    throw new TypeError('La fin de l’événement local ne peut pas être préparée pour Outlook.');
+  }
+  const end = endDate.toISOString().slice(0, 19) + start.slice(19);
+  return {
+    localSnapshot: { ...localEvent },
+    details: { transactionId, title: localEvent.title, start, end }
+  };
+}
+
+function validateCreationDetails(details) {
+  if (!details || typeof details !== 'object' || Array.isArray(details) ||
+      Object.keys(details).some(key => !['transactionId', 'title', 'start', 'end'].includes(key)) ||
+      typeof details.transactionId !== 'string' || !uuidPattern.test(details.transactionId) ||
+      typeof details.title !== 'string' || !details.title.trim() || Array.from(details.title).length > 120 ||
+      !validOutlookUtcTime(details.start, false) || !validOutlookUtcTime(details.end, false) ||
+      compareOutlookUtcTimes(details.start, details.end) >= 0) {
+    throw new TypeError('Les informations de création Outlook sont invalides ou non prises en charge.');
+  }
+}
+
+async function createSimpleOutlookEvent(accessToken, calendarId, details) {
+  validateAccessToken(accessToken);
+  validateId(calendarId, 'L’agenda');
+  validateCreationDetails(details);
+  const body = {
+    subject: details.title,
+    start: { dateTime: details.start, timeZone: 'UTC' },
+    end: { dateTime: details.end, timeZone: 'UTC' },
+    isAllDay: false,
+    isReminderOn: false,
+    sensitivity: 'private',
+    transactionId: details.transactionId
+  };
+  let response;
+  try {
+    response = await fetch(`${graphOrigin}/v1.0/me/calendars/${encodeURIComponent(calendarId)}/events`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+        Prefer: 'IdType="ImmutableId"'
+      },
+      redirect: 'error',
+      body: JSON.stringify(body)
+    });
+  } catch (error) {
+    throw uncertainOutlookCreation(error);
+  }
+  if (response.status !== 201) throw uncertainOutlookCreation(undefined, response.status);
+  let event;
+  try {
+    event = await response.json();
+  } catch (error) {
+    throw uncertainOutlookCreation(error, response.status);
+  }
+  if (!event || typeof event !== 'object' || Array.isArray(event) ||
+      typeof event.id !== 'string' || !event.id.trim() || event.id === '.' || event.id === '..' ||
+      typeof event.changeKey !== 'string' || !event.changeKey.trim() ||
+      typeof event.transactionId !== 'string' ||
+      event.transactionId.toLowerCase() !== body.transactionId.toLowerCase() ||
+      event.subject !== body.subject || event.type !== 'singleInstance' ||
+      event.sensitivity !== 'private' || event.isAllDay !== false || event.isReminderOn !== false ||
+      ['start', 'end'].some(field => {
+        const time = event[field];
+        return !time || typeof time !== 'object' || Array.isArray(time) || time.timeZone !== 'UTC' ||
+          !validOutlookUtcTime(time.dateTime, false) || compareOutlookUtcTimes(time.dateTime, body[field].dateTime) !== 0;
+      }) ||
+      Object.hasOwn(event, '@odata.nextLink') || Object.hasOwn(event, '@odata.deltaLink')) {
+    throw uncertainOutlookCreation(undefined, response.status);
+  }
+  return { id: event.id, changeKey: event.changeKey, transactionId: body.transactionId };
+}
+
 async function getOutlookEvent(accessToken, calendarId, eventId, query) {
   validateAccessToken(accessToken);
   validateId(calendarId, 'L’agenda');
@@ -148,6 +254,52 @@ async function getOutlookEvent(accessToken, calendarId, eventId, query) {
     throw error;
   }
   return response.json();
+}
+
+async function readOutlookCreatedEvent(accessToken, calendarId, eventId, transactionId) {
+  if (typeof transactionId !== 'string' || !uuidPattern.test(transactionId)) {
+    throw new TypeError('L’identifiant de création Outlook est invalide.');
+  }
+  const event = await getOutlookEvent(accessToken, calendarId, eventId);
+  assertCreatedEventIdentity(event, eventId, transactionId);
+  return event;
+}
+
+function assertCreatedEventIdentity(event, eventId, transactionId) {
+  validateId(eventId, 'L’événement');
+  if (!event || typeof event !== 'object' || Array.isArray(event) || event.id !== eventId ||
+      typeof event.changeKey !== 'string' || !event.changeKey.trim() ||
+      typeof event.transactionId !== 'string' ||
+      event.transactionId.toLowerCase() !== transactionId.toLowerCase() ||
+      Object.hasOwn(event, '@odata.nextLink') || Object.hasOwn(event, '@odata.deltaLink')) {
+    throw new Error('L’identité ou la version de l’événement Outlook ne peut pas être vérifiée.');
+  }
+}
+
+function compareOutlookCreatedFields(event, eventId, details) {
+  validateCreationDetails(details);
+  assertCreatedEventIdentity(event, eventId, details.transactionId);
+  const compare = (value, expected, valid) =>
+    !valid(value) ? 'unavailable' : value === expected ? 'same' : 'different';
+  const compareTime = (value, expected) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value) || value.timeZone !== 'UTC' ||
+        !validOutlookUtcTime(value.dateTime, false)) return 'unavailable';
+    return compareOutlookUtcTimes(value.dateTime, expected) === 0 ? 'same' : 'different';
+  };
+  return {
+    changeKey: event.changeKey,
+    fields: {
+      title: compare(event.subject, details.title, value => typeof value === 'string'),
+      start: compareTime(event.start, details.start),
+      end: compareTime(event.end, details.end),
+      sensitivity: compare(event.sensitivity, 'private',
+        value => ['normal', 'personal', 'private', 'confidential'].includes(value)),
+      allDay: compare(event.isAllDay, false, value => typeof value === 'boolean'),
+      reminder: compare(event.isReminderOn, false, value => typeof value === 'boolean'),
+      type: compare(event.type, 'singleInstance',
+        value => ['singleInstance', 'occurrence', 'exception', 'seriesMaster'].includes(value))
+    }
+  };
 }
 
 async function readOutlookSeriesChanges(accessToken, calendarId, seriesId) {
@@ -271,5 +423,6 @@ async function stageOutlookSeriesExceptions(accessToken, calendarId, seriesId, e
 
 module.exports = {
   stageOutlookEvents, stageOutlookCalendars, readOutlookSeriesChanges, readOutlookException,
-  stageOutlookSeriesExceptions, compareOutlookUtcTimes
+  stageOutlookSeriesExceptions, compareOutlookUtcTimes, prepareSimpleOutlookCreation, createSimpleOutlookEvent,
+  readOutlookCreatedEvent, compareOutlookCreatedFields
 };

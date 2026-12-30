@@ -2,7 +2,8 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const {
   stageOutlookEvents, stageOutlookCalendars, readOutlookSeriesChanges, readOutlookException,
-  stageOutlookSeriesExceptions, compareOutlookUtcTimes
+  stageOutlookSeriesExceptions, compareOutlookUtcTimes, prepareSimpleOutlookCreation, createSimpleOutlookEvent,
+  readOutlookCreatedEvent, compareOutlookCreatedFields
 } = require('../personal-outlook-events');
 
 test('Outlook UTC comparisons retain seven fractional digits without converting the original values', () => {
@@ -25,6 +26,266 @@ test('Outlook UTC comparisons retain seven fractional digits without converting 
     assert.throws(() => compareOutlookUtcTimes(invalid, '2025-01-01T10:00:00'), TypeError);
     assert.throws(() => compareOutlookUtcTimes('2025-01-01T10:00:00', invalid), TypeError);
   }
+});
+
+test('Outlook creation preparation preserves the supported local snapshot and UTC precision', () => {
+  const transactionId = '01234567-89ab-cdef-0123-456789abcdef';
+  const localEvent = {
+    id: '01234567-89ab-cdef-0123-456789abcdea',
+    owner_user_id: '01234567-89ab-cdef-0123-456789abcdeb',
+    title: 'Rendez-vous privé', starts_at: '2024-02-29T23:59:30.1234567', duration_minutes: 60,
+    recurrence: 'none', recurrence_timezone: null, recurrence_start_date: null,
+    recurrence_local_time: null, birth_date: null, reminder_minutes: null, is_private: true
+  };
+  const prepared = prepareSimpleOutlookCreation({ localEvent, transactionId });
+  assert.deepEqual(prepared, {
+    localSnapshot: localEvent,
+    details: {
+      transactionId, title: localEvent.title,
+      start: '2024-02-29T23:59:30.1234567', end: '2024-03-01T00:59:30.1234567'
+    }
+  });
+  localEvent.title = 'Modifié';
+  assert.equal(prepared.localSnapshot.title, 'Rendez-vous privé');
+  assert.equal(prepared.details.title, 'Rendez-vous privé');
+});
+
+test('Outlook creation preparation rejects local fields it cannot preserve', () => {
+  const transactionId = '01234567-89ab-cdef-0123-456789abcdef';
+  const localEvent = {
+    id: '01234567-89ab-cdef-0123-456789abcdea',
+    owner_user_id: '01234567-89ab-cdef-0123-456789abcdeb',
+    title: 'Private', starts_at: '2025-01-01T10:00:00', duration_minutes: 30,
+    recurrence: 'none', recurrence_timezone: null, recurrence_start_date: null,
+    recurrence_local_time: null, birth_date: null, reminder_minutes: null, is_private: true
+  };
+  const withoutReminder = { ...localEvent };
+  delete withoutReminder.reminder_minutes;
+  for (const invalid of [
+    withoutReminder, { ...localEvent, id: 'bad' }, { ...localEvent, is_private: false },
+    { ...localEvent, recurrence: 'weekly' }, { ...localEvent, birth_date: '1990-01-01' },
+    { ...localEvent, reminder_minutes: 5 }, { ...localEvent, recurrence_timezone: 'Europe/Paris' },
+    { ...localEvent, starts_at: '2025-01-01T10:00:00Z' },
+    { ...localEvent, duration_minutes: 4 }, { ...localEvent, duration_minutes: 1441 },
+    { ...localEvent, starts_at: '9999-12-31T23:55:00', duration_minutes: 5 },
+    { ...localEvent, new_field: 'not preserved' }
+  ]) assert.throws(() => prepareSimpleOutlookCreation({ localEvent: invalid, transactionId }), TypeError);
+  assert.throws(() => prepareSimpleOutlookCreation({ localEvent, transactionId: 'bad' }), TypeError);
+});
+
+test('Outlook simple creation requests a private event and checks its confirmed identity and fields', async () => {
+  const previousFetch = global.fetch;
+  const details = {
+    transactionId: '01234567-89ab-cdef-0123-456789abcdef', title: 'Rendez-vous',
+    start: '2025-03-30T08:00:00.1234567', end: '2025-03-30T09:00:00'
+  };
+  let request;
+  global.fetch = async (url, options) => {
+    request = { url, options };
+    return Response.json({
+      id: 'immutable-id', changeKey: 'version', transactionId: details.transactionId.toUpperCase(),
+      subject: details.title, type: 'singleInstance', sensitivity: 'private', isAllDay: false, isReminderOn: false,
+      start: { dateTime: details.start, timeZone: 'UTC' },
+      end: { dateTime: `${details.end}.0000000`, timeZone: 'UTC' }
+    }, { status: 201 });
+  };
+  try {
+    const result = await createSimpleOutlookEvent('access', 'calendar/+id', details);
+    assert.equal(request.url, 'https://graph.microsoft.com/v1.0/me/calendars/calendar%2F%2Bid/events');
+    assert.equal(request.options.method, 'POST');
+    assert.equal(request.options.redirect, 'error');
+    assert.equal(request.options.headers.Authorization, 'Bearer access');
+    assert.equal(request.options.headers.Prefer, 'IdType="ImmutableId"');
+    assert.equal(request.options.headers['Content-Type'], 'application/json');
+    assert.deepEqual(JSON.parse(request.options.body), {
+      subject: details.title, start: { dateTime: details.start, timeZone: 'UTC' },
+      end: { dateTime: details.end, timeZone: 'UTC' }, isAllDay: false, isReminderOn: false,
+      sensitivity: 'private', transactionId: details.transactionId
+    });
+    assert.deepEqual(result, { id: 'immutable-id', changeKey: 'version', transactionId: details.transactionId });
+  } finally {
+    global.fetch = previousFetch;
+  }
+});
+
+test('Outlook simple creation rejects unsupported details before any request', async () => {
+  const previousFetch = global.fetch;
+  let calls = 0;
+  global.fetch = async () => { calls++; throw new Error('unexpected request'); };
+  const details = {
+    transactionId: '01234567-89ab-cdef-0123-456789abcdef', title: 'Private',
+    start: '2025-01-01T10:00:00', end: '2025-01-01T11:00:00'
+  };
+  try {
+    for (const invalid of [
+      null, { ...details, transactionId: 'bad' }, { ...details, title: ' ' },
+      { ...details, title: 'x'.repeat(121) }, { ...details, start: '2025-01-01T10:00:00Z' },
+      { ...details, end: details.start }, { ...details, end: '2025-01-01T09:00:00' },
+      { ...details, recurrence: {} }, { ...details, reminders: [] }, { ...details, attendees: [] }
+    ]) await assert.rejects(createSimpleOutlookEvent('access', 'calendar', invalid), TypeError);
+    await assert.rejects(createSimpleOutlookEvent('bad token', 'calendar', details), TypeError);
+    await assert.rejects(createSimpleOutlookEvent('access', '..', details), TypeError);
+    assert.equal(calls, 0);
+  } finally {
+    global.fetch = previousFetch;
+  }
+});
+
+test('Outlook simple creation checks the sent intent even if the caller changes its object', async () => {
+  const previousFetch = global.fetch;
+  const original = {
+    transactionId: '01234567-89ab-cdef-0123-456789abcdef', title: 'Private',
+    start: '2025-01-01T10:00:00', end: '2025-01-01T11:00:00'
+  };
+  const changed = {
+    transactionId: '01234567-89ab-cdef-0123-456789abcdea', title: 'Changed',
+    start: '2025-01-02T10:00:00', end: '2025-01-02T11:00:00'
+  };
+  const response = details => Response.json({
+    id: 'id', changeKey: 'version', transactionId: details.transactionId, subject: details.title,
+    type: 'singleInstance', sensitivity: 'private', isAllDay: false, isReminderOn: false,
+    start: { dateTime: details.start, timeZone: 'UTC' }, end: { dateTime: details.end, timeZone: 'UTC' }
+  }, { status: 201 });
+  try {
+    let details = { ...original };
+    global.fetch = async () => { Object.assign(details, changed); return response(original); };
+    assert.deepEqual(await createSimpleOutlookEvent('access', 'calendar', details),
+      { id: 'id', changeKey: 'version', transactionId: original.transactionId });
+    details = { ...original };
+    global.fetch = async () => { Object.assign(details, changed); return response(changed); };
+    await assert.rejects(createSimpleOutlookEvent('access', 'calendar', details),
+      error => error.outcome === 'unknown');
+  } finally {
+    global.fetch = previousFetch;
+  }
+});
+
+test('Outlook simple creation reports uncertain results without retrying', async () => {
+  const previousFetch = global.fetch;
+  const details = {
+    transactionId: '01234567-89ab-cdef-0123-456789abcdef', title: 'Private',
+    start: '2025-01-01T10:00:00', end: '2025-01-01T11:00:00'
+  };
+  const valid = {
+    id: 'id', changeKey: 'version', transactionId: details.transactionId,
+    subject: details.title, type: 'singleInstance', sensitivity: 'private', isAllDay: false, isReminderOn: false,
+    start: { dateTime: details.start, timeZone: 'UTC' }, end: { dateTime: details.end, timeZone: 'UTC' }
+  };
+  try {
+    const replies = [
+      () => { throw new Error('network error'); },
+      () => ({ status: 429 }),
+      () => new Response('invalid json', { status: 201 }),
+      () => Response.json({ ...valid, transactionId: 'different' }, { status: 201 }),
+      () => Response.json({ ...valid, id: '..' }, { status: 201 }),
+      () => Response.json({ ...valid, sensitivity: 'normal' }, { status: 201 }),
+      () => Response.json({ ...valid, isReminderOn: true }, { status: 201 }),
+      () => Response.json({ ...valid, end: { ...valid.end, dateTime: '2025-01-01T11:00:00.0000001' } },
+        { status: 201 })
+    ];
+    for (const reply of replies) {
+      let calls = 0;
+      global.fetch = async () => { calls++; return reply(); };
+      await assert.rejects(createSimpleOutlookEvent('access', 'calendar', details),
+        error => error.outcome === 'unknown' && /incertain/.test(error.message));
+      assert.equal(calls, 1);
+    }
+  } finally {
+    global.fetch = previousFetch;
+  }
+});
+
+test('Outlook created-event read checks both identifiers and preserves the current raw event', async () => {
+  const previousFetch = global.fetch;
+  const transactionId = '01234567-89ab-cdef-0123-456789abcdef';
+  const event = {
+    id: 'event/+id', transactionId: transactionId.toUpperCase(), changeKey: 'current-version',
+    subject: 'Changed after creation', sensitivity: 'normal', body: { content: 'Private detail' }
+  };
+  let request;
+  global.fetch = async (url, options) => { request = { url, options }; return Response.json(event); };
+  try {
+    assert.deepEqual(await readOutlookCreatedEvent('access', 'calendar/+id', event.id, transactionId), event);
+    assert.equal(request.url,
+      'https://graph.microsoft.com/v1.0/me/calendars/calendar%2F%2Bid/events/event%2F%2Bid');
+    assert.equal(request.options.headers.Authorization, 'Bearer access');
+    assert.equal(request.options.headers.Prefer, 'IdType="ImmutableId"');
+    assert.equal(request.options.redirect, 'error');
+  } finally {
+    global.fetch = previousFetch;
+  }
+});
+
+test('Outlook created-event read rejects unverified identities and propagates missing-event errors', async () => {
+  const previousFetch = global.fetch;
+  const transactionId = '01234567-89ab-cdef-0123-456789abcdef';
+  const valid = { id: 'event', transactionId, changeKey: 'version' };
+  try {
+    for (const result of [
+      null, { ...valid, id: 'other' }, { ...valid, transactionId: '01234567-89ab-cdef-0123-456789abcdea' },
+      { ...valid, transactionId: null }, { ...valid, changeKey: '' },
+      { ...valid, '@odata.nextLink': 'unexpected' }
+    ]) {
+      global.fetch = async () => Response.json(result);
+      await assert.rejects(readOutlookCreatedEvent('access', 'calendar', 'event', transactionId), /vérifiée/);
+    }
+    let calls = 0;
+    global.fetch = async () => { calls++; return { status: 404 }; };
+    for (const args of [
+      ['access', 'calendar', 'event', 'bad'], ['', 'calendar', 'event', transactionId],
+      ['access', '..', 'event', transactionId], ['access', 'calendar', '..', transactionId]
+    ]) await assert.rejects(readOutlookCreatedEvent(...args), TypeError);
+    assert.equal(calls, 0);
+    await assert.rejects(readOutlookCreatedEvent('access', 'calendar', 'event', transactionId),
+      error => error.status === 404);
+    assert.equal(calls, 1);
+  } finally {
+    global.fetch = previousFetch;
+  }
+});
+
+test('Outlook creation comparison reports requested fields individually without claiming full equivalence', () => {
+  const details = {
+    transactionId: '01234567-89ab-cdef-0123-456789abcdef', title: 'Private',
+    start: '2025-01-01T10:00:00.1234567', end: '2025-01-01T11:00:00'
+  };
+  const event = {
+    id: 'event', transactionId: details.transactionId, changeKey: 'version',
+    subject: details.title, sensitivity: 'private', type: 'singleInstance', isAllDay: false, isReminderOn: false,
+    start: { dateTime: details.start, timeZone: 'UTC' },
+    end: { dateTime: `${details.end}.0000000`, timeZone: 'UTC' },
+    body: { content: 'Additional unexamined content' }
+  };
+  assert.deepEqual(compareOutlookCreatedFields(event, 'event', details), {
+    changeKey: 'version',
+    fields: {
+      title: 'same', start: 'same', end: 'same', sensitivity: 'same',
+      allDay: 'same', reminder: 'same', type: 'same'
+    }
+  });
+  assert.deepEqual(compareOutlookCreatedFields({
+    ...event, subject: 'Changed', sensitivity: 'normal', type: 'seriesMaster', isAllDay: true,
+    start: { dateTime: '2025-01-01T10:00:00.1234568', timeZone: 'UTC' },
+    end: { dateTime: details.end, timeZone: 'Europe/Paris' }, isReminderOn: null
+  }, 'event', details), {
+    changeKey: 'version',
+    fields: {
+      title: 'different', start: 'different', end: 'unavailable', sensitivity: 'different',
+      allDay: 'different', reminder: 'unavailable', type: 'different'
+    }
+  });
+  assert.deepEqual(compareOutlookCreatedFields({
+    id: 'event', transactionId: details.transactionId, changeKey: 'version',
+    sensitivity: 'unknown-value', type: 'unknown-value'
+  }, 'event', details).fields, {
+    title: 'unavailable', start: 'unavailable', end: 'unavailable', sensitivity: 'unavailable',
+    allDay: 'unavailable', reminder: 'unavailable', type: 'unavailable'
+  });
+  assert.throws(() => compareOutlookCreatedFields(event, 'other', details), /vérifiée/);
+  assert.throws(() => compareOutlookCreatedFields({
+    ...event, transactionId: '01234567-89ab-cdef-0123-456789abcdea'
+  }, 'event', details), /vérifiée/);
+  assert.throws(() => compareOutlookCreatedFields(event, 'event', { ...details, end: details.start }), TypeError);
 });
 
 test('Outlook event listing stages all pages without a date cutoff and preserves raw events', async () => {
