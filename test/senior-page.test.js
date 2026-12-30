@@ -2677,7 +2677,7 @@ test('day view displays only the selected day and preserves week and month views
   };
   const context = {
     calendarDate: '2026-03-29',
-    calendarView: 'day', calendarDeletions: new Map(),
+    calendarView: 'day', calendarSessionRevision: 0, calendarPendingDeletions: new Map(), calendarUncertainDeletions: new Map(),
     calendarEvents: [
       { kind: 'personal', id: 'personal', title: 'Médecin', scheduledAt: '2026-03-29T08:00:00Z', durationMinutes: 30 },
       { kind: 'directory', title: 'En attente', status: 'pending', scheduledAt: '2026-03-29T10:00:00Z', durationMinutes: 30 },
@@ -2763,7 +2763,7 @@ test('weekly summary orders authorized events by Paris day and time', () => {
     return elements.get(id);
   };
   const context = {
-    calendarDate: '2026-03-29', calendarView: 'week', calendarDeletions: new Map(),
+    calendarDate: '2026-03-29', calendarView: 'week', calendarSessionRevision: 0, calendarPendingDeletions: new Map(), calendarUncertainDeletions: new Map(),
     calendarEvents: [
       { kind: 'visit', title: 'Dernier', scheduledAt: '2026-03-29T10:00:00Z', durationMinutes: 30 },
       { kind: 'directory', title: 'À confirmer', status: 'pending', scheduledAt: '2026-03-29T08:00:00Z', durationMinutes: 30 },

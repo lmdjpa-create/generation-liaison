@@ -2115,7 +2115,7 @@ test('English calendar translates dates, empty states and deletion confirmation'
   let confirmation;
   app.window.confirm = text => { confirmation = text; return false; };
   const context = {
-    window: app.window, calendarDate: '2026-03-29', calendarView: 'day', calendarDeletions: new Map(), uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, uncertainBirthday: null,
+    window: app.window, calendarDate: '2026-03-29', calendarView: 'day', calendarSessionRevision: 0, calendarPendingDeletions: new Map(), calendarUncertainDeletions: new Map(), uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, uncertainBirthday: null,
     calendarEvents: [{ id: 'series', kind: 'personal', title: 'Votre réponse',
       scheduledAt: '2026-03-29T01:30:00Z', durationMinutes: 30, recurrence: 'weekly' }],
     connectedUser: { role: 'senior' },
@@ -2137,8 +2137,10 @@ test('English calendar translates dates, empty states and deletion confirmation'
   assert.match(details[0].textContent, /03:30.*Votre réponse/);
   const remove = details.find(item => item.textContent === 'Delete all appointments in this series');
   assert.ok(remove);
+  assert.equal(remove.attrs['aria-label'], 'Delete all appointments in the series “Votre réponse”');
   await remove.listeners.click();
-  assert.equal(confirmation, 'Delete all appointments in this series?');
+  assert.match(confirmation, /^Delete all appointments in this series\?.*Votre réponse/s);
+  assert.match(confirmation, /Mar 29, 2026, 3:30 AM.*30 min/);
   context.calendarEvents = [];
   context.calendarView = 'week';
   context.renderCalendar();
@@ -2186,7 +2188,7 @@ test('personal deletion confirms each event, guards rerenders and ignores stale 
   app.window.confirm = text => { question = text; return confirmed; };
   const context = {
     window: app.window, calendarDate: '2026-03-29', calendarView: 'day', calendarRevision: 0, calendarLoadId: 0,
-    calendarDeletions: new Map(), uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, uncertainBirthday: null, connectedUser: { role: 'senior' },
+    calendarSessionRevision: 0, calendarPendingDeletions: new Map(), calendarUncertainDeletions: new Map(), uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, uncertainBirthday: null, connectedUser: { role: 'senior' },
     calendarEvents: [{ id: 'one', kind: 'personal', title: 'Meeting',
       scheduledAt: '2026-03-29T01:30:00Z', durationMinutes: 60, recurrence: 'none' }],
     document: {
@@ -2208,7 +2210,7 @@ test('personal deletion confirms each event, guards rerenders and ignores stale 
   context.renderCalendar();
   let remove = getRemove();
   await remove.listeners.click();
-  assert.equal(question, 'Delete this appointment?');
+  assert.match(question, /^Delete this appointment\?.*Meeting/s);
   assert.equal(requests.length, 0);
   confirmed = true;
   remove.focus();
@@ -2238,7 +2240,7 @@ test('personal deletion confirms each event, guards rerenders and ignores stale 
   assert.doesNotMatch(element('calendar-message').textContent, /undefined/);
   const stale = remove.listeners.click();
   context.calendarRevision++;
-  context.calendarDeletions.clear();
+  context.calendarSessionRevision++;
   element('calendar-message').textContent = 'new session';
   requests[2].reject(new Error('old'));
   await stale;
@@ -2247,13 +2249,29 @@ test('personal deletion confirms each event, guards rerenders and ignores stale 
   remove = getRemove();
   const staleSuccess = remove.listeners.click();
   context.calendarRevision++;
-  context.calendarDeletions.clear();
-  const current = {};
-  context.calendarDeletions.set('one', current);
+  context.calendarSessionRevision++;
+  const current = { sessionRevision: context.calendarSessionRevision, buttons: new Set() };
+  context.calendarPendingDeletions.set('one', current);
   requests[3].resolve({});
   await staleSuccess;
-  assert.equal(context.calendarDeletions.get('one'), current);
+  assert.equal(context.calendarPendingDeletions.get('one'), current);
   assert.equal(element('calendar-message').textContent, 'new session');
+  context.calendarPendingDeletions.delete('one');
+  context.renderCalendar();
+  const acrossContext = getRemove().listeners.click();
+  context.calendarRevision++;
+  context.renderCalendar();
+  assert.equal(getRemove().disabled, true);
+  requests.at(-1).reject(new Error('Lost after changing context'));
+  await acrossContext;
+  assert.equal(context.calendarUncertainDeletions.get('one'), context.calendarSessionRevision);
+  context.renderCalendar();
+  const oldAcknowledgement = element('calendar-selected-day').children.find(child => child.dataset.deletionAck === 'one');
+  assert.ok(oldAcknowledgement);
+  context.calendarSessionRevision++;
+  context.calendarUncertainDeletions.set('one', context.calendarSessionRevision);
+  oldAcknowledgement.listeners.click();
+  assert.equal(context.calendarUncertainDeletions.get('one'), context.calendarSessionRevision);
 });
 
 test('formatted dates capitalize French weekdays and months without changing English or numeric dates', () => {
@@ -3501,7 +3519,7 @@ test('calendar reset removes private data and invalidates a request from a previ
   let renders = 0;
   const context = {
     window: app.window, connectedUser: { id: 'alice' }, calendarDate: '2026-03-29',
-    personalPickerMonth: '', calendarDeletions: new Map(), uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, uncertainBirthday: null,
+    personalPickerMonth: '', calendarPendingDeletions: new Map(), calendarUncertainDeletions: new Map(), uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, uncertainBirthday: null,
     calendarView: 'week', calendarEvents: [{ title: 'Private information' }],
     calendarLoadId: 0, calendarRevision: 0, calendarSessionRevision: 0, calendarRequestsLoadId: 0, calendarSettingsLoadId: 0,
     document: { getElementById: element }, Date,
@@ -3525,7 +3543,7 @@ test('calendar reset removes private data and invalidates a request from a previ
   context.uncertainPersonalEventDate = '2027-06-15';
   context.uncertainPersonalEventActive = true;
   context.uncertainBirthday = { name: 'Alice', birthDate: '2000-02-29' };
-  context.calendarDeletions.set('one', {});
+  context.calendarUncertainDeletions.set('one', 0);
   context.reinitialiserCalendrier();
   assert.equal(context.uncertainPersonalEventActive, true);
   assert.equal(context.uncertainPersonalEventDate, '2027-06-15');
@@ -3540,7 +3558,7 @@ test('calendar reset removes private data and invalidates a request from a previ
   assert.equal(context.uncertainBirthday, null);
   assert.equal(context.calendarSessionRevision, 1);
   assert.equal(element('personal-event-view-date').hidden, true);
-  assert.equal(context.calendarDeletions.size, 0);
+  assert.equal(context.calendarUncertainDeletions.size, 0);
   assert.equal(element('birthday-form').resetCount, 1);
   assert.equal(element('calendar-week-summary').hidden, true);
   assert.equal(element('calendar-google-settings').hidden, true);
@@ -4195,14 +4213,20 @@ test('uncertain appointment creation retains the sent date and draft across lang
   const rejected = submit();
   pending[1].reject(Object.assign(new Error('Bad request'), { status: 400 }));
   await rejected;
-  assert.equal(element('personal-event-message').textContent, 'Bad request');
+  assert.match(element('personal-event-message').textContent, /could not be confirmed/);
   const serverError = submit();
   pending[2].reject(Object.assign(new Error(), { status: 503 }));
   await serverError;
   assert.match(element('personal-event-message').textContent, /July 20, 2027/);
+  for (const status of [408, 429]) {
+    const retry = submit();
+    pending.at(-1).reject(Object.assign(new Error('Retry later'), { status }));
+    await retry;
+    assert.match(element('personal-event-message').textContent, /could not be confirmed.*July 20, 2027/);
+  }
   element('personal-event-start').value = '2027-02-30T14:30';
   const invalidDate = submit();
-  pending[3].reject(new Error('Network lost'));
+  pending.at(-1).reject(new Error('Network lost'));
   await invalidDate;
   assert.equal(element('personal-event-view-date').hidden, true);
   assert.match(element('personal-event-message').textContent, /Check the calendar before trying again/);
@@ -4216,14 +4240,14 @@ test('uncertain appointment creation retains the sent date and draft across lang
   const stale = submit();
   context.calendarSessionRevision++;
   element('personal-event-message').textContent = 'New session';
-  pending[4].reject(new Error('old'));
+  pending.at(-1).reject(new Error('old'));
   await stale;
   assert.equal(element('personal-event-message').textContent, 'New session');
   element('personal-event-form').button.disabled = false;
   element('personal-event-date').value = '';
   await submit();
-  assert.match(element('personal-event-message').textContent, /Choose a date/);
-  assert.equal(pending.length, 5);
+  assert.match(element('personal-event-message').textContent, /could not be confirmed/);
+  assert.equal(pending.length, 7);
 });
 
 test('uncertain birthday creation retains submitted details, translates and requires confirmation', async () => {
@@ -4284,24 +4308,30 @@ test('uncertain birthday creation retains submitted details, translates and requ
   pending = submit();
   requests[1].reject(Object.assign(new Error('Bad request'), { status: 400 }));
   await pending;
-  assert.equal(context.uncertainBirthday, null);
-  assert.equal(element('birthday-message').textContent, 'Bad request');
+  assert.equal(context.uncertainBirthday.name, '<Alice {date}>');
+  assert.match(element('birthday-message').textContent, /could not be confirmed/);
   pending = submit();
   requests[2].reject(Object.assign(new Error('Server error'), { status: 503 }));
   await pending;
   assert.match(element('birthday-message').textContent, /Bob.*January 1, 2001.*could not be confirmed/);
+  for (const status of [408, 429]) {
+    pending = submit();
+    requests.at(-1).reject(Object.assign(new Error('Retry later'), { status }));
+    await pending;
+    assert.match(element('birthday-message').textContent, /Bob.*January 1, 2001.*could not be confirmed/);
+  }
   pending = submit();
   context.calendarSessionRevision++;
   context.uncertainBirthday = null;
   element('birthday-message').textContent = 'New session';
-  requests[3].reject(new Error('Old session'));
+  requests.at(-1).reject(new Error('Old session'));
   await pending;
   assert.equal(element('birthday-message').textContent, 'New session');
   assert.equal(context.uncertainBirthday, null);
   element('birthday-form').button.disabled = false;
   send = false;
   pending = submit();
-  requests[4].reject(new Error('Before sending'));
+  requests.at(-1).reject(new Error('Before sending'));
   await pending;
   assert.equal(context.uncertainBirthday, null);
   assert.equal(element('birthday-message').textContent, 'Before sending');

@@ -5,6 +5,84 @@ const vm = require('node:vm');
 const { test } = require('node:test');
 const { browserPath, launchBrowser } = require('../entraide-independante/test/browser-driver');
 
+test('invalid care visit fields preserve the draft and prior uncertainty', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('    let uncertainCareVisit = null;');
+  const end = source.indexOf('    async function updateCareVisit(', start);
+  assert.ok(start >= 0 && end > start);
+  const cases = [
+    ['care-datetime', '', /date et une heure futures/],
+    ['care-datetime', '2000-01-01T10:00', /date et une heure futures/],
+    ...['', '14', '481', '20', '30.5'].map(value => ['care-duration', value, /tranches de 15/]),
+    ...[' ', 'A'.repeat(121)].map(value => ['care-type', value, /1 à 120/])
+  ];
+  for (const [field, value, expected] of cases) {
+    const fields = {
+      'care-datetime': { value: '2099-01-03T10:00' },
+      'care-duration': { value: '30' }, 'care-type': { value: 'Visite' }
+    };
+    fields[field].value = value;
+    const warning = { recipient: 'Alice' }, statuses = [], button = { disabled: false };
+    const context = {
+      document: { getElementById: id => fields[id] }, warning,
+      window: { confirm() { assert.fail('Unexpected retry confirmation'); } },
+      adminRequest() { assert.fail('Invalid input must not be sent'); },
+      setStatus: (...args) => statuses.push(args)
+    };
+    vm.runInNewContext(source.slice(start, end) + '\nuncertainCareVisit = warning;', context);
+    await context.createCareVisit({ preventDefault() {}, currentTarget: {
+      querySelector: () => button, reset() { assert.fail('Draft must remain'); }
+    } });
+    assert.equal(fields[field].value, value);
+    assert.equal(vm.runInNewContext('uncertainCareVisit', context), warning);
+    assert.equal(button.disabled, false);
+    assert.match(statuses[0][0], expected);
+    assert.equal(statuses[0][1], true);
+  }
+});
+
+test('unfinished appointment drafts warn before leaving and cancelled logout preserves them', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('    function hasUnfinishedAppointments(');
+  const end = source.indexOf("    window.addEventListener('beforeunload', warnBeforeLeavingCareVisits);", start);
+  assert.ok(start >= 0 && end > start);
+  const fields = Object.fromEntries(['care-recipient', 'care-professional', 'care-datetime', 'care-type'].map(id => [id, { value: '' }]));
+  fields['care-duration'] = { value: '30' };
+  const button = { disabled: false };
+  const context = {
+    adminView: { hidden: false }, adminCan: () => true, adminSessionToken: () => 'token',
+    sessionStorage: { getItem: () => 'code' }, ADMIN_CODE_KEY: 'code',
+    careVisitDrafts: new Map(), careVisitSaves: new Set(), uncertainCareVisitUpdates: new Map(),
+    bookingActionDrafts: new Map(), uncertainBookingUpdates: new Map(), pendingBookingUpdates: new Set(),
+    uncertainCareVisit: null, localDateTimeValue: value => value,
+    document: { getElementById: id => id === 'care-visit-form' ? { querySelector: () => button } : fields[id] }
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  assert.equal(context.hasUnfinishedAppointments(), false);
+  for (const value of ['', '45']) {
+    fields['care-duration'].value = value;
+    const event = { preventDefault() { this.prevented = true; } };
+    context.warnBeforeLeavingCareVisits(event);
+    assert.equal(event.prevented, true);
+    assert.equal(event.returnValue, '');
+  }
+  fields['care-duration'].value = '30';
+  context.pendingBookingUpdates.add('one');
+  assert.equal(context.hasUnfinishedAppointments(), true);
+  let logout;
+  const logoutStart = source.indexOf("    document.getElementById('logout-button').addEventListener('click'");
+  const logoutEnd = source.indexOf('    async function initAdmin()', logoutStart);
+  assert.ok(logoutStart >= 0 && logoutEnd > logoutStart);
+  const getElementById = context.document.getElementById;
+  context.document.getElementById = id => id === 'logout-button'
+    ? { addEventListener: (name, callback) => { logout = callback; } } : getElementById(id);
+  context.window = { generationLiaisonTranslate: text => text, confirm: () => false };
+  context.resetCareSession = () => assert.fail('Cancelled logout must keep session');
+  vm.runInNewContext(source.slice(logoutStart, logoutEnd), context);
+  await logout();
+  assert.equal(context.pendingBookingUpdates.has('one'), true);
+});
+
 test('admin responses retain HTTP status, including malformed error bodies', async () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
   const start = source.indexOf('    async function readResponse(');

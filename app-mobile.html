@@ -4839,7 +4839,8 @@
     let calendarLoadId = 0;
     let calendarRevision = 0;
     let calendarSessionRevision = 0;
-    const calendarDeletions = new Map();
+    const calendarPendingDeletions = new Map();
+    const calendarUncertainDeletions = new Map();
     let uncertainPersonalEventDate = '';
     let uncertainPersonalEventActive = false;
     let uncertainBirthday = null;
@@ -17511,47 +17512,97 @@
             details.append(makeTextElement('p', label, 'calendar-event'));
             details.append(createReadAloudButton(label, 'Écouter le rendez-vous'));
             if (event.kind === 'personal') {
+                const deletionDetails = `${event.title}\n${window.generationLiaisonFormatDate(new Date(event.scheduledAt), {
+                    timeZone: 'Europe/Paris', dateStyle: 'medium', timeStyle: 'short'
+                })} · ${event.durationMinutes} min`;
+                const uncertainDeletion = calendarUncertainDeletions.get(event.id);
+                if (uncertainDeletion === calendarSessionRevision) {
+                    details.append(makeTextElement('p', window.generationLiaisonTranslate('Le résultat de la suppression n’a pas pu être confirmé. Utilisez Actualiser pour vérifier l’agenda avant de réessayer.'), 'helper-text'));
+                    const acknowledge = document.createElement('button');
+                    acknowledge.type = 'button';
+                    acknowledge.dataset.deletionAck = event.id;
+                    acknowledge.textContent = window.generationLiaisonTranslate('J’ai vérifié');
+                    acknowledge.setAttribute('aria-label', window.generationLiaisonTranslate('Confirmer la vérification du rendez-vous « {title} »').replace('{title}', () => event.title));
+                    const pendingAck = calendarPendingDeletions.get(event.id);
+                    if (pendingAck?.sessionRevision === calendarSessionRevision) {
+                        acknowledge.disabled = true;
+                        pendingAck.buttons.add(acknowledge);
+                    }
+                    acknowledge.addEventListener('click', () => {
+                        if (acknowledge.disabled || calendarPendingDeletions.get(event.id)?.sessionRevision === calendarSessionRevision ||
+                            uncertainDeletion !== calendarSessionRevision || calendarUncertainDeletions.get(event.id) !== uncertainDeletion) return;
+                        document.getElementById('calendar-title').focus({ preventScroll: true });
+                        calendarUncertainDeletions.delete(event.id);
+                        const message = document.getElementById('calendar-message');
+                        if (message.dataset.deletionId === event.id && message.dataset.deletionSession === String(calendarSessionRevision)) {
+                            definirMessageFormulaireAgenda(message, '', false);
+                        }
+                        renderCalendar();
+                    });
+                    details.append(acknowledge);
+                }
                 const remove = document.createElement('button');
                 remove.type = 'button';
-                remove.textContent = window.generationLiaisonTranslate(event.recurrence && event.recurrence !== 'none'
-                    ? 'Supprimer tous les rendez-vous de cette série' : 'Supprimer ce rendez-vous');
+                remove.dataset.deletionLabel = event.recurrence && event.recurrence !== 'none'
+                    ? 'Supprimer tous les rendez-vous de cette série' : 'Supprimer ce rendez-vous';
+                remove.textContent = window.generationLiaisonTranslate(remove.dataset.deletionLabel);
+                remove.setAttribute('aria-label', window.generationLiaisonTranslate(event.recurrence && event.recurrence !== 'none'
+                    ? 'Supprimer tous les rendez-vous de la série « {title} »' : 'Supprimer le rendez-vous « {title} »').replace('{title}', () => event.title));
                 remove.dataset.personalEventId = event.id;
-                remove.disabled = calendarDeletions.has(event.id);
+                const activeDeletion = calendarPendingDeletions.get(event.id);
+                if (activeDeletion?.sessionRevision === calendarSessionRevision) {
+                    remove.disabled = true;
+                    remove.textContent = window.generationLiaisonTranslate('Suppression en cours…');
+                    remove.setAttribute('aria-busy', 'true');
+                    activeDeletion.buttons.add(remove);
+                }
                 remove.addEventListener('click', async () => {
-                    if (calendarDeletions.has(event.id)) return;
+                    if (remove.disabled || calendarPendingDeletions.get(event.id)?.sessionRevision === calendarSessionRevision) return;
+                    if (calendarUncertainDeletions.get(event.id) === calendarSessionRevision &&
+                        !window.confirm(`${window.generationLiaisonTranslate('La suppression précédente n’a pas été confirmée. Avez-vous actualisé et vérifié l’agenda avant de réessayer ?')}\n\n${deletionDetails}`)) return;
                     const prompt = event.recurrence && event.recurrence !== 'none'
                         ? 'Supprimer tous les rendez-vous de cette série ?' : 'Supprimer ce rendez-vous ?';
-                    if (!window.confirm(window.generationLiaisonTranslate(prompt))) return;
+                    if (!window.confirm(`${window.generationLiaisonTranslate(prompt)}\n\n${deletionDetails}`)) return;
                     const revision = calendarRevision;
-                    const pending = {};
-                    calendarDeletions.set(event.id, pending);
+                    const pending = { sessionRevision: calendarSessionRevision, buttons: new Set([remove,
+                        ...[...details.children].filter(button => button.dataset?.deletionAck === event.id)]) };
+                    calendarPendingDeletions.set(event.id, pending);
                     if (document.activeElement === remove) {
                         const title = document.getElementById('calendar-title');
                         title.setAttribute('tabindex', '-1');
                         title.focus({ preventScroll: true });
                     }
-                    remove.disabled = true;
+                    pending.buttons.forEach(button => { button.disabled = true; });
+                    remove.textContent = window.generationLiaisonTranslate('Suppression en cours…');
+                    remove.setAttribute('aria-busy', 'true');
                     try {
                         await planningRequest(`/api/agenda/events/${event.id}`, { method: 'DELETE' });
+                        if (pending.sessionRevision === calendarSessionRevision) calendarUncertainDeletions.delete(event.id);
                         if (revision === calendarRevision) {
-                            calendarDeletions.delete(event.id);
                             chargerCalendrier();
                         }
                     } catch (error) {
+                        const uncertain = !Number.isInteger(error?.status) || error.status >= 500 || error.status === 408 || error.status === 429;
+                        if (uncertain && pending.sessionRevision === calendarSessionRevision) calendarUncertainDeletions.set(event.id, calendarSessionRevision);
                         if (revision === calendarRevision) {
                             calendarLoadId++;
                             const message = document.getElementById('calendar-message');
-                            delete message.dataset.agendaFormTranslation;
+                            definirMessageFormulaireAgenda(message, '', false);
                             message.dataset.calendarDeletionError = error?.message || '';
                             actualiserAvertissementSuppressionAgenda();
+                            message.dataset.deletionId = event.id;
+                            message.dataset.deletionSession = String(pending.sessionRevision);
+                            renderCalendar();
                         }
                     } finally {
-                        if (revision === calendarRevision && calendarDeletions.get(event.id) === pending) {
-                            calendarDeletions.delete(event.id);
-                            document.querySelectorAll('#calendar-selected-day button[data-personal-event-id]').forEach(button => {
-                                if (button.dataset.personalEventId === event.id) button.disabled = false;
-                            });
-                        }
+                        if (calendarPendingDeletions.get(event.id) === pending) calendarPendingDeletions.delete(event.id);
+                        pending.buttons.forEach(button => {
+                            button.disabled = false;
+                            if (button.dataset.deletionLabel) {
+                                button.textContent = window.generationLiaisonTranslate(button.dataset.deletionLabel);
+                                button.setAttribute('aria-busy', 'false');
+                            }
+                        });
                     }
                 });
                 details.append(remove);
@@ -17602,7 +17653,7 @@
 
     function reinitialiserCalendrier(clearForms = false) {
         calendarRevision++;
-        calendarDeletions.clear();
+        if (clearForms) calendarUncertainDeletions.clear();
         calendarLoadId++;
         calendarRequestsLoadId++;
         calendarSettingsLoadId++;
@@ -17792,6 +17843,8 @@
 
     function definirMessageFormulaireAgenda(element, text, canTranslate) {
         delete element.dataset.calendarDeletionError;
+        delete element.dataset.deletionId;
+        delete element.dataset.deletionSession;
         if (canTranslate) {
             element.dataset.agendaFormTranslation = text;
             element.textContent = window.generationLiaisonTranslate(text);
@@ -23864,15 +23917,16 @@
                 }
             } catch (error) {
                 if (sessionRevision !== calendarSessionRevision) return;
-                if (requestSent && (!Number.isInteger(error?.status) || error.status >= 500 || error.status < 400)) {
+                if (requestSent && (!Number.isInteger(error?.status) || error.status >= 500 || error.status < 400 || error.status === 408 || error.status === 429)) {
                     uncertainPersonalEventDate = sentDate;
                     uncertainPersonalEventActive = true;
                     actualiserAvertissementAjoutAgenda();
                     return;
                 }
-                uncertainPersonalEventDate = '';
-                uncertainPersonalEventActive = false;
-                document.getElementById('personal-event-view-date').hidden = true;
+                if (uncertainPersonalEventActive) {
+                    actualiserAvertissementAjoutAgenda();
+                    return;
+                }
                 afficherErreurFormulaireAgenda(message, error, 'Impossible d’ajouter le rendez-vous.', [
                     'Accès à l’agenda non autorisé.', 'Indiquez un titre de 120 caractères maximum.',
                     'Choisissez une date avant d’ajouter le rendez-vous.',
@@ -23927,13 +23981,15 @@
                 if (revision === calendarRevision) chargerCalendrier();
             } catch (error) {
                 if (sessionRevision !== calendarSessionRevision) return;
-                if (requestSent && (!Number.isInteger(error?.status) || error.status >= 500 || error.status < 400)) {
+                if (requestSent && (!Number.isInteger(error?.status) || error.status >= 500 || error.status < 400 || error.status === 408 || error.status === 429)) {
                     uncertainBirthday = submitted;
                     actualiserAvertissementAnniversaire();
                     return;
                 }
-                uncertainBirthday = null;
-                document.getElementById('birthday-view-date').hidden = true;
+                if (uncertainBirthday) {
+                    actualiserAvertissementAnniversaire();
+                    return;
+                }
                 afficherErreurFormulaireAgenda(message, error, 'Impossible d’ajouter l’anniversaire.', [
                     'Accès à l’agenda non autorisé.', 'Indiquez un nom de 100 caractères maximum.',
                     'Choisissez une date de naissance valide, pas dans le futur.', 'Impossible d’enregistrer l’anniversaire.'

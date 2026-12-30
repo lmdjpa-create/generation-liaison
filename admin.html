@@ -2728,6 +2728,21 @@
       const form = event.currentTarget;
       const button = form.querySelector('button[type="submit"]');
       if (button.disabled) return;
+      const submittedDate = new Date(document.getElementById('care-datetime').value);
+      if (!Number.isFinite(submittedDate.getTime()) || submittedDate.getTime() <= Date.now()) {
+        setStatus('Choisissez une date et une heure futures pour créer le rendez-vous.', true);
+        return;
+      }
+      const durationMinutes = Number(document.getElementById('care-duration').value);
+      if (!Number.isInteger(durationMinutes) || durationMinutes < 15 || durationMinutes > 480 || durationMinutes % 15 !== 0) {
+        setStatus('Choisissez une durée de 15 minutes à 8 heures, par tranches de 15 minutes.', true);
+        return;
+      }
+      const visitType = document.getElementById('care-type').value.trim();
+      if (!visitType || visitType.length > 120) {
+        setStatus('Indiquez un type de rendez-vous de 1 à 120 caractères.', true);
+        return;
+      }
       if (uncertainCareVisit && !window.confirm(window.generationLiaisonTranslate('La création précédente n’a pas été confirmée. Avez-vous actualisé et vérifié la liste avant de continuer ?'))) return;
       const sessionRevision = careSessionRevision;
       const identity = currentCareSessionIdentity();
@@ -2747,9 +2762,9 @@
           recipientId: recipient.value,
           assignedUserId,
           organizationId,
-          scheduledAt: new Date(document.getElementById('care-datetime').value).toISOString(),
-          durationMinutes: Number(document.getElementById('care-duration').value),
-          visitType: document.getElementById('care-type').value.trim()
+          scheduledAt: submittedDate.toISOString(),
+          durationMinutes,
+          visitType
         };
         submitted = { recipient: selectedRecipient, professional: selectedProfessional, scheduledAt: body.scheduledAt };
         sent = true;
@@ -2793,6 +2808,11 @@
       if (!draft) return;
       if (!draft.scheduledAt || !draft.assignedUserId) {
         setStatus('Choisissez une date et un intervenant avant d’enregistrer.', true);
+        return;
+      }
+      const submittedDate = new Date(draft.scheduledAt);
+      if (!Number.isFinite(submittedDate.getTime()) || submittedDate.getTime() <= Date.now()) {
+        setStatus('Choisissez une date et une heure futures pour modifier le rendez-vous.', true);
         return;
       }
       if (uncertainCareVisitUpdates.has(visitId) && !window.confirm(window.generationLiaisonTranslate('La modification précédente n’a pas été confirmée. Avez-vous actualisé et vérifié la liste avant de continuer ?'))) return;
@@ -5420,6 +5440,24 @@
       }
     });
 
+    function hasUnfinishedAppointments() {
+      if (adminView.hidden || !adminCan('full') || !adminSessionToken() || !sessionStorage.getItem(ADMIN_CODE_KEY)) return false;
+      const edits = [...careVisitDrafts.values()].some(draft =>
+        draft.scheduledAt !== localDateTimeValue(draft.base.scheduledAt) || draft.assignedUserId !== draft.base.assignedUserId);
+      const creation = ['care-recipient', 'care-professional', 'care-datetime', 'care-type'].some(id => document.getElementById(id).value.trim());
+      const duration = document.getElementById('care-duration').value.trim();
+      return Boolean(edits || creation || duration === '' || Number(duration) !== 30 || uncertainCareVisit ||
+        uncertainCareVisitUpdates.size || careVisitSaves.size || [...bookingActionDrafts.values()].some(draft => draft.action) ||
+        uncertainBookingUpdates.size || pendingBookingUpdates.size ||
+        document.getElementById('care-visit-form').querySelector('button[type="submit"]').disabled);
+    }
+
+    function warnBeforeLeavingCareVisits(event) {
+      if (!hasUnfinishedAppointments()) return;
+      event.preventDefault();
+      event.returnValue = '';
+    }
+    window.addEventListener('beforeunload', warnBeforeLeavingCareVisits);
     document.getElementById('refresh-button').addEventListener('click', () => { void actualiserVueAdmin(); });
     document.getElementById('care-visit-form').addEventListener('submit', createCareVisit);
     document.getElementById('care-visit-form').addEventListener('input', () => { careDraftRevision++; });
@@ -5443,6 +5481,7 @@
       }
     });
     document.getElementById('logout-button').addEventListener('click', async () => {
+      if (hasUnfinishedAppointments() && !window.confirm(window.generationLiaisonTranslate('Des rendez-vous ont une saisie en cours ou un résultat non confirmé. Vous déconnecter effacera ces brouillons et avertissements. Continuer ?'))) return;
       resetCareSession();
       clearInterval(overviewRefreshTimer);
       overviewRefreshTimer = null;

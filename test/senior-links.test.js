@@ -122,7 +122,12 @@ before(async () => {
     sentTabletMails.push({ email, details });
   };
   const app = require('../server');
-  server = app.listen(0);
+  const testApp = require('express')();
+  for (const file of ['app-mobile.html', 'language.js']) {
+    testApp.get(`/${file}`, (req, res) => res.sendFile(file, { root: path.resolve(__dirname, '..') }));
+  }
+  testApp.use(app);
+  server = testApp.listen(0);
   await new Promise(resolve => server.once('listening', resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
 });
@@ -5765,8 +5770,10 @@ async function verifyPublicOutingSaved(t, role) {
       remove.click();`);
     assert.match(await page.evaluate('window.agendaConfirm'), /Supprimer ce rendez-vous/);
     assert.equal(await page.evaluate("document.activeElement.id"), 'calendar-title');
+    assert.equal(await page.evaluate("document.querySelector('#calendar-selected-day button[data-personal-event-id]').getAttribute('aria-busy')"), 'true');
+    assert.equal(await page.text('#calendar-selected-day button[data-personal-event-id]'), 'Suppression en cours…');
     await page.evaluate('renderCalendar()');
-    assert.equal(await page.evaluate("document.querySelector('#calendar-selected-day button[data-personal-event-id]').disabled"), true);
+    assert.equal(await page.evaluate("(() => { const button = document.querySelector('#calendar-selected-day button[data-personal-event-id]'); return button.disabled && button.getAttribute('aria-busy') === 'true' && button.textContent === 'Suppression en cours…'; })()"), true);
     await page.evaluate("window.rejectAgendaDelete(new Error('Réseau interrompu')); window.fetch = window.originalAgendaFetch");
     await page.wait("document.getElementById('calendar-message').textContent.includes('n’a pas pu être confirmé')");
     assert.match(await page.text('#calendar-message'), /Réseau interrompu.*Actualiser/);
@@ -5776,7 +5783,13 @@ async function verifyPublicOutingSaved(t, role) {
     await page.wait("document.getElementById('calendar-selected-day').textContent.includes('Vide-grenier actualisé')");
     assert.deepEqual(await page.evaluate("({ date: calendarDate, view: calendarView, title: document.getElementById('calendar-title').textContent })"), calendarState);
     assert.equal(await page.evaluate("document.getElementById('calendar-week').getAttribute('aria-pressed')"), 'true');
-    await page.click('#calendar-selected-day button[data-personal-event-id]');
+    assert.equal(await page.evaluate(`calendarUncertainDeletions.has('${saved[0].id}')`), true);
+    await page.click('#calendar-selected-day button[data-deletion-ack]');
+    assert.equal(await page.evaluate(`calendarUncertainDeletions.has('${saved[0].id}')`), false);
+    assert.equal(await page.evaluate("document.activeElement.id"), 'calendar-title');
+    assert.deepEqual(await page.evaluate("({ date: calendarDate, view: calendarView, title: document.getElementById('calendar-title').textContent })"), calendarState);
+    assert.equal((await request(calendar, { user })).data.events.length, 1);
+    await page.click('#calendar-selected-day button[aria-label="Supprimer le rendez-vous « Vide-grenier actualisé »"]');
     await page.wait("!document.getElementById('calendar-selected-day').textContent.includes('Vide-grenier actualisé')");
     assert.equal((await request(calendar, { user })).data.events.length, 0);
     await page.fill('#personal-event-title', 'Réponse perdue');
