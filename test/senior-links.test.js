@@ -7032,14 +7032,44 @@ test('rescheduling visits notifies the account owner and replaces the old invita
     user, admin: true, method: 'PATCH', body: { scheduledAt, assignedUserId: newPro.user.id }
   });
   assert.equal((await update(visits[0], senior)).status, 403);
+  const expectedVisit = { scheduledAt: '2098-02-01T10:00:00Z', assignedUserId: oldPro.user.id, acceptanceStatus: 'accepted' };
+  const guardedUpdate = expected => request(`/api/admin/care-visits/${visits[0]}`, {
+    user: admin, admin: true, method: 'PATCH', body: { scheduledAt, assignedUserId: newPro.user.id, expectedVisit: expected }
+  });
+  assert.equal((await guardedUpdate(null)).status, 400);
+  assert.equal((await guardedUpdate({ ...expectedVisit, scheduledAt: 'invalid' })).status, 400);
+  const originalNotifications = (await db.query('SELECT id FROM app_notifications WHERE entity_id = $1', [visits[0]])).rows;
+  const unchanged = await request(`/api/admin/care-visits/${visits[0]}`, {
+    user: admin, admin: true, method: 'PATCH',
+    body: { scheduledAt: '2098-02-01T11:00:00+01:00', assignedUserId: oldPro.user.id.toUpperCase() }
+  });
+  assert.equal(unchanged.status, 200);
+  assert.equal(unchanged.data.updated, false);
+  assert.equal(unchanged.data.acceptanceStatus, 'accepted');
+  for (const stale of [
+    { ...expectedVisit, scheduledAt: '2098-02-01T11:00:00Z' },
+    { ...expectedVisit, assignedUserId: newPro.user.id },
+    { ...expectedVisit, acceptanceStatus: 'pending' }
+  ]) {
+    assert.equal((await guardedUpdate(stale)).status, 409);
+    const visit = (await db.query('SELECT assigned_user_id, scheduled_at, acceptance_status FROM planning_visits WHERE id = $1', [visits[0]])).rows[0];
+    assert.equal(visit.assigned_user_id, oldPro.user.id);
+    assert.equal(new Date(visit.scheduled_at).toISOString(), new Date(expectedVisit.scheduledAt).toISOString());
+    assert.equal(visit.acceptance_status, 'accepted');
+    assert.deepEqual((await db.query('SELECT id FROM app_notifications WHERE entity_id = $1', [visits[0]])).rows, originalNotifications);
+  }
   for (const [index, visit] of visits.entries()) {
-    const result = await update(visit, admin);
+    const result = index ? await update(visit, admin) : await guardedUpdate(expectedVisit);
     assert.equal(result.status, 200, JSON.stringify(result.data));
     const row = (await db.query('SELECT assigned_user_id, scheduled_at, acceptance_status FROM planning_visits WHERE id = $1', [visit])).rows[0];
     assert.equal(row.assigned_user_id, newPro.user.id);
     assert.equal(new Date(row.scheduled_at).toISOString(), new Date(scheduledAt).toISOString());
     assert.equal(row.acceptance_status, 'pending');
     const notifications = (await db.query('SELECT id, user_id, notification_type, title, message FROM app_notifications WHERE entity_id = $1', [visit])).rows;
+    const repeated = await update(visit, admin);
+    assert.equal(repeated.data.updated, false);
+    assert.equal(repeated.data.acceptanceStatus, 'pending');
+    assert.deepEqual((await db.query('SELECT id, user_id, notification_type, title, message FROM app_notifications WHERE entity_id = $1', [visit])).rows, notifications);
     const invite = notifications.filter(item => item.notification_type === 'care_visit_invite');
     assert.equal(invite.length, 1);
     assert.equal(invite[0].user_id, newPro.user.id);
@@ -7075,6 +7105,12 @@ test('rescheduling visits notifies the account owner and replaces the old invita
   const sameProNotices = (await db.query(`SELECT notification_type FROM app_notifications
     WHERE entity_id = $1 AND user_id = $2`, [sameProVisit, newPro.user.id])).rows;
   assert.deepEqual(sameProNotices.map(item => item.notification_type), ['care_visit_invite']);
+  const pendingInvitation = (await db.query(`SELECT id FROM app_notifications WHERE entity_id = $1 AND notification_type = 'care_visit_invite'`, [sameProVisit])).rows[0].id;
+  await db.query("UPDATE planning_visits SET acceptance_status = 'declined' WHERE id = $1", [sameProVisit]);
+  const resubmitted = await update(sameProVisit, admin);
+  assert.equal(resubmitted.data.updated, true);
+  assert.equal(resubmitted.data.acceptanceStatus, 'pending');
+  assert.notEqual((await db.query(`SELECT id FROM app_notifications WHERE entity_id = $1 AND notification_type = 'care_visit_invite'`, [sameProVisit])).rows[0].id, pendingInvitation);
   const respond = notificationId => request(`/api/planning/visits/${sameProVisit}/response`, {
     user: newPro, body: { acceptanceStatus: 'accepted', notificationId }
   });

@@ -2843,16 +2843,24 @@
           if (!window.confirm(prompt)) return;
         }
         const submittedTime = new Date(submitted.scheduledAt).toISOString();
+        if (!uncertainCareVisitUpdates.has(visitId) &&
+            ['accepted', 'pending'].includes(visit.acceptanceStatus) &&
+            submittedTime === new Date(visit.scheduledAt).toISOString() &&
+            submitted.assignedUserId.toLowerCase() === visit.assignedUserId.toLowerCase()) {
+          setStatus('Aucune modification envoyée. Actualisez pour vérifier le rendez-vous.');
+          return;
+        }
         submittedUpdate = {
           recipient: visit.recipientName,
           professional: visit.professionals.find(option => option.id === submitted.assignedUserId).name,
           scheduledAt: submittedTime
         };
-        await adminRequest(`/api/admin/care-visits/${encodeURIComponent(visitId)}`, {
+        const result = await adminRequest(`/api/admin/care-visits/${encodeURIComponent(visitId)}`, {
           method: 'PATCH',
           body: {
             scheduledAt: submittedTime,
-            assignedUserId: submitted.assignedUserId
+            assignedUserId: submitted.assignedUserId,
+            expectedVisit: { scheduledAt: latest.scheduledAt, assignedUserId: latest.assignedUserId, acceptanceStatus: latest.acceptanceStatus }
           }
         });
         if (!current()) return;
@@ -2866,11 +2874,12 @@
           scheduledAt: new Date(submitted.scheduledAt).toISOString(),
           assignedUserId: submitted.assignedUserId,
           status: visit.status,
-          acceptanceStatus: 'pending'
+          acceptanceStatus: result?.acceptanceStatus || 'pending'
         };
         const refreshed = await loadOverview();
         if (!current()) return;
-        const confirmation = window.generationLiaisonTranslate('Rendez-vous modifié.');
+        const confirmation = window.generationLiaisonTranslate(result?.updated === false
+          ? 'Rendez-vous inchangé ; son statut est conservé.' : 'Rendez-vous modifié.');
         const warning = refreshed ? '' : ` ${window.generationLiaisonTranslate('Le tableau de bord n’a pas pu être actualisé. Utilisez Actualiser pour vérifier la liste.')}`;
         setStatus(confirmation + warning, !refreshed, false);
       } catch (error) {
@@ -4401,17 +4410,30 @@
       } finally { button.disabled = false; }
     });
 
+    let overviewRequestRevision = 0;
+    let overviewForeground = null;
     async function loadOverview({ quiet = false } = {}) {
       const sessionIdentity = currentCareSessionIdentity();
       const sessionRevision = careSessionRevision;
+      if (overviewForeground && (overviewForeground.identity !== sessionIdentity || overviewForeground.sessionRevision !== sessionRevision)) {
+        overviewForeground = null;
+      }
+      if (quiet && overviewForeground) return false;
+      const requestRevision = ++overviewRequestRevision;
+      const current = () => requestRevision === overviewRequestRevision &&
+        sessionRevision === careSessionRevision && sessionIdentity === currentCareSessionIdentity();
+      let foreground;
       if (!quiet) {
         renderAccountingCounter(null);
         renderAccountingCharts(null, true);
         setStatus('Chargement du tableau de bord…');
+        foreground = overviewForeground || { identity: sessionIdentity, sessionRevision, count: 0 };
+        foreground.count++;
+        overviewForeground = foreground;
       }
       try {
         const result = await adminRequest('/api/admin/overview');
-        if (sessionRevision !== careSessionRevision || sessionIdentity !== currentCareSessionIdentity()) return false;
+        if (!current()) return false;
         adminPermissions = result.permissions;
         renderStats(result.summary);
         renderAccountingCounter(result.summary.tabletTransactionRecords);
@@ -4430,17 +4452,24 @@
         renderAdminMonthlyStatistics(result.monthlyStatistics);
         if (adminCan('full')) {
           await loadSiteMonitor();
+          if (!current()) return false;
           await loadResourceCapacity();
+          if (!current()) return false;
           await loadAssistantHandoffs();
+          if (!current()) return false;
           await loadExternalPros();
+          if (!current()) return false;
         }
         if (adminCan('accounts')) {
           await loadSeniorLinkRequests();
+          if (!current()) return false;
           await loadSeniorLinkRemovals();
+          if (!current()) return false;
           await loadAccountClosureRequests();
+          if (!current()) return false;
         }
         await loadEstablishments();
-        if (sessionRevision !== careSessionRevision || sessionIdentity !== currentCareSessionIdentity()) return false;
+        if (!current()) return false;
         document.querySelectorAll('#establishments-body tr').forEach(row => disableAdminControls(row.lastElementChild, 'accounts'));
         applyAdminPermissions();
         if (!quiet) {
@@ -4448,11 +4477,13 @@
         }
         return true;
       } catch (error) {
-        if (sessionRevision !== careSessionRevision || sessionIdentity !== currentCareSessionIdentity()) return false;
+        if (!current()) return false;
         renderAccountingCounter(null);
         renderAccountingCharts(null);
         setStatus(window.generationLiaisonTranslateError(error.message, 'Impossible de charger le tableau de bord.'), true, false);
         return false;
+      } finally {
+        if (foreground && --foreground.count === 0 && overviewForeground === foreground) overviewForeground = null;
       }
     }
 

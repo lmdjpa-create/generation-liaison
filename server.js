@@ -4566,7 +4566,7 @@ app.patch('/api/admin/care-visits/:visitId', requireAuth, requireAdmin, async (r
   if (!uuidPattern.test(req.params.visitId)) {
     return res.status(400).json({ error: 'Identifiant de rendez-vous invalide.' });
   }
-  const { scheduledAt, assignedUserId } = req.body || {};
+  const { scheduledAt, assignedUserId, expectedVisit } = req.body || {};
   if (scheduledAt === undefined && assignedUserId === undefined) {
     return res.status(400).json({ error: 'Indiquez le nouvel horaire ou l’intervenant.' });
   }
@@ -4580,13 +4580,22 @@ app.patch('/api/admin/care-visits/:visitId', requireAuth, requireAdmin, async (r
       (typeof assignedUserId !== 'string' || !uuidPattern.test(assignedUserId))) {
     return res.status(400).json({ error: 'Sélectionnez un intervenant valide.' });
   }
+  if (expectedVisit !== undefined &&
+      (!expectedVisit || typeof expectedVisit !== 'object' || Array.isArray(expectedVisit) ||
+       typeof expectedVisit.scheduledAt !== 'string' ||
+       !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(expectedVisit.scheduledAt) ||
+       !Number.isFinite(Date.parse(expectedVisit.scheduledAt)) ||
+       typeof expectedVisit.assignedUserId !== 'string' || !uuidPattern.test(expectedVisit.assignedUserId) ||
+       !['pending', 'accepted', 'declined', 'cancelled'].includes(expectedVisit.acceptanceStatus))) {
+    return res.status(400).json({ error: 'Les données attendues du rendez-vous sont invalides.' });
+  }
 
   let client;
   try {
     client = await pool.connect();
     await client.query('BEGIN');
     const { rows: currentRows } = await client.query(
-      `SELECT visit.id, visit.organization_id, visit.recipient_id, visit.assigned_user_id, visit.scheduled_at,
+      `SELECT visit.id, visit.organization_id, visit.recipient_id, visit.assigned_user_id, visit.scheduled_at, visit.acceptance_status,
               visit.visit_type, recipient.name AS recipient_name, recipient.senior_id,
               senior_account.id AS senior_user_id,
               organization.coordinator_user_id
@@ -4609,6 +4618,13 @@ app.patch('/api/admin/care-visits/:visitId', requireAuth, requireAdmin, async (r
       await client.query('ROLLBACK');
       return res.status(404).json({ error: 'Rendez-vous introuvable, terminé ou non modifiable.' });
     }
+    if (expectedVisit &&
+        (Date.parse(expectedVisit.scheduledAt) !== new Date(currentVisit.scheduled_at).getTime() ||
+         expectedVisit.assignedUserId.toLowerCase() !== currentVisit.assigned_user_id.toLowerCase() ||
+         expectedVisit.acceptanceStatus !== currentVisit.acceptance_status)) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Le rendez-vous a changé. Actualisez la liste avant de réessayer.' });
+    }
     const targetUserId = assignedUserId ?? currentVisit.assigned_user_id;
     const { rows: members } = await client.query(
       `SELECT user_account.id
@@ -4624,6 +4640,12 @@ app.patch('/api/admin/care-visits/:visitId', requireAuth, requireAdmin, async (r
     if (!members[0]) {
       await client.query('ROLLBACK');
       return res.status(400).json({ error: 'L’intervenant doit être actif et membre de la même équipe.' });
+    }
+    if (['accepted', 'pending'].includes(currentVisit.acceptance_status) &&
+        targetUserId.toLowerCase() === currentVisit.assigned_user_id.toLowerCase() &&
+        (scheduledAt === undefined || Date.parse(scheduledAt) === new Date(currentVisit.scheduled_at).getTime())) {
+      await client.query('COMMIT');
+      return res.json({ visitId: currentVisit.id, updated: false, acceptanceStatus: currentVisit.acceptance_status });
     }
     await client.query(
       `UPDATE planning_visits

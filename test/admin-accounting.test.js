@@ -112,7 +112,7 @@ test('establishment tablet interest labels translate known values and preserve u
 test('background dashboard refreshes preserve the current status on success and report failures', async () => {
   const admin = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
   assert.match(admin, /if \(!document\.hidden\) void actualiserVueAdmin\(\{ quiet: true \}\);/);
-  const start = admin.indexOf('    async function loadOverview(');
+  const start = admin.indexOf('    let overviewRequestRevision = 0;');
   const end = admin.indexOf('    function createEstablishmentAccountForm(', start);
   assert.ok(start >= 0 && end > start);
   const transactionCounts = { total: 5, sales: 3, rentals: 2 };
@@ -175,4 +175,104 @@ test('background dashboard refreshes preserve the current status on success and 
   assert.match(explicitRefresh.statuses[0][0], /Chargement du tableau de bord/);
   assert.match(explicitRefresh.statuses[1][0], /Données actualisées à/);
   assert.deepEqual(explicitRefresh.chartValues, [[null, true], [explicitRefresh.months]]);
+});
+
+test('overview ignores stale results and errors, and foreground refreshes are session scoped', async () => {
+  const admin = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = admin.indexOf('    let overviewRequestRevision = 0;');
+  const end = admin.indexOf('    function libellerCompteAdmin(', start);
+  for (const failOld of [false, true]) {
+    let identity = 'first';
+    const pending = [], rendered = [], statuses = [];
+    const context = {
+      careSessionRevision: 0, currentCareSessionIdentity: () => identity,
+      adminRequest: () => new Promise((resolve, reject) => pending.push({ resolve, reject })),
+      adminCan: () => false, clearCareVisitDrafts() {}, clearBookingUpdates() {},
+      renderStats: value => rendered.push(value.id), renderAccountingCounter() {}, renderAccountingCharts() {},
+      renderAccounts() {}, renderAdminMonthlyStatistics() {}, applyAdminPermissions() {},
+      loadEstablishments: async () => {}, setStatus: (...args) => statuses.push(args),
+      window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: text => text, generationLiaisonLocale: () => 'fr-FR' },
+      document: { querySelectorAll: () => [] }
+    };
+    vm.runInNewContext(`${admin.slice(start, end)}\nthis.load = loadOverview;`, context);
+    const result = id => ({ permissions: {}, summary: { id }, accounts: [], limits: {} });
+    const old = context.load({ quiet: true });
+    const fresh = context.load({ quiet: true });
+    pending[1].resolve(result('new'));
+    assert.equal(await fresh, true);
+    if (failOld) pending[0].reject(new Error('old'));
+    else pending[0].resolve(result('old'));
+    assert.equal(await old, false);
+    assert.deepEqual(rendered, ['new']);
+    assert.deepEqual(statuses, []);
+    const oldForeground = context.load();
+    assert.equal(await context.load({ quiet: true }), false);
+    assert.equal(pending.length, 3);
+    identity = 'second';
+    context.careSessionRevision++;
+    const newForeground = context.load();
+    assert.equal(pending.length, 4);
+    pending[2].resolve(result('old session'));
+    assert.equal(await oldForeground, false);
+    assert.equal(await context.load({ quiet: true }), false);
+    assert.equal(pending.length, 4);
+    pending[3].resolve(result('new session'));
+    assert.equal(await newForeground, true);
+    assert.deepEqual(rendered, ['new', 'new session']);
+  }
+});
+
+test('an outdated overview stops after an awaited secondary load', async () => {
+  const admin = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = admin.indexOf('    let overviewRequestRevision = 0;');
+  const end = admin.indexOf('    function libellerCompteAdmin(', start);
+  let release;
+  let secondary = 0;
+  const context = {
+    careSessionRevision: 0, currentCareSessionIdentity: () => 'session',
+    adminRequest: async () => ({ permissions: { full: true }, summary: {}, partners: [], bookings: [], careVisits: [], accounts: [], limits: {} }),
+    adminCan: scope => scope === 'full',
+    renderStats() {}, renderAccountingCounter() {}, renderAccountingCharts() {}, renderPartners() {}, renderBookings() {},
+    renderCareSelectors() {}, renderVisits() {}, renderRedEvaluations() {}, renderAccounts() {}, renderAdminMonthlyStatistics() {},
+    loadSiteMonitor: () => new Promise(resolve => { release = resolve; }),
+    loadResourceCapacity: async () => { secondary++; }, setStatus() {}
+  };
+  vm.runInNewContext(`${admin.slice(start, end)}\nthis.load = loadOverview;`, context);
+  const pending = context.load({ quiet: true });
+  await new Promise(resolve => setImmediate(resolve));
+  context.careSessionRevision++;
+  release();
+  assert.equal(await pending, false);
+  assert.equal(secondary, 0);
+});
+
+test('only the newest overlapping manual refresh publishes its result', async () => {
+  const admin = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = admin.indexOf('    let overviewRequestRevision = 0;');
+  const end = admin.indexOf('    function libellerCompteAdmin(', start);
+  const pending = [], rendered = [], statuses = [];
+  const context = {
+    careSessionRevision: 0, currentCareSessionIdentity: () => 'session',
+    adminRequest: () => new Promise(resolve => pending.push(resolve)),
+    adminCan: () => false, clearCareVisitDrafts() {}, clearBookingUpdates() {},
+    renderStats: value => rendered.push(value.id), renderAccountingCounter() {}, renderAccountingCharts() {},
+    renderAccounts() {}, renderAdminMonthlyStatistics() {}, applyAdminPermissions() {},
+    loadEstablishments: async () => {}, setStatus: (...args) => statuses.push(args),
+    window: { generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR' },
+    document: { querySelectorAll: () => [] }
+  };
+  vm.runInNewContext(`${admin.slice(start, end)}\nthis.load = loadOverview;`, context);
+  const older = context.load();
+  const newer = context.load();
+  const result = id => ({ permissions: {}, summary: { id }, accounts: [], limits: {} });
+  pending[1](result('new'));
+  assert.equal(await newer, true);
+  assert.equal(await context.load({ quiet: true }), false);
+  pending[0](result('old'));
+  assert.equal(await older, false);
+  assert.deepEqual(rendered, ['new']);
+  const after = context.load({ quiet: true });
+  pending[2](result('after'));
+  assert.equal(await after, true);
+  assert.deepEqual(rendered, ['new', 'after']);
 });

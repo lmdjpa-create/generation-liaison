@@ -331,6 +331,9 @@ test('care visit drafts survive refresh, conflicts and in-flight edits while sta
     await page.evaluate(`{ const input = document.querySelector('#visits-body input'); input.value = '2027-06-18T10:00';
       input.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#visits-body button').click(); }`);
     assert.equal(await page.evaluate('window.requests.length'), 1);
+    assert.deepEqual(await page.evaluate('window.requests[0].expectedVisit'), {
+      scheduledAt: '2027-06-17T10:00:00.000Z', assignedUserId: 'p2', acceptanceStatus: 'declined'
+    });
     await page.evaluate('window.refreshed = false; window.finishSave()');
     await page.wait("document.getElementById('status').textContent.includes('Rendez-vous modifié.')");
     assert.match(await page.text('#status'), /Le tableau de bord n’a pas pu être actualisé/);
@@ -394,6 +397,42 @@ test('care visit drafts survive refresh, conflicts and in-flight edits while sta
     assert.equal(await page.evaluate("document.querySelector('#visits-body tr')"), null);
   } finally {
     await browser.close();
+  }
+});
+
+test('unchanged care submissions do not reset acceptance, while uncertain retries and declined visits are sent', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('    async function updateCareVisit(');
+  const end = source.indexOf('    let adminAccountsCache', start);
+  for (const [status, uncertain, shouldSend] of [['accepted', false, false], ['pending', false, false], ['accepted', true, true], ['declined', false, true]]) {
+    const visit = { id: 'one', status: 'scheduled', acceptanceStatus: status, scheduledAt: '2027-01-02T10:00:00.000Z',
+      assignedUserId: 'pro', recipientName: 'Alice', professionals: [{ id: 'pro', name: 'Nina' }] };
+    const base = { scheduledAt: visit.scheduledAt, assignedUserId: 'pro', status: 'scheduled', acceptanceStatus: status };
+    const drafts = new Map([['one', { scheduledAt: '2027-01-02T10:00:00Z', assignedUserId: 'pro', revision: 1, base }]]);
+    const uncertainty = new Map(uncertain ? [['one', {}]] : []);
+    const requests = [], statuses = [];
+    const context = {
+      window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: text => text, confirm: () => true },
+      document: { querySelectorAll: () => [] }, careVisitSaves: new Map(), uncertainCareVisitUpdates: uncertainty,
+      careVisitDrafts: drafts, careVisitsLatest: [visit], careSessionRevision: 0, currentCareSessionIdentity: () => 'session',
+      careVisitEditable: () => true, careVisitSnapshot: () => base, careVisitChanged: () => false,
+      adminRequest: async (url, options) => {
+        if (!options) return { permissions: { full: true }, careVisits: [visit] };
+        requests.push(options.body);
+        drafts.get('one').revision++;
+        return { updated: false, acceptanceStatus: 'accepted' };
+      },
+      renderVisits() {}, loadOverview: async () => true, setStatus: message => statuses.push(message), Date, encodeURIComponent
+    };
+    vm.runInNewContext(source.slice(start, end), context);
+    await context.updateCareVisit('one', { disabled: false });
+    assert.equal(requests.length, shouldSend ? 1 : 0, status);
+    if (shouldSend) {
+      assert.equal(requests[0].expectedVisit.acceptanceStatus, status);
+      assert.equal(drafts.get('one').base.acceptanceStatus, 'accepted');
+      assert.match(statuses.at(-1), /statut est conservé/);
+      assert.equal(uncertainty.size, 0);
+    } else assert.match(statuses.at(-1), /Aucune modification envoyée/);
   }
 });
 
