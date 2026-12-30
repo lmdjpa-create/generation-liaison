@@ -2102,7 +2102,7 @@ test('English calendar translates dates, empty states and deletion confirmation'
   const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
   const app = setup('en');
   const node = () => ({
-    children: [], attrs: {}, hidden: false, textContent: '', classList: { add() {}, contains() { return true; } }, listeners: {},
+    children: [], attrs: {}, dataset: {}, hidden: false, textContent: '', classList: { add() {}, contains() { return true; } }, listeners: {},
     append(...items) { this.children.push(...items); },
     replaceChildren(...items) { this.children = items; },
     setAttribute(name, value) { this.attrs[name] = value; },
@@ -2115,7 +2115,7 @@ test('English calendar translates dates, empty states and deletion confirmation'
   let confirmation;
   app.window.confirm = text => { confirmation = text; return false; };
   const context = {
-    window: app.window, calendarDate: '2026-03-29', calendarView: 'day',
+    window: app.window, calendarDate: '2026-03-29', calendarView: 'day', calendarDeletions: new Map(), uncertainPersonalEventDate: '',
     calendarEvents: [{ id: 'series', kind: 'personal', title: 'Votre réponse',
       scheduledAt: '2026-03-29T01:30:00Z', durationMinutes: 30, recurrence: 'weekly' }],
     connectedUser: { role: 'senior' },
@@ -2161,6 +2161,99 @@ test('English calendar translates dates, empty states and deletion confirmation'
   app.window.generationLiaisonSetLanguage('en');
   context.actualiserLangueAgenda();
   assert.equal(element('calendar-title').textContent, 'Mars 2026');
+});
+
+test('personal deletion confirms each event, guards rerenders and ignores stale responses', async () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const app = setup('en');
+  let currentFocus;
+  const node = () => ({
+    children: [], attrs: {}, dataset: {}, listeners: {}, textContent: '', hidden: false,
+    classList: { add() {}, contains() { return true; } },
+    append(...items) { this.children.push(...items); },
+    replaceChildren(...items) { this.children = items; },
+    setAttribute(name, value) { this.attrs[name] = value; },
+    removeAttribute(name) { delete this.attrs[name]; },
+    addEventListener(name, fn) { this.listeners[name] = fn; },
+    focus() { currentFocus = this; }
+  });
+  const elements = {};
+  const element = id => elements[id] ||= node();
+  element('personal-event-datepicker').hidden = true;
+  const requests = [];
+  let confirmed = false;
+  let question;
+  app.window.confirm = text => { question = text; return confirmed; };
+  const context = {
+    window: app.window, calendarDate: '2026-03-29', calendarView: 'day', calendarRevision: 0, calendarLoadId: 0,
+    calendarDeletions: new Map(), uncertainPersonalEventDate: '', connectedUser: { role: 'senior' },
+    calendarEvents: [{ id: 'one', kind: 'personal', title: 'Meeting',
+      scheduledAt: '2026-03-29T01:30:00Z', durationMinutes: 60, recurrence: 'none' }],
+    document: {
+      get activeElement() { return currentFocus; },
+      getElementById: element, createElement: node,
+      querySelectorAll: selector => selector.startsWith('#calendar-selected-day')
+        ? element('calendar-selected-day').children.filter(child => child.dataset?.personalEventId) : []
+    },
+    stopReadAloud() {}, createReadAloudButton: () => node(),
+    makeTextElement: (tag, text) => Object.assign(node(), { textContent: text }),
+    planningRequest: () => new Promise((resolve, reject) => requests.push({ resolve, reject })),
+    chargerCalendrier() { throw new Error('Unexpected refresh'); }, Intl, Date
+  };
+  const start = page.indexOf('    function dateInputValue(date)');
+  const end = page.indexOf('    async function chargerPartagesAgenda(', start);
+  vm.runInNewContext(page.slice(start, end) +
+    page.slice(page.indexOf('    function definirMessageFormulaireAgenda('), page.indexOf('    function texteModificationGoogle(')), context);
+  const getRemove = () => element('calendar-selected-day').children.find(child => child.dataset.personalEventId === 'one');
+  context.renderCalendar();
+  let remove = getRemove();
+  await remove.listeners.click();
+  assert.equal(question, 'Delete this appointment?');
+  assert.equal(requests.length, 0);
+  confirmed = true;
+  remove.focus();
+  const first = remove.listeners.click();
+  assert.equal(currentFocus, element('calendar-title'));
+  assert.equal(remove.disabled, true);
+  context.renderCalendar();
+  remove = getRemove();
+  assert.equal(remove.disabled, true);
+  await remove.listeners.click();
+  assert.equal(requests.length, 1);
+  const otherFocus = node();
+  otherFocus.focus();
+  requests[0].reject(new Error('Connection lost'));
+  await first;
+  assert.equal(context.calendarLoadId, 1);
+  assert.equal(remove.disabled, false);
+  assert.equal(currentFocus, otherFocus);
+  assert.match(element('calendar-message').textContent, /Connection lost.*could not be confirmed.*Day, Week or Month/);
+  app.window.generationLiaisonSetLanguage('fr');
+  context.actualiserLangueAgenda();
+  assert.match(element('calendar-message').textContent, /Connection lost.*pas pu être confirmé/);
+  const second = remove.listeners.click();
+  requests[1].reject({});
+  await second;
+  assert.match(element('calendar-message').textContent, /pas pu être confirmé/);
+  assert.doesNotMatch(element('calendar-message').textContent, /undefined/);
+  const stale = remove.listeners.click();
+  context.calendarRevision++;
+  context.calendarDeletions.clear();
+  element('calendar-message').textContent = 'new session';
+  requests[2].reject(new Error('old'));
+  await stale;
+  assert.equal(element('calendar-message').textContent, 'new session');
+  context.renderCalendar();
+  remove = getRemove();
+  const staleSuccess = remove.listeners.click();
+  context.calendarRevision++;
+  context.calendarDeletions.clear();
+  const current = {};
+  context.calendarDeletions.set('one', current);
+  requests[3].resolve({});
+  await staleSuccess;
+  assert.equal(context.calendarDeletions.get('one'), current);
+  assert.equal(element('calendar-message').textContent, 'new session');
 });
 
 test('formatted dates capitalize French weekdays and months without changing English or numeric dates', () => {
@@ -2369,7 +2462,7 @@ test('English calendar loading and fallback error do not show stale appointments
   let rejectRequest;
   const context = {
     window: app.window, connectedUser: { id: 'senior' }, calendarDate: '2026-03-29',
-    personalPickerMonth: '',
+    personalPickerMonth: '', uncertainPersonalEventDate: '',
     calendarView: 'week', calendarLoadId: 0,
     document: {
       getElementById: element,
@@ -2647,6 +2740,27 @@ test('API errors retain their status so expired sessions are distinguished from 
   await assert.rejects(context.readResponse({
     ok: false, status: 401, json: async () => ({ error: 'Session expirée' })
   }), error => error.message === 'Session expirée' && error.status === 401);
+});
+
+test('appointment requests retain HTTP status and report only dispatched requests', async () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const start = page.indexOf('    async function readResponse(response)');
+  const end = page.indexOf('    let centresInteret =', start);
+  let dispatches = 0;
+  const context = {
+    SERVER_URL: '', authHeaders: () => ({}),
+    fetch: async () => ({ status: 400, ok: false, json: async () => { throw new Error('Invalid response'); } })
+  };
+  vm.runInNewContext(page.slice(start, end), context);
+  await assert.rejects(context.planningRequest('/api/agenda/events', {
+    method: 'POST', body: {}, onSent: () => { dispatches++; }
+  }), error => error.message === 'Invalid response' && error.status === 400);
+  assert.equal(dispatches, 1);
+  context.authHeaders = () => { throw new Error('No session'); };
+  await assert.rejects(context.planningRequest('/api/agenda/events', {
+    method: 'POST', body: {}, onSent: () => { dispatches++; }
+  }), /No session/);
+  assert.equal(dispatches, 1);
 });
 
 test('professional visit drafts survive refresh and are removed if the visit is no longer available', async () => {
@@ -3370,7 +3484,7 @@ test('calendar reset removes private data and invalidates a request from a previ
   let renders = 0;
   const context = {
     window: app.window, connectedUser: { id: 'alice' }, calendarDate: '2026-03-29',
-    personalPickerMonth: '',
+    personalPickerMonth: '', calendarDeletions: new Map(), uncertainPersonalEventDate: '',
     calendarView: 'week', calendarEvents: [{ title: 'Private information' }],
     calendarLoadId: 0, calendarRevision: 0, calendarRequestsLoadId: 0, calendarSettingsLoadId: 0,
     document: { getElementById: element }, Date,
@@ -3391,9 +3505,13 @@ test('calendar reset removes private data and invalidates a request from a previ
   );
   const loading = context.chargerCalendrier();
   element('personal-event-duration').value = '90';
+  context.uncertainPersonalEventDate = '2027-06-15';
+  context.calendarDeletions.set('one', {});
   context.reinitialiserCalendrier(true);
   assert.equal(element('personal-event-form').resetCount, 1);
   assert.equal(element('personal-event-duration').value, '60');
+  assert.equal(context.uncertainPersonalEventDate, '');
+  assert.equal(context.calendarDeletions.size, 0);
   assert.equal(element('birthday-form').resetCount, 1);
   assert.equal(element('calendar-week-summary').hidden, true);
   assert.equal(element('calendar-google-settings').hidden, true);
@@ -3454,7 +3572,7 @@ test('calendar sharing translates consent controls without changing names or dec
   ];
   const requests = [];
   const context = {
-    window: app.window, connectedUser: { id: 'senior' }, calendarDate: null,
+    window: app.window, connectedUser: { id: 'senior' }, calendarDate: null, uncertainPersonalEventDate: '',
     activeSeniorProfileId: '', agendaSharesLoadId: 0, agendaSharesRevision: 0, agendaSharesActionPending: false,
     actualiserJourRendezVousSaisi() {}, actualiserJourAnniversaire() {},
     renderPersonalEventDatePicker() {},
@@ -3638,7 +3756,7 @@ test('Google calendar changes translate dates and consent actions without changi
   const responses = [];
   const context = {
     window: app.window, connectedUser: { id: 'senior', role: 'senior' },
-    calendarDate: null, calendarRequestsLoadId: 0, Intl, Date,
+    calendarDate: null, calendarRequestsLoadId: 0, uncertainPersonalEventDate: '', Intl, Date,
     actualiserJourRendezVousSaisi() {}, renderPersonalEventDatePicker() {}, actualiserJourAnniversaire() {},
     document: {
       getElementById: element, createElement: node,
@@ -3915,7 +4033,7 @@ test('appointment and birthday messages translate without altering entered detai
   const requests = [];
   let refreshes = 0;
   const context = {
-    window: app.window, connectedUser: { id: 'senior' }, calendarDate: null, calendarRevision: 0, personalEventDraftRevision: 0,
+    window: app.window, connectedUser: { id: 'senior' }, calendarDate: null, calendarRevision: 0, personalEventDraftRevision: 0, uncertainPersonalEventDate: '',
     actualiserJourRendezVousSaisi() {}, renderPersonalEventDatePicker() {}, actualiserJourAnniversaire() {},
     document: {
       getElementById: element,
@@ -3981,6 +4099,73 @@ test('appointment and birthday messages translate without altering entered detai
   assert.equal(element('agenda-calendar-details').open, false);
   assert.equal(element('personal-event-duration').value, '90');
   assert.equal(refreshes, 2);
+});
+
+test('uncertain appointment creation retains the sent date and draft across language changes', async () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const app = setup('fr');
+  const elements = {};
+  const element = id => elements[id] ||= {
+    value: '', dataset: {}, textContent: '', handlers: {}, hidden: true,
+    button: { disabled: false }, querySelector() { return this.button; },
+    classList: { contains: () => false },
+    addEventListener(type, handler) { this.handlers[type] = handler; }, focus() {}
+  };
+  element('personal-event-title').value = 'Sortie';
+  element('personal-event-date').value = '2027-06-15';
+  element('personal-event-start').value = '2027-06-15T14:30';
+  element('personal-event-duration').value = '90';
+  const pending = [];
+  const context = {
+    window: app.window, calendarRevision: 0, personalEventDraftRevision: 0,
+    uncertainPersonalEventDate: '', connectedUser: { id: 'one' },
+    document: { getElementById: element },
+    planningRequest(url, options) {
+      options.onSent();
+      return new Promise((resolve, reject) => pending.push({ resolve, reject, body: options.body }));
+    },
+    chargerCalendrier() { throw new Error('Uncertain result must not refresh as success'); }
+  };
+  const extract = (start, end) => page.slice(page.indexOf(start), page.indexOf(end, page.indexOf(start)));
+  vm.runInNewContext(
+    extract('    function actualiserLangueAgenda()', '    function reinitialiserCalendrier(') +
+    extract('    function definirMessageFormulaireAgenda(', '    function texteModificationGoogle(') +
+    extract("        document.getElementById('personal-event-form').addEventListener", "        document.getElementById('planning-next-day')"),
+    context
+  );
+  const submit = () => element('personal-event-form').handlers.submit({ preventDefault() {} });
+  const sent = submit();
+  element('personal-event-date').value = '2027-07-20';
+  element('personal-event-title').value = 'Brouillon modifié';
+  pending[0].reject(new Error('Network lost'));
+  await sent;
+  assert.equal(pending[0].body.start, '2027-06-15T14:30');
+  assert.equal(element('personal-event-duration').value, '90');
+  assert.equal(element('personal-event-title').value, 'Brouillon modifié');
+  assert.match(element('personal-event-message').textContent, /15 Juin 2027.*avant de réessayer/);
+  app.window.generationLiaisonSetLanguage('en');
+  context.actualiserLangueAgenda();
+  assert.match(element('personal-event-message').textContent, /June 15, 2027 before trying again/);
+  element('personal-event-start').value = '2027-07-20T14:30';
+  const rejected = submit();
+  pending[1].reject(Object.assign(new Error('Bad request'), { status: 400 }));
+  await rejected;
+  assert.equal(element('personal-event-message').textContent, 'Bad request');
+  const serverError = submit();
+  pending[2].reject(Object.assign(new Error(), { status: 503 }));
+  await serverError;
+  assert.match(element('personal-event-message').textContent, /July 20, 2027/);
+  const stale = submit();
+  context.calendarRevision++;
+  element('personal-event-message').textContent = 'New session';
+  pending[3].reject(new Error('old'));
+  await stale;
+  assert.equal(element('personal-event-message').textContent, 'New session');
+  element('personal-event-form').button.disabled = false;
+  element('personal-event-date').value = '';
+  await submit();
+  assert.match(element('personal-event-message').textContent, /Choose a date/);
+  assert.equal(pending.length, 4);
 });
 
 test('late appointment and birthday submissions cannot update another calendar session', async () => {

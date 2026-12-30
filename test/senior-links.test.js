@@ -5747,16 +5747,57 @@ async function verifyPublicOutingSaved(t, role) {
   assert.equal(saved[0].durationMinutes, 90);
   assert.equal((await db.query('SELECT reminder_minutes FROM app_personal_events WHERE id = $1', [saved[0].id])).rows[0].reminder_minutes, 120);
   assert.equal((await request(calendar, { user: other })).data.events.length, 0);
+  let expectedEvents = 1;
+  if (role === 'senior') {
+    await page.evaluate(`window.confirm = text => { window.agendaConfirm = text; return true; };
+      window.originalAgendaFetch = window.fetch;
+      window.fetch = (...args) => {
+        if (String(args[0]).includes('/api/agenda/events/') && args[1]?.method === 'DELETE') {
+          return new Promise((resolve, reject) => { window.rejectAgendaDelete = reject; });
+        }
+        return window.originalAgendaFetch(...args);
+      };
+      const remove = document.querySelector('#calendar-selected-day button[data-personal-event-id]');
+      remove.focus();
+      remove.click();`);
+    assert.match(await page.evaluate('window.agendaConfirm'), /Supprimer ce rendez-vous/);
+    assert.equal(await page.evaluate("document.activeElement.id"), 'calendar-title');
+    await page.evaluate('renderCalendar()');
+    assert.equal(await page.evaluate("document.querySelector('#calendar-selected-day button[data-personal-event-id]').disabled"), true);
+    await page.evaluate("window.rejectAgendaDelete(new Error('Réseau interrompu')); window.fetch = window.originalAgendaFetch");
+    await page.wait("document.getElementById('calendar-message').textContent.includes('n’a pas pu être confirmé')");
+    assert.match(await page.text('#calendar-message'), /Réseau interrompu/);
+    assert.equal(await page.evaluate("document.querySelector('#calendar-selected-day button[data-personal-event-id]').disabled"), false);
+    await page.fill('#personal-event-title', 'Réponse perdue');
+    await page.evaluate(`window.originalAgendaFetch = window.fetch;
+      window.fetch = async (...args) => {
+        const response = await window.originalAgendaFetch(...args);
+        if (String(args[0]).endsWith('/api/agenda/events') && args[1]?.method === 'POST') {
+          window.fetch = window.originalAgendaFetch;
+          throw new Error('Réponse perdue');
+        }
+        return response;
+      };`);
+    await page.click('#personal-event-form button[type=submit]');
+    await page.wait("document.getElementById('personal-event-message').textContent.includes('n’a pas pu être confirmé')");
+    assert.match(await page.text('#personal-event-message'), /15 Juillet 2099/);
+    assert.equal(await page.evaluate("document.getElementById('personal-event-title').value"), 'Réponse perdue');
+    const afterLostResponse = (await request(calendar, { user })).data.events;
+    assert.equal(afterLostResponse.length, 2);
+    assert.ok(afterLostResponse.some(event => event.title === 'Réponse perdue'));
+    expectedEvents = 2;
+  }
   const returned = await browser.page(`${baseUrl}/app-mobile.html#${hash}`,
     "document.getElementById('public-event-offer')?.hidden === false && document.getElementById('screen-agenda')?.classList.contains('active')");
   await returned.viewport(390, 844);
   await returned.reduceMotion();
+  await returned.wait("!document.querySelector('.gl-links-bar').classList.contains('gl-nav-auto-active') && parseFloat(getComputedStyle(document.querySelector('.gl-links-bar')).paddingBottom) === 0");
   await returned.evaluate("window.scrollTo({ top: window.scrollY, behavior: 'instant' })");
   assert.equal(await returned.evaluate("document.getElementById('auth-box').style.display"), 'none');
   await returned.click('#public-event-cancel');
   assert.equal(await returned.evaluate("document.getElementById('public-event-offer').hidden"), true);
   assert.equal(await returned.evaluate('location.hash'), '');
-  assert.equal((await request(calendar, { user })).data.events.length, 1);
+  assert.equal((await request(calendar, { user })).data.events.length, expectedEvents);
   assert.equal((await request(calendar, { user: other })).data.events.length, 0);
 }
 
