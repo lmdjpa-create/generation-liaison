@@ -7183,12 +7183,19 @@ test('service invitation responses reject stale choices and notify the account o
   assert.equal((await update(bookings[0], pro, { status: 'cancelled' })).status, 200);
   assert.equal((await update(bookings[1], pro, { status: 'cancelled', expectedStatus: 'requested' })).status, 200);
   assert.equal((await update(bookings[1], pro, { status: 'confirmed', expectedStatus: 'requested' })).status, 409);
-  const adminUpdate = await request(`/api/admin/service-bookings/${bookings[2]}`, {
-    user: admin, admin: true, method: 'PATCH', body: { status: 'confirmed' }
+  const adminRequest = body => request(`/api/admin/service-bookings/${bookings[2]}`, {
+    user: admin, admin: true, method: 'PATCH', body
   });
+  assert.equal((await adminRequest({ status: 'confirmed', expectedStatus: null })).status, 400);
+  const adminUpdate = await adminRequest({ status: 'confirmed', expectedStatus: 'requested' });
   assert.equal(adminUpdate.status, 200, JSON.stringify(adminUpdate.data));
   const notified = (await db.query('SELECT user_id FROM app_notifications WHERE entity_id = $1', [bookings[2]])).rows.map(row => row.user_id).sort();
   assert.deepEqual(notified, [senior.user.id, pro.user.id].sort());
+  const staleAdmin = await adminRequest({ status: 'cancelled', expectedStatus: 'requested' });
+  assert.equal(staleAdmin.status, 409);
+  assert.match(staleAdmin.data.error, /a changé/);
+  assert.equal((await db.query('SELECT status FROM planning_service_bookings WHERE id = $1', [bookings[2]])).rows[0].status, 'confirmed');
+  assert.equal((await adminRequest({ status: 'cancelled' })).status, 200);
   const unowned = await update(bookings[3], pro, { status: 'cancelled', expectedStatus: 'requested' });
   assert.equal(unowned.status, 200, JSON.stringify(unowned.data));
   assert.equal((await db.query('SELECT id FROM app_notifications WHERE entity_id = $1', [bookings[3]])).rows.length, 0);

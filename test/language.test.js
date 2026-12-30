@@ -4331,6 +4331,14 @@ test('administrator care visit conflict and availability messages are translated
     'The selected professional is no longer available. Choose another professional.');
 });
 
+test('uncertain service and care update warnings translate', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('La modification du rendez-vous de {recipient} avec {professional}, prévue le {date}, n’a pas pu être confirmée. Actualisez et vérifiez la liste avant de réessayer.'),
+    'The change to the appointment for {recipient} with {professional} on {date} could not be confirmed. Refresh and check the list before trying again.');
+  assert.equal(translate('Le changement de statut du rendez-vous de {name}, prévu le {date}, vers « {status} » n’a pas pu être confirmé. Actualisez et vérifiez la liste avant de réessayer.'),
+    'The status change for {name}’s appointment on {date} to “{status}” could not be confirmed. Refresh and check the list before trying again.');
+});
+
 test('changing caregiver context preserves pending personal form results without reloading the new calendar', async () => {
   const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
   for (const outcome of ['appointment saved', 'appointment uncertain', 'birthday saved', 'birthday error']) {

@@ -1003,8 +1003,18 @@
     }
 
     async function readResponse(response) {
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Une erreur est survenue.');
+      let data;
+      try {
+        data = await response.json();
+      } catch (error) {
+        error.status = response.status;
+        throw error;
+      }
+      if (!response.ok) {
+        const error = new Error(data?.error || 'Une erreur est survenue.');
+        error.status = response.status;
+        throw error;
+      }
       return data;
     }
 
@@ -2047,12 +2057,77 @@
       }
     }
 
+    const pendingBookingUpdates = new Map();
+    const uncertainBookingUpdates = new Map();
+    const bookingActionDrafts = new Map();
+    let renderedBookings = new Map();
+    let deferredBookings = null;
+    let visibleBookingIds = new Set();
+
+    function clearBookingUpdates() {
+      pendingBookingUpdates.clear();
+      uncertainBookingUpdates.clear();
+      bookingActionDrafts.clear();
+      renderedBookings.clear();
+      visibleBookingIds.clear();
+      deferredBookings = null;
+      document.getElementById('bookings-body').replaceChildren();
+    }
+
+    function bookingDisplayKey(booking) {
+      return JSON.stringify([booking.status, booking.scheduledAt, booking.recipientName,
+        booking.partnerName, booking.serviceType, booking.organizationName]);
+    }
+
+    function renderUncertainBooking(row, bookingId) {
+      let notice = row.querySelector('[data-booking-uncertain]');
+      const submitted = uncertainBookingUpdates.get(bookingId);
+      if (!submitted) {
+        notice?.remove();
+        return;
+      }
+      if (!notice) {
+        notice = document.createElement('div');
+        notice.dataset.bookingUncertain = '';
+        notice.setAttribute('role', 'status');
+        row.lastElementChild.append(notice);
+      }
+      const text = document.createElement('p');
+      text.textContent = window.generationLiaisonTranslate('Le changement de statut du rendez-vous de {name}, prévu le {date}, vers « {status} » n’a pas pu être confirmé. Actualisez et vérifiez la liste avant de réessayer.')
+        .replace(/\{(name|date|status)\}/g, (_, key) => ({
+          name: submitted.name, date: formatDate(submitted.scheduledAt),
+          status: window.generationLiaisonTranslate({ confirmed: 'Confirmé', completed: 'Réalisé', cancelled: 'Annulé' }[submitted.status])
+        })[key]);
+      const acknowledge = document.createElement('button');
+      acknowledge.type = 'button';
+      acknowledge.className = 'button secondary';
+      acknowledge.textContent = window.generationLiaisonTranslate('J’ai vérifié');
+      acknowledge.addEventListener('click', () => {
+        uncertainBookingUpdates.delete(bookingId);
+        renderUncertainBooking(row, bookingId);
+      });
+      notice.replaceChildren(text, acknowledge);
+    }
+
     function renderBookings(bookings) {
       const tbody = document.getElementById('bookings-body');
+      visibleBookingIds = new Set(bookings.map(booking => booking.id));
+      for (const id of uncertainBookingUpdates.keys()) if (!visibleBookingIds.has(id)) uncertainBookingUpdates.delete(id);
+      for (const id of bookingActionDrafts.keys()) if (!visibleBookingIds.has(id)) bookingActionDrafts.delete(id);
+      const focused = document.activeElement;
+      const byId = new Map(bookings.map(booking => [booking.id, booking]));
+      if (focused?.tagName === 'SELECT' && focused.closest('#bookings-body tr') &&
+          renderedBookings.size === byId.size && [...renderedBookings].every(([id, key]) => byId.has(id) && bookingDisplayKey(byId.get(id)) === key)) {
+        deferredBookings = bookings;
+        return;
+      }
+      deferredBookings = null;
+      renderedBookings = new Map(bookings.map(booking => [booking.id, bookingDisplayKey(booking)]));
       if (!bookings.length) return renderEmpty(tbody, 6, 'Aucune demande de service.');
       tbody.replaceChildren();
       bookings.forEach(booking => {
         const row = document.createElement('tr');
+        row.dataset.bookingId = booking.id;
         addCell(row, formatDate(booking.scheduledAt));
         addCell(row, booking.recipientName);
         addCell(row, booking.partnerName, serviceLabels[booking.serviceType] || 'Service');
@@ -2069,33 +2144,99 @@
             ? [['confirmed', 'Confirmer'], ['cancelled', 'Annuler']]
             : [['completed', 'Marquer réalisé'], ['cancelled', 'Annuler']];
           options.forEach(([value, label]) => next.add(new Option(window.generationLiaisonTranslate(label), value)));
+          const draft = bookingActionDrafts.get(booking.id);
+          const uncertain = uncertainBookingUpdates.get(booking.id);
+          const requiresChoice = draft ? draft.originalStatus !== booking.status : Boolean(uncertain && uncertain.originalStatus !== booking.status);
+          if (requiresChoice) {
+            next.add(new Option(window.generationLiaisonTranslate('Choisir une action'), ''));
+            next.value = '';
+          } else if (draft) next.value = draft.action;
+          next.addEventListener('change', () => {
+            const existing = bookingActionDrafts.get(booking.id);
+            bookingActionDrafts.set(booking.id, { action: next.value, originalStatus: booking.status, revision: (existing?.revision || 0) + 1 });
+          });
           const save = document.createElement('button');
           save.className = 'button secondary';
           save.type = 'button';
           save.textContent = window.generationLiaisonTranslate('Valider');
-          save.addEventListener('click', () => updateBooking(booking.id, next.value, save));
+          save.disabled = pendingBookingUpdates.has(booking.id);
+          save.addEventListener('click', () => updateBooking(booking, next.value, save));
           controls.append(next, save);
           action.append(controls);
+          if (requiresChoice) {
+            const warning = document.createElement('p');
+            warning.setAttribute('role', 'status');
+            warning.textContent = window.generationLiaisonTranslate('Le statut a changé depuis votre choix. Vérifiez le rendez-vous et choisissez une nouvelle action.');
+            action.append(warning);
+          }
         } else {
           action.textContent = statusLabels[booking.status] || booking.status;
         }
         row.append(action);
         tbody.append(row);
+        renderUncertainBooking(row, booking.id);
       });
     }
 
-    async function updateBooking(bookingId, status, button) {
+    document.getElementById('bookings-body').addEventListener('focusout', () => {
+      window.setTimeout(() => {
+        if (deferredBookings && !document.getElementById('bookings-body').contains(document.activeElement)) renderBookings(deferredBookings);
+      }, 0);
+    });
+
+    async function updateBooking(booking, status, button) {
+      const bookingId = booking.id;
+      if (pendingBookingUpdates.has(bookingId)) return;
+      if (!status) {
+        setStatus('Choisissez une action avant de continuer.', true);
+        return;
+      }
+      if (uncertainBookingUpdates.has(bookingId) && !window.confirm(window.generationLiaisonTranslate('Le changement précédent n’a pas été confirmé. Avez-vous actualisé et vérifié la liste avant de continuer ?'))) return;
+      const revision = careSessionRevision;
+      const identity = currentCareSessionIdentity();
+      const operation = {};
+      const current = () => revision === careSessionRevision && identity === currentCareSessionIdentity() && pendingBookingUpdates.get(bookingId) === operation;
+      const submittedRevision = bookingActionDrafts.get(bookingId)?.revision;
+      let sent = false;
+      let saved = false;
+      pendingBookingUpdates.set(bookingId, operation);
       button.disabled = true;
       try {
+        sent = true;
         await adminRequest(`/api/admin/service-bookings/${encodeURIComponent(bookingId)}`, {
           method: 'PATCH',
-          body: { status }
+          body: { status, expectedStatus: booking.status }
         });
-        setStatus('Rendez-vous mis à jour.');
-        await loadOverview();
+        if (!current()) return;
+        saved = true;
+        uncertainBookingUpdates.delete(bookingId);
+        const savedRow = [...document.querySelectorAll('#bookings-body tr[data-booking-id]')].find(item => item.dataset.bookingId === bookingId);
+        if (savedRow) renderUncertainBooking(savedRow, bookingId);
+        if (bookingActionDrafts.get(bookingId)?.revision === submittedRevision) bookingActionDrafts.delete(bookingId);
+        const refreshed = await loadOverview();
+        if (!current()) return;
+        const message = window.generationLiaisonTranslate('Rendez-vous mis à jour.');
+        const warning = refreshed ? '' : ` ${window.generationLiaisonTranslate('Le tableau de bord n’a pas pu être actualisé. Utilisez Actualiser pour vérifier la liste.')}`;
+        setStatus(message + warning, !refreshed, false);
       } catch (error) {
-        setStatus(window.generationLiaisonTranslateError(error.message), true, false);
-        button.disabled = false;
+        if (!current()) return;
+        if (sent && !saved && visibleBookingIds.has(bookingId) && (!Number.isInteger(error?.status) || error.status >= 500 || error.status === 408 || error.status === 429)) {
+          uncertainBookingUpdates.set(bookingId, { name: booking.recipientName, scheduledAt: booking.scheduledAt, status, originalStatus: booking.status });
+          const row = document.querySelectorAll('#bookings-body tr[data-booking-id]');
+          const currentRow = [...row].find(item => item.dataset.bookingId === bookingId);
+          if (currentRow) renderUncertainBooking(currentRow, bookingId);
+          setStatus('Le changement de statut n’a pas pu être confirmé. Actualisez et vérifiez la liste avant de réessayer.', true);
+        } else {
+          setStatus(window.generationLiaisonTranslateError(error?.message), true, false);
+        }
+      } finally {
+        if (current()) {
+          pendingBookingUpdates.delete(bookingId);
+          button.disabled = false;
+          const row = [...document.querySelectorAll('#bookings-body tr[data-booking-id]')].find(item => item.dataset.bookingId === bookingId);
+          const currentButton = row?.querySelector('.control-group button');
+          if (currentButton) currentButton.disabled = false;
+        }
       }
     }
 
@@ -2293,6 +2434,7 @@
 
     const careVisitDrafts = new Map();
     const careVisitSaves = new Map();
+    const uncertainCareVisitUpdates = new Map();
     let careVisitsLatest = [];
     let careVisitsRenderPending = false;
 
@@ -2337,9 +2479,27 @@
       } else if (notice) notice.remove();
     }
 
+    function renderUncertainCareVisitUpdate(row, visitId) {
+      let warning = row.querySelector('[data-care-update-uncertain]');
+      const submitted = uncertainCareVisitUpdates.get(visitId);
+      if (!submitted) {
+        warning?.remove();
+        return;
+      }
+      if (!warning) {
+        warning = document.createElement('p');
+        warning.dataset.careUpdateUncertain = '';
+        warning.setAttribute('role', 'status');
+        row.lastElementChild.append(warning);
+      }
+      warning.textContent = window.generationLiaisonTranslate('La modification du rendez-vous de {recipient} avec {professional}, prévue le {date}, n’a pas pu être confirmée. Actualisez et vérifiez la liste avant de réessayer.')
+        .replace(/\{(recipient|professional|date)\}/g, (_, key) => key === 'date' ? formatDate(submitted.scheduledAt) : submitted[key]);
+    }
+
     function clearCareVisitDrafts() {
       careVisitDrafts.clear();
       careVisitSaves.clear();
+      uncertainCareVisitUpdates.clear();
       careVisitsLatest = [];
       careVisitsRenderPending = false;
       document.getElementById('visits-body').replaceChildren();
@@ -2348,6 +2508,9 @@
     function renderVisits(visits) {
       const tbody = document.getElementById('visits-body');
       careVisitsLatest = visits;
+      for (const id of uncertainCareVisitUpdates.keys()) {
+        if (!careVisitEditable(visits.find(visit => visit.id === id))) uncertainCareVisitUpdates.delete(id);
+      }
       for (const id of careVisitDrafts.keys()) {
         const visit = visits.find(item => item.id === id);
         if (!careVisitEditable(visit)) careVisitDrafts.delete(id);
@@ -2454,6 +2617,7 @@
         row.append(action);
         if (draft) updateCareVisitNotice(row, visit, draft.base);
         tbody.append(row);
+        renderUncertainCareVisitUpdate(row, visit.id);
       });
     }
 
@@ -2517,6 +2681,7 @@
       uncertainCareVisit = null;
       careDraftRevision++;
       clearCareVisitDrafts();
+      clearBookingUpdates();
       const form = document.getElementById('care-visit-form');
       form.reset();
       document.getElementById('care-recipient').value = '';
@@ -2630,6 +2795,7 @@
         setStatus('Choisissez une date et un intervenant avant d’enregistrer.', true);
         return;
       }
+      if (uncertainCareVisitUpdates.has(visitId) && !window.confirm(window.generationLiaisonTranslate('La modification précédente n’a pas été confirmée. Avez-vous actualisé et vérifié la liste avant de continuer ?'))) return;
       const submitted = { ...draft };
       const revision = careSessionRevision;
       const identity = currentCareSessionIdentity();
@@ -2637,6 +2803,8 @@
       const current = () => revision === careSessionRevision && identity === currentCareSessionIdentity() && careVisitSaves.get(visitId) === save;
       careVisitSaves.set(visitId, save);
       button.disabled = true;
+      let submittedUpdate = null;
+      let saved = false;
       try {
         const overview = await adminRequest('/api/admin/overview');
         if (!current()) return;
@@ -2674,14 +2842,24 @@
             })[key]);
           if (!window.confirm(prompt)) return;
         }
+        const submittedTime = new Date(submitted.scheduledAt).toISOString();
+        submittedUpdate = {
+          recipient: visit.recipientName,
+          professional: visit.professionals.find(option => option.id === submitted.assignedUserId).name,
+          scheduledAt: submittedTime
+        };
         await adminRequest(`/api/admin/care-visits/${encodeURIComponent(visitId)}`, {
           method: 'PATCH',
           body: {
-            scheduledAt: new Date(submitted.scheduledAt).toISOString(),
+            scheduledAt: submittedTime,
             assignedUserId: submitted.assignedUserId
           }
         });
         if (!current()) return;
+        saved = true;
+        uncertainCareVisitUpdates.delete(visitId);
+        const savedRow = [...document.querySelectorAll('#visits-body tr[data-care-visit-id]')].find(row => row.dataset.careVisitId === visitId);
+        if (savedRow) renderUncertainCareVisitUpdate(savedRow, visitId);
         const latestDraft = careVisitDrafts.get(visitId);
         if (latestDraft?.revision === submitted.revision) careVisitDrafts.delete(visitId);
         else if (latestDraft) latestDraft.base = {
@@ -2697,7 +2875,15 @@
         setStatus(confirmation + warning, !refreshed, false);
       } catch (error) {
         if (!current()) return;
-        setStatus(window.generationLiaisonTranslateError(error.message, 'Impossible de modifier le rendez-vous.'), true, false);
+        const latest = careVisitsLatest.find(visit => visit.id === visitId);
+        if (submittedUpdate && !saved && careVisitEditable(latest) && (!Number.isInteger(error?.status) || error.status >= 500 || error.status === 408 || error.status === 429)) {
+          uncertainCareVisitUpdates.set(visitId, submittedUpdate);
+          const row = [...document.querySelectorAll('#visits-body tr[data-care-visit-id]')].find(item => item.dataset.careVisitId === visitId);
+          if (row) renderUncertainCareVisitUpdate(row, visitId);
+          setStatus('La modification n’a pas pu être confirmée. Actualisez et vérifiez la liste avant de réessayer.', true);
+        } else {
+          setStatus(window.generationLiaisonTranslateError(error?.message, 'Impossible de modifier le rendez-vous.'), true, false);
+        }
       } finally {
         if (current() && careVisitSaves.get(visitId) === save) {
           careVisitSaves.delete(visitId);
@@ -3904,6 +4090,8 @@
 
     window.addEventListener('generationliaisonlanguagechange', () => {
       renderUncertainCareVisit();
+      document.querySelectorAll('#bookings-body tr[data-booking-id]').forEach(row => renderUncertainBooking(row, row.dataset.bookingId));
+      document.querySelectorAll('#visits-body tr[data-care-visit-id]').forEach(row => renderUncertainCareVisitUpdate(row, row.dataset.careVisitId));
       renderAccountingCharts(accountingChartState.months, accountingChartState.loading);
       if (!adminCan('accounts')) return;
       return Promise.all([
@@ -4236,6 +4424,7 @@
           renderRedEvaluations(result.redEvaluations || []);
         } else {
           clearCareVisitDrafts();
+          clearBookingUpdates();
         }
         renderAccounts(result.accounts, result.limits, { sales: result.summary.tabletSales, rentals: result.summary.tabletRentals }, result.summary.accountClosures);
         renderAdminMonthlyStatistics(result.monthlyStatistics);

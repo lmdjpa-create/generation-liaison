@@ -126,6 +126,7 @@ test('background dashboard refreshes preserve the current status on success and 
       careSessionRevision: 0,
       currentCareSessionIdentity: () => 'session',
       clearCareVisitDrafts() {},
+      clearBookingUpdates() {},
       adminCan: () => false,
       adminRequest: async () => {
         if (fail) throw new Error('offline');

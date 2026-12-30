@@ -4729,9 +4729,12 @@ app.patch('/api/admin/service-bookings/:bookingId', requireAuth, requireAdmin, a
   if (!uuidPattern.test(req.params.bookingId)) {
     return res.status(400).json({ error: 'Identifiant de rendez-vous invalide.' });
   }
-  const { status } = req.body || {};
+  const { status, expectedStatus } = req.body || {};
   if (!['confirmed', 'completed', 'cancelled'].includes(status)) {
     return res.status(400).json({ error: 'Choisissez un statut de rendez-vous valide.' });
+  }
+  if (expectedStatus !== undefined && !['requested', 'confirmed'].includes(expectedStatus)) {
+    return res.status(400).json({ error: 'Le statut attendu du rendez-vous est invalide.' });
   }
 
   let client;
@@ -4763,6 +4766,10 @@ app.patch('/api/admin/service-bookings/:bookingId', requireAuth, requireAdmin, a
     if (!booking) {
       await client.query('ROLLBACK');
       return res.status(404).json({ error: 'Rendez-vous introuvable.' });
+    }
+    if (expectedStatus !== undefined && booking.status !== expectedStatus) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Le statut du rendez-vous a changé. Actualisez la liste avant de réessayer.' });
     }
     const allowed =
       (status === 'confirmed' && booking.status === 'requested') ||

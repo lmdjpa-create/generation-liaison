@@ -5,6 +5,16 @@ const vm = require('node:vm');
 const { test } = require('node:test');
 const { browserPath, launchBrowser } = require('../entraide-independante/test/browser-driver');
 
+test('admin responses retain HTTP status, including malformed error bodies', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('    async function readResponse(');
+  const end = source.indexOf('    async function adminFetch(', start);
+  const context = {};
+  vm.runInNewContext(source.slice(start, end), context);
+  await assert.rejects(context.readResponse({ ok: false, status: 409, json: async () => ({ error: 'conflict' }) }), error => error.status === 409 && error.message === 'conflict');
+  await assert.rejects(context.readResponse({ ok: false, status: 503, json: async () => { throw new Error('invalid JSON'); } }), error => error.status === 503);
+});
+
 test('care visit creation confirmation remains visible when dashboard refresh succeeds or fails', async () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
   const start = source.indexOf('    let careSessionIdentity =');
@@ -72,6 +82,7 @@ test('uncertain care creation retains submitted details, protects drafts, and in
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: (text, fallback) => text || fallback, confirm: () => allow },
     adminSessionToken: () => token, sessionStorage: { getItem: () => 'code' }, ADMIN_CODE_KEY: 'code',
     clearCareVisitDrafts() {},
+    clearBookingUpdates() {},
     adminFetch: () => { calls++; return new Promise(resolve => { resolveRequest = resolve; }); },
     readResponse: async response => { if (!response.ok) throw new Error('HTTP error'); return {}; },
     loadOverview: async () => true, formatDate: value => value,
@@ -287,6 +298,7 @@ test('care visit drafts survive refresh, conflicts and in-flight edits while sta
         if (!options) return structuredClone(window.data);
         window.requests.push(options.body);
         await new Promise(resolve => { window.finishSave = resolve; });
+        if (window.failSave) throw new Error('response lost');
         window.visit.scheduledAt = options.body.scheduledAt;
         window.visit.assignedUserId = options.body.assignedUserId;
         window.visit.acceptanceStatus = 'pending';
@@ -352,6 +364,21 @@ test('care visit drafts survive refresh, conflicts and in-flight edits while sta
     assert.equal(await page.evaluate('careVisitDrafts.size'), 0);
     assert.equal(await page.evaluate('window.requests.length'), 1);
     await page.evaluate("window.data.permissions.full = true");
+    await page.evaluate(`window.visit.professionals.push({ id: 'p1', name: 'Nina', email: 'n' });
+      renderVisits(structuredClone(window.data.careVisits));
+      document.querySelector('#visits-body select').value = 'p1';
+      document.querySelector('#visits-body select').dispatchEvent(new Event('change', { bubbles: true }));
+      document.querySelector('#visits-body input').value = '2027-06-23T10:00';
+      document.querySelector('#visits-body input').dispatchEvent(new Event('input', { bubbles: true }));
+      window.failSave = true; window.finishSave = undefined; document.querySelector('#visits-body button').click()`);
+    await page.wait("typeof window.finishSave === 'function'");
+    await page.evaluate("window.finishSave()");
+    await page.wait("!!document.querySelector('[data-care-update-uncertain]')");
+    assert.match(await page.text('[data-care-update-uncertain]'), /Alice.*Nina.*2027-06-23/);
+    await page.evaluate("window.allow = false; document.querySelector('#visits-body button').click()");
+    assert.equal(await page.evaluate('window.requests.length'), 2);
+    assert.match(await page.evaluate('window.promptText'), /modification précédente/);
+    await page.evaluate(`window.failSave = false; window.allow = true;`);
     await page.evaluate(`window.visit.acceptanceStatus = 'pending'; window.visit.professionals.push({ id: 'p1', name: 'Nina', email: 'n' });
       renderVisits(structuredClone(window.data.careVisits));
       document.querySelector('#visits-body input').value = '2027-06-20T10:00';
@@ -360,13 +387,118 @@ test('care visit drafts survive refresh, conflicts and in-flight edits while sta
     await page.wait("typeof window.finishSave === 'function'");
     await page.evaluate(`careSessionRevision++; token = 'second'; clearCareVisitDrafts();
       document.getElementById('status').textContent = 'nouvelle session'; window.finishSave();`);
-    await page.wait("window.requests.length === 2");
+    await page.wait("window.requests.length === 3");
     await page.evaluate('new Promise(resolve => setTimeout(resolve, 50))');
     assert.equal(await page.text('#status'), 'nouvelle session');
     assert.equal(await page.evaluate('careVisitDrafts.size'), 0);
     assert.equal(await page.evaluate("document.querySelector('#visits-body tr')"), null);
   } finally {
     await browser.close();
+  }
+});
+
+test('service status choices and uncertain responses are protected across refresh and session change', {
+  skip: !browserPath, timeout: 60000
+}, async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('    const pendingBookingUpdates =');
+  const end = source.indexOf('    async function updatePremium(', start);
+  const html = `<!doctype html><html><body><button id="outside">Outside</button>
+    <table><tbody id="bookings-body"></tbody></table><p id="status"></p><script>
+      window.generationLiaisonTranslate = text => text;
+      window.generationLiaisonTranslateError = (text, fallback) => text || fallback;
+      window.confirm = text => { window.promptText = text; return window.allow; };
+      window.allow = false; window.requests = []; window.fail = true;
+      const serviceLabels = {}, statusLabels = {};
+      let careSessionRevision = 0, token = 'first';
+      function currentCareSessionIdentity() { return token; }
+      function formatDate(value) { return value; }
+      function addCell(row, value) { const cell = document.createElement('td'); cell.textContent = value; row.append(cell); }
+      function renderEmpty(tbody) { tbody.replaceChildren(); }
+      function setStatus(text) { document.getElementById('status').textContent = text; }
+      async function adminRequest(url, options) {
+        window.requests.push(options.body);
+        await new Promise(resolve => { window.finishRequest = resolve; });
+        if (window.fail) { window.bookings[0].status = options.body.status; throw new Error('lost'); }
+      }
+      async function loadOverview() { renderBookings(structuredClone(window.bookings)); return true; }
+      ${source.slice(start, end)}
+      window.bookings = [{ id: 'one', status: 'requested', scheduledAt: '2027-06-15T10:00:00Z',
+        recipientName: 'Alice', partnerName: 'Equipe', serviceType: 'service', organizationName: 'Equipe' }];
+      renderBookings(window.bookings);
+    </script></body></html>`;
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`, "document.querySelector('#bookings-body select')");
+    await page.evaluate(`document.querySelector('#bookings-body select').value = 'confirmed';
+      document.querySelector('#bookings-body select').dispatchEvent(new Event('change', { bubbles: true }));
+      document.querySelector('#bookings-body select').focus(); window.originalSelect = document.activeElement;
+      renderBookings(structuredClone(window.bookings));`);
+    assert.equal(await page.evaluate('document.activeElement === window.originalSelect'), true);
+    assert.equal(await page.evaluate("document.querySelector('#bookings-body select').value"), 'confirmed');
+    await page.evaluate("document.getElementById('outside').focus()");
+    await page.wait("deferredBookings === null");
+    await page.click('#bookings-body .control-group button');
+    await page.wait("typeof window.finishRequest === 'function'");
+    assert.deepEqual(await page.evaluate('window.requests[0]'), { status: 'confirmed', expectedStatus: 'requested' });
+    await page.evaluate("window.finishRequest()");
+    await page.wait("!!document.querySelector('[data-booking-uncertain]')");
+    assert.match(await page.text('[data-booking-uncertain]'), /Alice.*2027-06-15.*Confirmé/);
+    await page.click('#bookings-body .control-group button');
+    assert.equal(await page.evaluate('window.requests.length'), 1);
+    await page.evaluate(`renderBookings(structuredClone(window.bookings))`);
+    assert.equal(await page.evaluate("document.querySelector('#bookings-body select').value"), '');
+    assert.match(await page.text('#bookings-body'), /choisissez une nouvelle action/);
+    assert.match(await page.text('[data-booking-uncertain]'), /Alice/);
+    await page.evaluate(`document.querySelector('#bookings-body select').value = 'cancelled';
+      document.querySelector('#bookings-body select').dispatchEvent(new Event('change', { bubbles: true }));
+      window.allow = true; window.finishRequest = undefined; document.querySelector('#bookings-body .control-group button').click()`);
+    await page.wait("typeof window.finishRequest === 'function'");
+    assert.deepEqual(await page.evaluate('window.requests[1]'), { status: 'cancelled', expectedStatus: 'confirmed' });
+    await page.evaluate(`careSessionRevision++; token = 'second'; clearBookingUpdates();
+      document.getElementById('status').textContent = 'nouvelle session'; window.finishRequest()`);
+    await page.evaluate('new Promise(resolve => setTimeout(resolve, 50))');
+    assert.equal(await page.text('#status'), 'nouvelle session');
+    assert.equal(await page.evaluate('uncertainBookingUpdates.size'), 0);
+    assert.equal(await page.evaluate("document.querySelector('#bookings-body tr')"), null);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('service and care updates distinguish certain HTTP errors from uncertain responses', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  for (const kind of ['booking', 'care']) {
+    const start = source.indexOf(kind === 'booking' ? '    async function updateBooking(' : '    async function updateCareVisit(');
+    const end = source.indexOf(kind === 'booking' ? '    async function updatePremium(' : '    let adminAccountsCache', start);
+    for (const status of [400, 409, 408, 429, 500, undefined]) {
+      const error = new Error('test failure');
+      if (status !== undefined) error.status = status;
+      const visit = { id: 'one', status: 'scheduled', acceptanceStatus: 'pending', scheduledAt: '2027-01-02T10:00:00.000Z',
+        assignedUserId: 'pro', recipientName: 'Alice', professionals: [{ id: 'pro', name: 'Nina' }] };
+      const uncertainty = new Map();
+      const statuses = [];
+      const context = {
+        window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: text => text, confirm: () => false },
+        document: { querySelectorAll: () => [] },
+        pendingBookingUpdates: new Map(), uncertainBookingUpdates: uncertainty, bookingActionDrafts: new Map(),
+        visibleBookingIds: new Set(['one']), careVisitSaves: new Map(), uncertainCareVisitUpdates: uncertainty,
+        careVisitDrafts: new Map([['one', { scheduledAt: '2027-01-02T10:00', assignedUserId: 'pro', revision: 1, base: {} }]]),
+        careVisitsLatest: [visit], careSessionRevision: 0, currentCareSessionIdentity: () => 'session',
+        careVisitEditable: item => Boolean(item && item.status === 'scheduled'),
+        careVisitSnapshot: () => ({}), careVisitChanged: () => false,
+        adminRequest: async (url, options) => { if (!options) return { permissions: { full: true }, careVisits: [visit] }; throw error; },
+        renderVisits() {}, setStatus: message => statuses.push(message), Date, encodeURIComponent
+      };
+      vm.runInNewContext(source.slice(start, end), context);
+      const button = { disabled: false };
+      if (kind === 'booking') await context.updateBooking({ id: 'one', status: 'requested', recipientName: 'Alice', scheduledAt: visit.scheduledAt }, 'cancelled', button);
+      else await context.updateCareVisit('one', button);
+      const uncertain = status === undefined || status === 408 || status === 429 || status >= 500;
+      assert.equal(uncertainty.has('one'), uncertain, `${kind} ${status}`);
+      assert.equal(button.disabled, false);
+      assert.equal(statuses.length, 1);
+    }
   }
 });
 
