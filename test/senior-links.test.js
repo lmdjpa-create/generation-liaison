@@ -5799,6 +5799,54 @@ async function verifyPublicOutingSaved(t, role) {
     assert.equal(await page.evaluate("document.activeElement.id"), 'calendar-title');
     assert.deepEqual(await page.evaluate("({ date: calendarDate, view: calendarView, title: document.getElementById('calendar-title').textContent })"), calendarState);
     assert.equal((await request(calendar, { user })).data.events.length, 1);
+    await page.evaluate(`window.fetch = (...args) => {
+      if (String(args[0]).includes('/api/agenda/events/') && args[1]?.method === 'DELETE') {
+        return new Promise((resolve, reject) => { window.rejectAgendaDelete = reject; });
+      }
+      return window.originalAgendaFetch(...args);
+    };
+    document.querySelector('#calendar-selected-day button[data-personal-event-id]').click();
+    document.querySelector('#calendar-grid button[data-calendar-day="2099-07-16"]').focus();
+    window.rejectAgendaDelete(new Error('Connexion interrompue'));`);
+    await page.wait("!!document.querySelector('#calendar-selected-day button[data-deletion-ack]')");
+    assert.equal(await page.evaluate("document.activeElement?.dataset.calendarDay"), '2099-07-16');
+    await page.evaluate("document.querySelector('#calendar-selected-day button[data-deletion-ack]').click()");
+    await page.evaluate(`window.fetch = (...args) => {
+      if (String(args[0]).includes('/api/agenda/events/') && args[1]?.method === 'DELETE')
+        return new Promise((resolve, reject) => { window.rejectDuringRefresh = reject; });
+      if (String(args[0]).includes('/api/planning/calendar?')) {
+        const result = window.originalAgendaFetch(...args);
+        return new Promise((resolve, reject) => { window.releaseCalendarRefresh = () => result.then(resolve, reject); });
+      }
+      return window.originalAgendaFetch(...args);
+    };
+    document.querySelector('#calendar-selected-day button[data-personal-event-id]').click();
+    window.refreshDuringDeletion = chargerCalendrier();
+    window.rejectDuringRefresh(new Error('Connexion interrompue'));`);
+    await page.wait(`calendarUncertainDeletions.has('${saved[0].id}')`);
+    assert.equal(await page.evaluate("document.getElementById('calendar-selected-day').children.length"), 0);
+    assert.ok(await page.evaluate("document.getElementById('calendar-selected-day').dataset.calendarLoading"));
+    await page.evaluate("window.releaseCalendarRefresh()");
+    await page.wait("!!document.querySelector('#calendar-selected-day button[data-deletion-ack]')");
+    assert.equal(await page.evaluate("Boolean(document.getElementById('calendar-selected-day').dataset.calendarLoading)"), false);
+    await page.evaluate(`document.querySelector('#calendar-selected-day button[data-deletion-ack]').click();
+      window.fetch = (...args) => {
+        if (String(args[0]).includes('/api/agenda/events/') && args[1]?.method === 'DELETE')
+          return new Promise((resolve, reject) => { window.rejectAfterFailedRefresh = reject; });
+        if (String(args[0]).includes('/api/planning/calendar?')) return Promise.reject(new Error('Actualisation impossible'));
+        return window.originalAgendaFetch(...args);
+      };
+      document.querySelector('#calendar-selected-day button[data-personal-event-id]').click();
+      window.failedRefresh = chargerCalendrier();`);
+    await page.wait("document.getElementById('calendar-message').textContent.includes('Actualisation impossible')");
+    await page.evaluate("window.rejectAfterFailedRefresh(new Error('Suppression interrompue'))");
+    await page.wait(`calendarUncertainDeletions.has('${saved[0].id}')`);
+    assert.match(await page.text('#calendar-message'), /Actualisation impossible/);
+    assert.equal(await page.evaluate("document.getElementById('calendar-selected-day').children.length"), 0);
+    await page.evaluate("window.fetch = window.originalAgendaFetch");
+    await page.click('#calendar-refresh');
+    await page.wait("!!document.querySelector('#calendar-selected-day button[data-deletion-ack]')");
+    await page.evaluate("document.querySelector('#calendar-selected-day button[data-deletion-ack]').click()");
     await page.click('#calendar-selected-day button[aria-label="Supprimer le rendez-vous « Vide-grenier actualisé »"]');
     await page.wait("!document.getElementById('calendar-selected-day').textContent.includes('Vide-grenier actualisé')");
     assert.equal((await request(calendar, { user })).data.events.length, 0);

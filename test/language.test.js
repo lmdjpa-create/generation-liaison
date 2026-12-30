@@ -2305,6 +2305,55 @@ test('personal deletion confirms each event, guards rerenders and ignores stale 
     assert.equal(getRemove().attrs['aria-describedby'], warning.id);
     assert.equal(currentFocus.dataset.personalEventId, 'two');
   }
+  context.calendarUncertainDeletions.clear();
+  context.renderCalendar();
+  const outside = getRemove().listeners.click();
+  context.calendarDate = '2026-03-30';
+  context.renderCalendar();
+  const outsideChildren = element('calendar-selected-day').children;
+  requests.at(-1).reject(new Error('Lost outside selected date'));
+  await outside;
+  assert.equal(element('calendar-selected-day').children, outsideChildren);
+  assert.equal(context.calendarUncertainDeletions.get('one'), context.calendarSessionRevision);
+  context.calendarDate = '2026-03-29';
+  context.renderCalendar();
+  assert.ok(element('calendar-selected-day').children.some(child => child.dataset?.deletionAck === 'one'));
+  const duringLoad = getRemove().listeners.click();
+  const details = element('calendar-selected-day');
+  details.replaceChildren();
+  details.dataset.calendarLoading = '999';
+  const loadId = context.calendarLoadId;
+  element('calendar-message').textContent = 'Loading';
+  requests.at(-1).reject(new Error('Lost during load'));
+  await duringLoad;
+  assert.equal(details.children.length, 0);
+  assert.equal(context.calendarLoadId, loadId);
+  assert.equal(element('calendar-message').textContent, 'Loading');
+  assert.equal(context.calendarUncertainDeletions.get('one'), context.calendarSessionRevision);
+  delete details.dataset.calendarLoading;
+  context.renderCalendar();
+  assert.ok(details.children.some(child => child.dataset?.deletionAck === 'one'));
+  context.calendarView = 'week';
+  const weekOperation = getRemove().listeners.click();
+  context.renderCalendar();
+  const day = element('calendar-grid').children.map(cell => cell.children?.[0])
+    .find(button => button?.dataset?.calendarDay === '2026-03-28');
+  assert.ok(day);
+  day.focus();
+  requests.at(-1).reject(new Error('Lost in week'));
+  await weekOperation;
+  assert.equal(currentFocus.dataset.calendarDay, '2026-03-28');
+  assert.notEqual(currentFocus, day);
+  context.calendarUncertainDeletions.clear();
+  context.renderCalendar();
+  const missingEvent = getRemove().listeners.click();
+  context.calendarEvents = context.calendarEvents.filter(event => event.id !== 'one');
+  context.renderCalendar();
+  const currentChildren = details.children;
+  requests.at(-1).reject(new Error('Lost after event disappeared'));
+  await missingEvent;
+  assert.equal(details.children, currentChildren);
+  assert.equal(context.calendarUncertainDeletions.get('one'), context.calendarSessionRevision);
 });
 
 test('formatted dates capitalize French weekdays and months without changing English or numeric dates', () => {
@@ -2527,7 +2576,7 @@ test('English calendar loading and fallback error do not show stale appointments
     replaceChildren() { this.children = []; }
   };
   element('personal-event-datepicker').hidden = true;
-  let rejectRequest;
+  const requests = [];
   const context = {
     window: app.window, connectedUser: { id: 'senior' }, calendarDate: '2026-03-29',
     personalPickerMonth: '', uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, uncertainBirthday: null,
@@ -2539,7 +2588,7 @@ test('English calendar loading and fallback error do not show stale appointments
         : []
     },
     renderCalendar() { throw new Error('The calendar must remain empty during loading or on failure'); },
-    planningRequest: () => new Promise((resolve, reject) => { rejectRequest = reject; }), Date
+    planningRequest: () => new Promise((resolve, reject) => requests.push({ resolve, reject })), Date
   };
   const extract = (start, end) => {
     const from = page.indexOf(start);
@@ -2554,21 +2603,29 @@ test('English calendar loading and fallback error do not show stale appointments
     extract('    async function chargerCalendrier()', '    async function chargerModificationsGoogle()'), context
   );
   const loading = context.chargerCalendrier();
+  assert.equal(element('calendar-selected-day').dataset.calendarLoading, '1');
   assert.equal(element('calendar-message').textContent, 'Loading the calendar…');
   assert.equal(element('calendar-week-summary').hidden, true);
   assert.deepEqual(element('calendar-week-summary-content').children, []);
   app.window.generationLiaisonSetLanguage('fr');
   context.actualiserLangueAgenda();
   assert.equal(element('calendar-message').textContent, 'Chargement de l’agenda…');
-  rejectRequest(new Error());
+  requests[0].reject(new Error());
   await loading;
+  assert.equal(element('calendar-selected-day').dataset.calendarLoading, undefined);
   assert.equal(element('calendar-message').textContent, 'Impossible de charger l’agenda.');
   app.window.generationLiaisonSetLanguage('en');
   context.actualiserLangueAgenda();
   assert.equal(element('calendar-message').textContent, 'Unable to load the calendar.');
   const secondLoad = context.chargerCalendrier();
-  rejectRequest(new Error('Votre réponse'));
+  const thirdLoad = context.chargerCalendrier();
+  assert.equal(element('calendar-selected-day').dataset.calendarLoading, '3');
+  requests[1].reject(new Error('Old request'));
   await secondLoad;
+  assert.equal(element('calendar-selected-day').dataset.calendarLoading, '3');
+  requests[2].reject(new Error('Votre réponse'));
+  await thirdLoad;
+  assert.equal(element('calendar-selected-day').dataset.calendarLoading, undefined);
   app.window.generationLiaisonSetLanguage('fr');
   context.actualiserLangueAgenda();
   assert.equal(element('calendar-message').textContent, 'Votre réponse');

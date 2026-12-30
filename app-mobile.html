@@ -17485,6 +17485,7 @@
                 if (dayValue === today) cell.classList.add('today');
                 const button = document.createElement('button');
                 button.type = 'button';
+                button.dataset.calendarDay = dayValue;
                 button.textContent = String(date.getDate());
                 button.setAttribute('aria-label', window.generationLiaisonFormatDate(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }, locale));
                 button.setAttribute('aria-pressed', String(dayValue === calendarDate));
@@ -17572,6 +17573,7 @@
                         ? 'Supprimer tous les rendez-vous de cette série ?' : 'Supprimer ce rendez-vous ?';
                     if (!window.confirm(`${window.generationLiaisonTranslate(prompt)}\n\n${deletionDetails}`)) return;
                     const revision = calendarRevision;
+                    const deletionLoadId = calendarLoadId;
                     const pending = { sessionRevision: calendarSessionRevision, buttons: new Set([remove,
                         ...[...details.children].filter(button => button.dataset?.deletionAck === event.id)]) };
                     calendarPendingDeletions.set(event.id, pending);
@@ -17593,7 +17595,7 @@
                     } catch (error) {
                         const uncertain = !Number.isInteger(error?.status) || error.status >= 500 || error.status === 408 || error.status === 429;
                         if (uncertain && pending.sessionRevision === calendarSessionRevision) calendarUncertainDeletions.set(event.id, calendarSessionRevision);
-                        if (revision === calendarRevision) {
+                        if (revision === calendarRevision && calendarLoadId === deletionLoadId && !details.dataset.calendarLoading) {
                             calendarLoadId++;
                             const message = document.getElementById('calendar-message');
                             definirMessageFormulaireAgenda(message, '', false);
@@ -17612,14 +17614,22 @@
                             }
                         });
                         if (pending.sessionRevision === calendarSessionRevision &&
-                            calendarUncertainDeletions.get(event.id) === calendarSessionRevision) {
+                            calendarUncertainDeletions.get(event.id) === calendarSessionRevision &&
+                            !details.dataset.calendarLoading &&
+                            calendarEvents.some(current => current.kind === 'personal' && current.id === event.id &&
+                                calendarEventDate(current.scheduledAt) === calendarDate)) {
                             const activeDeletionEvent = document.activeElement?.dataset?.deletionEvent;
                             const activeAcknowledgment = document.activeElement?.dataset?.deletionAck;
+                            const activeCalendarDay = document.activeElement?.dataset?.calendarDay;
                             renderCalendar();
                             if (activeDeletionEvent || activeAcknowledgment) {
                                 const replacement = [...details.children].find(button => !button.disabled &&
                                     (activeDeletionEvent ? button.dataset?.deletionEvent === activeDeletionEvent
                                         : button.dataset?.deletionAck === activeAcknowledgment));
+                                replacement?.focus({ preventScroll: true });
+                            } else if (activeCalendarDay) {
+                                const replacement = [...grid.children].map(cell => cell.children?.[0])
+                                    .find(button => button?.dataset?.calendarDay === activeCalendarDay);
                                 replacement?.focus({ preventScroll: true });
                             }
                         }
@@ -17685,6 +17695,7 @@
         definirMessageFormulaireAgenda(document.getElementById('calendar-message'), '', false);
         document.getElementById('calendar-grid').replaceChildren();
         document.getElementById('calendar-selected-day').replaceChildren();
+        delete document.getElementById('calendar-selected-day').dataset.calendarLoading;
         document.getElementById('calendar-week-summary').hidden = true;
         document.getElementById('calendar-week-summary-content').replaceChildren();
         const requests = document.getElementById('calendar-google-requests');
@@ -17841,10 +17852,13 @@
         const loadId = ++calendarLoadId;
         const userId = connectedUser.id;
         const message = document.getElementById('calendar-message');
+        const details = document.getElementById('calendar-selected-day');
+        details.dataset.calendarLoading = String(loadId);
+        calendarEvents = [];
         definirMessageFormulaireAgenda(document.getElementById('calendar-title'), 'Agenda', true);
         definirMessageFormulaireAgenda(message, 'Chargement de l’agenda…', true);
         document.getElementById('calendar-grid').replaceChildren();
-        document.getElementById('calendar-selected-day').replaceChildren();
+        details.replaceChildren();
         document.getElementById('calendar-week-summary').hidden = true;
         document.getElementById('calendar-week-summary-content').replaceChildren();
         try {
@@ -17856,6 +17870,8 @@
         } catch (error) {
             if (loadId !== calendarLoadId || connectedUser?.id !== userId) return;
             definirMessageFormulaireAgenda(message, window.generationLiaisonTranslateError(error.message, 'Impossible de charger l’agenda.'), !error.message);
+        } finally {
+            if (details.dataset.calendarLoading === String(loadId)) delete details.dataset.calendarLoading;
         }
     }
 
