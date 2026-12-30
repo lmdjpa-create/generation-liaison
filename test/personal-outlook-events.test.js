@@ -2,8 +2,30 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const {
   stageOutlookEvents, stageOutlookCalendars, readOutlookSeriesChanges, readOutlookException,
-  stageOutlookSeriesExceptions
+  stageOutlookSeriesExceptions, compareOutlookUtcTimes
 } = require('../personal-outlook-events');
+
+test('Outlook UTC comparisons retain seven fractional digits without converting the original values', () => {
+  for (const [first, second, expected] of [
+    ['2025-01-01T10:00:00', '2025-01-01T10:00:00.0000000', 0],
+    ['2025-01-01T10:00:00.1', '2025-01-01T10:00:00.1000000', 0],
+    ['2025-01-01T10:00:00.1234566', '2025-01-01T10:00:00.1234567', -1],
+    ['2025-01-01T10:00:00.9999999', '2025-01-01T10:00:01', -1],
+    ['2024-02-29T23:59:59.9999999', '2024-03-01T00:00:00', -1],
+    ['2030-01-01T00:00:00', '2029-12-31T23:59:59.9999999', 1]
+  ]) {
+    assert.equal(compareOutlookUtcTimes(first, second), expected);
+    assert.equal(compareOutlookUtcTimes(second, first), expected === 0 ? 0 : -expected);
+  }
+  for (const invalid of [
+    null, '', '0000-01-01T00:00:00', '2025-02-29T00:00:00',
+    '2025-01-01T24:00:00', '2025-01-01T10:00:00Z',
+    '2025-01-01T10:00:00+00:00', '2025-01-01T10:00:00.12345678'
+  ]) {
+    assert.throws(() => compareOutlookUtcTimes(invalid, '2025-01-01T10:00:00'), TypeError);
+    assert.throws(() => compareOutlookUtcTimes('2025-01-01T10:00:00', invalid), TypeError);
+  }
+});
 
 test('Outlook event listing stages all pages without a date cutoff and preserves raw events', async () => {
   const previousFetch = global.fetch;
@@ -257,6 +279,9 @@ test('Outlook series metadata rejects incomplete, paginated, duplicated or misma
       { ...valid, cancelledOccurrences: ['one', 'one'] },
       { ...valid, cancelledOccurrences: [' '] },
       { ...valid, exceptionOccurrences: [{ id: 'one' }, { id: 'one' }] },
+      { ...valid, exceptionOccurrences: [{ id: 'one', changeKey: null }] },
+      { ...valid, exceptionOccurrences: [{ id: 'one', changeKey: ' ' }] },
+      { ...valid, exceptionOccurrences: [{ id: 'one', changeKey: 123 }] },
       { ...valid, exceptionOccurrences: [null] }
     ]) {
       global.fetch = async () => Response.json(result);
@@ -374,7 +399,8 @@ test('Outlook series collection stages exceptions and rechecks the series before
   const results = [
     master, event('one'), event('two'),
     { ...master, cancelledOccurrences: ['cancelled-2', 'cancelled-1'],
-      exceptionOccurrences: [{ id: 'two' }, { id: 'one' }] }
+      exceptionOccurrences: [{ id: 'two' }, { id: 'one' }] },
+    event('one'), event('two'), master
   ];
   const calls = [];
   global.fetch = async url => { calls.push(new URL(url)); return Response.json(results.shift()); };
@@ -389,8 +415,93 @@ test('Outlook series collection stages exceptions and rechecks the series before
     });
     assert.deepEqual(calls.map(url => url.pathname), [
       '/v1.0/me/calendars/calendar/events/series', '/v1.0/me/calendars/calendar/events/one',
-      '/v1.0/me/calendars/calendar/events/two', '/v1.0/me/calendars/calendar/events/series'
+      '/v1.0/me/calendars/calendar/events/two', '/v1.0/me/calendars/calendar/events/series',
+      '/v1.0/me/calendars/calendar/events/one', '/v1.0/me/calendars/calendar/events/two',
+      '/v1.0/me/calendars/calendar/events/series'
     ]);
+  } finally {
+    global.fetch = previousFetch;
+  }
+});
+
+test('Outlook series collection checks exception versions when metadata supplies them', async () => {
+  const previousFetch = global.fetch;
+  const master = exceptions => ({
+    id: 'series', type: 'seriesMaster', changeKey: 'master-version',
+    cancelledOccurrences: [], exceptionOccurrences: exceptions
+  });
+  const event = id => ({
+    id, type: 'exception', seriesMasterId: 'series', changeKey: `version-${id}`,
+    originalStart: '2025-01-01T10:00:00Z',
+    start: { dateTime: '2025-01-01T10:00:00', timeZone: 'UTC' },
+    end: { dateTime: '2025-01-01T11:00:00', timeZone: 'UTC' }
+  });
+  const first = master([{ id: 'one', changeKey: 'version-one' }, { id: 'two' }]);
+  const unchanged = master([{ id: 'two' }, { id: 'one', changeKey: 'version-one' }]);
+  try {
+    let responses = [first, event('one'), event('two'), unchanged, event('one'), event('two'), unchanged];
+    global.fetch = async () => Response.json(responses.shift());
+    const staged = [];
+    await stageOutlookSeriesExceptions('access', 'calendar', 'series', 'master-version',
+      async value => staged.push(value));
+    assert.deepEqual(staged, [event('one'), event('two')]);
+
+    responses = [first, { ...event('one'), changeKey: 'new-version' }];
+    global.fetch = async () => Response.json(responses.shift());
+    let count = 0;
+    await assert.rejects(stageOutlookSeriesExceptions('access', 'calendar', 'series', 'master-version',
+      async () => { count++; }), /exception Outlook a changé/);
+    assert.equal(count, 0);
+
+    for (const after of [
+      master([{ id: 'one', changeKey: 'new-version' }, { id: 'two' }]),
+      master([{ id: 'one' }, { id: 'two' }]),
+      master([{ id: 'one', changeKey: 'version-one' }, { id: 'two', changeKey: 'version-two' }])
+    ]) {
+      responses = [first, event('one'), event('two'), after];
+      global.fetch = async () => Response.json(responses.shift());
+      count = 0;
+      await assert.rejects(stageOutlookSeriesExceptions('access', 'calendar', 'series', 'master-version',
+        async () => { count++; }), /série Outlook a changé pendant sa collecte/);
+      assert.equal(count, 2);
+    }
+  } finally {
+    global.fetch = previousFetch;
+  }
+});
+
+test('Outlook series collection rejects changes during exception revalidation', async () => {
+  const previousFetch = global.fetch;
+  const master = {
+    id: 'series', type: 'seriesMaster', changeKey: 'version',
+    cancelledOccurrences: [], exceptionOccurrences: [{ id: 'one' }]
+  };
+  const event = {
+    id: 'one', type: 'exception', seriesMasterId: 'series', changeKey: 'event-version',
+    originalStart: '2025-01-01T10:00:00Z',
+    start: { dateTime: '2025-01-01T10:00:00', timeZone: 'UTC' },
+    end: { dateTime: '2025-01-01T11:00:00', timeZone: 'UTC' }
+  };
+  try {
+    for (const finalRead of [
+      { ...event, changeKey: 'changed' },
+      { status: 404 }
+    ]) {
+      const responses = [master, event, master, finalRead];
+      global.fetch = async () => {
+        const value = responses.shift();
+        return value.status === 404 ? value : Response.json(value);
+      };
+      const staged = [];
+      await assert.rejects(stageOutlookSeriesExceptions('access', 'calendar', 'series', 'version',
+        async item => staged.push(item)), error =>
+        finalRead.status === 404 ? error.status === 404 : /exception Outlook a changé/.test(error.message));
+      assert.deepEqual(staged, [event]);
+    }
+    const responses = [master, event, master, event, { ...master, changeKey: 'new-version' }];
+    global.fetch = async () => Response.json(responses.shift());
+    await assert.rejects(stageOutlookSeriesExceptions('access', 'calendar', 'series', 'version', async () => {}),
+      /série Outlook a changé pendant sa collecte/);
   } finally {
     global.fetch = previousFetch;
   }

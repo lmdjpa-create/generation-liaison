@@ -15,6 +15,99 @@ function assertSession(userId, sessionHash) {
 }
 
 function createPersonalOutlookConnection({ pool, oauth }) {
+  async function readCacheSnapshot({ userId, sessionHash }) {
+    assertSession(userId, sessionHash);
+    const { rows } = await pool.query(
+      `SELECT connection.home_account_id, connection.encrypted_cache, account.personal_outlook_generation
+       FROM app_users account
+       JOIN app_sessions session ON session.user_id = account.id
+       JOIN app_personal_outlook_connections connection ON connection.owner_user_id = account.id
+       WHERE account.id = $1 AND session.token_hash = $2
+         AND session.expires_at > clock_timestamp() AND ${eligibleAccount}`,
+      [userId, sessionHash]
+    );
+    if (!rows.length) throw new AuthError(401, 'Votre session ou connexion Outlook est indisponible.');
+    const connection = rows[0];
+    let envelope;
+    try {
+      envelope = JSON.parse(decryptCalendarSecret(connection.encrypted_cache));
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      throw new Error('Le cache de connexion Outlook est invalide.');
+    }
+    if (!envelope || envelope.kind !== 'outlook-cache-v1' || envelope.userId !== userId ||
+        typeof connection.home_account_id !== 'string' || !connection.home_account_id.trim() ||
+        envelope.homeAccountId !== connection.home_account_id ||
+        typeof envelope.serializedCache !== 'string' || !envelope.serializedCache) {
+      throw new Error('Le cache de connexion Outlook est invalide.');
+    }
+    return {
+      homeAccountId: connection.home_account_id,
+      serializedCache: envelope.serializedCache,
+      encryptedCache: connection.encrypted_cache,
+      connectionGeneration: connection.personal_outlook_generation
+    };
+  }
+
+  async function saveCacheSnapshot({ userId, sessionHash, snapshot, serializedCache }) {
+    assertSession(userId, sessionHash);
+    const generation = snapshot?.connectionGeneration;
+    if (!snapshot || typeof snapshot.homeAccountId !== 'string' || !snapshot.homeAccountId.trim() ||
+        typeof snapshot.encryptedCache !== 'string' || !snapshot.encryptedCache ||
+        !((typeof generation === 'string' && /^(0|[1-9]\d{0,18})$/.test(generation)) ||
+          (typeof generation === 'number' && Number.isSafeInteger(generation) && generation >= 0)) ||
+        BigInt(generation) > 9223372036854775807n ||
+        typeof serializedCache !== 'string' || !serializedCache || serializedCache === '{}') {
+      throw new TypeError('La version et le cache Outlook à enregistrer sont obligatoires.');
+    }
+    const encrypted = encryptCalendarSecret(JSON.stringify({
+      kind: 'outlook-cache-v1', userId, homeAccountId: snapshot.homeAccountId, serializedCache
+    }));
+    const client = await pool.connect();
+    let discard = false;
+    let committing = false;
+    try {
+      await client.query('BEGIN');
+      const { rows: locked } = await client.query(
+        `SELECT account.id FROM app_users account
+         JOIN app_sessions session ON session.user_id = account.id
+         WHERE account.id = $1 AND session.token_hash = $2
+           AND session.expires_at > clock_timestamp() AND ${eligibleAccount}
+           AND account.personal_outlook_generation = $3
+         FOR SHARE OF account, session`,
+        [userId, sessionHash, String(generation)]
+      );
+      if (!locked.length) throw new AuthError(409, 'La session ou la connexion Outlook a changé.');
+      const { rows: updated } = await client.query(
+        `UPDATE app_personal_outlook_connections SET encrypted_cache = $4
+         WHERE owner_user_id = $1 AND home_account_id = $2 AND encrypted_cache = $3
+         RETURNING owner_user_id`,
+        [userId, snapshot.homeAccountId, snapshot.encryptedCache, encrypted]
+      );
+      if (!updated.length) throw new AuthError(409, 'La connexion Outlook a changé.');
+      const { rows: active } = await client.query(
+        `SELECT token_hash FROM app_sessions
+         WHERE user_id = $1 AND token_hash = $2 AND expires_at > clock_timestamp()`,
+        [userId, sessionHash]
+      );
+      if (!active.length) throw new AuthError(409, 'La session Outlook a expiré.');
+      committing = true;
+      await client.query('COMMIT');
+      return { saved: true };
+    } catch (error) {
+      discard = committing;
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        discard = true;
+        throw new AggregateError([error, rollbackError], 'La sauvegarde Outlook et son annulation ont échoué.');
+      }
+      throw error;
+    } finally {
+      client.release(discard);
+    }
+  }
+
   async function begin({ userId, sessionHash, consent }) {
     if (consent !== true) throw new AuthError(400, 'Votre accord est nécessaire pour connecter Outlook.');
     assertSession(userId, sessionHash);
@@ -133,7 +226,7 @@ function createPersonalOutlookConnection({ pool, oauth }) {
     }
   }
 
-  return { begin, complete, disconnect };
+  return { begin, complete, disconnect, readCacheSnapshot, saveCacheSnapshot };
 }
 
 module.exports = { createPersonalOutlookConnection };

@@ -3,7 +3,7 @@ const { before, after, test } = require('node:test');
 const { createHash, randomUUID } = require('node:crypto');
 const { PGlite } = require('@electric-sql/pglite');
 const { createAuthService } = require('../auth');
-const { decryptRefreshToken } = require('../google-calendar');
+const { decryptRefreshToken, encryptCalendarSecret } = require('../google-calendar');
 const { createPersonalOutlookConnection } = require('../personal-outlook-connection');
 
 let db;
@@ -111,6 +111,170 @@ test('Outlook callback is session-bound, one-use and encrypts the account cache'
     serializedCache: '{"refresh":"private-token"}'
   });
   assert.equal(f.getExchangeCalls(), 1);
+});
+
+test('Outlook cache snapshot requires a live eligible session and preserves its encrypted version', async () => {
+  const f = await fixture();
+  const args = { userId: f.userId, sessionHash: f.sessionHash };
+  await assert.rejects(f.service.readCacheSnapshot(args), error => error.status === 401);
+  await f.service.complete({ ...args, state: await f.begin(), code: 'code' });
+  const { rows } = await pool.query(`SELECT encrypted_cache FROM app_personal_outlook_connections
+    WHERE owner_user_id = $1`, [f.userId]);
+  const snapshot = await f.service.readCacheSnapshot(args);
+  assert.equal(snapshot.homeAccountId, 'outlook-account');
+  assert.equal(snapshot.serializedCache, '{"refresh":"private-token"}');
+  assert.equal(snapshot.encryptedCache, rows[0].encrypted_cache);
+  assert.equal(String(snapshot.connectionGeneration), '0');
+  await assert.rejects(f.service.readCacheSnapshot({ ...args, sessionHash: 'invalid' }),
+    error => error.status === 401);
+  await pool.query(`UPDATE app_sessions SET expires_at = clock_timestamp() WHERE token_hash = $1`, [f.sessionHash]);
+  await assert.rejects(f.service.readCacheSnapshot(args), error => error.status === 401);
+  await pool.query(`UPDATE app_sessions SET expires_at = clock_timestamp() + INTERVAL '1 hour' WHERE token_hash = $1`,
+    [f.sessionHash]);
+  await pool.query('UPDATE app_users SET is_active = FALSE WHERE id = $1', [f.userId]);
+  await assert.rejects(f.service.readCacheSnapshot(args), error => error.status === 401);
+});
+
+test('Outlook cache snapshot rejects substituted or malformed encrypted envelopes', async () => {
+  const first = await fixture();
+  const second = await fixture();
+  const args = { userId: first.userId, sessionHash: first.sessionHash };
+  await first.service.complete({ ...args, state: await first.begin(), code: 'code' });
+  await second.service.complete({
+    userId: second.userId, sessionHash: second.sessionHash, state: await second.begin(), code: 'code'
+  });
+  const other = await pool.query(`SELECT encrypted_cache FROM app_personal_outlook_connections
+    WHERE owner_user_id = $1`, [second.userId]);
+  for (const encrypted of [
+    other.rows[0].encrypted_cache,
+    encryptCalendarSecret(JSON.stringify({
+      kind: 'outlook-cache-v1', userId: first.userId, homeAccountId: 'other', serializedCache: '{"cache":1}'
+    })),
+    encryptCalendarSecret(JSON.stringify({
+      kind: 'outlook-cache-v1', userId: first.userId, homeAccountId: 'outlook-account', serializedCache: ''
+    })),
+    encryptCalendarSecret('sensitive malformed value')
+  ]) {
+    await pool.query(`UPDATE app_personal_outlook_connections SET encrypted_cache = $2 WHERE owner_user_id = $1`,
+      [first.userId, encrypted]);
+    await assert.rejects(first.service.readCacheSnapshot(args), error =>
+      error.message === 'Le cache de connexion Outlook est invalide.');
+  }
+});
+
+test('Outlook cache save encrypts the update and rejects a stale snapshot', async () => {
+  const f = await fixture();
+  const args = { userId: f.userId, sessionHash: f.sessionHash };
+  await f.service.complete({ ...args, state: await f.begin(), code: 'code' });
+  const snapshot = await f.service.readCacheSnapshot(args);
+  const save = serializedCache => f.service.saveCacheSnapshot({ ...args, snapshot, serializedCache });
+  assert.deepEqual(await save('{"refresh":"updated-token"}'), { saved: true });
+  const updated = await f.service.readCacheSnapshot(args);
+  assert.equal(updated.serializedCache, '{"refresh":"updated-token"}');
+  assert.notEqual(updated.encryptedCache, snapshot.encryptedCache);
+  assert.equal(updated.encryptedCache.includes('updated-token'), false);
+  await assert.rejects(save('{"refresh":"stale-token"}'), error => error.status === 409);
+  assert.equal((await f.service.readCacheSnapshot(args)).serializedCache, '{"refresh":"updated-token"}');
+});
+
+test('Outlook cache save rejects disconnected, reconnected, expired and ineligible sessions', async () => {
+  for (const action of ['disconnect', 'reconnect', 'logout', 'expiry', 'ineligible']) {
+    const f = await fixture();
+    const args = { userId: f.userId, sessionHash: f.sessionHash };
+    await f.service.complete({ ...args, state: await f.begin(), code: 'code' });
+    const snapshot = await f.service.readCacheSnapshot(args);
+    if (action === 'disconnect' || action === 'reconnect') {
+      await f.service.disconnect({ ...args, confirmed: true });
+      if (action === 'reconnect') await f.service.complete({ ...args, state: await f.begin(), code: 'code' });
+    } else if (action === 'logout') {
+      await pool.query('DELETE FROM app_sessions WHERE token_hash = $1', [f.sessionHash]);
+    } else if (action === 'expiry') {
+      await pool.query('UPDATE app_sessions SET expires_at = clock_timestamp() WHERE token_hash = $1', [f.sessionHash]);
+    } else {
+      await pool.query('UPDATE app_users SET is_active = FALSE WHERE id = $1', [f.userId]);
+    }
+    await assert.rejects(f.service.saveCacheSnapshot({ ...args, snapshot, serializedCache: '{"refresh":"stale"}' }),
+      error => error.status === 409);
+    const { rows } = await pool.query('SELECT encrypted_cache FROM app_personal_outlook_connections WHERE owner_user_id = $1',
+      [f.userId]);
+    if (action === 'disconnect') assert.equal(rows.length, 0);
+    else {
+      assert.equal(rows.length, 1);
+      assert.equal(JSON.parse(decryptRefreshToken(rows[0].encrypted_cache)).serializedCache,
+        '{"refresh":"private-token"}');
+    }
+  }
+});
+
+test('Outlook cache save rolls back if the session expires before the update completes', async () => {
+  const f = await fixture();
+  const args = { userId: f.userId, sessionHash: f.sessionHash };
+  await f.service.complete({ ...args, state: await f.begin(), code: 'code' });
+  const snapshot = await f.service.readCacheSnapshot(args);
+  const wrappedPool = {
+    query: pool.query.bind(pool),
+    async connect() {
+      const client = await pool.connect();
+      return {
+        async query(sql, params) {
+          const result = await client.query(sql, params);
+          if (sql.startsWith('UPDATE app_personal_outlook_connections SET encrypted_cache')) {
+            await client.query('UPDATE app_sessions SET expires_at = clock_timestamp() WHERE token_hash = $1',
+              [f.sessionHash]);
+          }
+          return result;
+        },
+        release: client.release.bind(client)
+      };
+    }
+  };
+  const service = createPersonalOutlookConnection({ pool: wrappedPool, oauth: {} });
+  await assert.rejects(service.saveCacheSnapshot({ ...args, snapshot, serializedCache: '{"refresh":"new"}' }),
+    error => error.status === 409);
+  assert.equal((await f.service.readCacheSnapshot(args)).serializedCache, snapshot.serializedCache);
+});
+
+test('Outlook cache save rejects invalid snapshots and cache values', async () => {
+  const f = await fixture();
+  const args = { userId: f.userId, sessionHash: f.sessionHash };
+  await f.service.complete({ ...args, state: await f.begin(), code: 'code' });
+  const snapshot = await f.service.readCacheSnapshot(args);
+  for (const invalid of [
+    { snapshot: null, serializedCache: 'cache' },
+    { snapshot: { ...snapshot, connectionGeneration: '9223372036854775808' }, serializedCache: 'cache' },
+    { snapshot: { ...snapshot, connectionGeneration: '-1' }, serializedCache: 'cache' },
+    { snapshot: { ...snapshot, encryptedCache: '' }, serializedCache: 'cache' },
+    { snapshot, serializedCache: '{}' }
+  ]) await assert.rejects(f.service.saveCacheSnapshot({ ...args, ...invalid }), TypeError);
+});
+
+test('Outlook cache save propagates database failures and discards a client after an uncertain commit', async () => {
+  for (const failAt of ['update', 'commit']) {
+    const f = await fixture();
+    const args = { userId: f.userId, sessionHash: f.sessionHash };
+    await f.service.complete({ ...args, state: await f.begin(), code: 'code' });
+    const snapshot = await f.service.readCacheSnapshot(args);
+    const failure = new Error('database unavailable');
+    let discarded;
+    const wrappedPool = {
+      async connect() {
+        const client = await pool.connect();
+        return {
+          async query(sql, params) {
+            if ((failAt === 'update' && sql.startsWith('UPDATE app_personal_outlook_connections SET encrypted_cache')) ||
+                (failAt === 'commit' && sql === 'COMMIT')) throw failure;
+            return client.query(sql, params);
+          },
+          release(value) { discarded = value; client.release(); }
+        };
+      }
+    };
+    const service = createPersonalOutlookConnection({ pool: wrappedPool, oauth: {} });
+    await assert.rejects(service.saveCacheSnapshot({ ...args, snapshot, serializedCache: '{"refresh":"new"}' }),
+      error => error === failure);
+    assert.equal(discarded, failAt === 'commit');
+    assert.equal((await f.service.readCacheSnapshot(args)).serializedCache, snapshot.serializedCache);
+  }
 });
 
 test('Outlook rejects expired or swapped attempts before exchanging a code', async () => {

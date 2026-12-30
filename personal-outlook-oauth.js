@@ -5,6 +5,13 @@ const statePattern = /^[A-Za-z0-9_-]{43}$/;
 const verifierPattern = /^[A-Za-z0-9._~-]{43,128}$/;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+function hasCalendarPermission(result) {
+  return Array.isArray(result?.scopes) && result.scopes.some(scope =>
+    typeof scope === 'string' &&
+    scope.toLowerCase().replace(/^https:\/\/graph\.microsoft\.com\//, '') === 'calendars.readwrite'
+  );
+}
+
 function createPersonalOutlookOAuth({ clientId, clientSecret, redirectUri }) {
   if (typeof clientId !== 'string' ||
       !uuidPattern.test(clientId) ||
@@ -52,11 +59,8 @@ function createPersonalOutlookOAuth({ clientId, clientSecret, redirectUri }) {
     const client = new ConfidentialClientApplication(config);
     const result = await client.acquireTokenByCode({ code, codeVerifier: verifier, nonce, redirectUri, scopes });
     const homeAccountId = result?.account?.homeAccountId;
-    const granted = Array.isArray(result?.scopes) ? result.scopes.map(scope =>
-      typeof scope === 'string' ? scope.toLowerCase().replace(/^https:\/\/graph\.microsoft\.com\//, '') : ''
-    ) : [];
     if (typeof homeAccountId !== 'string' || !homeAccountId.trim() ||
-        !granted.includes('calendars.readwrite')) {
+        !hasCalendarPermission(result)) {
       throw new Error('Microsoft n’a pas confirmé le compte et les autorisations Outlook nécessaires.');
     }
     const cache = client.getTokenCache();
@@ -70,7 +74,32 @@ function createPersonalOutlookOAuth({ clientId, clientSecret, redirectUri }) {
     return { homeAccountId };
   }
 
-  return { begin, complete };
+  async function acquireAccessToken({ homeAccountId, serializedCache, saveCache }) {
+    if (typeof homeAccountId !== 'string' || !homeAccountId.trim() ||
+        typeof serializedCache !== 'string' || !serializedCache || typeof saveCache !== 'function') {
+      throw new TypeError('Le compte Outlook, son cache et sa sauvegarde sont obligatoires.');
+    }
+    const client = new ConfidentialClientApplication(config);
+    const cache = client.getTokenCache();
+    cache.deserialize(serializedCache);
+    const account = await cache.getAccountByHomeId(homeAccountId);
+    if (!account || account.homeAccountId !== homeAccountId) {
+      throw new Error('Le compte Outlook est absent du cache de connexion.');
+    }
+    const result = await client.acquireTokenSilent({ account, scopes });
+    if (result?.account?.homeAccountId !== homeAccountId || !hasCalendarPermission(result) ||
+        typeof result.accessToken !== 'string' || !result.accessToken || /\s/.test(result.accessToken)) {
+      throw new Error('Microsoft n’a pas confirmé le compte, le jeton et les autorisations Outlook nécessaires.');
+    }
+    const updatedCache = cache.serialize();
+    if (typeof updatedCache !== 'string' || !updatedCache || updatedCache === '{}') {
+      throw new Error('Microsoft n’a pas confirmé le cache de connexion Outlook.');
+    }
+    await saveCache(updatedCache);
+    return { accessToken: result.accessToken };
+  }
+
+  return { begin, complete, acquireAccessToken };
 }
 
 module.exports = { createPersonalOutlookOAuth };

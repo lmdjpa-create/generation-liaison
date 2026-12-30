@@ -9,6 +9,16 @@ function validOutlookUtcTime(value, hasSuffix) {
     Boolean(match[2]) === hasSuffix);
 }
 
+function compareOutlookUtcTimes(first, second) {
+  if (!validOutlookUtcTime(first, false) || !validOutlookUtcTime(second, false)) {
+    throw new TypeError('Les dates UTC Outlook sont invalides.');
+  }
+  const sortable = value => value.slice(0, 19) + (value.length > 19 ? value.slice(20) : '').padEnd(7, '0');
+  const left = sortable(first);
+  const right = sortable(second);
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
 function validateAccessToken(accessToken) {
   if (typeof accessToken !== 'string' || !accessToken || /\s/.test(accessToken)) {
     throw new TypeError('Le jeton Outlook est obligatoire.');
@@ -164,7 +174,9 @@ async function readOutlookSeriesChanges(accessToken, calendarId, seriesId) {
   const exceptions = new Set();
   for (const exception of series.exceptionOccurrences) {
     if (!exception || typeof exception !== 'object' || Array.isArray(exception) ||
-        typeof exception.id !== 'string' || !exception.id.trim() || exceptions.has(exception.id)) {
+        typeof exception.id !== 'string' || !exception.id.trim() || exceptions.has(exception.id) ||
+        (Object.hasOwn(exception, 'changeKey') &&
+         (typeof exception.changeKey !== 'string' || !exception.changeKey.trim()))) {
       throw new Error('Une exception Outlook est invalide ou dupliquée.');
     }
     exceptions.add(exception.id);
@@ -216,15 +228,38 @@ async function stageOutlookSeriesExceptions(accessToken, calendarId, seriesId, e
     throw new Error('La série Outlook a changé depuis sa collecte.');
   }
   const exceptionIds = before.exceptionOccurrences.map(exception => exception.id);
-  for (const id of exceptionIds) {
-    const event = await readOutlookException(accessToken, calendarId, seriesId, id);
+  const observedVersions = new Map();
+  const offeredVersions = new Set(before.exceptionOccurrences
+    .filter(exception => Object.hasOwn(exception, 'changeKey')).map(exception => exception.id));
+  for (const exception of before.exceptionOccurrences) {
+    const event = await readOutlookException(accessToken, calendarId, seriesId, exception.id);
+    if (Object.hasOwn(exception, 'changeKey') && exception.changeKey !== event.changeKey) {
+      throw new Error('Une exception Outlook a changé pendant sa collecte.');
+    }
+    observedVersions.set(exception.id, event.changeKey);
     await stageException(event);
   }
-  const after = await readOutlookSeriesChanges(accessToken, calendarId, seriesId);
-  if (after.changeKey !== before.changeKey ||
-      !sameIds(before.cancelledOccurrences, after.cancelledOccurrences) ||
-      !sameIds(exceptionIds, after.exceptionOccurrences.map(exception => exception.id))) {
-    throw new Error('La série Outlook a changé pendant sa collecte.');
+  function checkSeries(current) {
+    if (current.changeKey !== before.changeKey ||
+        !sameIds(before.cancelledOccurrences, current.cancelledOccurrences) ||
+        !sameIds(exceptionIds, current.exceptionOccurrences.map(exception => exception.id)) ||
+        current.exceptionOccurrences.some(exception => {
+          const hadVersion = offeredVersions.has(exception.id);
+          const hasVersion = Object.hasOwn(exception, 'changeKey');
+          return hadVersion !== hasVersion || (hasVersion && exception.changeKey !== observedVersions.get(exception.id));
+        })) {
+      throw new Error('La série Outlook a changé pendant sa collecte.');
+    }
+  }
+  checkSeries(await readOutlookSeriesChanges(accessToken, calendarId, seriesId));
+  for (const id of exceptionIds) {
+    const current = await readOutlookException(accessToken, calendarId, seriesId, id);
+    if (current.changeKey !== observedVersions.get(id)) {
+      throw new Error('Une exception Outlook a changé pendant sa collecte.');
+    }
+  }
+  if (exceptionIds.length) {
+    checkSeries(await readOutlookSeriesChanges(accessToken, calendarId, seriesId));
   }
   return {
     seriesId,
@@ -236,5 +271,5 @@ async function stageOutlookSeriesExceptions(accessToken, calendarId, seriesId, e
 
 module.exports = {
   stageOutlookEvents, stageOutlookCalendars, readOutlookSeriesChanges, readOutlookException,
-  stageOutlookSeriesExceptions
+  stageOutlookSeriesExceptions, compareOutlookUtcTimes
 };
