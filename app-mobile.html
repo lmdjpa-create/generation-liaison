@@ -17864,6 +17864,10 @@
         try {
             const result = await planningRequest(`/api/planning/calendar?start=${dateInputValue(start)}&end=${dateInputValue(end)}`);
             if (loadId !== calendarLoadId || connectedUser?.id !== userId) return;
+            if (!Array.isArray(result?.events) || result.events.some(event =>
+                !event || typeof event.scheduledAt !== 'string' || !Number.isFinite(new Date(event.scheduledAt).getTime()))) {
+                throw new Error('Impossible de charger l’agenda.');
+            }
             calendarEvents = result.events;
             definirMessageFormulaireAgenda(message, '', false);
             renderCalendar();

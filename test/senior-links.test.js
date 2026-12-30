@@ -5916,6 +5916,22 @@ async function verifyPublicOutingSaved(t, role) {
     assert.equal(await page.evaluate("document.getElementById('personal-event-date').value"), '2099-07-16');
     assert.equal(await page.evaluate("document.getElementById('personal-event-title').value"), 'Réponse perdue');
     assert.match(await page.text('#personal-event-message'), /15 Juillet 2099/);
+    await page.evaluate(`window.generationLiaisonSetLanguage('en');
+      window.savedCalendarRequest = window.planningRequest;
+      window.planningRequest = (path, options) => path.startsWith('/api/planning/calendar?')
+        ? Promise.resolve({ events: [{ scheduledAt: 'invalid' }] })
+        : window.savedCalendarRequest(path, options);`);
+    await page.click('#calendar-refresh');
+    await page.wait("document.getElementById('calendar-message').textContent === 'Unable to load the calendar.'");
+    assert.equal(await page.evaluate("document.getElementById('calendar-selected-day').children.length"), 0);
+    assert.equal(await page.evaluate("Boolean(document.getElementById('calendar-selected-day').dataset.calendarLoading)"), false);
+    assert.equal(await page.evaluate("document.getElementById('personal-event-title').value"), 'Réponse perdue');
+    assert.match(await page.text('#personal-event-message'), /July 15, 2099/);
+    await page.evaluate("window.planningRequest = window.savedCalendarRequest");
+    await page.click('#calendar-refresh');
+    await page.wait("document.getElementById('calendar-selected-day').textContent.includes('Réponse perdue')");
+    assert.equal(await page.evaluate('calendarDate'), '2099-07-15');
+    assert.equal(await page.evaluate('calendarView'), 'month');
     expectedEvents = 1;
   }
   const returned = await browser.page(`${baseUrl}/app-mobile.html#${hash}`,

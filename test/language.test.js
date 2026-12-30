@@ -2580,7 +2580,7 @@ test('English calendar loading and fallback error do not show stale appointments
   const context = {
     window: app.window, connectedUser: { id: 'senior' }, calendarDate: '2026-03-29',
     personalPickerMonth: '', uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, uncertainBirthday: null,
-    calendarView: 'week', calendarLoadId: 0,
+    calendarView: 'week', calendarLoadId: 0, calendarEvents: [{ scheduledAt: '2026-03-29T10:00:00Z' }],
     document: {
       getElementById: element,
       querySelectorAll: selector => selector.startsWith('#screen-agenda')
@@ -2629,6 +2629,42 @@ test('English calendar loading and fallback error do not show stale appointments
   app.window.generationLiaisonSetLanguage('fr');
   context.actualiserLangueAgenda();
   assert.equal(element('calendar-message').textContent, 'Votre réponse');
+  app.window.generationLiaisonSetLanguage('en');
+  let renders = 0;
+  context.renderCalendar = () => { renders++; };
+  for (const result of [null, {}, { events: null }, { events: {} }, { events: [null] },
+    { events: [{}] }, { events: [{ scheduledAt: null }] }, { events: [{ scheduledAt: '' }] },
+    { events: [{ scheduledAt: 'invalid' }] },
+    { events: [{ scheduledAt: '2026-03-29T10:00:00Z' }, { scheduledAt: 'invalid' }] }]) {
+    const invalidLoad = context.chargerCalendrier();
+    requests.at(-1).resolve(result);
+    await invalidLoad;
+    assert.equal(element('calendar-message').textContent, 'Unable to load the calendar.');
+    assert.equal(element('calendar-selected-day').dataset.calendarLoading, undefined);
+    assert.equal(element('calendar-selected-day').children.length, 0);
+    assert.equal(context.calendarEvents.length, 0);
+    assert.equal(renders, 0);
+  }
+  for (const events of [[], [{ scheduledAt: '2026-03-29T10:00:00Z' }]]) {
+    const validLoad = context.chargerCalendrier();
+    requests.at(-1).resolve({ events });
+    await validLoad;
+    assert.equal(element('calendar-message').textContent, '');
+    assert.equal(context.calendarEvents, events);
+    assert.equal(element('calendar-selected-day').dataset.calendarLoading, undefined);
+  }
+  assert.equal(renders, 2);
+  const staleLoad = context.chargerCalendrier();
+  const currentLoad = context.chargerCalendrier();
+  const latestId = element('calendar-selected-day').dataset.calendarLoading;
+  requests.at(-2).resolve({ events: [null] });
+  await staleLoad;
+  assert.equal(element('calendar-selected-day').dataset.calendarLoading, latestId);
+  assert.equal(element('calendar-message').textContent, 'Loading the calendar…');
+  requests.at(-1).resolve({ events: [] });
+  await currentLoad;
+  assert.equal(element('calendar-message').textContent, '');
+  assert.equal(renders, 3);
 });
 
 test('professional planning uses the Paris date and time when the browser is on a different day', async () => {
