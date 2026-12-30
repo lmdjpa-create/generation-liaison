@@ -4389,6 +4389,7 @@
         <button id="calendar-previous" type="button" aria-label="Période précédente">←</button>
         <button id="calendar-today" type="button">Aujourd’hui</button>
         <button id="calendar-next" type="button" aria-label="Période suivante">→</button>
+        <button id="calendar-refresh" type="button">Actualiser</button>
     </div>
     <h3 id="calendar-title" aria-live="polite"></h3>
     <p id="calendar-message" class="helper-text" aria-live="polite"></p>
@@ -4404,7 +4405,7 @@
         <summary>Explications sur l’agenda</summary>
         <div class="gl-help-bubble">
         <p class="helper-text">Les demandes de l’annuaire en attente sont indiquées séparément des rendez-vous confirmés. Les services sont affichés sur 30 minutes.</p>
-        <p class="helper-text">La suppression d’un rendez-vous personnel demande confirmation. Si le résultat d’un ajout ou d’une suppression ne peut pas être confirmé, vérifiez l’agenda avant de réessayer.</p>
+        <p class="helper-text">La suppression d’un rendez-vous personnel demande confirmation. Si le résultat d’un ajout ou d’une suppression ne peut pas être confirmé, utilisez Actualiser pour vérifier l’agenda avant de réessayer.</p>
         <p class="helper-text">Une validation est refusée si elle chevauche un rendez-vous confirmé ou un créneau d’annuaire déjà réservé dans l’application.</p>
         <p class="helper-text">Si l’intervenant l’active, les visites et services confirmés sont synchronisés avec un titre privé et sans nom. Une modification depuis Google nécessite l’accord de l’intervenant et de la personne accompagnée ou de son aidant.</p>
         </div>
@@ -17780,7 +17781,7 @@
     function actualiserAvertissementSuppressionAgenda() {
         const message = document.getElementById('calendar-message');
         const detail = message.dataset.calendarDeletionError;
-        const warning = window.generationLiaisonTranslate('Le résultat de la suppression n’a pas pu être confirmé. Sélectionnez à nouveau Jour, Semaine ou Mois pour vérifier avant de réessayer.');
+        const warning = window.generationLiaisonTranslate('Le résultat de la suppression n’a pas pu être confirmé. Utilisez Actualiser pour vérifier l’agenda avant de réessayer.');
         message.textContent = detail ? `${window.generationLiaisonTranslateError(detail)} ${warning}` : warning;
     }
 
@@ -23872,6 +23873,7 @@
         });
         document.getElementById('calendar-previous').addEventListener('click', () => decalerCalendrier(-1));
         document.getElementById('calendar-next').addEventListener('click', () => decalerCalendrier(1));
+        document.getElementById('calendar-refresh').addEventListener('click', () => chargerCalendrier());
         document.getElementById('calendar-today').addEventListener('click', () => {
             calendarDate = dateCheckinBienEtre();
             chargerCalendrier();

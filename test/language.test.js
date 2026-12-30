@@ -2227,10 +2227,10 @@ test('personal deletion confirms each event, guards rerenders and ignores stale 
   assert.equal(context.calendarLoadId, 1);
   assert.equal(remove.disabled, false);
   assert.equal(currentFocus, otherFocus);
-  assert.match(element('calendar-message').textContent, /Connection lost.*could not be confirmed.*Day, Week or Month/);
+  assert.match(element('calendar-message').textContent, /Connection lost.*could not be confirmed.*Use Refresh/);
   app.window.generationLiaisonSetLanguage('fr');
   context.actualiserLangueAgenda();
-  assert.match(element('calendar-message').textContent, /Connection lost.*pas pu être confirmé/);
+  assert.match(element('calendar-message').textContent, /Connection lost.*pas pu être confirmé.*Actualiser/);
   const second = remove.listeners.click();
   requests[1].reject({});
   await second;

@@ -5749,6 +5749,9 @@ async function verifyPublicOutingSaved(t, role) {
   assert.equal((await request(calendar, { user: other })).data.events.length, 0);
   let expectedEvents = 1;
   if (role === 'senior') {
+    await page.click('#calendar-week');
+    await page.wait("document.getElementById('calendar-week').getAttribute('aria-pressed') === 'true' && document.getElementById('calendar-selected-day').textContent.includes('Vide-grenier — Auch')");
+    const calendarState = await page.evaluate("({ date: calendarDate, view: calendarView, title: document.getElementById('calendar-title').textContent })");
     await page.evaluate(`window.confirm = text => { window.agendaConfirm = text; return true; };
       window.originalAgendaFetch = window.fetch;
       window.fetch = (...args) => {
@@ -5766,8 +5769,16 @@ async function verifyPublicOutingSaved(t, role) {
     assert.equal(await page.evaluate("document.querySelector('#calendar-selected-day button[data-personal-event-id]').disabled"), true);
     await page.evaluate("window.rejectAgendaDelete(new Error('Réseau interrompu')); window.fetch = window.originalAgendaFetch");
     await page.wait("document.getElementById('calendar-message').textContent.includes('n’a pas pu être confirmé')");
-    assert.match(await page.text('#calendar-message'), /Réseau interrompu/);
+    assert.match(await page.text('#calendar-message'), /Réseau interrompu.*Actualiser/);
     assert.equal(await page.evaluate("document.querySelector('#calendar-selected-day button[data-personal-event-id]').disabled"), false);
+    await db.query('UPDATE app_personal_events SET title = $1 WHERE id = $2', ['Vide-grenier actualisé', saved[0].id]);
+    await page.click('#calendar-refresh');
+    await page.wait("document.getElementById('calendar-selected-day').textContent.includes('Vide-grenier actualisé')");
+    assert.deepEqual(await page.evaluate("({ date: calendarDate, view: calendarView, title: document.getElementById('calendar-title').textContent })"), calendarState);
+    assert.equal(await page.evaluate("document.getElementById('calendar-week').getAttribute('aria-pressed')"), 'true');
+    await page.click('#calendar-selected-day button[data-personal-event-id]');
+    await page.wait("!document.getElementById('calendar-selected-day').textContent.includes('Vide-grenier actualisé')");
+    assert.equal((await request(calendar, { user })).data.events.length, 0);
     await page.fill('#personal-event-title', 'Réponse perdue');
     await page.evaluate(`window.originalAgendaFetch = window.fetch;
       window.fetch = async (...args) => {
@@ -5783,9 +5794,9 @@ async function verifyPublicOutingSaved(t, role) {
     assert.match(await page.text('#personal-event-message'), /15 Juillet 2099/);
     assert.equal(await page.evaluate("document.getElementById('personal-event-title').value"), 'Réponse perdue');
     const afterLostResponse = (await request(calendar, { user })).data.events;
-    assert.equal(afterLostResponse.length, 2);
+    assert.equal(afterLostResponse.length, 1);
     assert.ok(afterLostResponse.some(event => event.title === 'Réponse perdue'));
-    expectedEvents = 2;
+    expectedEvents = 1;
   }
   const returned = await browser.page(`${baseUrl}/app-mobile.html#${hash}`,
     "document.getElementById('public-event-offer')?.hidden === false && document.getElementById('screen-agenda')?.classList.contains('active')");
