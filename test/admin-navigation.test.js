@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const { test } = require('node:test');
 const { browserPath, launchBrowser } = require('../entraide-independante/test/browser-driver');
 
-test('care visit confirmations remain visible when dashboard refresh succeeds or fails', async () => {
+test('care visit creation confirmation remains visible when dashboard refresh succeeds or fails', async () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
   const start = source.indexOf('    let careSessionIdentity =');
   const end = source.indexOf('    let adminAccountsCache', start);
@@ -42,13 +42,7 @@ test('care visit confirmations remain visible when dashboard refresh succeeds or
     assert.equal(createStatus.isError, !refreshed);
     assert.equal(form.resetDone, true);
     assert.equal(button.disabled, false);
-    await context.updateCareVisit('id', '2027-06-16T10:00', 'pro', button);
-    const updateStatus = statuses.at(-1);
-    assert.match(updateStatus.message, /^Rendez-vous modifié\./);
-    assert.equal(updateStatus.message.includes('Utilisez Actualiser'), !refreshed);
-    assert.equal(updateStatus.isError, !refreshed);
-    assert.equal(button.disabled, false);
-    assert.deepEqual(requests.map(request => request.options.method), ['POST', 'PATCH']);
+    assert.deepEqual(requests.map(request => request.options.method), ['POST']);
   }
 });
 
@@ -77,6 +71,7 @@ test('uncertain care creation retains submitted details, protects drafts, and in
     document: { getElementById: id => nodes[id] },
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: (text, fallback) => text || fallback, confirm: () => allow },
     adminSessionToken: () => token, sessionStorage: { getItem: () => 'code' }, ADMIN_CODE_KEY: 'code',
+    clearCareVisitDrafts() {},
     adminFetch: () => { calls++; return new Promise(resolve => { resolveRequest = resolve; }); },
     readResponse: async response => { if (!response.ok) throw new Error('HTTP error'); return {}; },
     loadOverview: async () => true, formatDate: value => value,
@@ -258,6 +253,118 @@ test('care selectors and uncertain creation retain the submitted values in a bro
     await page.evaluate(`renderCareSelectors({ careRecipients: [], careProfessionals: [] })`);
     assert.equal(await page.evaluate("document.getElementById('care-recipient').value"), '');
     assert.equal(await page.evaluate("document.getElementById('care-professional').value"), '');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('care visit drafts survive refresh, conflicts and in-flight edits while stale sessions are isolated', {
+  skip: !browserPath, timeout: 60000
+}, async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const render = source.slice(source.indexOf('    const careVisitDrafts ='), source.indexOf('    function renderRedEvaluations('));
+  const update = source.slice(source.indexOf('    async function updateCareVisit('), source.indexOf('    let adminAccountsCache'));
+  const html = `<!doctype html><html><body><table><tbody id="visits-body"></tbody></table><p id="status"></p>
+    <script>
+      window.generationLiaisonTranslate = text => text;
+      window.generationLiaisonTranslateError = (text, fallback) => text || fallback;
+      let careSessionRevision = 0, token = 'first';
+      function currentCareSessionIdentity() { return token; }
+      function formatDate(value) { return value; }
+      function localDateTimeValue(value) { return new Date(value).toISOString().slice(0, 16); }
+      function addCell(row, value) { const cell = document.createElement('td'); cell.textContent = value; row.append(cell); }
+      function renderEmpty(tbody) { tbody.replaceChildren(); }
+      function setStatus(text) { document.getElementById('status').textContent = text; }
+      window.confirm = text => { window.promptText = text; return window.allow; };
+      window.allow = false; window.requests = [];
+      window.visit = { id: 'one', scheduledAt: '2027-06-15T10:00:00.000Z', assignedUserId: 'p1',
+        status: 'scheduled', acceptanceStatus: 'accepted', recipientName: 'Alice', professionalName: 'Nina',
+        organizationName: 'Equipe', visitType: 'Visite',
+        professionals: [{ id: 'p1', name: 'Nina', email: 'nina@example.test' },
+          { id: 'p2', name: 'Paul', email: 'paul@example.test' }] };
+      window.data = { permissions: { full: true }, careVisits: [window.visit] };
+      async function adminRequest(url, options) {
+        if (!options) return structuredClone(window.data);
+        window.requests.push(options.body);
+        await new Promise(resolve => { window.finishSave = resolve; });
+        window.visit.scheduledAt = options.body.scheduledAt;
+        window.visit.assignedUserId = options.body.assignedUserId;
+        window.visit.acceptanceStatus = 'pending';
+        return {};
+      }
+      async function loadOverview() { renderVisits(structuredClone(window.data.careVisits)); return window.refreshed !== false; }
+      ${render}
+      ${update}
+      renderVisits(structuredClone(window.data.careVisits));
+    </script></body></html>`;
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`, "document.querySelector('#visits-body input')");
+    await page.evaluate(`const input = document.querySelector('#visits-body input'); input.focus();
+      input.value = '2027-06-16T10:00'; input.dispatchEvent(new Event('input', { bubbles: true }));
+      window.visit.scheduledAt = '2027-06-17T10:00:00.000Z'; window.visit.professionalName = 'Paul';
+      window.visit.assignedUserId = 'p2'; window.visit.acceptanceStatus = 'declined';
+      renderVisits(structuredClone(window.data.careVisits));`);
+    assert.equal(await page.evaluate("document.activeElement.tagName"), 'INPUT');
+    assert.equal(await page.evaluate("document.querySelector('#visits-body input').value"), '2027-06-16T10:00');
+    assert.match(await page.text('[data-care-server-change]'), /2027-06-17.*Paul.*Refusé/);
+    await page.evaluate("document.activeElement.blur()");
+    await page.wait("!careVisitsRenderPending");
+    await page.click('#visits-body button');
+    await page.wait("typeof window.promptText === 'string'");
+    assert.match(await page.evaluate('window.promptText'), /2027-06-17.*Paul.*Refusé/);
+    assert.equal(await page.evaluate('window.requests.length'), 0);
+    await page.evaluate(`window.allow = true; document.querySelector('#visits-body button').click()`);
+    await page.wait("typeof window.finishSave === 'function'");
+    await page.evaluate(`{ const input = document.querySelector('#visits-body input'); input.value = '2027-06-18T10:00';
+      input.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#visits-body button').click(); }`);
+    assert.equal(await page.evaluate('window.requests.length'), 1);
+    await page.evaluate('window.refreshed = false; window.finishSave()');
+    await page.wait("document.getElementById('status').textContent.includes('Rendez-vous modifié.')");
+    assert.match(await page.text('#status'), /Le tableau de bord n’a pas pu être actualisé/);
+    await page.evaluate('window.refreshed = true');
+    assert.equal(await page.evaluate("document.querySelector('#visits-body input').value"), '2027-06-18T10:00');
+    assert.equal(await page.evaluate("document.querySelector('#visits-body select').value"), 'p1');
+    await page.evaluate(`window.visit.professionals = window.visit.professionals.filter(p => p.id !== 'p1');
+      renderVisits(structuredClone(window.data.careVisits));`);
+    await page.wait("document.querySelector('#visits-body select').value === ''");
+    await page.click('#visits-body button');
+    assert.match(await page.text('#status'), /Choisissez une date et un intervenant/);
+    assert.equal(await page.evaluate('window.requests.length'), 1);
+    await page.evaluate(`document.querySelector('#visits-body input').focus();
+      window.visit.acceptanceStatus = 'cancelled'; renderVisits(structuredClone(window.data.careVisits));`);
+    assert.equal(await page.evaluate("document.querySelector('#visits-body button')"), null);
+    assert.equal(await page.evaluate('careVisitDrafts.size'), 0);
+    await page.evaluate(`window.visit.acceptanceStatus = 'pending'; renderVisits(structuredClone(window.data.careVisits));
+      document.querySelector('#visits-body input').focus();
+      document.querySelector('#visits-body input').value = '2027-06-21T10:00';
+      document.querySelector('#visits-body input').dispatchEvent(new Event('input', { bubbles: true }));
+      renderVisits([]);`);
+    assert.equal(await page.evaluate('careVisitDrafts.size'), 0);
+    assert.equal(await page.evaluate("document.querySelector('#visits-body tr')"), null);
+    await page.evaluate(`renderVisits(structuredClone(window.data.careVisits));
+      document.querySelector('#visits-body select').value = 'p2';
+      document.querySelector('#visits-body select').dispatchEvent(new Event('change', { bubbles: true }));
+      document.querySelector('#visits-body input').value = '2027-06-22T10:00';
+      document.querySelector('#visits-body input').dispatchEvent(new Event('input', { bubbles: true }));
+      window.data.permissions.full = false; document.querySelector('#visits-body button').click();`);
+    await page.wait("document.getElementById('status').textContent.includes('n’est plus modifiable')");
+    assert.equal(await page.evaluate('careVisitDrafts.size'), 0);
+    assert.equal(await page.evaluate('window.requests.length'), 1);
+    await page.evaluate("window.data.permissions.full = true");
+    await page.evaluate(`window.visit.acceptanceStatus = 'pending'; window.visit.professionals.push({ id: 'p1', name: 'Nina', email: 'n' });
+      renderVisits(structuredClone(window.data.careVisits));
+      document.querySelector('#visits-body input').value = '2027-06-20T10:00';
+      document.querySelector('#visits-body input').dispatchEvent(new Event('input', { bubbles: true }));
+      window.finishSave = undefined; document.querySelector('#visits-body button').click();`);
+    await page.wait("typeof window.finishSave === 'function'");
+    await page.evaluate(`careSessionRevision++; token = 'second'; clearCareVisitDrafts();
+      document.getElementById('status').textContent = 'nouvelle session'; window.finishSave();`);
+    await page.wait("window.requests.length === 2");
+    await page.evaluate('new Promise(resolve => setTimeout(resolve, 50))');
+    assert.equal(await page.text('#status'), 'nouvelle session');
+    assert.equal(await page.evaluate('careVisitDrafts.size'), 0);
+    assert.equal(await page.evaluate("document.querySelector('#visits-body tr')"), null);
   } finally {
     await browser.close();
   }

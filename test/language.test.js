@@ -4321,6 +4321,16 @@ test('uncertain administrator care visit messages are translated', () => {
     'The appointment creation for {recipient} with {professional} on {date} could not be confirmed. Use Refresh to check the list before trying again.');
 });
 
+test('administrator care visit conflict and availability messages are translated', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('Rendez-vous modifié depuis votre saisie : {date}, {professional}, {status}. Vérifiez vos modifications avant de les enregistrer.'),
+    'The appointment has changed since you began editing: {date}, {professional}, {status}. Check your changes before saving.');
+  assert.equal(translate('Ce rendez-vous a changé depuis votre saisie : {date} · {professional} · {status}. Voulez-vous quand même enregistrer vos modifications ?'),
+    'The appointment has changed since you began editing: {date} · {professional} · {status}. Save your changes anyway?');
+  assert.equal(translate('L’intervenant choisi n’est plus disponible. Choisissez un autre intervenant.'),
+    'The selected professional is no longer available. Choose another professional.');
+});
+
 test('changing caregiver context preserves pending personal form results without reloading the new calendar', async () => {
   const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
   for (const outcome of ['appointment saved', 'appointment uncertain', 'birthday saved', 'birthday error']) {

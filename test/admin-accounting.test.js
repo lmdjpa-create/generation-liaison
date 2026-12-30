@@ -123,6 +123,9 @@ test('background dashboard refreshes preserve the current status on success and 
     const months = [{ month: '2020-01', sales: 3, rentals: 2 }];
     const context = {
       adminPermissions: {},
+      careSessionRevision: 0,
+      currentCareSessionIdentity: () => 'session',
+      clearCareVisitDrafts() {},
       adminCan: () => false,
       adminRequest: async () => {
         if (fail) throw new Error('offline');
