@@ -5757,7 +5757,9 @@ async function verifyPublicOutingSaved(t, role) {
     await page.click('#calendar-week');
     await page.wait("document.getElementById('calendar-week').getAttribute('aria-pressed') === 'true' && document.getElementById('calendar-selected-day').textContent.includes('Vide-grenier — Auch')");
     const calendarState = await page.evaluate("({ date: calendarDate, view: calendarView, title: document.getElementById('calendar-title').textContent })");
-    await page.evaluate(`window.confirm = text => { window.agendaConfirm = text; return true; };
+    await page.evaluate(`calendarEvents.push({ ...calendarEvents.find(event => event.title === 'Vide-grenier — Auch'), id: 'test-other-event', title: 'Autre rendez-vous' });
+      renderCalendar();
+      window.confirm = text => { window.agendaConfirm = text; return true; };
       window.originalAgendaFetch = window.fetch;
       window.fetch = (...args) => {
         if (String(args[0]).includes('/api/agenda/events/') && args[1]?.method === 'DELETE') {
@@ -5774,10 +5776,18 @@ async function verifyPublicOutingSaved(t, role) {
     assert.equal(await page.text('#calendar-selected-day button[data-personal-event-id]'), 'Suppression en cours…');
     await page.evaluate('renderCalendar()');
     assert.equal(await page.evaluate("(() => { const button = document.querySelector('#calendar-selected-day button[data-personal-event-id]'); return button.disabled && button.getAttribute('aria-busy') === 'true' && button.textContent === 'Suppression en cours…'; })()"), true);
+    await page.evaluate("document.querySelector('#calendar-selected-day button[data-personal-event-id=\"test-other-event\"]').focus()");
     await page.evaluate("window.rejectAgendaDelete(new Error('Réseau interrompu')); window.fetch = window.originalAgendaFetch");
     await page.wait("document.getElementById('calendar-message').textContent.includes('n’a pas pu être confirmé')");
     assert.match(await page.text('#calendar-message'), /Réseau interrompu.*Actualiser/);
     assert.equal(await page.evaluate("document.querySelector('#calendar-selected-day button[data-personal-event-id]').disabled"), false);
+    assert.equal(await page.evaluate("document.activeElement.dataset.personalEventId"), 'test-other-event');
+    assert.equal(await page.evaluate(`(() => {
+      const ack = document.querySelector('#calendar-selected-day button[data-deletion-ack]');
+      const remove = document.querySelector('#calendar-selected-day button[data-personal-event-id="${saved[0].id}"]');
+      return !!ack && ack.getAttribute('aria-describedby') === remove.getAttribute('aria-describedby') &&
+        !!document.getElementById(ack.getAttribute('aria-describedby'));
+    })()`), true);
     await db.query('UPDATE app_personal_events SET title = $1 WHERE id = $2', ['Vide-grenier actualisé', saved[0].id]);
     await page.click('#calendar-refresh');
     await page.wait("document.getElementById('calendar-selected-day').textContent.includes('Vide-grenier actualisé')");
@@ -5824,6 +5834,20 @@ async function verifyPublicOutingSaved(t, role) {
     assert.match(await page.evaluate('window.retryQuestion'), /vérifié l’agenda/);
     assert.equal(await page.evaluate('window.retryPosts'), 0);
     assert.match(await page.text('#personal-event-message'), /15 Juillet 2099/);
+    await page.evaluate(`window.confirm = () => true;
+      window.fetch = (...args) => String(args[0]).endsWith('/api/agenda/events') && args[1]?.method === 'POST'
+        ? new Promise(resolve => { window.releaseRetry = () => resolve(new Response(JSON.stringify({ error: 'Conflict' }), { status: 409, headers: { 'Content-Type': 'application/json' } })); })
+        : window.originalAgendaFetch(...args);`);
+    await page.click('#personal-event-form button[type=submit]');
+    await page.wait("typeof window.releaseRetry === 'function'");
+    assert.match(await page.text('#personal-event-message'), /Enregistrement en cours.*15 Juillet 2099/);
+    await page.evaluate("window.generationLiaisonSetLanguage('en')");
+    assert.match(await page.text('#personal-event-message'), /Saving.*July 15, 2099/);
+    await page.evaluate("window.releaseRetry()");
+    await page.wait("!document.querySelector('#personal-event-form button[type=submit]').disabled");
+    assert.match(await page.text('#personal-event-message'), /July 15, 2099/);
+    assert.equal((await request(calendar, { user })).data.events.length, 1);
+    await page.evaluate("window.generationLiaisonSetLanguage('fr')");
     await page.evaluate(`document.getElementById('personal-event-date').value = '2099-07-16';
       actualiserJourRendezVousSaisi();
       definirVueCalendrier('month');
@@ -5985,6 +6009,10 @@ test('a lost birthday response retains submitted details and prevents an acciden
   await page.fill('#birthday-name', 'Alice');
   await page.click('#birthday-form button[type=submit]');
   await page.wait("typeof window.releaseBirthday === 'function'", 30000);
+  assert.match(await page.text('#birthday-message'), /Enregistrement en cours/);
+  await page.evaluate("window.generationLiaisonSetLanguage('en')");
+  assert.match(await page.text('#birthday-message'), /Saving/);
+  await page.evaluate("window.generationLiaisonSetLanguage('fr')");
   await page.fill('#birthday-name', 'Bob');
   await page.evaluate("document.getElementById('birthday-date').value = '2001-01-01'; window.releaseBirthday()");
   await page.wait("document.getElementById('birthday-message').textContent.includes('n’a pas pu être confirmé')", 30000);

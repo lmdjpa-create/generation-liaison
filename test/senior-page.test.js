@@ -2389,7 +2389,7 @@ test('birthday form submits the birth date and keeps it when saving fails', asyn
     'birthday-calendar-details': { open: true },
     'birthday-picker-year': { disabled: false },
     'birthday-view-date': { hidden: true },
-    'birthday-message': { textContent: '' }
+    'birthday-message': { textContent: '', dataset: {} }
   };
   const birthdayButton = { disabled: false };
   const context = {
@@ -2398,6 +2398,7 @@ test('birthday form submits the birth date and keeps it when saving fails', asyn
     planningRequest: async (url, options) => {
       submitted = { url, options };
       if (fail) throw new Error('Erreur de sauvegarde');
+      return { id: 'saved' };
     },
     definirMessageFormulaireAgenda: (element, text) => { element.textContent = text; },
     afficherErreurFormulaireAgenda: (element, error, fallback) => { element.textContent = error.message || fallback; },

@@ -17516,11 +17516,15 @@
                     timeZone: 'Europe/Paris', dateStyle: 'medium', timeStyle: 'short'
                 })} · ${event.durationMinutes} min`;
                 const uncertainDeletion = calendarUncertainDeletions.get(event.id);
+                const deletionWarningId = `calendar-deletion-warning-${event.id}`;
                 if (uncertainDeletion === calendarSessionRevision) {
-                    details.append(makeTextElement('p', window.generationLiaisonTranslate('Le résultat de la suppression n’a pas pu être confirmé. Utilisez Actualiser pour vérifier l’agenda avant de réessayer.'), 'helper-text'));
+                    const deletionWarning = makeTextElement('p', window.generationLiaisonTranslate('Le résultat de la suppression n’a pas pu être confirmé. Utilisez Actualiser pour vérifier l’agenda avant de réessayer.'), 'helper-text');
+                    deletionWarning.id = deletionWarningId;
+                    details.append(deletionWarning);
                     const acknowledge = document.createElement('button');
                     acknowledge.type = 'button';
                     acknowledge.dataset.deletionAck = event.id;
+                    acknowledge.setAttribute('aria-describedby', deletionWarningId);
                     acknowledge.textContent = window.generationLiaisonTranslate('J’ai vérifié');
                     acknowledge.setAttribute('aria-label', window.generationLiaisonTranslate('Confirmer la vérification du rendez-vous « {title} »').replace('{title}', () => event.title));
                     const pendingAck = calendarPendingDeletions.get(event.id);
@@ -17544,11 +17548,13 @@
                 const remove = document.createElement('button');
                 remove.type = 'button';
                 const removalSessionRevision = calendarSessionRevision;
+                remove.dataset.deletionEvent = event.id;
                 remove.dataset.deletionLabel = event.recurrence && event.recurrence !== 'none'
                     ? 'Supprimer tous les rendez-vous de cette série' : 'Supprimer ce rendez-vous';
                 remove.textContent = window.generationLiaisonTranslate(remove.dataset.deletionLabel);
                 remove.setAttribute('aria-label', window.generationLiaisonTranslate(event.recurrence && event.recurrence !== 'none'
                     ? 'Supprimer tous les rendez-vous de la série « {title} »' : 'Supprimer le rendez-vous « {title} »').replace('{title}', () => event.title));
+                if (uncertainDeletion === calendarSessionRevision) remove.setAttribute('aria-describedby', deletionWarningId);
                 remove.dataset.personalEventId = event.id;
                 const activeDeletion = calendarPendingDeletions.get(event.id);
                 if (activeDeletion?.sessionRevision === calendarSessionRevision) {
@@ -17578,7 +17584,8 @@
                     remove.textContent = window.generationLiaisonTranslate('Suppression en cours…');
                     remove.setAttribute('aria-busy', 'true');
                     try {
-                        await planningRequest(`/api/agenda/events/${event.id}`, { method: 'DELETE' });
+                        const result = await planningRequest(`/api/agenda/events/${event.id}`, { method: 'DELETE' });
+                        if (result?.deleted !== true) throw new Error('Impossible de supprimer le rendez-vous.');
                         if (pending.sessionRevision === calendarSessionRevision) calendarUncertainDeletions.delete(event.id);
                         if (revision === calendarRevision) {
                             chargerCalendrier();
@@ -17594,7 +17601,6 @@
                             actualiserAvertissementSuppressionAgenda();
                             message.dataset.deletionId = event.id;
                             message.dataset.deletionSession = String(pending.sessionRevision);
-                            renderCalendar();
                         }
                     } finally {
                         if (calendarPendingDeletions.get(event.id) === pending) calendarPendingDeletions.delete(event.id);
@@ -17605,6 +17611,18 @@
                                 button.setAttribute('aria-busy', 'false');
                             }
                         });
+                        if (pending.sessionRevision === calendarSessionRevision &&
+                            calendarUncertainDeletions.get(event.id) === calendarSessionRevision) {
+                            const activeDeletionEvent = document.activeElement?.dataset?.deletionEvent;
+                            const activeAcknowledgment = document.activeElement?.dataset?.deletionAck;
+                            renderCalendar();
+                            if (activeDeletionEvent || activeAcknowledgment) {
+                                const replacement = [...details.children].find(button => !button.disabled &&
+                                    (activeDeletionEvent ? button.dataset?.deletionEvent === activeDeletionEvent
+                                        : button.dataset?.deletionAck === activeAcknowledgment));
+                                replacement?.focus({ preventScroll: true });
+                            }
+                        }
                     }
                 });
                 details.append(remove);
@@ -17625,7 +17643,9 @@
 
     function actualiserLangueAgenda() {
         if (uncertainPersonalEventActive) actualiserAvertissementAjoutAgenda();
+        else if (document.getElementById('personal-event-message').dataset.agendaSaving) definirMessageFormulaireAgenda(document.getElementById('personal-event-message'), 'Enregistrement en cours. Patientez.', true);
         if (uncertainBirthday) actualiserAvertissementAnniversaire();
+        else if (document.getElementById('birthday-message').dataset.agendaSaving) definirMessageFormulaireAgenda(document.getElementById('birthday-message'), 'Enregistrement en cours. Patientez.', true);
         if (document.getElementById('calendar-message').dataset.calendarDeletionError !== undefined) actualiserAvertissementSuppressionAgenda();
         const title = document.getElementById('calendar-title');
         if (title.dataset.agendaFormTranslation) {
@@ -17705,6 +17725,8 @@
             document.getElementById('birthday-picker-year').disabled = true;
             document.getElementById('birthday-calendar-details').open = false;
             actualiserJourAnniversaire();
+            delete document.getElementById('personal-event-message').dataset.agendaSaving;
+            delete document.getElementById('birthday-message').dataset.agendaSaving;
             definirMessageFormulaireAgenda(document.getElementById('personal-event-message'), '', false);
             definirMessageFormulaireAgenda(document.getElementById('birthday-message'), '', false);
         }
@@ -17870,8 +17892,9 @@
             ? window.generationLiaisonTranslate('Le résultat de l’ajout n’a pas pu être confirmé. Vérifiez l’agenda à la date du {date} avant de réessayer.').replace('{date}',
                 window.generationLiaisonFormatDate(date, { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }))
             : window.generationLiaisonTranslate('Le résultat de l’ajout n’a pas pu être confirmé. Vérifiez l’agenda avant de réessayer.');
-        definirMessageFormulaireAgenda(document.getElementById('personal-event-message'),
-            warning, false);
+        const message = document.getElementById('personal-event-message');
+        definirMessageFormulaireAgenda(message,
+            message.dataset.agendaSaving ? `${window.generationLiaisonTranslate('Enregistrement en cours. Patientez.')} ${warning}` : warning, false);
         document.getElementById('personal-event-view-date').hidden = !valid;
     }
 
@@ -17883,7 +17906,9 @@
             : birthDate;
         const warning = window.generationLiaisonTranslate('Le résultat de l’ajout de l’anniversaire de {name}, né(e) le {date}, n’a pas pu être confirmé. Vérifiez l’agenda autour de sa date anniversaire cette année avant de réessayer.')
             .replace(/\{(name|date)\}/g, (_, key) => key === 'name' ? name : date);
-        definirMessageFormulaireAgenda(document.getElementById('birthday-message'), warning, false);
+        const message = document.getElementById('birthday-message');
+        definirMessageFormulaireAgenda(message,
+            message.dataset.agendaSaving ? `${window.generationLiaisonTranslate('Enregistrement en cours. Patientez.')} ${warning}` : warning, false);
         document.getElementById('birthday-view-date').hidden = !dateSortieValide(birthDate);
     }
 
@@ -23894,7 +23919,10 @@
                 const draftFields = ['personal-event-title', 'personal-event-date', 'personal-event-time',
                     'personal-event-start', 'personal-event-duration', 'personal-event-recurrence', 'personal-event-reminder'];
                 const draftValues = draftFields.map(id => document.getElementById(id).value);
-                await planningRequest('/api/agenda/events', { method: 'POST', onSent: () => { requestSent = true; }, body: {
+                message.dataset.agendaSaving = 'true';
+                definirMessageFormulaireAgenda(message, 'Enregistrement en cours. Patientez.', true);
+                if (uncertainPersonalEventActive) actualiserAvertissementAjoutAgenda();
+                const result = await planningRequest('/api/agenda/events', { method: 'POST', onSent: () => { requestSent = true; }, body: {
                     title,
                     start: startValue,
                     durationMinutes: Number(document.getElementById('personal-event-duration').value),
@@ -23903,6 +23931,8 @@
                         ? Number(document.getElementById('personal-event-reminder').value) : null
                 } });
                 if (sessionRevision !== calendarSessionRevision) return;
+                delete message.dataset.agendaSaving;
+                if (typeof result?.id !== 'string' || !result.id.trim()) throw new Error('Impossible d’enregistrer le rendez-vous.');
                 uncertainPersonalEventDate = '';
                 uncertainPersonalEventActive = false;
                 document.getElementById('personal-event-view-date').hidden = true;
@@ -23919,6 +23949,7 @@
                 }
             } catch (error) {
                 if (sessionRevision !== calendarSessionRevision) return;
+                delete message.dataset.agendaSaving;
                 if (requestSent && (!Number.isInteger(error?.status) || error.status >= 500 || error.status < 400 || error.status === 408 || error.status === 429)) {
                     uncertainPersonalEventDate = sentDate;
                     uncertainPersonalEventActive = true;
@@ -23936,7 +23967,10 @@
                     'Choisissez une répétition valide.', 'Choisissez un délai de rappel valide.', 'Impossible d’enregistrer le rendez-vous.'
                 ]);
             } finally {
-                if (sessionRevision === calendarSessionRevision) button.disabled = false;
+                if (sessionRevision === calendarSessionRevision) {
+                    delete message.dataset.agendaSaving;
+                    button.disabled = false;
+                }
             }
         });
         document.getElementById('personal-event-form').addEventListener('input', () => { personalEventDraftRevision++; });
@@ -23965,11 +23999,16 @@
                 const birthDate = document.getElementById('birthday-date').value;
                 const draftRevision = birthdayDraftRevision;
                 submitted = { name, birthDate };
-                await planningRequest('/api/agenda/birthdays', { method: 'POST', onSent: () => { requestSent = true; }, body: {
+                message.dataset.agendaSaving = 'true';
+                definirMessageFormulaireAgenda(message, 'Enregistrement en cours. Patientez.', true);
+                if (uncertainBirthday) actualiserAvertissementAnniversaire();
+                const result = await planningRequest('/api/agenda/birthdays', { method: 'POST', onSent: () => { requestSent = true; }, body: {
                     name,
                     birthDate
                 } });
                 if (sessionRevision !== calendarSessionRevision) return;
+                delete message.dataset.agendaSaving;
+                if (typeof result?.id !== 'string' || !result.id.trim()) throw new Error('Impossible d’enregistrer l’anniversaire.');
                 uncertainBirthday = null;
                 document.getElementById('birthday-view-date').hidden = true;
                 definirMessageFormulaireAgenda(message, 'Anniversaire ajouté. Un rappel est prévu le jour même si le service est disponible.', true);
@@ -23983,6 +24022,7 @@
                 if (revision === calendarRevision) chargerCalendrier();
             } catch (error) {
                 if (sessionRevision !== calendarSessionRevision) return;
+                delete message.dataset.agendaSaving;
                 if (requestSent && (!Number.isInteger(error?.status) || error.status >= 500 || error.status < 400 || error.status === 408 || error.status === 429)) {
                     uncertainBirthday = submitted;
                     actualiserAvertissementAnniversaire();
@@ -23997,7 +24037,10 @@
                     'Choisissez une date de naissance valide, pas dans le futur.', 'Impossible d’enregistrer l’anniversaire.'
                 ]);
             } finally {
-                if (sessionRevision === calendarSessionRevision) button.disabled = false;
+                if (sessionRevision === calendarSessionRevision) {
+                    delete message.dataset.agendaSaving;
+                    button.disabled = false;
+                }
             }
         });
         document.getElementById('planning-next-day').addEventListener('click', () => decalerJourPlanning(1));
