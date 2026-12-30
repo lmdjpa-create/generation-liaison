@@ -1816,6 +1816,7 @@ test('public outings require a confirmed date and time before preparing a person
   let allowed = false;
   const context = {
     connectedUser: { id: 'one', role: 'senior' },
+    personalEventDraftRevision: 0,
     document: { getElementById: element, querySelector: element },
     window: {
       location, history: { replaceState() { location.hash = ''; } },
@@ -1865,9 +1866,11 @@ test('public outings require a confirmed date and time before preparing a person
   assert.equal(element('personal-event-start').value, '2027-06-15T14:30');
   assert.equal(element('personal-event-recurrence').value, 'none');
   assert.equal(element('personal-event-duration').value, '90');
+  assert.equal(context.personalEventDraftRevision, 1);
   assert.equal(element('public-event-offer').hidden, true);
   assert.equal(location.hash, '');
   assert.match(element('personal-event-message').textContent, /avant de cliquer sur Ajouter/);
+  assert.doesNotMatch(element('personal-event-message').textContent, /durée/u);
 
   location.hash = `#${new URLSearchParams({ sortie: '1', titre: 'x'.repeat(119) + '😀fin', commune: 'Auch', jour: '2027-06-15' })}`;
   context.proposerSortiePublique();

@@ -2106,6 +2106,7 @@ test('English calendar translates dates, empty states and deletion confirmation'
     append(...items) { this.children.push(...items); },
     replaceChildren(...items) { this.children = items; },
     setAttribute(name, value) { this.attrs[name] = value; },
+    removeAttribute(name) { delete this.attrs[name]; },
     addEventListener(event, callback) { this.listeners[event] = callback; }
   });
   const elements = {};
@@ -2182,9 +2183,11 @@ test('formatted dates capitalize French weekdays and months without changing Eng
   }), 'Sunday, January 10, 2027');
 });
 
-test('personal agenda event entry previews its weekday in the selected language', () => {
+test('personal agenda event entry shows the selected date only on the date button', () => {
   const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
-  assert.match(page, /#personal-event-weekday\s*\{[^}]*border:\s*1px solid #17684f;[^}]*background:\s*#e6f4ee;[^}]*font-weight:\s*700;/u);
+  const form = page.slice(page.indexOf('<form id="personal-event-form">'), page.indexOf('</form>', page.indexOf('<form id="personal-event-form">')));
+  assert.doesNotMatch(form, /personal-event-weekday|Saisissez l’heure de Paris|Durée en minutes/u);
+  assert.match(form, /<input id="personal-event-duration" type="hidden" value="60">/u);
   assert.match(page, /#personal-event-date-button,\s*#personal-event-time\s*\{[^}]*border:\s*2px solid #33779d;[^}]*background:\s*#eaf4fb;/u);
   assert.equal((page.match(/:is\(#personal-event-datepicker, #birthday-datepicker, #agenda-calendar-details\)\[data-month="\d+"\]/gu) || []).length, 12);
   assert.match(page, /id="personal-event-datepicker" role="dialog"/u);
@@ -2195,8 +2198,11 @@ test('personal agenda event entry previews its weekday in the selected language'
     'personal-event-date': { value: '2026-03-29' },
     'personal-event-time': { value: '09:00' },
     'personal-event-start': { value: '' },
-    'personal-event-date-button': { textContent: '' },
-    'personal-event-weekday': { textContent: '', hidden: true }
+    'personal-event-date-button': {
+      textContent: '', attrs: {},
+      setAttribute(name, value) { this.attrs[name] = value; },
+      removeAttribute(name) { delete this.attrs[name]; }
+    }
   };
   const context = {
     document: { getElementById: id => fields[id] },
@@ -2206,19 +2212,19 @@ test('personal agenda event entry previews its weekday in the selected language'
   };
   vm.runInNewContext(page.slice(start, end), context);
   context.actualiserJourRendezVousSaisi();
-  assert.equal(fields['personal-event-weekday'].hidden, false);
-  assert.match(fields['personal-event-weekday'].textContent, /Dimanche 29 Mars 2026/u);
-  assert.match(fields['personal-event-weekday'].textContent, /09:00/u);
+  assert.match(fields['personal-event-date-button'].textContent, /Dimanche 29 Mars 2026/u);
+  assert.match(fields['personal-event-date-button'].attrs['aria-label'], /Dimanche 29 Mars 2026/u);
   assert.equal(fields['personal-event-start'].value, '2026-03-29T09:00');
 
   context.window = setup('en').window;
   context.actualiserJourRendezVousSaisi();
-  assert.match(fields['personal-event-weekday'].textContent, /Sunday, March 29, 2026/u);
+  assert.match(fields['personal-event-date-button'].textContent, /Sunday, March 29, 2026/u);
 
   fields['personal-event-date'].value = '2026-02-31';
   context.actualiserJourRendezVousSaisi();
-  assert.equal(fields['personal-event-weekday'].textContent, '');
-  assert.equal(fields['personal-event-weekday'].hidden, true);
+  assert.equal(fields['personal-event-date-button'].textContent, 'Choose a date');
+  assert.equal(fields['personal-event-start'].value, '');
+  assert.equal(fields['personal-event-date-button'].attrs['aria-label'], undefined);
 });
 
 test('personal agenda date picker applies each month color and saves its selected date', () => {
@@ -2231,6 +2237,7 @@ test('personal agenda date picker applies each month color and saves its selecte
     append(child) { this.children.push(child); },
     replaceChildren(...children) { this.children = children; },
     setAttribute(name, value) { this.attrs[name] = value; },
+    removeAttribute(name) { delete this.attrs[name]; },
     addEventListener(name, callback) { this.listeners[name] = callback; },
     focus() { this.focused = true; }
   });
@@ -2243,7 +2250,7 @@ test('personal agenda date picker applies each month color and saves its selecte
     document: { getElementById: element, createElement: node },
     makeTextElement: (tag, text, className) => Object.assign(node(), { tag, textContent: text, className }),
     dateCheckinBienEtre: () => '2027-01-01',
-    personalPickerMonth: '2027-01',
+    personalPickerMonth: '2027-01', personalEventDraftRevision: 0,
     Intl,
     Date
   };
@@ -2264,7 +2271,8 @@ test('personal agenda date picker applies each month color and saves its selecte
   day.listeners.click();
   assert.equal(element('personal-event-date').value, '2027-01-10');
   assert.equal(element('personal-event-start').value, '2027-01-10T10:00');
-  assert.equal(element('personal-event-weekday').textContent, 'Sunday, January 10, 2027 · 10:00');
+  assert.equal(element('personal-event-date-button').textContent, 'Sunday, January 10, 2027');
+  assert.match(element('personal-event-date-button').attrs['aria-label'], /Sunday, January 10, 2027/u);
   assert.equal(element('personal-event-datepicker').hidden, true);
 });
 
@@ -2322,6 +2330,7 @@ test('English calendar loading and fallback error do not show stale appointments
   const element = id => elements[id] ||= {
     hidden: false, textContent: '', dataset: {}, children: ['previous appointment'],
     classList: { contains: () => true },
+    removeAttribute() {},
     replaceChildren() { this.children = []; }
   };
   element('personal-event-datepicker').hidden = true;
@@ -3321,7 +3330,7 @@ test('calendar reset removes private data and invalidates a request from a previ
     dataset: { owner: 'alice', googleSettingsTranslation: 'old', enabled: 'true' },
     textContent: 'Private information', hidden: false, disabled: false, children: ['Private information'],
     button: { disabled: true }, querySelector() { return this.button; },
-    setAttribute() {},
+    setAttribute() {}, removeAttribute() {},
     replaceChildren(...items) { this.children = items; },
     reset() { this.resetCount = (this.resetCount || 0) + 1; }
   };
@@ -3349,8 +3358,10 @@ test('calendar reset removes private data and invalidates a request from a previ
     extract('    async function chargerCalendrier()', '    async function chargerModificationsGoogle()'), context
   );
   const loading = context.chargerCalendrier();
+  element('personal-event-duration').value = '90';
   context.reinitialiserCalendrier(true);
   assert.equal(element('personal-event-form').resetCount, 1);
+  assert.equal(element('personal-event-duration').value, '60');
   assert.equal(element('birthday-form').resetCount, 1);
   assert.equal(element('calendar-week-summary').hidden, true);
   assert.equal(element('calendar-google-settings').hidden, true);
@@ -3872,7 +3883,7 @@ test('appointment and birthday messages translate without altering entered detai
   const requests = [];
   let refreshes = 0;
   const context = {
-    window: app.window, connectedUser: { id: 'senior' }, calendarDate: null, calendarRevision: 0,
+    window: app.window, connectedUser: { id: 'senior' }, calendarDate: null, calendarRevision: 0, personalEventDraftRevision: 0,
     actualiserJourRendezVousSaisi() {}, renderPersonalEventDatePicker() {}, actualiserJourAnniversaire() {},
     document: {
       getElementById: element,
@@ -3903,6 +3914,8 @@ test('appointment and birthday messages translate without altering entered detai
   assert.equal(requests[0].url, '/api/agenda/events');
   assert.equal(requests[0].options.body.title, 'Votre réponse');
   assert.equal(requests[0].options.body.start, '2026-03-29T03:30');
+  assert.equal(requests[0].options.body.durationMinutes, 30);
+  assert.equal(element('personal-event-duration').value, '60');
   assert.equal(requests[0].options.body.recurrence, 'weekly');
   assert.equal(context.calendarDate, '2026-03-29');
   assert.equal(element('personal-event-message').textContent, 'Appointment added.');
@@ -3930,9 +3943,11 @@ test('appointment and birthday messages translate without altering entered detai
   assert.equal(element('birthday-message').textContent, 'Votre réponse');
   assert.equal(refreshes, 2);
   element('agenda-calendar-details').open = false;
+  element('personal-event-duration').value = '90';
   failure = new Error('Impossible d’enregistrer le rendez-vous.');
   await submit('personal-event-form');
   assert.equal(element('agenda-calendar-details').open, false);
+  assert.equal(element('personal-event-duration').value, '90');
   assert.equal(refreshes, 2);
 });
 
@@ -3951,7 +3966,7 @@ test('late appointment and birthday submissions cannot update another calendar s
   let finishRequest;
   let refreshes = 0;
   const context = {
-    calendarRevision: 0, calendarDate: 'new-session',
+    calendarRevision: 0, calendarDate: 'new-session', personalEventDraftRevision: 0,
     document: { getElementById: element },
     planningRequest: () => new Promise(resolve => { finishRequest = resolve; }),
     chargerCalendrier: () => { refreshes++; },
@@ -3992,7 +4007,7 @@ test('calendar forms avoid duplicate requests and preserve edits made while savi
   element('birthday-date').value = '1950-02-28';
   const pending = [];
   const context = {
-    calendarRevision: 0, calendarDate: '',
+    calendarRevision: 0, calendarDate: '', personalEventDraftRevision: 0,
     document: { getElementById: element },
     planningRequest: (url, options) => new Promise(resolve => { pending.push({ url, options, resolve }); }),
     chargerCalendrier() {}, definirMessageFormulaireAgenda() {}, afficherErreurFormulaireAgenda() {}
@@ -4011,14 +4026,40 @@ test('calendar forms avoid duplicate requests and preserve edits made while savi
   await appointment;
   assert.equal(pending[0].options.body.title, 'First title');
   assert.equal(element('personal-event-title').value, 'Next title');
+  assert.equal(element('personal-event-duration').value, '30');
   assert.equal(element('personal-event-form').button.disabled, false);
+  element('personal-event-duration').value = '90';
+  const updatedDraft = submit('personal-event-form');
+  element('personal-event-time').value = '04:30';
+  element('personal-event-form').handlers.input();
+  element('personal-event-time').value = '03:30';
+  pending[1].resolve({});
+  await updatedDraft;
+  assert.equal(element('personal-event-duration').value, '90');
+  assert.equal(element('personal-event-title').value, 'Next title');
+  const replacedDraft = submit('personal-event-form');
+  context.personalEventDraftRevision++;
+  pending[2].resolve({});
+  await replacedDraft;
+  assert.equal(element('personal-event-duration').value, '90');
+  assert.equal(element('personal-event-title').value, 'Next title');
+  const saved = submit('personal-event-form');
+  assert.equal(pending[3].options.body.durationMinutes, 90);
+  pending[3].resolve({});
+  await saved;
+  assert.equal(element('personal-event-duration').value, '60');
+  element('personal-event-title').value = 'Ordinary appointment';
+  const ordinary = submit('personal-event-form');
+  assert.equal(pending[4].options.body.durationMinutes, 60);
+  pending[4].resolve({});
+  await ordinary;
   const birthday = submit('birthday-form');
   await submit('birthday-form');
-  assert.equal(pending.length, 2);
+  assert.equal(pending.length, 6);
   element('birthday-name').value = 'Bob';
-  pending[1].resolve({});
+  pending[5].resolve({});
   await birthday;
-  assert.equal(pending[1].options.body.name, 'Alice');
+  assert.equal(pending[5].options.body.name, 'Alice');
   assert.equal(element('birthday-name').value, 'Bob');
   assert.equal(element('birthday-form').resetCount, undefined);
   assert.equal(element('birthday-form').button.disabled, false);

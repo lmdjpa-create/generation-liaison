@@ -5731,6 +5731,7 @@ async function verifyPublicOutingSaved(t, role) {
   assert.equal(await page.evaluate("document.getElementById('agenda-calendar-details').open"), false);
   await page.click('#personal-event-form button[type=submit]');
   await page.wait("document.getElementById('personal-event-message').textContent.includes('Rendez-vous ajouté')", 30000);
+  assert.equal(await page.evaluate("document.getElementById('personal-event-duration').value"), '60');
   await page.wait("document.getElementById('agenda-calendar-details').open && document.getElementById('calendar-selected-day').textContent.includes('Vide-grenier — Auch')", 30000);
   assert.match(await page.text('#calendar-selected-day'), /90 min/);
   const saved = (await request(calendar, { user })).data.events;
