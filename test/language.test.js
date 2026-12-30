@@ -2185,7 +2185,8 @@ test('personal deletion confirms each event, guards rerenders and ignores stale 
   const requests = [];
   let confirmed = false;
   let question;
-  app.window.confirm = text => { question = text; return confirmed; };
+  let confirmations = 0;
+  app.window.confirm = text => { confirmations++; question = text; return confirmed; };
   const context = {
     window: app.window, calendarDate: '2026-03-29', calendarView: 'day', calendarRevision: 0, calendarLoadId: 0,
     calendarSessionRevision: 0, calendarPendingDeletions: new Map(), calendarUncertainDeletions: new Map(), uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, uncertainBirthday: null, connectedUser: { role: 'senior' },
@@ -2213,12 +2214,15 @@ test('personal deletion confirms each event, guards rerenders and ignores stale 
   assert.match(question, /^Delete this appointment\?.*Meeting/s);
   assert.equal(requests.length, 0);
   confirmed = true;
+  context.calendarRevision++;
+  const originalRemove = remove;
   remove.focus();
   const first = remove.listeners.click();
   assert.equal(currentFocus, element('calendar-title'));
   assert.equal(remove.disabled, true);
   context.renderCalendar();
   remove = getRemove();
+  const refreshedRemove = remove;
   assert.equal(remove.disabled, true);
   await remove.listeners.click();
   assert.equal(requests.length, 1);
@@ -2245,6 +2249,15 @@ test('personal deletion confirms each event, guards rerenders and ignores stale 
   requests[2].reject(new Error('old'));
   await stale;
   assert.equal(element('calendar-message').textContent, 'new session');
+  const confirmationsAfterOldRequest = confirmations;
+  assert.equal(originalRemove.disabled, false);
+  assert.equal(refreshedRemove.disabled, false);
+  confirmed = false;
+  await originalRemove.listeners.click();
+  await refreshedRemove.listeners.click();
+  assert.equal(requests.length, 3);
+  assert.equal(confirmations, confirmationsAfterOldRequest);
+  confirmed = true;
   context.renderCalendar();
   remove = getRemove();
   const staleSuccess = remove.listeners.click();

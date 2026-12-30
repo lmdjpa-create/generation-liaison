@@ -17543,6 +17543,7 @@
                 }
                 const remove = document.createElement('button');
                 remove.type = 'button';
+                const removalSessionRevision = calendarSessionRevision;
                 remove.dataset.deletionLabel = event.recurrence && event.recurrence !== 'none'
                     ? 'Supprimer tous les rendez-vous de cette série' : 'Supprimer ce rendez-vous';
                 remove.textContent = window.generationLiaisonTranslate(remove.dataset.deletionLabel);
@@ -17557,6 +17558,7 @@
                     activeDeletion.buttons.add(remove);
                 }
                 remove.addEventListener('click', async () => {
+                    if (removalSessionRevision !== calendarSessionRevision) return;
                     if (remove.disabled || calendarPendingDeletions.get(event.id)?.sessionRevision === calendarSessionRevision) return;
                     if (calendarUncertainDeletions.get(event.id) === calendarSessionRevision &&
                         !window.confirm(`${window.generationLiaisonTranslate('La suppression précédente n’a pas été confirmée. Avez-vous actualisé et vérifié l’agenda avant de réessayer ?')}\n\n${deletionDetails}`)) return;
