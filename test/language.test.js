@@ -2422,7 +2422,7 @@ test('birthday calendar handles leap days, past years and future dates', () => {
     document: { getElementById: element, createElement: node, querySelector: () => summary },
     makeTextElement: (tag, text) => Object.assign(node(), { tag, textContent: text }),
     dateCheckinBienEtre: () => '2027-01-10',
-    birthdayPickerMonth: '2000-02',
+    birthdayPickerMonth: '2000-02', birthdayDraftRevision: 0,
     Date
   };
   vm.runInNewContext(page.slice(start, end), context);
@@ -2431,6 +2431,7 @@ test('birthday calendar handles leap days, past years and future dates', () => {
   const days = () => element('birthday-picker-grid').children.filter(day => day.className === 'personal-event-picker-day');
   assert.equal(days().length, 29);
   days()[28].listeners.click();
+  assert.equal(context.birthdayDraftRevision, 1);
   assert.equal(element('birthday-date').value, '2000-02-29');
   assert.match(element('birthday-weekday').textContent, /Mardi 29 Février 2000/u);
   assert.equal(element('birthday-calendar-details').open, false);
@@ -2446,6 +2447,22 @@ test('birthday calendar handles leap days, past years and future dates', () => {
   context.afficherCalendrierAnniversaire();
   context.naviguerMoisAnniversaire(-1);
   assert.equal(context.birthdayPickerMonth, '0001-01');
+});
+
+test('birthday occurrence uses the Paris calendar year and clamps leap days', () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const extract = (start, end) => page.slice(page.indexOf(start), page.indexOf(end, page.indexOf(start)));
+  const context = { Intl, Date };
+  vm.runInNewContext(
+    extract('    function dateSortieValide(', '    function effacerPropositionSortie(') +
+    extract('    function calendarEventDate(', '    function calendarEventLabel(') +
+    extract('    function occurrenceAnniversaireCetteAnnee(', '    function afficherErreurFormulaireAgenda('),
+    context
+  );
+  assert.equal(context.occurrenceAnniversaireCetteAnnee('2000-02-29', new Date('2027-12-31T23:30:00Z')), '2028-02-29');
+  assert.equal(context.occurrenceAnniversaireCetteAnnee('2000-02-29', new Date('2028-12-31T23:30:00Z')), '2029-02-28');
+  assert.equal(context.occurrenceAnniversaireCetteAnnee('2000-06-15', new Date('2029-01-01T10:00:00Z')), '2029-06-15');
+  assert.equal(context.occurrenceAnniversaireCetteAnnee('2001-02-29'), '');
 });
 
 test('English calendar loading and fallback error do not show stale appointments', async () => {
@@ -4045,7 +4062,7 @@ test('appointment and birthday messages translate without altering entered detai
   const requests = [];
   let refreshes = 0;
   const context = {
-    window: app.window, connectedUser: { id: 'senior' }, calendarDate: null, calendarRevision: 0, calendarSessionRevision: 0, personalEventDraftRevision: 0, uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, uncertainBirthday: null,
+    window: app.window, connectedUser: { id: 'senior' }, calendarDate: null, calendarRevision: 0, calendarSessionRevision: 0, personalEventDraftRevision: 0, birthdayDraftRevision: 0, uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, uncertainBirthday: null,
     actualiserJourRendezVousSaisi() {}, renderPersonalEventDatePicker() {}, actualiserJourAnniversaire() {},
     document: {
       getElementById: element,
@@ -4227,7 +4244,7 @@ test('uncertain birthday creation retains submitted details, translates and requ
   const requests = [];
   let send = true;
   const context = {
-    window: app.window, connectedUser: { id: 'one' }, calendarRevision: 0, calendarSessionRevision: 0,
+    window: app.window, connectedUser: { id: 'one' }, calendarRevision: 0, calendarSessionRevision: 0, birthdayDraftRevision: 0,
     uncertainBirthday: null, uncertainPersonalEventActive: false,
     document: { getElementById: element },
     dateSortieValide: date => /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(new Date(`${date}T00:00:00Z`).getTime()) && new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date,
@@ -4290,6 +4307,12 @@ test('uncertain birthday creation retains submitted details, translates and requ
   assert.equal(element('birthday-message').textContent, 'Before sending');
 });
 
+test('administrator dashboard refresh warning is translated', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('Le tableau de bord n’a pas pu être actualisé. Utilisez Actualiser pour vérifier la liste.'),
+    'The dashboard could not be refreshed. Use Refresh to check the list.');
+});
+
 test('changing caregiver context preserves pending personal form results without reloading the new calendar', async () => {
   const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
   for (const outcome of ['appointment saved', 'appointment uncertain', 'birthday saved', 'birthday error']) {
@@ -4311,7 +4334,7 @@ test('changing caregiver context preserves pending personal form results without
     const context = {
       window: app.window, document: { getElementById: element },
       connectedUser: { id: 'caregiver' }, calendarDate: '2027-01-01',
-      calendarRevision: 0, calendarSessionRevision: 0, personalEventDraftRevision: 0,
+      calendarRevision: 0, calendarSessionRevision: 0, personalEventDraftRevision: 0, birthdayDraftRevision: 0,
       calendarLoadId: 0, calendarRequestsLoadId: 0, calendarSettingsLoadId: 0, calendarEvents: [],
       calendarDeletions: new Map(), uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, uncertainBirthday: null,
       dateSortieValide: date => ['2027-06-06', '1950-02-28'].includes(date),
@@ -4373,7 +4396,7 @@ test('late appointment and birthday submissions cannot update another calendar s
   let finishRequest;
   let refreshes = 0;
   const context = {
-    calendarRevision: 0, calendarSessionRevision: 0, calendarDate: 'new-session', personalEventDraftRevision: 0, uncertainPersonalEventActive: false, uncertainBirthday: null,
+    calendarRevision: 0, calendarSessionRevision: 0, calendarDate: 'new-session', personalEventDraftRevision: 0, birthdayDraftRevision: 0, uncertainPersonalEventActive: false, uncertainBirthday: null,
     document: { getElementById: element },
     planningRequest: () => new Promise(resolve => { finishRequest = resolve; }),
     chargerCalendrier: () => { refreshes++; },
@@ -4414,7 +4437,7 @@ test('calendar forms avoid duplicate requests and preserve edits made while savi
   element('birthday-date').value = '1950-02-28';
   const pending = [];
   const context = {
-    calendarRevision: 0, calendarSessionRevision: 0, calendarDate: '', personalEventDraftRevision: 0, uncertainPersonalEventActive: false, uncertainBirthday: null,
+    calendarRevision: 0, calendarSessionRevision: 0, calendarDate: '', personalEventDraftRevision: 0, birthdayDraftRevision: 0, uncertainPersonalEventActive: false, uncertainBirthday: null,
     document: { getElementById: element },
     planningRequest: (url, options) => new Promise(resolve => { pending.push({ url, options, resolve }); }),
     chargerCalendrier() {}, definirMessageFormulaireAgenda() {}, afficherErreurFormulaireAgenda() {}
@@ -4422,6 +4445,8 @@ test('calendar forms avoid duplicate requests and preserve edits made while savi
   const start = page.indexOf("        document.getElementById('personal-event-form').addEventListener");
   const end = page.indexOf("        document.getElementById('planning-next-day')", start);
   assert.ok(start >= 0 && end > start);
+  const birthdayListenersStart = page.indexOf("        document.getElementById('birthday-form').addEventListener('input'");
+  vm.runInNewContext(page.slice(birthdayListenersStart, start), context);
   vm.runInNewContext(page.slice(start, end), context);
   const submit = id => element(id).handlers.submit({ preventDefault() {} });
   const appointment = submit('personal-event-form');
@@ -4470,6 +4495,16 @@ test('calendar forms avoid duplicate requests and preserve edits made while savi
   assert.equal(element('birthday-name').value, 'Bob');
   assert.equal(element('birthday-form').resetCount, undefined);
   assert.equal(element('birthday-form').button.disabled, false);
+  element('birthday-name').value = 'Alice';
+  const restored = submit('birthday-form');
+  element('birthday-name').value = 'Bob';
+  element('birthday-form').handlers.input();
+  element('birthday-name').value = 'Alice';
+  element('birthday-form').handlers.change();
+  pending[6].resolve({});
+  await restored;
+  assert.equal(element('birthday-name').value, 'Alice');
+  assert.equal(element('birthday-form').resetCount, undefined);
 });
 
 test('English wellbeing loading and empty caregiver states use the selected language', async () => {

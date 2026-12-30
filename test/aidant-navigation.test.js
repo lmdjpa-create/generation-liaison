@@ -8,7 +8,7 @@ const { browserPath, launchBrowser } = require('../entraide-independante/test/br
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
 const personLabelSource = source.slice(source.indexOf('    function libellerPersonne('), source.indexOf('    function afficherAccueilSenior('));
 
-test('caregiver journal and settings use single rounded cards, a red demo link and usable spacing', { skip: !browserPath }, async () => {
+test('caregiver journal and settings use single rounded cards and usable spacing', { skip: !browserPath }, async () => {
   const styles = source.slice(source.indexOf('<style>'), source.indexOf('</style>') + '</style>'.length);
   const linksStart = source.indexOf('<div id="home-informations-aidant">');
   const links = source.slice(linksStart, source.indexOf('<section class="form-card weather-widget"', linksStart)) + '</div>';
@@ -19,8 +19,8 @@ test('caregiver journal and settings use single rounded cards, a red demo link a
   const browser = await launchBrowser();
   try {
     const page = await browser.page(`data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}</head><body class="soft-workspace"><div id="screen-aidant" class="screen-container active">${links}${care}</div>${settings}</body></html>`)}`, "document.readyState === 'complete'");
-    await page.evaluate("document.querySelectorAll('.local-health-demo-link, .local-location-demo-link').forEach(link => { link.hidden = false; }); document.getElementById('aidant-care-details').open = true;");
-    assert.equal(await page.evaluate("getComputedStyle(document.querySelector('#screen-aidant .local-location-demo-link')).backgroundColor"), 'rgb(165, 29, 36)');
+    await page.evaluate("document.querySelectorAll('.local-health-demo-link').forEach(link => { link.hidden = false; }); document.getElementById('aidant-care-details').open = true;");
+    assert.equal(await page.evaluate("document.querySelector('#screen-aidant .local-location-demo-link')"), null);
     assert.match(await page.evaluate("document.querySelector('#screen-aidant .local-health-demo-link').textContent"), /Carnet de la personne suivie.*démonstration fictive/);
     assert.match(await page.evaluate("document.querySelector('#aidant-care-details > summary').textContent"), /Carnet de la personne suivie/);
     assert.equal(await page.evaluate("getComputedStyle(document.getElementById('aidant-care-card')).borderRadius"), '16px');

@@ -2723,7 +2723,6 @@
 <div id="screen-establishment" class="screen-container">
     <div class="header-mobile"><h2>Espace Direction · Entreprise / Résidence / Accueil de jour</h2></div>
     <a class="public-agenda-link real-location-link" data-location-role="establishment" href="#retrouver-personne" onclick="ouvrirRecherchePersonne(event)" hidden>Retrouver une personne</a>
-    <a class="public-agenda-link local-location-demo-link" href="/demo-locale.html#retrouver-personne" hidden>Retrouver une personne — démonstration fictive</a>
     <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/?application=https%3A%2F%2Fgeneration-liaison.fr" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
     <div class="establishment-layout">
     <section class="form-card establishment-actions">
@@ -3113,7 +3112,6 @@
         <a class="public-agenda-link real-location-link" data-location-role="aidant" href="#retrouver-personne" onclick="ouvrirRecherchePersonne(event)" hidden>Retrouver une personne</a>
         <a class="public-agenda-link" href="https://lmdjpa-create.github.io/generation-liaison/?application=https%3A%2F%2Fgeneration-liaison.fr" target="_blank" rel="noopener noreferrer" onclick="ouvrirAgendaPublic(event)">Agenda des sorties</a>
         <a class="public-agenda-link local-health-demo-link" href="/demo-locale.html#carnet-sante" hidden>🩺 Carnet de la personne suivie — démonstration fictive</a>
-        <a class="public-agenda-link local-location-demo-link" href="/demo-locale.html#retrouver-personne" hidden>Retrouver une personne — démonstration fictive</a>
         <section class="form-card weather-widget" id="aidant-weather-card" aria-labelledby="aidant-weather-title">
             <h2 id="aidant-weather-title">Météo</h2>
             <div class="weather-hero" id="aidant-weather-hero" hidden><span class="weather-icon" id="aidant-weather-icon" aria-hidden="true"></span><span class="weather-temp" id="aidant-weather-temp"></span></div>
@@ -4500,10 +4498,11 @@
             </div>
           </details>
           <p class="helper-text">L’anniversaire revient chaque année. Un rappel avec l’âge apparaît dans vos notifications à partir de 9 h, heure de Paris, si le service est disponible. Les personnes avec qui vous partagez votre agenda peuvent voir le titre de l’anniversaire. Le 29 Février est rappelé le 28 Février les années non bissextiles. Les anciens rendez-vous annuels ne créent pas ce rappel.</p>
-          <p class="helper-text">Si l’ajout ne peut pas être confirmé, vérifiez l’agenda autour de la date anniversaire cette année avant de réessayer. Une confirmation est demandée avant un nouvel envoi.</p>
+          <p class="helper-text">Si l’ajout ne peut pas être confirmé, utilisez « Voir cette date dans l’agenda » pour vérifier l’occurrence cette année avant de réessayer. Une confirmation est demandée avant un nouvel envoi.</p>
           <button type="submit">Ajouter l’anniversaire</button>
         </form>
         <p id="birthday-message" class="helper-text" role="status" aria-live="polite"></p>
+        <button id="birthday-view-date" type="button" hidden>Voir cette date dans l’agenda</button>
       </details>
     </section>
     <section class="form-card" id="agenda-shares-card" hidden>
@@ -4844,6 +4843,7 @@
     let uncertainPersonalEventDate = '';
     let uncertainPersonalEventActive = false;
     let uncertainBirthday = null;
+    let birthdayDraftRevision = 0;
     let personalEventDraftRevision = 0;
     let personalPickerMonth = '';
     let birthdayPickerMonth = '';
@@ -17024,6 +17024,7 @@
             button.setAttribute('data-today', String(value === today));
             button.disabled = value > today;
             button.addEventListener('click', () => {
+                birthdayDraftRevision++;
                 document.getElementById('birthday-date').value = value;
                 actualiserJourAnniversaire();
                 document.getElementById('birthday-picker-year').disabled = true;
@@ -17638,6 +17639,7 @@
             uncertainPersonalEventDate = '';
             uncertainPersonalEventActive = false;
             uncertainBirthday = null;
+            document.getElementById('birthday-view-date').hidden = true;
             document.getElementById('personal-event-view-date').hidden = true;
             personalForm.querySelector('button[type="submit"]').disabled = false;
             birthdayForm.querySelector('button[type="submit"]').disabled = false;
@@ -17827,6 +17829,15 @@
         const warning = window.generationLiaisonTranslate('Le résultat de l’ajout de l’anniversaire de {name}, né(e) le {date}, n’a pas pu être confirmé. Vérifiez l’agenda autour de sa date anniversaire cette année avant de réessayer.')
             .replace(/\{(name|date)\}/g, (_, key) => key === 'name' ? name : date);
         definirMessageFormulaireAgenda(document.getElementById('birthday-message'), warning, false);
+        document.getElementById('birthday-view-date').hidden = !dateSortieValide(birthDate);
+    }
+
+    function occurrenceAnniversaireCetteAnnee(birthDate, now = new Date()) {
+        if (!dateSortieValide(birthDate)) return '';
+        const year = Number(calendarEventDate(now).slice(0, 4));
+        const monthDay = birthDate.slice(5);
+        const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+        return `${year}-${monthDay === '02-29' && !leap ? '02-28' : monthDay}`;
     }
 
     function afficherErreurFormulaireAgenda(element, error, fallback, knownErrors) {
@@ -23794,6 +23805,17 @@
             birthdayPickerMonth = `${String(year).padStart(4, '0')}-${birthdayPickerMonth.slice(5, 7)}`;
             afficherCalendrierAnniversaire();
         });
+        document.getElementById('birthday-form').addEventListener('input', () => { birthdayDraftRevision++; });
+        document.getElementById('birthday-form').addEventListener('change', () => { birthdayDraftRevision++; });
+        document.getElementById('birthday-view-date').addEventListener('click', () => {
+            if (!uncertainBirthday) return;
+            const date = occurrenceAnniversaireCetteAnnee(uncertainBirthday.birthDate);
+            if (!date) return;
+            calendarDate = date;
+            document.getElementById('agenda-calendar-details').open = true;
+            chargerCalendrier();
+            document.getElementById('calendar-title').focus();
+        });
         document.getElementById('personal-event-form').addEventListener('submit', async event => {
             event.preventDefault();
             const button = document.getElementById('personal-event-form').querySelector('button[type="submit"]');
@@ -23885,6 +23907,7 @@
             try {
                 const name = document.getElementById('birthday-name').value;
                 const birthDate = document.getElementById('birthday-date').value;
+                const draftRevision = birthdayDraftRevision;
                 submitted = { name, birthDate };
                 await planningRequest('/api/agenda/birthdays', { method: 'POST', onSent: () => { requestSent = true; }, body: {
                     name,
@@ -23892,8 +23915,9 @@
                 } });
                 if (sessionRevision !== calendarSessionRevision) return;
                 uncertainBirthday = null;
+                document.getElementById('birthday-view-date').hidden = true;
                 definirMessageFormulaireAgenda(message, 'Anniversaire ajouté. Un rappel est prévu le jour même si le service est disponible.', true);
-                if (document.getElementById('birthday-name').value === name &&
+                if (draftRevision === birthdayDraftRevision && document.getElementById('birthday-name').value === name &&
                     document.getElementById('birthday-date').value === birthDate) {
                     form.reset();
                     document.getElementById('birthday-picker-year').disabled = true;
@@ -23909,6 +23933,7 @@
                     return;
                 }
                 uncertainBirthday = null;
+                document.getElementById('birthday-view-date').hidden = true;
                 afficherErreurFormulaireAgenda(message, error, 'Impossible d’ajouter l’anniversaire.', [
                     'Accès à l’agenda non autorisé.', 'Indiquez un nom de 100 caractères maximum.',
                     'Choisissez une date de naissance valide, pas dans le futur.', 'Impossible d’enregistrer l’anniversaire.'

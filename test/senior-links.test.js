@@ -5981,6 +5981,16 @@ test('a lost birthday response retains submitted details and prevents an acciden
   await page.evaluate("switchScreen('senior'); window.generationLiaisonSetLanguage('en')");
   assert.match(await page.text('#birthday-message'), /Alice.*February 29, 2000.*this year/);
   await page.evaluate("switchScreen('agenda')");
+  await page.evaluate("definirVueCalendrier('month')");
+  assert.equal(await page.text('#birthday-view-date'), 'View this date in the calendar');
+  await page.click('#birthday-view-date');
+  assert.equal(await page.evaluate("document.activeElement.id"), 'calendar-title');
+  await page.wait("document.getElementById('calendar-selected-day').textContent.includes('Alice')", 30000);
+  assert.equal(await page.evaluate('calendarDate'), await page.evaluate("occurrenceAnniversaireCetteAnnee('2000-02-29')"));
+  assert.equal(await page.evaluate('calendarView'), 'month');
+  assert.equal(await page.evaluate("document.getElementById('birthday-name').value"), 'Bob');
+  assert.equal(await page.evaluate("document.getElementById('birthday-date').value"), '2001-01-01');
+  assert.match(await page.text('#birthday-message'), /Alice.*February 29, 2000/);
   await page.evaluate(`window.confirm = text => { window.birthdayQuestion = text; return false; };
     window.retryBirthdayPosts = 0;
     window.fetch = (...args) => {
@@ -5993,6 +6003,54 @@ test('a lost birthday response retains submitted details and prevents an acciden
   assert.match(await page.text('#birthday-message'), /Alice.*February 29, 2000/);
   const calendar = '/api/planning/calendar?start=2025-02-27&end=2025-03-02';
   assert.equal((await request(calendar, { user })).data.events.filter(event => event.title === 'Anniversaire de Alice').length, 1);
+});
+
+test('birthday edits restored during a save remain in the draft, including picker changes', {
+  skip: !browserPath, timeout: 60000
+}, async t => {
+  const email = 'birthday-draft-revision@example.test';
+  await register(email, 'senior');
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
+  await page.viewport(390, 844);
+  await page.reduceMotion();
+  await page.fill('#auth-email', email);
+  await page.fill('#auth-password', 'a-test-password-123');
+  await page.click('#login-submit');
+  await page.wait("connectedUser?.role === 'senior'", 30000);
+  if (await page.evaluate("!document.getElementById('device-permission-intro').hidden")) {
+    await page.click('#device-permission-intro button[onclick="terminerAutorisationsAppareil()"]');
+  }
+  await page.evaluate(`switchScreen('agenda'); document.querySelector('#birthday-card details').open = true;
+    window.originalBirthdayFetch = window.fetch;
+    window.fetch = async (...args) => {
+      const response = await window.originalBirthdayFetch(...args);
+      if (String(args[0]).endsWith('/api/agenda/birthdays') && args[1]?.method === 'POST') {
+        await new Promise(resolve => { window.releaseBirthdaySuccess = resolve; });
+      }
+      return response;
+    };`);
+  for (const kind of ['input', 'picker']) {
+    await page.evaluate(`delete window.releaseBirthdaySuccess;
+      document.getElementById('birthday-name').value = '${kind === 'input' ? 'Alice' : 'Charles'}';
+      document.getElementById('birthday-date').value = '2000-02-29';
+      document.getElementById('birthday-form').dispatchEvent(new Event('submit', { cancelable: true }));`);
+    await page.wait("typeof window.releaseBirthdaySuccess === 'function'", 30000);
+    if (kind === 'input') {
+      await page.fill('#birthday-name', 'Bob');
+      await page.fill('#birthday-name', 'Alice');
+    } else {
+      await page.evaluate(`birthdayPickerMonth = '2000-02'; afficherCalendrierAnniversaire();
+        [...document.querySelectorAll('#birthday-picker-grid button')].find(button => button.textContent === '28').click();
+        [...document.querySelectorAll('#birthday-picker-grid button')].find(button => button.textContent === '29').click();`);
+    }
+    await page.evaluate('window.releaseBirthdaySuccess()');
+    await page.wait("!document.querySelector('#birthday-form button[type=submit]').disabled", 30000);
+    assert.equal(await page.evaluate("document.getElementById('birthday-name').value"), kind === 'input' ? 'Alice' : 'Charles');
+    assert.equal(await page.evaluate("document.getElementById('birthday-date').value"), '2000-02-29');
+    assert.match(await page.text('#birthday-message'), /Anniversaire ajouté/);
+  }
 });
 
 test('late personal form responses cannot change a newly signed-in account', {

@@ -2416,10 +2416,12 @@
         });
         form.reset();
         document.getElementById('care-duration').value = '30';
-        setStatus(window.generationLiaisonTranslate('Rendez-vous créé pour {recipient} avec {professional}.')
+        const confirmation = window.generationLiaisonTranslate('Rendez-vous créé pour {recipient} avec {professional}.')
           .replace('{recipient}', selectedRecipient.textContent)
-          .replace('{professional}', selectedProfessional.textContent), false, false);
-        await loadOverview();
+          .replace('{professional}', selectedProfessional.textContent);
+        const refreshed = await loadOverview();
+        const warning = refreshed ? '' : ` ${window.generationLiaisonTranslate('Le tableau de bord n’a pas pu être actualisé. Utilisez Actualiser pour vérifier la liste.')}`;
+        setStatus(confirmation + warning, !refreshed, false);
       } catch (error) {
         setStatus(window.generationLiaisonTranslateError(error.message, 'Impossible de créer le rendez-vous.'), true, false);
       } finally {
@@ -2437,10 +2439,13 @@
             assignedUserId
           }
         });
-        setStatus('Rendez-vous modifié.');
-        await loadOverview();
+        const refreshed = await loadOverview();
+        const confirmation = window.generationLiaisonTranslate('Rendez-vous modifié.');
+        const warning = refreshed ? '' : ` ${window.generationLiaisonTranslate('Le tableau de bord n’a pas pu être actualisé. Utilisez Actualiser pour vérifier la liste.')}`;
+        setStatus(confirmation + warning, !refreshed, false);
       } catch (error) {
         setStatus(window.generationLiaisonTranslateError(error.message, 'Impossible de modifier le rendez-vous.'), true, false);
+      } finally {
         button.disabled = false;
       }
     }

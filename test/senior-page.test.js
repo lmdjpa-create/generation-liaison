@@ -2388,11 +2388,12 @@ test('birthday form submits the birth date and keeps it when saving fails', asyn
     'birthday-date': { value: '1950-02-28' },
     'birthday-calendar-details': { open: true },
     'birthday-picker-year': { disabled: false },
+    'birthday-view-date': { hidden: true },
     'birthday-message': { textContent: '' }
   };
   const birthdayButton = { disabled: false };
   const context = {
-    calendarRevision: 0, calendarSessionRevision: 0, uncertainBirthday: null,
+    calendarRevision: 0, calendarSessionRevision: 0, uncertainBirthday: null, birthdayDraftRevision: 0,
     document: { getElementById: id => nodes[id] },
     planningRequest: async (url, options) => {
       submitted = { url, options };
@@ -2403,7 +2404,7 @@ test('birthday form submits the birth date and keeps it when saving fails', asyn
     chargerCalendrier: () => { refreshCount++; },
     actualiserJourAnniversaire() {}
   };
-  vm.runInNewContext(extract("        document.getElementById('birthday-form').addEventListener", "        document.getElementById('planning-next-day')"), context);
+  vm.runInNewContext(extract("        document.getElementById('birthday-form').addEventListener('submit'", "        document.getElementById('planning-next-day')"), context);
   await handler({ preventDefault() {} });
   assert.equal(submitted.url, '/api/agenda/birthdays');
   assert.equal(submitted.options.body.name, 'Alice');

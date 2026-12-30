@@ -5,6 +5,49 @@ const vm = require('node:vm');
 const { test } = require('node:test');
 const { browserPath, launchBrowser } = require('../entraide-independante/test/browser-driver');
 
+test('care visit confirmations remain visible when dashboard refresh succeeds or fails', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('    async function createCareVisit(');
+  const end = source.indexOf('    let adminAccountsCache', start);
+  assert.ok(start >= 0 && end > start);
+  for (const refreshed of [true, false]) {
+    const nodes = {
+      'care-professional': { value: 'org:pro', selectedOptions: [{ textContent: 'Intervenant' }] },
+      'care-recipient': { value: 'recipient', selectedOptions: [{ textContent: 'Personne' }] },
+      'care-datetime': { value: '2027-06-15T10:00' },
+      'care-duration': { value: '60' },
+      'care-type': { value: 'Visite' }
+    };
+    const statuses = [];
+    const requests = [];
+    const button = { disabled: false };
+    const form = { querySelector: () => button, reset() { this.resetDone = true; } };
+    const context = {
+      document: { getElementById: id => nodes[id] },
+      window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: text => text },
+      adminRequest: async (url, options) => { requests.push({ url, options }); },
+      loadOverview: async () => { statuses.push({ message: 'Chargement du tableau de bord…' }); return refreshed; },
+      setStatus: (message, isError, translate) => statuses.push({ message, isError, translate }),
+      Date, encodeURIComponent
+    };
+    vm.runInNewContext(source.slice(start, end), context);
+    await context.createCareVisit({ currentTarget: form, preventDefault() {} });
+    const createStatus = statuses.at(-1);
+    assert.match(createStatus.message, /^Rendez-vous créé pour Personne avec Intervenant\./);
+    assert.equal(createStatus.message.includes('Utilisez Actualiser'), !refreshed);
+    assert.equal(createStatus.isError, !refreshed);
+    assert.equal(form.resetDone, true);
+    assert.equal(button.disabled, false);
+    await context.updateCareVisit('id', '2027-06-16T10:00', 'pro', button);
+    const updateStatus = statuses.at(-1);
+    assert.match(updateStatus.message, /^Rendez-vous modifié\./);
+    assert.equal(updateStatus.message.includes('Utilisez Actualiser'), !refreshed);
+    assert.equal(updateStatus.isError, !refreshed);
+    assert.equal(button.disabled, false);
+    assert.deepEqual(requests.map(request => request.options.method), ['POST', 'PATCH']);
+  }
+});
+
 test('administrator can open the public outings agenda without sharing the session', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
   const start = source.indexOf('<section id="admin-view"');
