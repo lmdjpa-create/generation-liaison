@@ -42,6 +42,38 @@ test('mobile navigation scrolls automatically and remains controllable', { skip:
       for (const id of ['aidant', 'pro']) document.querySelector('#nav-' + id).style.display = 'none';`);
     await page.wait("!document.querySelector('.gl-nav-motion-toggle').hidden");
     await page.wait("document.querySelector('#nav-bar').scrollLeft > 10", 5000);
+    await page.evaluate("document.querySelector('#nav-bar').dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'touch' }))");
+    const touchAt = await page.evaluate("document.querySelector('#nav-bar').scrollLeft");
+    assert.match(await page.evaluate("document.querySelector('.gl-nav-motion-toggle').getAttribute('aria-label')"), /Arrêter/);
+    await page.wait(`document.querySelector('#nav-bar').scrollLeft > ${touchAt + 5}`, 5000);
+    for (const pointerType of ['mouse', 'pen']) {
+      await page.evaluate(`document.querySelector('#nav-bar').dispatchEvent(new PointerEvent('pointerenter', { pointerType: '${pointerType}' }))`);
+      assert.match(await page.evaluate("document.querySelector('.gl-nav-motion-toggle').getAttribute('aria-label')"), /Reprendre/);
+      const hoverAt = await page.evaluate("document.querySelector('#nav-bar').scrollLeft");
+      await new Promise(resolve => setTimeout(resolve, 300));
+      assert.equal(await page.evaluate("document.querySelector('#nav-bar').scrollLeft"), hoverAt);
+      await page.click('.gl-nav-motion-toggle');
+      await page.wait(`document.querySelector('#nav-bar').scrollLeft > ${hoverAt + 5}`, 5000);
+    }
+    const external = await page.evaluate(`new Promise(resolve => {
+      const nav = document.querySelector('#nav-bar');
+      document.querySelector('#nav-settings').scrollIntoView({ behavior: 'instant', block: 'nearest', inline: 'end' });
+      const requested = nav.scrollLeft;
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve({
+        requested, actual: nav.scrollLeft,
+        label: document.querySelector('.gl-nav-motion-toggle').getAttribute('aria-label')
+      })));
+    })`);
+    assert.ok(external.requested > 0);
+    assert.equal(external.actual, external.requested);
+    assert.match(external.label, /Reprendre/);
+    await page.click('.gl-nav-motion-toggle');
+    await page.wait(`Math.abs(document.querySelector('#nav-bar').scrollLeft - ${external.requested}) > 5`, 5000);
+    assert.match(await page.evaluate("document.querySelector('.gl-nav-motion-toggle').getAttribute('aria-label')"), /Arrêter/);
+    await page.evaluate("document.querySelector('#nav-bar').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))");
+    await page.evaluate("document.querySelector('#nav-bar').scrollLeft = 0");
+    await page.click('.gl-nav-motion-toggle');
+    await page.wait("document.querySelector('#nav-bar').scrollLeft > 10", 5000);
     await page.click('.gl-nav-motion-toggle');
     assert.match(await page.evaluate("document.querySelector('.gl-nav-motion-toggle').getAttribute('aria-label')"), /Reprendre/);
     const stoppedAt = await page.evaluate("document.querySelector('#nav-bar').scrollLeft");

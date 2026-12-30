@@ -239,6 +239,7 @@
       let lastTime = 0;
       let waitUntil = 0;
       let position = 0;
+      let lastScrollLeft = 0;
       let direction = 1;
       updateNavigationMotionLabel = () => {
         const text = labels[document.documentElement.lang === 'en' ? 'en' : 'fr'];
@@ -254,6 +255,10 @@
       };
       const step = time => {
         frame = 0;
+        if (appNavigation.scrollLeft !== lastScrollLeft) {
+          pauseNavigation();
+          return;
+        }
         const max = Math.max(0, appNavigation.scrollWidth - appNavigation.clientWidth);
         if (!max) return;
         if (!lastTime) {
@@ -263,6 +268,7 @@
         if (time >= waitUntil) {
           position = Math.max(0, Math.min(max, position + direction * Math.min(time - lastTime, 60) * 0.035));
           appNavigation.scrollLeft = position;
+          lastScrollLeft = appNavigation.scrollLeft;
           if ((direction > 0 && position >= max) || (direction < 0 && position <= 0)) {
             direction *= -1;
             waitUntil = time + 1200;
@@ -283,6 +289,7 @@
           stopFrame();
         } else if (!frame) {
           position = appNavigation.scrollLeft;
+          lastScrollLeft = position;
           if (position <= 0) direction = 1;
           stopFrame();
           frame = requestAnimationFrame(step);
@@ -296,6 +303,9 @@
       for (const event of ['pointerdown', 'focusin', 'wheel', 'keydown']) {
         appNavigation.addEventListener(event, pauseNavigation);
       }
+      appNavigation.addEventListener('pointerenter', event => {
+        if (event.pointerType === 'mouse' || event.pointerType === 'pen') pauseNavigation();
+      });
       motionButton.addEventListener('click', () => {
         paused = !paused;
         refreshMobileNavigation();
