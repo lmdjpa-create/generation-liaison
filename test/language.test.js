@@ -4313,6 +4313,14 @@ test('administrator dashboard refresh warning is translated', () => {
     'The dashboard could not be refreshed. Use Refresh to check the list.');
 });
 
+test('uncertain administrator care visit messages are translated', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('La création précédente n’a pas été confirmée. Avez-vous actualisé et vérifié la liste avant de continuer ?'),
+    'The previous creation could not be confirmed. Have you refreshed and checked the list before continuing?');
+  assert.equal(translate('La création du rendez-vous pour {recipient} avec {professional}, le {date}, n’a pas pu être confirmée. Utilisez Actualiser pour vérifier la liste avant de réessayer.'),
+    'The appointment creation for {recipient} with {professional} on {date} could not be confirmed. Use Refresh to check the list before trying again.');
+});
+
 test('changing caregiver context preserves pending personal form results without reloading the new calendar', async () => {
   const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
   for (const outcome of ['appointment saved', 'appointment uncertain', 'birthday saved', 'birthday error']) {

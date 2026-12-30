@@ -7,7 +7,7 @@ const { browserPath, launchBrowser } = require('../entraide-independante/test/br
 
 test('care visit confirmations remain visible when dashboard refresh succeeds or fails', async () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
-  const start = source.indexOf('    async function createCareVisit(');
+  const start = source.indexOf('    let careSessionIdentity =');
   const end = source.indexOf('    let adminAccountsCache', start);
   assert.ok(start >= 0 && end > start);
   for (const refreshed of [true, false]) {
@@ -16,7 +16,8 @@ test('care visit confirmations remain visible when dashboard refresh succeeds or
       'care-recipient': { value: 'recipient', selectedOptions: [{ textContent: 'Personne' }] },
       'care-datetime': { value: '2027-06-15T10:00' },
       'care-duration': { value: '60' },
-      'care-type': { value: 'Visite' }
+      'care-type': { value: 'Visite' },
+      'care-visit-uncertain': {}
     };
     const statuses = [];
     const requests = [];
@@ -25,6 +26,9 @@ test('care visit confirmations remain visible when dashboard refresh succeeds or
     const context = {
       document: { getElementById: id => nodes[id] },
       window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: text => text },
+      adminSessionToken: () => 'token', sessionStorage: { getItem: () => 'code' }, ADMIN_CODE_KEY: 'code',
+      adminFetch: async (url, options) => { requests.push({ url, options }); return { status: 200 }; },
+      readResponse: async () => ({}), formatDate: value => value,
       adminRequest: async (url, options) => { requests.push({ url, options }); },
       loadOverview: async () => { statuses.push({ message: 'Chargement du tableau de bord…' }); return refreshed; },
       setStatus: (message, isError, translate) => statuses.push({ message, isError, translate }),
@@ -45,6 +49,217 @@ test('care visit confirmations remain visible when dashboard refresh succeeds or
     assert.equal(updateStatus.isError, !refreshed);
     assert.equal(button.disabled, false);
     assert.deepEqual(requests.map(request => request.options.method), ['POST', 'PATCH']);
+  }
+});
+
+test('uncertain care creation retains submitted details, protects drafts, and invalidates old sessions', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('    let careSessionIdentity =');
+  const end = source.indexOf('    async function updateCareVisit(', start);
+  const nodes = {
+    'care-professional': { value: 'org:pro', selectedOptions: [{ textContent: 'Intervenant initial' }] },
+    'care-recipient': { value: 'recipient', selectedOptions: [{ textContent: 'Personne initiale' }] },
+    'care-datetime': { value: '2027-06-15T10:00' },
+    'care-duration': { value: '60' }, 'care-type': { value: 'Visite' },
+    'care-visit-uncertain': {}
+  };
+  const button = { disabled: false };
+  const form = nodes['care-visit-form'] = {
+    querySelector: () => button,
+    reset() { this.resetCount = (this.resetCount || 0) + 1; }
+  };
+  let token = 'first';
+  let resolveRequest;
+  let calls = 0;
+  let allow = false;
+  const statuses = [];
+  const context = {
+    document: { getElementById: id => nodes[id] },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: (text, fallback) => text || fallback, confirm: () => allow },
+    adminSessionToken: () => token, sessionStorage: { getItem: () => 'code' }, ADMIN_CODE_KEY: 'code',
+    adminFetch: () => { calls++; return new Promise(resolve => { resolveRequest = resolve; }); },
+    readResponse: async response => { if (!response.ok) throw new Error('HTTP error'); return {}; },
+    loadOverview: async () => true, formatDate: value => value,
+    setStatus: message => statuses.push(message), Date
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  const submit = () => context.createCareVisit({ preventDefault() {}, currentTarget: form });
+  let pending = submit();
+  nodes['care-datetime'].value = '2028-01-01T10:00';
+  vm.runInNewContext('careDraftRevision++', context);
+  resolveRequest({ status: 503, ok: false });
+  await pending;
+  assert.match(nodes['care-visit-uncertain'].textContent, /Personne initiale.*Intervenant initial.*2027-06-15T/);
+  assert.equal(nodes['care-visit-uncertain'].hidden, false);
+  await submit();
+  assert.equal(calls, 1);
+  assert.equal(nodes['care-datetime'].value, '2028-01-01T10:00');
+  allow = true;
+  pending = submit();
+  nodes['care-type'].value = 'Modifié';
+  vm.runInNewContext('careDraftRevision++', context);
+  nodes['care-type'].value = 'Visite';
+  vm.runInNewContext('careDraftRevision++', context);
+  resolveRequest({ status: 200, ok: true });
+  await pending;
+  assert.equal(form.resetCount, undefined);
+  assert.equal(nodes['care-visit-uncertain'].hidden, true);
+  assert.match(statuses.at(-1), /Rendez-vous créé/);
+  pending = submit();
+  context.resetCareSession();
+  token = 'second';
+  resolveRequest({ status: 503, ok: false });
+  await pending;
+  assert.equal(nodes['care-visit-uncertain'].hidden, true);
+  assert.equal(button.disabled, false);
+  assert.equal(form.resetCount, 1);
+  nodes['care-professional'].value = 'org:pro';
+  nodes['care-recipient'].value = 'recipient';
+  pending = submit();
+  const finishOld = resolveRequest;
+  context.resetCareSession();
+  token = 'third';
+  nodes['care-professional'].value = 'org:pro';
+  nodes['care-recipient'].value = 'recipient';
+  const next = submit();
+  const finishNew = resolveRequest;
+  const previousStatusCount = statuses.length;
+  finishOld({ status: 200, ok: true });
+  await pending;
+  assert.equal(button.disabled, true);
+  assert.equal(statuses.length, previousStatusCount);
+  finishNew({ status: 200, ok: true });
+  await next;
+  assert.equal(form.resetCount, 3);
+  assert.equal(button.disabled, false);
+});
+
+test('care creation distinguishes network and retryable HTTP errors from other 4xx', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('    let careSessionIdentity =');
+  const end = source.indexOf('    async function updateCareVisit(', start);
+  for (const status of [null, 408, 429, 500, 400, 403]) {
+    const nodes = {
+      'care-professional': { value: 'org:pro', selectedOptions: [{ textContent: 'Pro' }] },
+      'care-recipient': { value: 'one', selectedOptions: [{ textContent: 'Personne' }] },
+      'care-datetime': { value: '2027-06-15T10:00' }, 'care-duration': { value: '30' },
+      'care-type': { value: 'Visite' }, 'care-visit-uncertain': {}
+    };
+    const button = { disabled: false };
+    const form = { querySelector: () => button };
+    const statuses = [];
+    const context = {
+      document: { getElementById: id => nodes[id] },
+      window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: (text, fallback) => text || fallback },
+      adminSessionToken: () => 'token', sessionStorage: { getItem: () => 'code' }, ADMIN_CODE_KEY: 'code',
+      adminFetch: async () => { if (status === null) throw new Error('network'); return { status }; },
+      readResponse: async () => { throw new Error('server error'); },
+      formatDate: value => value, setStatus: message => statuses.push(message), Date
+    };
+    vm.runInNewContext(source.slice(start, end), context);
+    await context.createCareVisit({ preventDefault() {}, currentTarget: form });
+    const uncertain = status === null || status === 408 || status === 429 || status >= 500;
+    assert.equal(nodes['care-visit-uncertain'].hidden === false, uncertain, String(status));
+    assert.equal(statuses.length, uncertain ? 0 : 1, String(status));
+    assert.equal(button.disabled, false);
+  }
+});
+
+test('invalid care date is rejected locally without marking creation uncertain', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('    let careSessionIdentity =');
+  const end = source.indexOf('    async function updateCareVisit(', start);
+  const nodes = {
+    'care-professional': { value: 'org:pro', selectedOptions: [{ textContent: 'Pro' }] },
+    'care-recipient': { value: 'one', selectedOptions: [{ textContent: 'Personne' }] },
+    'care-datetime': { value: '' }, 'care-duration': { value: '30' }, 'care-type': { value: 'Visite' },
+    'care-visit-uncertain': {}
+  };
+  let calls = 0;
+  const statuses = [];
+  const button = { disabled: false };
+  const context = {
+    document: { getElementById: id => nodes[id] },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: (text, fallback) => text || fallback },
+    adminSessionToken: () => 'token', sessionStorage: { getItem: () => 'code' }, ADMIN_CODE_KEY: 'code',
+    adminFetch: () => { calls++; }, setStatus: message => statuses.push(message), Date
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  await context.createCareVisit({ preventDefault() {}, currentTarget: { querySelector: () => button } });
+  assert.equal(calls, 0);
+  assert.notEqual(nodes['care-visit-uncertain'].hidden, false);
+  assert.equal(statuses.length, 1);
+  assert.equal(button.disabled, false);
+});
+
+test('care selectors and uncertain creation retain the submitted values in a browser', {
+  skip: !browserPath, timeout: 60000
+}, async () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  const start = source.indexOf('    let careSessionIdentity =');
+  const end = source.indexOf('    async function updateCareVisit(', start);
+  const html = `<!doctype html><html><body>
+    <form id="care-visit-form">
+      <select id="care-recipient"></select><select id="care-professional"></select>
+      <input id="care-datetime" type="datetime-local"><input id="care-duration" value="30">
+      <input id="care-type"><button type="submit">Créer</button>
+    </form><p id="care-visit-uncertain" hidden></p>
+    <script>
+      let token = 'first';
+      const ADMIN_CODE_KEY = 'code';
+      function adminSessionToken() { return token; }
+      const sessionStorage = { getItem: () => 'code' };
+      window.generationLiaisonTranslate = text => text;
+      window.generationLiaisonTranslateError = (text, fallback) => text || fallback;
+      window.confirm = () => false;
+      window.calls = 0; window.saved = [];
+      async function adminFetch(url, options) {
+        window.calls++;
+        window.saved.push(options.body);
+        await new Promise(resolve => { window.release = resolve; });
+        throw new Error('response lost');
+      }
+      function formatDate(value) { return value; }
+      function setStatus() {}
+      ${source.slice(start, end)}
+      const form = document.getElementById('care-visit-form');
+      form.addEventListener('submit', createCareVisit);
+      form.addEventListener('input', () => { careDraftRevision++; });
+      form.addEventListener('change', () => { careDraftRevision++; });
+      window.data = {
+        careRecipients: [{ id: 'one', name: 'Alice', organizationId: 'org', organizationName: 'Equipe' }],
+        careProfessionals: [{ userId: 'pro', name: 'Nina', organizationId: 'org', organizationName: 'Equipe' }]
+      };
+      renderCareSelectors(data);
+    </script></body></html>`;
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.page(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`, "document.querySelector('#care-recipient option[value=one]')");
+    await page.evaluate(`document.getElementById('care-recipient').value = 'one';
+      document.getElementById('care-recipient').dispatchEvent(new Event('change', { bubbles: true }));
+      document.getElementById('care-professional').value = 'org:pro';
+      document.getElementById('care-datetime').value = '2027-06-15T10:00';
+      document.getElementById('care-type').value = 'Visite';
+      renderCareSelectors(data);`);
+    assert.equal(await page.evaluate("document.getElementById('care-recipient').value"), 'one');
+    assert.equal(await page.evaluate("document.getElementById('care-professional').value"), 'org:pro');
+    await page.evaluate("document.getElementById('care-visit-form').requestSubmit()");
+    await page.wait("typeof window.release === 'function'");
+    await page.evaluate(`document.getElementById('care-datetime').value = '2028-01-01T10:00';
+      document.getElementById('care-datetime').dispatchEvent(new Event('input', { bubbles: true }));
+      window.release()`);
+    await page.wait("!document.getElementById('care-visit-uncertain').hidden");
+    assert.match(await page.text('#care-visit-uncertain'), /Alice.*Nina.*2027-06-15T/);
+    assert.equal(await page.evaluate('window.saved.length'), 1);
+    await page.evaluate("document.getElementById('care-visit-form').requestSubmit()");
+    assert.equal(await page.evaluate('window.calls'), 1);
+    assert.equal(await page.evaluate("document.getElementById('care-datetime').value"), '2028-01-01T10:00');
+    assert.equal(await page.evaluate("document.getElementById('care-visit-uncertain').hidden"), false);
+    await page.evaluate(`renderCareSelectors({ careRecipients: [], careProfessionals: [] })`);
+    assert.equal(await page.evaluate("document.getElementById('care-recipient').value"), '');
+    assert.equal(await page.evaluate("document.getElementById('care-professional').value"), '');
+  } finally {
+    await browser.close();
   }
 });
 

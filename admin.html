@@ -600,6 +600,7 @@
             <input id="care-type" type="text" maxlength="120" placeholder="Type de rendez-vous" required>
             <button class="button" type="submit">Créer le rendez-vous</button>
           </form>
+          <p id="care-visit-uncertain" role="status" aria-live="polite" hidden></p>
           <div class="table-wrap"><table>
             <thead><tr><th>Date / heure</th><th>Personne</th><th>Intervenant</th><th>Organisation</th><th>Type</th><th>Statut</th><th>Action</th></tr></thead>
             <tbody id="visits-body"></tbody>
@@ -1344,6 +1345,10 @@
     }
 
     window.addEventListener('storage', event => {
+      if ((event.key === null || event.key === SESSION_KEY || event.key === LOCAL_ADMIN_SESSION_KEY || event.key === ADMIN_CODE_KEY) &&
+          careSessionIdentity !== null && careSessionIdentity !== currentCareSessionIdentity()) {
+        resetCareSession();
+      }
       if (event.key === null || event.key === SESSION_KEY || event.key === LOCAL_ADMIN_SESSION_KEY || event.key === ADMIN_CODE_KEY ||
           event.key === 'generation-liaison-lost-demo-alert-v1' ||
           event.key.startsWith('generation-liaison-location-demo-choice-')) afficherEtatAdminFictif();
@@ -1395,6 +1400,8 @@
       if (!user || user.isAdmin !== true) {
         throw new Error('Ce compte n’est pas autorisé à accéder à l’administration.');
       }
+      if (careSessionIdentity !== currentCareSessionIdentity()) resetCareSession();
+      careSessionIdentity = currentCareSessionIdentity();
       loginView.hidden = true;
       adminView.hidden = false;
       adminPermissions = user.adminPermissions || { read: true, accounts: false, tablets: false, full: false };
@@ -2366,9 +2373,45 @@
       });
     }
 
+    let careSessionIdentity = null;
+    let careSessionRevision = 0;
+    let careDraftRevision = 0;
+    let uncertainCareVisit = null;
+
+    function currentCareSessionIdentity() {
+      return JSON.stringify([adminSessionToken(), sessionStorage.getItem(ADMIN_CODE_KEY)]);
+    }
+
+    function renderUncertainCareVisit() {
+      const notice = document.getElementById('care-visit-uncertain');
+      notice.hidden = !uncertainCareVisit;
+      if (!uncertainCareVisit) {
+        notice.textContent = '';
+        return;
+      }
+      const date = formatDate(uncertainCareVisit.scheduledAt);
+      notice.textContent = window.generationLiaisonTranslate('La création du rendez-vous pour {recipient} avec {professional}, le {date}, n’a pas pu être confirmée. Utilisez Actualiser pour vérifier la liste avant de réessayer.')
+        .replace(/\{(recipient|professional|date)\}/g, (_, key) => key === 'date' ? date : uncertainCareVisit[key]);
+    }
+
+    function resetCareSession() {
+      careSessionRevision++;
+      careSessionIdentity = null;
+      uncertainCareVisit = null;
+      careDraftRevision++;
+      const form = document.getElementById('care-visit-form');
+      form.reset();
+      document.getElementById('care-recipient').value = '';
+      document.getElementById('care-professional').value = '';
+      form.querySelector('button[type="submit"]').disabled = false;
+      renderUncertainCareVisit();
+    }
+
     function renderCareSelectors(result) {
       const recipients = document.getElementById('care-recipient');
       const professionals = document.getElementById('care-professional');
+      const recipientValue = recipients.value;
+      const professionalValue = professionals.value;
       recipients.replaceChildren(new Option(window.generationLiaisonTranslate('Choisir une personne autorisée'), ''));
       professionals.replaceChildren(new Option(window.generationLiaisonTranslate('Choisir un intervenant'), ''));
       result.careRecipients.forEach(recipient => {
@@ -2384,48 +2427,80 @@
         option.dataset.organizationId = professional.organizationId;
         professionals.add(option);
       });
-      recipients.onchange = () => {
+      const filterProfessionals = () => {
         const organizationId = recipients.selectedOptions[0]?.dataset.organizationId;
         [...professionals.options].forEach(option => {
           option.hidden = Boolean(option.value) && option.dataset.organizationId !== organizationId;
         });
-        professionals.value = '';
+        if (professionals.selectedOptions[0]?.hidden) professionals.value = '';
       };
+      recipients.onchange = filterProfessionals;
+      recipients.value = recipientValue;
+      professionals.value = professionalValue;
+      filterProfessionals();
     }
 
     async function createCareVisit(event) {
       event.preventDefault();
       const form = event.currentTarget;
       const button = form.querySelector('button[type="submit"]');
+      if (button.disabled) return;
+      if (uncertainCareVisit && !window.confirm(window.generationLiaisonTranslate('La création précédente n’a pas été confirmée. Avez-vous actualisé et vérifié la liste avant de continuer ?'))) return;
+      const sessionRevision = careSessionRevision;
+      const identity = currentCareSessionIdentity();
+      const current = () => sessionRevision === careSessionRevision && identity === currentCareSessionIdentity();
       const [organizationId, assignedUserId] = document.getElementById('care-professional').value.split(':');
       const recipient = document.getElementById('care-recipient');
-      const selectedRecipient = recipient.selectedOptions[0];
-      const selectedProfessional = document.getElementById('care-professional').selectedOptions[0];
+      const selectedRecipient = recipient.selectedOptions[0]?.textContent || '';
+      const selectedProfessional = document.getElementById('care-professional').selectedOptions[0]?.textContent || '';
+      const draftRevision = careDraftRevision;
+      let sent = false;
+      let responseStatus = null;
+      let submitted = null;
+      let accepted = false;
       button.disabled = true;
       try {
-        await adminRequest('/api/admin/care-visits', {
+        const body = {
+          recipientId: recipient.value,
+          assignedUserId,
+          organizationId,
+          scheduledAt: new Date(document.getElementById('care-datetime').value).toISOString(),
+          durationMinutes: Number(document.getElementById('care-duration').value),
+          visitType: document.getElementById('care-type').value.trim()
+        };
+        submitted = { recipient: selectedRecipient, professional: selectedProfessional, scheduledAt: body.scheduledAt };
+        sent = true;
+        const response = await adminFetch('/api/admin/care-visits', {
           method: 'POST',
-          body: {
-            recipientId: recipient.value,
-            assignedUserId,
-            organizationId,
-            scheduledAt: new Date(document.getElementById('care-datetime').value).toISOString(),
-            durationMinutes: Number(document.getElementById('care-duration').value),
-            visitType: document.getElementById('care-type').value.trim()
-          }
+          body
         });
-        form.reset();
-        document.getElementById('care-duration').value = '30';
+        responseStatus = response.status;
+        await readResponse(response);
+        if (!current()) return;
+        accepted = true;
+        uncertainCareVisit = null;
+        renderUncertainCareVisit();
+        if (draftRevision === careDraftRevision) {
+          form.reset();
+          document.getElementById('care-duration').value = '30';
+        }
         const confirmation = window.generationLiaisonTranslate('Rendez-vous créé pour {recipient} avec {professional}.')
-          .replace('{recipient}', selectedRecipient.textContent)
-          .replace('{professional}', selectedProfessional.textContent);
+          .replace('{recipient}', () => selectedRecipient)
+          .replace('{professional}', () => selectedProfessional);
         const refreshed = await loadOverview();
+        if (!current()) return;
         const warning = refreshed ? '' : ` ${window.generationLiaisonTranslate('Le tableau de bord n’a pas pu être actualisé. Utilisez Actualiser pour vérifier la liste.')}`;
         setStatus(confirmation + warning, !refreshed, false);
       } catch (error) {
-        setStatus(window.generationLiaisonTranslateError(error.message, 'Impossible de créer le rendez-vous.'), true, false);
+        if (!current()) return;
+        if (!accepted && sent && (responseStatus === null || responseStatus === 408 || responseStatus === 429 || responseStatus >= 500 || responseStatus < 400)) {
+          uncertainCareVisit = submitted;
+          renderUncertainCareVisit();
+        } else {
+          setStatus(window.generationLiaisonTranslateError(error?.message, 'Impossible de créer le rendez-vous.'), true, false);
+        }
       } finally {
-        button.disabled = false;
+        if (current()) button.disabled = false;
       }
     }
 
@@ -3646,6 +3721,7 @@
     }
 
     window.addEventListener('generationliaisonlanguagechange', () => {
+      renderUncertainCareVisit();
       renderAccountingCharts(accountingChartState.months, accountingChartState.loading);
       if (!adminCan('accounts')) return;
       return Promise.all([
@@ -3956,6 +4032,8 @@
     });
 
     async function loadOverview({ quiet = false } = {}) {
+      const sessionIdentity = currentCareSessionIdentity();
+      const sessionRevision = careSessionRevision;
       if (!quiet) {
         renderAccountingCounter(null);
         renderAccountingCharts(null, true);
@@ -3963,6 +4041,7 @@
       }
       try {
         const result = await adminRequest('/api/admin/overview');
+        if (sessionRevision !== careSessionRevision || sessionIdentity !== currentCareSessionIdentity()) return false;
         adminPermissions = result.permissions;
         renderStats(result.summary);
         renderAccountingCounter(result.summary.tabletTransactionRecords);
@@ -3995,6 +4074,7 @@
         }
         return true;
       } catch (error) {
+        if (sessionRevision !== careSessionRevision || sessionIdentity !== currentCareSessionIdentity()) return false;
         renderAccountingCounter(null);
         renderAccountingCharts(null);
         setStatus(window.generationLiaisonTranslateError(error.message, 'Impossible de charger le tableau de bord.'), true, false);
@@ -4937,6 +5017,8 @@
 
     document.getElementById('refresh-button').addEventListener('click', () => { void actualiserVueAdmin(); });
     document.getElementById('care-visit-form').addEventListener('submit', createCareVisit);
+    document.getElementById('care-visit-form').addEventListener('input', () => { careDraftRevision++; });
+    document.getElementById('care-visit-form').addEventListener('change', () => { careDraftRevision++; });
     document.getElementById('assistant-toggle-button').addEventListener('click', async event => {
       const button = event.currentTarget;
       const enabled = button.dataset.enabled !== 'true';
@@ -4956,6 +5038,7 @@
       }
     });
     document.getElementById('logout-button').addEventListener('click', async () => {
+      resetCareSession();
       clearInterval(overviewRefreshTimer);
       overviewRefreshTimer = null;
       localLostDemoCheckRevision++;
