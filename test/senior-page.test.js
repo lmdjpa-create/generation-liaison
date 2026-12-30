@@ -2392,7 +2392,7 @@ test('birthday form submits the birth date and keeps it when saving fails', asyn
   };
   const birthdayButton = { disabled: false };
   const context = {
-    calendarRevision: 0, calendarSessionRevision: 0,
+    calendarRevision: 0, calendarSessionRevision: 0, uncertainBirthday: null,
     document: { getElementById: id => nodes[id] },
     planningRequest: async (url, options) => {
       submitted = { url, options };

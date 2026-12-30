@@ -5940,6 +5940,61 @@ test('a caregiver changing person keeps an uncertain personal appointment result
   }
 });
 
+test('a lost birthday response retains submitted details and prevents an accidental retry', {
+  skip: !browserPath, timeout: 60000
+}, async t => {
+  const email = 'uncertain-birthday@example.test';
+  const user = await register(email, 'senior');
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
+  await page.viewport(390, 844);
+  await page.reduceMotion();
+  await page.fill('#auth-email', email);
+  await page.fill('#auth-password', 'a-test-password-123');
+  await page.click('#login-submit');
+  await page.wait("connectedUser?.role === 'senior'", 30000);
+  if (await page.evaluate("!document.getElementById('device-permission-intro').hidden")) {
+    await page.click('#device-permission-intro button[onclick="terminerAutorisationsAppareil()"]');
+  }
+  await page.evaluate(`switchScreen('agenda');
+    document.querySelector('#birthday-card details').open = true;
+    document.getElementById('birthday-date').value = '2000-02-29';
+    window.originalBirthdayFetch = window.fetch;
+    window.fetch = async (...args) => {
+      const response = await window.originalBirthdayFetch(...args);
+      if (String(args[0]).endsWith('/api/agenda/birthdays') && args[1]?.method === 'POST') {
+        await new Promise(resolve => { window.releaseBirthday = resolve; });
+        throw new Error('Connexion interrompue.');
+      }
+      return response;
+    };`);
+  await page.fill('#birthday-name', 'Alice');
+  await page.click('#birthday-form button[type=submit]');
+  await page.wait("typeof window.releaseBirthday === 'function'", 30000);
+  await page.fill('#birthday-name', 'Bob');
+  await page.evaluate("document.getElementById('birthday-date').value = '2001-01-01'; window.releaseBirthday()");
+  await page.wait("document.getElementById('birthday-message').textContent.includes('n’a pas pu être confirmé')", 30000);
+  assert.match(await page.text('#birthday-message'), /Alice.*29 Février 2000.*cette année/);
+  assert.equal(await page.evaluate("document.getElementById('birthday-name').value"), 'Bob');
+  assert.equal(await page.evaluate("document.getElementById('birthday-date').value"), '2001-01-01');
+  await page.evaluate("switchScreen('senior'); window.generationLiaisonSetLanguage('en')");
+  assert.match(await page.text('#birthday-message'), /Alice.*February 29, 2000.*this year/);
+  await page.evaluate("switchScreen('agenda')");
+  await page.evaluate(`window.confirm = text => { window.birthdayQuestion = text; return false; };
+    window.retryBirthdayPosts = 0;
+    window.fetch = (...args) => {
+      if (String(args[0]).endsWith('/api/agenda/birthdays') && args[1]?.method === 'POST') window.retryBirthdayPosts++;
+      return window.originalBirthdayFetch(...args);
+    };`);
+  await page.click('#birthday-form button[type=submit]');
+  assert.match(await page.evaluate('window.birthdayQuestion'), /Have you checked the calendar/);
+  assert.equal(await page.evaluate('window.retryBirthdayPosts'), 0);
+  assert.match(await page.text('#birthday-message'), /Alice.*February 29, 2000/);
+  const calendar = '/api/planning/calendar?start=2025-02-27&end=2025-03-02';
+  assert.equal((await request(calendar, { user })).data.events.filter(event => event.title === 'Anniversaire de Alice').length, 1);
+});
+
 test('late personal form responses cannot change a newly signed-in account', {
   skip: !browserPath, timeout: 90000
 }, async t => {

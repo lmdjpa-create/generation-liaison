@@ -4500,6 +4500,7 @@
             </div>
           </details>
           <p class="helper-text">L’anniversaire revient chaque année. Un rappel avec l’âge apparaît dans vos notifications à partir de 9 h, heure de Paris, si le service est disponible. Les personnes avec qui vous partagez votre agenda peuvent voir le titre de l’anniversaire. Le 29 Février est rappelé le 28 Février les années non bissextiles. Les anciens rendez-vous annuels ne créent pas ce rappel.</p>
+          <p class="helper-text">Si l’ajout ne peut pas être confirmé, vérifiez l’agenda autour de la date anniversaire cette année avant de réessayer. Une confirmation est demandée avant un nouvel envoi.</p>
           <button type="submit">Ajouter l’anniversaire</button>
         </form>
         <p id="birthday-message" class="helper-text" role="status" aria-live="polite"></p>
@@ -4842,6 +4843,7 @@
     const calendarDeletions = new Map();
     let uncertainPersonalEventDate = '';
     let uncertainPersonalEventActive = false;
+    let uncertainBirthday = null;
     let personalEventDraftRevision = 0;
     let personalPickerMonth = '';
     let birthdayPickerMonth = '';
@@ -17569,6 +17571,7 @@
 
     function actualiserLangueAgenda() {
         if (uncertainPersonalEventActive) actualiserAvertissementAjoutAgenda();
+        if (uncertainBirthday) actualiserAvertissementAnniversaire();
         if (document.getElementById('calendar-message').dataset.calendarDeletionError !== undefined) actualiserAvertissementSuppressionAgenda();
         const title = document.getElementById('calendar-title');
         if (title.dataset.agendaFormTranslation) {
@@ -17634,6 +17637,7 @@
             calendarSessionRevision++;
             uncertainPersonalEventDate = '';
             uncertainPersonalEventActive = false;
+            uncertainBirthday = null;
             document.getElementById('personal-event-view-date').hidden = true;
             personalForm.querySelector('button[type="submit"]').disabled = false;
             birthdayForm.querySelector('button[type="submit"]').disabled = false;
@@ -17812,6 +17816,17 @@
         definirMessageFormulaireAgenda(document.getElementById('personal-event-message'),
             warning, false);
         document.getElementById('personal-event-view-date').hidden = !valid;
+    }
+
+    function actualiserAvertissementAnniversaire() {
+        const { name, birthDate } = uncertainBirthday;
+        const date = dateSortieValide(birthDate)
+            ? window.generationLiaisonFormatDate(new Date(`${birthDate}T12:00:00Z`),
+                { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' })
+            : birthDate;
+        const warning = window.generationLiaisonTranslate('Le résultat de l’ajout de l’anniversaire de {name}, né(e) le {date}, n’a pas pu être confirmé. Vérifiez l’agenda autour de sa date anniversaire cette année avant de réessayer.')
+            .replace(/\{(name|date)\}/g, (_, key) => key === 'name' ? name : date);
+        definirMessageFormulaireAgenda(document.getElementById('birthday-message'), warning, false);
     }
 
     function afficherErreurFormulaireAgenda(element, error, fallback, knownErrors) {
@@ -23860,18 +23875,23 @@
             const form = document.getElementById('birthday-form');
             const button = form.querySelector('button[type="submit"]');
             if (button.disabled) return;
+            if (uncertainBirthday && !window.confirm(window.generationLiaisonTranslate('L’ajout précédent de l’anniversaire n’a pas été confirmé. Avez-vous vérifié l’agenda avant de continuer ?'))) return;
             button.disabled = true;
             const message = document.getElementById('birthday-message');
             const revision = calendarRevision;
             const sessionRevision = calendarSessionRevision;
+            let requestSent = false;
+            let submitted;
             try {
                 const name = document.getElementById('birthday-name').value;
                 const birthDate = document.getElementById('birthday-date').value;
-                await planningRequest('/api/agenda/birthdays', { method: 'POST', body: {
+                submitted = { name, birthDate };
+                await planningRequest('/api/agenda/birthdays', { method: 'POST', onSent: () => { requestSent = true; }, body: {
                     name,
                     birthDate
                 } });
                 if (sessionRevision !== calendarSessionRevision) return;
+                uncertainBirthday = null;
                 definirMessageFormulaireAgenda(message, 'Anniversaire ajouté. Un rappel est prévu le jour même si le service est disponible.', true);
                 if (document.getElementById('birthday-name').value === name &&
                     document.getElementById('birthday-date').value === birthDate) {
@@ -23883,6 +23903,12 @@
                 if (revision === calendarRevision) chargerCalendrier();
             } catch (error) {
                 if (sessionRevision !== calendarSessionRevision) return;
+                if (requestSent && (!Number.isInteger(error?.status) || error.status >= 500 || error.status < 400)) {
+                    uncertainBirthday = submitted;
+                    actualiserAvertissementAnniversaire();
+                    return;
+                }
+                uncertainBirthday = null;
                 afficherErreurFormulaireAgenda(message, error, 'Impossible d’ajouter l’anniversaire.', [
                     'Accès à l’agenda non autorisé.', 'Indiquez un nom de 100 caractères maximum.',
                     'Choisissez une date de naissance valide, pas dans le futur.', 'Impossible d’enregistrer l’anniversaire.'

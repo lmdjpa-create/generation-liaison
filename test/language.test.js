@@ -2115,7 +2115,7 @@ test('English calendar translates dates, empty states and deletion confirmation'
   let confirmation;
   app.window.confirm = text => { confirmation = text; return false; };
   const context = {
-    window: app.window, calendarDate: '2026-03-29', calendarView: 'day', calendarDeletions: new Map(), uncertainPersonalEventDate: '', uncertainPersonalEventActive: false,
+    window: app.window, calendarDate: '2026-03-29', calendarView: 'day', calendarDeletions: new Map(), uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, uncertainBirthday: null,
     calendarEvents: [{ id: 'series', kind: 'personal', title: 'Votre réponse',
       scheduledAt: '2026-03-29T01:30:00Z', durationMinutes: 30, recurrence: 'weekly' }],
     connectedUser: { role: 'senior' },
@@ -2186,7 +2186,7 @@ test('personal deletion confirms each event, guards rerenders and ignores stale 
   app.window.confirm = text => { question = text; return confirmed; };
   const context = {
     window: app.window, calendarDate: '2026-03-29', calendarView: 'day', calendarRevision: 0, calendarLoadId: 0,
-    calendarDeletions: new Map(), uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, connectedUser: { role: 'senior' },
+    calendarDeletions: new Map(), uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, uncertainBirthday: null, connectedUser: { role: 'senior' },
     calendarEvents: [{ id: 'one', kind: 'personal', title: 'Meeting',
       scheduledAt: '2026-03-29T01:30:00Z', durationMinutes: 60, recurrence: 'none' }],
     document: {
@@ -2462,7 +2462,7 @@ test('English calendar loading and fallback error do not show stale appointments
   let rejectRequest;
   const context = {
     window: app.window, connectedUser: { id: 'senior' }, calendarDate: '2026-03-29',
-    personalPickerMonth: '', uncertainPersonalEventDate: '', uncertainPersonalEventActive: false,
+    personalPickerMonth: '', uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, uncertainBirthday: null,
     calendarView: 'week', calendarLoadId: 0,
     document: {
       getElementById: element,
@@ -3484,7 +3484,7 @@ test('calendar reset removes private data and invalidates a request from a previ
   let renders = 0;
   const context = {
     window: app.window, connectedUser: { id: 'alice' }, calendarDate: '2026-03-29',
-    personalPickerMonth: '', calendarDeletions: new Map(), uncertainPersonalEventDate: '', uncertainPersonalEventActive: false,
+    personalPickerMonth: '', calendarDeletions: new Map(), uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, uncertainBirthday: null,
     calendarView: 'week', calendarEvents: [{ title: 'Private information' }],
     calendarLoadId: 0, calendarRevision: 0, calendarSessionRevision: 0, calendarRequestsLoadId: 0, calendarSettingsLoadId: 0,
     document: { getElementById: element }, Date,
@@ -3507,10 +3507,12 @@ test('calendar reset removes private data and invalidates a request from a previ
   element('personal-event-duration').value = '90';
   context.uncertainPersonalEventDate = '2027-06-15';
   context.uncertainPersonalEventActive = true;
+  context.uncertainBirthday = { name: 'Alice', birthDate: '2000-02-29' };
   context.calendarDeletions.set('one', {});
   context.reinitialiserCalendrier();
   assert.equal(context.uncertainPersonalEventActive, true);
   assert.equal(context.uncertainPersonalEventDate, '2027-06-15');
+  assert.equal(context.uncertainBirthday.name, 'Alice');
   assert.equal(element('personal-event-form').button.disabled, true);
   assert.equal(context.calendarSessionRevision, 0);
   context.reinitialiserCalendrier(true);
@@ -3518,6 +3520,7 @@ test('calendar reset removes private data and invalidates a request from a previ
   assert.equal(element('personal-event-duration').value, '60');
   assert.equal(context.uncertainPersonalEventDate, '');
   assert.equal(context.uncertainPersonalEventActive, false);
+  assert.equal(context.uncertainBirthday, null);
   assert.equal(context.calendarSessionRevision, 1);
   assert.equal(element('personal-event-view-date').hidden, true);
   assert.equal(context.calendarDeletions.size, 0);
@@ -3581,7 +3584,7 @@ test('calendar sharing translates consent controls without changing names or dec
   ];
   const requests = [];
   const context = {
-    window: app.window, connectedUser: { id: 'senior' }, calendarDate: null, uncertainPersonalEventDate: '', uncertainPersonalEventActive: false,
+    window: app.window, connectedUser: { id: 'senior' }, calendarDate: null, uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, uncertainBirthday: null,
     activeSeniorProfileId: '', agendaSharesLoadId: 0, agendaSharesRevision: 0, agendaSharesActionPending: false,
     actualiserJourRendezVousSaisi() {}, actualiserJourAnniversaire() {},
     renderPersonalEventDatePicker() {},
@@ -3765,7 +3768,7 @@ test('Google calendar changes translate dates and consent actions without changi
   const responses = [];
   const context = {
     window: app.window, connectedUser: { id: 'senior', role: 'senior' },
-    calendarDate: null, calendarRequestsLoadId: 0, uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, Intl, Date,
+    calendarDate: null, calendarRequestsLoadId: 0, uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, uncertainBirthday: null, Intl, Date,
     actualiserJourRendezVousSaisi() {}, renderPersonalEventDatePicker() {}, actualiserJourAnniversaire() {},
     document: {
       getElementById: element, createElement: node,
@@ -4042,7 +4045,7 @@ test('appointment and birthday messages translate without altering entered detai
   const requests = [];
   let refreshes = 0;
   const context = {
-    window: app.window, connectedUser: { id: 'senior' }, calendarDate: null, calendarRevision: 0, calendarSessionRevision: 0, personalEventDraftRevision: 0, uncertainPersonalEventDate: '', uncertainPersonalEventActive: false,
+    window: app.window, connectedUser: { id: 'senior' }, calendarDate: null, calendarRevision: 0, calendarSessionRevision: 0, personalEventDraftRevision: 0, uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, uncertainBirthday: null,
     actualiserJourRendezVousSaisi() {}, renderPersonalEventDatePicker() {}, actualiserJourAnniversaire() {},
     document: {
       getElementById: element,
@@ -4129,7 +4132,7 @@ test('uncertain appointment creation retains the sent date and draft across lang
   const pending = [];
   const context = {
     window: app.window, calendarRevision: 0, calendarSessionRevision: 0, personalEventDraftRevision: 0,
-    uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, connectedUser: { id: 'one' },
+    uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, uncertainBirthday: null, connectedUser: { id: 'one' },
     dateSortieValide: date => /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(new Date(`${date}T00:00:00Z`).getTime()) && new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date,
     document: { getElementById: element },
     planningRequest(url, options) {
@@ -4206,6 +4209,87 @@ test('uncertain appointment creation retains the sent date and draft across lang
   assert.equal(pending.length, 5);
 });
 
+test('uncertain birthday creation retains submitted details, translates and requires confirmation', async () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const app = setup('fr');
+  const elements = {};
+  const element = id => elements[id] ||= {
+    value: '', dataset: {}, textContent: '', handlers: {},
+    button: { disabled: false }, querySelector() { return this.button; },
+    classList: { contains: () => false },
+    addEventListener(type, handler) { this.handlers[type] = handler; }
+  };
+  element('birthday-name').value = '<Alice {date}>';
+  element('birthday-date').value = '2000-02-29';
+  let confirmed = false;
+  let question;
+  app.window.confirm = text => { question = text; return confirmed; };
+  const requests = [];
+  let send = true;
+  const context = {
+    window: app.window, connectedUser: { id: 'one' }, calendarRevision: 0, calendarSessionRevision: 0,
+    uncertainBirthday: null, uncertainPersonalEventActive: false,
+    document: { getElementById: element },
+    dateSortieValide: date => /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(new Date(`${date}T00:00:00Z`).getTime()) && new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date,
+    planningRequest(url, options) {
+      if (send) options.onSent();
+      return new Promise((resolve, reject) => requests.push({ resolve, reject, body: options.body }));
+    },
+    chargerCalendrier() { throw new Error('Uncertain results must not reload the calendar'); }
+  };
+  const extract = (start, end) => page.slice(page.indexOf(start), page.indexOf(end, page.indexOf(start)));
+  vm.runInNewContext(
+    extract('    function actualiserLangueAgenda()', '    function reinitialiserCalendrier(') +
+    extract('    function definirMessageFormulaireAgenda(', '    function texteModificationGoogle(') +
+    extract("        document.getElementById('birthday-form').addEventListener", "        document.getElementById('planning-next-day')"),
+    context
+  );
+  const submit = () => element('birthday-form').handlers.submit({ preventDefault() {} });
+  let pending = submit();
+  await submit();
+  assert.equal(requests.length, 1);
+  element('birthday-name').value = 'Bob';
+  element('birthday-date').value = '2001-01-01';
+  context.calendarRevision++;
+  requests[0].reject(new Error('Connection interrupted'));
+  await pending;
+  assert.match(element('birthday-message').textContent, /<Alice \{date\}>.*29 Février 2000.*cette année/);
+  assert.equal(element('birthday-name').value, 'Bob');
+  assert.equal(element('birthday-date').value, '2001-01-01');
+  await submit();
+  assert.match(question, /vérifié l’agenda/);
+  assert.equal(requests.length, 1);
+  assert.match(element('birthday-message').textContent, /<Alice \{date\}>/);
+  app.window.generationLiaisonSetLanguage('en');
+  context.actualiserLangueAgenda();
+  assert.match(element('birthday-message').textContent, /<Alice \{date\}>.*February 29, 2000.*this year/);
+  confirmed = true;
+  pending = submit();
+  requests[1].reject(Object.assign(new Error('Bad request'), { status: 400 }));
+  await pending;
+  assert.equal(context.uncertainBirthday, null);
+  assert.equal(element('birthday-message').textContent, 'Bad request');
+  pending = submit();
+  requests[2].reject(Object.assign(new Error('Server error'), { status: 503 }));
+  await pending;
+  assert.match(element('birthday-message').textContent, /Bob.*January 1, 2001.*could not be confirmed/);
+  pending = submit();
+  context.calendarSessionRevision++;
+  context.uncertainBirthday = null;
+  element('birthday-message').textContent = 'New session';
+  requests[3].reject(new Error('Old session'));
+  await pending;
+  assert.equal(element('birthday-message').textContent, 'New session');
+  assert.equal(context.uncertainBirthday, null);
+  element('birthday-form').button.disabled = false;
+  send = false;
+  pending = submit();
+  requests[4].reject(new Error('Before sending'));
+  await pending;
+  assert.equal(context.uncertainBirthday, null);
+  assert.equal(element('birthday-message').textContent, 'Before sending');
+});
+
 test('changing caregiver context preserves pending personal form results without reloading the new calendar', async () => {
   const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
   for (const outcome of ['appointment saved', 'appointment uncertain', 'birthday saved', 'birthday error']) {
@@ -4229,8 +4313,8 @@ test('changing caregiver context preserves pending personal form results without
       connectedUser: { id: 'caregiver' }, calendarDate: '2027-01-01',
       calendarRevision: 0, calendarSessionRevision: 0, personalEventDraftRevision: 0,
       calendarLoadId: 0, calendarRequestsLoadId: 0, calendarSettingsLoadId: 0, calendarEvents: [],
-      calendarDeletions: new Map(), uncertainPersonalEventDate: '', uncertainPersonalEventActive: false,
-      dateSortieValide: date => date === '2027-06-06',
+      calendarDeletions: new Map(), uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, uncertainBirthday: null,
+      dateSortieValide: date => ['2027-06-06', '1950-02-28'].includes(date),
       planningRequest(url, options) {
         options.onSent?.();
         return new Promise((resolve, reject) => requests.push({ resolve, reject }));
@@ -4269,7 +4353,7 @@ test('changing caregiver context preserves pending personal form results without
       assert.match(element('birthday-message').textContent, /birthday/i);
       assert.equal(form.resetCount, 1);
     } else {
-      assert.equal(element('birthday-message').textContent, 'Connection interrupted');
+      assert.match(element('birthday-message').textContent, /Alice.*February 28, 1950.*could not be confirmed/);
     }
   }
 });
@@ -4289,7 +4373,7 @@ test('late appointment and birthday submissions cannot update another calendar s
   let finishRequest;
   let refreshes = 0;
   const context = {
-    calendarRevision: 0, calendarSessionRevision: 0, calendarDate: 'new-session', personalEventDraftRevision: 0, uncertainPersonalEventActive: false,
+    calendarRevision: 0, calendarSessionRevision: 0, calendarDate: 'new-session', personalEventDraftRevision: 0, uncertainPersonalEventActive: false, uncertainBirthday: null,
     document: { getElementById: element },
     planningRequest: () => new Promise(resolve => { finishRequest = resolve; }),
     chargerCalendrier: () => { refreshes++; },
@@ -4330,7 +4414,7 @@ test('calendar forms avoid duplicate requests and preserve edits made while savi
   element('birthday-date').value = '1950-02-28';
   const pending = [];
   const context = {
-    calendarRevision: 0, calendarSessionRevision: 0, calendarDate: '', personalEventDraftRevision: 0, uncertainPersonalEventActive: false,
+    calendarRevision: 0, calendarSessionRevision: 0, calendarDate: '', personalEventDraftRevision: 0, uncertainPersonalEventActive: false, uncertainBirthday: null,
     document: { getElementById: element },
     planningRequest: (url, options) => new Promise(resolve => { pending.push({ url, options, resolve }); }),
     chargerCalendrier() {}, definirMessageFormulaireAgenda() {}, afficherErreurFormulaireAgenda() {}
