@@ -62,6 +62,40 @@ test('daily recap is requested explicitly, limited to authorised data and ignore
   assert.match(elements['personal-louis-daily-recap'].textContent, /Courses/);
   assert.doesNotMatch(elements['personal-louis-daily-recap'].textContent, /Terminée|Privé/);
 });
+
+test('Lia reads appointments in the saved calendar time zone', async () => {
+  class FixedDate extends Date {
+    constructor(...args) { super(...(args.length ? args : ['2028-03-01T01:00:00Z'])); }
+  }
+  const spoken = [], paths = [];
+  const context = {
+    connectedUser: { agendaTimeZone: 'America/New_York' },
+    window: { generationLiaisonTranslate: text => text },
+    Date: FixedDate, Intl,
+    statutAccueilLouis() {},
+    accueilLouisActif: () => true,
+    requeteAccueilLouis: async (cycle, url) => {
+      paths.push(url);
+      return { events: [
+        { kind: 'personal', title: 'Médecin', scheduledAt: '2028-03-01T01:00:00Z' },
+        { kind: 'personal', title: 'Visite', scheduledAt: '2028-03-01T02:00:00Z' }
+      ] };
+    },
+    lireListeLouis: (cycle, texts) => spoken.push(...texts),
+    signalerEchecLectureLouis: (cycle, error) => { throw error; }
+  };
+  const calendarStart = source.indexOf('    function calendarEventDate(');
+  const calendarEnd = source.indexOf('    function etapesIntervenant(', calendarStart);
+  const start = source.indexOf('    async function lireInformationsLouis(');
+  const end = source.indexOf('    async function traiterCoursesLouis(', start);
+  vm.runInNewContext(source.slice(calendarStart, calendarEnd) + source.slice(start, end), context);
+  await context.lireInformationsLouis({ prefix: 'senior' }, 'agenda');
+  assert.equal(paths[0], '/api/planning/calendar?start=2028-02-29&end=2028-03-01');
+  assert.match(spoken[0], /fuseau de votre agenda/);
+  assert.match(spoken[1], /20:00.*Médecin/);
+  assert.match(spoken[2], /21:00.*Visite/);
+});
+
 const start = source.indexOf('    const LOUIS_AUTO_OPEN_STORAGE_PREFIX');
 const end = source.indexOf('    function ouvrirProfilLouisDepuisTableau', start);
 const helpers = source.slice(start, end);

@@ -48,6 +48,8 @@ function createApp(response) {
     console: { error() {} },
     URLSearchParams,
     SERVER_URL: '',
+    registrationStep: 1, registrationTimezoneLoadId: 0,
+    chargerFuseauxInscription() {},
     SESSION_KEY: 'generation-liaison-mobile-session',
     USER_KEY: 'generation-liaison-mobile-user',
     fetch: async (url, options) => {
@@ -926,7 +928,7 @@ function createLogout(push) {
   };
   const calls = [];
   const noops = [
-    'actualiserSessionDemandeAssociation', 'actualiserSessionPreferencesNotification', 'reinitialiserConfirmationUrgence', 'arreterScanQrVisite',
+    'actualiserSessionDemandeAssociation', 'actualiserSessionPreferencesNotification', 'actualiserSessionReglageFuseau', 'reinitialiserConfirmationUrgence', 'arreterScanQrVisite',
     'arreterLouisAvecConfirmation', 'fermerAccueilLouis', 'annulerPreparationInscription', 'reinitialiserChoixTablette', 'effacerApercuLouis',
     'effacerBrouillonsMessages', 'actualiserFiltreMessagesNonLusSenior', 'stopReadAloud',
     'reinitialiserCalendrier', 'reinitialiserPartagesAgenda', 'reinitialiserSuiviPartage',
@@ -943,6 +945,7 @@ function createLogout(push) {
   ];
   const context = {
     ...Object.fromEntries(noops.map(name => [name, () => {}])),
+    registrationTimezoneLoadId: 0, registrationTimezoneCountries: [], registrationTimezoneLanguage: '',
     document: {
       getElementById: element, querySelectorAll: () => [],
       body: { classList: { remove() {}, toggle() {} } }

@@ -5480,6 +5480,54 @@ test('birthdays validate dates, recur annually and remind only the owner with th
   assert.equal(await createDueBirthdayReminder(pool, notify, new Date('2029-02-28T08:00:00Z')), false);
 });
 
+test('birthday creation checks the current civil date in the owner time zone', async t => {
+  const east = await register('birthday-east-today@example.test', 'senior');
+  const west = await register('birthday-west-today@example.test', 'senior');
+  const legacy = await register('birthday-paris-today@example.test', 'senior');
+  assert.equal((await request('/api/agenda/timezone', { user: east, method: 'PUT',
+    body: { country: 'KI', timeZone: 'Pacific/Kiritimati' } })).status, 200);
+  assert.equal((await request('/api/agenda/timezone', { user: west, method: 'PUT',
+    body: { country: 'US', timeZone: 'America/Los_Angeles' } })).status, 200);
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2027-01-01T10:00:00Z') });
+  const create = (user, birthDate) => request('/api/agenda/birthdays', { user, body: { name: 'Alice', birthDate } });
+  assert.equal((await create(east, '2027-01-02')).status, 201);
+  assert.equal((await create(west, '2027-01-02')).status, 400);
+  assert.equal((await create(legacy, '2027-01-02')).status, 400);
+  t.mock.timers.setTime(Date.parse('2027-01-01T01:00:00Z'));
+  assert.equal((await create(west, '2027-01-01')).status, 400);
+  assert.equal((await create(legacy, '2027-01-01')).status, 201);
+});
+
+test('shared birthdays retain their civil date in each viewer time zone', async () => {
+  const senior = await register('birthday-zone-owner@example.test', 'senior');
+  const aidant = await register('birthday-zone-viewer@example.test', 'aidant');
+  await db.query(`INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
+    VALUES ($1, $2, $1)`, [aidant.user.id, senior.user.seniorId]);
+  const created = await request('/api/agenda/birthdays', {
+    user: senior, body: { name: 'Alice', birthDate: '2000-01-02' }
+  });
+  assert.equal(created.status, 201);
+  const original = await db.query('SELECT starts_at FROM app_personal_events WHERE id = $1', [created.data.id]);
+  assert.equal((await request('/api/agenda/timezone', { user: senior, method: 'PUT',
+    body: { country: 'KI', timeZone: 'Pacific/Kiritimati' } })).status, 200);
+  assert.equal((await request('/api/agenda/timezone', { user: aidant, method: 'PUT',
+    body: { country: 'US', timeZone: 'America/Los_Angeles' } })).status, 200);
+  const share = await request('/api/agenda/shares', { user: aidant, body: { ownerUserId: senior.user.id } });
+  assert.equal(share.status, 201);
+  assert.equal((await request(`/api/agenda/shares/${share.data.id}`, {
+    user: senior, body: { decision: 'accept' }
+  })).status, 200);
+  const calendar = user => request('/api/planning/calendar?start=2027-01-02&end=2027-01-03', { user });
+  const own = (await calendar(senior)).data.events.find(event => event.id === created.data.id);
+  const shared = (await calendar(aidant)).data.events.find(event => event.id === created.data.id);
+  assert.equal(own.scheduledAt, '2027-01-01T19:00:00.000Z');
+  assert.equal(shared.scheduledAt, '2027-01-02T17:00:00.000Z');
+  const previous = await request('/api/planning/calendar?start=2027-01-01&end=2027-01-02', { user: aidant });
+  assert.equal(previous.data.events.some(event => event.id === created.data.id), false);
+  const stored = await db.query('SELECT starts_at FROM app_personal_events WHERE id = $1', [created.data.id]);
+  assert.equal(new Date(stored.rows[0].starts_at).toISOString(), new Date(original.rows[0].starts_at).toISOString());
+});
+
 test('personal appointments validate and store the requested reminder delay', async () => {
   const user = await register('agenda-reminders@example.test', 'senior');
   const base = { title: 'Rendez-vous', start: '2027-06-15T12:00:00Z', durationMinutes: 60 };
@@ -5685,6 +5733,10 @@ async function verifyPublicOutingSaved(t, role) {
   const email = `outing-owner-${role}@example.test`;
   const user = await register(email, role);
   const other = await register(`outing-other-${role}@example.test`, 'senior');
+  if (role === 'senior') {
+    assert.equal((await request('/api/agenda/timezone', { user, method: 'PUT',
+      body: { country: 'US', timeZone: 'America/Los_Angeles' } })).status, 200);
+  }
   if (role === 'pro') {
     await db.query("UPDATE app_users SET verification_status = 'approved' WHERE id = $1", [user.user.id]);
   }
@@ -5704,6 +5756,10 @@ async function verifyPublicOutingSaved(t, role) {
   await page.fill('#auth-password', 'a-test-password-123');
   await page.click('#login-submit');
   await page.wait("document.getElementById('public-event-offer')?.hidden === false && document.getElementById('screen-agenda')?.classList.contains('active')", 30000);
+  if (role === 'senior') {
+    assert.equal((await request('/api/auth/me', { user })).data.user.agendaTimeZone, 'America/Los_Angeles');
+    assert.equal(await page.evaluate('connectedUser.agendaTimeZone'), 'America/Los_Angeles');
+  }
   if (await page.evaluate("!document.getElementById('device-permission-intro').hidden")) {
     await page.click('#device-permission-intro button[onclick="terminerAutorisationsAppareil()"]');
   }
@@ -5714,6 +5770,7 @@ async function verifyPublicOutingSaved(t, role) {
   await page.evaluate("document.getElementById('public-event-time').value = '14:30'");
   await page.fill('#public-event-duration', '90');
   await page.click('#public-event-offer-form button[type=submit]');
+  await page.wait("document.getElementById('public-event-offer').hidden === true", 30000);
   const prepared = await page.evaluate(`(() => ({
     title: document.getElementById('personal-event-title').value,
     status: document.getElementById('public-event-offer-status').textContent,
@@ -5723,7 +5780,8 @@ async function verifyPublicOutingSaved(t, role) {
     hidden: document.getElementById('public-event-offer').hidden
   }))()`);
   assert.equal(prepared.title, 'Vide-grenier — Auch', JSON.stringify({ prepared, errors: page.errors }));
-  assert.equal(await page.evaluate("document.getElementById('personal-event-start').value"), '2099-07-15T14:30');
+  assert.equal(await page.evaluate("document.getElementById('personal-event-start').value"),
+    role === 'senior' ? '2099-07-15T05:30' : '2099-07-15T14:30');
   assert.equal(await page.evaluate("document.getElementById('personal-event-duration').value"), '90');
   assert.equal(await page.evaluate("document.getElementById('personal-event-reminder').value"), '60');
   await page.evaluate("document.getElementById('personal-event-reminder').value = '120'");
@@ -5844,6 +5902,205 @@ test('personal agenda events can be compared only after the linked owner accepts
   const mine = compared.data.events.find(event => event.kind === 'personal');
   assert.equal((await request(`/api/agenda/events/${mine.id}`, { user: stranger, method: 'DELETE' })).status, 404);
   assert.equal((await request(`/api/agenda/events/${mine.id}`, { user: aidant, method: 'DELETE' })).status, 200);
+});
+
+test('default-private events stay visible only to their owner even with mutual agenda sharing', async () => {
+  const senior = await register('agenda-private-senior@example.test', 'senior');
+  const aidant = await register('agenda-private-aidant@example.test', 'aidant');
+  await db.query(`INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
+    VALUES ($1, $2, $1)`, [aidant.user.id, senior.user.seniorId]);
+  for (const [requester, owner] of [[aidant, senior], [senior, aidant]]) {
+    const share = await request('/api/agenda/shares', { user: requester, body: { ownerUserId: owner.user.id } });
+    assert.equal(share.status, 201);
+    assert.equal((await request(`/api/agenda/shares/${share.data.id}`, {
+      user: owner, body: { decision: 'accept' }
+    })).status, 200);
+  }
+  const visibleSenior = await request('/api/agenda/events', {
+    user: senior, body: { title: 'Senior partagé', start: '2099-06-15T12:00:00Z', durationMinutes: 30 }
+  });
+  const visibleAidant = await request('/api/agenda/events', {
+    user: aidant, body: { title: 'Aidant partagé', start: '2099-06-15T14:00:00Z', durationMinutes: 30 }
+  });
+  assert.equal(visibleSenior.status, 201);
+  assert.equal(visibleAidant.status, 201);
+  const seniorPrivate = randomUUID();
+  const aidantPrivate = randomUUID();
+  for (const [id, owner, title, time] of [
+    [seniorPrivate, senior, 'Senior privé', '14:00'],
+    [aidantPrivate, aidant, 'Aidant privé', '12:00']
+  ]) {
+    await db.query(`INSERT INTO app_personal_events
+      (id, owner_user_id, title, starts_at, duration_minutes, recurrence)
+      VALUES ($1, $2, $3, $4, 30, 'weekly')`, [id, owner.user.id, title, `2099-06-15T${time}:00Z`]);
+  }
+  for (const [owner, ownPrivate, otherPrivate, visibleOwn, visibleOther] of [
+    [senior, seniorPrivate, aidantPrivate, visibleSenior.data.id, visibleAidant.data.id],
+    [aidant, aidantPrivate, seniorPrivate, visibleAidant.data.id, visibleSenior.data.id]
+  ]) {
+    const response = await request('/api/planning/calendar?start=2099-06-15&end=2099-06-16', { user: owner });
+    assert.equal(response.status, 200);
+    assert.equal(response.data.events.find(event => event.id === ownPrivate)?.kind, 'personal');
+    assert.equal(response.data.events.some(event => event.id === otherPrivate), false);
+    assert.equal(response.data.events.find(event => event.id === visibleOther)?.kind, 'shared');
+    assert.equal(response.data.events.find(event => event.id === visibleOwn)?.conflict, false);
+    const nextWeek = await request('/api/planning/calendar?start=2099-06-22&end=2099-06-23', { user: owner });
+    assert.equal(nextWeek.data.events.some(event => event.id === ownPrivate), true);
+    assert.equal(nextWeek.data.events.some(event => event.id === otherPrivate), false);
+  }
+});
+
+test('agenda time zone preferences are private, validated and persist across sessions', async () => {
+  const first = await register('agenda-zone-settings-first@example.test', 'senior');
+  const second = await register('agenda-zone-settings-second@example.test', 'aidant');
+  assert.equal((await request('/api/agenda/timezone')).status, 401);
+  assert.deepEqual((await request('/api/agenda/timezone', { user: first })).data, { country: null, timeZone: null });
+  const options = await request('/api/agenda/timezone-options', { user: first });
+  assert.equal(options.status, 200);
+  const canada = options.data.countries.find(country => country.code === 'CA');
+  assert.ok(canada.timeZones.includes('America/Toronto'));
+  assert.ok(canada.timeZones.includes('America/Vancouver'));
+  const save = body => request('/api/agenda/timezone', { user: first, method: 'PUT', body });
+  assert.equal((await save({ country: 'CA', timeZone: 'Europe/Paris' })).status, 400);
+  assert.equal((await save({ country: 'ZZ', timeZone: 'America/Toronto' })).status, 400);
+  const appointment = { title: 'Rendez-vous', start: '2027-03-01T10:00', durationMinutes: 60, timeZone: null };
+  assert.equal((await request('/api/agenda/events', { user: first, body: appointment })).status, 201);
+  assert.equal((await save({ country: 'CA', timeZone: 'America/Toronto' })).status, 200);
+  assert.equal((await request('/api/agenda/events', { user: first, body: appointment })).status, 400);
+  assert.deepEqual((await request('/api/agenda/timezone', { user: first })).data, { country: 'CA', timeZone: 'America/Toronto' });
+  assert.deepEqual((await request('/api/agenda/timezone', { user: second })).data, { country: null, timeZone: null });
+  const firstSession = await request('/api/auth/me', { user: first });
+  const secondSession = await request('/api/auth/me', { user: second });
+  assert.equal(firstSession.data.user.agendaCountry, 'CA');
+  assert.equal(firstSession.data.user.agendaTimeZone, 'America/Toronto');
+  assert.equal(secondSession.data.user.agendaTimeZone, null);
+});
+
+test('public outings convert Paris time into the signed-in user zone without ambiguous imports', async () => {
+  const user = await register('public-outing-timezone@example.test', 'senior');
+  const convert = body => request('/api/agenda/convert-public-event', { user, body });
+  assert.equal((await request('/api/agenda/convert-public-event', { body: {} })).status, 401);
+  assert.deepEqual((await convert({ date: '2027-06-15', time: '14:30', timeZone: null })).data,
+    { date: '2027-06-15', time: '14:30', timeZone: null });
+  assert.equal((await convert({ date: '2027-10-31', time: '02:30', timeZone: null })).status, 400);
+  assert.equal((await convert({ date: '1900-01-01', time: '10:00', timeZone: null })).status, 400);
+  assert.equal((await request('/api/agenda/timezone', { user, method: 'PUT',
+    body: { country: 'US', timeZone: 'America/Los_Angeles' } })).status, 200);
+  assert.equal((await convert({ date: '2027-06-15', time: '01:30', timeZone: null })).status, 400);
+  const converted = await convert({ date: '2027-06-15', time: '01:30', timeZone: 'America/Los_Angeles' });
+  assert.deepEqual(converted.data, { date: '2027-06-14', time: '16:30', timeZone: 'America/Los_Angeles' });
+  const saved = await request('/api/agenda/events', { user, body: {
+    title: 'Sortie', start: `${converted.data.date}T${converted.data.time}`,
+    durationMinutes: 60, timeZone: converted.data.timeZone
+  } });
+  assert.equal(saved.status, 201);
+  const stored = await db.query('SELECT starts_at FROM app_personal_events WHERE id = $1', [saved.data.id]);
+  assert.equal(new Date(stored.rows[0].starts_at).toISOString(), '2027-06-14T23:30:00.000Z');
+  assert.equal((await request('/api/agenda/timezone', { user, method: 'PUT',
+    body: { country: 'US', timeZone: 'America/New_York' } })).status, 200);
+  const ambiguous = await convert({ date: '2027-11-07', time: '07:30', timeZone: 'America/New_York' });
+  assert.equal(ambiguous.status, 400);
+  assert.match(ambiguous.data.error, /ambiguë/);
+});
+
+test('registration saves a validated agenda time zone atomically and preserves legacy clients', async () => {
+  const options = await request('/api/auth/agenda-timezone-options?lang=en');
+  assert.equal(options.status, 200);
+  const canada = options.data.countries.find(country => country.code === 'CA');
+  assert.equal(canada.name, 'Canada');
+  assert.ok(canada.timeZones.includes('America/Toronto'));
+  assert.equal((await request('/api/agenda/timezone-options')).status, 401);
+  const base = {
+    name: 'Inscription fuseau', password: 'a-test-password-123', role: 'senior',
+    birthDate: SAFE_BIRTH_DATE, postalAddress: TEST_ADDRESS,
+    acceptedTerms: true, acceptedTermsVersion: TERMS_VERSION
+  };
+  const valid = await request('/api/auth/register', { body: {
+    ...base, email: 'registration-timezone-valid@example.test',
+    agendaCountry: 'CA', agendaTimeZone: 'America/Toronto'
+  } });
+  assert.equal(valid.status, 201);
+  assert.equal(valid.data.user.agendaCountry, 'CA');
+  assert.equal(valid.data.user.agendaTimeZone, 'America/Toronto');
+  const session = await request('/api/auth/me', { user: valid.data });
+  assert.equal(session.data.user.agendaCountry, 'CA');
+  assert.equal(session.data.user.agendaTimeZone, 'America/Toronto');
+  const birthdays = await db.query('SELECT birth_date FROM app_personal_events WHERE owner_user_id = $1', [valid.data.user.id]);
+  assert.equal(birthdays.rows.length, 1);
+  for (const [index, preference] of [
+    { agendaCountry: 'CA' },
+    { agendaTimeZone: 'America/Toronto' },
+    { agendaCountry: 'ZZ', agendaTimeZone: 'America/Toronto' },
+    { agendaCountry: 'CA', agendaTimeZone: 'Europe/Paris' }
+  ].entries()) {
+    const email = `registration-timezone-invalid-${index}@example.test`;
+    const result = await request('/api/auth/register', { body: { ...base, email, ...preference } });
+    assert.equal(result.status, 400);
+    assert.equal((await db.query('SELECT id FROM app_users WHERE email = $1', [email])).rows.length, 0);
+  }
+  const legacy = await request('/api/auth/register', { body: {
+    ...base, email: 'registration-timezone-legacy@example.test'
+  } });
+  assert.equal(legacy.status, 201);
+  assert.equal(legacy.data.user.agendaCountry, null);
+  assert.equal(legacy.data.user.agendaTimeZone, null);
+});
+
+test('new recurring events keep the chosen wall time after a missing first occurrence', async () => {
+  const user = await register('agenda-zone-new-events@example.test', 'senior');
+  const save = await request('/api/agenda/timezone', { user, method: 'PUT',
+    body: { country: 'FR', timeZone: 'Europe/Paris' } });
+  assert.equal(save.status, 200);
+  const event = { title: 'Rendez-vous au changement d’heure', start: '2027-03-28T02:30',
+    durationMinutes: 30, recurrence: 'weekly', timeZone: 'Europe/Paris', reminderMinutes: 60 };
+  assert.equal((await request('/api/agenda/events', {
+    user, body: { ...event, recurrence: 'none' }
+  })).status, 400);
+  assert.equal((await request('/api/agenda/events', {
+    user, body: { ...event, timeZone: 'America/Toronto' }
+  })).status, 400);
+  const created = await request('/api/agenda/events', { user, body: event });
+  assert.equal(created.status, 201);
+  const stored = await db.query(`SELECT starts_at, recurrence_start_date, recurrence_local_time, recurrence_timezone
+    FROM app_personal_events WHERE id = $1`, [created.data.id]);
+  assert.equal(new Date(stored.rows[0].starts_at).toISOString(), '2027-03-28T01:30:00.000Z');
+  assert.equal(stored.rows[0].recurrence_local_time, '02:30:00');
+  assert.equal(stored.rows[0].recurrence_timezone, 'Europe/Paris');
+  const next = await request('/api/planning/calendar?start=2027-04-04&end=2027-04-05', { user });
+  assert.equal(next.status, 200);
+  assert.equal(new Date(next.data.events.find(item => item.id === created.data.id).scheduledAt).toISOString(),
+    '2027-04-04T00:30:00.000Z');
+});
+
+test('shared recurring agenda events are returned for each viewer local day', async () => {
+  const senior = await register('agenda-zone-senior@example.test', 'senior');
+  const aidant = await register('agenda-zone-aidant@example.test', 'aidant');
+  await db.query(`INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
+    VALUES ($1, $2, $1)`, [aidant.user.id, senior.user.seniorId]);
+  await db.query("UPDATE app_users SET agenda_timezone = 'America/Los_Angeles' WHERE id = $1", [senior.user.id]);
+  await db.query("UPDATE app_users SET agenda_timezone = 'Asia/Tokyo' WHERE id = $1", [aidant.user.id]);
+  const share = await request('/api/agenda/shares', { user: aidant, body: { ownerUserId: senior.user.id } });
+  assert.equal(share.status, 201);
+  assert.equal((await request(`/api/agenda/shares/${share.data.id}`, {
+    user: senior, body: { decision: 'accept' }
+  })).status, 200);
+  const created = await request('/api/agenda/events', { user: senior, body: {
+    title: 'Rendez-vous international', start: '2027-10-31T05:30:00Z', durationMinutes: 30, recurrence: 'weekly'
+  } });
+  assert.equal(created.status, 201);
+  await db.query("UPDATE app_personal_events SET recurrence_timezone = 'America/New_York' WHERE id = $1", [created.data.id]);
+  const ownerDay = await request('/api/planning/calendar?start=2027-11-06&end=2027-11-07', { user: senior });
+  const sharedDay = await request('/api/planning/calendar?start=2027-11-07&end=2027-11-08', { user: aidant });
+  assert.equal(ownerDay.status, 200);
+  assert.equal(sharedDay.status, 200);
+  const owned = ownerDay.data.events.find(event => event.id === created.data.id);
+  const shared = sharedDay.data.events.find(event => event.id === created.data.id);
+  assert.equal(owned.kind, 'personal');
+  assert.equal(shared.kind, 'shared');
+  assert.equal(new Date(owned.scheduledAt).toISOString(), '2027-11-07T05:30:00.000Z');
+  assert.equal(new Date(shared.scheduledAt).toISOString(), '2027-11-07T05:30:00.000Z');
+  const previousDay = await request('/api/planning/calendar?start=2027-11-06&end=2027-11-07', { user: aidant });
+  assert.equal(previousDay.data.events.some(event => event.id === created.data.id), false);
 });
 
 test('free accounts can add several contacts of the same role', async () => {

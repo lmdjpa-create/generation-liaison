@@ -3,16 +3,15 @@ async function createDueBirthdayReminder(pool, insertNotification, now = new Dat
   try {
     await client.query('BEGIN');
     const { rows } = await client.query(
-      `WITH today AS (
-         SELECT ($1::timestamptz AT TIME ZONE 'Europe/Paris')::date AS day,
-                ($1::timestamptz AT TIME ZONE 'Europe/Paris')::time AS time
-       )
-       SELECT event.id, event.owner_user_id, event.title,
+      `SELECT event.id, event.owner_user_id, event.title,
               EXTRACT(YEAR FROM today.day)::integer AS reminder_year,
               (EXTRACT(YEAR FROM today.day) - EXTRACT(YEAR FROM event.birth_date))::integer AS age
        FROM app_personal_events event
        JOIN app_users owner ON owner.id = event.owner_user_id AND owner.is_active = TRUE
-       CROSS JOIN today
+       CROSS JOIN LATERAL (
+         SELECT ($1::timestamptz AT TIME ZONE COALESCE(owner.agenda_timezone, 'Europe/Paris'))::date AS day,
+                ($1::timestamptz AT TIME ZONE COALESCE(owner.agenda_timezone, 'Europe/Paris'))::time AS time
+       ) today
        WHERE event.birth_date IS NOT NULL AND event.birth_date <= today.day
          AND today.time >= TIME '09:00'
          AND EXTRACT(MONTH FROM event.birth_date) = EXTRACT(MONTH FROM today.day)

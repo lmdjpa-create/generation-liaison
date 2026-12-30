@@ -970,6 +970,53 @@ test('senior summary uses the calendar and accessible updates without requesting
   assert.ok(!paths.includes('/api/wellbeing/shared-check-ins'));
 });
 
+test('daily summary uses the reader time zone for appointments but keeps other daily data on its existing date', async () => {
+  const elements = new Map(), paths = [];
+  const getElementById = id => {
+    if (!elements.has(id)) elements.set(id, { textContent: '' });
+    return elements.get(id);
+  };
+  class FixedDate extends Date {
+    constructor(...args) { super(...(args.length ? args : ['2028-03-01T01:00:00Z'])); }
+  }
+  const context = {
+    mettreAJourAccueilPersonnalise() {},
+    connectedUser: { id: 'senior', role: 'senior', seniorId: 'profile', agendaTimeZone: 'America/New_York' },
+    activeSeniorProfileId: '', aidantSummaryLoadId: 0, aidantSummaryContext: '',
+    document: { getElementById },
+    window: { generationLiaisonTranslate: value => value, generationLiaisonLocale: () => 'fr-FR' },
+    dateCheckinBienEtre: () => '2028-03-01',
+    formatDateTime: value => value, progressArray: value => value || [], stageLabel: value => value,
+    Date: FixedDate, Intl,
+    planningRequest: async url => {
+      paths.push(url);
+      if (url.startsWith('/api/planning/calendar')) return { events: [
+        { title: 'Rendez-vous local', kind: 'personal', scheduledAt: '2028-03-01T01:00:00Z' },
+        { title: 'Deuxième rendez-vous', kind: 'personal', scheduledAt: '2028-03-01T02:00:00Z' },
+        { title: 'Jour suivant', kind: 'personal', scheduledAt: '2028-03-01T05:30:00Z' }
+      ] };
+      if (url === '/api/shared-tasks') return { tasks: [{ title: 'Tâche du jour', completed: false, dueDate: '2028-03-01' }] };
+      if (url === '/api/messages/unread-count') return { count: 0 };
+      if (url === '/api/notifications') return { unreadCount: 0 };
+      if (url === '/api/planning/following') return { visits: [] };
+      if (url.startsWith('/api/planning/services/bookings')) return { bookings: [] };
+      throw new Error(`Unexpected request: ${url}`);
+    }
+  };
+  const calendarStart = source.indexOf('    function calendarEventDate(');
+  const calendarEnd = source.indexOf('    function etapesIntervenant(', calendarStart);
+  const start = source.indexOf('    function etapesIntervenant(visits)');
+  const end = source.indexOf('    function afficherProchainRendezVous()', start);
+  vm.runInNewContext(source.slice(calendarStart, calendarEnd) + source.slice(start, end), context);
+  await context.chargerSyntheseSenior();
+  assert.ok(paths.includes('/api/planning/calendar?start=2028-02-29&end=2028-03-01'));
+  assert.ok(paths.includes('/api/planning/services/bookings?date=2028-03-01'));
+  assert.match(getElementById('senior-summary-visit').textContent, /20:00.*Rendez-vous local/);
+  assert.match(getElementById('senior-summary-visit').textContent, /21:00.*Deuxième rendez-vous/);
+  assert.doesNotMatch(getElementById('senior-summary-visit').textContent, /Jour suivant/);
+  assert.match(getElementById('senior-summary-tasks').textContent, /Pour aujourd’hui : 1/);
+});
+
 test('senior today summary removes past dates without deleting data and refreshes across Paris midnight', async () => {
   const elements = new Map();
   const getElementById = id => {
@@ -1013,8 +1060,8 @@ test('senior today summary removes past dates without deleting data and refreshe
       throw new Error(`Unexpected request: ${url}`);
     }
   };
-  const calendarStart = source.indexOf('    function calendarEventDate(value)');
-  const calendarEnd = source.indexOf('    function calendarEventLabel(event)', calendarStart);
+  const calendarStart = source.indexOf('    function calendarEventDate(');
+  const calendarEnd = source.indexOf('    function calendarEventLabel(', calendarStart);
   const start = source.indexOf('    function etapesIntervenant(visits)');
   const end = source.indexOf('    function afficherProchainRendezVous()', start);
   vm.runInNewContext(`${source.slice(calendarStart, calendarEnd)}\n${source.slice(start, end)}`, context);
@@ -1074,8 +1121,8 @@ test('senior history shows dated appointments and tasks for the previous 30 Pari
       return path.startsWith('/api/planning/calendar') ? { events } : { tasks };
     }
   };
-  const calendarStart = source.indexOf('    function calendarEventDate(value)');
-  const calendarEnd = source.indexOf('    function calendarEventLabel(event)', calendarStart);
+  const calendarStart = source.indexOf('    function calendarEventDate(');
+  const calendarEnd = source.indexOf('    function calendarEventLabel(', calendarStart);
   const start = source.indexOf('    async function chargerHistoriqueQuotidien(role)');
   const end = source.indexOf('    function afficherProchainRendezVous()', start);
   vm.runInNewContext(`${source.slice(calendarStart, calendarEnd)}\n${source.slice(start, end)}`, context);
@@ -1105,6 +1152,45 @@ test('senior history shows dated appointments and tasks for the previous 30 Pari
   context.planningRequest = async path => path.startsWith('/api/planning/calendar') ? { events: [] } : { tasks: [] };
   await context.chargerHistoriqueQuotidien('senior');
   assert.match(children[0].text, /Aucun rendez-vous ou tâche datée/);
+});
+
+test('appointment history uses the reader time zone independently of dated tasks', async () => {
+  const children = [], paths = [];
+  const details = { open: true };
+  const list = {
+    textContent: '',
+    replaceChildren() { children.length = 0; },
+    append(child) { children.push(child); }
+  };
+  class FixedDate extends Date {
+    constructor(...args) { super(...(args.length ? args : ['2028-03-01T01:00:00Z'])); }
+  }
+  const context = {
+    connectedUser: { id: 'senior', role: 'senior', seniorId: 'profile', agendaTimeZone: 'America/New_York' },
+    historyLoadId: 0, historyContext: '',
+    document: { getElementById: id => id === 'senior-history-details' ? details : list },
+    window: { generationLiaisonTranslate: text => text,
+      generationLiaisonFormatDate: (date, options) => new Intl.DateTimeFormat('fr-FR', options).format(date) },
+    dateCheckinBienEtre: () => '2028-03-01',
+    makeTextElement: (tag, text) => ({ tag, text }), Date: FixedDate, Intl,
+    planningRequest: async path => {
+      paths.push(path);
+      return path.startsWith('/api/planning/calendar') ? { events: [
+        { title: 'Hier à New York', kind: 'personal', scheduledAt: '2028-02-29T04:30:00Z' },
+        { title: 'Aujourd’hui à New York', kind: 'personal', scheduledAt: '2028-03-01T01:00:00Z' }
+      ] } : { tasks: [{ dueDate: '2028-02-29', title: 'Tâche civile', completed: false }] };
+    }
+  };
+  const calendarStart = source.indexOf('    function calendarEventDate(');
+  const calendarEnd = source.indexOf('    function etapesIntervenant(', calendarStart);
+  const start = source.indexOf('    async function chargerHistoriqueQuotidien(role)');
+  const end = source.indexOf('    function afficherProchainRendezVous()', start);
+  vm.runInNewContext(source.slice(calendarStart, calendarEnd) + source.slice(start, end), context);
+  await context.chargerHistoriqueQuotidien('senior');
+  assert.ok(paths.includes('/api/planning/calendar?start=2028-01-30&end=2028-02-29'));
+  assert.ok(children.some(child => /23:30.*Hier à New York/.test(child.text)));
+  assert.ok(children.some(child => /Tâche civile/.test(child.text)));
+  assert.ok(children.every(child => !/Aujourd’hui à New York/.test(child.text)));
 });
 
 test('caregiver and professional histories use their authorized tasks and discard old profile responses', async () => {
@@ -1293,8 +1379,8 @@ test('daily journal sorts shared updates and reports unavailable sources', async
   const helperStart = source.indexOf('    function auteurAvecRole(role, name = \'\')');
   const start = source.indexOf('    async function chargerJournalQuotidien(role)');
   const end = source.indexOf('    function configurerAlbumJournal()', start);
-  const dateStart = source.indexOf('    function calendarEventDate(value)');
-  const dateEnd = source.indexOf('    function calendarEventLabel(event)', dateStart);
+  const dateStart = source.indexOf('    function calendarEventDate(');
+  const dateEnd = source.indexOf('    function calendarEventLabel(', dateStart);
   vm.runInNewContext(`${source.slice(dateStart, dateEnd)}${source.slice(helperStart, start)}${source.slice(start, end)}\nglobalThis.loadJournal = chargerJournalQuotidien;`, context);
   await context.loadJournal('aidant');
   assert.deepEqual(requests, ['/api/logs/all', '/api/planning/following']);
@@ -1526,7 +1612,7 @@ test('weekly gazette includes only family notes and approved photos from the sev
   };
   const start = source.indexOf('    function reinitialiserGazette()');
   const end = source.indexOf('    function configurerAlbumJournal()', start);
-  const dateStart = source.indexOf('    function calendarEventDate(value)');
+  const dateStart = source.indexOf('    function calendarEventDate(');
   const dateEnd = source.indexOf('    function calendarEventLabel(', dateStart);
   vm.runInNewContext(source.slice(dateStart, dateEnd), context);
   vm.runInNewContext(source.slice(start, end), context);
@@ -1601,7 +1687,8 @@ test('the login screen offers a registration button that opens the registration 
     'reg-location-consent': { checked: false },
     'reg-device-settings-accepted': { checked: false }
   };
-  const context = { document: { getElementById: id => elements[id] } };
+  const context = { document: { getElementById: id => elements[id] }, registrationStep: 1,
+    registrationTimezoneLoadId: 0, chargerFuseauxInscription() {} };
   vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.toggle = basculerFormulaire;`, context);
   context.toggle(true);
   assert.equal(elements['login-section'].style.display, 'none');
@@ -1730,6 +1817,7 @@ function createView(response) {
     reinitialiserConfirmationUrgence() {},
     actualiserSessionDemandeAssociation() {},
     actualiserSessionPreferencesNotification() {},
+    actualiserSessionReglageFuseau() {},
     chargerProfilLouis() {},
     proposerAutorisationsAppareil() {},
     initialiserLocalisationFictive() {},
@@ -1754,6 +1842,9 @@ function createView(response) {
       'annulerDicteeMessage', 'annulerDicteeTache', 'annulerPropositionTache', 'annulerPropositionMessage', 'reinitialiserChargementConversationSenior', 'reinitialiserFiltresMessages', 'initialiserLectureSenior', 'initialiserVueSenior', 'initialiserPresentation', 'planifierLectureSenior'
     ].map(name => [name, () => { calls.push(name); }])),
     dateCheckinBienEtre: () => '2026-01-01',
+    calendarEventDate: () => '2026-01-01',
+    agendaTimeZone: () => 'Europe/Paris',
+    actualiserFuseauAgenda() {},
     definirVueCalendrier: view => { context.calendarView = view; calls.push('definirVueCalendrier'); },
     calendarView: 'week',
     calendarDate: ''
@@ -1799,7 +1890,7 @@ test('staff heading uses only the signed-in caregiver name', async () => {
   assert.equal(element('staff-header').hidden, true);
 });
 
-test('public outings require a confirmed date and time before preparing a personal appointment', () => {
+test('public outings require a confirmed date and time before preparing a personal appointment', async () => {
   const elements = new Map();
   const element = id => {
     if (!elements.has(id)) elements.set(id, {
@@ -1819,8 +1910,12 @@ test('public outings require a confirmed date and time before preparing a person
     document: { getElementById: element, querySelector: element },
     window: {
       location, history: { replaceState() { location.hash = ''; } },
-      confirm: () => allowed
+      confirm: () => allowed, generationLiaisonTranslate: text => text
     },
+    authHeaders: () => ({ Authorization: 'Bearer test' }),
+    planningRequest: async (url, options) => ({
+      date: options.body.date, time: options.body.time, timeZone: options.body.timeZone
+    }),
     URLSearchParams,
     switchScreen: screen => { context.screen = screen; },
     showToast: text => notices.push(text),
@@ -1839,28 +1934,28 @@ test('public outings require a confirmed date and time before preparing a person
   assert.equal(element('public-event-duration').value, '60');
   assert.equal(element('public-event-offer').hidden, false);
   assert.match(element('public-event-offer-description').textContent, /Vide-grenier — Auch/);
-  context.preparerSortiePublique({ preventDefault() {} });
+  await context.preparerSortiePublique({ preventDefault() {} });
   assert.match(element('public-event-offer-status').textContent, /date et une heure valides/);
   assert.equal(element('personal-event-title').value, '');
   element('public-event-time').value = '14:30';
   for (const duration of ['', '0', '4', '7', '90.5', '1445']) {
     element('public-event-duration').value = duration;
-    context.preparerSortiePublique({ preventDefault() {} });
+    await context.preparerSortiePublique({ preventDefault() {} });
     assert.match(element('public-event-offer-status').textContent, /Choisissez une durée/);
     assert.equal(element('personal-event-title').value, '');
     assert.equal(element('public-event-offer').hidden, false);
   }
   element('public-event-duration').value = '90';
   element('personal-event-title').value = 'Brouillon existant';
-  context.preparerSortiePublique({ preventDefault() {} });
+  await context.preparerSortiePublique({ preventDefault() {} });
   assert.equal(element('personal-event-title').value, 'Brouillon existant');
   context.connectedUser = { id: 'two', role: 'senior' };
   allowed = true;
-  context.preparerSortiePublique({ preventDefault() {} });
+  await context.preparerSortiePublique({ preventDefault() {} });
   assert.equal(element('personal-event-title').value, 'Brouillon existant');
   assert.match(element('public-event-offer-status').textContent, /Reconnectez-vous/);
   context.connectedUser = { id: 'one', role: 'senior' };
-  context.preparerSortiePublique({ preventDefault() {} });
+  await context.preparerSortiePublique({ preventDefault() {} });
   assert.equal(element('personal-event-title').value, 'Vide-grenier — Auch');
   assert.equal(element('personal-event-start').value, '2027-06-15T14:30');
   assert.equal(element('personal-event-recurrence').value, 'none');
@@ -1873,7 +1968,7 @@ test('public outings require a confirmed date and time before preparing a person
   context.proposerSortiePublique();
   element('public-event-time').value = '14:30';
   assert.equal(element('public-event-duration').value, '60');
-  context.preparerSortiePublique({ preventDefault() {} });
+  await context.preparerSortiePublique({ preventDefault() {} });
   assert.equal(element('personal-event-title').value, 'x'.repeat(119));
   assert.match(element('personal-event-message').textContent, /raccourci/);
   location.hash = '#sortie=1&titre=F%C3%AAte&commune=Auch&jour=2027-02-29';
@@ -1890,6 +1985,24 @@ test('public outings require a confirmed date and time before preparing a person
   assert.equal(element('public-event-time').value, '');
   context.effacerPropositionSortie();
   assert.equal(element('public-event-offer').hidden, true);
+
+  location.hash = '#sortie=1&titre=F%C3%AAte&commune=Auch&jour=2027-06-15';
+  context.proposerSortiePublique();
+  element('public-event-time').value = '14:30';
+  element('personal-event-title').value = 'Brouillon à conserver';
+  let resolveConversion;
+  context.planningRequest = () => new Promise(resolve => { resolveConversion = resolve; });
+  let pending = context.preparerSortiePublique({ preventDefault() {} });
+  element('public-event-time').value = '15:30';
+  resolveConversion({ date: '2027-06-15', time: '14:30', timeZone: null });
+  await pending;
+  assert.equal(element('personal-event-title').value, 'Brouillon à conserver');
+  assert.match(element('public-event-offer-status').textContent, /a changé/);
+  pending = context.preparerSortiePublique({ preventDefault() {} });
+  context.connectedUser = { id: 'two', role: 'senior' };
+  resolveConversion({ date: '2027-06-15', time: '15:30', timeZone: null });
+  await pending;
+  assert.equal(element('personal-event-title').value, 'Brouillon à conserver');
 });
 
 test('public outings agenda is available from every account and pending verification screen', async () => {

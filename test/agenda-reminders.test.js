@@ -12,10 +12,11 @@ before(async () => {
   db = new PGlite();
   await db.waitReady;
   await db.exec(`
-    CREATE TABLE app_users (id UUID PRIMARY KEY, is_active BOOLEAN NOT NULL);
+    CREATE TABLE app_users (id UUID PRIMARY KEY, is_active BOOLEAN NOT NULL, agenda_timezone TEXT);
     CREATE TABLE app_personal_events (
       id UUID PRIMARY KEY, owner_user_id UUID NOT NULL REFERENCES app_users(id),
-      title TEXT NOT NULL, starts_at TIMESTAMPTZ NOT NULL, recurrence TEXT NOT NULL,
+      title TEXT NOT NULL, starts_at TIMESTAMPTZ NOT NULL, recurrence TEXT NOT NULL, recurrence_timezone TEXT,
+      recurrence_start_date DATE, recurrence_local_time TIME,
       reminder_minutes INTEGER, reminder_last_occurrence TIMESTAMPTZ, reminder_last_notification_id UUID
     );
     CREATE TABLE app_notifications (
@@ -23,7 +24,7 @@ before(async () => {
       message TEXT, entity_type TEXT, entity_id UUID
     );
   `);
-  await db.query('INSERT INTO app_users VALUES ($1, TRUE)', [owner]);
+  await db.query('INSERT INTO app_users (id, is_active) VALUES ($1, TRUE)', [owner]);
   pool = { connect: async () => ({ query: db.query.bind(db), release() {} }) };
 });
 
@@ -82,7 +83,7 @@ test('failed insertion rolls back, and past or disabled events do not alert', as
 
 test('inactive owners do not receive reminders', async () => {
   const inactive = randomUUID();
-  await db.query('INSERT INTO app_users VALUES ($1, FALSE)', [inactive]);
+  await db.query('INSERT INTO app_users (id, is_active) VALUES ($1, FALSE)', [inactive]);
   await db.query(`INSERT INTO app_personal_events (id, owner_user_id, title, starts_at, recurrence, reminder_minutes)
     VALUES ($1, $2, 'Rendez-vous', '2027-06-15T12:00:00Z', 'none', 60)`, [randomUUID(), inactive]);
   assert.equal(await createDueAgendaReminder(pool, notify, new Date('2027-06-15T11:00:00Z')), false);
@@ -99,4 +100,43 @@ test('weekly and month-end reminders follow the Paris-time calendar', async () =
   await addEvent('2027-01-31T09:00:00Z', 120, 'monthly');
   assert.equal(await createDueAgendaReminder(pool, notify, new Date('2027-02-28T07:00:00Z')), true);
   assert.match((await db.query('SELECT message FROM app_notifications')).rows[0].message, /28\/02\/2027 à 10:00 \(heure de Paris\)/u);
+});
+
+test('new recurring reminders use their event zone and the owner display zone', async () => {
+  await db.query("UPDATE app_users SET agenda_timezone = 'Asia/Tokyo' WHERE id = $1", [owner]);
+  try {
+    const id = await addEvent('2027-10-31T05:30:00Z', 60, 'weekly');
+    await db.query("UPDATE app_personal_events SET recurrence_timezone = 'America/New_York' WHERE id = $1", [id]);
+    assert.equal(await createDueAgendaReminder(pool, notify, new Date('2027-11-07T04:30:00Z')), true);
+    const rows = (await db.query('SELECT message FROM app_notifications')).rows;
+    assert.equal(rows.length, 1);
+    assert.match(rows[0].message, /07\/11\/2027 à 14:30 \(Asia\/Tokyo\)/u);
+    assert.equal(await createDueAgendaReminder(pool, notify, new Date('2027-11-07T04:45:00Z')), false);
+  } finally {
+    await db.query('UPDATE app_users SET agenda_timezone = NULL WHERE id = $1', [owner]);
+  }
+});
+
+test('a shifted spring occurrence does not change the following weekly reminder time', async () => {
+  const id = await addEvent('2027-03-28T01:30:00Z', 60, 'weekly');
+  await db.query(`UPDATE app_personal_events
+    SET recurrence_timezone = 'Europe/Paris', recurrence_start_date = '2027-03-28',
+        recurrence_local_time = '02:30' WHERE id = $1`, [id]);
+  assert.equal(await createDueAgendaReminder(pool, notify, new Date('2027-03-28T00:30:00Z')), true);
+  assert.equal(await createDueAgendaReminder(pool, notify, new Date('2027-04-03T23:29:59Z')), false);
+  assert.equal(await createDueAgendaReminder(pool, notify, new Date('2027-04-03T23:30:00Z')), true);
+  const messages = (await db.query('SELECT message FROM app_notifications ORDER BY message')).rows.map(row => row.message);
+  assert.match(messages[0], /04\/04\/2027 à 02:30/u);
+  assert.match(messages[1], /28\/03\/2027 à 03:30/u);
+});
+
+test('an unresolvable occurrence is reported without blocking an eligible reminder', async () => {
+  const missing = await addEvent('2011-12-23T22:00:00Z', 60, 'weekly');
+  await db.query("UPDATE app_personal_events SET recurrence_timezone = 'Pacific/Apia' WHERE id = $1", [missing]);
+  const due = await addEvent('2011-12-30T01:00:00Z', 60);
+  const now = new Date('2011-12-30T00:00:00Z');
+  assert.equal(await createDueAgendaReminder(pool, notify, now), true);
+  const rows = (await db.query('SELECT entity_id FROM app_notifications')).rows;
+  assert.equal(rows[0].entity_id, due);
+  await assert.rejects(createDueAgendaReminder(pool, notify, now), /occurrence reste impossible/);
 });

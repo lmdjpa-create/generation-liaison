@@ -61,7 +61,8 @@ function createRegistration(role = 'aidant') {
     'reg-confirm-password': 'un-code-secret', 'reg-service-radius': '30',
     'reg-tablet-interest': 'none', 'reg-account-location': 'france', 'reg-birth-date': '1950-01-01',
     'reg-postal-address': '10 rue des Lilas', 'reg-postal-code': '75001',
-    'reg-postal-city': 'Paris', 'reg-postal-country': 'France'
+    'reg-postal-city': 'Paris', 'reg-postal-country': 'France',
+    'reg-agenda-country': 'FR', 'reg-agenda-timezone': 'Europe/Paris'
   };
   for (const [id, value] of Object.entries(fields)) get(id).value = value;
   for (const id of ['reg-postal-address', 'reg-postal-code', 'reg-postal-city', 'reg-postal-country']) {
@@ -90,7 +91,9 @@ function createRegistration(role = 'aidant') {
   const submitStart = source.indexOf('    async function inscrireUtilisateur()');
   const submitEnd = source.indexOf('    async function soumettreInscription()', submitStart);
   assert.ok(start >= 0 && end > start && submitEnd > submitStart);
-  vm.runInNewContext(source.slice(start, end) + source.slice(submitStart, submitEnd), context);
+  vm.runInNewContext(source.slice(start, end) + source.slice(submitStart, submitEnd) +
+    "\nregistrationTimezoneCountries = [{ code: 'FR', timeZones: ['Europe/Paris'] }];" +
+    "\nchargerFuseauxInscription = async () => {};", context);
   return { context, get, focused: () => focused, submissions: () => submissions };
 }
 
@@ -282,10 +285,81 @@ test('registration sends a municipality only when the French option is chosen', 
     vm.runInNewContext(source.slice(start, end), app.context);
     await app.context.soumettreInscription();
     assert.equal(credentials.requireAccountCommune, location === 'france');
+    assert.equal(credentials.agendaCountry, 'FR');
+    assert.equal(credentials.agendaTimeZone, 'Europe/Paris');
     assert.equal(lookups, location === 'france' ? 1 : 0);
     if (location === 'france') assert.equal(credentials.accountCommune.code, '75056');
     else assert.equal(credentials.accountCommune, undefined);
   }
+});
+
+test('registration requires a country and a matching time zone', async () => {
+  const app = createRegistration('senior');
+  app.get('reg-account-location').value = 'other';
+  await app.context.etapeSuivanteInscription();
+  await app.context.etapeSuivanteInscription();
+  app.get('reg-agenda-country').value = '';
+  await app.context.etapeSuivanteInscription();
+  assert.equal(app.focused(), 'reg-agenda-country');
+  app.get('reg-agenda-country').value = 'FR';
+  app.get('reg-agenda-timezone').value = 'America/Toronto';
+  await app.context.etapeSuivanteInscription();
+  assert.equal(app.focused(), 'reg-agenda-timezone');
+  app.get('reg-agenda-timezone').value = 'Europe/Paris';
+  await app.context.etapeSuivanteInscription();
+  assert.equal(app.get('reg-progress').value, 4);
+});
+
+test('registration time zones ignore outdated loads and retain a selection on language change', async () => {
+  const elements = new Map(), pending = [];
+  const node = () => ({
+    value: '', disabled: false, hidden: false, textContent: '', children: [],
+    append(child) { this.children.push(child); },
+    replaceChildren(...children) { this.children = children; }
+  });
+  const get = id => {
+    if (!elements.has(id)) elements.set(id, node());
+    return elements.get(id);
+  };
+  get('reg-role').value = 'senior';
+  const context = {
+    document: { documentElement: { lang: 'fr' }, getElementById: get, createElement: node },
+    window: { generationLiaisonTranslate: text => text },
+    SERVER_URL: '',
+    fetch: url => new Promise(resolve => pending.push({ url, resolve })),
+    readResponse: async response => response,
+    console: { error() {} }
+  };
+  const start = source.indexOf('    let registrationStep = 1;');
+  const end = source.indexOf('    function actualiserConfirmationInscription()', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  const french = context.chargerFuseauxInscription();
+  context.document.documentElement.lang = 'en';
+  const english = context.chargerFuseauxInscription();
+  pending[1].resolve({ countries: [{ code: 'CA', name: 'Canada', timeZones: ['America/Toronto', 'America/Vancouver'] }] });
+  await english;
+  get('reg-agenda-country').value = 'CA';
+  context.actualiserFuseauxInscription();
+  assert.equal(get('reg-agenda-timezone').value, '');
+  get('reg-agenda-timezone').value = 'America/Toronto';
+  pending[0].resolve({ countries: [{ code: 'FR', name: 'France', timeZones: ['Europe/Paris'] }] });
+  await french;
+  assert.equal(get('reg-agenda-country').value, 'CA');
+  assert.equal(get('reg-agenda-timezone').value, 'America/Toronto');
+  context.document.documentElement.lang = 'fr';
+  const reload = context.chargerFuseauxInscription();
+  pending[2].resolve({ countries: [{ code: 'CA', name: 'Canada', timeZones: ['America/Toronto', 'America/Vancouver'] }] });
+  await reload;
+  assert.equal(get('reg-agenda-country').value, 'CA');
+  assert.equal(get('reg-agenda-timezone').value, 'America/Toronto');
+  context.document.documentElement.lang = 'en';
+  const failed = context.chargerFuseauxInscription();
+  pending[3].resolve({ countries: [] });
+  await failed;
+  assert.equal(get('reg-agenda-timezone-retry').hidden, false);
+  assert.match(get('reg-agenda-timezone-status').textContent, /Impossible de charger/);
+  assert.equal(get('reg-agenda-country').value, 'CA');
+  assert.equal(get('reg-agenda-timezone').value, 'America/Toronto');
 });
 
 test('registration location agreement is optional and sent only for an explicit senior choice', async () => {
@@ -705,6 +779,14 @@ test('public registration preserves and describes address errors through navigat
   const scripts = new Set(['geolocation-client.js', 'qr-client.js', 'push-client.js', 'urgent-call-client.js']);
   const server = http.createServer((request, response) => {
     const file = new URL(request.url, 'http://localhost').pathname.slice(1);
+    if (file === 'api/auth/agenda-timezone-options') {
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({ countries: [
+        { code: 'FR', name: 'France', timeZones: ['Europe/Paris'] },
+        { code: 'CA', name: 'Canada', timeZones: ['America/Toronto', 'America/Vancouver'] }
+      ] }));
+      return;
+    }
     if (!files.has(file)) {
       response.writeHead(404);
       response.end();
@@ -761,6 +843,17 @@ test('public registration preserves and describes address errors through navigat
     await page.fill('#reg-postal-code', '75001');
     await page.fill('#reg-postal-city', 'Paris');
     await page.fill('#reg-postal-country', 'France');
+    await page.wait("!document.getElementById('reg-agenda-country').disabled");
+    await page.select('#reg-agenda-country', 'CA');
+    assert.equal(await page.evaluate("document.getElementById('reg-agenda-timezone').value"), '');
+    await page.select('#reg-agenda-timezone', 'America/Toronto');
+    await page.evaluate("window.generationLiaisonSetLanguage('fr')");
+    await page.wait("document.getElementById('reg-agenda-timezone-status').textContent === ''");
+    assert.equal(await page.evaluate("document.getElementById('reg-agenda-country').value"), 'CA');
+    assert.equal(await page.evaluate("document.getElementById('reg-agenda-timezone').value"), 'America/Toronto');
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+    await page.select('#reg-agenda-country', 'FR');
+    assert.equal(await page.evaluate("document.getElementById('reg-agenda-timezone').value"), 'Europe/Paris');
     await page.click('#reg-next');
     await page.wait("document.getElementById('reg-progress').value === 4");
     assert.match(await page.text('#reg-postal-summary'), /10 rue des Lilas, 75001 Paris, France/);
