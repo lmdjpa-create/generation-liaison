@@ -5725,6 +5725,12 @@ async function verifyPublicOutingSaved(t, role) {
   assert.equal(prepared.title, 'Vide-grenier — Auch', JSON.stringify({ prepared, errors: page.errors }));
   assert.equal(await page.evaluate("document.getElementById('personal-event-start').value"), '2099-07-15T14:30');
   assert.equal(await page.evaluate("document.getElementById('personal-event-duration').value"), '90');
+  await page.click('#personal-event-date-button');
+  assert.equal(await page.evaluate("document.activeElement.getAttribute('aria-pressed')"), 'true');
+  assert.equal(await page.evaluate("document.activeElement.textContent"), '15');
+  await page.pressKey('Escape', 27);
+  assert.equal(await page.evaluate("document.getElementById('personal-event-datepicker').hidden"), true);
+  assert.equal(await page.evaluate("document.activeElement.id"), 'personal-event-date-button');
   assert.equal(await page.evaluate("document.getElementById('personal-event-reminder').value"), '60');
   await page.evaluate("document.getElementById('personal-event-reminder').value = '120'");
   assert.equal((await request(calendar, { user })).data.events.length, 0);

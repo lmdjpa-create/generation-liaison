@@ -2232,6 +2232,7 @@ test('personal agenda date picker applies each month color and saves its selecte
   const start = page.indexOf('    function dateInputValue(date)');
   const end = page.indexOf('    function dateTimeInputValue(', start);
   assert.ok(start >= 0 && end > start);
+  let focused;
   const node = () => ({
     children: [], attrs: {}, listeners: {}, value: '', hidden: false, textContent: '',
     append(child) { this.children.push(child); },
@@ -2239,7 +2240,14 @@ test('personal agenda date picker applies each month color and saves its selecte
     setAttribute(name, value) { this.attrs[name] = value; },
     removeAttribute(name) { delete this.attrs[name]; },
     addEventListener(name, callback) { this.listeners[name] = callback; },
-    focus() { this.focused = true; }
+    querySelector(selector) {
+      return this.children.find(child => child.type === 'button' && (
+        selector === 'button' ||
+        (selector === 'button[aria-pressed="true"]' && child.attrs['aria-pressed'] === 'true') ||
+        (selector === 'button[data-today="true"]' && child.attrs['data-today'] === 'true')
+      )) || null;
+    },
+    focus() { focused = this; }
   });
   const elements = {};
   const element = id => elements[id] ||= node();
@@ -2249,7 +2257,7 @@ test('personal agenda date picker applies each month color and saves its selecte
     window: setup('en').window,
     document: { getElementById: element, createElement: node },
     makeTextElement: (tag, text, className) => Object.assign(node(), { tag, textContent: text, className }),
-    dateCheckinBienEtre: () => '2027-01-01',
+    dateCheckinBienEtre: () => '2027-01-15',
     personalPickerMonth: '2027-01', personalEventDraftRevision: 0,
     Intl,
     Date
@@ -2274,6 +2282,30 @@ test('personal agenda date picker applies each month color and saves its selecte
   assert.equal(element('personal-event-date-button').textContent, 'Sunday, January 10, 2027');
   assert.match(element('personal-event-date-button').attrs['aria-label'], /Sunday, January 10, 2027/u);
   assert.equal(element('personal-event-datepicker').hidden, true);
+
+  const listenerStart = page.indexOf("        document.getElementById('personal-event-date-button').addEventListener");
+  const listenerEnd = page.indexOf("        document.getElementById('birthday-date').addEventListener", listenerStart);
+  assert.ok(listenerStart >= 0 && listenerEnd > listenerStart);
+  vm.runInNewContext(page.slice(listenerStart, listenerEnd), context);
+  const open = () => element('personal-event-date-button').listeners.click();
+  open();
+  assert.equal(focused.textContent, '10');
+  assert.equal(element('personal-event-date-button').attrs['aria-expanded'], 'true');
+  element('personal-event-datepicker').listeners.keydown({ key: 'Escape' });
+  assert.equal(focused, element('personal-event-date-button'));
+  assert.equal(element('personal-event-datepicker').hidden, true);
+  assert.equal(element('personal-event-date-button').attrs['aria-expanded'], 'false');
+
+  element('personal-event-date').value = '';
+  open();
+  assert.equal(focused.textContent, '15');
+  open();
+  assert.equal(element('personal-event-datepicker').hidden, true);
+
+  element('personal-event-date').value = '2027-02-31';
+  open();
+  assert.equal(focused.textContent, '1');
+  assert.equal(element('personal-event-picker-month').textContent, 'February 2027');
 });
 
 test('birthday calendar handles leap days, past years and future dates', () => {

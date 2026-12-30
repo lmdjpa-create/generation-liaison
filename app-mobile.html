@@ -23664,7 +23664,10 @@
             renderPersonalEventDatePicker();
             picker.hidden = false;
             document.getElementById('personal-event-date-button').setAttribute('aria-expanded', 'true');
-            document.getElementById('personal-event-picker-grid').querySelector('button')?.focus();
+            const grid = document.getElementById('personal-event-picker-grid');
+            (grid.querySelector('button[aria-pressed="true"]') ||
+                grid.querySelector('button[data-today="true"]') ||
+                grid.querySelector('button'))?.focus();
         });
         document.getElementById('personal-event-picker-previous').addEventListener('click', () => naviguerMoisChoixRendezVous(-1));
         document.getElementById('personal-event-picker-next').addEventListener('click', () => naviguerMoisChoixRendezVous(1));
