@@ -1816,7 +1816,7 @@ test('public outings require a confirmed date and time before preparing a person
   let allowed = false;
   const context = {
     connectedUser: { id: 'one', role: 'senior' },
-    personalEventDraftRevision: 0,
+    personalEventDraftRevision: 0, uncertainPersonalEventActive: false,
     document: { getElementById: element, querySelector: element },
     window: {
       location, history: { replaceState() { location.hash = ''; } },
