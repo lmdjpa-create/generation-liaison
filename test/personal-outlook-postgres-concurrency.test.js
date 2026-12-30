@@ -4,6 +4,7 @@ const { test } = require('node:test');
 const { Pool } = require('pg');
 const { encryptCalendarSecret } = require('../google-calendar');
 const { createPersonalOutlookConnection } = require('../personal-outlook-connection');
+const { observeLocalOutlookCreation } = require('../personal-outlook-local');
 
 const connectionString = process.env.OUTLOOK_TEST_DATABASE_URL;
 
@@ -62,7 +63,7 @@ async function fixture(pool) {
   return { userId, sessionHash };
 }
 
-test('real PostgreSQL serializes Outlook cache writes and local disconnection', {
+test('real PostgreSQL serializes Outlook cache writes, disconnection and local observation', {
   skip: !connectionString,
   timeout: 60000
 }, async () => {
@@ -97,6 +98,13 @@ test('real PostgreSQL serializes Outlook cache writes and local disconnection', 
       );
       CREATE TABLE app_personal_outlook_oauth_states (
         owner_user_id uuid NOT NULL REFERENCES app_users(id)
+      );
+      CREATE TABLE app_personal_events (
+        id uuid PRIMARY KEY, owner_user_id uuid NOT NULL REFERENCES app_users(id),
+        title text NOT NULL, starts_at timestamptz NOT NULL, duration_minutes integer NOT NULL,
+        recurrence text NOT NULL DEFAULT 'none', recurrence_timezone text,
+        recurrence_start_date date, recurrence_local_time time, birth_date date,
+        reminder_minutes integer, is_private boolean NOT NULL DEFAULT TRUE
       );
     `);
 
@@ -159,6 +167,101 @@ test('real PostgreSQL serializes Outlook cache writes and local disconnection', 
       } finally {
         release.resolve();
         await Promise.all([first, second].filter(Boolean));
+      }
+    }
+
+    for (const target of ['account', 'session', 'event']) {
+      const { userId, sessionHash } = await fixture(pool);
+      const eventId = randomUUID();
+      await pool.query(`INSERT INTO app_personal_events (id, owner_user_id, title, starts_at, duration_minutes)
+        VALUES ($1, $2, 'Avant', '2024-02-29T23:59:30.123456Z', 60)`, [eventId, userId]);
+      const held = deferred();
+      const release = deferred();
+      const readerPool = observedPool(pool, () => {}, async sql => {
+        if (sql.startsWith('SELECT event.id::text')) {
+          held.resolve();
+          await release.promise;
+        }
+      });
+      const writer = await pool.connect();
+      const { rows } = await writer.query('SELECT pg_backend_pid() AS pid');
+      let reading;
+      let writing;
+      try {
+        reading = observeLocalOutlookCreation({
+          pool: readerPool, ownerUserId: userId, sessionHash, eventId, transactionId: randomUUID()
+        }).then(value => ({ value }), error => ({ error }));
+        await Promise.race([
+          held.promise,
+          reading.then(result => { throw result.error || new Error('Observation did not acquire the expected locks'); })
+        ]);
+        const sql = {
+          account: 'UPDATE app_users SET is_active = FALSE WHERE id = $1',
+          session: 'DELETE FROM app_sessions WHERE token_hash = $1',
+          event: "UPDATE app_personal_events SET title = 'Après' WHERE id = $1"
+        }[target];
+        writing = writer.query(sql, [target === 'account' ? userId : target === 'session' ? sessionHash : eventId])
+          .then(value => ({ value }), error => ({ error }));
+        await Promise.race([
+          waitForLock(pool, rows[0].pid),
+          writing.then(result => { throw result.error || new Error('Change did not wait for observation'); })
+        ]);
+        release.resolve();
+        const observation = await reading;
+        const change = await writing;
+        assert.ifError(observation.error);
+        assert.ifError(change.error);
+        assert.equal(observation.value.localSnapshot.title, 'Avant');
+        assert.equal(observation.value.localSnapshot.starts_at, '2024-02-29T23:59:30.123456');
+        if (target === 'event') {
+          assert.equal((await pool.query('SELECT title FROM app_personal_events WHERE id = $1', [eventId])).rows[0].title,
+            'Après');
+        } else {
+          await assert.rejects(observeLocalOutlookCreation({
+            pool, ownerUserId: userId, sessionHash, eventId, transactionId: randomUUID()
+          }), error => error.status === 409);
+        }
+      } finally {
+        release.resolve();
+        await Promise.all([reading, writing].filter(Boolean));
+        writer.release();
+      }
+    }
+
+    {
+      const { userId, sessionHash } = await fixture(pool);
+      const eventId = randomUUID();
+      await pool.query(`INSERT INTO app_personal_events (id, owner_user_id, title, starts_at, duration_minutes)
+        VALUES ($1, $2, 'Avant', '2024-02-29T23:59:30.123456Z', 60)`, [eventId, userId]);
+      const blocker = await pool.connect();
+      const readerPid = deferred();
+      let reading;
+      try {
+        await blocker.query('BEGIN');
+        await blocker.query("UPDATE app_personal_events SET title = 'Après' WHERE id = $1", [eventId]);
+        await pool.query(`UPDATE app_sessions SET expires_at = clock_timestamp() + INTERVAL '5 seconds'
+          WHERE token_hash = $1`, [sessionHash]);
+        const readerPool = observedPool(pool, pid => readerPid.resolve(pid), async () => {});
+        reading = observeLocalOutlookCreation({
+          pool: readerPool, ownerUserId: userId, sessionHash, eventId, transactionId: randomUUID()
+        }).then(value => ({ value }), error => ({ error }));
+        const pid = await Promise.race([
+          readerPid.promise,
+          reading.then(result => { throw result.error || new Error('Observation did not acquire a connection'); })
+        ]);
+        await Promise.race([
+          waitForLock(pool, pid),
+          reading.then(result => { throw result.error || new Error('Observation did not wait for the event'); })
+        ]);
+        await pool.query(`SELECT pg_sleep(GREATEST(0, EXTRACT(EPOCH FROM
+          (expires_at - clock_timestamp())) + 0.1)::double precision)
+          FROM app_sessions WHERE token_hash = $1`, [sessionHash]);
+        await blocker.query('COMMIT');
+        assert.equal((await reading).error?.status, 409);
+      } finally {
+        await blocker.query('ROLLBACK');
+        if (reading) await reading;
+        blocker.release();
       }
     }
   } finally {
