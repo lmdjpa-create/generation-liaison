@@ -1,5 +1,6 @@
 const express = require('express');
 const cors = require('cors');
+const { createIpRateLimiter } = require('./request-protection');
 const path = require('path');
 const { createHash, randomBytes, randomUUID, timingSafeEqual } = require('node:crypto');
 const { databaseCapacity, readContainerMemory } = require('./resource-capacity');
@@ -57,6 +58,11 @@ const {
 require('dotenv').config();
 
 const app = express();
+const trustProxyHops = process.env.TRUST_PROXY_HOPS === undefined ? '0' : process.env.TRUST_PROXY_HOPS;
+if (!/^[0-5]$/.test(trustProxyHops)) {
+  throw new Error('TRUST_PROXY_HOPS must be an integer between 0 and 5.');
+}
+app.set('trust proxy', Number(trustProxyHops));
 const SENIOR_GENERATIVE_CHAT_ENABLED = false;
 if (process.env.LOST_PERSON_REAL_FEATURE_ENABLED === 'true') {
   console.error('La localisation Android en arrière-plan et les alertes externes restent désactivées malgré la configuration.');
@@ -104,7 +110,44 @@ const weatherService = createWeatherService({ apiKey: process.env.VISUAL_CROSSIN
 const weatherRequestTimes = new Map();
 const residentLoginTimes = new Map();
 
-app.use(cors());
+const allowedOrigins = new Set((process.env.CORS_ALLOWED_ORIGINS === undefined
+  ? 'https://generation-liaison.fr,https://www.generation-liaison.fr,https://generation-liaison.onrender.com,capacitor://localhost,http://localhost,http://localhost:3000,http://127.0.0.1:3000'
+  : process.env.CORS_ALLOWED_ORIGINS).split(',').map(origin => origin.trim()).filter(Boolean));
+const production = process.env.NODE_ENV === 'production';
+const quotaMultiplier = production ? 1 : process.env.NODE_ENV === 'test' ? 1000 : 10;
+const limitMessage = 'Trop de requêtes. Réessayez plus tard.';
+const apiLimiter = createIpRateLimiter({ limit: 600 * quotaMultiplier, windowMs: 60_000, message: limitMessage });
+const authLimiters = {
+  '/api/auth/login': createIpRateLimiter({ limit: 30 * quotaMultiplier, windowMs: 60_000, message: limitMessage }),
+  '/api/auth/register': createIpRateLimiter({ limit: 10 * quotaMultiplier, windowMs: 60_000, message: limitMessage }),
+  '/api/auth/password-reset/request': createIpRateLimiter({ limit: 5 * quotaMultiplier, windowMs: 60_000, message: limitMessage })
+};
+
+app.use((req, res, next) => {
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('X-Frame-Options', 'SAMEORIGIN');
+  res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.set('Permissions-Policy', 'camera=(self), geolocation=(self), microphone=(self)');
+  res.vary('Origin');
+  if (production) res.set('Strict-Transport-Security', 'max-age=31536000');
+  next();
+});
+app.use(cors({
+  origin: (origin, callback) => callback(null, !origin || allowedOrigins.has(origin)),
+  preflightContinue: true
+}));
+app.use((req, res, next) => {
+  const requestPath = req.path.toLowerCase().replace(/\/$/, '');
+  if (!requestPath.startsWith('/api/') || requestPath === '/api/status') return next();
+  return apiLimiter(req, res, () => {
+    const limiter = authLimiters[requestPath];
+    return limiter ? limiter(req, res, next) : next();
+  });
+});
+app.use((req, res, next) => {
+  if (req.method === 'OPTIONS' && res.get('Access-Control-Allow-Origin')) return res.sendStatus(204);
+  return next();
+});
 app.use((req, res, next) => {
   if (req.path.startsWith('/api/') && !req.path.startsWith('/api/admin/site-monitor') &&
       !(req.path === '/api/weather' && !process.env.VISUAL_CROSSING_API_KEY)) {

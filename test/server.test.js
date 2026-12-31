@@ -84,6 +84,30 @@ test('reports server status', async () => {
   assert.equal((await response.json()).status, 'En ligne');
 });
 
+test('sends security headers and restricts CORS to allowed origins', async () => {
+  const allowedOrigin = 'https://generation-liaison.fr';
+  const allowed = await fetch(`${baseUrl}/api/status`, { headers: { Origin: allowedOrigin } });
+  assert.equal(allowed.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(allowed.headers.get('x-frame-options'), 'SAMEORIGIN');
+  assert.equal(allowed.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+  assert.equal(allowed.headers.get('permissions-policy'), 'camera=(self), geolocation=(self), microphone=(self)');
+  assert.equal(allowed.headers.get('strict-transport-security'),
+    process.env.NODE_ENV === 'production' ? 'max-age=31536000' : null);
+  assert.equal(allowed.headers.get('access-control-allow-origin'), allowedOrigin);
+
+  const rejected = await fetch(`${baseUrl}/api/status`, { headers: { Origin: 'https://generation-liaison.fr.example.com' } });
+  assert.equal(rejected.headers.get('access-control-allow-origin'), null);
+  assert.match(rejected.headers.get('vary'), /Origin/i);
+
+  const preflight = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'OPTIONS',
+    headers: { Origin: allowedOrigin, 'Access-Control-Request-Method': 'POST' }
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'), allowedOrigin);
+  assert.match(preflight.headers.get('access-control-allow-methods'), /POST/);
+});
+
 test('database pool fails within a bounded wait when PostgreSQL never responds', async () => {
   const sockets = new Set();
   const stalledDatabase = net.createServer(socket => {
