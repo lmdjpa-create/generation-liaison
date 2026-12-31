@@ -1,5 +1,10 @@
 const { isValidIsoDate, isValidTimeZone } = require('./directory');
 
+// Intl may expose obsolete ISO region aliases alongside their current codes.
+const obsoleteCountryCodes = new Set([
+  'AN', 'BU', 'CS', 'DD', 'DY', 'FX', 'HV', 'NH', 'RH', 'SU', 'TP', 'UK', 'VD', 'YD', 'YU', 'ZR'
+]);
+
 function getCountryTimeZones(country) {
   if (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country)) {
     throw new RangeError('Pays invalide.');
@@ -18,7 +23,7 @@ function getAgendaCountries(language = 'fr') {
     for (let second = 65; second <= 90; second++) {
       const code = String.fromCharCode(first, second);
       const zones = getCountryTimeZones(code);
-      if (zones.length) countries.push({ code, name: names.of(code), timeZones: zones });
+      if (zones.length && !obsoleteCountryCodes.has(code)) countries.push({ code, name: names.of(code), timeZones: zones });
     }
   }
   return countries.sort((a, b) => a.name.localeCompare(b.name, language));

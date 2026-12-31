@@ -171,7 +171,7 @@ test('lost-person SMS and email are suppressed when the search is no longer auth
     './lost-person-feature': { LOST_PERSON_REAL_FEATURE_ENABLED: true },
     './lost-person-store': { mayNotifyLostPerson: async () => allowed },
     twilio: () => ({ messages: { create: async () => { sent.push('sms'); } } }),
-    resend: { Resend: class { constructor() { this.emails = { send: async () => { sent.push('email'); return {}; } }; } } }
+    resend: { Resend: class { constructor() { this.emails = { send: async () => { sent.push('email'); return { data: { id: 'mail-id' } }; } }; } } }
   };
   const context = {
     require: name => mocks[name],
@@ -217,7 +217,7 @@ test('SMS and email use current account consent and destination before sending',
     const mocks = {
       'firebase-admin/app': {}, 'firebase-admin/messaging': {}, 'web-push': {},
       twilio: () => ({ messages: { create: async message => sent.sms.push(message) } }),
-      resend: { Resend: class { constructor() { this.emails = { send: async message => { sent.email.push(message); return {}; } }; } } }
+      resend: { Resend: class { constructor() { this.emails = { send: async message => { sent.email.push(message); return { data: { id: 'mail-id' } }; } }; } } }
     };
     const context = {
       require: name => mocks[name],
@@ -431,6 +431,7 @@ test('queued agenda reminders are private and skipped when no longer eligible', 
 
 test('external notifications use fixed text across channels while keeping urgent alerts identifiable', async () => {
   const sent = { native: [], web: [], sms: [], email: [] };
+  let emailResponse = { data: { id: 'notification-email-id' } };
   const mocks = {
     'firebase-admin/app': { applicationDefault: () => ({}), getApps: () => [{}] },
     'firebase-admin/messaging': {
@@ -446,7 +447,12 @@ test('external notifications use fixed text across channels while keeping urgent
       sendNotification: async (_, payload) => sent.web.push(JSON.parse(payload))
     },
     twilio: () => ({ messages: { create: async payload => sent.sms.push(payload) } }),
-    resend: { Resend: class { constructor() { this.emails = { send: async payload => { sent.email.push(payload); return {}; } }; } } }
+    resend: { Resend: class { constructor() {
+      this.emails = { send: async (payload, options) => {
+        sent.email.push({ payload, options });
+        return emailResponse;
+      } };
+    } } }
   };
   const context = {
     require: name => mocks[name],
@@ -463,6 +469,7 @@ test('external notifications use fixed text across channels while keeping urgent
   assert.match(context.testExternalNotification('discovery_reminder', 'en').body, /reminder to explore/);
   const delivery = {
     title: 'Secret personnel : Alice',
+    user_id: 'user',
     notification_id: 'notification-id',
     notification_type: 'private_message',
     subscriptions: [
@@ -483,7 +490,16 @@ test('external notifications use fixed text across channels while keeping urgent
   const output = JSON.stringify(sent);
   assert.doesNotMatch(output, /Secret personnel|Alice/);
   assert.match(sent.sms[0].body, /notification=notification-id/);
-  assert.match(sent.email[0].text, /notification=notification-id/);
+  assert.match(sent.email[0].payload.text, /notification=notification-id/);
+  assert.equal(sent.email[0].payload.subject, 'Génération Liaison');
+  assert.equal(sent.email[0].options.idempotencyKey, 'notification-notification-id-user-email');
+  await context.testDeliver({ ...delivery, channel: 'email' });
+  assert.equal(sent.email[1].options.idempotencyKey, sent.email[0].options.idempotencyKey);
+  emailResponse = {};
+  await assert.rejects(
+    context.testDeliver({ ...delivery, channel: 'email' }),
+    /n’a pas confirmé la prise en charge/
+  );
   assert.equal(sent.native[0].data.notificationId, 'notification-id');
   assert.deepEqual(Array.from(sent.native[0].tokens), ['native-token-fr']);
   assert.equal(sent.native[1].notification.body, 'Sign in to the app to view this notification.');

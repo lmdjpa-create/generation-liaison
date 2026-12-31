@@ -105,9 +105,12 @@
         textarea { height: 100px; resize: none; }
         .btn-submit { background: #3498db; color: white; border: none; padding: 15px; width: 100%; border-radius: 8px; font-size: 1.1rem; font-weight: bold; cursor: pointer; }
         #reg-progress { width: 100%; max-width: 360px; accent-color: #17684f; }
-        #reg-previous, #reg-next { padding: 12px 20px; margin: 8px 4px; cursor: pointer; }
+        .registration-actions { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+        #reg-previous, #reg-next { padding: 12px 20px; margin: 0; cursor: pointer; }
         #reg-previous { background: #fff; color: #17684f; border: 1px solid #17684f; }
         #reg-next { background: #17684f; color: #fff; border: 1px solid #17684f; }
+        #register-section .register-step button { display: block; margin: 8px auto; }
+        .registration-actions #reg-submit { max-width: 360px; margin: 0; }
         #login-section > label, #reg-step-2 > label { display: block; margin-bottom: 6px; text-align: left; font-weight: 600; }
         .register-button { width: 100%; min-height: 50px; margin-bottom: 16px; padding: 12px; border: 2px solid #19785b; border-radius: 14px; background: white; color: #155e48; font-size: 1.1rem; font-weight: bold; cursor: pointer; }
         .btn-gros { display: block; width: 100%; padding: 22px; font-size: 1.8rem; font-weight: bold; color: white; border: none; border-radius: 15px; margin: 15px 0; cursor: pointer; }
@@ -1800,13 +1803,13 @@
                 <input id="reg-postal-code" type="text" maxlength="20" autocomplete="postal-code" aria-describedby="reg-postal-explanation" oninput="actualiserErreurAdresseInscription(this)" onchange="actualiserErreurAdresseInscription(this)" required>
                 <label for="reg-postal-city">Ville</label>
                 <input id="reg-postal-city" type="text" maxlength="120" autocomplete="address-level2" aria-describedby="reg-postal-explanation" oninput="actualiserErreurAdresseInscription(this)" onchange="actualiserErreurAdresseInscription(this)" required>
-                <label for="reg-postal-country">Pays</label>
+                <label for="reg-postal-country">Pays de l’adresse postale</label>
                 <input id="reg-postal-country" type="text" maxlength="120" autocomplete="country-name" aria-describedby="reg-postal-explanation" oninput="actualiserErreurAdresseInscription(this)" onchange="actualiserErreurAdresseInscription(this)" required>
             </section>
             <section id="reg-agenda-timezone-fields" class="form-card" style="text-align:left;" tabindex="-1">
                 <h3>Fuseau horaire de votre agenda</h3>
                 <p class="helper-text">Choisissez le pays et, si nécessaire, la ville correspondant à votre heure locale pour vos rendez-vous.</p>
-                <label for="reg-agenda-country">Pays de l’agenda</label>
+                <label for="reg-agenda-country">Pays du fuseau horaire</label>
                 <select id="reg-agenda-country" onchange="actualiserFuseauxInscription()" aria-describedby="reg-agenda-timezone-status" disabled>
                     <option value="">Choisissez un pays</option>
                 </select>
@@ -1921,9 +1924,11 @@
             <p id="reg-step-status" class="helper-text" role="status" aria-live="polite"></p>
             <span id="reg-step-error-anchor" hidden></span>
             <p id="reg-step-error" class="terms-error" role="alert" hidden></p>
-            <button id="reg-previous" type="button" onclick="etapePrecedenteInscription()" hidden>Précédent</button>
-            <button id="reg-next" type="button" onclick="etapeSuivanteInscription()">Continuer</button>
-            <button id="reg-submit" class="btn-submit" type="button" onclick="inscrireUtilisateur()" hidden>Créer mon compte</button>
+            <div class="registration-actions">
+                <button id="reg-previous" type="button" onclick="etapePrecedenteInscription()" hidden>Précédent</button>
+                <button id="reg-next" type="button" onclick="etapeSuivanteInscription()">Continuer</button>
+                <button id="reg-submit" class="btn-submit" type="button" onclick="inscrireUtilisateur()" hidden>Créer mon compte</button>
+            </div>
             <p style="margin-top: 20px; font-size: 0.95rem; color: #7f8c8d;">Déjà inscrit ? <a href="#" onclick="basculerFormulaire(false)" style="color: #3498db; font-weight: bold; text-decoration: none;">Se connecter</a></p>
         </div>
     </div>
@@ -15170,7 +15175,7 @@
         }
     }
 
-    async function ouvrirConversation(role, focusId = '', isCurrent = () => true) {
+    async function ouvrirConversation(role, focusId = '', isCurrent = () => true, allowOwnFocus = false) {
         const select = document.getElementById(`message-contact-${role}`);
         const contactId = select.value;
         const container = document.getElementById(`message-list-${role}`);
@@ -15192,14 +15197,16 @@
             let query = focusId ? `?focus=${encodeURIComponent(focusId)}` : '';
             if (requestedFilter === 'unread') query += `${query ? '&' : '?'}view=unread`;
             const result = await seniorLinksRequest(`/api/messages/${encodeURIComponent(contactId)}${query}`);
-            if (current() && requestedFilter !== filter.value) return ouvrirConversation(role, '', isCurrent);
+            if (current() && requestedFilter !== filter.value) {
+                return ouvrirConversation(role, focusId, isCurrent, allowOwnFocus);
+            }
             if (!current()) return false;
-            if (focusId && !result.messages.some(message => message.id === focusId && !message.mine)) {
+            if (focusId && !result.messages.some(message => message.id === focusId && (allowOwnFocus || !message.mine))) {
                 status.textContent = window.generationLiaisonTranslate('Ce message n’est plus disponible.');
                 return false;
             }
             if (role === 'senior' && focusId && filter.value === 'unread' &&
-                result.messages.some(message => message.id === focusId && message.readAt)) {
+                result.messages.some(message => message.id === focusId && !message.mine && message.readAt)) {
                 filter.value = 'all';
                 return ouvrirConversation(role, focusId, isCurrent);
             }
@@ -17003,6 +17010,7 @@
             ? setTimeout(() => abortController.abort(), 30000)
             : null;
         let envoiEchoue = false;
+        let sentMessageId = '';
         try {
             if (selected.length) {
                 await seniorLinksRequest('/api/messages/multiple', {
@@ -17011,11 +17019,12 @@
                     ...(abortController ? { signal: abortController.signal } : {})
                 });
             } else {
-                await seniorLinksRequest(`/api/messages/${encodeURIComponent(contactId)}`, {
+                const sentMessage = await seniorLinksRequest(`/api/messages/${encodeURIComponent(contactId)}`, {
                     method: 'POST',
                     body: { message },
                     ...(abortController ? { signal: abortController.signal } : {})
                 });
+                sentMessageId = typeof sentMessage?.id === 'string' ? sentMessage.id : '';
             }
             if (connectedUser?.id !== userId || connectedUser?.role !== role) return;
             const brouillonEnvoye = select.value === contactId && text.value.trim() === message;
@@ -17032,7 +17041,9 @@
             let refreshed = true;
             if (select.value === contactId && (!selected.length || selected.some(input => input.value === contactId)) &&
                 (role === 'senior' || document.getElementById(`message-filter-${role}`).value !== 'unread')) {
-                refreshed = await ouvrirConversation(role);
+                refreshed = sentMessageId
+                    ? await ouvrirConversation(role, sentMessageId, undefined, true)
+                    : await ouvrirConversation(role);
             }
             if (connectedUser?.id === userId && connectedUser?.role === role) {
                 status.textContent = window.generationLiaisonTranslate(role === 'senior' && !refreshed
@@ -17085,13 +17096,14 @@
             ? setTimeout(() => abortController.abort(), 30000)
             : null;
         try {
-            await seniorLinksRequest(`/api/messages/${encodeURIComponent(contactId)}`, {
+            const sentMessage = await seniorLinksRequest(`/api/messages/${encodeURIComponent(contactId)}`, {
                 method: 'POST',
                 body: { message: window.generationLiaisonTranslate(message) },
                 ...(abortController ? { signal: abortController.signal } : {})
             });
             if (connectedUser?.id !== userId || connectedUser?.role !== 'senior') return;
-            const refreshed = select.value !== contactId || await ouvrirConversation('senior');
+            const refreshed = select.value !== contactId ||
+                await ouvrirConversation('senior', sentMessage?.id || '', undefined, true);
             if (connectedUser?.id === userId && connectedUser?.role === 'senior') {
                 status.textContent = window.generationLiaisonTranslate(refreshed ? 'Message envoyé.' : 'Message envoyé. Impossible de rafraîchir la conversation.');
             }

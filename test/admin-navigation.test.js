@@ -600,7 +600,7 @@ test('service and care updates distinguish certain HTTP errors from uncertain re
         document: { querySelectorAll: () => [] },
         pendingBookingUpdates: new Map(), uncertainBookingUpdates: uncertainty, bookingActionDrafts: new Map(),
         visibleBookingIds: new Set(['one']), careVisitSaves: new Map(), uncertainCareVisitUpdates: uncertainty,
-        careVisitDrafts: new Map([['one', { scheduledAt: '2027-01-02T10:00', assignedUserId: 'pro', revision: 1, base: {} }]]),
+        careVisitDrafts: new Map([['one', { scheduledAt: '2099-01-02T11:00', assignedUserId: 'pro', revision: 1, base: {} }]]),
         careVisitsLatest: [visit], careSessionRevision: 0, currentCareSessionIdentity: () => 'session',
         careVisitEditable: item => Boolean(item && item.status === 'scheduled'),
         careVisitSnapshot: () => ({}), careVisitChanged: () => false,

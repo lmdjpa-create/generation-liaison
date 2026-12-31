@@ -415,3 +415,31 @@ test('daily digest sends only when unread notifications exist and marks the acco
   assert.ok(none.queries.includes('UPDATE'));
   assert.equal((await run(null)).result, false);
 });
+
+test('daily digest retries after the email provider fails', async () => {
+  const { sendNextDailyDigest } = require('../daily-digest');
+  const queries = [];
+  let released = false;
+  const client = {
+    query: async sql => {
+      const statement = sql.trim().split(/\s+/)[0];
+      queries.push(statement);
+      if (statement === 'SELECT') {
+        return { rows: [{ id: 9, name: 'Camille', email: 'c@example.com', unread: 2, today: '2026-12-10' }] };
+      }
+      return { rows: [] };
+    },
+    release() { released = true; }
+  };
+  await assert.rejects(
+    sendNextDailyDigest(
+      { connect: async () => client },
+      async () => { throw new Error('provider unavailable'); }
+    ),
+    /provider unavailable/
+  );
+  assert.ok(queries.includes('ROLLBACK'));
+  assert.ok(!queries.includes('UPDATE'));
+  assert.ok(!queries.includes('COMMIT'));
+  assert.equal(released, true);
+});

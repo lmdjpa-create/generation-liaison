@@ -24,14 +24,10 @@ async function sendNextDailyDigest(pool, sendEmail, now = new Date()) {
     }
     const account = rows[0];
     if (account.unread > 0) {
-      try {
-        await sendEmail(account.email, {
-          name: account.name, unread: account.unread,
-          idempotencyKey: `daily-digest-${account.id}-${account.today}`
-        });
-      } catch (error) {
-        console.error('Résumé quotidien non envoyé :', error.message);
-      }
+      await sendEmail(account.email, {
+        name: account.name, unread: account.unread,
+        idempotencyKey: `daily-digest-${account.id}-${account.today}`
+      });
     }
     await client.query('UPDATE app_users SET daily_digest_last_sent = $2::date WHERE id = $1',
       [account.id, account.today]);

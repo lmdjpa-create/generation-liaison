@@ -15,7 +15,8 @@ test('country selection offers the available local zones including overseas terr
   assert.deepEqual(getCountryTimeZones('ZZ'), []);
   assert.throws(() => getCountryTimeZones('fr'), RangeError);
   const countries = getAgendaCountries('fr');
-  assert.ok(countries.some(country => country.code === 'FR' && country.name === 'France'));
+  assert.deepEqual(countries.filter(country => country.name === 'France').map(country => country.code), ['FR']);
+  assert.equal(new Set(countries.map(country => country.name)).size, countries.length);
   assert.ok(countries.some(country => country.code === 'CA' && country.timeZones.length > 1));
   assert.throws(() => getAgendaCountries('invalid'), RangeError);
 });
