@@ -863,6 +863,7 @@ test('messages between mutual contacts do not grant profile access',
     assert.equal((await request(`/api/messages/${senior.user.id}`, { user: relative })).data.messages.length, 0);
     await page.click('#message-form-senior button[type="submit"]');
     await page.wait("document.getElementById('message-text-senior').value === ''");
+    await page.wait("Array.from(document.querySelectorAll('#message-list-senior [data-message-id]')).some(message => message.querySelector('p')?.textContent === 'Bonjour')");
     assert.equal((await request(`/api/messages/${senior.user.id}`, { user: relative })).data.messages[0].body,
       'Bonjour');
 

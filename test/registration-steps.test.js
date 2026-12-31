@@ -25,6 +25,19 @@ test('registration discloses the current language of the terms and privacy polic
   assert.match(source, /Création du compte en cours…/);
 });
 
+test('registration actions are centered and address and time-zone countries are distinct', () => {
+  const start = source.indexOf('<div class="registration-actions">');
+  const end = source.indexOf('</div>', start);
+  assert.ok(start >= 0 && end > start);
+  const actions = source.slice(start, end);
+  assert.match(actions, /id="reg-previous"/);
+  assert.match(actions, /id="reg-next"/);
+  assert.match(actions, /id="reg-submit"/);
+  assert.match(source, /\.registration-actions\s*\{[^}]*justify-content:\s*center/u);
+  assert.match(source, /<label for="reg-postal-country">Pays de l’adresse postale<\/label>/u);
+  assert.match(source, /<label for="reg-agenda-country">Pays du fuseau horaire<\/label>/u);
+});
+
 test('tablet prices appear with each choice in registration and settings', () => {
   for (const [value, price] of [
     ['purchase', /299 € TTC/],

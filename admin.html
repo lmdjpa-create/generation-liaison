@@ -3093,7 +3093,11 @@
         ['Adresse e-mail', emailNode(account.email)],
         ['Rôle', roleLabels[account.role] || window.generationLiaisonTranslate('Sans compte inscrit')],
         ['Compte', window.generationLiaisonTranslate(account.registered === false ? 'Sans compte inscrit' : account.active ? 'Actif' : 'Suspendu')],
-        ['Pays', account.country || window.generationLiaisonTranslate('Pays non renseigné')],
+        ['Pays du compte', account.country || window.generationLiaisonTranslate('Pays non renseigné')],
+        ['Adresse postale', account.deliveryAddress?.street || window.generationLiaisonTranslate('Non renseignée')],
+        ['Code postal', account.deliveryAddress?.postalCode || window.generationLiaisonTranslate('Non renseigné')],
+        ['Ville de l’adresse', account.deliveryAddress?.city || window.generationLiaisonTranslate('Non renseignée')],
+        ['Pays de l’adresse', account.deliveryAddress?.country || window.generationLiaisonTranslate('Pays non renseigné')],
         ['Abonnement', window.generationLiaisonTranslate(account.registered === false ? 'Non renseigné' :
           paid ? account.premiumStatus === 'trial' ? 'Essai' : 'Actif' : 'Sans abonnement')],
         ['Créé le', account.createdAt ? formatDate(account.createdAt) : window.generationLiaisonTranslate('Non enregistrée')],
@@ -3158,11 +3162,6 @@
         window.generationLiaisonTranslate(interests[tablet.purchaseInterest] || 'Non renseigné')
       }${tablet.establishmentInterest && tablet.establishmentInterest !== 'none' ? ` · ${establishmentTabletInterestLabel(tablet.establishmentInterest)} · ${tablet.quantityRequested ?? ''}` : ''}`;
       body.append(interest);
-      if (account.deliveryAddress) {
-        const address = document.createElement('p');
-        address.textContent = `${window.generationLiaisonTranslate('Adresse de livraison')} : ${Object.values(account.deliveryAddress).filter(Boolean).join(', ')}`;
-        body.append(address);
-      }
       const form = document.createElement('form');
       form.className = 'account-record-form';
       const inputs = {};

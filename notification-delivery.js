@@ -405,8 +405,11 @@ async function deliver(delivery) {
     to: account.email,
     subject: notification.title,
     text: `${notification.body}\n\n${notificationUrl(delivery.notification_id)}`
+  }, {
+    idempotencyKey: `notification-${delivery.notification_id}-${delivery.user_id}-email`
   });
   if (result.error) throw new Error(`Échec d’envoi e-mail Resend : ${result.error.message}`);
+  if (!result.data?.id) throw new Error('Le service e-mail n’a pas confirmé la prise en charge.');
   return true;
 }
 

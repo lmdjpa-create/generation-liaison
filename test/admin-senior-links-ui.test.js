@@ -1060,9 +1060,14 @@ test('administrative dates distinguish profile creation from registration and in
   const profile = fields({ registered: false, profileCreatedAt: '2026-01-01' });
   assert.equal(profile['Créé le'], 'Non enregistrée');
   assert.equal(profile['Profil créé le'], '2026-01-01');
+  assert.equal(profile['Ville de l’adresse'], 'Non renseignée');
+  assert.equal(profile['Pays de l’adresse'], 'Pays non renseigné');
   const guardian = fields({ registered: true, role: 'aidant', active: true, createdAt: '2026-02-01',
-    isLegalGuardian: true, guardianVerificationStatus: 'approved', guardianReviewedAt: '2026-02-03' });
+    isLegalGuardian: true, guardianVerificationStatus: 'approved', guardianReviewedAt: '2026-02-03',
+    deliveryAddress: { street: '1 rue du Test', postalCode: '75001', city: 'Paris', country: 'France' } });
   assert.equal(guardian['Créé le'], '2026-02-01');
+  assert.equal(guardian['Ville de l’adresse'], 'Paris');
+  assert.equal(guardian['Pays de l’adresse'], 'France');
   assert.equal(guardian.Tutelle, 'Validé');
   assert.equal(guardian['Tutelle examinée le'], '2026-02-03');
 });
