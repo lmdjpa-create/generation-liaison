@@ -297,7 +297,8 @@ test('switching between sign-in and registration moves focus into the visible fo
         }[id];
       }
     },
-    annulerPreparationInscription() {}
+    annulerPreparationInscription() {},
+    registrationStep: 1, registrationTimezoneLoadId: 0, chargerFuseauxInscription() {}
   };
   vm.runInNewContext(extract('    function basculerFormulaire(estInscription)', '    function afficherChampsInscriptionProfessionnel()'), context);
   context.basculerFormulaire(true);
@@ -2454,6 +2455,9 @@ test('next appointment displays Paris time, handles empty and failed loads, and 
   await context.loadNext();
   assert.match(text.textContent, /29 mars 2026/);
   assert.match(text.textContent, /10:30.*Médecin/);
+  context.connectedUser.agendaTimeZone = 'America/New_York';
+  await context.loadNext();
+  assert.match(text.textContent, /04:30.*Médecin/);
   response = { events: [] };
   await context.loadNext();
   assert.equal(text.textContent, 'Aucun rendez-vous à venir.');
@@ -2466,7 +2470,7 @@ test('next appointment displays Paris time, handles empty and failed loads, and 
   resolveRequest({ events: [{ title: 'Ancien compte', scheduledAt: '2026-03-29T08:30:00Z' }] });
   await old;
   assert.equal(text.textContent, 'Impossible de charger le prochain rendez-vous.');
-  assert.equal(readButtons.length, 1);
+  assert.equal(readButtons.length, 2);
   assert.equal(readButtons[0].ariaLabel, 'Écouter le rendez-vous');
 });
 
@@ -2816,7 +2820,7 @@ test('weekly summary is cleared while the agenda reloads and remains hidden on f
   };
   vm.runInNewContext(
     `${extract('    function dateInputValue(date)', '    function dateTimeInputValue(date)')}\n` +
-    `${extract('    function calendarBounds()', '    function calendarEventDate(value)')}\n` +
+    `${extract('    function calendarBounds()', '    function calendarEventDate(')}\n` +
     `${extract('    async function chargerCalendrier()', '    async function chargerModificationsGoogle()')}\n` +
     'globalThis.loadCalendar = chargerCalendrier;', context
   );
@@ -4861,7 +4865,7 @@ test('iOS native push is unavailable without affecting Android or existing remov
   };
   vm.runInNewContext(
     `${extract('    async function demanderNotificationsAutomatiquement(user)', '    async function chargerPreferencesNotification()')}\n` +
-    `${extract('    async function synchroniserLangueAbonnementPush()', '    async function activerNotificationsPush(button)')}\n` +
+    `${extract('    async function chargerPreferencesNotification()', '    async function activerNotificationsPush(button)')}\n` +
     'globalThis.loadPreferences = chargerPreferencesNotification; globalThis.requestAutomatically = demanderNotificationsAutomatiquement;', context
   );
   await context.requestAutomatically(context.connectedUser);

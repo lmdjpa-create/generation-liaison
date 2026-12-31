@@ -19,6 +19,7 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@azure/msal-node": "^7.2.5",
     "@capacitor/android": "^8.5.3",
     "@capacitor/browser": "^8.0.5",
     "@capacitor/core": "^8.5.3",

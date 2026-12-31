@@ -99,6 +99,9 @@ test('sends security headers and restricts CORS to allowed origins', async () =>
   assert.equal(rejected.headers.get('access-control-allow-origin'), null);
   assert.match(rejected.headers.get('vary'), /Origin/i);
 
+  const android = await fetch(`${baseUrl}/api/status`, { headers: { Origin: 'https://localhost' } });
+  assert.equal(android.headers.get('access-control-allow-origin'), 'https://localhost');
+
   const preflight = await fetch(`${baseUrl}/api/auth/login`, {
     method: 'OPTIONS',
     headers: { Origin: allowedOrigin, 'Access-Control-Request-Method': 'POST' }
@@ -1599,6 +1602,12 @@ test('closes an account only after confirming its password and records the erasu
     'app_lost_person_events',
     'app_lost_person_recipients',
     'app_louis_daily_entries',
+    'app_personal_google_connections',
+    'app_personal_google_event_links',
+    'app_personal_google_import_runs',
+    'app_personal_google_oauth_states',
+    'app_personal_outlook_connections',
+    'app_personal_outlook_oauth_states',
     'app_push_subscriptions',
     'app_sessions',
     'app_shopping_list_shares',

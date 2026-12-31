@@ -1803,6 +1803,20 @@
                 <label for="reg-postal-country">Pays</label>
                 <input id="reg-postal-country" type="text" maxlength="120" autocomplete="country-name" aria-describedby="reg-postal-explanation" oninput="actualiserErreurAdresseInscription(this)" onchange="actualiserErreurAdresseInscription(this)" required>
             </section>
+            <section id="reg-agenda-timezone-fields" class="form-card" style="text-align:left;" tabindex="-1">
+                <h3>Fuseau horaire de votre agenda</h3>
+                <p class="helper-text">Choisissez le pays et, si nécessaire, la ville correspondant à votre heure locale pour vos rendez-vous.</p>
+                <label for="reg-agenda-country">Pays de l’agenda</label>
+                <select id="reg-agenda-country" onchange="actualiserFuseauxInscription()" aria-describedby="reg-agenda-timezone-status" disabled>
+                    <option value="">Choisissez un pays</option>
+                </select>
+                <label for="reg-agenda-timezone">Ville ou fuseau horaire</label>
+                <select id="reg-agenda-timezone" aria-describedby="reg-agenda-timezone-status" disabled>
+                    <option value="">Choisissez un fuseau horaire</option>
+                </select>
+                <p id="reg-agenda-timezone-status" class="helper-text" role="status" aria-live="polite"></p>
+                <button id="reg-agenda-timezone-retry" type="button" onclick="chargerFuseauxInscription()" hidden>Réessayer</button>
+            </section>
             <div id="reg-senior-fields">
                 <input type="text" id="reg-senior-name" placeholder="Nom de la personne accompagnée (facultatif)" aria-label="Nom de la personne accompagnée (facultatif)">
                 <p class="helper-text">Vous pouvez créer votre compte même si la personne accompagnée n’est pas encore inscrite. Le suivi apparaîtra lorsqu’elle rejoindra l’application et partagera son profil.</p>
@@ -1833,7 +1847,7 @@
                     <option value="france">J’utilise une commune française</option>
                     <option value="other">Je n’ai pas de commune française</option>
                 </select>
-                <p id="reg-account-location-other" class="helper-text" hidden>Vous pouvez créer votre compte sans commune française. La météo n’aura pas de lieu par défaut ; la recherche de commune est actuellement limitée à la France. L’agenda reste à l’heure de Paris et les numéros de secours affichés concernent la France. Les conditions sont en français.</p>
+                <p id="reg-account-location-other" class="helper-text" hidden>Vous pouvez créer votre compte sans commune française. La météo n’aura pas de lieu par défaut ; la recherche de commune est actuellement limitée à la France. L’agenda utilise le fuseau choisi et les numéros de secours affichés concernent la France. Les conditions sont en français.</p>
                 <div id="reg-account-france-fields">
                 <p class="helper-text">Cette commune française de référence pour la météo est distincte de l’adresse de livraison.</p>
                 <p class="helper-text">Cette commune sera utilisée par défaut pour la météo. Sa recherche utilise le service public des communes et son centre approximatif sera transmis à Visual Crossing pour les prévisions. Aucun GPS n’est utilisé. Vous pourrez choisir une autre commune ou désactiver la météo sur votre appareil.</p>
@@ -1879,6 +1893,7 @@
             <p id="reg-summary"></p>
             <p id="reg-tablet-summary"></p>
             <p id="reg-postal-summary"></p>
+            <p id="reg-agenda-timezone-summary"></p>
             <section class="form-card" id="reg-location-consent-panel" hidden>
                 <h3>Localisation volontaire — facultative</h3>
                 <label class="notification-choice" for="reg-location-consent">
@@ -2639,7 +2654,7 @@
             <p id="senior-summary-services" role="status">Chargement des services…</p>
             <details class="senior-tab-disclosure" id="senior-history-details" ontoggle="if (this.open) chargerHistoriqueQuotidien('senior')">
                 <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">🗓️</span><span>Historique des 30 derniers jours</span></summary>
-                <p class="helper-text">Rendez-vous et tâches datés des 30 jours précédents, à l’heure de Paris. Les données plus anciennes ne sont pas supprimées.</p>
+                <p class="helper-text">Rendez-vous des 30 jours précédents dans le fuseau de votre agenda et tâches datées selon l’heure de Paris. Sans fuseau choisi, l’agenda utilise l’heure de Paris. Les données plus anciennes ne sont pas supprimées.</p>
                 <div id="senior-history-list" aria-live="polite"></div>
             </details>
         </section>
@@ -3805,6 +3820,22 @@
     <h1>Réglages</h1>
     <button id="settings-logout" type="button" onclick="deconnecterUtilisateur()">Se déconnecter</button>
     <p><a href="/centre-aide.html" target="_blank" rel="noopener">Centre d’aide</a></p>
+    <section class="form-card" id="settings-agenda-timezone">
+      <details class="senior-tab-disclosure" id="settings-agenda-timezone-details" ontoggle="if (this.open) chargerReglageFuseauAgenda()">
+        <summary>Fuseau horaire de votre agenda</summary>
+        <p>Choisissez le pays et, si nécessaire, la ville correspondant à votre heure locale pour vos rendez-vous.</p>
+        <p>Les rendez-vous existants gardent leur instant ; leur heure affichée peut changer. Vérifiez les rendez-vous en cours de saisie après ce changement.</p>
+        <form id="settings-agenda-timezone-form" class="form-grid" onsubmit="event.preventDefault(); enregistrerReglageFuseauAgenda()">
+          <label for="settings-agenda-country">Pays</label>
+          <select id="settings-agenda-country" onchange="modifierPaysFuseauAgenda()" disabled></select>
+          <label for="settings-agenda-zone">Ville ou fuseau horaire</label>
+          <select id="settings-agenda-zone" onchange="modifierZoneFuseauAgenda()" disabled></select>
+          <button type="submit" id="settings-agenda-timezone-save" disabled>Enregistrer</button>
+          <button type="button" id="settings-agenda-timezone-retry" onclick="chargerReglageFuseauAgenda()" hidden>Réessayer</button>
+          <p id="settings-agenda-timezone-status" role="status" aria-live="polite"></p>
+        </form>
+      </details>
+    </section>
     <section class="form-card" id="lost-person-settings" hidden>
       <details class="senior-tab-disclosure">
         <summary>Retrouver une personne — localisation web</summary>
@@ -4374,7 +4405,7 @@
 
 <div id="screen-agenda" class="screen-container" style="background-color:var(--senior-bg);">
     <nav class="section-navigation" aria-label="Navigation"><button type="button" onclick="switchScreen(connectedUser.role)">← Retour à l’accueil</button></nav>
-    <div class="header-mobile"><h3 style="margin:0;">Agenda</h3><span>Vos rendez-vous autorisés, heure de Paris</span></div>
+    <div class="header-mobile"><h3 style="margin:0;">Agenda</h3><span id="agenda-timezone-heading">Vos rendez-vous autorisés, heure de Paris</span></div>
     <p class="helper-text">La lecture démarre uniquement lorsque vous appuyez sur « Écouter ». Les personnes à proximité peuvent entendre le contenu.</p>
     <p id="agenda-senior-context" class="helper-text" hidden></p>
     <section class="form-card">
@@ -4420,7 +4451,7 @@
             <input id="public-event-time" type="time" required>
             <label for="public-event-duration">Durée en minutes</label>
             <input id="public-event-duration" type="number" min="5" max="1440" step="5" value="60" required>
-            <button type="submit">Préparer le rendez-vous</button>
+            <button id="public-event-prepare" type="submit">Préparer le rendez-vous</button>
             <button id="public-event-cancel" type="button">Annuler</button>
         </form>
         <p id="public-event-offer-status" class="helper-text" role="status"></p>
@@ -4430,11 +4461,11 @@
         <summary><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">📅</span>Ajouter un rendez-vous</summary>
         <form id="personal-event-form">
             <input id="personal-event-title" type="text" maxlength="120" placeholder="Titre du rendez-vous" aria-label="Titre du rendez-vous" required>
-            <label for="personal-event-date-button">Date du rendez-vous à Paris</label>
+            <label id="personal-event-date-label" for="personal-event-date-button">Date du rendez-vous à Paris</label>
             <div class="personal-event-date-time">
                 <button id="personal-event-date-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="personal-event-datepicker">Choisir une date</button>
                 <div>
-                    <label for="personal-event-time">Heure de Paris</label>
+                    <label id="personal-event-time-label" for="personal-event-time">Heure de Paris</label>
                     <input id="personal-event-time" type="time" required>
                 </div>
             </div>
@@ -4497,7 +4528,7 @@
               <div id="birthday-picker-grid" class="personal-event-picker-grid"></div>
             </div>
           </details>
-          <p class="helper-text">L’anniversaire revient chaque année. Un rappel avec l’âge apparaît dans vos notifications à partir de 9 h, heure de Paris, si le service est disponible. Les personnes avec qui vous partagez votre agenda peuvent voir le titre de l’anniversaire. Le 29 Février est rappelé le 28 Février les années non bissextiles. Les anciens rendez-vous annuels ne créent pas ce rappel.</p>
+          <p class="helper-text">L’anniversaire revient chaque année. Un rappel avec l’âge apparaît dans vos notifications à partir de 9 h dans le fuseau de votre agenda, ou à l’heure de Paris si vous n’en avez pas choisi, si le service est disponible. Les personnes avec qui vous partagez votre agenda peuvent voir le titre de l’anniversaire. Le 29 Février est rappelé le 28 Février les années non bissextiles. Les anciens rendez-vous annuels ne créent pas ce rappel.</p>
           <p class="helper-text">Si l’ajout ne peut pas être confirmé, utilisez « Voir cette date dans l’agenda » pour vérifier l’occurrence cette année avant de réessayer. Une confirmation est demandée avant un nouvel envoi.</p>
           <button type="submit">Ajouter l’anniversaire</button>
         </form>
@@ -5866,7 +5897,8 @@
             chargerAnnuairePartage();
             chargerDirectoryBookings(false);
         } else if (screenName === 'agenda') {
-            calendarDate = dateCheckinBienEtre();
+            calendarDate = calendarEventDate(new Date(), agendaTimeZone());
+            actualiserFuseauAgenda();
             definirVueCalendrier('day');
             chargerCalendrier();
             chargerPartagesAgenda();
@@ -6014,6 +6046,7 @@
     }
 
     function basculerFormulaire(estInscription) {
+        if (!estInscription) registrationTimezoneLoadId++;
         if (!estInscription) document.getElementById('reg-location-consent').checked = false;
         const preparation = document.getElementById('reg-device-settings-accepted');
         if (!estInscription && preparation.checked) {
@@ -6024,6 +6057,7 @@
         const registerSection = document.getElementById('register-section');
         loginSection.style.display = estInscription ? 'none' : 'block';
         registerSection.style.display = estInscription ? 'block' : 'none';
+        if (estInscription && [3, 4].includes(registrationStep)) void chargerFuseauxInscription();
         document.getElementById(estInscription ? 'reg-step-1' : 'login-section')
             .querySelector(estInscription ? 'h3' : 'h2').focus();
     }
@@ -6064,6 +6098,73 @@
     }
 
     let registrationStep = 1;
+    let registrationTimezoneCountries = [];
+    let registrationTimezoneLanguage = '';
+    let registrationTimezoneLoadId = 0;
+
+    function actualiserFuseauxInscription(previousZone = '') {
+        const country = document.getElementById('reg-agenda-country').value;
+        const select = document.getElementById('reg-agenda-timezone');
+        const zones = registrationTimezoneCountries.find(item => item.code === country)?.timeZones || [];
+        const placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = window.generationLiaisonTranslate('Choisissez un fuseau horaire');
+        select.replaceChildren(placeholder);
+        zones.forEach(zone => {
+            const option = document.createElement('option');
+            option.value = zone;
+            option.textContent = zone.replaceAll('_', ' ').replaceAll('/', ' / ');
+            select.append(option);
+        });
+        select.disabled = zones.length === 0;
+        select.value = zones.includes(previousZone) ? previousZone : zones.length === 1 ? zones[0] : '';
+    }
+
+    async function chargerFuseauxInscription() {
+        if (!['senior', 'aidant', 'pro'].includes(document.getElementById('reg-role').value)) return;
+        const language = document.documentElement.lang === 'en' ? 'en' : 'fr';
+        if (registrationTimezoneLanguage === language && registrationTimezoneCountries.length) return;
+        const loadId = ++registrationTimezoneLoadId;
+        const status = document.getElementById('reg-agenda-timezone-status');
+        const retry = document.getElementById('reg-agenda-timezone-retry');
+        status.textContent = window.generationLiaisonTranslate('Chargement des fuseaux horaires…');
+        retry.hidden = true;
+        try {
+            const result = await readResponse(await fetch(`${SERVER_URL}/api/auth/agenda-timezone-options?lang=${language}`));
+            if (loadId !== registrationTimezoneLoadId) return;
+            if (!Array.isArray(result.countries) || !result.countries.length ||
+                result.countries.some(item => !item || typeof item.code !== 'string' ||
+                    typeof item.name !== 'string' || !Array.isArray(item.timeZones) ||
+                    !item.timeZones.length || item.timeZones.some(zone => typeof zone !== 'string'))) {
+                throw new Error('Invalid time zone options');
+            }
+            const country = document.getElementById('reg-agenda-country');
+            const selectedCountry = country.value;
+            const selectedZone = document.getElementById('reg-agenda-timezone').value;
+            registrationTimezoneCountries = result.countries;
+            registrationTimezoneLanguage = language;
+            const placeholder = document.createElement('option');
+            placeholder.value = '';
+            placeholder.textContent = window.generationLiaisonTranslate('Choisissez un pays');
+            country.replaceChildren(placeholder);
+            result.countries.forEach(item => {
+                const option = document.createElement('option');
+                option.value = item.code;
+                option.textContent = item.name;
+                country.append(option);
+            });
+            country.value = selectedCountry;
+            country.disabled = false;
+            actualiserFuseauxInscription(selectedZone);
+            status.textContent = '';
+            if (registrationStep === 4) actualiserTextesEtapeInscription();
+        } catch (error) {
+            if (loadId !== registrationTimezoneLoadId) return;
+            console.error('Chargement des fuseaux horaires impossible :', error);
+            status.textContent = window.generationLiaisonTranslate('Impossible de charger les fuseaux horaires. Réessayez.');
+            retry.hidden = false;
+        }
+    }
 
     function actualiserConfirmationInscription() {
         const password = document.getElementById('reg-password').value;
@@ -6096,6 +6197,13 @@
             document.getElementById('reg-postal-summary').textContent = address
                 ? `${window.generationLiaisonTranslate('Adresse postale')} : ${address.street}, ${address.postalCode} ${address.city}, ${address.country}`
                 : '';
+            const countryCode = document.getElementById('reg-agenda-country').value;
+            const timeZone = document.getElementById('reg-agenda-timezone').value;
+            const country = registrationTimezoneCountries.find(item => item.code === countryCode);
+            document.getElementById('reg-agenda-timezone-summary').textContent =
+                ['senior', 'aidant', 'pro'].includes(role.value) && country && timeZone
+                    ? `${window.generationLiaisonTranslate('Fuseau horaire de votre agenda')} : ${country.name || country.code} · ${timeZone}`
+                    : '';
         }
     }
 
@@ -6108,6 +6216,9 @@
         document.getElementById('reg-previous').hidden = step === 1;
         document.getElementById('reg-next').hidden = step === 4;
         document.getElementById('reg-submit').hidden = step !== 4;
+        const hasAgenda = ['senior', 'aidant', 'pro'].includes(document.getElementById('reg-role').value);
+        document.getElementById('reg-agenda-timezone-fields').hidden = !hasAgenda;
+        if (step === 3 && hasAgenda) void chargerFuseauxInscription();
         document.getElementById(`reg-step-${step}`).querySelector('h3').focus();
     }
 
@@ -6150,6 +6261,17 @@
             if (missing) return fail('Complétez toute votre adresse postale.', missing);
             const invalid = addressFields.find(id => contientCaractereControleAdresse(el(id).value));
             if (invalid) return fail('L’adresse contient un caractère invisible non autorisé. Supprimez-le puis réessayez.', invalid);
+            if (['senior', 'aidant', 'pro'].includes(role)) {
+                if (!registrationTimezoneCountries.length) {
+                    return fail('La liste des fuseaux horaires est indisponible. Réessayez.', 'reg-agenda-timezone-fields');
+                }
+                const country = el('reg-agenda-country').value;
+                const zone = el('reg-agenda-timezone').value;
+                if (!country) return fail('Choisissez un pays pour votre agenda.', 'reg-agenda-country');
+                if (!registrationTimezoneCountries.find(item => item.code === country)?.timeZones.includes(zone)) {
+                    return fail('Choisissez un fuseau horaire proposé pour ce pays.', 'reg-agenda-timezone');
+                }
+            }
             if (role === 'establishment' && !el('reg-establishment-country').value.trim()) {
                 return fail('Indiquez le pays d’immatriculation.', 'reg-establishment-country');
             }
@@ -6874,6 +6996,7 @@
 
     function effacerPropositionSortie() {
         propositionSortiePublique = null;
+        document.getElementById('public-event-prepare').disabled = false;
         document.getElementById('public-event-offer').hidden = true;
         document.getElementById('public-event-login-hint').hidden = true;
         window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
@@ -6911,15 +7034,18 @@
         document.getElementById('public-event-time').value = '';
         document.getElementById('public-event-duration').value = '60';
         document.getElementById('public-event-offer-status').textContent = '';
+        document.getElementById('public-event-prepare').disabled = false;
         document.getElementById('public-event-offer').hidden = false;
         switchScreen('agenda');
         document.getElementById('public-event-offer').scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth', block: 'center' });
         document.getElementById(day ? 'public-event-time' : 'public-event-date').focus();
     }
 
-    function preparerSortiePublique(event) {
+    async function preparerSortiePublique(event) {
         event.preventDefault();
         const proposal = propositionSortiePublique;
+        const button = document.getElementById('public-event-prepare');
+        if (button.disabled) return;
         if (!proposal || !connectedUser || proposal.userId !== connectedUser.id ||
             !['senior', 'aidant', 'pro'].includes(connectedUser.role)) {
             document.getElementById('public-event-offer-status').textContent = 'Reconnectez-vous pour préparer cette sortie.';
@@ -6936,16 +7062,60 @@
             document.getElementById('public-event-offer-status').textContent = 'Choisissez une durée entre 5 minutes et 24 heures, par pas de 5 minutes.';
             return;
         }
+        const authorization = authHeaders(false).Authorization;
+        const role = connectedUser.role;
+        const timeZone = connectedUser.agendaTimeZone || null;
+        const currentSession = () => propositionSortiePublique === proposal && connectedUser?.id === proposal.userId &&
+            connectedUser?.role === role && authHeaders(false).Authorization === authorization;
+        if (!authorization) {
+            document.getElementById('public-event-offer-status').textContent = 'Reconnectez-vous pour préparer cette sortie.';
+            return;
+        }
+        let converted;
+        button.disabled = true;
+        try {
+            converted = await planningRequest('/api/agenda/convert-public-event', {
+                method: 'POST', includeSenior: false, body: { date: day, time, timeZone }
+            });
+            if (!currentSession()) return;
+            if ((connectedUser.agendaTimeZone || null) !== timeZone ||
+                document.getElementById('public-event-date').value !== day ||
+                document.getElementById('public-event-time').value !== time ||
+                Number(document.getElementById('public-event-duration').value) !== duration) {
+                document.getElementById('public-event-offer-status').textContent = window.generationLiaisonTranslate(
+                    'La date, l’heure, la durée ou le fuseau a changé. Préparez à nouveau la sortie.'
+                );
+                return;
+            }
+            if (!converted || converted.timeZone !== timeZone || !dateSortieValide(converted.date) ||
+                !/^([01]\d|2[0-3]):[0-5]\d$/.test(converted.time)) throw new Error('Invalid conversion response');
+        } catch (error) {
+            if (!currentSession()) return;
+            console.error('Conversion de la sortie impossible :', error);
+            const knownErrors = [
+                'L’heure de Paris est inexistante ou ambiguë. Vérifiez-la auprès de l’organisateur.',
+                'L’heure dans votre fuseau est ambiguë et ne peut pas être importée automatiquement.',
+                'Cette date ne peut pas être importée précisément dans votre fuseau horaire.',
+                'Vérifiez votre fuseau horaire avant d’ajouter le rendez-vous.'
+            ];
+            document.getElementById('public-event-offer-status').textContent = window.generationLiaisonTranslate(
+                knownErrors.includes(error.message) ? error.message : 'Impossible de convertir l’heure de la sortie. Réessayez.'
+            );
+            return;
+        } finally {
+            if (propositionSortiePublique === proposal) button.disabled = false;
+        }
         const titleField = document.getElementById('personal-event-title');
         const startField = document.getElementById('personal-event-start');
         const dateField = document.getElementById('personal-event-date');
         const timeField = document.getElementById('personal-event-time');
         if ((titleField.value || dateField.value || timeField.value || startField.value) &&
             !window.confirm('Remplacer le rendez-vous en cours de saisie ?')) return;
+        if (!currentSession() || (connectedUser.agendaTimeZone || null) !== timeZone) return;
         const titleWithCity = proposal.city ? `${proposal.title} — ${proposal.city}` : proposal.title;
         titleField.value = (titleWithCity.length <= 120 ? titleWithCity : proposal.title).slice(0, 120).replace(/[\uD800-\uDBFF]$/u, '');
-        dateField.value = day;
-        timeField.value = time;
+        dateField.value = converted.date;
+        timeField.value = converted.time;
         actualiserJourRendezVousSaisi();
         document.getElementById('personal-event-duration').value = String(duration);
         document.getElementById('personal-event-recurrence').value = 'none';
@@ -6978,6 +7148,7 @@
             connectedUser?.role === user.role && authHeaders(false).Authorization === authorization;
         actualiserSessionDemandeAssociation(user);
         actualiserSessionPreferencesNotification(user);
+        actualiserSessionReglageFuseau(user);
         if (connectedUser?.id !== user.id || connectedUser?.role !== user.role ||
             connectedUser?.establishmentStaffRole !== user.establishmentStaffRole) reinitialiserConfirmationUrgence();
         const openingAccountSession = connectedUser?.id !== user.id || connectedUser?.role !== user.role ||
@@ -11795,14 +11966,23 @@
                     ? 'Voici vos cinq dernières réponses au maximum. Le carnet complet reste consultable à l’écran.'
                     : 'Aucune réponse enregistrée.'));
             } else {
-                const today = dateCheckinBienEtre();
+                const timeZone = connectedUser?.agendaTimeZone || 'Europe/Paris';
+                const today = connectedUser?.agendaTimeZone
+                    ? calendarEventDate(new Date(), timeZone) : dateCheckinBienEtre();
                 const tomorrow = new Date(`${today}T00:00:00Z`);
                 tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
                 const result = await requeteAccueilLouis(cycle, `/api/planning/calendar?start=${today}&end=${tomorrow.toISOString().slice(0, 10)}`);
+                if (!accueilLouisActif(cycle)) return;
+                if ((connectedUser?.agendaTimeZone || 'Europe/Paris') !== timeZone ||
+                    (connectedUser?.agendaTimeZone ? calendarEventDate(new Date(), timeZone) : dateCheckinBienEtre()) !== today) {
+                    return lireInformationsLouis(cycle, kind);
+                }
                 const events = result.events.filter(event => !['cancelled', 'declined'].includes(event.status));
-                texts = events.slice(0, 10).map(calendarEventLabel);
+                texts = events.slice(0, 10).map(event => calendarEventLabel(event, timeZone));
                 texts.unshift(window.generationLiaisonTranslate(events.length
-                    ? 'Voici les dix premiers rendez-vous au maximum pour aujourd’hui, à l’heure de Paris. Consultez l’agenda pour la suite.'
+                    ? (connectedUser?.agendaTimeZone
+                        ? 'Voici les dix premiers rendez-vous au maximum pour aujourd’hui, dans le fuseau de votre agenda. Consultez l’agenda pour la suite.'
+                        : 'Voici les dix premiers rendez-vous au maximum pour aujourd’hui, à l’heure de Paris. Consultez l’agenda pour la suite.')
                     : 'Aucun rendez-vous pour aujourd’hui.'));
             }
             if (accueilLouisActif(cycle)) lireListeLouis(cycle, texts);
@@ -12180,13 +12360,16 @@
         const userId = connectedUser.id;
         const seniorId = role === 'aidant' ? activeSeniorProfileId : connectedUser.seniorId;
         const token = localStorage.getItem(SESSION_KEY);
-        const today = dateCheckinBienEtre();
+        const timeZone = connectedUser.agendaTimeZone || 'Europe/Paris';
+        const today = connectedUser.agendaTimeZone ? calendarEventDate(new Date(), timeZone) : dateCheckinBienEtre();
         const tomorrow = new Date(`${today}T00:00:00Z`);
         tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
         const current = () => revision === resumeLouisRevision && details.open && !document.hidden &&
             connectedUser?.id === userId && connectedUser?.role === role && connectedUser?.isPremium &&
             (role === 'aidant' ? activeSeniorProfileId : connectedUser.seniorId) === seniorId &&
-            localStorage.getItem(SESSION_KEY) === token && dateCheckinBienEtre() === today;
+            localStorage.getItem(SESSION_KEY) === token &&
+            (connectedUser.agendaTimeZone || 'Europe/Paris') === timeZone &&
+            (connectedUser.agendaTimeZone ? calendarEventDate(new Date(), timeZone) : dateCheckinBienEtre()) === today;
         const t = text => window.generationLiaisonTranslate(text);
         result.textContent = t('Préparation du résumé…');
         const [calendar, tasks] = await Promise.allSettled([
@@ -12195,11 +12378,11 @@
         ]);
         if (!current()) return;
         const events = calendar.status === 'fulfilled'
-            ? calendar.value.events.filter(event => event.scheduledAt && calendarEventDate(event.scheduledAt) === today)
+            ? calendar.value.events.filter(event => event.scheduledAt && calendarEventDate(event.scheduledAt, timeZone) === today)
             : null;
         const pending = tasks.status === 'fulfilled' ? tasks.value.tasks.filter(task => !task.completed) : null;
         const appointments = events
-            ? (events.length ? events.map(calendarEventLabel).join('\n') : t('Aucun aujourd’hui.'))
+            ? (events.length ? events.map(event => calendarEventLabel(event, timeZone)).join('\n') : t('Aucun aujourd’hui.'))
             : t('Impossible de charger les rendez-vous.');
         const taskText = pending
             ? (pending.length ? pending.slice(0, 20).map(task => `• ${task.title}`).join('\n') +
@@ -13626,6 +13809,196 @@
         } finally {
             if (notificationPushLanguageSyncs.get(authorization) === pending) {
                 notificationPushLanguageSyncs.delete(authorization);
+            }
+        }
+    }
+
+    let reglageFuseauSession = null;
+    let reglageFuseauRevision = 0;
+    let reglageFuseauCountries = [];
+    let reglageFuseauDirty = false;
+    let reglageFuseauSaving = false;
+
+    function actualiserSessionReglageFuseau(user) {
+        const authorization = user ? authHeaders(false).Authorization : null;
+        if (user && reglageFuseauSession?.id === user.id && reglageFuseauSession.role === user.role &&
+            reglageFuseauSession.authorization === authorization) return;
+        reglageFuseauRevision++;
+        if (reglageFuseauSaving) document.querySelector('#personal-event-form button[type="submit"]').disabled = false;
+        reglageFuseauSession = user ? { id: user.id, role: user.role, authorization } : null;
+        reglageFuseauCountries = [];
+        reglageFuseauDirty = false;
+        reglageFuseauSaving = false;
+        document.getElementById('settings-agenda-timezone-details').open = false;
+        document.getElementById('settings-agenda-country').replaceChildren();
+        document.getElementById('settings-agenda-zone').replaceChildren();
+        document.getElementById('settings-agenda-country').disabled = true;
+        document.getElementById('settings-agenda-zone').disabled = true;
+        document.getElementById('settings-agenda-timezone-save').disabled = true;
+        document.getElementById('settings-agenda-timezone-retry').hidden = true;
+        document.getElementById('settings-agenda-timezone-status').textContent = '';
+    }
+
+    function sessionReglageFuseauValide(session) {
+        return Boolean(session?.id && session.authorization && reglageFuseauSession === session &&
+            connectedUser?.id === session.id && connectedUser.role === session.role &&
+            authHeaders(false).Authorization === session.authorization);
+    }
+
+    function remplirZonesReglageFuseau(previousZone = '') {
+        const country = document.getElementById('settings-agenda-country').value;
+        const select = document.getElementById('settings-agenda-zone');
+        const zones = reglageFuseauCountries.find(item => item.code === country)?.timeZones || [];
+        const placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = window.generationLiaisonTranslate('Choisissez un fuseau horaire');
+        select.replaceChildren(placeholder);
+        zones.forEach(zone => {
+            const option = document.createElement('option');
+            option.value = zone;
+            option.textContent = zone.replaceAll('_', ' ').replaceAll('/', ' / ');
+            select.append(option);
+        });
+        select.value = zones.includes(previousZone) ? previousZone : zones.length === 1 ? zones[0] : '';
+        select.disabled = !zones.length;
+    }
+
+    function modifierPaysFuseauAgenda() {
+        reglageFuseauDirty = true;
+        remplirZonesReglageFuseau();
+    }
+
+    function modifierZoneFuseauAgenda() {
+        reglageFuseauDirty = true;
+    }
+
+    function appliquerFuseauAgenda(country, timeZone) {
+        const changed = connectedUser.agendaTimeZone !== timeZone;
+        connectedUser.agendaCountry = country;
+        connectedUser.agendaTimeZone = timeZone;
+        if (!changed) return;
+        calendarLoadId++;
+        nextVisitLoadId++;
+        actualiserFuseauAgenda();
+        actualiserJourRendezVousSaisi();
+        if (document.getElementById('personal-event-date').value || document.getElementById('personal-event-time').value) {
+            definirMessageFormulaireAgenda(document.getElementById('personal-event-message'),
+                'Le fuseau de l’agenda a changé. Vérifiez la date et l’heure de ce rendez-vous avant de l’ajouter.', true);
+        }
+        if (!document.getElementById('personal-event-datepicker').hidden) renderPersonalEventDatePicker();
+        if (document.getElementById('birthday-calendar-details').open) afficherCalendrierAnniversaire();
+        if (calendarDate) void chargerCalendrier();
+        void chargerSyntheseQuotidienne(connectedUser.role);
+        void chargerHistoriqueQuotidien(connectedUser.role);
+        if (connectedUser.role === 'senior') void chargerProchainRendezVous();
+        if (connectedUser.role === 'aidant' && connectedUser.isLegalGuardian) void chargerRecapitulatifTuteur();
+        effacerResumeLouis();
+    }
+
+    async function chargerReglageFuseauAgenda() {
+        const session = reglageFuseauSession;
+        if (!sessionReglageFuseauValide(session) || !['senior', 'aidant', 'pro'].includes(session.role) || reglageFuseauSaving) return;
+        const revision = ++reglageFuseauRevision;
+        const current = () => sessionReglageFuseauValide(session) && revision === reglageFuseauRevision;
+        const countrySelect = document.getElementById('settings-agenda-country');
+        const zoneSelect = document.getElementById('settings-agenda-zone');
+        const save = document.getElementById('settings-agenda-timezone-save');
+        const retry = document.getElementById('settings-agenda-timezone-retry');
+        const status = document.getElementById('settings-agenda-timezone-status');
+        const language = document.documentElement.lang === 'en' ? 'en' : 'fr';
+        save.disabled = true;
+        retry.hidden = true;
+        definirMessageFormulaireAgenda(status, 'Chargement des fuseaux horaires…', true);
+        try {
+            const [options, preference] = await Promise.all([
+                planningRequest(`/api/agenda/timezone-options?lang=${language}`, { includeSenior: false }),
+                planningRequest('/api/agenda/timezone', { includeSenior: false })
+            ]);
+            if (!current()) return;
+            if (!Array.isArray(options.countries) || !options.countries.length ||
+                options.countries.some(item => !item || typeof item.code !== 'string' ||
+                    typeof item.name !== 'string' || !Array.isArray(item.timeZones) ||
+                    !item.timeZones.length || item.timeZones.some(zone => typeof zone !== 'string')) ||
+                !((preference.country === null && preference.timeZone === null) ||
+                  options.countries.some(item => item.code === preference.country && item.timeZones.includes(preference.timeZone)))) {
+                throw new Error('Invalid time zone settings');
+            }
+            const selectedCountry = reglageFuseauDirty ? countrySelect.value : preference.country || '';
+            const selectedZone = reglageFuseauDirty ? zoneSelect.value : preference.timeZone || '';
+            reglageFuseauCountries = options.countries;
+            const placeholder = document.createElement('option');
+            placeholder.value = '';
+            placeholder.textContent = window.generationLiaisonTranslate('Choisissez un pays');
+            countrySelect.replaceChildren(placeholder);
+            options.countries.forEach(item => {
+                const option = document.createElement('option');
+                option.value = item.code;
+                option.textContent = item.name;
+                countrySelect.append(option);
+            });
+            countrySelect.value = selectedCountry;
+            countrySelect.disabled = false;
+            remplirZonesReglageFuseau(selectedZone);
+            appliquerFuseauAgenda(preference.country, preference.timeZone);
+            save.disabled = false;
+            definirMessageFormulaireAgenda(status, reglageFuseauDirty
+                ? 'Vos modifications ne sont pas encore enregistrées.' : '', true);
+        } catch (error) {
+            if (!current()) return;
+            console.error('Chargement du fuseau de l’agenda impossible :', error);
+            definirMessageFormulaireAgenda(status, 'Impossible de charger les fuseaux horaires. Réessayez.', true);
+            retry.hidden = false;
+        }
+    }
+
+    async function enregistrerReglageFuseauAgenda() {
+        const session = reglageFuseauSession;
+        if (!sessionReglageFuseauValide(session) || reglageFuseauSaving) return;
+        const country = document.getElementById('settings-agenda-country');
+        const zone = document.getElementById('settings-agenda-zone');
+        const save = document.getElementById('settings-agenda-timezone-save');
+        const status = document.getElementById('settings-agenda-timezone-status');
+        const personalSave = document.querySelector('#personal-event-form button[type="submit"]');
+        if (save.disabled) return;
+        if (!reglageFuseauCountries.find(item => item.code === country.value)?.timeZones.includes(zone.value)) {
+            definirMessageFormulaireAgenda(status, 'Choisissez un fuseau horaire proposé pour ce pays.', true);
+            return;
+        }
+        if (personalSave.disabled) {
+            definirMessageFormulaireAgenda(status, 'Attendez la fin de l’enregistrement du rendez-vous.', true);
+            return;
+        }
+        const selectedCountry = country.value;
+        const selectedZone = zone.value;
+        const revision = ++reglageFuseauRevision;
+        const current = () => sessionReglageFuseauValide(session) && revision === reglageFuseauRevision;
+        reglageFuseauSaving = true;
+        save.disabled = true;
+        country.disabled = true;
+        zone.disabled = true;
+        personalSave.disabled = true;
+        try {
+            const result = await planningRequest('/api/agenda/timezone', {
+                method: 'PUT', includeSenior: false,
+                body: { country: selectedCountry, timeZone: selectedZone }
+            });
+            if (!current()) return;
+            if (result.country !== selectedCountry || result.timeZone !== selectedZone) throw new Error('Invalid saved time zone');
+            reglageFuseauDirty = false;
+            appliquerFuseauAgenda(result.country, result.timeZone);
+            definirMessageFormulaireAgenda(status, 'Fuseau horaire enregistré.', true);
+        } catch (error) {
+            if (!current()) return;
+            console.error('Enregistrement du fuseau de l’agenda impossible :', error);
+            definirMessageFormulaireAgenda(status, 'Enregistrement incertain. Rechargez le réglage pour vérifier.', true);
+            document.getElementById('settings-agenda-timezone-retry').hidden = false;
+        } finally {
+            if (current()) {
+                reglageFuseauSaving = false;
+                country.disabled = false;
+                zone.disabled = !country.value;
+                personalSave.disabled = false;
+                save.disabled = !document.getElementById('settings-agenda-timezone-retry').hidden;
             }
         }
     }
@@ -16913,7 +17286,7 @@
         const firstWeekday = new Date(Date.UTC(year, monthIndex, 1)).getUTCDay();
         const leadingDays = (firstWeekday + 6) % 7;
         const daysInMonth = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
-        const today = dateCheckinBienEtre();
+        const today = calendarEventDate(new Date(), agendaTimeZone());
         const selected = document.getElementById('personal-event-date').value;
         const cellCount = Math.ceil((leadingDays + daysInMonth) / 7) * 7;
         for (let cell = 0; cell < cellCount; cell++) {
@@ -17000,7 +17373,7 @@
         grid.replaceChildren();
         const leading = (first.getUTCDay() + 6) % 7;
         const selected = document.getElementById('birthday-date').value;
-        const today = dateCheckinBienEtre();
+        const today = calendarEventDate(new Date(), agendaTimeZone());
         const count = Math.ceil((leading + days) / 7) * 7;
         for (let cell = 0; cell < count; cell++) {
             const day = cell - leading + 1;
@@ -17084,17 +17457,33 @@
         return { start, end };
     }
 
-    function calendarEventDate(value) {
+    function agendaTimeZone() {
+        return (typeof connectedUser !== 'undefined' && connectedUser?.agendaTimeZone) || 'Europe/Paris';
+    }
+
+    function actualiserFuseauAgenda() {
+        const selected = typeof connectedUser !== 'undefined' && connectedUser?.agendaTimeZone;
+        const t = window.generationLiaisonTranslate;
+        document.getElementById('personal-event-date-label').textContent = t(
+            selected ? 'Date du rendez-vous' : 'Date du rendez-vous à Paris'
+        );
+        document.getElementById('personal-event-time-label').textContent = t(selected ? 'Heure locale' : 'Heure de Paris');
+        document.getElementById('agenda-timezone-heading').textContent = selected
+            ? `${t('Vos rendez-vous autorisés')} · ${selected}`
+            : t('Vos rendez-vous autorisés, heure de Paris');
+    }
+
+    function calendarEventDate(value, timeZone = 'Europe/Paris') {
         const parts = new Intl.DateTimeFormat('en-CA', {
-            timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit'
+            timeZone, year: 'numeric', month: '2-digit', day: '2-digit'
         }).formatToParts(new Date(value));
         const fields = Object.fromEntries(parts.filter(part => part.type !== 'literal').map(part => [part.type, part.value]));
         return `${fields.year}-${fields.month}-${fields.day}`;
     }
 
-    function calendarEventLabel(event) {
+    function calendarEventLabel(event, timeZone = 'Europe/Paris') {
         const time = new Intl.DateTimeFormat('fr-FR', {
-            timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit'
+            timeZone, hour: '2-digit', minute: '2-digit'
         }).format(new Date(event.scheduledAt));
         const type = { visit: 'Visite', service: 'Service', directory: 'Annuaire', personal: 'Mon rendez-vous', shared: 'Agenda associé' }[event.kind];
         return `${time} · ${type ? window.generationLiaisonTranslate(type) : type} : ${event.title}${event.person ? ` — ${event.person}` : ''}${event.status === 'pending' ? ` (${window.generationLiaisonTranslate('en attente')})` : ''}${event.conflict ? ` ⚠ ${window.generationLiaisonTranslate('chevauchement')}` : ''}`;
@@ -17127,9 +17516,12 @@
         if (connectedUser?.role !== 'aidant' || connectedUser.isLegalGuardian !== true ||
             connectedUser.guardianVerificationStatus !== 'approved') return;
         const loadId = ++guardianSummaryLoadId;
+        const timeZone = connectedUser.agendaTimeZone || 'Europe/Paris';
         const current = () => loadId === guardianSummaryLoadId && connectedUser?.id === userId &&
             connectedUser?.role === 'aidant' && connectedUser.isLegalGuardian === true &&
-            connectedUser.guardianVerificationStatus === 'approved' && authenticatedViewRevision === revision;
+            connectedUser.guardianVerificationStatus === 'approved' && authenticatedViewRevision === revision &&
+            (connectedUser.agendaTimeZone || 'Europe/Paris') === timeZone &&
+            (connectedUser.agendaTimeZone ? calendarEventDate(new Date(), timeZone) : dateCheckinBienEtre()) === calendarToday;
         const list = document.getElementById('guardian-summary-list');
         const profiles = Array.from(document.getElementById('aidant-senior-select').options)
             .filter(option => option.value)
@@ -17141,11 +17533,12 @@
             return;
         }
         const today = dateCheckinBienEtre();
+        const calendarToday = connectedUser.agendaTimeZone ? calendarEventDate(new Date(), timeZone) : today;
         const todayDate = value => value && Number.isFinite(new Date(value).getTime()) && calendarEventDate(value) === today;
-        const tomorrow = new Date(`${today}T00:00:00Z`);
+        const tomorrow = new Date(`${calendarToday}T00:00:00Z`);
         tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
         const sources = [
-            ['Rendez-vous', `/api/planning/calendar?start=${today}&end=${tomorrow.toISOString().slice(0, 10)}`, 'events'],
+            ['Rendez-vous', `/api/planning/calendar?start=${calendarToday}&end=${tomorrow.toISOString().slice(0, 10)}`, 'events'],
             ['Tâches à faire', '/api/shared-tasks', 'tasks'],
             ['Suivi des interventions', '/api/planning/following', 'visits'],
             ['Services du jour', `/api/planning/services/bookings?date=${today}`, 'bookings'],
@@ -17179,13 +17572,16 @@
                     line.textContent = `${t(label)} : ${t('Chargement impossible.')}`;
                 } else {
                     let items = result.value;
-                    if (index === 0 || index === 3) items = items.filter(item => todayDate(item.scheduledAt));
+                    if (index === 0) items = items.filter(item => item.scheduledAt &&
+                        Number.isFinite(new Date(item.scheduledAt).getTime()) &&
+                        calendarEventDate(item.scheduledAt, timeZone) === calendarToday);
+                    if (index === 3) items = items.filter(item => todayDate(item.scheduledAt));
                     if (index === 1) items = items.filter(item => !item.completed);
                     if (index === 2) items = items.filter(item => todayDate(item.scheduledAt) ||
                         progressArray(item.progress).some(event => todayDate(event.createdAt)));
                     if (index === 4) items = items.filter(item => todayDate(item.createdAt));
                     if (!items.length) return;
-                    const details = index === 0 ? items.map(calendarEventLabel) : index === 1 ? items.map(item => item.title) : [];
+                    const details = index === 0 ? items.map(event => calendarEventLabel(event, timeZone)) : index === 1 ? items.map(item => item.title) : [];
                     line.textContent = `${t(label)} : ${items.length}${details.length ? `\n${details.join('\n')}` : ''}`;
                     line.style.whiteSpace = 'pre-line';
                 }
@@ -17213,16 +17609,18 @@
                 .concat(role === 'aidant' ? ['checkins'] : ['messages', 'notifications']);
         const fields = Object.fromEntries(fieldKeys.map(key => [key, document.getElementById(`${role}-summary-${key}`)]));
         const today = dateCheckinBienEtre();
-        const context = `${role}:${userId}:${seniorId}:${today}`;
+        const timeZone = connectedUser.agendaTimeZone || 'Europe/Paris';
+        const calendarToday = connectedUser.agendaTimeZone ? calendarEventDate(new Date(), timeZone) : today;
+        const context = `${role}:${userId}:${seniorId}:${today}:${calendarToday}:${timeZone}`;
         const t = value => window.generationLiaisonTranslate(value);
         if (aidantSummaryContext !== context) {
             aidantSummaryContext = context;
             Object.values(fields).forEach(field => { field.textContent = t('Chargement…'); });
         }
-        const tomorrow = new Date(`${today}T00:00:00Z`);
+        const tomorrow = new Date(`${calendarToday}T00:00:00Z`);
         tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
         const requests = {
-            visit: `/api/planning/calendar?start=${today}&end=${tomorrow.toISOString().slice(0, 10)}`,
+            visit: `/api/planning/calendar?start=${calendarToday}&end=${tomorrow.toISOString().slice(0, 10)}`,
             notifications: '/api/notifications',
             services: `/api/planning/services/bookings?date=${today}`
         };
@@ -17242,12 +17640,17 @@
         )).map((result, index) => [keys[index], result]));
         if (loadId !== aidantSummaryLoadId || connectedUser?.id !== userId ||
             connectedUser?.role !== role || (role === 'aidant' && activeSeniorProfileId !== seniorId)) return;
-        if (today !== dateCheckinBienEtre()) return chargerSyntheseQuotidienne(role);
+        if (today !== dateCheckinBienEtre() || (connectedUser.agendaTimeZone || 'Europe/Paris') !== timeZone ||
+            (connectedUser.agendaTimeZone && calendarEventDate(new Date(), timeZone) !== calendarToday)) {
+            return chargerSyntheseQuotidienne(role);
+        }
         const todayDate = value => value && Number.isFinite(new Date(value).getTime()) && calendarEventDate(value) === today;
         if (results.visit.status === 'fulfilled') {
-            const events = results.visit.value.events.filter(event => todayDate(event.scheduledAt));
+            const events = results.visit.value.events.filter(event => event.scheduledAt &&
+                Number.isFinite(new Date(event.scheduledAt).getTime()) &&
+                calendarEventDate(event.scheduledAt, timeZone) === calendarToday);
             if (role !== 'pro') mettreAJourAccueilPersonnalise(role, { hasVisit: events.length > 0 });
-            const labels = events.map(event => calendarEventLabel(event));
+            const labels = events.map(event => calendarEventLabel(event, timeZone));
             fields.visit.textContent = events.length
                 ? `${t('Rendez-vous')} :\n${labels.join('\n')}`
                 : `${t('Rendez-vous')} : ${t('Aucun aujourd’hui.')}`;
@@ -17344,22 +17747,30 @@
         const userId = connectedUser.id;
         const seniorId = role === 'aidant' ? activeSeniorProfileId : connectedUser.seniorId;
         const today = dateCheckinBienEtre();
+        const timeZone = connectedUser.agendaTimeZone || 'Europe/Paris';
+        const calendarToday = connectedUser.agendaTimeZone ? calendarEventDate(new Date(), timeZone) : today;
         const start = new Date(`${today}T00:00:00Z`);
         start.setUTCDate(start.getUTCDate() - 30);
         const from = start.toISOString().slice(0, 10);
+        const calendarStart = new Date(`${calendarToday}T00:00:00Z`);
+        calendarStart.setUTCDate(calendarStart.getUTCDate() - 30);
+        const calendarFrom = calendarStart.toISOString().slice(0, 10);
         const list = document.getElementById(`${role}-history-list`);
-        const context = `${role}:${userId}:${seniorId}:${today}`;
+        const context = `${role}:${userId}:${seniorId}:${today}:${calendarToday}:${timeZone}`;
         if (context !== historyContext) {
             historyContext = context;
             list.textContent = window.generationLiaisonTranslate('Chargement de l’historique…');
         }
         const [calendar, tasks] = await Promise.allSettled([
-            planningRequest(`/api/planning/calendar?start=${from}&end=${today}`),
+            planningRequest(`/api/planning/calendar?start=${calendarFrom}&end=${calendarToday}`),
             planningRequest(role === 'pro' ? '/api/intervention-tasks' : '/api/shared-tasks')
         ]);
         if (loadId !== historyLoadId || connectedUser?.role !== role || connectedUser.id !== userId ||
             (role === 'aidant' ? activeSeniorProfileId !== seniorId : connectedUser.seniorId !== seniorId) || !details.open) return;
-        if (today !== dateCheckinBienEtre()) return chargerHistoriqueQuotidien(role);
+        if (today !== dateCheckinBienEtre() || (connectedUser.agendaTimeZone || 'Europe/Paris') !== timeZone ||
+            (connectedUser.agendaTimeZone && calendarEventDate(new Date(), timeZone) !== calendarToday)) {
+            return chargerHistoriqueQuotidien(role);
+        }
         list.replaceChildren();
         const entries = [];
         const dateLabel = value => window.generationLiaisonFormatDate(new Date(value), {
@@ -17368,9 +17779,12 @@
         if (calendar.status === 'fulfilled') {
             calendar.value.events.forEach(event => {
                 if (!event.scheduledAt || !Number.isFinite(new Date(event.scheduledAt).getTime())) return;
-                const day = calendarEventDate(event.scheduledAt);
-                if (day >= from && day < today) entries.push({
-                    sort: new Date(event.scheduledAt).getTime(), text: `${dateLabel(event.scheduledAt)} · ${calendarEventLabel(event)}`
+                const day = calendarEventDate(event.scheduledAt, timeZone);
+                if (day >= calendarFrom && day < calendarToday) entries.push({
+                    sort: new Date(event.scheduledAt).getTime(),
+                    text: `${window.generationLiaisonFormatDate(new Date(event.scheduledAt), {
+                        timeZone, day: 'numeric', month: 'long', year: 'numeric'
+                    })} · ${calendarEventLabel(event, timeZone)}`
                 });
             });
         }
@@ -17398,7 +17812,7 @@
             return;
         }
         const date = window.generationLiaisonFormatDate(new Date(nextVisitEvent.scheduledAt), {
-            timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long',
+            timeZone: connectedUser?.agendaTimeZone || 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long',
             year: 'numeric', hour: '2-digit', minute: '2-digit'
         });
         const label = `${date} — ${nextVisitEvent.title}`;
@@ -17429,11 +17843,12 @@
 
     function renderCalendar() {
         stopReadAloud();
+        const timeZone = agendaTimeZone();
         const { start, end } = calendarBounds();
         const grid = document.getElementById('calendar-grid');
         const selected = new Date(`${calendarDate}T12:00:00`);
         document.getElementById('agenda-calendar-details').setAttribute('data-month', String(selected.getMonth()));
-        const today = calendarEventDate(new Date());
+        const today = calendarEventDate(new Date(), timeZone);
         const locale = window.generationLiaisonLocale();
         const selectedLabel = window.generationLiaisonFormatDate(selected, {
             weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
@@ -17453,7 +17868,7 @@
             let hasEvents = false;
             for (const date = new Date(start); date < end; date.setDate(date.getDate() + 1)) {
                 const dayEvents = calendarEvents
-                    .filter(event => calendarEventDate(event.scheduledAt) === dateInputValue(date))
+                    .filter(event => calendarEventDate(event.scheduledAt, timeZone) === dateInputValue(date))
                     .sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
                 if (!dayEvents.length) continue;
                 hasEvents = true;
@@ -17461,7 +17876,7 @@
                     weekday: 'long', day: 'numeric', month: 'long'
                 }, locale)));
                 dayEvents.forEach(event => {
-                    const label = `${calendarEventLabel(event)} · ${event.durationMinutes} min`;
+                    const label = `${calendarEventLabel(event, timeZone)} · ${event.durationMinutes} min`;
                     summaryContent.append(makeTextElement('p', label,
                         `calendar-event${event.status === 'pending' ? ' pending' : ''}`));
                     summaryContent.append(createReadAloudButton(label, 'Écouter le rendez-vous'));
@@ -17496,8 +17911,8 @@
                     else renderCalendar();
                 });
                 cell.append(button);
-                calendarEvents.filter(event => calendarEventDate(event.scheduledAt) === dayValue).forEach(event => {
-                    cell.append(makeTextElement('span', calendarEventLabel(event), `calendar-event${event.status === 'pending' ? ' pending' : ''}`));
+                calendarEvents.filter(event => calendarEventDate(event.scheduledAt, timeZone) === dayValue).forEach(event => {
+                    cell.append(makeTextElement('span', calendarEventLabel(event, timeZone), `calendar-event${event.status === 'pending' ? ' pending' : ''}`));
                 });
                 grid.append(cell);
             }
@@ -17506,10 +17921,10 @@
         details.setAttribute('data-today', String(calendarDate === today));
         details.replaceChildren();
         if (calendarView !== 'day') details.append(makeTextElement('h4', selectedLabel));
-        const events = calendarEvents.filter(event => calendarEventDate(event.scheduledAt) === calendarDate);
+        const events = calendarEvents.filter(event => calendarEventDate(event.scheduledAt, timeZone) === calendarDate);
         if (!events.length) details.append(makeTextElement('p', window.generationLiaisonTranslate('Aucun rendez-vous pour cette date.'), 'helper-text'));
         events.forEach(event => {
-            const label = `${calendarEventLabel(event)} · ${event.durationMinutes} min`;
+            const label = `${calendarEventLabel(event, timeZone)} · ${event.durationMinutes} min`;
             details.append(makeTextElement('p', label, 'calendar-event'));
             details.append(createReadAloudButton(label, 'Écouter le rendez-vous'));
             if (event.kind === 'personal') {
@@ -17662,6 +18077,7 @@
             title.textContent = window.generationLiaisonTranslate(title.dataset.agendaFormTranslation);
         }
         if (!connectedUser || !document.getElementById('screen-agenda').classList.contains('active')) return;
+        actualiserFuseauAgenda();
         actualiserJourRendezVousSaisi();
         if (!document.getElementById('personal-event-datepicker').hidden) renderPersonalEventDatePicker();
         actualiserJourAnniversaire();
@@ -17847,7 +18263,7 @@
 
     async function chargerCalendrier() {
         if (!connectedUser) return;
-        if (!calendarDate) calendarDate = dateCheckinBienEtre();
+        if (!calendarDate) calendarDate = calendarEventDate(new Date(), agendaTimeZone());
         const { start, end } = calendarBounds();
         const loadId = ++calendarLoadId;
         const userId = connectedUser.id;
@@ -21986,6 +22402,7 @@
         document.getElementById('aidant-service-area').replaceChildren();
         actualiserSessionDemandeAssociation(null);
         actualiserSessionPreferencesNotification(null);
+        actualiserSessionReglageFuseau(null);
         reinitialiserConfirmationUrgence();
         homeVisitQrRevision++;
         arreterScanQrVisite();
@@ -22253,6 +22670,15 @@
         document.querySelectorAll('#professional-registration-fields [type="file"], #professional-verification-documents-form [type="file"], #legal-guardian-registration-fields [type="file"]')
             .forEach(input => { input.value = ''; });
         document.getElementById('reg-role').value = '';
+        registrationTimezoneLoadId++;
+        registrationTimezoneCountries = [];
+        registrationTimezoneLanguage = '';
+        document.getElementById('reg-agenda-country').replaceChildren();
+        document.getElementById('reg-agenda-country').disabled = true;
+        document.getElementById('reg-agenda-timezone').replaceChildren();
+        document.getElementById('reg-agenda-timezone').disabled = true;
+        document.getElementById('reg-agenda-timezone-status').textContent = '';
+        document.getElementById('reg-agenda-timezone-retry').hidden = true;
         document.getElementById('reg-account-location').value = 'france';
         actualiserLieuInscription();
         document.getElementById('reg-account-city').value = '';
@@ -22464,6 +22890,10 @@
                 requireAccountCommune: ['senior', 'aidant'].includes(role) &&
                     document.getElementById('reg-account-location').value === 'france'
             };
+            if (['senior', 'aidant', 'pro'].includes(role)) {
+                credentials.agendaCountry = document.getElementById('reg-agenda-country').value;
+                credentials.agendaTimeZone = document.getElementById('reg-agenda-timezone').value;
+            }
             if (role === 'senior' && document.getElementById('reg-location-consent').checked) {
                 credentials.locationSharingConsent = true;
                 credentials.locationSharingConsentVersion = document.getElementById('reg-location-consent').dataset.consentVersion;
@@ -23616,6 +24046,11 @@
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueDecouverte);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueRappelDecouverte);
         window.addEventListener('generationliaisonlanguagechange', actualiserTextesEtapeInscription);
+        window.addEventListener('generationliaisonlanguagechange', () => {
+            if ([3, 4].includes(registrationStep) && document.getElementById('register-section').style.display !== 'none') {
+                void chargerFuseauxInscription();
+            }
+        });
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueBienEtre);
         window.addEventListener('generationliaisonlanguagechange', actualiserLanguePropositionTache);
         window.addEventListener('generationliaisonlanguagechange', () => {
@@ -23623,6 +24058,9 @@
         });
         window.addEventListener('generationliaisonlanguagechange', actualiserCompteursNotesTache);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueAgenda);
+        window.addEventListener('generationliaisonlanguagechange', () => {
+            if (document.getElementById('settings-agenda-timezone-details').open) void chargerReglageFuseauAgenda();
+        });
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueReglagesGoogle);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueNotifications);
         window.addEventListener('generationliaisonlanguagechange', actualiserLangueAvisVisites);
@@ -23864,7 +24302,7 @@
                 document.getElementById('personal-event-date-button').setAttribute('aria-expanded', 'false');
                 return;
             }
-            const date = document.getElementById('personal-event-date').value || dateCheckinBienEtre();
+            const date = document.getElementById('personal-event-date').value || calendarEventDate(new Date(), agendaTimeZone());
             personalPickerMonth = date.slice(0, 7);
             renderPersonalEventDatePicker();
             picker.hidden = false;
@@ -23894,7 +24332,7 @@
         document.getElementById('birthday-calendar-details').addEventListener('toggle', event => {
             document.getElementById('birthday-picker-year').disabled = !event.currentTarget.open;
             if (!event.currentTarget.open) return;
-            birthdayPickerMonth = (document.getElementById('birthday-date').value || dateCheckinBienEtre()).slice(0, 7);
+            birthdayPickerMonth = (document.getElementById('birthday-date').value || calendarEventDate(new Date(), agendaTimeZone())).slice(0, 7);
             afficherCalendrierAnniversaire();
         });
         document.getElementById('birthday-picker-previous').addEventListener('click', () => naviguerMoisAnniversaire(-1));
@@ -23947,6 +24385,7 @@
                     start: startValue,
                     durationMinutes: Number(document.getElementById('personal-event-duration').value),
                     recurrence: document.getElementById('personal-event-recurrence').value,
+                    timeZone: connectedUser?.agendaTimeZone || null,
                     reminderMinutes: document.getElementById('personal-event-reminder').value
                         ? Number(document.getElementById('personal-event-reminder').value) : null
                 } });
@@ -23983,6 +24422,7 @@
                 afficherErreurFormulaireAgenda(message, error, 'Impossible d’ajouter le rendez-vous.', [
                     'Accès à l’agenda non autorisé.', 'Indiquez un titre de 120 caractères maximum.',
                     'Choisissez une date avant d’ajouter le rendez-vous.',
+                    'Vérifiez votre fuseau horaire avant d’ajouter le rendez-vous.',
                     'Choisissez une date et une heure valides.', 'Choisissez une durée entre 5 minutes et 24 heures.',
                     'Choisissez une répétition valide.', 'Choisissez un délai de rappel valide.', 'Impossible d’enregistrer le rendez-vous.'
                 ]);
@@ -24085,7 +24525,7 @@
         document.getElementById('calendar-next').addEventListener('click', () => decalerCalendrier(1));
         document.getElementById('calendar-refresh').addEventListener('click', () => chargerCalendrier());
         document.getElementById('calendar-today').addEventListener('click', () => {
-            calendarDate = dateCheckinBienEtre();
+            calendarDate = calendarEventDate(new Date(), agendaTimeZone());
             chargerCalendrier();
         });
         document.getElementById('calendar-google-sync-toggle').addEventListener('click', modifierSynchronisationGoogle);

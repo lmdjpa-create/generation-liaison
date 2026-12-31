@@ -7,6 +7,7 @@ const {
   timingSafeEqual
 } = require('node:crypto');
 const { LOST_PERSON_WEB_FEATURE_ENABLED, LOST_PERSON_WEB_CONSENT_VERSION } = require('./lost-person-feature');
+const { getCountryTimeZones } = require('./agenda-timezone');
 
 const scrypt = promisify(scryptCallback);
 const SESSION_DURATION_DAYS = 30;
@@ -354,6 +355,9 @@ function createAuthService(pool) {
           ADD COLUMN IF NOT EXISTS appointment_weekly_hours JSONB NOT NULL DEFAULT '[]'::jsonb,
           ADD COLUMN IF NOT EXISTS google_calendar_refresh_token TEXT,
           ADD COLUMN IF NOT EXISTS google_calendar_connected_at TIMESTAMPTZ;
+        ALTER TABLE app_users
+          ADD COLUMN IF NOT EXISTS agenda_country CHAR(2),
+          ADD COLUMN IF NOT EXISTS agenda_timezone VARCHAR(64);
         UPDATE app_users
         SET verification_status = 'pending'
         WHERE role = 'pro'
@@ -774,6 +778,49 @@ function createAuthService(pool) {
           expires_at TIMESTAMPTZ NOT NULL,
           created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
+        ALTER TABLE app_users ADD COLUMN IF NOT EXISTS personal_google_generation BIGINT NOT NULL DEFAULT 0;
+        CREATE TABLE IF NOT EXISTS app_personal_google_connections (
+          owner_user_id UUID PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+          google_subject VARCHAR(255) NOT NULL,
+          refresh_token TEXT NOT NULL,
+          connected_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS app_personal_google_calendars (
+          owner_user_id UUID NOT NULL REFERENCES app_personal_google_connections(owner_user_id) ON DELETE CASCADE,
+          calendar_id TEXT NOT NULL,
+          consent_id UUID NOT NULL,
+          selected_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (owner_user_id, calendar_id)
+        );
+        ALTER TABLE app_personal_google_calendars ADD COLUMN IF NOT EXISTS consent_id UUID;
+        ALTER TABLE app_personal_google_calendars ADD COLUMN IF NOT EXISTS sync_token TEXT;
+        ALTER TABLE app_personal_google_calendars ADD COLUMN IF NOT EXISTS sync_generation BIGINT NOT NULL DEFAULT 0;
+        CREATE TABLE IF NOT EXISTS app_personal_google_oauth_states (
+          state_hash CHAR(64) PRIMARY KEY,
+          owner_user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          session_token_hash CHAR(64) NOT NULL REFERENCES app_sessions(token_hash) ON DELETE CASCADE,
+          expires_at TIMESTAMPTZ NOT NULL
+        );
+        ALTER TABLE app_personal_google_oauth_states
+          ADD COLUMN IF NOT EXISTS connection_generation BIGINT NOT NULL DEFAULT 0;
+        ALTER TABLE app_users ADD COLUMN IF NOT EXISTS personal_outlook_generation BIGINT NOT NULL DEFAULT 0;
+        CREATE TABLE IF NOT EXISTS app_personal_outlook_connections (
+          owner_user_id UUID PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+          home_account_id TEXT NOT NULL,
+          encrypted_cache TEXT NOT NULL,
+          connected_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS app_personal_outlook_oauth_states (
+          state_hash CHAR(64) PRIMARY KEY,
+          owner_user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          session_token_hash CHAR(64) NOT NULL REFERENCES app_sessions(token_hash) ON DELETE CASCADE,
+          encrypted_secrets TEXT NOT NULL,
+          connection_generation BIGINT NOT NULL,
+          expires_at TIMESTAMPTZ NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS app_personal_outlook_oauth_states_expiry_idx
+          ON app_personal_outlook_oauth_states (expires_at);
         ALTER TABLE app_push_subscriptions
           ADD COLUMN IF NOT EXISTS session_token_hash CHAR(64)
           REFERENCES app_sessions(token_hash) ON DELETE CASCADE;
@@ -1233,15 +1280,99 @@ function createAuthService(pool) {
           created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
         ALTER TABLE app_personal_events ADD COLUMN IF NOT EXISTS recurrence VARCHAR(10) NOT NULL DEFAULT 'none';
+        ALTER TABLE app_personal_events ADD COLUMN IF NOT EXISTS recurrence_timezone VARCHAR(64);
+        ALTER TABLE app_personal_events ADD COLUMN IF NOT EXISTS recurrence_start_date DATE;
+        ALTER TABLE app_personal_events ADD COLUMN IF NOT EXISTS recurrence_local_time TIME;
         ALTER TABLE app_personal_events ADD COLUMN IF NOT EXISTS birth_date DATE;
         ALTER TABLE app_personal_events ADD COLUMN IF NOT EXISTS birthday_last_reminded_year INTEGER;
         ALTER TABLE app_personal_events ADD COLUMN IF NOT EXISTS reminder_minutes INTEGER;
         ALTER TABLE app_personal_events ADD COLUMN IF NOT EXISTS reminder_last_occurrence TIMESTAMPTZ;
         ALTER TABLE app_personal_events ADD COLUMN IF NOT EXISTS reminder_last_notification_id UUID;
+        ALTER TABLE app_personal_events ADD COLUMN IF NOT EXISTS is_private BOOLEAN NOT NULL DEFAULT FALSE;
+        ALTER TABLE app_personal_events ALTER COLUMN is_private SET DEFAULT TRUE;
         CREATE INDEX IF NOT EXISTS app_personal_events_reminder_idx
           ON app_personal_events (starts_at) WHERE reminder_minutes IS NOT NULL;
         CREATE INDEX IF NOT EXISTS app_personal_events_owner_date_idx
           ON app_personal_events (owner_user_id, starts_at);
+        CREATE TABLE IF NOT EXISTS app_personal_google_event_links (
+          owner_user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          google_subject VARCHAR(255) NOT NULL,
+          calendar_id TEXT NOT NULL,
+          google_event_id TEXT NOT NULL,
+          google_etag TEXT NOT NULL,
+          local_event_id UUID UNIQUE REFERENCES app_personal_events(id) ON DELETE SET NULL,
+          base_title VARCHAR(120) NOT NULL,
+          base_starts_at TIMESTAMPTZ NOT NULL,
+          base_duration_minutes INTEGER NOT NULL,
+          PRIMARY KEY (owner_user_id, google_subject, calendar_id, google_event_id)
+        );
+        CREATE INDEX IF NOT EXISTS app_personal_google_event_links_source_idx
+          ON app_personal_google_event_links (owner_user_id, calendar_id, google_event_id);
+        CREATE TABLE IF NOT EXISTS app_personal_google_import_runs (
+          id UUID PRIMARY KEY,
+          owner_user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          calendar_id TEXT NOT NULL,
+          previous_sync_token TEXT,
+          next_sync_token TEXT,
+          state TEXT NOT NULL DEFAULT 'collecting' CHECK (state IN ('collecting', 'ready')),
+          created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          completed_at TIMESTAMPTZ,
+          CHECK ((state = 'collecting' AND next_sync_token IS NULL AND completed_at IS NULL)
+            OR (state = 'ready' AND next_sync_token IS NOT NULL AND completed_at IS NOT NULL))
+        );
+        ALTER TABLE app_personal_google_import_runs ADD COLUMN IF NOT EXISTS google_subject VARCHAR(255);
+        ALTER TABLE app_personal_google_import_runs ADD COLUMN IF NOT EXISTS consent_id UUID;
+        ALTER TABLE app_personal_google_import_runs ADD COLUMN IF NOT EXISTS previous_generation BIGINT NOT NULL DEFAULT 0;
+        ALTER TABLE app_personal_google_import_runs ADD COLUMN IF NOT EXISTS run_kind TEXT;
+        UPDATE app_personal_google_import_runs SET run_kind =
+          CASE WHEN previous_sync_token IS NULL THEN 'initial' ELSE 'incremental' END
+          WHERE run_kind IS NULL;
+        ALTER TABLE app_personal_google_import_runs ALTER COLUMN run_kind SET DEFAULT 'initial';
+        ALTER TABLE app_personal_google_import_runs ALTER COLUMN run_kind SET NOT NULL;
+        ALTER TABLE app_personal_google_import_runs ADD COLUMN IF NOT EXISTS lease_expires_at TIMESTAMPTZ
+          NOT NULL DEFAULT (CURRENT_TIMESTAMP + INTERVAL '30 minutes');
+        CREATE INDEX IF NOT EXISTS app_personal_google_import_runs_owner_idx
+          ON app_personal_google_import_runs (owner_user_id, created_at);
+        CREATE INDEX IF NOT EXISTS app_personal_google_import_runs_collecting_expiry_idx
+          ON app_personal_google_import_runs (lease_expires_at) WHERE state = 'collecting';
+        CREATE INDEX IF NOT EXISTS app_personal_google_import_runs_ready_expiry_idx
+          ON app_personal_google_import_runs (completed_at) WHERE state = 'ready';
+        CREATE TABLE IF NOT EXISTS app_personal_google_import_items (
+          run_id UUID NOT NULL REFERENCES app_personal_google_import_runs(id) ON DELETE CASCADE,
+          event_id TEXT NOT NULL,
+          payload JSONB NOT NULL,
+          PRIMARY KEY (run_id, event_id)
+        );
+        CREATE TABLE IF NOT EXISTS app_personal_google_conflict_decisions (
+          run_id UUID NOT NULL,
+          event_id TEXT NOT NULL,
+          decision_id UUID NOT NULL,
+          choice TEXT NOT NULL CHECK (choice IN ('keep_local', 'keep_google')),
+          local_snapshot JSONB NOT NULL,
+          baseline_snapshot JSONB NOT NULL,
+          google_snapshot JSONB NOT NULL,
+          staged_snapshot JSONB,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (run_id, event_id),
+          FOREIGN KEY (run_id, event_id)
+            REFERENCES app_personal_google_import_items(run_id, event_id) ON DELETE CASCADE
+        );
+        ALTER TABLE app_personal_google_conflict_decisions ADD COLUMN IF NOT EXISTS decision_id UUID;
+        ALTER TABLE app_personal_google_conflict_decisions ADD COLUMN IF NOT EXISTS staged_snapshot JSONB;
+        UPDATE app_personal_google_conflict_decisions SET decision_id = gen_random_uuid() WHERE decision_id IS NULL;
+        ALTER TABLE app_personal_google_conflict_decisions ALTER COLUMN decision_id SET NOT NULL;
+        CREATE UNIQUE INDEX IF NOT EXISTS app_personal_google_conflict_decisions_id_idx
+          ON app_personal_google_conflict_decisions (decision_id);
+        CREATE TABLE IF NOT EXISTS app_personal_google_pending_conflicts (
+          run_id UUID NOT NULL,
+          event_id TEXT NOT NULL,
+          PRIMARY KEY (run_id, event_id),
+          FOREIGN KEY (run_id, event_id)
+            REFERENCES app_personal_google_import_items(run_id, event_id) ON DELETE CASCADE
+        );
+        INSERT INTO app_personal_google_pending_conflicts (run_id, event_id)
+          SELECT run_id, event_id FROM app_personal_google_conflict_decisions
+          ON CONFLICT DO NOTHING;
         CREATE TABLE IF NOT EXISTS app_shared_tasks (
           id UUID PRIMARY KEY,
           senior_id UUID NOT NULL REFERENCES senior_profiles(id) ON DELETE CASCADE,
@@ -1333,6 +1464,8 @@ function createAuthService(pool) {
         ? row.senior_name || row.name
         : row.senior_name && row.senior_name !== row.name ? row.senior_name : null,
       serviceRadiusKm: row.service_radius_km ?? null,
+      agendaCountry: row.agenda_country || null,
+      agendaTimeZone: row.agenda_timezone || null,
       premiumStatus: row.premium_status || 'inactive',
       premiumUntil: row.premium_until || null,
       isPremium: (() => {
@@ -1383,6 +1516,8 @@ function createAuthService(pool) {
     smsNotificationsEnabled = false,
     acceptedTerms,
     acceptedTermsVersion,
+    agendaCountry,
+    agendaTimeZone,
     locationSharingConsent = false,
     locationSharingConsentVersion
   }) {
@@ -1425,6 +1560,20 @@ function createAuthService(pool) {
     }
     if (!roles.has(role)) {
       throw new AuthError(400, 'Sélectionnez un rôle valide.');
+    }
+    const hasAgendaPreference = agendaCountry != null || agendaTimeZone != null;
+    if (hasAgendaPreference) {
+      let zones;
+      try {
+        zones = getCountryTimeZones(agendaCountry);
+      } catch (error) {
+        if (error instanceof RangeError) throw new AuthError(400, 'Choisissez un pays valide.');
+        throw error;
+      }
+      if (!['senior', 'aidant', 'pro'].includes(role) ||
+          typeof agendaTimeZone !== 'string' || !zones.includes(agendaTimeZone)) {
+        throw new AuthError(400, 'Choisissez un fuseau horaire proposé pour ce pays.');
+      }
     }
     if (!['mr', 'mrs', 'unspecified'].includes(civility)) {
       throw new AuthError(400, 'Sélectionnez une civilité valide.');
@@ -1486,6 +1635,10 @@ function createAuthService(pool) {
 
     try {
       await client.query('BEGIN');
+      if (hasAgendaPreference) {
+        const supported = await client.query('SELECT 1 FROM pg_timezone_names WHERE name = $1', [agendaTimeZone]);
+        if (!supported.rows.length) throw new AuthError(400, 'Ce fuseau horaire n’est pas disponible.');
+      }
       await client.query(
         'INSERT INTO senior_profiles (id, name) VALUES ($1, $2)',
         [seniorId, normalizedSeniorName || normalizedName]
@@ -1500,16 +1653,16 @@ function createAuthService(pool) {
             first_name, last_name, civility, account_commune_name, account_commune_code,
             account_commune_latitude, account_commune_longitude,
             delivery_street, delivery_postal_code, delivery_city, delivery_country, tablet_purchase_interest,
-            birth_date)
+            birth_date, agenda_country, agenda_timezone)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
                  CASE WHEN $15 THEN 'pending' ELSE 'not_required' END,
                  CASE WHEN $13 THEN CURRENT_TIMESTAMP ELSE NULL END,
                  CASE WHEN $14 THEN CURRENT_TIMESTAMP ELSE NULL END,
-                 CURRENT_TIMESTAMP, $16, $17, $18, $19, $20,                  $21, $22, $23, $24, $25, $26, $27, $28, $29)
+                 CURRENT_TIMESTAMP, $16, $17, $18, $19, $20,                  $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31)
          RETURNING id, senior_id, name, first_name, last_name, civility, share_account_photo, email, role, verification_status,
                    home_latitude, home_longitude, service_radius_km,
                    is_legal_guardian, guardian_verification_status, account_commune_name, account_commune_code,
-                   account_commune_latitude, account_commune_longitude`,
+                   account_commune_latitude, account_commune_longitude, agenda_country, agenda_timezone`,
         [
           userId,
           seniorId,
@@ -1539,7 +1692,9 @@ function createAuthService(pool) {
           deliveryAddress?.city ?? null,
           deliveryAddress?.country ?? null,
           tabletInterest,
-          birthDate
+          birthDate,
+          hasAgendaPreference ? agendaCountry : null,
+          hasAgendaPreference ? agendaTimeZone : null
         ]
       );
       if (locationSharingConsent) {
@@ -1553,8 +1708,8 @@ function createAuthService(pool) {
       const birthdayEventId = randomUUID();
       await client.query(
         `INSERT INTO app_personal_events
-           (id, owner_user_id, title, starts_at, duration_minutes, recurrence, birth_date)
-         VALUES ($1, $2, $3, ($4::date + TIME '09:00') AT TIME ZONE 'Europe/Paris', 15, 'yearly', $4::date)`,
+           (id, owner_user_id, title, starts_at, duration_minutes, recurrence, birth_date, is_private)
+         VALUES ($1, $2, $3, ($4::date + TIME '09:00') AT TIME ZONE 'Europe/Paris', 15, 'yearly', $4::date, FALSE)`,
         [birthdayEventId, userId, `Anniversaire de ${normalizedName}`, birthDate]
       );
       await client.query('UPDATE app_users SET birth_event_id = $2 WHERE id = $1', [userId, birthdayEventId]);
@@ -1898,6 +2053,7 @@ function createAuthService(pool) {
               u.verification_status,
               u.is_legal_guardian, u.guardian_verification_status,
               u.home_latitude, u.home_longitude, u.service_radius_km,
+              u.agenda_country, u.agenda_timezone,
               u.account_commune_name, u.account_commune_code, u.account_commune_latitude, u.account_commune_longitude,
               u.weather_commune_name, u.weather_commune_latitude, u.weather_commune_longitude, u.weather_commune_updated_at,
               u.premium_status, u.premium_until,
@@ -1939,6 +2095,7 @@ function createAuthService(pool) {
               u.verification_status,
               u.is_legal_guardian, u.guardian_verification_status,
               u.home_latitude, u.home_longitude, u.service_radius_km,
+              u.agenda_country, u.agenda_timezone,
               u.account_commune_name, u.account_commune_code, u.account_commune_latitude, u.account_commune_longitude,
               u.weather_commune_name, u.weather_commune_latitude, u.weather_commune_longitude, u.weather_commune_updated_at,
               u.premium_status, u.premium_until,
@@ -2092,6 +2249,12 @@ function createAuthService(pool) {
       await client.query('DELETE FROM app_lost_person_recipients WHERE recipient_user_id = $1', [userId]);
       await client.query('UPDATE app_lost_person_events SET closed_by = NULL WHERE closed_by = $1', [userId]);
       await client.query('DELETE FROM app_google_calendar_oauth_states WHERE user_id = $1', [userId]);
+      await client.query('DELETE FROM app_personal_google_connections WHERE owner_user_id = $1', [userId]);
+      await client.query('DELETE FROM app_personal_google_oauth_states WHERE owner_user_id = $1', [userId]);
+      await client.query('DELETE FROM app_personal_outlook_connections WHERE owner_user_id = $1', [userId]);
+      await client.query('DELETE FROM app_personal_outlook_oauth_states WHERE owner_user_id = $1', [userId]);
+      await client.query('DELETE FROM app_personal_google_import_runs WHERE owner_user_id = $1', [userId]);
+      await client.query('DELETE FROM app_personal_google_event_links WHERE owner_user_id = $1', [userId]);
       await client.query(
         `DELETE FROM app_user_contacts
          WHERE user_id = $1 OR contact_user_id = $1`,

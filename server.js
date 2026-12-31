@@ -13,6 +13,7 @@ const notificationDelivery = require('./notification-delivery');
 const { registerUrgentCalls } = require('./urgent-calls');
 const { isAllowedWebPushSubscription } = require('./push-subscriptions');
 const googleCalendar = require('./google-calendar');
+const { startPersonalGoogleImportCleanup } = require('./personal-google-import');
 const { assertLegacyBookingsSafeForLink, assertScheduleAvailable, lockScheduleParticipants } = require('./schedule-conflicts');
 const { startTaskReminderWorker } = require('./task-reminders');
 const { startDiscoveryReminderWorker } = require('./discovery-reminders');
@@ -20,6 +21,8 @@ const discoveryCatalog = require('./discovery-catalog');
 const { startDailyDigestWorker } = require('./daily-digest');
 const { startBirthdayReminderWorker } = require('./birthday-reminders');
 const { startAgendaReminderWorker } = require('./agenda-reminders');
+const { personalOccurrencesQuery } = require('./agenda-occurrence-sql');
+const { getAgendaCountries, getCountryTimeZones, resolveAgendaOccurrence, convertParisPublicEvent } = require('./agenda-timezone');
 const { createPlanningGoogleSync } = require('./planning-google-sync');
 const { searchGooglePlaces, mergeExternalProfessionals } = require('./google-directory');
 const {
@@ -111,7 +114,7 @@ const weatherRequestTimes = new Map();
 const residentLoginTimes = new Map();
 
 const allowedOrigins = new Set((process.env.CORS_ALLOWED_ORIGINS === undefined
-  ? 'https://generation-liaison.fr,https://www.generation-liaison.fr,https://generation-liaison.onrender.com,capacitor://localhost,http://localhost,http://localhost:3000,http://127.0.0.1:3000'
+  ? 'https://generation-liaison.fr,https://www.generation-liaison.fr,https://generation-liaison.onrender.com,capacitor://localhost,https://localhost,http://localhost,http://localhost:3000,http://127.0.0.1:3000'
   : process.env.CORS_ALLOWED_ORIGINS).split(',').map(origin => origin.trim()).filter(Boolean));
 const production = process.env.NODE_ENV === 'production';
 const quotaMultiplier = production ? 1 : process.env.NODE_ENV === 'test' ? 1000 : 10;
@@ -1659,15 +1662,16 @@ const videoInvitationStatusSql = `
     )`;
 
 async function buildAssistantTodayContext(user, language = 'fr') {
-  const today = dateInTimeZone(new Date(), 'Europe/Paris');
+  const viewerTimeZone = user.agendaTimeZone || 'Europe/Paris';
+  const today = dateInTimeZone(new Date(), viewerTimeZone);
   const tomorrow = new Date(`${today}T12:00:00Z`);
   tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
   const appointments = [];
   const tasks = [];
 
   if (user.role === 'senior') {
-    const agenda = await loadPersonalAgenda(user, today, tomorrow.toISOString().slice(0, 10), [], false);
-    appointments.push(...agenda.filter(item => dateInTimeZone(new Date(item.scheduledAt), 'Europe/Paris') === today)
+    const agenda = await loadPersonalAgenda(user, today, tomorrow.toISOString().slice(0, 10), [], false, viewerTimeZone);
+    appointments.push(...agenda.filter(item => dateInTimeZone(new Date(item.scheduledAt), viewerTimeZone) === today)
       .map(item => ({ title: item.title, scheduledAt: item.scheduledAt, person: item.person || null })));
   } else if (user.role === 'aidant' && user.seniorId) {
     const seniorResult = await pool.query(
@@ -1685,8 +1689,11 @@ async function buildAssistantTodayContext(user, language = 'fr') {
       error.status = 403;
       throw error;
     }
-    const agenda = await loadPersonalAgenda(senior, today, tomorrow.toISOString().slice(0, 10), [], false);
-    appointments.push(...agenda.filter(item => dateInTimeZone(new Date(item.scheduledAt), 'Europe/Paris') === today)
+    const agenda = await loadPersonalAgenda(
+      user, today, tomorrow.toISOString().slice(0, 10), [], false, viewerTimeZone, [senior.id]
+    );
+    appointments.push(...agenda.filter(item =>
+      item.kind === 'shared' && dateInTimeZone(new Date(item.scheduledAt), viewerTimeZone) === today)
       .map(item => ({ title: item.title, scheduledAt: item.scheduledAt, person: senior.name })));
     const taskResult = await pool.query(
       `SELECT title, due_date FROM app_shared_tasks
@@ -1703,10 +1710,10 @@ async function buildAssistantTodayContext(user, language = 'fr') {
        JOIN planning_recipients recipient ON recipient.id = visit.recipient_id
        WHERE visit.assigned_user_id = $1
          AND visit.acceptance_status = 'accepted'
-         AND visit.scheduled_at >= ($2::date::timestamp AT TIME ZONE 'Europe/Paris')
-         AND visit.scheduled_at < (($2::date + 1)::timestamp AT TIME ZONE 'Europe/Paris')
+         AND visit.scheduled_at >= ($2::date::timestamp AT TIME ZONE $3::text)
+         AND visit.scheduled_at < (($2::date + 1)::timestamp AT TIME ZONE $3::text)
        ORDER BY visit.scheduled_at`,
-      [user.id, today]
+      [user.id, today, viewerTimeZone]
     );
     appointments.push(...visitResult.rows.map(row => ({
       title: `Intervention chez ${row.recipient_name}`,
@@ -1768,7 +1775,7 @@ async function buildAssistantTodayContext(user, language = 'fr') {
     lines.push(english ? 'Appointments or interventions today:' : 'Rendez-vous ou interventions aujourd’hui :');
     appointments.forEach(item => {
       const time = item.scheduledAt
-        ? new Intl.DateTimeFormat(english ? 'en-US' : 'fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).format(new Date(item.scheduledAt))
+        ? new Intl.DateTimeFormat(english ? 'en-US' : 'fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: viewerTimeZone }).format(new Date(item.scheduledAt))
         : '';
       lines.push(`- ${time ? `${time} — ` : ''}${item.title}${item.person ? ` — ${item.person}` : ''}`);
     });
@@ -6168,8 +6175,8 @@ app.put('/api/account/birth-date', requireAuth, async (req, res) => {
       const newId = randomUUID();
       await client.query(
         `INSERT INTO app_personal_events
-           (id, owner_user_id, title, starts_at, duration_minutes, recurrence, birth_date)
-         VALUES ($1, $2, $3, ($4::date + TIME '09:00') AT TIME ZONE 'Europe/Paris', 15, 'yearly', $4::date)`,
+           (id, owner_user_id, title, starts_at, duration_minutes, recurrence, birth_date, is_private)
+         VALUES ($1, $2, $3, ($4::date + TIME '09:00') AT TIME ZONE 'Europe/Paris', 15, 'yearly', $4::date, FALSE)`,
         [newId, req.authUser.id, `Anniversaire de ${rows[0].name}`, birthDate]
       );
       await client.query('UPDATE app_users SET birth_event_id = $2 WHERE id = $1', [req.authUser.id, newId]);
@@ -10177,52 +10184,36 @@ async function listAgendaPartners(user) {
   return [];
 }
 
-function personalOccurrencesQuery(source) {
-  return `WITH originals AS (${source}),
-    occurrences AS (
-      SELECT originals.*, CASE WHEN recurrence = 'none'
-        OR day::date = (starts_at AT TIME ZONE 'Europe/Paris')::date THEN starts_at
-        ELSE (day::date + (starts_at AT TIME ZONE 'Europe/Paris')::time) AT TIME ZONE 'Europe/Paris'
-        END AS occurrence_at
-      FROM originals
-      CROSS JOIN LATERAL generate_series($2::date::timestamp, ($3::date - 1)::timestamp, INTERVAL '1 day') day
-      WHERE day::date >= (starts_at AT TIME ZONE 'Europe/Paris')::date AND (
-        (recurrence = 'none' AND day::date = (starts_at AT TIME ZONE 'Europe/Paris')::date)
-        OR (recurrence = 'weekly' AND (day::date - (starts_at AT TIME ZONE 'Europe/Paris')::date) % 7 = 0)
-        OR (recurrence IN ('monthly', 'yearly')
-          AND (recurrence = 'monthly' OR EXTRACT(MONTH FROM day) = EXTRACT(MONTH FROM starts_at AT TIME ZONE 'Europe/Paris'))
-          AND EXTRACT(DAY FROM day) = LEAST(
-            EXTRACT(DAY FROM starts_at AT TIME ZONE 'Europe/Paris'),
-            EXTRACT(DAY FROM (date_trunc('month', day) + INTERVAL '1 month - 1 day'))
-          ))
-      )
-    )
-    SELECT * FROM occurrences ORDER BY occurrence_at`;
-}
-
-async function loadPersonalAgenda(user, start, end, otherEvents, next = false) {
-  const bounds = `$2::date::timestamp AT TIME ZONE 'Europe/Paris'`;
-  const endBounds = `$3::date::timestamp AT TIME ZONE 'Europe/Paris'`;
+async function loadPersonalAgenda(
+  user, start, end, otherEvents, next = false, viewerTimeZone = 'Europe/Paris', sharedOwnerIds = null
+) {
+  const bounds = `$2::date::timestamp AT TIME ZONE $4::text`;
+  const endBounds = `$3::date::timestamp AT TIME ZONE $4::text`;
   const { rows: own } = await pool.query(
-    personalOccurrencesQuery(`SELECT id, title, starts_at, duration_minutes, recurrence, birth_date FROM app_personal_events
+    personalOccurrencesQuery(`SELECT id, title, starts_at, duration_minutes, recurrence, recurrence_timezone, recurrence_start_date, recurrence_local_time, birth_date FROM app_personal_events
      WHERE owner_user_id = $1 AND starts_at < ${endBounds}
-       AND (recurrence <> 'none' OR starts_at >= ${bounds})`),
-    [user.id, start, end]
+       AND (recurrence <> 'none' OR starts_at >= ${bounds})`, '$4::text'),
+    [user.id, start, end, viewerTimeZone]
   );
   const partners = next ? [] : await listAgendaPartners(user);
-  const partnerIds = partners.map(partner => partner.id);
+  const partnerIds = partners.map(partner => partner.id)
+    .filter(id => !sharedOwnerIds || sharedOwnerIds.includes(id));
   const { rows: shared } = partnerIds.length ? await pool.query(
-    personalOccurrencesQuery(`SELECT event.id, event.title, event.starts_at, event.duration_minutes, event.recurrence, event.birth_date, owner.name AS owner_name
+    personalOccurrencesQuery(`SELECT event.id, event.title, event.starts_at, event.duration_minutes, event.recurrence, event.recurrence_timezone, event.recurrence_start_date, event.recurrence_local_time, event.birth_date, owner.name AS owner_name
      FROM app_agenda_share_requests share
      JOIN app_personal_events event ON event.owner_user_id = share.owner_user_id
      JOIN app_users owner ON owner.id = share.owner_user_id
      WHERE share.requester_user_id = $1 AND share.status = 'accepted'
        AND share.owner_user_id = ANY($4::uuid[])
-       AND event.starts_at < ${endBounds}
-       AND (event.recurrence <> 'none' OR event.starts_at >= ${bounds})`),
-    [user.id, start, end, partnerIds]
+       AND NOT event.is_private
+       AND event.starts_at < $3::date::timestamp AT TIME ZONE $5::text
+       AND (event.recurrence <> 'none' OR event.starts_at >= $2::date::timestamp AT TIME ZONE $5::text)`, '$5::text'),
+    [user.id, start, end, partnerIds, viewerTimeZone]
   ) : { rows: [] };
-  for (const event of [...own, ...shared]) event.starts_at = event.occurrence_at;
+  for (const event of [...own, ...shared]) {
+    if (!event.occurrence_at) throw new Error('Une occurrence reste impossible après le changement d’heure.');
+    event.starts_at = event.occurrence_at;
+  }
   const span = event => {
     const from = new Date(event.scheduledAt || event.starts_at).getTime();
     return [from, from + (event.durationMinutes || event.duration_minutes) * 60000];
@@ -10255,6 +10246,7 @@ app.get('/api/planning/calendar', requireAuth, async (req, res) => {
     return res.status(403).json({ error: 'Accès à l’agenda non autorisé.' });
   }
   const next = req.query.next === '1';
+  const viewerTimeZone = req.authUser.agendaTimeZone || 'Europe/Paris';
   if (next && req.authUser.role !== 'senior') {
     return res.status(403).json({ error: 'Accès au prochain rendez-vous non autorisé.' });
   }
@@ -10273,8 +10265,8 @@ app.get('/api/planning/calendar', requireAuth, async (req, res) => {
   try {
     const { rows } = await pool.query(
       `WITH bounds AS (
-         SELECT $1::date::timestamp AT TIME ZONE 'Europe/Paris' AS start_at,
-                $2::date::timestamp AT TIME ZONE 'Europe/Paris' AS end_at,
+         SELECT $1::date::timestamp AT TIME ZONE $8::text AS start_at,
+                $2::date::timestamp AT TIME ZONE $8::text AS end_at,
                 ($3 <> 'aidant' OR EXISTS (
                   SELECT 1 FROM app_aidant_senior_links access_link
                   JOIN app_users access_user ON access_user.id = access_link.aidant_user_id
@@ -10353,7 +10345,7 @@ app.get('/api/planning/calendar', requireAuth, async (req, res) => {
                             AND link.senior_profile_id = $5)))))
        ORDER BY scheduled_at
        LIMIT CASE WHEN $7::boolean THEN 1 ELSE NULL END`,
-      [start, end, req.authUser.role, req.authUser.id, req.authUser.seniorId, req.authUser.isCoordinator, next]
+      [start, end, req.authUser.role, req.authUser.id, req.authUser.seniorId, req.authUser.isCoordinator, next, viewerTimeZone]
     );
     res.set('Cache-Control', 'private, no-store');
     const planningEvents = rows.map(row => ({
@@ -10367,10 +10359,10 @@ app.get('/api/planning/calendar', requireAuth, async (req, res) => {
     }));
     let personalEvents;
     if (next) {
-      const today = dateInTimeZone(new Date(), 'Europe/Paris');
+      const today = dateInTimeZone(new Date(), viewerTimeZone);
       const endDate = new Date(`${today}T12:00:00Z`);
       endDate.setUTCDate(endDate.getUTCDate() + 370);
-      personalEvents = (await loadPersonalAgenda(req.authUser, today, endDate.toISOString().slice(0, 10), [], true))
+      personalEvents = (await loadPersonalAgenda(req.authUser, today, endDate.toISOString().slice(0, 10), [], true, viewerTimeZone))
         .filter(event => new Date(event.scheduledAt) >= new Date());
       const { rows: upcoming } = await pool.query(
         `SELECT id, title, starts_at, duration_minutes, recurrence FROM app_personal_events
@@ -10386,7 +10378,7 @@ app.get('/api/planning/calendar', requireAuth, async (req, res) => {
         });
       }
     } else {
-      personalEvents = await loadPersonalAgenda(req.authUser, start, end, planningEvents);
+      personalEvents = await loadPersonalAgenda(req.authUser, start, end, planningEvents, false, viewerTimeZone);
     }
     const events = [...planningEvents, ...personalEvents]
       .sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
@@ -11123,13 +11115,118 @@ app.patch('/api/intervention-tasks/:id', requireAuth, async (req, res) => {
   }
 });
 
+const agendaTimezoneOptionsCache = new Map();
+async function agendaTimezoneOptions(language) {
+  const cached = agendaTimezoneOptionsCache.get(language);
+  if (cached && cached.expiresAt > Date.now()) return cached.promise;
+  const entry = {
+    expiresAt: Date.now() + 60 * 60 * 1000,
+    promise: (async () => {
+      const { rows } = await pool.query('SELECT name FROM pg_timezone_names');
+      const supported = new Set(rows.map(row => row.name));
+      return getAgendaCountries(language).map(country => ({
+        ...country, timeZones: country.timeZones.filter(zone => supported.has(zone))
+      })).filter(country => country.timeZones.length);
+    })()
+  };
+  agendaTimezoneOptionsCache.set(language, entry);
+  try {
+    return await entry.promise;
+  } catch (error) {
+    if (agendaTimezoneOptionsCache.get(language) === entry) agendaTimezoneOptionsCache.delete(language);
+    throw error;
+  }
+}
+
+async function sendAgendaTimezoneOptions(req, res, isPublic = false) {
+  try {
+    const countries = await agendaTimezoneOptions(req.query.lang === 'en' ? 'en' : 'fr');
+    res.set('Cache-Control', isPublic ? 'public, max-age=3600' : 'private, no-store');
+    return res.json({ countries });
+  } catch (error) {
+    return sendApiError(res, error, 'Impossible de charger les fuseaux horaires.');
+  }
+}
+
+app.get('/api/auth/agenda-timezone-options', (req, res) => sendAgendaTimezoneOptions(req, res, true));
+
+app.get('/api/agenda/timezone-options', requireAuth, async (req, res) => {
+  if (!AGENDA_ROLES.includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Accès à l’agenda non autorisé.' });
+  }
+  return sendAgendaTimezoneOptions(req, res);
+});
+
+app.get('/api/agenda/timezone', requireAuth, (req, res) => {
+  if (!AGENDA_ROLES.includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Accès à l’agenda non autorisé.' });
+  }
+  res.set('Cache-Control', 'private, no-store');
+  return res.json({
+    country: req.authUser.agendaCountry,
+    timeZone: req.authUser.agendaTimeZone
+  });
+});
+
+app.post('/api/agenda/convert-public-event', requireAuth, (req, res) => {
+  if (!AGENDA_ROLES.includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Accès à l’agenda non autorisé.' });
+  }
+  const { date, time, timeZone } = req.body || {};
+  if (timeZone !== req.authUser.agendaTimeZone) {
+    return res.status(400).json({ error: 'Vérifiez votre fuseau horaire avant d’ajouter le rendez-vous.' });
+  }
+  try {
+    const converted = convertParisPublicEvent(date, time, timeZone || 'Europe/Paris');
+    if (!timeZone && zonedDateTimeToUtc(converted.date, converted.time, 'Europe/Paris')?.getTime() !== converted.instant.getTime()) {
+      return res.status(400).json({ error: 'Cette date ne peut pas être importée précisément dans votre fuseau horaire.' });
+    }
+    res.set('Cache-Control', 'private, no-store');
+    return res.json({ date: converted.date, time: converted.time, timeZone });
+  } catch (error) {
+    if (error instanceof RangeError) return res.status(400).json({ error: error.message });
+    return sendApiError(res, error, 'Impossible de convertir l’heure de la sortie.');
+  }
+});
+
+app.put('/api/agenda/timezone', requireAuth, async (req, res) => {
+  if (!AGENDA_ROLES.includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Accès à l’agenda non autorisé.' });
+  }
+  const { country, timeZone } = req.body || {};
+  let zones;
+  try {
+    zones = getCountryTimeZones(country);
+  } catch (error) {
+    if (error instanceof RangeError) return res.status(400).json({ error: 'Choisissez un pays valide.' });
+    return sendApiError(res, error, 'Impossible de vérifier les fuseaux horaires.');
+  }
+  if (typeof timeZone !== 'string' || !zones.includes(timeZone)) {
+    return res.status(400).json({ error: 'Choisissez un fuseau horaire proposé pour ce pays.' });
+  }
+  try {
+    const supported = await pool.query('SELECT 1 FROM pg_timezone_names WHERE name = $1', [timeZone]);
+    if (!supported.rows.length) return res.status(400).json({ error: 'Ce fuseau horaire n’est pas disponible.' });
+    const { rows } = await pool.query(
+      `UPDATE app_users SET agenda_country = $1, agenda_timezone = $2
+       WHERE id = $3 AND is_active = TRUE RETURNING agenda_country, agenda_timezone`,
+      [country, timeZone, req.authUser.id]
+    );
+    if (!rows.length) return res.status(401).json({ error: 'Cette session n’est plus active.' });
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ country: rows[0].agenda_country, timeZone: rows[0].agenda_timezone });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible d’enregistrer votre fuseau horaire.');
+  }
+});
+
 app.post('/api/agenda/birthdays', requireAuth, async (req, res) => {
   if (!AGENDA_ROLES.includes(req.authUser.role)) {
     return res.status(403).json({ error: 'Accès à l’agenda non autorisé.' });
   }
   const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
   const birthDate = req.body?.birthDate;
-  const today = dateInTimeZone(new Date(), 'Europe/Paris');
+  const today = dateInTimeZone(new Date(), req.authUser.agendaTimeZone || 'Europe/Paris');
   if (!name || name.length > 100) {
     return res.status(400).json({ error: 'Indiquez un nom de 100 caractères maximum.' });
   }
@@ -11140,8 +11237,8 @@ app.post('/api/agenda/birthdays', requireAuth, async (req, res) => {
     const id = randomUUID();
     await pool.query(
       `INSERT INTO app_personal_events
-         (id, owner_user_id, title, starts_at, duration_minutes, recurrence, birth_date)
-       VALUES ($1, $2, $3, ($4::date + TIME '09:00') AT TIME ZONE 'Europe/Paris', 15, 'yearly', $4::date)`,
+         (id, owner_user_id, title, starts_at, duration_minutes, recurrence, birth_date, is_private)
+       VALUES ($1, $2, $3, ($4::date + TIME '09:00') AT TIME ZONE 'Europe/Paris', 15, 'yearly', $4::date, FALSE)`,
       [id, req.authUser.id, `Anniversaire de ${name}`, birthDate]
     );
     res.status(201).json({ id });
@@ -11156,19 +11253,13 @@ app.post('/api/agenda/events', requireAuth, async (req, res) => {
   }
   const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
   const start = req.body?.start;
-  const localStart = typeof start === 'string' && /^(\d{4}-\d{2}-\d{2})T([0-2]\d:[0-5]\d)$/.exec(start);
-  const startsAt = localStart
-    ? (isValidIsoDate(localStart[1]) && Number(localStart[2].slice(0, 2)) < 24
-      ? zonedDateTimeToUtc(localStart[1], localStart[2], 'Europe/Paris') : null)
-    : new Date(start);
-  const duration = Number(req.body?.durationMinutes);
   const recurrence = req.body?.recurrence === undefined ? 'none' : req.body.recurrence;
+  const timeZone = req.body?.timeZone;
+  const localStart = typeof start === 'string' && /^(\d{4}-\d{2}-\d{2})T([0-2]\d:[0-5]\d)$/.exec(start);
+  const duration = Number(req.body?.durationMinutes);
   const reminderMinutes = req.body?.reminderMinutes === undefined ? null : req.body.reminderMinutes;
   if (!title || title.length > 120) {
     return res.status(400).json({ error: 'Indiquez un titre de 120 caractères maximum.' });
-  }
-  if (typeof start !== 'string' || !startsAt || !Number.isFinite(startsAt.getTime())) {
-    return res.status(400).json({ error: 'Choisissez une date et une heure valides.' });
   }
   if (!Number.isInteger(duration) || duration < 5 || duration > 1440) {
     return res.status(400).json({ error: 'Choisissez une durée entre 5 minutes et 24 heures.' });
@@ -11176,15 +11267,40 @@ app.post('/api/agenda/events', requireAuth, async (req, res) => {
   if (!['none', 'weekly', 'monthly', 'yearly'].includes(recurrence)) {
     return res.status(400).json({ error: 'Choisissez une répétition valide.' });
   }
+  if (timeZone !== undefined &&
+      ((timeZone !== null && typeof timeZone !== 'string') ||
+       timeZone !== req.authUser.agendaTimeZone || !localStart)) {
+    return res.status(400).json({ error: 'Vérifiez votre fuseau horaire avant d’ajouter le rendez-vous.' });
+  }
+  let startsAt;
+  if (localStart) {
+    if (isValidIsoDate(localStart[1]) && Number(localStart[2].slice(0, 2)) < 24) {
+      try {
+        startsAt = timeZone == null
+          ? zonedDateTimeToUtc(localStart[1], localStart[2], 'Europe/Paris')
+          : resolveAgendaOccurrence(localStart[1], localStart[2], timeZone, { shiftMissing: recurrence !== 'none' });
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+      }
+    }
+  } else {
+    startsAt = new Date(start);
+  }
+  if (typeof start !== 'string' || !startsAt || !Number.isFinite(startsAt.getTime())) {
+    return res.status(400).json({ error: 'Choisissez une date et une heure valides.' });
+  }
   if (reminderMinutes !== null && ![60, 120, 480, 720, 1440].includes(reminderMinutes)) {
     return res.status(400).json({ error: 'Choisissez un délai de rappel valide.' });
   }
   try {
     const id = randomUUID();
     await pool.query(
-      `INSERT INTO app_personal_events (id, owner_user_id, title, starts_at, duration_minutes, recurrence, reminder_minutes)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [id, req.authUser.id, title, startsAt.toISOString(), duration, recurrence, reminderMinutes]
+      `INSERT INTO app_personal_events (id, owner_user_id, title, starts_at, duration_minutes, recurrence, reminder_minutes,
+         recurrence_timezone, recurrence_start_date, recurrence_local_time, is_private)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, FALSE)`,
+      [id, req.authUser.id, title, startsAt.toISOString(), duration, recurrence, reminderMinutes,
+        timeZone ?? null, timeZone && recurrence !== 'none' ? localStart[1] : null,
+        timeZone && recurrence !== 'none' ? localStart[2] : null]
     );
     res.status(201).json({ id });
   } catch (error) {
@@ -12262,6 +12378,7 @@ if (require.main === module) {
       startSiteAlertWorker(pool, siteMonitor, fullAdminEmails, insertAppNotification);
       startDirectoryBookingCleanup();
       startPlanningGoogleSync();
+      startPersonalGoogleImportCleanup(pool);
       startAssistantConversationCleanup();
       startWellbeingCheckinCleanup();
     })

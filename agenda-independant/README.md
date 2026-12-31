@@ -16,7 +16,9 @@ Les résultats publics présentent une liste compacte : la commune et le titre s
 
 Chaque résultat peut être proposé à l'agenda personnel d'un compte senior, aidant ou professionnel autorisé. Depuis l'application, le lien vers l'agenda public indique uniquement l'adresse du site de retour parmi les deux adresses officielles ; cette adresse est transmise à l'hébergeur de l'agenda, mais aucun identifiant ni jeton de session ne l'est. Le retour privilégie cette même adresse pour retrouver la session web ; une connexion peut néanmoins être nécessaire. La personne choisit une date, une heure et une durée, puis confirme l'ajout dans son agenda. Une durée de 60 minutes est proposée dès la préparation et peut être modifiée de 5 minutes à 24 heures par pas de 5 minutes ; les dates incertaines ne sont pas inventées. L'agenda personnel conserve le titre, la date et la durée, pas l'adresse de l'événement. Depuis l'application mobile native, le navigateur peut demander une nouvelle connexion.
 
-Une fois le rendez-vous enregistré, la rubrique « Consulter l'agenda » s'ouvre sur la date choisie pour retrouver la sortie. Un échec d'enregistrement ne déclenche pas cette ouverture.
+L'heure saisie pour préparer la sortie est celle de Paris : vérifiez-la auprès de l'organisateur, notamment pour une sortie hors de ce fuseau. Elle est convertie dans le fuseau enregistré du compte avant de remplir le formulaire personnel, en conservant le même instant. Une heure inexistante ou ambiguë à Paris, une heure locale ambiguë ou une conversion imprécise empêche l'import automatique et affiche une erreur. La personne vérifie ensuite les champs avant l'enregistrement.
+
+Une fois le rendez-vous enregistré, la rubrique « Consulter l'agenda » s'ouvre sur la date locale choisie pour retrouver la sortie. Un échec d'enregistrement ne déclenche pas cette ouverture.
 
 Sur le site principal, le build web utilise des chemins de ressources absolus sous `/evenements/`, en conservant leur version de cache actuelle. La page fonctionne ainsi avec ou sans barre oblique finale ; aucun numéro de version des ressources ne doit être recopié dans le script de build.
 

@@ -2081,17 +2081,22 @@ test('calendar labels show Paris time and translate controls without altering ev
   const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
   const app = setup('en');
   const context = { window: app.window, Intl, Date };
-  const start = page.indexOf('    function calendarEventLabel(event)');
+  const start = page.indexOf('    function calendarEventLabel(');
   const end = page.indexOf('    function etapesIntervenant(', start);
   assert.ok(start >= 0 && end > start);
   vm.runInNewContext(page.slice(start, end), context);
   const event = { scheduledAt: '2026-03-29T01:30:00Z', kind: 'visit',
     title: 'Visite', person: 'Votre réponse', status: 'pending', conflict: true };
   assert.equal(context.calendarEventLabel(event), '03:30 · Visit : Visite — Votre réponse (pending) ⚠ overlap');
+  assert.equal(context.calendarEventLabel(event, 'America/New_York'), '21:30 · Visit : Visite — Votre réponse (pending) ⚠ overlap');
+  const dateStart = page.indexOf('    function calendarEventDate(');
+  vm.runInNewContext(page.slice(dateStart, start), context);
+  assert.equal(context.calendarEventDate(event.scheduledAt), '2026-03-29');
+  assert.equal(context.calendarEventDate(event.scheduledAt, 'America/New_York'), '2026-03-28');
   app.window.generationLiaisonSetLanguage('fr');
   assert.equal(context.calendarEventLabel(event), '03:30 · Visite : Visite — Votre réponse (en attente) ⚠ chevauchement');
-  assert.match(page, /<label for="personal-event-date-button">Date du rendez-vous à Paris<\/label>/);
-  assert.match(page, /<label for="personal-event-time">Heure de Paris<\/label>/);
+  assert.match(page, /<label id="personal-event-date-label" for="personal-event-date-button">Date du rendez-vous à Paris<\/label>/);
+  assert.match(page, /<label id="personal-event-time-label" for="personal-event-time">Heure de Paris<\/label>/);
   const instruction = 'Saisissez l’heure de Paris, même si vous vous trouvez dans un autre fuseau horaire.';
   assert.ok(page.includes(instruction));
   app.window.generationLiaisonSetLanguage('en');
@@ -2451,6 +2456,8 @@ test('personal agenda date picker applies each month color and saves its selecte
     document: { getElementById: element, createElement: node },
     makeTextElement: (tag, text, className) => Object.assign(node(), { tag, textContent: text, className }),
     dateCheckinBienEtre: () => '2027-01-15',
+    calendarEventDate: () => '2027-01-15',
+    agendaTimeZone: () => 'Europe/Paris',
     personalPickerMonth: '2027-01', personalEventDraftRevision: 0,
     Intl,
     Date
@@ -2521,8 +2528,11 @@ test('birthday calendar handles leap days, past years and future dates', () => {
     window: setup('fr').window,
     document: { getElementById: element, createElement: node, querySelector: () => summary },
     makeTextElement: (tag, text) => Object.assign(node(), { tag, textContent: text }),
+    calendarEventDate: () => '2027-01-10',
+    agendaTimeZone: () => 'Europe/Paris',
+    birthdayPickerMonth: '2000-02',
     dateCheckinBienEtre: () => '2027-01-10',
-    birthdayPickerMonth: '2000-02', birthdayDraftRevision: 0,
+    birthdayDraftRevision: 0,
     Date
   };
   vm.runInNewContext(page.slice(start, end), context);
@@ -2547,6 +2557,25 @@ test('birthday calendar handles leap days, past years and future dates', () => {
   context.afficherCalendrierAnniversaire();
   context.naviguerMoisAnniversaire(-1);
   assert.equal(context.birthdayPickerMonth, '0001-01');
+
+  const dateStart = page.indexOf('    function calendarEventDate(');
+  const dateEnd = page.indexOf('    function calendarEventLabel(', dateStart);
+  assert.ok(dateStart >= 0 && dateEnd > dateStart);
+  vm.runInNewContext(page.slice(dateStart, dateEnd), context);
+  const instant = '2027-01-01T10:00:00Z';
+  context.Date = class extends Date {
+    constructor(...args) { super(...(args.length ? args : [instant])); }
+  };
+  let zone = 'Pacific/Kiritimati';
+  context.agendaTimeZone = () => zone;
+  context.birthdayPickerMonth = '2027-01';
+  context.afficherCalendrierAnniversaire();
+  assert.equal(days()[1].disabled, false);
+  assert.equal(days()[1].attrs['data-today'], 'true');
+  zone = 'America/Los_Angeles';
+  context.afficherCalendrierAnniversaire();
+  assert.equal(days()[1].disabled, true);
+  assert.equal(days()[0].attrs['data-today'], 'true');
 });
 
 test('birthday occurrence uses the Paris calendar year and clamps leap days', () => {
@@ -2598,7 +2627,7 @@ test('English calendar loading and fallback error do not show stale appointments
   };
   vm.runInNewContext(
     extract('    function dateInputValue(date)', '    function dateTimeInputValue(date)') +
-    extract('    function calendarBounds()', '    function calendarEventDate(value)') +
+    extract('    function calendarBounds()', '    function calendarEventDate(') +
     extract('    function actualiserLangueAgenda()', '    async function chargerPartagesAgenda(') +
     extract('    async function chargerCalendrier()', '    async function chargerModificationsGoogle()'), context
   );
@@ -3660,7 +3689,7 @@ test('calendar reset removes private data and invalidates a request from a previ
   };
   vm.runInNewContext(
     extract('    function dateInputValue(date)', '    function dateTimeInputValue(date)') +
-    extract('    function calendarBounds()', '    function calendarEventDate(value)') +
+    extract('    function calendarBounds()', '    function calendarEventDate(') +
     extract('    function reinitialiserCalendrier(', '    function reinitialiserPartagesAgenda()') +
     extract('    async function chargerCalendrier()', '    async function chargerModificationsGoogle()'), context
   );
@@ -3747,7 +3776,7 @@ test('calendar sharing translates consent controls without changing names or dec
   const context = {
     window: app.window, connectedUser: { id: 'senior' }, calendarDate: null, uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, uncertainBirthday: null,
     activeSeniorProfileId: '', agendaSharesLoadId: 0, agendaSharesRevision: 0, agendaSharesActionPending: false,
-    actualiserJourRendezVousSaisi() {}, actualiserJourAnniversaire() {},
+    actualiserFuseauAgenda() {}, actualiserJourRendezVousSaisi() {}, actualiserJourAnniversaire() {},
     renderPersonalEventDatePicker() {},
     document: {
       getElementById: element, createElement: tag => Object.assign(node(), { tag }),
@@ -3929,8 +3958,9 @@ test('Google calendar changes translate dates and consent actions without changi
   const responses = [];
   const context = {
     window: app.window, connectedUser: { id: 'senior', role: 'senior' },
-    calendarDate: null, calendarRequestsLoadId: 0, uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, uncertainBirthday: null, Intl, Date,
-    actualiserJourRendezVousSaisi() {}, renderPersonalEventDatePicker() {}, actualiserJourAnniversaire() {},
+    calendarDate: null, calendarRequestsLoadId: 0, uncertainPersonalEventDate: '', uncertainPersonalEventActive: false,
+    uncertainBirthday: null, Intl, Date,
+    actualiserFuseauAgenda() {}, actualiserJourRendezVousSaisi() {}, renderPersonalEventDatePicker() {}, actualiserJourAnniversaire() {},
     document: {
       getElementById: element, createElement: node,
       createTextNode: text => Object.assign(node(), { textContent: text }),
@@ -4206,8 +4236,10 @@ test('appointment and birthday messages translate without altering entered detai
   const requests = [];
   let refreshes = 0;
   const context = {
-    window: app.window, connectedUser: { id: 'senior' }, calendarDate: null, calendarRevision: 0, calendarSessionRevision: 0, personalEventDraftRevision: 0, birthdayDraftRevision: 0, uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, uncertainBirthday: null,
-    actualiserJourRendezVousSaisi() {}, renderPersonalEventDatePicker() {}, actualiserJourAnniversaire() {},
+    window: app.window, connectedUser: { id: 'senior' }, calendarDate: null, calendarRevision: 0, calendarSessionRevision: 0,
+    personalEventDraftRevision: 0, birthdayDraftRevision: 0,
+    uncertainPersonalEventDate: '', uncertainPersonalEventActive: false, uncertainBirthday: null,
+    actualiserFuseauAgenda() {}, actualiserJourRendezVousSaisi() {}, renderPersonalEventDatePicker() {}, actualiserJourAnniversaire() {},
     document: {
       getElementById: element,
       querySelectorAll: selector => selector.startsWith('#screen-agenda')
@@ -4629,7 +4661,9 @@ test('late appointment and birthday submissions cannot update another calendar s
   let finishRequest;
   let refreshes = 0;
   const context = {
-    calendarRevision: 0, calendarSessionRevision: 0, calendarDate: 'new-session', personalEventDraftRevision: 0, birthdayDraftRevision: 0, uncertainPersonalEventActive: false, uncertainBirthday: null,
+    calendarRevision: 0, calendarSessionRevision: 0, calendarDate: 'new-session',
+    personalEventDraftRevision: 0, birthdayDraftRevision: 0, uncertainPersonalEventActive: false, uncertainBirthday: null,
+    connectedUser: null,
     document: { getElementById: element },
     planningRequest: () => new Promise(resolve => { finishRequest = resolve; }),
     chargerCalendrier: () => { refreshes++; },
@@ -4673,7 +4707,9 @@ test('calendar forms avoid duplicate requests and preserve edits made while savi
   element('birthday-date').value = '1950-02-28';
   const pending = [];
   const context = {
-    calendarRevision: 0, calendarSessionRevision: 0, calendarDate: '', personalEventDraftRevision: 0, birthdayDraftRevision: 0, uncertainPersonalEventActive: false, uncertainBirthday: null,
+    calendarRevision: 0, calendarSessionRevision: 0, calendarDate: '',
+    personalEventDraftRevision: 0, birthdayDraftRevision: 0, uncertainPersonalEventActive: false, uncertainBirthday: null,
+    connectedUser: { agendaTimeZone: 'America/New_York' },
     document: { getElementById: element },
     planningRequest: (url, options) => new Promise(resolve => { pending.push({ url, options, resolve }); }),
     chargerCalendrier() {}, definirMessageFormulaireAgenda() {}, afficherErreurFormulaireAgenda() {}
@@ -4693,6 +4729,7 @@ test('calendar forms avoid duplicate requests and preserve edits made while savi
   pending[0].resolve({ id: 'saved' });
   await appointment;
   assert.equal(pending[0].options.body.title, 'First title');
+  assert.equal(pending[0].options.body.timeZone, 'America/New_York');
   assert.equal(element('personal-event-title').value, 'Next title');
   assert.equal(element('personal-event-duration').value, '30');
   assert.equal(element('personal-event-form').button.disabled, false);
@@ -4808,11 +4845,14 @@ test('English professional registration explains SMS, location and radius errors
   element('reg-postal-code').value = '75001';
   element('reg-postal-city').value = 'Paris';
   element('reg-postal-country').value = 'France';
+  element('reg-agenda-country').value = 'FR';
+  element('reg-agenda-timezone').value = 'Europe/Paris';
   element('reg-identity-document').files = [{ type: 'application/pdf', size: 10 }];
   element('reg-kbis-document').files = [{ type: 'application/pdf', size: 10 }];
   element('reg-sms-notifications').checked = true;
   const context = {
-    window: app.window, document: { getElementById: element }, registrationHomeCoordinates: null
+    window: app.window, document: { getElementById: element }, registrationHomeCoordinates: null,
+    registrationTimezoneCountries: [{ code: 'FR', timeZones: ['Europe/Paris'] }]
   };
   const start = page.indexOf('    async function validerEtapeInscription(step)');
   const end = page.indexOf('    function etapePrecedenteInscription()', start);
