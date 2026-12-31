@@ -600,6 +600,7 @@
             <input id="care-type" type="text" maxlength="120" placeholder="Type de rendez-vous" required>
             <button class="button" type="submit">Créer le rendez-vous</button>
           </form>
+          <p id="care-visit-uncertain" role="status" aria-live="polite" hidden></p>
           <div class="table-wrap"><table>
             <thead><tr><th>Date / heure</th><th>Personne</th><th>Intervenant</th><th>Organisation</th><th>Type</th><th>Statut</th><th>Action</th></tr></thead>
             <tbody id="visits-body"></tbody>
@@ -1002,8 +1003,18 @@
     }
 
     async function readResponse(response) {
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Une erreur est survenue.');
+      let data;
+      try {
+        data = await response.json();
+      } catch (error) {
+        error.status = response.status;
+        throw error;
+      }
+      if (!response.ok) {
+        const error = new Error(data?.error || 'Une erreur est survenue.');
+        error.status = response.status;
+        throw error;
+      }
       return data;
     }
 
@@ -1344,6 +1355,10 @@
     }
 
     window.addEventListener('storage', event => {
+      if ((event.key === null || event.key === SESSION_KEY || event.key === LOCAL_ADMIN_SESSION_KEY || event.key === ADMIN_CODE_KEY) &&
+          careSessionIdentity !== null && careSessionIdentity !== currentCareSessionIdentity()) {
+        resetCareSession();
+      }
       if (event.key === null || event.key === SESSION_KEY || event.key === LOCAL_ADMIN_SESSION_KEY || event.key === ADMIN_CODE_KEY ||
           event.key === 'generation-liaison-lost-demo-alert-v1' ||
           event.key.startsWith('generation-liaison-location-demo-choice-')) afficherEtatAdminFictif();
@@ -1395,6 +1410,8 @@
       if (!user || user.isAdmin !== true) {
         throw new Error('Ce compte n’est pas autorisé à accéder à l’administration.');
       }
+      if (careSessionIdentity !== currentCareSessionIdentity()) resetCareSession();
+      careSessionIdentity = currentCareSessionIdentity();
       loginView.hidden = true;
       adminView.hidden = false;
       adminPermissions = user.adminPermissions || { read: true, accounts: false, tablets: false, full: false };
@@ -2040,12 +2057,77 @@
       }
     }
 
+    const pendingBookingUpdates = new Map();
+    const uncertainBookingUpdates = new Map();
+    const bookingActionDrafts = new Map();
+    let renderedBookings = new Map();
+    let deferredBookings = null;
+    let visibleBookingIds = new Set();
+
+    function clearBookingUpdates() {
+      pendingBookingUpdates.clear();
+      uncertainBookingUpdates.clear();
+      bookingActionDrafts.clear();
+      renderedBookings.clear();
+      visibleBookingIds.clear();
+      deferredBookings = null;
+      document.getElementById('bookings-body').replaceChildren();
+    }
+
+    function bookingDisplayKey(booking) {
+      return JSON.stringify([booking.status, booking.scheduledAt, booking.recipientName,
+        booking.partnerName, booking.serviceType, booking.organizationName]);
+    }
+
+    function renderUncertainBooking(row, bookingId) {
+      let notice = row.querySelector('[data-booking-uncertain]');
+      const submitted = uncertainBookingUpdates.get(bookingId);
+      if (!submitted) {
+        notice?.remove();
+        return;
+      }
+      if (!notice) {
+        notice = document.createElement('div');
+        notice.dataset.bookingUncertain = '';
+        notice.setAttribute('role', 'status');
+        row.lastElementChild.append(notice);
+      }
+      const text = document.createElement('p');
+      text.textContent = window.generationLiaisonTranslate('Le changement de statut du rendez-vous de {name}, prévu le {date}, vers « {status} » n’a pas pu être confirmé. Actualisez et vérifiez la liste avant de réessayer.')
+        .replace(/\{(name|date|status)\}/g, (_, key) => ({
+          name: submitted.name, date: formatDate(submitted.scheduledAt),
+          status: window.generationLiaisonTranslate({ confirmed: 'Confirmé', completed: 'Réalisé', cancelled: 'Annulé' }[submitted.status])
+        })[key]);
+      const acknowledge = document.createElement('button');
+      acknowledge.type = 'button';
+      acknowledge.className = 'button secondary';
+      acknowledge.textContent = window.generationLiaisonTranslate('J’ai vérifié');
+      acknowledge.addEventListener('click', () => {
+        uncertainBookingUpdates.delete(bookingId);
+        renderUncertainBooking(row, bookingId);
+      });
+      notice.replaceChildren(text, acknowledge);
+    }
+
     function renderBookings(bookings) {
       const tbody = document.getElementById('bookings-body');
+      visibleBookingIds = new Set(bookings.map(booking => booking.id));
+      for (const id of uncertainBookingUpdates.keys()) if (!visibleBookingIds.has(id)) uncertainBookingUpdates.delete(id);
+      for (const id of bookingActionDrafts.keys()) if (!visibleBookingIds.has(id)) bookingActionDrafts.delete(id);
+      const focused = document.activeElement;
+      const byId = new Map(bookings.map(booking => [booking.id, booking]));
+      if (focused?.tagName === 'SELECT' && focused.closest('#bookings-body tr') &&
+          renderedBookings.size === byId.size && [...renderedBookings].every(([id, key]) => byId.has(id) && bookingDisplayKey(byId.get(id)) === key)) {
+        deferredBookings = bookings;
+        return;
+      }
+      deferredBookings = null;
+      renderedBookings = new Map(bookings.map(booking => [booking.id, bookingDisplayKey(booking)]));
       if (!bookings.length) return renderEmpty(tbody, 6, 'Aucune demande de service.');
       tbody.replaceChildren();
       bookings.forEach(booking => {
         const row = document.createElement('tr');
+        row.dataset.bookingId = booking.id;
         addCell(row, formatDate(booking.scheduledAt));
         addCell(row, booking.recipientName);
         addCell(row, booking.partnerName, serviceLabels[booking.serviceType] || 'Service');
@@ -2062,33 +2144,99 @@
             ? [['confirmed', 'Confirmer'], ['cancelled', 'Annuler']]
             : [['completed', 'Marquer réalisé'], ['cancelled', 'Annuler']];
           options.forEach(([value, label]) => next.add(new Option(window.generationLiaisonTranslate(label), value)));
+          const draft = bookingActionDrafts.get(booking.id);
+          const uncertain = uncertainBookingUpdates.get(booking.id);
+          const requiresChoice = draft ? draft.originalStatus !== booking.status : Boolean(uncertain && uncertain.originalStatus !== booking.status);
+          if (requiresChoice) {
+            next.add(new Option(window.generationLiaisonTranslate('Choisir une action'), ''));
+            next.value = '';
+          } else if (draft) next.value = draft.action;
+          next.addEventListener('change', () => {
+            const existing = bookingActionDrafts.get(booking.id);
+            bookingActionDrafts.set(booking.id, { action: next.value, originalStatus: booking.status, revision: (existing?.revision || 0) + 1 });
+          });
           const save = document.createElement('button');
           save.className = 'button secondary';
           save.type = 'button';
           save.textContent = window.generationLiaisonTranslate('Valider');
-          save.addEventListener('click', () => updateBooking(booking.id, next.value, save));
+          save.disabled = pendingBookingUpdates.has(booking.id);
+          save.addEventListener('click', () => updateBooking(booking, next.value, save));
           controls.append(next, save);
           action.append(controls);
+          if (requiresChoice) {
+            const warning = document.createElement('p');
+            warning.setAttribute('role', 'status');
+            warning.textContent = window.generationLiaisonTranslate('Le statut a changé depuis votre choix. Vérifiez le rendez-vous et choisissez une nouvelle action.');
+            action.append(warning);
+          }
         } else {
           action.textContent = statusLabels[booking.status] || booking.status;
         }
         row.append(action);
         tbody.append(row);
+        renderUncertainBooking(row, booking.id);
       });
     }
 
-    async function updateBooking(bookingId, status, button) {
+    document.getElementById('bookings-body').addEventListener('focusout', () => {
+      window.setTimeout(() => {
+        if (deferredBookings && !document.getElementById('bookings-body').contains(document.activeElement)) renderBookings(deferredBookings);
+      }, 0);
+    });
+
+    async function updateBooking(booking, status, button) {
+      const bookingId = booking.id;
+      if (pendingBookingUpdates.has(bookingId)) return;
+      if (!status) {
+        setStatus('Choisissez une action avant de continuer.', true);
+        return;
+      }
+      if (uncertainBookingUpdates.has(bookingId) && !window.confirm(window.generationLiaisonTranslate('Le changement précédent n’a pas été confirmé. Avez-vous actualisé et vérifié la liste avant de continuer ?'))) return;
+      const revision = careSessionRevision;
+      const identity = currentCareSessionIdentity();
+      const operation = {};
+      const current = () => revision === careSessionRevision && identity === currentCareSessionIdentity() && pendingBookingUpdates.get(bookingId) === operation;
+      const submittedRevision = bookingActionDrafts.get(bookingId)?.revision;
+      let sent = false;
+      let saved = false;
+      pendingBookingUpdates.set(bookingId, operation);
       button.disabled = true;
       try {
+        sent = true;
         await adminRequest(`/api/admin/service-bookings/${encodeURIComponent(bookingId)}`, {
           method: 'PATCH',
-          body: { status }
+          body: { status, expectedStatus: booking.status }
         });
-        setStatus('Rendez-vous mis à jour.');
-        await loadOverview();
+        if (!current()) return;
+        saved = true;
+        uncertainBookingUpdates.delete(bookingId);
+        const savedRow = [...document.querySelectorAll('#bookings-body tr[data-booking-id]')].find(item => item.dataset.bookingId === bookingId);
+        if (savedRow) renderUncertainBooking(savedRow, bookingId);
+        if (bookingActionDrafts.get(bookingId)?.revision === submittedRevision) bookingActionDrafts.delete(bookingId);
+        const refreshed = await loadOverview();
+        if (!current()) return;
+        const message = window.generationLiaisonTranslate('Rendez-vous mis à jour.');
+        const warning = refreshed ? '' : ` ${window.generationLiaisonTranslate('Le tableau de bord n’a pas pu être actualisé. Utilisez Actualiser pour vérifier la liste.')}`;
+        setStatus(message + warning, !refreshed, false);
       } catch (error) {
-        setStatus(window.generationLiaisonTranslateError(error.message), true, false);
-        button.disabled = false;
+        if (!current()) return;
+        if (sent && !saved && visibleBookingIds.has(bookingId) && (!Number.isInteger(error?.status) || error.status >= 500 || error.status === 408 || error.status === 429)) {
+          uncertainBookingUpdates.set(bookingId, { name: booking.recipientName, scheduledAt: booking.scheduledAt, status, originalStatus: booking.status });
+          const row = document.querySelectorAll('#bookings-body tr[data-booking-id]');
+          const currentRow = [...row].find(item => item.dataset.bookingId === bookingId);
+          if (currentRow) renderUncertainBooking(currentRow, bookingId);
+          setStatus('Le changement de statut n’a pas pu être confirmé. Actualisez et vérifiez la liste avant de réessayer.', true);
+        } else {
+          setStatus(window.generationLiaisonTranslateError(error?.message), true, false);
+        }
+      } finally {
+        if (current()) {
+          pendingBookingUpdates.delete(bookingId);
+          button.disabled = false;
+          const row = [...document.querySelectorAll('#bookings-body tr[data-booking-id]')].find(item => item.dataset.bookingId === bookingId);
+          const currentButton = row?.querySelector('.control-group button');
+          if (currentButton) currentButton.disabled = false;
+        }
       }
     }
 
@@ -2284,16 +2432,120 @@
       }
     }
 
+    const careVisitDrafts = new Map();
+    const careVisitSaves = new Map();
+    const uncertainCareVisitUpdates = new Map();
+    let careVisitsLatest = [];
+    let careVisitsRenderPending = false;
+
+    function careVisitEditable(visit) {
+      return visit && visit.status === 'scheduled' && visit.acceptanceStatus !== 'cancelled';
+    }
+
+    function careVisitSnapshot(visit) {
+      return {
+        scheduledAt: new Date(visit.scheduledAt).toISOString(),
+        assignedUserId: visit.assignedUserId,
+        status: visit.status,
+        acceptanceStatus: visit.acceptanceStatus
+      };
+    }
+
+    function careVisitChanged(first, second) {
+      return Object.keys(first).some(key => first[key] !== second[key]);
+    }
+
+    function careVisitChangeNotice(visit) {
+      const status = window.generationLiaisonTranslate({
+        pending: 'En attente de l’intervenant', accepted: 'Accepté et planifié',
+        declined: 'Refusé', cancelled: 'Annulé'
+      }[visit.acceptanceStatus] || (visit.status === 'completed' ? 'Terminé' : 'Planifié'));
+      return window.generationLiaisonTranslate('Rendez-vous modifié depuis votre saisie : {date}, {professional}, {status}. Vérifiez vos modifications avant de les enregistrer.')
+        .replace(/\{(date|professional|status)\}/g, (_, key) => ({
+          date: formatDate(visit.scheduledAt), professional: visit.professionalName, status
+        })[key]);
+    }
+
+    function updateCareVisitNotice(row, visit, base) {
+      let notice = row.querySelector('[data-care-server-change]');
+      if (base && careVisitChanged(base, careVisitSnapshot(visit))) {
+        if (!notice) {
+          notice = document.createElement('p');
+          notice.dataset.careServerChange = '';
+          notice.setAttribute('role', 'status');
+          row.lastElementChild.append(notice);
+        }
+        notice.textContent = careVisitChangeNotice(visit);
+      } else if (notice) notice.remove();
+    }
+
+    function renderUncertainCareVisitUpdate(row, visitId) {
+      let warning = row.querySelector('[data-care-update-uncertain]');
+      const submitted = uncertainCareVisitUpdates.get(visitId);
+      if (!submitted) {
+        warning?.remove();
+        return;
+      }
+      if (!warning) {
+        warning = document.createElement('p');
+        warning.dataset.careUpdateUncertain = '';
+        warning.setAttribute('role', 'status');
+        row.lastElementChild.append(warning);
+      }
+      warning.textContent = window.generationLiaisonTranslate('La modification du rendez-vous de {recipient} avec {professional}, prévue le {date}, n’a pas pu être confirmée. Actualisez et vérifiez la liste avant de réessayer.')
+        .replace(/\{(recipient|professional|date)\}/g, (_, key) => key === 'date' ? formatDate(submitted.scheduledAt) : submitted[key]);
+    }
+
+    function clearCareVisitDrafts() {
+      careVisitDrafts.clear();
+      careVisitSaves.clear();
+      uncertainCareVisitUpdates.clear();
+      careVisitsLatest = [];
+      careVisitsRenderPending = false;
+      document.getElementById('visits-body').replaceChildren();
+    }
+
     function renderVisits(visits) {
       const tbody = document.getElementById('visits-body');
+      careVisitsLatest = visits;
+      for (const id of uncertainCareVisitUpdates.keys()) {
+        if (!careVisitEditable(visits.find(visit => visit.id === id))) uncertainCareVisitUpdates.delete(id);
+      }
+      for (const id of careVisitDrafts.keys()) {
+        const visit = visits.find(item => item.id === id);
+        if (!careVisitEditable(visit)) careVisitDrafts.delete(id);
+        else {
+          const draft = careVisitDrafts.get(id);
+          if (draft.assignedUserId && !(visit.professionals || []).some(option => option.id === draft.assignedUserId)) {
+            draft.assignedUserId = '';
+            draft.revision++;
+          }
+        }
+      }
+      const active = document.activeElement;
+      const focused = active?.closest?.('tr[data-care-visit-id]');
+      const invalidated = [...tbody.querySelectorAll('tr[data-care-editable="true"]')].some(row =>
+        !careVisitEditable(visits.find(visit => visit.id === row.dataset.careVisitId)));
+      if (!invalidated && focused && ['INPUT', 'SELECT'].includes(active.tagName) && tbody.contains(focused) && careVisitEditable(visits.find(visit => visit.id === focused.dataset.careVisitId))) {
+        const latest = visits.find(visit => visit.id === focused.dataset.careVisitId);
+        updateCareVisitNotice(focused, latest, careVisitDrafts.get(latest.id)?.base || focused.careVisitBase);
+        careVisitsRenderPending = true;
+        return;
+      }
+      careVisitsRenderPending = false;
       if (!visits.length) return renderEmpty(tbody, 7, 'Aucun rendez-vous dans la période affichée.');
       tbody.replaceChildren();
       visits.forEach(visit => {
         const row = document.createElement('tr');
+        row.dataset.careVisitId = visit.id;
+        const draft = careVisitDrafts.get(visit.id);
+        const editable = careVisitEditable(visit);
+        row.dataset.careEditable = String(Boolean(editable));
+        row.careVisitBase = careVisitSnapshot(visit);
         const dateCell = document.createElement('td');
         const dateInput = document.createElement('input');
         dateInput.type = 'datetime-local';
-        dateInput.value = localDateTimeValue(visit.scheduledAt);
+        dateInput.value = draft ? draft.scheduledAt : localDateTimeValue(visit.scheduledAt);
         dateInput.min = localDateTimeValue(Date.now());
         dateInput.setAttribute('aria-label', window.generationLiaisonTranslate('Nouvel horaire pour {name}')
           .replace('{name}', visit.recipientName));
@@ -2307,11 +2559,29 @@
         (visit.professionals || []).forEach(option => {
           professional.add(new Option(`${option.name} · ${option.email}`, option.id));
         });
-        if (!(visit.professionals || []).some(option => option.id === visit.assignedUserId)) {
-          professional.add(new Option(window.generationLiaisonTranslate('{name} (compte inactif)')
-            .replace('{name}', visit.professionalName), visit.assignedUserId));
+        const selectedProfessional = draft ? draft.assignedUserId : visit.assignedUserId;
+        if (!(visit.professionals || []).some(option => option.id === selectedProfessional)) {
+          professional.add(new Option(window.generationLiaisonTranslate('Choisissez un intervenant disponible'), ''));
+          professional.value = '';
+        } else {
+          professional.value = selectedProfessional;
         }
-        professional.value = visit.assignedUserId;
+        const rememberDraft = () => {
+          const current = careVisitDrafts.get(visit.id);
+          careVisitDrafts.set(visit.id, {
+            scheduledAt: dateInput.value,
+            assignedUserId: professional.value,
+            base: current ? current.base : careVisitSnapshot(visit),
+            revision: (current?.revision || 0) + 1
+          });
+          const latest = careVisitsLatest.find(item => item.id === visit.id);
+          if (latest) updateCareVisitNotice(row, latest, careVisitDrafts.get(visit.id).base);
+        };
+        dateInput.addEventListener('input', rememberDraft);
+        dateInput.addEventListener('change', rememberDraft);
+        professional.addEventListener('change', rememberDraft);
+        dateInput.disabled = !editable;
+        professional.disabled = !editable;
         professionalCell.append(professional);
         row.append(professionalCell);
         addCell(row, visit.organizationName);
@@ -2324,20 +2594,38 @@
         }[visit.acceptanceStatus] || (visit.status === 'completed' ? 'Terminé' : 'Planifié'));
         addCell(row, acceptanceLabel);
         const action = document.createElement('td');
-        if (visit.status === 'scheduled' && visit.acceptanceStatus !== 'cancelled') {
+        if (editable) {
           const save = document.createElement('button');
           save.className = 'button secondary';
           save.type = 'button';
           save.textContent = window.generationLiaisonTranslate('Enregistrer');
-          save.addEventListener('click', () => updateCareVisit(visit.id, dateInput.value, professional.value, save));
+          save.disabled = careVisitSaves.has(visit.id);
+          save.addEventListener('click', () => {
+            if (!careVisitDrafts.has(visit.id)) rememberDraft();
+            void updateCareVisit(visit.id, save);
+          });
           action.append(save);
+          if (draft && !draft.assignedUserId) {
+            const notice = document.createElement('p');
+            notice.setAttribute('role', 'status');
+            notice.textContent = window.generationLiaisonTranslate('L’intervenant choisi n’est plus disponible. Choisissez un autre intervenant.');
+            action.append(notice);
+          }
         } else {
           action.textContent = window.generationLiaisonTranslate('Terminé');
         }
         row.append(action);
+        if (draft) updateCareVisitNotice(row, visit, draft.base);
         tbody.append(row);
+        renderUncertainCareVisitUpdate(row, visit.id);
       });
     }
+
+    document.getElementById('visits-body').addEventListener('focusout', () => {
+      window.setTimeout(() => {
+        if (careVisitsRenderPending) renderVisits(careVisitsLatest);
+      }, 0);
+    });
 
     function renderRedEvaluations(evaluations) {
       const container = document.getElementById('red-visit-evaluations');
@@ -2366,9 +2654,47 @@
       });
     }
 
+    let careSessionIdentity = null;
+    let careSessionRevision = 0;
+    let careDraftRevision = 0;
+    let uncertainCareVisit = null;
+
+    function currentCareSessionIdentity() {
+      return JSON.stringify([adminSessionToken(), sessionStorage.getItem(ADMIN_CODE_KEY)]);
+    }
+
+    function renderUncertainCareVisit() {
+      const notice = document.getElementById('care-visit-uncertain');
+      notice.hidden = !uncertainCareVisit;
+      if (!uncertainCareVisit) {
+        notice.textContent = '';
+        return;
+      }
+      const date = formatDate(uncertainCareVisit.scheduledAt);
+      notice.textContent = window.generationLiaisonTranslate('La création du rendez-vous pour {recipient} avec {professional}, le {date}, n’a pas pu être confirmée. Utilisez Actualiser pour vérifier la liste avant de réessayer.')
+        .replace(/\{(recipient|professional|date)\}/g, (_, key) => key === 'date' ? date : uncertainCareVisit[key]);
+    }
+
+    function resetCareSession() {
+      careSessionRevision++;
+      careSessionIdentity = null;
+      uncertainCareVisit = null;
+      careDraftRevision++;
+      clearCareVisitDrafts();
+      clearBookingUpdates();
+      const form = document.getElementById('care-visit-form');
+      form.reset();
+      document.getElementById('care-recipient').value = '';
+      document.getElementById('care-professional').value = '';
+      form.querySelector('button[type="submit"]').disabled = false;
+      renderUncertainCareVisit();
+    }
+
     function renderCareSelectors(result) {
       const recipients = document.getElementById('care-recipient');
       const professionals = document.getElementById('care-professional');
+      const recipientValue = recipients.value;
+      const professionalValue = professionals.value;
       recipients.replaceChildren(new Option(window.generationLiaisonTranslate('Choisir une personne autorisée'), ''));
       professionals.replaceChildren(new Option(window.generationLiaisonTranslate('Choisir un intervenant'), ''));
       result.careRecipients.forEach(recipient => {
@@ -2384,64 +2710,215 @@
         option.dataset.organizationId = professional.organizationId;
         professionals.add(option);
       });
-      recipients.onchange = () => {
+      const filterProfessionals = () => {
         const organizationId = recipients.selectedOptions[0]?.dataset.organizationId;
         [...professionals.options].forEach(option => {
           option.hidden = Boolean(option.value) && option.dataset.organizationId !== organizationId;
         });
-        professionals.value = '';
+        if (professionals.selectedOptions[0]?.hidden) professionals.value = '';
       };
+      recipients.onchange = filterProfessionals;
+      recipients.value = recipientValue;
+      professionals.value = professionalValue;
+      filterProfessionals();
     }
 
     async function createCareVisit(event) {
       event.preventDefault();
       const form = event.currentTarget;
       const button = form.querySelector('button[type="submit"]');
+      if (button.disabled) return;
+      const submittedDate = new Date(document.getElementById('care-datetime').value);
+      if (!Number.isFinite(submittedDate.getTime()) || submittedDate.getTime() <= Date.now()) {
+        setStatus('Choisissez une date et une heure futures pour créer le rendez-vous.', true);
+        return;
+      }
+      const durationMinutes = Number(document.getElementById('care-duration').value);
+      if (!Number.isInteger(durationMinutes) || durationMinutes < 15 || durationMinutes > 480 || durationMinutes % 15 !== 0) {
+        setStatus('Choisissez une durée de 15 minutes à 8 heures, par tranches de 15 minutes.', true);
+        return;
+      }
+      const visitType = document.getElementById('care-type').value.trim();
+      if (!visitType || visitType.length > 120) {
+        setStatus('Indiquez un type de rendez-vous de 1 à 120 caractères.', true);
+        return;
+      }
+      if (uncertainCareVisit && !window.confirm(window.generationLiaisonTranslate('La création précédente n’a pas été confirmée. Avez-vous actualisé et vérifié la liste avant de continuer ?'))) return;
+      const sessionRevision = careSessionRevision;
+      const identity = currentCareSessionIdentity();
+      const current = () => sessionRevision === careSessionRevision && identity === currentCareSessionIdentity();
       const [organizationId, assignedUserId] = document.getElementById('care-professional').value.split(':');
       const recipient = document.getElementById('care-recipient');
-      const selectedRecipient = recipient.selectedOptions[0];
-      const selectedProfessional = document.getElementById('care-professional').selectedOptions[0];
+      const selectedRecipient = recipient.selectedOptions[0]?.textContent || '';
+      const selectedProfessional = document.getElementById('care-professional').selectedOptions[0]?.textContent || '';
+      const draftRevision = careDraftRevision;
+      let sent = false;
+      let responseStatus = null;
+      let submitted = null;
+      let accepted = false;
       button.disabled = true;
       try {
-        await adminRequest('/api/admin/care-visits', {
+        const body = {
+          recipientId: recipient.value,
+          assignedUserId,
+          organizationId,
+          scheduledAt: submittedDate.toISOString(),
+          durationMinutes,
+          visitType
+        };
+        submitted = { recipient: selectedRecipient, professional: selectedProfessional, scheduledAt: body.scheduledAt };
+        sent = true;
+        const response = await adminFetch('/api/admin/care-visits', {
           method: 'POST',
-          body: {
-            recipientId: recipient.value,
-            assignedUserId,
-            organizationId,
-            scheduledAt: new Date(document.getElementById('care-datetime').value).toISOString(),
-            durationMinutes: Number(document.getElementById('care-duration').value),
-            visitType: document.getElementById('care-type').value.trim()
-          }
+          body
         });
-        form.reset();
-        document.getElementById('care-duration').value = '30';
-        setStatus(window.generationLiaisonTranslate('Rendez-vous créé pour {recipient} avec {professional}.')
-          .replace('{recipient}', selectedRecipient.textContent)
-          .replace('{professional}', selectedProfessional.textContent), false, false);
-        await loadOverview();
+        responseStatus = response.status;
+        await readResponse(response);
+        if (!current()) return;
+        accepted = true;
+        uncertainCareVisit = null;
+        renderUncertainCareVisit();
+        if (draftRevision === careDraftRevision) {
+          form.reset();
+          document.getElementById('care-duration').value = '30';
+        }
+        const confirmation = window.generationLiaisonTranslate('Rendez-vous créé pour {recipient} avec {professional}.')
+          .replace('{recipient}', () => selectedRecipient)
+          .replace('{professional}', () => selectedProfessional);
+        const refreshed = await loadOverview();
+        if (!current()) return;
+        const warning = refreshed ? '' : ` ${window.generationLiaisonTranslate('Le tableau de bord n’a pas pu être actualisé. Utilisez Actualiser pour vérifier la liste.')}`;
+        setStatus(confirmation + warning, !refreshed, false);
       } catch (error) {
-        setStatus(window.generationLiaisonTranslateError(error.message, 'Impossible de créer le rendez-vous.'), true, false);
+        if (!current()) return;
+        if (!accepted && sent && (responseStatus === null || responseStatus === 408 || responseStatus === 429 || responseStatus >= 500 || responseStatus < 400)) {
+          uncertainCareVisit = submitted;
+          renderUncertainCareVisit();
+        } else {
+          setStatus(window.generationLiaisonTranslateError(error?.message, 'Impossible de créer le rendez-vous.'), true, false);
+        }
       } finally {
-        button.disabled = false;
+        if (current()) button.disabled = false;
       }
     }
 
-    async function updateCareVisit(visitId, scheduledAt, assignedUserId, button) {
+    async function updateCareVisit(visitId, button) {
+      if (careVisitSaves.has(visitId)) return;
+      const draft = careVisitDrafts.get(visitId);
+      if (!draft) return;
+      if (!draft.scheduledAt || !draft.assignedUserId) {
+        setStatus('Choisissez une date et un intervenant avant d’enregistrer.', true);
+        return;
+      }
+      const submittedDate = new Date(draft.scheduledAt);
+      if (!Number.isFinite(submittedDate.getTime()) || submittedDate.getTime() <= Date.now()) {
+        setStatus('Choisissez une date et une heure futures pour modifier le rendez-vous.', true);
+        return;
+      }
+      if (uncertainCareVisitUpdates.has(visitId) && !window.confirm(window.generationLiaisonTranslate('La modification précédente n’a pas été confirmée. Avez-vous actualisé et vérifié la liste avant de continuer ?'))) return;
+      const submitted = { ...draft };
+      const revision = careSessionRevision;
+      const identity = currentCareSessionIdentity();
+      const save = {};
+      const current = () => revision === careSessionRevision && identity === currentCareSessionIdentity() && careVisitSaves.get(visitId) === save;
+      careVisitSaves.set(visitId, save);
       button.disabled = true;
+      let submittedUpdate = null;
+      let saved = false;
       try {
-        await adminRequest(`/api/admin/care-visits/${encodeURIComponent(visitId)}`, {
+        const overview = await adminRequest('/api/admin/overview');
+        if (!current()) return;
+        if (!overview.permissions?.full) {
+          clearCareVisitDrafts();
+          setStatus('Ce rendez-vous n’est plus modifiable. Actualisez la liste.', true);
+          return;
+        }
+        const visit = overview.careVisits.find(item => item.id === visitId);
+        if (!careVisitEditable(visit)) {
+          careVisitDrafts.delete(visitId);
+          renderVisits(overview.careVisits);
+          setStatus('Ce rendez-vous n’est plus modifiable. Actualisez la liste.', true);
+          return;
+        }
+        renderVisits(overview.careVisits);
+        if (!(visit.professionals || []).some(option => option.id === submitted.assignedUserId)) {
+          const latestDraft = careVisitDrafts.get(visitId);
+          if (latestDraft && latestDraft.assignedUserId === submitted.assignedUserId) {
+            latestDraft.assignedUserId = '';
+            latestDraft.revision++;
+          }
+          setStatus('L’intervenant choisi n’est plus disponible. Choisissez un autre intervenant.', true);
+          return;
+        }
+        const latest = careVisitSnapshot(visit);
+        if (careVisitChanged(submitted.base, latest)) {
+          const status = window.generationLiaisonTranslate({
+            pending: 'En attente de l’intervenant', accepted: 'Accepté et planifié',
+            declined: 'Refusé', cancelled: 'Annulé'
+          }[visit.acceptanceStatus] || visit.acceptanceStatus);
+          const prompt = window.generationLiaisonTranslate('Ce rendez-vous a changé depuis votre saisie : {date} · {professional} · {status}. Voulez-vous quand même enregistrer vos modifications ?')
+            .replace(/\{(date|professional|status)\}/g, (_, key) => ({
+              date: formatDate(visit.scheduledAt), professional: visit.professionalName, status
+            })[key]);
+          if (!window.confirm(prompt)) return;
+        }
+        const submittedTime = new Date(submitted.scheduledAt).toISOString();
+        if (!uncertainCareVisitUpdates.has(visitId) &&
+            ['accepted', 'pending'].includes(visit.acceptanceStatus) &&
+            submittedTime === new Date(visit.scheduledAt).toISOString() &&
+            submitted.assignedUserId.toLowerCase() === visit.assignedUserId.toLowerCase()) {
+          setStatus('Aucune modification envoyée. Actualisez pour vérifier le rendez-vous.');
+          return;
+        }
+        submittedUpdate = {
+          recipient: visit.recipientName,
+          professional: visit.professionals.find(option => option.id === submitted.assignedUserId).name,
+          scheduledAt: submittedTime
+        };
+        const result = await adminRequest(`/api/admin/care-visits/${encodeURIComponent(visitId)}`, {
           method: 'PATCH',
           body: {
-            scheduledAt: new Date(scheduledAt).toISOString(),
-            assignedUserId
+            scheduledAt: submittedTime,
+            assignedUserId: submitted.assignedUserId,
+            expectedVisit: { scheduledAt: latest.scheduledAt, assignedUserId: latest.assignedUserId, acceptanceStatus: latest.acceptanceStatus }
           }
         });
-        setStatus('Rendez-vous modifié.');
-        await loadOverview();
+        if (!current()) return;
+        saved = true;
+        uncertainCareVisitUpdates.delete(visitId);
+        const savedRow = [...document.querySelectorAll('#visits-body tr[data-care-visit-id]')].find(row => row.dataset.careVisitId === visitId);
+        if (savedRow) renderUncertainCareVisitUpdate(savedRow, visitId);
+        const latestDraft = careVisitDrafts.get(visitId);
+        if (latestDraft?.revision === submitted.revision) careVisitDrafts.delete(visitId);
+        else if (latestDraft) latestDraft.base = {
+          scheduledAt: new Date(submitted.scheduledAt).toISOString(),
+          assignedUserId: submitted.assignedUserId,
+          status: visit.status,
+          acceptanceStatus: result?.acceptanceStatus || 'pending'
+        };
+        const refreshed = await loadOverview();
+        if (!current()) return;
+        const confirmation = window.generationLiaisonTranslate(result?.updated === false
+          ? 'Rendez-vous inchangé ; son statut est conservé.' : 'Rendez-vous modifié.');
+        const warning = refreshed ? '' : ` ${window.generationLiaisonTranslate('Le tableau de bord n’a pas pu être actualisé. Utilisez Actualiser pour vérifier la liste.')}`;
+        setStatus(confirmation + warning, !refreshed, false);
       } catch (error) {
-        setStatus(window.generationLiaisonTranslateError(error.message, 'Impossible de modifier le rendez-vous.'), true, false);
-        button.disabled = false;
+        if (!current()) return;
+        const latest = careVisitsLatest.find(visit => visit.id === visitId);
+        if (submittedUpdate && !saved && careVisitEditable(latest) && (!Number.isInteger(error?.status) || error.status >= 500 || error.status === 408 || error.status === 429)) {
+          uncertainCareVisitUpdates.set(visitId, submittedUpdate);
+          const row = [...document.querySelectorAll('#visits-body tr[data-care-visit-id]')].find(item => item.dataset.careVisitId === visitId);
+          if (row) renderUncertainCareVisitUpdate(row, visitId);
+          setStatus('La modification n’a pas pu être confirmée. Actualisez et vérifiez la liste avant de réessayer.', true);
+        } else {
+          setStatus(window.generationLiaisonTranslateError(error?.message, 'Impossible de modifier le rendez-vous.'), true, false);
+        }
+      } finally {
+        if (current() && careVisitSaves.get(visitId) === save) {
+          careVisitSaves.delete(visitId);
+          button.disabled = false;
+          renderVisits(careVisitsLatest);
+        }
       }
     }
 
@@ -3641,6 +4118,9 @@
     }
 
     window.addEventListener('generationliaisonlanguagechange', () => {
+      renderUncertainCareVisit();
+      document.querySelectorAll('#bookings-body tr[data-booking-id]').forEach(row => renderUncertainBooking(row, row.dataset.bookingId));
+      document.querySelectorAll('#visits-body tr[data-care-visit-id]').forEach(row => renderUncertainCareVisitUpdate(row, row.dataset.careVisitId));
       renderAccountingCharts(accountingChartState.months, accountingChartState.loading);
       if (!adminCan('accounts')) return;
       return Promise.all([
@@ -3950,14 +4430,30 @@
       } finally { button.disabled = false; }
     });
 
+    let overviewRequestRevision = 0;
+    let overviewForeground = null;
     async function loadOverview({ quiet = false } = {}) {
+      const sessionIdentity = currentCareSessionIdentity();
+      const sessionRevision = careSessionRevision;
+      if (overviewForeground && (overviewForeground.identity !== sessionIdentity || overviewForeground.sessionRevision !== sessionRevision)) {
+        overviewForeground = null;
+      }
+      if (quiet && overviewForeground) return false;
+      const requestRevision = ++overviewRequestRevision;
+      const current = () => requestRevision === overviewRequestRevision &&
+        sessionRevision === careSessionRevision && sessionIdentity === currentCareSessionIdentity();
+      let foreground;
       if (!quiet) {
         renderAccountingCounter(null);
         renderAccountingCharts(null, true);
         setStatus('Chargement du tableau de bord…');
+        foreground = overviewForeground || { identity: sessionIdentity, sessionRevision, count: 0 };
+        foreground.count++;
+        overviewForeground = foreground;
       }
       try {
         const result = await adminRequest('/api/admin/overview');
+        if (!current()) return false;
         adminPermissions = result.permissions;
         renderStats(result.summary);
         renderAccountingCounter(result.summary.tabletTransactionRecords);
@@ -3968,21 +4464,32 @@
           renderCareSelectors(result);
           renderVisits(result.careVisits);
           renderRedEvaluations(result.redEvaluations || []);
+        } else {
+          clearCareVisitDrafts();
+          clearBookingUpdates();
         }
         renderAccounts(result.accounts, result.limits, { sales: result.summary.tabletSales, rentals: result.summary.tabletRentals }, result.summary.accountClosures);
         renderAdminMonthlyStatistics(result.monthlyStatistics);
         if (adminCan('full')) {
           await loadSiteMonitor();
+          if (!current()) return false;
           await loadResourceCapacity();
+          if (!current()) return false;
           await loadAssistantHandoffs();
+          if (!current()) return false;
           await loadExternalPros();
+          if (!current()) return false;
         }
         if (adminCan('accounts')) {
           await loadSeniorLinkRequests();
+          if (!current()) return false;
           await loadSeniorLinkRemovals();
+          if (!current()) return false;
           await loadAccountClosureRequests();
+          if (!current()) return false;
         }
         await loadEstablishments();
+        if (!current()) return false;
         document.querySelectorAll('#establishments-body tr').forEach(row => disableAdminControls(row.lastElementChild, 'accounts'));
         applyAdminPermissions();
         if (!quiet) {
@@ -3990,10 +4497,13 @@
         }
         return true;
       } catch (error) {
+        if (!current()) return false;
         renderAccountingCounter(null);
         renderAccountingCharts(null);
         setStatus(window.generationLiaisonTranslateError(error.message, 'Impossible de charger le tableau de bord.'), true, false);
         return false;
+      } finally {
+        if (foreground && --foreground.count === 0 && overviewForeground === foreground) overviewForeground = null;
       }
     }
 
@@ -4930,8 +5440,28 @@
       }
     });
 
+    function hasUnfinishedAppointments() {
+      if (adminView.hidden || !adminCan('full') || !adminSessionToken() || !sessionStorage.getItem(ADMIN_CODE_KEY)) return false;
+      const edits = [...careVisitDrafts.values()].some(draft =>
+        draft.scheduledAt !== localDateTimeValue(draft.base.scheduledAt) || draft.assignedUserId !== draft.base.assignedUserId);
+      const creation = ['care-recipient', 'care-professional', 'care-datetime', 'care-type'].some(id => document.getElementById(id).value.trim());
+      const duration = document.getElementById('care-duration').value.trim();
+      return Boolean(edits || creation || duration === '' || Number(duration) !== 30 || uncertainCareVisit ||
+        uncertainCareVisitUpdates.size || careVisitSaves.size || [...bookingActionDrafts.values()].some(draft => draft.action) ||
+        uncertainBookingUpdates.size || pendingBookingUpdates.size ||
+        document.getElementById('care-visit-form').querySelector('button[type="submit"]').disabled);
+    }
+
+    function warnBeforeLeavingCareVisits(event) {
+      if (!hasUnfinishedAppointments()) return;
+      event.preventDefault();
+      event.returnValue = '';
+    }
+    window.addEventListener('beforeunload', warnBeforeLeavingCareVisits);
     document.getElementById('refresh-button').addEventListener('click', () => { void actualiserVueAdmin(); });
     document.getElementById('care-visit-form').addEventListener('submit', createCareVisit);
+    document.getElementById('care-visit-form').addEventListener('input', () => { careDraftRevision++; });
+    document.getElementById('care-visit-form').addEventListener('change', () => { careDraftRevision++; });
     document.getElementById('assistant-toggle-button').addEventListener('click', async event => {
       const button = event.currentTarget;
       const enabled = button.dataset.enabled !== 'true';
@@ -4951,6 +5481,8 @@
       }
     });
     document.getElementById('logout-button').addEventListener('click', async () => {
+      if (hasUnfinishedAppointments() && !window.confirm(window.generationLiaisonTranslate('Des rendez-vous ont une saisie en cours ou un résultat non confirmé. Vous déconnecter effacera ces brouillons et avertissements. Continuer ?'))) return;
+      resetCareSession();
       clearInterval(overviewRefreshTimer);
       overviewRefreshTimer = null;
       localLostDemoCheckRevision++;

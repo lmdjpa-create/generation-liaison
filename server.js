@@ -1,5 +1,6 @@
 const express = require('express');
 const cors = require('cors');
+const { createIpRateLimiter } = require('./request-protection');
 const path = require('path');
 const { createHash, randomBytes, randomUUID, timingSafeEqual } = require('node:crypto');
 const { databaseCapacity, readContainerMemory } = require('./resource-capacity');
@@ -60,6 +61,11 @@ const {
 require('dotenv').config();
 
 const app = express();
+const trustProxyHops = process.env.TRUST_PROXY_HOPS === undefined ? '0' : process.env.TRUST_PROXY_HOPS;
+if (!/^[0-5]$/.test(trustProxyHops)) {
+  throw new Error('TRUST_PROXY_HOPS must be an integer between 0 and 5.');
+}
+app.set('trust proxy', Number(trustProxyHops));
 const SENIOR_GENERATIVE_CHAT_ENABLED = false;
 if (process.env.LOST_PERSON_REAL_FEATURE_ENABLED === 'true') {
   console.error('La localisation Android en arrière-plan et les alertes externes restent désactivées malgré la configuration.');
@@ -107,7 +113,44 @@ const weatherService = createWeatherService({ apiKey: process.env.VISUAL_CROSSIN
 const weatherRequestTimes = new Map();
 const residentLoginTimes = new Map();
 
-app.use(cors());
+const allowedOrigins = new Set((process.env.CORS_ALLOWED_ORIGINS === undefined
+  ? 'https://generation-liaison.fr,https://www.generation-liaison.fr,https://generation-liaison.onrender.com,capacitor://localhost,http://localhost,http://localhost:3000,http://127.0.0.1:3000'
+  : process.env.CORS_ALLOWED_ORIGINS).split(',').map(origin => origin.trim()).filter(Boolean));
+const production = process.env.NODE_ENV === 'production';
+const quotaMultiplier = production ? 1 : process.env.NODE_ENV === 'test' ? 1000 : 10;
+const limitMessage = 'Trop de requêtes. Réessayez plus tard.';
+const apiLimiter = createIpRateLimiter({ limit: 600 * quotaMultiplier, windowMs: 60_000, message: limitMessage });
+const authLimiters = {
+  '/api/auth/login': createIpRateLimiter({ limit: 30 * quotaMultiplier, windowMs: 60_000, message: limitMessage }),
+  '/api/auth/register': createIpRateLimiter({ limit: 10 * quotaMultiplier, windowMs: 60_000, message: limitMessage }),
+  '/api/auth/password-reset/request': createIpRateLimiter({ limit: 5 * quotaMultiplier, windowMs: 60_000, message: limitMessage })
+};
+
+app.use((req, res, next) => {
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('X-Frame-Options', 'SAMEORIGIN');
+  res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.set('Permissions-Policy', 'camera=(self), geolocation=(self), microphone=(self)');
+  res.vary('Origin');
+  if (production) res.set('Strict-Transport-Security', 'max-age=31536000');
+  next();
+});
+app.use(cors({
+  origin: (origin, callback) => callback(null, !origin || allowedOrigins.has(origin)),
+  preflightContinue: true
+}));
+app.use((req, res, next) => {
+  const requestPath = req.path.toLowerCase().replace(/\/$/, '');
+  if (!requestPath.startsWith('/api/') || requestPath === '/api/status') return next();
+  return apiLimiter(req, res, () => {
+    const limiter = authLimiters[requestPath];
+    return limiter ? limiter(req, res, next) : next();
+  });
+});
+app.use((req, res, next) => {
+  if (req.method === 'OPTIONS' && res.get('Access-Control-Allow-Origin')) return res.sendStatus(204);
+  return next();
+});
 app.use((req, res, next) => {
   if (req.path.startsWith('/api/') && !req.path.startsWith('/api/admin/site-monitor') &&
       !(req.path === '/api/weather' && !process.env.VISUAL_CROSSING_API_KEY)) {
@@ -4569,7 +4612,7 @@ app.patch('/api/admin/care-visits/:visitId', requireAuth, requireAdmin, async (r
   if (!uuidPattern.test(req.params.visitId)) {
     return res.status(400).json({ error: 'Identifiant de rendez-vous invalide.' });
   }
-  const { scheduledAt, assignedUserId } = req.body || {};
+  const { scheduledAt, assignedUserId, expectedVisit } = req.body || {};
   if (scheduledAt === undefined && assignedUserId === undefined) {
     return res.status(400).json({ error: 'Indiquez le nouvel horaire ou l’intervenant.' });
   }
@@ -4583,13 +4626,22 @@ app.patch('/api/admin/care-visits/:visitId', requireAuth, requireAdmin, async (r
       (typeof assignedUserId !== 'string' || !uuidPattern.test(assignedUserId))) {
     return res.status(400).json({ error: 'Sélectionnez un intervenant valide.' });
   }
+  if (expectedVisit !== undefined &&
+      (!expectedVisit || typeof expectedVisit !== 'object' || Array.isArray(expectedVisit) ||
+       typeof expectedVisit.scheduledAt !== 'string' ||
+       !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(expectedVisit.scheduledAt) ||
+       !Number.isFinite(Date.parse(expectedVisit.scheduledAt)) ||
+       typeof expectedVisit.assignedUserId !== 'string' || !uuidPattern.test(expectedVisit.assignedUserId) ||
+       !['pending', 'accepted', 'declined', 'cancelled'].includes(expectedVisit.acceptanceStatus))) {
+    return res.status(400).json({ error: 'Les données attendues du rendez-vous sont invalides.' });
+  }
 
   let client;
   try {
     client = await pool.connect();
     await client.query('BEGIN');
     const { rows: currentRows } = await client.query(
-      `SELECT visit.id, visit.organization_id, visit.recipient_id, visit.assigned_user_id, visit.scheduled_at,
+      `SELECT visit.id, visit.organization_id, visit.recipient_id, visit.assigned_user_id, visit.scheduled_at, visit.acceptance_status,
               visit.visit_type, recipient.name AS recipient_name, recipient.senior_id,
               senior_account.id AS senior_user_id,
               organization.coordinator_user_id
@@ -4612,6 +4664,13 @@ app.patch('/api/admin/care-visits/:visitId', requireAuth, requireAdmin, async (r
       await client.query('ROLLBACK');
       return res.status(404).json({ error: 'Rendez-vous introuvable, terminé ou non modifiable.' });
     }
+    if (expectedVisit &&
+        (Date.parse(expectedVisit.scheduledAt) !== new Date(currentVisit.scheduled_at).getTime() ||
+         expectedVisit.assignedUserId.toLowerCase() !== currentVisit.assigned_user_id.toLowerCase() ||
+         expectedVisit.acceptanceStatus !== currentVisit.acceptance_status)) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Le rendez-vous a changé. Actualisez la liste avant de réessayer.' });
+    }
     const targetUserId = assignedUserId ?? currentVisit.assigned_user_id;
     const { rows: members } = await client.query(
       `SELECT user_account.id
@@ -4627,6 +4686,12 @@ app.patch('/api/admin/care-visits/:visitId', requireAuth, requireAdmin, async (r
     if (!members[0]) {
       await client.query('ROLLBACK');
       return res.status(400).json({ error: 'L’intervenant doit être actif et membre de la même équipe.' });
+    }
+    if (['accepted', 'pending'].includes(currentVisit.acceptance_status) &&
+        targetUserId.toLowerCase() === currentVisit.assigned_user_id.toLowerCase() &&
+        (scheduledAt === undefined || Date.parse(scheduledAt) === new Date(currentVisit.scheduled_at).getTime())) {
+      await client.query('COMMIT');
+      return res.json({ visitId: currentVisit.id, updated: false, acceptanceStatus: currentVisit.acceptance_status });
     }
     await client.query(
       `UPDATE planning_visits
@@ -4732,9 +4797,12 @@ app.patch('/api/admin/service-bookings/:bookingId', requireAuth, requireAdmin, a
   if (!uuidPattern.test(req.params.bookingId)) {
     return res.status(400).json({ error: 'Identifiant de rendez-vous invalide.' });
   }
-  const { status } = req.body || {};
+  const { status, expectedStatus } = req.body || {};
   if (!['confirmed', 'completed', 'cancelled'].includes(status)) {
     return res.status(400).json({ error: 'Choisissez un statut de rendez-vous valide.' });
+  }
+  if (expectedStatus !== undefined && !['requested', 'confirmed'].includes(expectedStatus)) {
+    return res.status(400).json({ error: 'Le statut attendu du rendez-vous est invalide.' });
   }
 
   let client;
@@ -4766,6 +4834,10 @@ app.patch('/api/admin/service-bookings/:bookingId', requireAuth, requireAdmin, a
     if (!booking) {
       await client.query('ROLLBACK');
       return res.status(404).json({ error: 'Rendez-vous introuvable.' });
+    }
+    if (expectedStatus !== undefined && booking.status !== expectedStatus) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Le statut du rendez-vous a changé. Actualisez la liste avant de réessayer.' });
     }
     const allowed =
       (status === 'confirmed' && booking.status === 'requested') ||

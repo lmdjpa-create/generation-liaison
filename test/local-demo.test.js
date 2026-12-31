@@ -107,8 +107,9 @@ test('fictional location scenario is limited to demo caregivers and directors wi
     for (const [role, screen, userRole] of [['aidant', 'aidant', 'aidant'], ['guardian', 'aidant', 'aidant'], ['establishment', 'establishment', 'establishment']]) {
       await page.click(`[data-role="${role}"]`);
       await page.wait(`location.pathname === '/app-mobile.html' && typeof connectedUser !== 'undefined' && connectedUser?.role === '${userRole}'`);
-      await page.wait(`document.querySelector('#screen-${screen} .local-location-demo-link:not([hidden])')?.getClientRects().length > 0`);
-      await page.click(`#screen-${screen} .local-location-demo-link`);
+      assert.equal(await page.evaluate(`document.querySelector('#screen-${screen} .local-location-demo-link')`), null);
+      assert.ok(await page.evaluate(`document.querySelector('#screen-${screen} .real-location-link') !== null`));
+      await page.evaluate("location.assign('/demo-locale.html#retrouver-personne')");
       await page.wait("location.pathname === '/demo-locale.html' && !document.getElementById('location-preview').hidden");
       assert.match(await page.text('#location-preview'), /Aucun GPS, suivi, carte réelle/);
       await page.evaluate(`window.locationRequests = [];
@@ -246,47 +247,15 @@ test('location demo hash navigation opens and closes without reloading', {
   }
 });
 
-test('location demo links require a verified demo session and an eligible account', {
-  skip: !browserPath || process.env.LOCAL_DEMO_TEST !== 'true', timeout: 60000
-}, async () => {
-  const browser = await launchBrowser();
-  try {
-    const page = await browser.page('http://127.0.0.1:3081/demo-locale.html', "document.readyState === 'complete'");
-    await page.click('[data-role="aidant"]');
-    await page.wait("location.pathname === '/app-mobile.html' && document.querySelector('#screen-aidant .local-location-demo-link:not([hidden])')?.getClientRects().length > 0");
-    const isHidden = () => page.evaluate("document.querySelector('#screen-aidant .local-location-demo-link').hidden");
-    await page.evaluate(`window.savedDemoVerification = window.localDemoVerification;
-      window.localDemoVerification = Promise.resolve(false);
-      initialiserLocalisationFictive(connectedUser)`);
-    assert.equal(await isHidden(), true);
-    await page.evaluate('window.localDemoVerification = window.savedDemoVerification');
-    await page.evaluate(`window.localDemoVerification = new Promise(resolve => { window.resolveDemoCheck = resolve; });
-      window.pendingDemoCheck = initialiserLocalisationFictive(connectedUser);
-      void 0`);
-    await page.evaluate(`(async () => {
-      await initialiserLocalisationFictive({ ...connectedUser, isActive: false });
-      window.resolveDemoCheck(true);
-      await window.pendingDemoCheck;
-      window.localDemoVerification = window.savedDemoVerification;
-    })()`);
-    assert.equal(await isHidden(), true);
-    for (const change of [
-      "{ email: 'autre@example.test' }",
-      '{ isActive: false }',
-      '{ passwordChangeRequired: true }',
-      "{ isLegalGuardian: true, guardianVerificationStatus: 'pending' }"
-    ]) {
-      await page.evaluate(`initialiserLocalisationFictive({ ...connectedUser, ...${change} })`);
-      assert.equal(await isHidden(), true);
-    }
-    await page.evaluate('initialiserLocalisationFictive(connectedUser)');
-    assert.equal(await isHidden(), false);
-    const otherTab = await browser.page('http://127.0.0.1:3081/demo-locale.html', "document.readyState === 'complete'");
-    await otherTab.click('[data-role="senior"]');
-    await page.wait("document.querySelector('#screen-aidant .local-location-demo-link').hidden");
-  } finally {
-    await browser.close();
+test('real location links remain while fictional location links are absent from account screens', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  for (const [start, end] of [['<div id="screen-establishment"', '<div id="screen-aidant"'],
+    ['<div id="screen-aidant"', '<div id="screen-pro"']]) {
+    const section = source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
+    assert.match(section, /class="public-agenda-link real-location-link"/);
+    assert.doesNotMatch(section, /class="[^"]*local-location-demo-link/);
   }
+  assert.ok(fs.existsSync(path.join(__dirname, '..', 'demo-locale.html')));
 });
 
 test('fictional manual search survives unrelated changes and cannot stop a newly arrived request', {
@@ -296,8 +265,8 @@ test('fictional manual search survives unrelated changes and cannot stop a newly
   try {
     const page = await browser.page('http://127.0.0.1:3081/demo-locale.html', "document.readyState === 'complete'");
     await page.click('[data-role="aidant"]');
-    await page.wait("location.pathname === '/app-mobile.html' && document.querySelector('#screen-aidant .local-location-demo-link:not([hidden])')?.getClientRects().length > 0");
-    await page.click('#screen-aidant .local-location-demo-link');
+    await page.wait("location.pathname === '/app-mobile.html' && connectedUser?.role === 'aidant'");
+    await page.evaluate("location.assign('/demo-locale.html#retrouver-personne')");
     await page.wait("location.pathname === '/demo-locale.html' && !document.getElementById('location-preview').hidden");
     await page.click('#location-start-search');
     await page.wait("!document.getElementById('location-simulate').hidden && !document.getElementById('location-simulate').disabled");
@@ -420,10 +389,11 @@ test('fictional senior requests stay in the simulation without caregiver or dire
       await page.evaluate("location.assign('/demo-locale.html')");
       await page.wait("location.pathname === '/demo-locale.html' && !!document.querySelector('[data-role]')");
       await page.click(`[data-role="${role}"]`);
-      await page.wait(`location.pathname === '/app-mobile.html' && document.querySelector('#screen-${screen} .local-location-demo-link')?.hidden === false`);
+      await page.wait(`location.pathname === '/app-mobile.html' && document.querySelector('#screen-${screen} .real-location-link')`);
+      assert.equal(await page.evaluate(`document.querySelector('#screen-${screen} .local-location-demo-link')`), null);
       assert.equal(await page.evaluate(`document.querySelector('#screen-${screen} .local-location-demo-alert')`), null);
     }
-    await page.click('#screen-establishment .local-location-demo-link');
+    await page.evaluate("location.assign('/demo-locale.html#retrouver-personne')");
     await page.wait("location.pathname === '/demo-locale.html' && document.getElementById('location-preview')?.hidden === false");
     assert.equal(await page.evaluate("document.getElementById('location-alert-indicator').hidden"), false);
     await page.click('#location-stop');
@@ -571,8 +541,8 @@ test('demo admin observes a senior request and caregiver closure in separate tab
     await person.evaluate("location.assign('/demo-locale.html')");
     await person.wait("location.pathname === '/demo-locale.html' && !!document.querySelector('[data-role=\"aidant\"]')");
     await person.click('[data-role="aidant"]');
-    await person.wait("location.pathname === '/app-mobile.html' && document.querySelector('#screen-aidant .local-location-demo-link:not([hidden])')?.getClientRects().length > 0");
-    await person.click('#screen-aidant .local-location-demo-link');
+    await person.wait("location.pathname === '/app-mobile.html' && connectedUser?.role === 'aidant'");
+    await person.evaluate("location.assign('/demo-locale.html#retrouver-personne')");
     await person.wait("location.pathname === '/demo-locale.html' && document.getElementById('location-preview')?.hidden === false");
     await person.click('#location-stop');
     await admin.wait("document.getElementById('admin-local-lost-status').textContent.includes('terminée ou le choix fictif a été retiré')");

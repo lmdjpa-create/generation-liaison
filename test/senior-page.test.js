@@ -2389,22 +2389,24 @@ test('birthday form submits the birth date and keeps it when saving fails', asyn
     'birthday-date': { value: '1950-02-28' },
     'birthday-calendar-details': { open: true },
     'birthday-picker-year': { disabled: false },
-    'birthday-message': { textContent: '' }
+    'birthday-view-date': { hidden: true },
+    'birthday-message': { textContent: '', dataset: {} }
   };
   const birthdayButton = { disabled: false };
   const context = {
-    calendarRevision: 0,
+    calendarRevision: 0, calendarSessionRevision: 0, uncertainBirthday: null, birthdayDraftRevision: 0,
     document: { getElementById: id => nodes[id] },
     planningRequest: async (url, options) => {
       submitted = { url, options };
       if (fail) throw new Error('Erreur de sauvegarde');
+      return { id: 'saved' };
     },
     definirMessageFormulaireAgenda: (element, text) => { element.textContent = text; },
     afficherErreurFormulaireAgenda: (element, error, fallback) => { element.textContent = error.message || fallback; },
     chargerCalendrier: () => { refreshCount++; },
     actualiserJourAnniversaire() {}
   };
-  vm.runInNewContext(extract("        document.getElementById('birthday-form').addEventListener", "        document.getElementById('planning-next-day')"), context);
+  vm.runInNewContext(extract("        document.getElementById('birthday-form').addEventListener('submit'", "        document.getElementById('planning-next-day')"), context);
   await handler({ preventDefault() {} });
   assert.equal(submitted.url, '/api/agenda/birthdays');
   assert.equal(submitted.options.body.name, 'Alice');
@@ -2668,7 +2670,7 @@ test('agenda shows the selected day and keeps explanations and Google controls a
 test('day view displays only the selected day and preserves week and month views', () => {
   const elements = new Map();
   const node = () => ({
-    children: [], attrs: {}, hidden: false, classList: { add() {} },
+    children: [], attrs: {}, dataset: {}, hidden: false, classList: { add() {} },
     replaceChildren(...items) { this.children = items; },
     append(...items) { this.children.push(...items); },
     setAttribute(name, value) { this.attrs[name] = value; },
@@ -2680,7 +2682,7 @@ test('day view displays only the selected day and preserves week and month views
   };
   const context = {
     calendarDate: '2026-03-29',
-    calendarView: 'day',
+    calendarView: 'day', calendarSessionRevision: 0, calendarPendingDeletions: new Map(), calendarUncertainDeletions: new Map(),
     calendarEvents: [
       { kind: 'personal', id: 'personal', title: 'Médecin', scheduledAt: '2026-03-29T08:00:00Z', durationMinutes: 30 },
       { kind: 'directory', title: 'En attente', status: 'pending', scheduledAt: '2026-03-29T10:00:00Z', durationMinutes: 30 },
@@ -2700,7 +2702,9 @@ test('day view displays only the selected day and preserves week and month views
     'globalThis.render = renderCalendar; globalThis.setView = definirVueCalendrier; globalThis.today = () => calendarEventDate(new Date());', context
   );
   context.setView('day');
+  element('calendar-title').dataset.agendaFormTranslation = 'Agenda';
   context.render();
+  assert.equal(element('calendar-title').dataset.agendaFormTranslation, undefined);
   assert.equal(element('calendar-scroll').hidden, true);
   assert.equal(element('calendar-week-summary').hidden, true);
   assert.match(element('calendar-title').textContent, /29 mars 2026/);
@@ -2753,7 +2757,7 @@ test('day view displays only the selected day and preserves week and month views
 test('weekly summary orders authorized events by Paris day and time', () => {
   const elements = new Map();
   const node = () => ({
-    children: [], attrs: {}, hidden: false, classList: { add() {} },
+    children: [], attrs: {}, dataset: {}, hidden: false, classList: { add() {} },
     replaceChildren(...items) { this.children = items; },
     append(...items) { this.children.push(...items); },
     setAttribute(name, value) { this.attrs[name] = value; },
@@ -2764,7 +2768,7 @@ test('weekly summary orders authorized events by Paris day and time', () => {
     return elements.get(id);
   };
   const context = {
-    calendarDate: '2026-03-29', calendarView: 'week',
+    calendarDate: '2026-03-29', calendarView: 'week', calendarSessionRevision: 0, calendarPendingDeletions: new Map(), calendarUncertainDeletions: new Map(),
     calendarEvents: [
       { kind: 'visit', title: 'Dernier', scheduledAt: '2026-03-29T10:00:00Z', durationMinutes: 30 },
       { kind: 'directory', title: 'À confirmer', status: 'pending', scheduledAt: '2026-03-29T08:00:00Z', durationMinutes: 30 },
@@ -2821,10 +2825,13 @@ test('weekly summary is cleared while the agenda reloads and remains hidden on f
     'globalThis.loadCalendar = chargerCalendrier;', context
   );
   const loading = context.loadCalendar();
+  assert.equal(element('calendar-title').textContent, 'Agenda');
+  assert.equal(element('calendar-title').dataset.agendaFormTranslation, 'Agenda');
   assert.equal(element('calendar-week-summary').hidden, true);
   assert.deepEqual(element('calendar-week-summary-content').children, []);
   rejectRequest(new Error('Connexion indisponible'));
   await loading;
+  assert.equal(element('calendar-title').textContent, 'Agenda');
   assert.equal(element('calendar-week-summary').hidden, true);
   assert.equal(element('calendar-message').textContent, 'Connexion indisponible');
 });

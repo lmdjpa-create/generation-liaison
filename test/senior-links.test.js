@@ -87,6 +87,7 @@ before(async () => {
     }
   };
   process.env.DATABASE_URL = 'postgresql://isolated-test';
+  process.env.NODE_ENV = 'test';
   process.env.LOST_PERSON_REAL_FEATURE_ENABLED = 'true';
   process.env.ADMIN_EMAILS = 'admin@example.test,chat-admin@example.test,photo-admin@example.test,monitor-admin@example.test,establishment-admin@example.test,establishment-admin-2@example.test,care-admin@example.test,closure-admin@example.test,access-admin@example.test,account-manager-admin@example.test,provision-admin@example.test,overview-admin@example.test,broadcast-admin@example.test,tablet-admin@example.test,tablet-details-admin@example.test';
   process.env.ADMIN_ACCESS_CODE = adminCode;
@@ -122,7 +123,12 @@ before(async () => {
     sentTabletMails.push({ email, details });
   };
   const app = require('../server');
-  server = app.listen(0);
+  const testApp = require('express')();
+  for (const file of ['app-mobile.html', 'language.js']) {
+    testApp.get(`/${file}`, (req, res) => res.sendFile(file, { root: path.resolve(__dirname, '..') }));
+  }
+  testApp.use(app);
+  server = testApp.listen(0);
   await new Promise(resolve => server.once('listening', resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
 });
@@ -5783,12 +5789,19 @@ async function verifyPublicOutingSaved(t, role) {
   assert.equal(await page.evaluate("document.getElementById('personal-event-start').value"),
     role === 'senior' ? '2099-07-15T05:30' : '2099-07-15T14:30');
   assert.equal(await page.evaluate("document.getElementById('personal-event-duration').value"), '90');
+  await page.click('#personal-event-date-button');
+  assert.equal(await page.evaluate("document.activeElement.getAttribute('aria-pressed')"), 'true');
+  assert.equal(await page.evaluate("document.activeElement.textContent"), '15');
+  await page.pressKey('Escape', 27);
+  assert.equal(await page.evaluate("document.getElementById('personal-event-datepicker').hidden"), true);
+  assert.equal(await page.evaluate("document.activeElement.id"), 'personal-event-date-button');
   assert.equal(await page.evaluate("document.getElementById('personal-event-reminder').value"), '60');
   await page.evaluate("document.getElementById('personal-event-reminder').value = '120'");
   assert.equal((await request(calendar, { user })).data.events.length, 0);
   assert.equal(await page.evaluate("document.getElementById('agenda-calendar-details').open"), false);
   await page.click('#personal-event-form button[type=submit]');
   await page.wait("document.getElementById('personal-event-message').textContent.includes('Rendez-vous ajouté')", 30000);
+  assert.equal(await page.evaluate("document.getElementById('personal-event-duration').value"), '60');
   await page.wait("document.getElementById('agenda-calendar-details').open && document.getElementById('calendar-selected-day').textContent.includes('Vide-grenier — Auch')", 30000);
   assert.match(await page.text('#calendar-selected-day'), /90 min/);
   const saved = (await request(calendar, { user })).data.events;
@@ -5798,16 +5811,199 @@ async function verifyPublicOutingSaved(t, role) {
   assert.equal(saved[0].durationMinutes, 90);
   assert.equal((await db.query('SELECT reminder_minutes FROM app_personal_events WHERE id = $1', [saved[0].id])).rows[0].reminder_minutes, 120);
   assert.equal((await request(calendar, { user: other })).data.events.length, 0);
+  let expectedEvents = 1;
+  if (role === 'senior') {
+    await page.click('#calendar-week');
+    await page.wait("document.getElementById('calendar-week').getAttribute('aria-pressed') === 'true' && document.getElementById('calendar-selected-day').textContent.includes('Vide-grenier — Auch')");
+    const calendarState = await page.evaluate("({ date: calendarDate, view: calendarView, title: document.getElementById('calendar-title').textContent })");
+    await page.evaluate(`calendarEvents.push({ ...calendarEvents.find(event => event.title === 'Vide-grenier — Auch'), id: 'test-other-event', title: 'Autre rendez-vous' });
+      renderCalendar();
+      window.confirm = text => { window.agendaConfirm = text; return true; };
+      window.originalAgendaFetch = window.fetch;
+      window.fetch = (...args) => {
+        if (String(args[0]).includes('/api/agenda/events/') && args[1]?.method === 'DELETE') {
+          return new Promise((resolve, reject) => { window.rejectAgendaDelete = reject; });
+        }
+        return window.originalAgendaFetch(...args);
+      };
+      const remove = document.querySelector('#calendar-selected-day button[data-personal-event-id]');
+      remove.focus();
+      remove.click();`);
+    assert.match(await page.evaluate('window.agendaConfirm'), /Supprimer ce rendez-vous/);
+    assert.equal(await page.evaluate("document.activeElement.id"), 'calendar-title');
+    assert.equal(await page.evaluate("document.querySelector('#calendar-selected-day button[data-personal-event-id]').getAttribute('aria-busy')"), 'true');
+    assert.equal(await page.text('#calendar-selected-day button[data-personal-event-id]'), 'Suppression en cours…');
+    await page.evaluate('renderCalendar()');
+    assert.equal(await page.evaluate("(() => { const button = document.querySelector('#calendar-selected-day button[data-personal-event-id]'); return button.disabled && button.getAttribute('aria-busy') === 'true' && button.textContent === 'Suppression en cours…'; })()"), true);
+    await page.evaluate("document.querySelector('#calendar-selected-day button[data-personal-event-id=\"test-other-event\"]').focus()");
+    await page.evaluate("window.rejectAgendaDelete(new Error('Réseau interrompu')); window.fetch = window.originalAgendaFetch");
+    await page.wait("document.getElementById('calendar-message').textContent.includes('n’a pas pu être confirmé')");
+    assert.match(await page.text('#calendar-message'), /Réseau interrompu.*Actualiser/);
+    assert.equal(await page.evaluate("document.querySelector('#calendar-selected-day button[data-personal-event-id]').disabled"), false);
+    assert.equal(await page.evaluate("document.activeElement.dataset.personalEventId"), 'test-other-event');
+    assert.equal(await page.evaluate(`(() => {
+      const ack = document.querySelector('#calendar-selected-day button[data-deletion-ack]');
+      const remove = document.querySelector('#calendar-selected-day button[data-personal-event-id="${saved[0].id}"]');
+      return !!ack && ack.getAttribute('aria-describedby') === remove.getAttribute('aria-describedby') &&
+        !!document.getElementById(ack.getAttribute('aria-describedby'));
+    })()`), true);
+    await db.query('UPDATE app_personal_events SET title = $1 WHERE id = $2', ['Vide-grenier actualisé', saved[0].id]);
+    await page.click('#calendar-refresh');
+    await page.wait("document.getElementById('calendar-selected-day').textContent.includes('Vide-grenier actualisé')");
+    assert.deepEqual(await page.evaluate("({ date: calendarDate, view: calendarView, title: document.getElementById('calendar-title').textContent })"), calendarState);
+    assert.equal(await page.evaluate("document.getElementById('calendar-week').getAttribute('aria-pressed')"), 'true');
+    assert.equal(await page.evaluate(`calendarUncertainDeletions.has('${saved[0].id}')`), true);
+    await page.click('#calendar-selected-day button[data-deletion-ack]');
+    assert.equal(await page.evaluate(`calendarUncertainDeletions.has('${saved[0].id}')`), false);
+    assert.equal(await page.evaluate("document.activeElement.id"), 'calendar-title');
+    assert.deepEqual(await page.evaluate("({ date: calendarDate, view: calendarView, title: document.getElementById('calendar-title').textContent })"), calendarState);
+    assert.equal((await request(calendar, { user })).data.events.length, 1);
+    await page.evaluate(`window.fetch = (...args) => {
+      if (String(args[0]).includes('/api/agenda/events/') && args[1]?.method === 'DELETE') {
+        return new Promise((resolve, reject) => { window.rejectAgendaDelete = reject; });
+      }
+      return window.originalAgendaFetch(...args);
+    };
+    document.querySelector('#calendar-selected-day button[data-personal-event-id]').click();
+    document.querySelector('#calendar-grid button[data-calendar-day="2099-07-16"]').focus();
+    window.rejectAgendaDelete(new Error('Connexion interrompue'));`);
+    await page.wait("!!document.querySelector('#calendar-selected-day button[data-deletion-ack]')");
+    assert.equal(await page.evaluate("document.activeElement?.dataset.calendarDay"), '2099-07-16');
+    await page.evaluate("document.querySelector('#calendar-selected-day button[data-deletion-ack]').click()");
+    await page.evaluate(`window.fetch = (...args) => {
+      if (String(args[0]).includes('/api/agenda/events/') && args[1]?.method === 'DELETE')
+        return new Promise((resolve, reject) => { window.rejectDuringRefresh = reject; });
+      if (String(args[0]).includes('/api/planning/calendar?')) {
+        const result = window.originalAgendaFetch(...args);
+        return new Promise((resolve, reject) => { window.releaseCalendarRefresh = () => result.then(resolve, reject); });
+      }
+      return window.originalAgendaFetch(...args);
+    };
+    document.querySelector('#calendar-selected-day button[data-personal-event-id]').click();
+    window.refreshDuringDeletion = chargerCalendrier();
+    window.rejectDuringRefresh(new Error('Connexion interrompue'));`);
+    await page.wait(`calendarUncertainDeletions.has('${saved[0].id}')`);
+    assert.equal(await page.evaluate("document.getElementById('calendar-selected-day').children.length"), 0);
+    assert.ok(await page.evaluate("document.getElementById('calendar-selected-day').dataset.calendarLoading"));
+    await page.evaluate("window.releaseCalendarRefresh()");
+    await page.wait("!!document.querySelector('#calendar-selected-day button[data-deletion-ack]')");
+    assert.equal(await page.evaluate("Boolean(document.getElementById('calendar-selected-day').dataset.calendarLoading)"), false);
+    await page.evaluate(`document.querySelector('#calendar-selected-day button[data-deletion-ack]').click();
+      window.fetch = (...args) => {
+        if (String(args[0]).includes('/api/agenda/events/') && args[1]?.method === 'DELETE')
+          return new Promise((resolve, reject) => { window.rejectAfterFailedRefresh = reject; });
+        if (String(args[0]).includes('/api/planning/calendar?')) return Promise.reject(new Error('Actualisation impossible'));
+        return window.originalAgendaFetch(...args);
+      };
+      document.querySelector('#calendar-selected-day button[data-personal-event-id]').click();
+      window.failedRefresh = chargerCalendrier();`);
+    await page.wait("document.getElementById('calendar-message').textContent.includes('Actualisation impossible')");
+    await page.evaluate("window.rejectAfterFailedRefresh(new Error('Suppression interrompue'))");
+    await page.wait(`calendarUncertainDeletions.has('${saved[0].id}')`);
+    assert.match(await page.text('#calendar-message'), /Actualisation impossible/);
+    assert.equal(await page.evaluate("document.getElementById('calendar-selected-day').children.length"), 0);
+    await page.evaluate("window.fetch = window.originalAgendaFetch");
+    await page.click('#calendar-refresh');
+    await page.wait("!!document.querySelector('#calendar-selected-day button[data-deletion-ack]')");
+    await page.evaluate("document.querySelector('#calendar-selected-day button[data-deletion-ack]').click()");
+    await page.click('#calendar-selected-day button[aria-label="Supprimer le rendez-vous « Vide-grenier actualisé »"]');
+    await page.wait("!document.getElementById('calendar-selected-day').textContent.includes('Vide-grenier actualisé')");
+    assert.equal((await request(calendar, { user })).data.events.length, 0);
+    await page.fill('#personal-event-title', 'Réponse perdue');
+    await page.evaluate(`window.originalAgendaFetch = window.fetch;
+      window.fetch = async (...args) => {
+        const response = await window.originalAgendaFetch(...args);
+        if (String(args[0]).endsWith('/api/agenda/events') && args[1]?.method === 'POST') {
+          window.fetch = window.originalAgendaFetch;
+          throw new Error('Réponse perdue');
+        }
+        return response;
+      };`);
+    await page.click('#personal-event-form button[type=submit]');
+    await page.wait("document.getElementById('personal-event-message').textContent.includes('n’a pas pu être confirmé')");
+    assert.match(await page.text('#personal-event-message'), /15 Juillet 2099/);
+    assert.equal(await page.evaluate("document.getElementById('personal-event-title').value"), 'Réponse perdue');
+    const afterLostResponse = (await request(calendar, { user })).data.events;
+    assert.equal(afterLostResponse.length, 1);
+    assert.ok(afterLostResponse.some(event => event.title === 'Réponse perdue'));
+    await page.evaluate("window.generationLiaisonSetLanguage('en')");
+    assert.equal(await page.text('#personal-event-view-date'), 'View this date in the calendar');
+    assert.match(await page.text('#personal-event-message'), /July 15, 2099/);
+    await page.evaluate("window.generationLiaisonSetLanguage('fr')");
+    await page.evaluate(`window.confirm = text => { window.retryQuestion = text; return false; };
+      window.retryPosts = 0;
+      window.originalAgendaFetch = window.fetch;
+      window.fetch = (...args) => {
+        if (String(args[0]).endsWith('/api/agenda/events') && args[1]?.method === 'POST') window.retryPosts++;
+        return window.originalAgendaFetch(...args);
+      };`);
+    await page.click('#personal-event-form button[type=submit]');
+    assert.match(await page.evaluate('window.retryQuestion'), /vérifié l’agenda/);
+    assert.equal(await page.evaluate('window.retryPosts'), 0);
+    assert.match(await page.text('#personal-event-message'), /15 Juillet 2099/);
+    await page.evaluate(`window.confirm = () => true;
+      window.fetch = (...args) => String(args[0]).endsWith('/api/agenda/events') && args[1]?.method === 'POST'
+        ? new Promise(resolve => { window.releaseRetry = () => resolve(new Response(JSON.stringify({ error: 'Conflict' }), { status: 409, headers: { 'Content-Type': 'application/json' } })); })
+        : window.originalAgendaFetch(...args);`);
+    await page.click('#personal-event-form button[type=submit]');
+    await page.wait("typeof window.releaseRetry === 'function'");
+    assert.match(await page.text('#personal-event-message'), /Enregistrement en cours.*15 Juillet 2099/);
+    await page.evaluate("window.generationLiaisonSetLanguage('en')");
+    assert.match(await page.text('#personal-event-message'), /Saving.*July 15, 2099/);
+    await page.evaluate("window.releaseRetry()");
+    await page.wait("!document.querySelector('#personal-event-form button[type=submit]').disabled");
+    assert.match(await page.text('#personal-event-message'), /July 15, 2099/);
+    assert.equal((await request(calendar, { user })).data.events.length, 1);
+    await page.evaluate("window.generationLiaisonSetLanguage('fr')");
+    await page.evaluate(`document.getElementById('personal-event-date').value = '2099-07-16';
+      actualiserJourRendezVousSaisi();
+      definirVueCalendrier('month');
+      window.fetch = (...args) => String(args[0]).includes('/api/planning/calendar?')
+        ? new Promise((resolve, reject) => { window.rejectCalendarLoad = reject; })
+        : window.originalAgendaFetch(...args);`);
+    await page.click('#personal-event-view-date');
+    assert.equal(await page.text('#calendar-title'), 'Agenda');
+    assert.equal(await page.evaluate('document.activeElement.id'), 'calendar-title');
+    await page.evaluate("window.rejectCalendarLoad(new Error('Connexion indisponible'))");
+    await page.wait("document.getElementById('calendar-message').textContent.includes('Connexion indisponible')");
+    assert.equal(await page.text('#calendar-title'), 'Agenda');
+    await page.evaluate('window.fetch = window.originalAgendaFetch');
+    await page.click('#calendar-refresh');
+    await page.wait("document.getElementById('calendar-selected-day').textContent.includes('Réponse perdue')");
+    assert.equal(await page.evaluate('calendarDate'), '2099-07-15');
+    assert.equal(await page.evaluate('calendarView'), 'month');
+    assert.equal(await page.evaluate("document.getElementById('personal-event-date').value"), '2099-07-16');
+    assert.equal(await page.evaluate("document.getElementById('personal-event-title').value"), 'Réponse perdue');
+    assert.match(await page.text('#personal-event-message'), /15 Juillet 2099/);
+    await page.evaluate(`window.generationLiaisonSetLanguage('en');
+      window.savedCalendarRequest = window.planningRequest;
+      window.planningRequest = (path, options) => path.startsWith('/api/planning/calendar?')
+        ? Promise.resolve({ events: [{ scheduledAt: 'invalid' }] })
+        : window.savedCalendarRequest(path, options);`);
+    await page.click('#calendar-refresh');
+    await page.wait("document.getElementById('calendar-message').textContent === 'Unable to load the calendar.'");
+    assert.equal(await page.evaluate("document.getElementById('calendar-selected-day').children.length"), 0);
+    assert.equal(await page.evaluate("Boolean(document.getElementById('calendar-selected-day').dataset.calendarLoading)"), false);
+    assert.equal(await page.evaluate("document.getElementById('personal-event-title').value"), 'Réponse perdue');
+    assert.match(await page.text('#personal-event-message'), /July 15, 2099/);
+    await page.evaluate("window.planningRequest = window.savedCalendarRequest");
+    await page.click('#calendar-refresh');
+    await page.wait("document.getElementById('calendar-selected-day').textContent.includes('Réponse perdue')");
+    assert.equal(await page.evaluate('calendarDate'), '2099-07-15');
+    assert.equal(await page.evaluate('calendarView'), 'month');
+    expectedEvents = 1;
+  }
   const returned = await browser.page(`${baseUrl}/app-mobile.html#${hash}`,
     "document.getElementById('public-event-offer')?.hidden === false && document.getElementById('screen-agenda')?.classList.contains('active')");
   await returned.viewport(390, 844);
   await returned.reduceMotion();
+  await returned.wait("!document.querySelector('.gl-links-bar').classList.contains('gl-nav-auto-active') && parseFloat(getComputedStyle(document.querySelector('.gl-links-bar')).paddingBottom) === 0");
   await returned.evaluate("window.scrollTo({ top: window.scrollY, behavior: 'instant' })");
   assert.equal(await returned.evaluate("document.getElementById('auth-box').style.display"), 'none');
   await returned.click('#public-event-cancel');
   assert.equal(await returned.evaluate("document.getElementById('public-event-offer').hidden"), true);
   assert.equal(await returned.evaluate('location.hash'), '');
-  assert.equal((await request(calendar, { user })).data.events.length, 1);
+  assert.equal((await request(calendar, { user })).data.events.length, expectedEvents);
   assert.equal((await request(calendar, { user: other })).data.events.length, 0);
 }
 
@@ -5817,6 +6013,277 @@ test('a public outing is confirmed and saved only to the signed-in personal agen
   for (const role of ['senior', 'aidant', 'pro']) {
     await t.test(role, t => verifyPublicOutingSaved(t, role));
   }
+});
+
+test('a caregiver changing person keeps an uncertain personal appointment result', {
+  skip: !browserPath, timeout: 60000
+}, async t => {
+  const email = 'calendar-context-caregiver@example.test';
+  const user = await register(email, 'aidant');
+  const first = await register('calendar-context-first@example.test', 'senior');
+  const second = await register('calendar-context-second@example.test', 'senior');
+  await db.query(`INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
+    VALUES ($1, $2, $1), ($1, $3, $1)`, [user.user.id, first.user.seniorId, second.user.seniorId]);
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
+  await page.viewport(390, 844);
+  await page.reduceMotion();
+  await page.fill('#auth-email', email);
+  await page.fill('#auth-password', 'a-test-password-123');
+  await page.click('#login-submit');
+  await page.wait("connectedUser?.role === 'aidant' && document.getElementById('aidant-senior-select').options.length >= 2", 30000);
+  if (await page.evaluate("!document.getElementById('device-permission-intro').hidden")) {
+    await page.click('#device-permission-intro button[onclick="terminerAutorisationsAppareil()"]');
+  }
+  await page.evaluate(`switchScreen('agenda');
+    document.querySelector('#personal-event-card details').open = true;
+    document.getElementById('personal-event-date').value = '2099-07-15';
+    document.getElementById('personal-event-time').value = '10:00';
+    actualiserJourRendezVousSaisi();
+    window.originalAgendaFetch = window.fetch;
+    window.appointmentPosts = 0;
+    window.fetch = async (...args) => {
+      if (String(args[0]).endsWith('/api/agenda/events') && args[1]?.method === 'POST') {
+        window.appointmentPosts++;
+        await window.originalAgendaFetch(...args);
+        await new Promise(resolve => { window.releaseAppointment = resolve; });
+        throw new Error('Connexion interrompue.');
+      }
+      return window.originalAgendaFetch(...args);
+    };`);
+  await page.fill('#personal-event-title', 'Rendez-vous personnel');
+  await page.click('#personal-event-form button[type=submit]');
+  await page.wait("typeof window.releaseAppointment === 'function'", 30000);
+  const previousRevision = await page.evaluate('calendarRevision');
+  await page.evaluate(`const select = document.getElementById('aidant-senior-select');
+    select.value = [...select.options].find(option => option.value && option.value !== activeSeniorProfileId).value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    document.getElementById('personal-event-form').dispatchEvent(new Event('submit', { cancelable: true }));`);
+  assert.ok(await page.evaluate('calendarRevision') > previousRevision);
+  assert.equal(await page.evaluate("document.querySelector('#personal-event-form button[type=submit]').disabled"), true);
+  assert.equal(await page.evaluate('window.appointmentPosts'), 1);
+  await page.evaluate('window.releaseAppointment()');
+  await page.wait("document.getElementById('personal-event-message').textContent.includes('n’a pas pu être confirmé')", 30000);
+  assert.equal(await page.evaluate("document.querySelector('#personal-event-form button[type=submit]').disabled"), false);
+  assert.equal(await page.evaluate("document.getElementById('personal-event-title').value"), 'Rendez-vous personnel');
+  assert.match(await page.text('#personal-event-message'), /15 Juillet 2099/);
+  assert.equal(await page.evaluate("document.getElementById('agenda-calendar-details').open"), false);
+  const calendar = '/api/planning/calendar?start=2099-07-15&end=2099-07-16';
+  assert.equal((await request(calendar, { user })).data.events.filter(event => event.title === 'Rendez-vous personnel').length, 1);
+  for (const kind of ['event', 'birthday']) {
+    await page.evaluate(`window.fetch = async (...args) => {
+      const response = await window.originalAgendaFetch(...args);
+      if (String(args[0]).endsWith('/api/agenda/${kind === 'event' ? 'events' : 'birthdays'}') && args[1]?.method === 'POST') {
+        await new Promise(resolve => { window.releaseSuccess = resolve; });
+      }
+      return response;
+    };
+    window.confirm = () => true;
+    delete window.releaseSuccess;
+    document.getElementById('personal-event-title').value = 'Second rendez-vous';
+    document.getElementById('birthday-name').value = 'Anniversaire personnel';
+    document.getElementById('birthday-date').value = '1950-02-28';
+    document.getElementById('${kind === 'event' ? 'personal-event-form' : 'birthday-form'}')
+      .dispatchEvent(new Event('submit', { cancelable: true }));`);
+    await page.wait("typeof window.releaseSuccess === 'function'", 30000);
+    await page.evaluate(`(() => { const select = document.getElementById('aidant-senior-select');
+      select.value = [...select.options].find(option => option.value && option.value !== activeSeniorProfileId).value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      calendarDate = '2030-01-01'; })()`);
+    assert.equal(await page.evaluate(`document.querySelector('#${kind === 'event' ? 'personal-event-form' : 'birthday-form'} button[type=submit]').disabled`), true);
+    await page.evaluate('window.releaseSuccess()');
+    await page.wait(`!document.querySelector('#${kind === 'event' ? 'personal-event-form' : 'birthday-form'} button[type=submit]').disabled`, 30000);
+    assert.equal(await page.evaluate('calendarDate'), '2030-01-01');
+    assert.equal(await page.evaluate("document.getElementById('agenda-calendar-details').open"), false);
+    assert.match(await page.text(kind === 'event' ? '#personal-event-message' : '#birthday-message'), /ajouté/);
+  }
+});
+
+test('a lost birthday response retains submitted details and prevents an accidental retry', {
+  skip: !browserPath, timeout: 60000
+}, async t => {
+  const email = 'uncertain-birthday@example.test';
+  const user = await register(email, 'senior');
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
+  await page.viewport(390, 844);
+  await page.reduceMotion();
+  await page.fill('#auth-email', email);
+  await page.fill('#auth-password', 'a-test-password-123');
+  await page.click('#login-submit');
+  await page.wait("connectedUser?.role === 'senior'", 30000);
+  if (await page.evaluate("!document.getElementById('device-permission-intro').hidden")) {
+    await page.click('#device-permission-intro button[onclick="terminerAutorisationsAppareil()"]');
+  }
+  await page.evaluate(`switchScreen('agenda');
+    document.querySelector('#birthday-card details').open = true;
+    document.getElementById('birthday-date').value = '2000-02-29';
+    window.originalBirthdayFetch = window.fetch;
+    window.fetch = async (...args) => {
+      const response = await window.originalBirthdayFetch(...args);
+      if (String(args[0]).endsWith('/api/agenda/birthdays') && args[1]?.method === 'POST') {
+        await new Promise(resolve => { window.releaseBirthday = resolve; });
+        throw new Error('Connexion interrompue.');
+      }
+      return response;
+    };`);
+  await page.fill('#birthday-name', 'Alice');
+  await page.click('#birthday-form button[type=submit]');
+  await page.wait("typeof window.releaseBirthday === 'function'", 30000);
+  assert.match(await page.text('#birthday-message'), /Enregistrement en cours/);
+  await page.evaluate("window.generationLiaisonSetLanguage('en')");
+  assert.match(await page.text('#birthday-message'), /Saving/);
+  await page.evaluate("window.generationLiaisonSetLanguage('fr')");
+  await page.fill('#birthday-name', 'Bob');
+  await page.evaluate("document.getElementById('birthday-date').value = '2001-01-01'; window.releaseBirthday()");
+  await page.wait("document.getElementById('birthday-message').textContent.includes('n’a pas pu être confirmé')", 30000);
+  assert.match(await page.text('#birthday-message'), /Alice.*29 Février 2000.*cette année/);
+  assert.equal(await page.evaluate("document.getElementById('birthday-name').value"), 'Bob');
+  assert.equal(await page.evaluate("document.getElementById('birthday-date').value"), '2001-01-01');
+  await page.evaluate("switchScreen('senior'); window.generationLiaisonSetLanguage('en')");
+  assert.match(await page.text('#birthday-message'), /Alice.*February 29, 2000.*this year/);
+  await page.evaluate("switchScreen('agenda')");
+  await page.evaluate("definirVueCalendrier('month')");
+  assert.equal(await page.text('#birthday-view-date'), 'View this date in the calendar');
+  await page.click('#birthday-view-date');
+  assert.equal(await page.evaluate("document.activeElement.id"), 'calendar-title');
+  await page.wait("document.getElementById('calendar-selected-day').textContent.includes('Alice')", 30000);
+  assert.equal(await page.evaluate('calendarDate'), await page.evaluate("occurrenceAnniversaireCetteAnnee('2000-02-29')"));
+  assert.equal(await page.evaluate('calendarView'), 'month');
+  assert.equal(await page.evaluate("document.getElementById('birthday-name').value"), 'Bob');
+  assert.equal(await page.evaluate("document.getElementById('birthday-date').value"), '2001-01-01');
+  assert.match(await page.text('#birthday-message'), /Alice.*February 29, 2000/);
+  await page.evaluate(`window.confirm = text => { window.birthdayQuestion = text; return false; };
+    window.retryBirthdayPosts = 0;
+    window.fetch = (...args) => {
+      if (String(args[0]).endsWith('/api/agenda/birthdays') && args[1]?.method === 'POST') window.retryBirthdayPosts++;
+      return window.originalBirthdayFetch(...args);
+    };`);
+  await page.click('#birthday-form button[type=submit]');
+  assert.match(await page.evaluate('window.birthdayQuestion'), /Have you checked the calendar/);
+  assert.equal(await page.evaluate('window.retryBirthdayPosts'), 0);
+  assert.match(await page.text('#birthday-message'), /Alice.*February 29, 2000/);
+  const calendar = '/api/planning/calendar?start=2025-02-27&end=2025-03-02';
+  assert.equal((await request(calendar, { user })).data.events.filter(event => event.title === 'Anniversaire de Alice').length, 1);
+});
+
+test('birthday edits restored during a save remain in the draft, including picker changes', {
+  skip: !browserPath, timeout: 60000
+}, async t => {
+  const email = 'birthday-draft-revision@example.test';
+  await register(email, 'senior');
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
+  await page.viewport(390, 844);
+  await page.reduceMotion();
+  await page.fill('#auth-email', email);
+  await page.fill('#auth-password', 'a-test-password-123');
+  await page.click('#login-submit');
+  await page.wait("connectedUser?.role === 'senior'", 30000);
+  if (await page.evaluate("!document.getElementById('device-permission-intro').hidden")) {
+    await page.click('#device-permission-intro button[onclick="terminerAutorisationsAppareil()"]');
+  }
+  await page.evaluate(`switchScreen('agenda'); document.querySelector('#birthday-card details').open = true;
+    window.originalBirthdayFetch = window.fetch;
+    window.fetch = async (...args) => {
+      const response = await window.originalBirthdayFetch(...args);
+      if (String(args[0]).endsWith('/api/agenda/birthdays') && args[1]?.method === 'POST') {
+        await new Promise(resolve => { window.releaseBirthdaySuccess = resolve; });
+      }
+      return response;
+    };`);
+  for (const kind of ['input', 'picker']) {
+    await page.evaluate(`delete window.releaseBirthdaySuccess;
+      document.getElementById('birthday-name').value = '${kind === 'input' ? 'Alice' : 'Charles'}';
+      document.getElementById('birthday-date').value = '2000-02-29';
+      document.getElementById('birthday-form').dispatchEvent(new Event('submit', { cancelable: true }));`);
+    await page.wait("typeof window.releaseBirthdaySuccess === 'function'", 30000);
+    if (kind === 'input') {
+      await page.fill('#birthday-name', 'Bob');
+      await page.fill('#birthday-name', 'Alice');
+    } else {
+      await page.evaluate(`birthdayPickerMonth = '2000-02'; afficherCalendrierAnniversaire();
+        [...document.querySelectorAll('#birthday-picker-grid button')].find(button => button.textContent === '28').click();
+        [...document.querySelectorAll('#birthday-picker-grid button')].find(button => button.textContent === '29').click();`);
+    }
+    await page.evaluate('window.releaseBirthdaySuccess()');
+    await page.wait("!document.querySelector('#birthday-form button[type=submit]').disabled", 30000);
+    assert.equal(await page.evaluate("document.getElementById('birthday-name').value"), kind === 'input' ? 'Alice' : 'Charles');
+    assert.equal(await page.evaluate("document.getElementById('birthday-date').value"), '2000-02-29');
+    assert.match(await page.text('#birthday-message'), /Anniversaire ajouté/);
+  }
+});
+
+test('late personal form responses cannot change a newly signed-in account', {
+  skip: !browserPath, timeout: 90000
+}, async t => {
+  const firstEmail = 'calendar-session-first@example.test';
+  const secondEmail = 'calendar-session-second@example.test';
+  await register(firstEmail, 'senior');
+  await register(secondEmail, 'senior');
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.page(`${baseUrl}/app-mobile.html`, "document.readyState === 'complete'");
+  await page.viewport(390, 844);
+  await page.reduceMotion();
+  await page.fill('#auth-email', firstEmail);
+  await page.fill('#auth-password', 'a-test-password-123');
+  await page.click('#login-submit');
+  await page.wait("connectedUser?.email === 'calendar-session-first@example.test'", 30000);
+  if (await page.evaluate("!document.getElementById('device-permission-intro').hidden")) {
+    await page.click('#device-permission-intro button[onclick="terminerAutorisationsAppareil()"]');
+  }
+  await page.evaluate(`switchScreen('agenda');
+    document.getElementById('personal-event-title').value = 'Ancien rendez-vous';
+    document.getElementById('personal-event-date').value = '2099-07-15';
+    document.getElementById('personal-event-time').value = '10:00';
+    actualiserJourRendezVousSaisi();
+    document.getElementById('birthday-name').value = 'Ancien anniversaire';
+    document.getElementById('birthday-date').value = '1950-02-28';
+    window.originalAgendaFetch = window.fetch;
+    window.releaseOld = {};
+    window.finishedOld = 0;
+    window.fetch = async (...args) => {
+      const path = String(args[0]);
+      if (args[1]?.method === 'POST' && (path.endsWith('/api/agenda/events') || path.endsWith('/api/agenda/birthdays'))) {
+        const response = await window.originalAgendaFetch(...args);
+        const key = path.endsWith('/events') ? 'event' : 'birthday';
+        await new Promise(resolve => { window.releaseOld[key] = resolve; });
+        window.finishedOld++;
+        if (key === 'event') throw new Error('Réponse perdue');
+        return response;
+      }
+      return window.originalAgendaFetch(...args);
+    };
+    document.getElementById('personal-event-form').dispatchEvent(new Event('submit', { cancelable: true }));
+    document.getElementById('birthday-form').dispatchEvent(new Event('submit', { cancelable: true }));`);
+  await page.wait("window.releaseOld.event && window.releaseOld.birthday", 30000);
+  assert.equal(await page.evaluate("document.querySelector('#personal-event-form button[type=submit]').disabled"), true);
+  assert.equal(await page.evaluate("document.querySelector('#birthday-form button[type=submit]').disabled"), true);
+  await page.evaluate("switchScreen('settings')");
+  await page.click('#settings-logout');
+  await page.wait("document.getElementById('auth-box').style.display === 'block'", 15000);
+  await page.fill('#auth-email', secondEmail);
+  await page.fill('#auth-password', 'a-test-password-123');
+  await page.click('#login-submit');
+  await page.wait("connectedUser?.email === 'calendar-session-second@example.test'", 30000);
+  await page.evaluate(`document.getElementById('personal-event-title').value = 'Nouveau brouillon';
+    document.getElementById('birthday-name').value = 'Nouveau nom';
+    document.getElementById('personal-event-message').textContent = 'Nouvelle session';
+    document.getElementById('birthday-message').textContent = 'Nouvelle session';
+    window.releaseOld.event(); window.releaseOld.birthday();`);
+  await page.wait('window.finishedOld === 2');
+  await page.evaluate('new Promise(resolve => setTimeout(resolve, 100))');
+  assert.equal(await page.evaluate("document.getElementById('personal-event-title').value"), 'Nouveau brouillon');
+  assert.equal(await page.evaluate("document.getElementById('birthday-name').value"), 'Nouveau nom');
+  assert.equal(await page.text('#personal-event-message'), 'Nouvelle session');
+  assert.equal(await page.text('#birthday-message'), 'Nouvelle session');
+  assert.equal(await page.evaluate("document.getElementById('personal-event-view-date').hidden"), true);
+  assert.equal(await page.evaluate("document.querySelector('#personal-event-form button[type=submit]').disabled"), false);
+  assert.equal(await page.evaluate("document.querySelector('#birthday-form button[type=submit]').disabled"), false);
 });
 
 test('unused game photos and video SDK do not load at sign-in', {
@@ -6928,14 +7395,44 @@ test('rescheduling visits notifies the account owner and replaces the old invita
     user, admin: true, method: 'PATCH', body: { scheduledAt, assignedUserId: newPro.user.id }
   });
   assert.equal((await update(visits[0], senior)).status, 403);
+  const expectedVisit = { scheduledAt: '2098-02-01T10:00:00Z', assignedUserId: oldPro.user.id, acceptanceStatus: 'accepted' };
+  const guardedUpdate = expected => request(`/api/admin/care-visits/${visits[0]}`, {
+    user: admin, admin: true, method: 'PATCH', body: { scheduledAt, assignedUserId: newPro.user.id, expectedVisit: expected }
+  });
+  assert.equal((await guardedUpdate(null)).status, 400);
+  assert.equal((await guardedUpdate({ ...expectedVisit, scheduledAt: 'invalid' })).status, 400);
+  const originalNotifications = (await db.query('SELECT id FROM app_notifications WHERE entity_id = $1', [visits[0]])).rows;
+  const unchanged = await request(`/api/admin/care-visits/${visits[0]}`, {
+    user: admin, admin: true, method: 'PATCH',
+    body: { scheduledAt: '2098-02-01T11:00:00+01:00', assignedUserId: oldPro.user.id.toUpperCase() }
+  });
+  assert.equal(unchanged.status, 200);
+  assert.equal(unchanged.data.updated, false);
+  assert.equal(unchanged.data.acceptanceStatus, 'accepted');
+  for (const stale of [
+    { ...expectedVisit, scheduledAt: '2098-02-01T11:00:00Z' },
+    { ...expectedVisit, assignedUserId: newPro.user.id },
+    { ...expectedVisit, acceptanceStatus: 'pending' }
+  ]) {
+    assert.equal((await guardedUpdate(stale)).status, 409);
+    const visit = (await db.query('SELECT assigned_user_id, scheduled_at, acceptance_status FROM planning_visits WHERE id = $1', [visits[0]])).rows[0];
+    assert.equal(visit.assigned_user_id, oldPro.user.id);
+    assert.equal(new Date(visit.scheduled_at).toISOString(), new Date(expectedVisit.scheduledAt).toISOString());
+    assert.equal(visit.acceptance_status, 'accepted');
+    assert.deepEqual((await db.query('SELECT id FROM app_notifications WHERE entity_id = $1', [visits[0]])).rows, originalNotifications);
+  }
   for (const [index, visit] of visits.entries()) {
-    const result = await update(visit, admin);
+    const result = index ? await update(visit, admin) : await guardedUpdate(expectedVisit);
     assert.equal(result.status, 200, JSON.stringify(result.data));
     const row = (await db.query('SELECT assigned_user_id, scheduled_at, acceptance_status FROM planning_visits WHERE id = $1', [visit])).rows[0];
     assert.equal(row.assigned_user_id, newPro.user.id);
     assert.equal(new Date(row.scheduled_at).toISOString(), new Date(scheduledAt).toISOString());
     assert.equal(row.acceptance_status, 'pending');
     const notifications = (await db.query('SELECT id, user_id, notification_type, title, message FROM app_notifications WHERE entity_id = $1', [visit])).rows;
+    const repeated = await update(visit, admin);
+    assert.equal(repeated.data.updated, false);
+    assert.equal(repeated.data.acceptanceStatus, 'pending');
+    assert.deepEqual((await db.query('SELECT id, user_id, notification_type, title, message FROM app_notifications WHERE entity_id = $1', [visit])).rows, notifications);
     const invite = notifications.filter(item => item.notification_type === 'care_visit_invite');
     assert.equal(invite.length, 1);
     assert.equal(invite[0].user_id, newPro.user.id);
@@ -6971,6 +7468,12 @@ test('rescheduling visits notifies the account owner and replaces the old invita
   const sameProNotices = (await db.query(`SELECT notification_type FROM app_notifications
     WHERE entity_id = $1 AND user_id = $2`, [sameProVisit, newPro.user.id])).rows;
   assert.deepEqual(sameProNotices.map(item => item.notification_type), ['care_visit_invite']);
+  const pendingInvitation = (await db.query(`SELECT id FROM app_notifications WHERE entity_id = $1 AND notification_type = 'care_visit_invite'`, [sameProVisit])).rows[0].id;
+  await db.query("UPDATE planning_visits SET acceptance_status = 'declined' WHERE id = $1", [sameProVisit]);
+  const resubmitted = await update(sameProVisit, admin);
+  assert.equal(resubmitted.data.updated, true);
+  assert.equal(resubmitted.data.acceptanceStatus, 'pending');
+  assert.notEqual((await db.query(`SELECT id FROM app_notifications WHERE entity_id = $1 AND notification_type = 'care_visit_invite'`, [sameProVisit])).rows[0].id, pendingInvitation);
   const respond = notificationId => request(`/api/planning/visits/${sameProVisit}/response`, {
     user: newPro, body: { acceptanceStatus: 'accepted', notificationId }
   });
@@ -7079,12 +7582,19 @@ test('service invitation responses reject stale choices and notify the account o
   assert.equal((await update(bookings[0], pro, { status: 'cancelled' })).status, 200);
   assert.equal((await update(bookings[1], pro, { status: 'cancelled', expectedStatus: 'requested' })).status, 200);
   assert.equal((await update(bookings[1], pro, { status: 'confirmed', expectedStatus: 'requested' })).status, 409);
-  const adminUpdate = await request(`/api/admin/service-bookings/${bookings[2]}`, {
-    user: admin, admin: true, method: 'PATCH', body: { status: 'confirmed' }
+  const adminRequest = body => request(`/api/admin/service-bookings/${bookings[2]}`, {
+    user: admin, admin: true, method: 'PATCH', body
   });
+  assert.equal((await adminRequest({ status: 'confirmed', expectedStatus: null })).status, 400);
+  const adminUpdate = await adminRequest({ status: 'confirmed', expectedStatus: 'requested' });
   assert.equal(adminUpdate.status, 200, JSON.stringify(adminUpdate.data));
   const notified = (await db.query('SELECT user_id FROM app_notifications WHERE entity_id = $1', [bookings[2]])).rows.map(row => row.user_id).sort();
   assert.deepEqual(notified, [senior.user.id, pro.user.id].sort());
+  const staleAdmin = await adminRequest({ status: 'cancelled', expectedStatus: 'requested' });
+  assert.equal(staleAdmin.status, 409);
+  assert.match(staleAdmin.data.error, /a changé/);
+  assert.equal((await db.query('SELECT status FROM planning_service_bookings WHERE id = $1', [bookings[2]])).rows[0].status, 'confirmed');
+  assert.equal((await adminRequest({ status: 'cancelled' })).status, 200);
   const unowned = await update(bookings[3], pro, { status: 'cancelled', expectedStatus: 'requested' });
   assert.equal(unowned.status, 200, JSON.stringify(unowned.data));
   assert.equal((await db.query('SELECT id FROM app_notifications WHERE entity_id = $1', [bookings[3]])).rows.length, 0);
