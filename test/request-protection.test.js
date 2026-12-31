@@ -67,7 +67,7 @@ test('sends security headers and permits only exact CORS origins', async () => {
   assert.equal(allowed.headers.get('x-frame-options'), 'SAMEORIGIN');
   assert.equal(allowed.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
   assert.equal(allowed.headers.get('permissions-policy'), 'camera=(self), geolocation=(self), microphone=(self)');
-  assert.equal(allowed.headers.get('strict-transport-security'), 'max-age=31536000; includeSubDomains');
+  assert.equal(allowed.headers.get('strict-transport-security'), 'max-age=31536000');
   assert.equal(allowed.headers.get('ratelimit-limit'), null);
   const denied = await fetch(`${baseUrl}/api/status`, { headers: { Origin: 'https://generation-liaison.fr.example.com' } });
   assert.equal(denied.headers.get('access-control-allow-origin'), null);

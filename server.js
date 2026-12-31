@@ -129,7 +129,7 @@ app.use((req, res, next) => {
   res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.set('Permissions-Policy', 'camera=(self), geolocation=(self), microphone=(self)');
   res.vary('Origin');
-  if (production) res.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  if (production) res.set('Strict-Transport-Security', 'max-age=31536000');
   next();
 });
 app.use(cors({
