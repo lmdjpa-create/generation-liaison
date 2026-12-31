@@ -62,6 +62,55 @@ function setup() {
   return { context, elements, results };
 }
 
+test('senior and caregiver homes expose the professional search with its form open', () => {
+  assert.match(source, /id="senior-directory-shortcut"[^>]*onclick="switchScreen\('directory'\)"[^>]*>[\s\S]*?Trouver un professionnel/);
+  assert.match(source, /<div id="aidant-shortcuts"[\s\S]*?id="aidant-directory-shortcut"[^>]*onclick="switchScreen\('directory'\)"[^>]*>[\s\S]*?Trouver un professionnel/);
+  assert.match(source, /<details class="senior-tab-disclosure" id="directory-search-details" open>[\s\S]*?id="directory-search-form"/);
+});
+
+test('verified directory cards show public profile, service area and appointment details', () => {
+  const { context } = setup();
+  context.window.generationLiaisonLocale = () => 'fr-FR';
+  context.dateInputValue = () => '2099-01-01';
+  context.boutonAnnuairePartage = () => context.makeTextElement('button', 'Ajouter à l’annuaire partagé');
+  const start = source.indexOf('    function creerCarteAnnuaire(');
+  const end = source.indexOf('    async function chargerCreneauxAnnuaire(', start);
+  assert.ok(start >= 0 && end > start);
+  vm.runInNewContext(`${source.slice(start, end)} globalThis.renderCard = creerCarteAnnuaire;`, context);
+  const card = context.renderCard({
+    id: 'professional-id',
+    name: 'Nina Exemple',
+    activity: 'Aide à domicile',
+    description: 'Accompagnement quotidien et aide aux déplacements.',
+    photoUrl: 'https://example.test/profile.jpg',
+    distanceKm: 8,
+    serviceRadiusKm: 30,
+    durationMinutes: 45,
+    timeZone: 'Europe/Paris',
+    weeklyAvailability: [{ dayOfWeek: 1, startTime: '09:00', endTime: '17:00' }]
+  });
+  const text = node => [node.textContent, ...node.children.map(text)].join(' ');
+  const rendered = text(card);
+  assert.match(rendered, /Accompagnement quotidien/);
+  assert.match(rendered, /8 km.*30 km/);
+  assert.match(rendered, /lundi 09:00–17:00.*Europe\/Paris/);
+  assert.match(rendered, /45 min/);
+  assert.equal(card.children[0].children[0].src, 'https://example.test/profile.jpg');
+
+  const incompleteCard = context.renderCard({
+    id: 'incomplete-professional',
+    name: 'Alex Exemple',
+    activity: 'Aide à domicile',
+    verified: true
+  });
+  const incompleteText = text(incompleteCard);
+  assert.match(incompleteText, /Photo non renseignée/);
+  assert.match(incompleteText, /Présentation publique non renseignée/);
+  assert.match(incompleteText, /Zone d’intervention non renseignée/);
+  assert.match(incompleteText, /Disponibilités non renseignées/);
+  assert.match(incompleteText, /Durée d’un rendez-vous non renseignée/);
+});
+
 test('Google Places source is labelled and linked separately', () => {
   assert.match(source, /professional\.source === 'google'/);
   assert.match(source, /Source publique : Google Places/);

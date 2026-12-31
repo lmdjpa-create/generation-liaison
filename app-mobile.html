@@ -2172,6 +2172,7 @@
           </details>
         </section>
         <button type="button" id="senior-more-button" class="action-tile senior-action-tile" onclick="switchScreen('more')"><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">&#10133;</span>Proche : messages, contacts, jeux, album et journal</button>
+        <button type="button" id="senior-directory-shortcut" class="action-tile senior-action-tile" onclick="switchScreen('directory')"><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🩺</span>Trouver un professionnel</button>
         <button type="button" id="senior-pro-button" class="action-tile senior-action-tile" onclick="switchScreen('senior-pro')"><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">&#129658;</span>Pro : services, interventions, équipe, historique et tâches</button>
         <section class="form-card emergency-call-card" aria-labelledby="emergency-call-heading">
           <details id="emergency-call-details">
@@ -3217,6 +3218,7 @@
           </details>
         </section>
         <button type="button" id="aidant-news-shortcut" class="action-tile" hidden onclick="ouvrirRaccourciAidant('aidant-checkins-details')"><span class="tile-icon guardian-shortcut-icon" aria-hidden="true" style="background:#e6f4ee;">💚</span>Nouvelles partagées</button>
+        <button type="button" id="aidant-directory-shortcut" class="action-tile" onclick="switchScreen('directory')"><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🩺</span>Trouver un professionnel</button>
     </div>
     <section class="form-card" id="aidant-respite">
       <details class="senior-disclosure">
@@ -4571,7 +4573,7 @@
     </div>
     <p id="directory-senior-context" class="helper-text" hidden></p>
     <section class="form-card">
-      <details class="senior-tab-disclosure">
+      <details class="senior-tab-disclosure" id="directory-search-details" open>
         <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🔎</span>Chercher un professionnel</summary>
     <form id="directory-search-form" class="form-grid">
         <label for="directory-search-query">Nom, activité ou service</label>
@@ -13373,12 +13375,42 @@
             card.append(makeTextElement('p', window.generationLiaisonTranslate('Intervenant non vérifié par Génération Liaison : la réservation en ligne n’est pas disponible. Contactez-le directement.'), 'helper-text'));
             return card;
         }
-        if (professional.description) card.append(makeTextElement('p', professional.description, 'helper-text'));
-        if (Number.isInteger(professional.distanceKm)) {
-            card.append(makeTextElement('p', window.generationLiaisonTranslate(
-                'À environ {distance} km · rayon indiqué : {radius} km.'
-            ).replace('{distance}', professional.distanceKm)
-                .replace('{radius}', professional.serviceRadiusKm), 'helper-text'));
+        if (!professional.photoUrl) card.append(makeTextElement('p', window.generationLiaisonTranslate('Photo non renseignée.'), 'helper-text'));
+        card.append(makeTextElement('p', professional.description ||
+            window.generationLiaisonTranslate('Présentation publique non renseignée.'), 'helper-text'));
+        if (Number.isInteger(professional.serviceRadiusKm)) {
+            const serviceArea = Number.isInteger(professional.distanceKm)
+                ? window.generationLiaisonTranslate('À environ {distance} km · rayon indiqué : {radius} km.')
+                    .replace('{distance}', () => professional.distanceKm)
+                    .replace('{radius}', () => professional.serviceRadiusKm)
+                : window.generationLiaisonTranslate('Rayon d’intervention indiqué : {radius} km.')
+                    .replace('{radius}', () => professional.serviceRadiusKm);
+            card.append(makeTextElement('p', serviceArea, 'helper-text'));
+        } else {
+            card.append(makeTextElement('p', window.generationLiaisonTranslate('Zone d’intervention non renseignée.'), 'helper-text'));
+        }
+        const weeklyAvailability = Array.isArray(professional.weeklyAvailability) ? professional.weeklyAvailability : [];
+        if (weeklyAvailability.length) {
+            const weekday = new Intl.DateTimeFormat(window.generationLiaisonLocale(), {
+                weekday: 'long',
+                timeZone: 'UTC'
+            });
+            const hours = weeklyAvailability.map(window =>
+                `${weekday.format(new Date(Date.UTC(2024, 0, 7 + window.dayOfWeek)))} ${window.startTime}–${window.endTime}`
+            ).join(', ');
+            const schedule = window.generationLiaisonTranslate('Disponibilités habituelles : {hours} ({timeZone}).')
+                .replace('{hours}', () => hours)
+                .replace('{timeZone}', () => professional.timeZone ||
+                    window.generationLiaisonTranslate('Fuseau horaire non renseigné'));
+            card.append(makeTextElement('p', schedule, 'helper-text'));
+        } else {
+            card.append(makeTextElement('p', window.generationLiaisonTranslate('Disponibilités non renseignées.'), 'helper-text'));
+        }
+        if (Number.isInteger(professional.durationMinutes)) {
+            card.append(makeTextElement('p', window.generationLiaisonTranslate('Durée d’un rendez-vous : {duration} min.')
+                .replace('{duration}', () => professional.durationMinutes), 'helper-text'));
+        } else {
+            card.append(makeTextElement('p', window.generationLiaisonTranslate('Durée d’un rendez-vous non renseignée.'), 'helper-text'));
         }
         card.append(boutonAnnuairePartage(professional.id, shared));
 

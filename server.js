@@ -6935,7 +6935,8 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
   try {
     const { rows } = await pool.query(
       `WITH matches AS (
-       SELECT id, name, directory_activity, directory_description, profile_photo_url, service_radius_km, created_at,
+       SELECT id, name, directory_activity, directory_description, profile_photo_url, service_radius_km,
+              appointment_duration_minutes, appointment_timezone, appointment_weekly_hours, created_at,
               CASE WHEN $2::double precision IS NULL THEN NULL ELSE
                 6371 * 2 * asin(sqrt(LEAST(1,
                   power(sin(radians(home_latitude - $2) / 2), 2) +
@@ -7097,6 +7098,9 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
         description: row.directory_description,
         photoUrl: row.profile_photo_url || null,
         serviceRadiusKm: row.service_radius_km,
+        durationMinutes: row.appointment_duration_minutes,
+        timeZone: row.appointment_timezone,
+        weeklyAvailability: normalizeWeeklyAvailability(row.appointment_weekly_hours || []),
         verified: true,
         distanceKm: row.distance_km
       })), ...externalProfessionals],

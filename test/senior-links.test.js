@@ -7666,6 +7666,12 @@ test('directory radius filters exact distances before pagination', async () => {
     await db.query(
       `UPDATE app_users SET role = 'pro', verification_status = 'approved',
          directory_listed = TRUE, directory_activity = 'Service test',
+         directory_description = 'Présentation publique',
+         profile_photo_url = 'https://example.test/profil.jpg',
+         appointment_duration_minutes = 45,
+         appointment_timezone = 'Europe/Paris',
+         appointment_weekly_hours = '[{"dayOfWeek":1,"startTime":"09:00","endTime":"17:00"}]'::jsonb,
+         service_radius_km = 30,
          google_calendar_refresh_token = 'test', home_latitude = 0, home_longitude = $2
        WHERE id = $1`,
       [account.user.id, longitude]
@@ -7674,7 +7680,18 @@ test('directory radius filters exact distances before pagination', async () => {
   const body = { q: 'Service test', latitude: 0, longitude: 0, radiusKm: 10, limit: 1 };
   const first = await request('/api/directory/search', { user: searcher, body });
   assert.equal(first.status, 200);
-  assert.equal(first.data.professionals[0].name, 'near@example.test');
+  const nearest = first.data.professionals[0];
+  assert.equal(nearest.name, 'near@example.test');
+  assert.equal(nearest.description, 'Présentation publique');
+  assert.equal(nearest.photoUrl, 'https://example.test/profil.jpg');
+  assert.equal(nearest.distanceKm, 4);
+  assert.equal(nearest.serviceRadiusKm, 30);
+  assert.equal(nearest.durationMinutes, 45);
+  assert.equal(nearest.timeZone, 'Europe/Paris');
+  assert.deepEqual(nearest.weeklyAvailability, [{ dayOfWeek: 1, startTime: '09:00', endTime: '17:00' }]);
+  assert.equal(nearest.email, undefined);
+  assert.equal(nearest.phone, undefined);
+  assert.equal(nearest.address, undefined);
   assert.equal(first.data.hasMore, true);
   const second = await request('/api/directory/search', {
     user: searcher, body: { ...body, offset: first.data.nextOffset }
