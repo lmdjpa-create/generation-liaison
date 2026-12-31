@@ -18,6 +18,8 @@ Before enabling: test actual desktop/tablet/mobile microphones, a closed caregiv
 
 ## Configure the server
 
+API requests are limited per client IP in fixed one-minute windows: 600 requests in production (6,000 otherwise), excluding `/api/status`. Login is additionally limited to 30, registration to 10, and password-reset requests to 5 per minute (10 times these values outside production). The existing resident-login limit remains in effect. Quotas are held in memory per instance and reset on restart; they are not shared across instances. Render sets `TRUST_PROXY_HOPS=1`; use the correct trusted proxy hop count (0–5) for other deployments, because incorrect values affect client IP identification. Camera, location and microphone access remain available to the same origin, subject to browser permissions. `CORS_ALLOWED_ORIGINS` is an optional comma-separated exact origin allowlist replacing the defaults: `https://generation-liaison.fr`, `https://www.generation-liaison.fr`, `https://generation-liaison.onrender.com`, `capacitor://localhost`, `http://localhost`, `http://localhost:3000`, and `http://127.0.0.1:3000`. CORS does not prevent non-browser access: public pages remain scrapable; stronger protection requires a WAF or edge bot challenge.
+
 1. Provision a PostgreSQL database for the service.
 2. Set `DATABASE_URL` in the server environment to the database connection string. In Render, use the database's internal connection string where available.
 3. Deploy or restart the web service. Without `DATABASE_URL`, sign-in and registration return an explicit configuration error.
