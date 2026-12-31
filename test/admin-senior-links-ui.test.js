@@ -1384,7 +1384,10 @@ test('account closure rows update their translations when the language changes',
     aiReviewInventory: { privateMessages: 3 }, aiReviewedAt: '2026-01-01T12:30:00Z'
   }];
   const context = {
-    document: { getElementById: id => elements[id], createElement: tag => new Element(tag) },
+    document: {
+      getElementById: id => elements[id], createElement: tag => new Element(tag),
+      querySelectorAll: () => []
+    },
     window: {
       generationLiaisonTranslate: text => language === 'en' ? (translations[text] || text) : text,
       addEventListener: (type, handler) => {
@@ -1394,6 +1397,9 @@ test('account closure rows update their translations when the language changes',
     adminCan: () => true,
     accountingChartState: { months: null, loading: true },
     renderAccountingCharts: () => { chartRefreshCount++; },
+    renderUncertainCareVisit: () => {},
+    renderUncertainBooking: () => {},
+    renderUncertainCareVisitUpdate: () => {},
     loadSeniorLinkRequests: async () => { seniorQueueRefreshCount++; },
     loadSeniorLinkRemovals: async () => { removalQueueRefreshCount++; },
     adminRequest: async () => { loadCount++; return { requests }; },
