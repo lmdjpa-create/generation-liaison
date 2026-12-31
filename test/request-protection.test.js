@@ -131,7 +131,7 @@ test('rejects invalid trusted proxy hop settings on startup', () => {
   assert.match(result.stderr, /TRUST_PROXY_HOPS must be an integer/);
 });
 
-test('uses configured origins and non-production quotas', () => {
+test('uses configured origins and quotas for test and other non-production environments', () => {
   const script = `
     const app = require('./server');
     const server = app.listen(0, '127.0.0.1', async () => {
@@ -157,13 +157,21 @@ test('uses configured origins and non-production quotas', () => {
       } finally { server.close(); }
     });
   `;
-  const result = spawnSync(process.execPath, ['-e', script], {
-    cwd: require('node:path').join(__dirname, '..'),
-    env: { ...process.env, NODE_ENV: 'test', TRUST_PROXY_HOPS: '0', CORS_ALLOWED_ORIGINS: 'https://custom.example' },
-    encoding: 'utf8'
-  });
-  assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout.trim().split('\n').pop()), [
-    'https://custom.example', '600000', null, '30000', '10000', '5000', null
-  ]);
+  for (const [environment, limits] of [
+    ['test', ['600000', '30000', '10000', '5000']],
+    ['development', ['6000', '300', '100', '50']],
+    ['staging', ['6000', '300', '100', '50']],
+    [undefined, ['6000', '300', '100', '50']]
+  ]) {
+    const env = { ...process.env, TRUST_PROXY_HOPS: '0', CORS_ALLOWED_ORIGINS: 'https://custom.example' };
+    if (environment === undefined) delete env.NODE_ENV;
+    else env.NODE_ENV = environment;
+    const result = spawnSync(process.execPath, ['-e', script], {
+      cwd: require('node:path').join(__dirname, '..'), env, encoding: 'utf8'
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout.trim().split('\n').pop()), [
+      'https://custom.example', limits[0], null, limits[1], limits[2], limits[3], null
+    ]);
+  }
 });

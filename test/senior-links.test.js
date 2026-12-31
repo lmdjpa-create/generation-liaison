@@ -87,6 +87,7 @@ before(async () => {
     }
   };
   process.env.DATABASE_URL = 'postgresql://isolated-test';
+  process.env.NODE_ENV = 'test';
   process.env.LOST_PERSON_REAL_FEATURE_ENABLED = 'true';
   process.env.ADMIN_EMAILS = 'admin@example.test,chat-admin@example.test,photo-admin@example.test,monitor-admin@example.test,establishment-admin@example.test,establishment-admin-2@example.test,care-admin@example.test,closure-admin@example.test,access-admin@example.test,account-manager-admin@example.test,provision-admin@example.test,overview-admin@example.test,broadcast-admin@example.test,tablet-admin@example.test,tablet-details-admin@example.test';
   process.env.ADMIN_ACCESS_CODE = adminCode;

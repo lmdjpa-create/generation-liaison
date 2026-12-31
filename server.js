@@ -114,7 +114,7 @@ const allowedOrigins = new Set((process.env.CORS_ALLOWED_ORIGINS === undefined
   ? 'https://generation-liaison.fr,https://www.generation-liaison.fr,https://generation-liaison.onrender.com,capacitor://localhost,http://localhost,http://localhost:3000,http://127.0.0.1:3000'
   : process.env.CORS_ALLOWED_ORIGINS).split(',').map(origin => origin.trim()).filter(Boolean));
 const production = process.env.NODE_ENV === 'production';
-const quotaMultiplier = production ? 1 : 1000;
+const quotaMultiplier = production ? 1 : process.env.NODE_ENV === 'test' ? 1000 : 10;
 const limitMessage = 'Trop de requêtes. Réessayez plus tard.';
 const apiLimiter = createIpRateLimiter({ limit: 600 * quotaMultiplier, windowMs: 60_000, message: limitMessage });
 const authLimiters = {
