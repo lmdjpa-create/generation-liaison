@@ -114,7 +114,7 @@ const weatherRequestTimes = new Map();
 const residentLoginTimes = new Map();
 
 const allowedOrigins = new Set((process.env.CORS_ALLOWED_ORIGINS === undefined
-  ? 'https://generation-liaison.fr,https://www.generation-liaison.fr,https://generation-liaison.onrender.com,capacitor://localhost,http://localhost,http://localhost:3000,http://127.0.0.1:3000'
+  ? 'https://generation-liaison.fr,https://www.generation-liaison.fr,https://generation-liaison.onrender.com,capacitor://localhost,https://localhost,http://localhost,http://localhost:3000,http://127.0.0.1:3000'
   : process.env.CORS_ALLOWED_ORIGINS).split(',').map(origin => origin.trim()).filter(Boolean));
 const production = process.env.NODE_ENV === 'production';
 const quotaMultiplier = production ? 1 : process.env.NODE_ENV === 'test' ? 1000 : 10;
@@ -1662,15 +1662,16 @@ const videoInvitationStatusSql = `
     )`;
 
 async function buildAssistantTodayContext(user, language = 'fr') {
-  const today = dateInTimeZone(new Date(), 'Europe/Paris');
+  const viewerTimeZone = user.agendaTimeZone || 'Europe/Paris';
+  const today = dateInTimeZone(new Date(), viewerTimeZone);
   const tomorrow = new Date(`${today}T12:00:00Z`);
   tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
   const appointments = [];
   const tasks = [];
 
   if (user.role === 'senior') {
-    const agenda = await loadPersonalAgenda(user, today, tomorrow.toISOString().slice(0, 10), [], false);
-    appointments.push(...agenda.filter(item => dateInTimeZone(new Date(item.scheduledAt), 'Europe/Paris') === today)
+    const agenda = await loadPersonalAgenda(user, today, tomorrow.toISOString().slice(0, 10), [], false, viewerTimeZone);
+    appointments.push(...agenda.filter(item => dateInTimeZone(new Date(item.scheduledAt), viewerTimeZone) === today)
       .map(item => ({ title: item.title, scheduledAt: item.scheduledAt, person: item.person || null })));
   } else if (user.role === 'aidant' && user.seniorId) {
     const seniorResult = await pool.query(
@@ -1688,8 +1689,11 @@ async function buildAssistantTodayContext(user, language = 'fr') {
       error.status = 403;
       throw error;
     }
-    const agenda = await loadPersonalAgenda(senior, today, tomorrow.toISOString().slice(0, 10), [], false);
-    appointments.push(...agenda.filter(item => dateInTimeZone(new Date(item.scheduledAt), 'Europe/Paris') === today)
+    const agenda = await loadPersonalAgenda(
+      user, today, tomorrow.toISOString().slice(0, 10), [], false, viewerTimeZone, [senior.id]
+    );
+    appointments.push(...agenda.filter(item =>
+      item.kind === 'shared' && dateInTimeZone(new Date(item.scheduledAt), viewerTimeZone) === today)
       .map(item => ({ title: item.title, scheduledAt: item.scheduledAt, person: senior.name })));
     const taskResult = await pool.query(
       `SELECT title, due_date FROM app_shared_tasks
@@ -1706,10 +1710,10 @@ async function buildAssistantTodayContext(user, language = 'fr') {
        JOIN planning_recipients recipient ON recipient.id = visit.recipient_id
        WHERE visit.assigned_user_id = $1
          AND visit.acceptance_status = 'accepted'
-         AND visit.scheduled_at >= ($2::date::timestamp AT TIME ZONE 'Europe/Paris')
-         AND visit.scheduled_at < (($2::date + 1)::timestamp AT TIME ZONE 'Europe/Paris')
+         AND visit.scheduled_at >= ($2::date::timestamp AT TIME ZONE $3::text)
+         AND visit.scheduled_at < (($2::date + 1)::timestamp AT TIME ZONE $3::text)
        ORDER BY visit.scheduled_at`,
-      [user.id, today]
+      [user.id, today, viewerTimeZone]
     );
     appointments.push(...visitResult.rows.map(row => ({
       title: `Intervention chez ${row.recipient_name}`,
@@ -1771,7 +1775,7 @@ async function buildAssistantTodayContext(user, language = 'fr') {
     lines.push(english ? 'Appointments or interventions today:' : 'Rendez-vous ou interventions aujourd’hui :');
     appointments.forEach(item => {
       const time = item.scheduledAt
-        ? new Intl.DateTimeFormat(english ? 'en-US' : 'fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).format(new Date(item.scheduledAt))
+        ? new Intl.DateTimeFormat(english ? 'en-US' : 'fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: viewerTimeZone }).format(new Date(item.scheduledAt))
         : '';
       lines.push(`- ${time ? `${time} — ` : ''}${item.title}${item.person ? ` — ${item.person}` : ''}`);
     });
@@ -10180,7 +10184,9 @@ async function listAgendaPartners(user) {
   return [];
 }
 
-async function loadPersonalAgenda(user, start, end, otherEvents, next = false, viewerTimeZone = 'Europe/Paris') {
+async function loadPersonalAgenda(
+  user, start, end, otherEvents, next = false, viewerTimeZone = 'Europe/Paris', sharedOwnerIds = null
+) {
   const bounds = `$2::date::timestamp AT TIME ZONE $4::text`;
   const endBounds = `$3::date::timestamp AT TIME ZONE $4::text`;
   const { rows: own } = await pool.query(
@@ -10190,7 +10196,8 @@ async function loadPersonalAgenda(user, start, end, otherEvents, next = false, v
     [user.id, start, end, viewerTimeZone]
   );
   const partners = next ? [] : await listAgendaPartners(user);
-  const partnerIds = partners.map(partner => partner.id);
+  const partnerIds = partners.map(partner => partner.id)
+    .filter(id => !sharedOwnerIds || sharedOwnerIds.includes(id));
   const { rows: shared } = partnerIds.length ? await pool.query(
     personalOccurrencesQuery(`SELECT event.id, event.title, event.starts_at, event.duration_minutes, event.recurrence, event.recurrence_timezone, event.recurrence_start_date, event.recurrence_local_time, event.birth_date, owner.name AS owner_name
      FROM app_agenda_share_requests share

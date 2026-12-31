@@ -134,8 +134,81 @@ test('Outlook silent acquisition loads the account and saves its updated cache b
   assert.deepEqual(result, { accessToken: 'access-token' });
 });
 
+test('Outlook silent acquisition blocks concurrent calls in this process until the cache is saved', async t => {
+  let releaseProvider;
+  let releaseSave;
+  let providerStarted;
+  let saveStarted;
+  const providerGate = new Promise(resolve => { releaseProvider = resolve; });
+  const saveGate = new Promise(resolve => { releaseSave = resolve; });
+  const providerEntered = new Promise(resolve => { providerStarted = resolve; });
+  const saveEntered = new Promise(resolve => { saveStarted = resolve; });
+  let calls = 0;
+  t.mock.method(ConfidentialClientApplication.prototype, 'getTokenCache', () => ({
+    deserialize: () => {},
+    getAccountByHomeId: async id => ({ homeAccountId: id }),
+    serialize: () => '{"cache":"updated"}'
+  }));
+  t.mock.method(ConfidentialClientApplication.prototype, 'acquireTokenSilent', async ({ account }) => {
+    calls++;
+    if (calls === 1) {
+      providerStarted();
+      await providerGate;
+    }
+    return { account, scopes: ['Calendars.ReadWrite'], accessToken: 'token' };
+  });
+  const first = createPersonalOutlookOAuth(config);
+  const second = createPersonalOutlookOAuth(config);
+  const args = {
+    homeAccountId: 'serial-account.tenant', serializedCache: '{"cache":"old"}',
+    saveCache: async () => {}
+  };
+  const pending = first.acquireAccessToken({
+    ...args, saveCache: async () => { saveStarted(); await saveGate; }
+  });
+  try {
+    await providerEntered;
+    await assert.rejects(second.acquireAccessToken({ ...args, homeAccountId: args.homeAccountId.toUpperCase() }),
+      error => error.code === 'OUTLOOK_SILENT_ACQUISITION_BLOCKED');
+    assert.equal(calls, 1);
+    releaseProvider();
+    await saveEntered;
+    await assert.rejects(second.acquireAccessToken(args),
+      error => error.code === 'OUTLOOK_SILENT_ACQUISITION_BLOCKED');
+    releaseSave();
+    assert.deepEqual(await pending, { accessToken: 'token' });
+    assert.deepEqual(await second.acquireAccessToken(args), { accessToken: 'token' });
+    assert.equal(calls, 2);
+  } finally {
+    releaseProvider();
+    releaseSave();
+    await pending.catch(() => {});
+  }
+});
+
+test('Outlook silent acquisition releases the process guard when the provider was never called', async t => {
+  let present = false;
+  let calls = 0;
+  t.mock.method(ConfidentialClientApplication.prototype, 'getTokenCache', () => ({
+    deserialize: () => {},
+    getAccountByHomeId: async id => present ? { homeAccountId: id } : null,
+    serialize: () => '{"cache":"updated"}'
+  }));
+  t.mock.method(ConfidentialClientApplication.prototype, 'acquireTokenSilent', async ({ account }) => {
+    calls++;
+    return { account, scopes: ['Calendars.ReadWrite'], accessToken: 'token' };
+  });
+  const provider = createPersonalOutlookOAuth(config);
+  const args = { homeAccountId: 'preflight.tenant', serializedCache: '{"cache":"old"}', saveCache: async () => {} };
+  await assert.rejects(provider.acquireAccessToken(args), /absent du cache/);
+  assert.equal(calls, 0);
+  present = true;
+  assert.deepEqual(await provider.acquireAccessToken(args), { accessToken: 'token' });
+  assert.equal(calls, 1);
+});
+
 test('Outlook silent acquisition rejects invalid accounts, permissions, tokens and caches', async t => {
-  const account = { homeAccountId: 'account.tenant' };
+  let account = { homeAccountId: 'validation-account-0.tenant' };
   let cachedAccount = account;
   let result = { account, scopes: ['Calendars.ReadWrite'], accessToken: 'access-token' };
   let updatedCache = '{"refresh":"updated"}';
@@ -157,16 +230,20 @@ test('Outlook silent acquisition rejects invalid accounts, permissions, tokens a
   cachedAccount = { homeAccountId: 'other' };
   await assert.rejects(acquire(), /absent du cache/);
   cachedAccount = account;
-  for (const bad of [
-    null,
-    { account: { homeAccountId: 'other' }, scopes: ['Calendars.ReadWrite'], accessToken: 'token' },
-    { account, scopes: ['Calendars.Read'], accessToken: 'token' },
-    { account, scopes: ['Calendars.ReadWrite'], accessToken: 'bad token' },
-    { account, scopes: ['Calendars.ReadWrite'], accessToken: '' }
-  ]) {
-    result = bad;
+  for (const [index, bad] of [
+    () => null,
+    () => ({ account: { homeAccountId: 'other' }, scopes: ['Calendars.ReadWrite'], accessToken: 'token' }),
+    () => ({ account, scopes: ['Calendars.Read'], accessToken: 'token' }),
+    () => ({ account, scopes: ['Calendars.ReadWrite'], accessToken: 'bad token' }),
+    () => ({ account, scopes: ['Calendars.ReadWrite'], accessToken: '' })
+  ].entries()) {
+    account = { homeAccountId: `validation-account-${index + 1}.tenant` };
+    cachedAccount = account;
+    result = bad();
     await assert.rejects(acquire(), /Microsoft n’a pas confirmé/);
   }
+  account = { homeAccountId: 'validation-cache.tenant' };
+  cachedAccount = account;
   result = { account, scopes: ['Calendars.ReadWrite'], accessToken: 'token' };
   updatedCache = '{}';
   await assert.rejects(acquire(), /cache/);
@@ -183,13 +260,17 @@ test('Outlook silent acquisition rejects a real empty MSAL cache without saving'
 });
 
 test('Outlook silent acquisition propagates provider and persistence failures without returning a token', async t => {
-  const account = { homeAccountId: 'account.tenant' };
+  let account = { homeAccountId: 'provider-failure.tenant' };
   const failure = new Error('provider failed');
   let providerFails = true;
+  let persistenceFails = true;
   t.mock.method(ConfidentialClientApplication.prototype, 'getTokenCache', () => ({
     deserialize: () => {},
     getAccountByHomeId: async () => account,
     serialize: () => '{"cache":"updated"}'
+  }));
+  t.mock.method(ConfidentialClientApplication.prototype, 'acquireTokenByCode', async () => ({
+    account, scopes: ['Calendars.ReadWrite']
   }));
   t.mock.method(ConfidentialClientApplication.prototype, 'acquireTokenSilent', async () => {
     if (providerFails) throw failure;
@@ -199,11 +280,27 @@ test('Outlook silent acquisition propagates provider and persistence failures wi
   let saveCalls = 0;
   const acquire = () => provider.acquireAccessToken({
     homeAccountId: account.homeAccountId, serializedCache: '{"cache":"old"}',
-    saveCache: async () => { saveCalls++; throw failure; }
+    saveCache: async () => {
+      saveCalls++;
+      if (persistenceFails) throw failure;
+    }
   });
   await assert.rejects(acquire(), error => error === failure);
   assert.equal(saveCalls, 0);
+  await assert.rejects(acquire(), error => error.code === 'OUTLOOK_SILENT_ACQUISITION_BLOCKED');
   providerFails = false;
-  await assert.rejects(acquire(), error => error === failure);
+  persistenceFails = false;
+  await provider.complete({ code: 'reauthorization-code', verifier, nonce, saveCredentials: async () => {} });
+  assert.deepEqual(await acquire(), { accessToken: 'token' });
   assert.equal(saveCalls, 1);
+
+  account = { homeAccountId: 'storage-failure.tenant' };
+  persistenceFails = true;
+  await assert.rejects(acquire(), error => error === failure);
+  assert.equal(saveCalls, 2);
+  await assert.rejects(acquire(), error => error.code === 'OUTLOOK_SILENT_ACQUISITION_BLOCKED');
+  persistenceFails = false;
+  await provider.complete({ code: 'reauthorization-code', verifier, nonce, saveCredentials: async () => {} });
+  assert.deepEqual(await acquire(), { accessToken: 'token' });
+  assert.equal(saveCalls, 3);
 });

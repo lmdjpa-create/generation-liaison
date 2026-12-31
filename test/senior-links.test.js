@@ -1802,7 +1802,8 @@ test('announcements are authorized, role-targeted and confined to the director�
   assert.ok(crowded.filter(item => item.type === 'establishment_announcement').length > 50);
 });
 
-test('Lia shares daily context with AI only when requested and uses the selected linked senior', async () => {
+test('Lia shares daily context with AI only when requested and uses the selected linked senior', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2027-01-01T01:00:00Z') });
   const senior = await register('louis-context-senior@example.test', 'senior');
   const other = await register('louis-context-other@example.test', 'senior');
   const aidant = await register('louis-context-aidant@example.test', 'aidant');
@@ -1810,6 +1811,14 @@ test('Lia shares daily context with AI only when requested and uses the selected
   await db.query("UPDATE app_users SET premium_status = 'active', premium_until = NULL WHERE id = $1", [aidant.user.id]);
   await db.query(`INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
     VALUES ($1, $2, $1)`, [aidant.user.id, seniorId]);
+  assert.equal((await request('/api/agenda/timezone', {
+    user: aidant, method: 'PUT', body: { country: 'US', timeZone: 'America/Los_Angeles' }
+  })).status, 200);
+  await db.query(`INSERT INTO app_personal_events
+    (id, owner_user_id, title, starts_at, duration_minutes, recurrence, is_private)
+    VALUES ($1, $2, 'Consultation autorisée', '2027-01-01T07:00:00Z', 30, 'none', FALSE),
+           ($3, $2, 'Rendez-vous privé du senior', '2027-01-01T08:00:00Z', 30, 'none', TRUE)`,
+  [randomUUID(), senior.user.id, randomUUID()]);
   assert.equal((await request('/api/shared-tasks', { user: senior, body: { title: 'Courses autorisées' } })).status, 201);
   assert.equal((await request('/api/shared-tasks', { user: other, body: { title: 'Tâche privée autre personne' } })).status, 201);
   assert.equal((await request('/api/assistant/profile', { user: aidant, method: 'PATCH',
@@ -1841,9 +1850,24 @@ test('Lia shares daily context with AI only when requested and uses the selected
   process.env.OPENAI_API_KEY = 'test-key';
   try {
     await db.query('UPDATE app_ai_settings SET enabled = TRUE WHERE id = 1');
+    const withoutCalendarShare = await request('/api/assistant/context/today', { user: aidant, seniorId });
+    assert.equal(withoutCalendarShare.status, 200);
+    assert.doesNotMatch(withoutCalendarShare.data.text, /Consultation autorisée|Rendez-vous privé du senior/);
+
+    const agendaShare = await request('/api/agenda/shares', {
+      user: aidant, body: { ownerUserId: senior.user.id }
+    });
+    assert.equal(agendaShare.status, 201);
+    assert.equal((await request(`/api/agenda/shares/${agendaShare.data.id}`, {
+      user: senior, body: { decision: 'accept' }
+    })).status, 200);
+
     const summary = await request('/api/assistant/context/today', { user: aidant, seniorId });
     assert.equal(summary.status, 200);
     assert.match(summary.data.text, /Courses autorisées/);
+    assert.match(summary.data.text, /Consultation autorisée/);
+    assert.match(summary.data.text, /23:00/);
+    assert.doesNotMatch(summary.data.text, /Rendez-vous privé du senior/);
     assert.doesNotMatch(summary.data.text, /Tâche privée autre personne/);
     const noSenior = await request('/api/assistant/context/today', { user: aidant });
     assert.match(noSenior.data.text, /Aucune personne accompagnée sélectionnée/);

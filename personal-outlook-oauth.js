@@ -4,6 +4,7 @@ const scopes = ['openid', 'offline_access', 'https://graph.microsoft.com/Calenda
 const statePattern = /^[A-Za-z0-9_-]{43}$/;
 const verifierPattern = /^[A-Za-z0-9._~-]{43,128}$/;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const silentAcquisitions = new Map();
 
 function hasCalendarPermission(result) {
   return Array.isArray(result?.scopes) && result.scopes.some(scope =>
@@ -71,6 +72,8 @@ function createPersonalOutlookOAuth({ clientId, clientSecret, redirectUri }) {
       throw new Error('Microsoft n’a pas confirmé le cache de connexion Outlook.');
     }
     await saveCredentials({ homeAccountId, serializedCache });
+    const key = `${clientId.toLowerCase()}:${homeAccountId.toLowerCase()}`;
+    if (silentAcquisitions.get(key) === 'uncertain') silentAcquisitions.delete(key);
     return { homeAccountId };
   }
 
@@ -79,24 +82,40 @@ function createPersonalOutlookOAuth({ clientId, clientSecret, redirectUri }) {
         typeof serializedCache !== 'string' || !serializedCache || typeof saveCache !== 'function') {
       throw new TypeError('Le compte Outlook, son cache et sa sauvegarde sont obligatoires.');
     }
-    const client = new ConfidentialClientApplication(config);
-    const cache = client.getTokenCache();
-    cache.deserialize(serializedCache);
-    const account = await cache.getAccountByHomeId(homeAccountId);
-    if (!account || account.homeAccountId !== homeAccountId) {
-      throw new Error('Le compte Outlook est absent du cache de connexion.');
+    const key = `${clientId.toLowerCase()}:${homeAccountId.toLowerCase()}`;
+    if (silentAcquisitions.has(key)) {
+      const error = new Error('Un renouvellement Outlook est en cours ou son résultat nécessite une vérification.');
+      error.code = 'OUTLOOK_SILENT_ACQUISITION_BLOCKED';
+      throw error;
     }
-    const result = await client.acquireTokenSilent({ account, scopes });
-    if (result?.account?.homeAccountId !== homeAccountId || !hasCalendarPermission(result) ||
-        typeof result.accessToken !== 'string' || !result.accessToken || /\s/.test(result.accessToken)) {
-      throw new Error('Microsoft n’a pas confirmé le compte, le jeton et les autorisations Outlook nécessaires.');
+    silentAcquisitions.set(key, 'running');
+    let providerStarted = false;
+    let completed = false;
+    try {
+      const client = new ConfidentialClientApplication(config);
+      const cache = client.getTokenCache();
+      cache.deserialize(serializedCache);
+      const account = await cache.getAccountByHomeId(homeAccountId);
+      if (!account || account.homeAccountId !== homeAccountId) {
+        throw new Error('Le compte Outlook est absent du cache de connexion.');
+      }
+      providerStarted = true;
+      const result = await client.acquireTokenSilent({ account, scopes });
+      if (result?.account?.homeAccountId !== homeAccountId || !hasCalendarPermission(result) ||
+          typeof result.accessToken !== 'string' || !result.accessToken || /\s/.test(result.accessToken)) {
+        throw new Error('Microsoft n’a pas confirmé le compte, le jeton et les autorisations Outlook nécessaires.');
+      }
+      const updatedCache = cache.serialize();
+      if (typeof updatedCache !== 'string' || !updatedCache || updatedCache === '{}') {
+        throw new Error('Microsoft n’a pas confirmé le cache de connexion Outlook.');
+      }
+      await saveCache(updatedCache);
+      completed = true;
+      return { accessToken: result.accessToken };
+    } finally {
+      if (!providerStarted || completed) silentAcquisitions.delete(key);
+      else silentAcquisitions.set(key, 'uncertain');
     }
-    const updatedCache = cache.serialize();
-    if (typeof updatedCache !== 'string' || !updatedCache || updatedCache === '{}') {
-      throw new Error('Microsoft n’a pas confirmé le cache de connexion Outlook.');
-    }
-    await saveCache(updatedCache);
-    return { accessToken: result.accessToken };
   }
 
   return { begin, complete, acquireAccessToken };

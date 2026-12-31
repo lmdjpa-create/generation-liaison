@@ -99,6 +99,9 @@ test('sends security headers and restricts CORS to allowed origins', async () =>
   assert.equal(rejected.headers.get('access-control-allow-origin'), null);
   assert.match(rejected.headers.get('vary'), /Origin/i);
 
+  const android = await fetch(`${baseUrl}/api/status`, { headers: { Origin: 'https://localhost' } });
+  assert.equal(android.headers.get('access-control-allow-origin'), 'https://localhost');
+
   const preflight = await fetch(`${baseUrl}/api/auth/login`, {
     method: 'OPTIONS',
     headers: { Origin: allowedOrigin, 'Access-Control-Request-Method': 'POST' }
