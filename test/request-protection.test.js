@@ -142,9 +142,16 @@ test('uses configured origins and non-production quotas', () => {
         const login = await fetch(base + '/api/auth/login', { method: 'OPTIONS', headers: {
           Origin: 'https://custom.example', 'Access-Control-Request-Method': 'POST'
         } });
+        const register = await fetch(base + '/api/auth/register', { method: 'OPTIONS', headers: {
+          Origin: 'https://custom.example', 'Access-Control-Request-Method': 'POST'
+        } });
+        const reset = await fetch(base + '/api/auth/password-reset/request', { method: 'OPTIONS', headers: {
+          Origin: 'https://custom.example', 'Access-Control-Request-Method': 'POST'
+        } });
         console.log(JSON.stringify([
           allowed.headers.get('access-control-allow-origin'), allowed.headers.get('ratelimit-limit'),
           denied.headers.get('access-control-allow-origin'), login.headers.get('ratelimit-limit'),
+          register.headers.get('ratelimit-limit'), reset.headers.get('ratelimit-limit'),
           allowed.headers.get('strict-transport-security')
         ]));
       } finally { server.close(); }
@@ -156,5 +163,7 @@ test('uses configured origins and non-production quotas', () => {
     encoding: 'utf8'
   });
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout.trim().split('\n').pop()), ['https://custom.example', '6000', null, '300', null]);
+  assert.deepEqual(JSON.parse(result.stdout.trim().split('\n').pop()), [
+    'https://custom.example', '600000', null, '30000', '10000', '5000', null
+  ]);
 });
