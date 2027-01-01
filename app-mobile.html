@@ -13206,7 +13206,11 @@
             if (!params) return;
             const result = await planningRequest('/api/directory/search', {
                 method: 'POST',
-                body: { ...params, offset }
+                body: {
+                    ...params,
+                    offset,
+                    languageCode: window.generationLiaisonLocale() === 'en-US' ? 'en' : 'fr'
+                }
             });
             if (loadId !== directoryLoadId) return;
             let verified;
@@ -13338,13 +13342,47 @@
         const heading = document.createElement('div');
         heading.className = 'visit-heading';
         heading.append(makeTextElement('strong', professional.name));
-        heading.append(professional.external
-            ? makeTextElement('span', window.generationLiaisonTranslate('Non vérifié'), 'visit-status')
-            : makeTextElement('span', window.generationLiaisonTranslate('✓ Dossier vérifié'), 'visit-status done'));
+        const isVerified = professional.verified === true || shared;
+        const isPending = professional.verificationStatus === 'pending';
+        const verificationLabel = isPending
+            ? 'Compte professionnel en attente de validation'
+            : isVerified ? '✓ Compte professionnel validé' : 'Fiche externe non vérifiée';
+        heading.append(makeTextElement('span', window.generationLiaisonTranslate(verificationLabel),
+            isVerified ? 'visit-status done' : 'visit-status'));
         avatarWrap.append(heading);
         card.append(avatarWrap);
         card.append(makeTextElement('p', professional.activity, 'visit-kind'));
         if (professional.external) {
+            const sources = new Set([
+                ...(Array.isArray(professional.sources) ? professional.sources : []),
+                professional.source
+            ].filter(Boolean));
+            if (professional.description) card.append(makeTextElement('p', professional.description, 'helper-text'));
+            if (Number.isInteger(professional.serviceRadiusKm)) {
+                card.append(makeTextElement('p', window.generationLiaisonTranslate(
+                    'Rayon d’intervention déclaré (non vérifié) : {radius} km.'
+                ).replace('{radius}', () => professional.serviceRadiusKm), 'helper-text'));
+            }
+            const weeklyAvailability = Array.isArray(professional.weeklyAvailability) ? professional.weeklyAvailability : [];
+            if (weeklyAvailability.length) {
+                const weekday = new Intl.DateTimeFormat(window.generationLiaisonLocale(), {
+                    weekday: 'long',
+                    timeZone: 'UTC'
+                });
+                const hours = weeklyAvailability.map(window =>
+                    `${weekday.format(new Date(Date.UTC(2024, 0, 7 + window.dayOfWeek)))} ${window.startTime}–${window.endTime}`
+                ).join(', ');
+                card.append(makeTextElement('p', window.generationLiaisonTranslate(
+                    'Disponibilités indiquées (non vérifiées) : {hours} ({timeZone}).'
+                ).replace('{hours}', () => hours)
+                    .replace('{timeZone}', () => professional.timeZone ||
+                        window.generationLiaisonTranslate('Fuseau horaire non renseigné')), 'helper-text'));
+            }
+            if (Number.isInteger(professional.durationMinutes)) {
+                card.append(makeTextElement('p', window.generationLiaisonTranslate(
+                    'Durée indiquée (non vérifiée) : {duration} min.'
+                ).replace('{duration}', () => professional.durationMinutes), 'helper-text'));
+            }
             if (professional.phone) {
                 const phoneLink = makeTextElement('a', `📞 ${professional.phone}`);
                 phoneLink.href = `tel:${professional.phone.replace(/[^\d+]/g, '')}`;
@@ -13360,8 +13398,53 @@
                 card.append(mailLine);
             }
             if (professional.address) card.append(makeTextElement('p', `📍 ${professional.address}`, 'helper-text'));
-            if (professional.source === 'google') {
+            if (sources.has('sirene')) {
+                card.append(makeTextElement('p', window.generationLiaisonTranslate(
+                    'Source publique : Annuaire des entreprises (SIRENE). Ces données ne vérifient pas les prestations.'
+                ), 'helper-text'));
+            }
+            if (sources.has('google')) {
                 card.append(makeTextElement('p', window.generationLiaisonTranslate('Source publique : Google Places. Ce résultat n’est pas vérifié par Génération Liaison.'), 'helper-text'));
+                if (professional.openingHours?.length) {
+                    card.append(makeTextElement('p', window.generationLiaisonTranslate('Horaires habituels indiqués par Google :'), 'helper-text'));
+                    const hoursList = document.createElement('ul');
+                    hoursList.className = 'helper-text';
+                    for (const hours of professional.openingHours) {
+                        hoursList.append(makeTextElement('li', hours));
+                    }
+                    card.append(hoursList);
+                } else {
+                    card.append(makeTextElement('p', window.generationLiaisonTranslate('Horaires non fournis par Google.'), 'helper-text'));
+                }
+                if (typeof professional.openNow === 'boolean') {
+                    card.append(makeTextElement('p', window.generationLiaisonTranslate(
+                        professional.openNow
+                            ? 'Google indique que l’établissement est actuellement ouvert.'
+                            : 'Google indique que l’établissement est actuellement fermé.'
+                    ), 'helper-text'));
+                }
+                const status = {
+                    OPERATIONAL: 'Google signale que l’établissement est opérationnel.',
+                    CLOSED_TEMPORARILY: 'Google signale une fermeture temporaire.',
+                    CLOSED_PERMANENTLY: 'Google signale une fermeture définitive.'
+                }[professional.businessStatus];
+                if (status) card.append(makeTextElement('p', window.generationLiaisonTranslate(status), 'helper-text'));
+                let mapsHref = null;
+                try {
+                    const mapsUrl = new URL(professional.mapsUrl);
+                    if (mapsUrl.protocol === 'https:') mapsHref = mapsUrl.href;
+                } catch {
+                    mapsHref = null;
+                }
+                if (mapsHref) {
+                    const mapsLink = makeTextElement('a', window.generationLiaisonTranslate('Voir la fiche sur Google Maps'));
+                    mapsLink.href = mapsHref;
+                    mapsLink.target = '_blank';
+                    mapsLink.rel = 'noopener noreferrer';
+                    const mapsLine = document.createElement('p');
+                    mapsLine.append(mapsLink);
+                    card.append(mapsLine);
+                }
             }
             if (professional.website) {
                 const websiteLink = makeTextElement('a', window.generationLiaisonTranslate('Voir le site de cette entreprise'));
@@ -13372,7 +13455,12 @@
                 websiteLine.append(websiteLink);
                 card.append(websiteLine);
             }
-            card.append(makeTextElement('p', window.generationLiaisonTranslate('Intervenant non vérifié par Génération Liaison : la réservation en ligne n’est pas disponible. Contactez-le directement.'), 'helper-text'));
+            const contactNotice = isPending
+                ? 'Compte professionnel en attente de validation : réservation en ligne indisponible avant validation.'
+                : professional.phone || professional.email || professional.website
+                    ? 'Profil externe non vérifié : réservation en ligne indisponible. Utilisez uniquement les coordonnées publiques affichées.'
+                    : 'Profil externe non vérifié : réservation en ligne indisponible.';
+            card.append(makeTextElement('p', window.generationLiaisonTranslate(contactNotice), 'helper-text'));
             return card;
         }
         if (!professional.photoUrl) card.append(makeTextElement('p', window.generationLiaisonTranslate('Photo non renseignée.'), 'helper-text'));

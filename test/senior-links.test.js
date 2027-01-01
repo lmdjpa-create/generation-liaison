@@ -7689,6 +7689,7 @@ test('directory radius filters exact distances before pagination', async () => {
   assert.equal(nearest.durationMinutes, 45);
   assert.equal(nearest.timeZone, 'Europe/Paris');
   assert.deepEqual(nearest.weeklyAvailability, [{ dayOfWeek: 1, startTime: '09:00', endTime: '17:00' }]);
+  assert.equal(nearest.verificationStatus, 'approved');
   assert.equal(nearest.email, undefined);
   assert.equal(nearest.phone, undefined);
   assert.equal(nearest.address, undefined);
@@ -7705,6 +7706,38 @@ test('directory radius filters exact distances before pagination', async () => {
   }
 });
 
+test('pending directory profiles expose opted-in public details without login email', async () => {
+  const searcher = await register('pending-directory-searcher@example.test', 'senior');
+  const account = await register('pending-directory-pro@example.test', 'aidant');
+  await db.query(
+    `UPDATE app_users SET role = 'pro', verification_status = 'pending',
+       directory_listed = TRUE, directory_activity = 'Service externe unique',
+       directory_description = 'Présentation publique en attente',
+       profile_photo_url = 'https://example.test/pending-pro.jpg',
+       service_radius_km = 25, appointment_duration_minutes = 45,
+       appointment_timezone = 'Europe/Paris',
+       appointment_weekly_hours = '[{"dayOfWeek":1,"startTime":"09:00","endTime":"17:00"}]'::jsonb
+     WHERE id = $1`,
+    [account.user.id]
+  );
+  const result = await request('/api/directory/search', {
+    user: searcher, body: { q: 'Service externe unique' }
+  });
+  assert.equal(result.status, 200);
+  const pending = result.data.professionals.find(professional => professional.id === account.user.id);
+  assert.equal(pending.external, true);
+  assert.equal(pending.verified, false);
+  assert.equal(pending.verificationStatus, 'pending');
+  assert.equal(pending.description, 'Présentation publique en attente');
+  assert.equal(pending.photoUrl, 'https://example.test/pending-pro.jpg');
+  assert.equal(pending.serviceRadiusKm, 25);
+  assert.equal(pending.durationMinutes, 45);
+  assert.equal(pending.timeZone, 'Europe/Paris');
+  assert.deepEqual(pending.weeklyAvailability, [{ dayOfWeek: 1, startTime: '09:00', endTime: '17:00' }]);
+  assert.equal(pending.email, undefined);
+  assert.equal(pending.phone, null);
+});
+
 test('public directory searches metropolitan arrondissements and respects explicit postcodes', async () => {
   const searcher = await register('directory-arrondissements@example.test', 'senior');
   const originalFetch = global.fetch;
@@ -7717,6 +7750,7 @@ test('public directory searches metropolitan arrondissements and respects explic
       }
       calls.push(new URL(url));
       return new Response(JSON.stringify({ results: [{ nom_complet: 'Entreprise', siren: '123',
+        libelle_activite_principale: 'Coiffure',
         matching_etablissements: [{ etat_administratif: 'A', siret: '123456' }] }] }));
     };
     for (const [communeCode, postalCode, prefix, first, last] of [
@@ -7728,7 +7762,9 @@ test('public directory searches metropolitan arrondissements and respects explic
       const all = await request('/api/directory/search', { user: searcher, body: { ...body, postalCodeProvided: false } });
       assert.equal(all.status, 200);
       assert.equal(all.data.publicDirectoryStatus, 'available');
-      assert.ok(all.data.professionals.some(p => p.id === 'sirene-123456'));
+      const publicProfessional = all.data.professionals.find(p => p.id === 'sirene-123456');
+      assert.equal(publicProfessional.activity, 'Coiffure');
+      assert.equal(publicProfessional.source, 'sirene');
       const codes = calls.at(-1).searchParams.get('code_commune').split(',');
       assert.ok(codes.includes(communeCode));
       assert.ok(codes.includes(`${prefix}${first}`));

@@ -7015,18 +7015,32 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
     }
     if (offset === 0) {
       const { rows: pending } = await pool.query(
-        `SELECT id, name, email, directory_activity
+        `SELECT id, name, verification_status, directory_activity, directory_description, profile_photo_url,
+                service_radius_km, appointment_duration_minutes, appointment_timezone,
+                appointment_weekly_hours
          FROM app_users
-         WHERE role = 'pro' AND is_active = TRUE AND verification_status <> 'approved'
+         WHERE role = 'pro' AND is_active = TRUE AND verification_status = 'pending'
            AND directory_listed = TRUE AND COALESCE(directory_activity, '') <> ''
            AND ($1 = '' OR name ILIKE '%' || $1 || '%' OR directory_activity ILIKE '%' || $1 || '%')
          ORDER BY name ASC LIMIT 30`,
         [query]
       );
       externalProfessionals.push(...pending.map(row => ({
-        id: row.id, name: row.name, activity: row.directory_activity, description: null,
-        photoUrl: null, serviceRadiusKm: null, verified: false, external: true,
-        phone: null, email: row.email, address: null, distanceKm: null
+        id: row.id,
+        name: row.name,
+        activity: row.directory_activity,
+        description: row.directory_description,
+        photoUrl: row.profile_photo_url || null,
+        serviceRadiusKm: row.service_radius_km,
+        durationMinutes: row.appointment_duration_minutes,
+        timeZone: row.appointment_timezone,
+        weeklyAvailability: normalizeWeeklyAvailability(row.appointment_weekly_hours || []),
+        verificationStatus: row.verification_status,
+        verified: false,
+        external: true,
+        phone: null,
+        address: null,
+        distanceKm: null
       })));
     }
     if (offset === 0 && query && (/^\d{5}$/.test(searchPostalCode) || /^[0-9AB]{5}$/i.test(searchCommuneCode))) {
@@ -7057,8 +7071,13 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
             place: (company.matching_etablissements || []).find(item => item.etat_administratif === 'A')
           })).filter(item => item.place);
         externalProfessionals.push(...found.map(({ company, place }) => {
+            const declaredActivity = typeof company.libelle_activite_principale === 'string'
+              ? company.libelle_activite_principale.trim() : '';
             return {
-              id: `sirene-${place.siret || company.siren}`, name: company.nom_complet, activity: query,
+              id: `sirene-${place.siret || company.siren}`, name: company.nom_complet,
+              activity: declaredActivity || query,
+              activitySource: declaredActivity ? 'sirene' : 'search',
+              source: 'sirene',
               description: null, photoUrl: null, serviceRadiusKm: null, verified: false, external: true,
               phone: null, email: null,
               address: [place.numero_voie, place.type_voie, place.libelle_voie, place.code_postal, place.libelle_commune].filter(Boolean).join(' ') || null,
@@ -7080,7 +7099,8 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
           postalCode: searchPostalCode,
           latitude,
           longitude,
-          radiusKm: radiusKm || 30
+          radiusKm: radiusKm || 30,
+          languageCode: req.body?.languageCode === 'en' ? 'en' : 'fr'
         });
         externalProfessionals = mergeExternalProfessionals([externalProfessionals, googleResults]);
         publicDirectoryStatus = 'available';
@@ -7101,6 +7121,7 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
         durationMinutes: row.appointment_duration_minutes,
         timeZone: row.appointment_timezone,
         weeklyAvailability: normalizeWeeklyAvailability(row.appointment_weekly_hours || []),
+        verificationStatus: 'approved',
         verified: true,
         distanceKm: row.distance_km
       })), ...externalProfessionals],

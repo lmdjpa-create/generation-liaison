@@ -35,9 +35,14 @@ function setup() {
     }
   };
   const context = {
+    URL,
     document, directoryOffset: 0, directoryLoadId: 0, directorySearchParams: null,
     sharedDirectoryLoadId: 0, directoryLocation: null,
-    window: { generationLiaisonTranslate: value => value, generationLiaisonTranslateError: (message, fallback) => message || fallback },
+    window: {
+      generationLiaisonTranslate: value => value,
+      generationLiaisonTranslateError: (message, fallback) => message || fallback,
+      generationLiaisonLocale: () => 'fr-FR'
+    },
     makeTextElement(tag, text, className = '') {
       const element = makeElement(tag);
       element.textContent = text;
@@ -87,7 +92,8 @@ test('verified directory cards show public profile, service area and appointment
     serviceRadiusKm: 30,
     durationMinutes: 45,
     timeZone: 'Europe/Paris',
-    weeklyAvailability: [{ dayOfWeek: 1, startTime: '09:00', endTime: '17:00' }]
+    weeklyAvailability: [{ dayOfWeek: 1, startTime: '09:00', endTime: '17:00' }],
+    verified: true
   });
   const text = node => [node.textContent, ...node.children.map(text)].join(' ');
   const rendered = text(card);
@@ -95,6 +101,7 @@ test('verified directory cards show public profile, service area and appointment
   assert.match(rendered, /8 km.*30 km/);
   assert.match(rendered, /lundi 09:00–17:00.*Europe\/Paris/);
   assert.match(rendered, /45 min/);
+  assert.match(rendered, /Compte professionnel validé/);
   assert.equal(card.children[0].children[0].src, 'https://example.test/profile.jpg');
 
   const incompleteCard = context.renderCard({
@@ -112,9 +119,63 @@ test('verified directory cards show public profile, service area and appointment
 });
 
 test('Google Places source is labelled and linked separately', () => {
-  assert.match(source, /professional\.source === 'google'/);
+  assert.match(source, /sources\.has\('google'\)/);
   assert.match(source, /Source publique : Google Places/);
   assert.match(source, /Voir le site de cette entreprise/);
+});
+
+test('external directory cards show source hours, business status and map link', () => {
+  const { context } = setup();
+  context.window.generationLiaisonLocale = () => 'fr-FR';
+  const start = source.indexOf('    function creerCarteAnnuaire(');
+  const end = source.indexOf('    async function chargerCreneauxAnnuaire(', start);
+  vm.runInNewContext(`${source.slice(start, end)} globalThis.renderCard = creerCarteAnnuaire;`, context);
+  const card = context.renderCard({
+    id: 'google-place-1',
+    name: 'Salon Exemple',
+    activity: 'Salon de coiffure',
+    external: true,
+    source: 'google',
+    address: '10 rue Exemple, Lyon',
+    openingHours: ['Lundi : 09:00–17:00'],
+    openNow: false,
+    businessStatus: 'OPERATIONAL',
+    mapsUrl: 'https://maps.google.test/place-1'
+  });
+  const text = node => [node.textContent, ...node.children.map(text)].join(' ');
+  assert.match(text(card), /Salon de coiffure/);
+  assert.match(text(card), /Lundi : 09:00–17:00/);
+  assert.match(text(card), /actuellement fermé/);
+  assert.match(text(card), /opérationnel/);
+  assert.match(text(card), /Fiche externe non vérifiée/);
+  const mapsLink = card.children.flatMap(child => child.children || [])
+    .find(child => child.href === 'https://maps.google.test/place-1');
+  assert.equal(mapsLink.target, '_blank');
+  assert.equal(mapsLink.rel, 'noopener noreferrer');
+  assert.doesNotMatch(text(card), /Voir les créneaux disponibles/);
+
+  const pendingCard = context.renderCard({
+    id: 'pending-pro-1',
+    name: 'Pro en attente',
+    activity: 'Aide à domicile',
+    verificationStatus: 'pending',
+    description: 'Présentation publique',
+    photoUrl: 'https://example.test/pro.jpg',
+    external: true,
+    serviceRadiusKm: 25,
+    durationMinutes: 45,
+    timeZone: 'Europe/Paris',
+    weeklyAvailability: [{ dayOfWeek: 1, startTime: '09:00', endTime: '17:00' }]
+  });
+  assert.match(text(pendingCard), /Compte professionnel en attente de validation/);
+  assert.match(text(pendingCard), /Présentation publique/);
+  assert.match(text(pendingCard), /rayon d’intervention déclaré .*25 km/i);
+  assert.match(text(pendingCard), /lundi 09:00–17:00.*Europe\/Paris/);
+  assert.match(text(pendingCard), /45 min/);
+  assert.match(text(pendingCard), /réservation en ligne indisponible/);
+  assert.doesNotMatch(text(pendingCard), /Contactez-le directement/);
+  assert.equal(pendingCard.children[0].children[0].src, 'https://example.test/pro.jpg');
+  assert.doesNotMatch(text(pendingCard), /Voir les créneaux disponibles/);
 });
 
 test('external profile photos disclose direct loading and omit referrers', () => {
