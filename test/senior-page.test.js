@@ -2731,7 +2731,10 @@ test('day view displays only the selected day and preserves week and month views
   context.render();
   assert.equal(element('calendar-week-summary').hidden, true);
   assert.equal(element('calendar-month').attrs['aria-pressed'], 'true');
-  assert.ok(element('calendar-grid').children.length > 14);
+  assert.equal(element('calendar-grid').children.length, 49);
+  context.calendarDate = '2026-03-14';
+  context.render();
+  assert.equal(element('calendar-grid').children.length, 49);
   context.calendarDate = context.today();
   context.render();
   let dateButtons = element('calendar-grid').children.slice(7).map(cell => cell.children[0]);

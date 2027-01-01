@@ -4097,6 +4097,13 @@
     'S’inscrire': 'Sign up',
     "S'inscrire": 'Sign up',
     'Ouvrir l’application en ligne': 'Open the app online',
+    'Installer la version web': 'Install the web app',
+    'La demande d’installation a été acceptée.': 'The installation request was accepted.',
+    'Vous pouvez ajouter le site plus tard depuis le menu de votre navigateur.':
+      'You can add the website later from your browser menu.',
+    'Impossible de lancer l’installation. Utilisez le menu de votre navigateur pour ajouter le site.':
+      'Unable to start installation. Use your browser menu to add the website.',
+    'La version web a été installée.': 'The web app has been installed.',
     'Utilisez l’application directement en ligne, sans installer de fichier.': 'Use the app online without installing a file.',
     'Sur votre téléphone, le menu de votre navigateur peut proposer « Ajouter à l’écran d’accueil » pour retrouver facilement le site.':
       'On your phone, your browser menu may offer “Add to home screen” so you can easily find the site again.',

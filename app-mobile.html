@@ -5902,9 +5902,7 @@
             chargerAnnuairePartage();
             chargerDirectoryBookings(false);
         } else if (screenName === 'agenda') {
-            calendarDate = calendarEventDate(new Date(), agendaTimeZone());
             actualiserFuseauAgenda();
-            definirVueCalendrier('day');
             chargerCalendrier();
             chargerPartagesAgenda();
             chargerModificationsGoogle();
@@ -17514,10 +17512,7 @@
         if (calendarView === 'week') {
             end.setDate(end.getDate() + 7);
         } else {
-            const last = new Date(selected.getFullYear(), selected.getMonth() + 1, 0, 12);
-            const days = (Date.UTC(last.getFullYear(), last.getMonth(), last.getDate()) -
-                Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())) / 86400000;
-            end.setDate(end.getDate() + (Math.floor(days / 7) + 1) * 7);
+            end.setDate(end.getDate() + 42);
         }
         return { start, end };
     }

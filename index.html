@@ -50,6 +50,7 @@
   <script src="/accessibility-controls.js" defer></script>
   <script src="/help-bubbles.js" defer></script>
   <script src="/homepage-analytics.js" defer></script>
+  <script src="/homepage-install.js" defer></script>
   <script src="/homepage-music.js" defer></script>
   <style>
     :root {
@@ -962,6 +963,22 @@
     .landing-login:hover {
       transform: translateY(-2px);
       background: var(--primary-dark);
+    }
+
+    .pwa-install-button {
+      border: 0;
+      cursor: pointer;
+      font: inherit;
+    }
+
+    .pwa-install-button[hidden],
+    #pwa-install-status[hidden] {
+      display: none;
+    }
+
+    .pwa-install-button:focus-visible {
+      outline: 3px solid #163b72;
+      outline-offset: 3px;
     }
 
     .landing-app-link {
@@ -2081,6 +2098,8 @@
     <section class="landing-card" id="connexion" aria-labelledby="connexion-title">
       <h2 id="connexion-title">Accéder à Génération Liaison</h2>
       <a class="landing-login" href="/app-mobile.html">Ouvrir l’application en ligne <span aria-hidden="true">→</span></a>
+      <button type="button" class="landing-login pwa-install-button" id="pwa-install-button" hidden>Installer la version web</button>
+      <p class="landing-note" id="pwa-install-status" role="status" aria-live="polite" hidden></p>
       <details class="landing-disclosure">
       <summary>Comment accéder à l’application ?</summary>
       <p class="landing-description">Utilisez l’application directement en ligne, sans installer de fichier.</p>
