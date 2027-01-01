@@ -7146,8 +7146,9 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
 });
 
 app.get('/api/directory/:professionalId/availability', requireAuth, async (req, res) => {
-  if (!['senior', 'aidant'].includes(req.authUser.role)) {
-    return res.status(403).json({ error: 'Les disponibilités sont réservées aux seniors et aux aidants.' });
+  const isProfessionalOwner = req.authUser.role === 'pro' && req.authUser.id === req.params.professionalId;
+  if (!['senior', 'aidant'].includes(req.authUser.role) && !isProfessionalOwner) {
+    return res.status(403).json({ error: 'Les disponibilités sont réservées aux participants du rendez-vous.' });
   }
   const date = req.query.date;
   if (!isValidUuid(req.params.professionalId) || !isValidIsoDate(date)) {
@@ -7349,6 +7350,188 @@ app.post('/api/directory/:professionalId/bookings', requireAuth, requireAidantSe
   }
 });
 
+app.get('/api/directory/booking-contacts', requireAuth, async (req, res) => {
+  if (req.authUser.role !== 'pro') {
+    return res.status(403).json({ error: 'Cette liste est réservée aux professionnels.' });
+  }
+  try {
+    const { rows } = await pool.query(
+      `SELECT DISTINCT senior.senior_id, senior.name
+       FROM app_directory_bookings booking
+       JOIN app_users senior ON senior.senior_id = booking.senior_profile_id
+         AND senior.role = 'senior' AND senior.is_active = TRUE
+       JOIN app_users professional ON professional.id = booking.professional_user_id
+       WHERE booking.professional_user_id = $1 AND booking.status = 'confirmed'
+         AND professional.role = 'pro' AND professional.is_active = TRUE
+         AND professional.verification_status = 'approved' AND professional.directory_listed = TRUE
+       ORDER BY senior.name, senior.senior_id`,
+      [req.authUser.id]
+    );
+    res.set('Cache-Control', 'private, no-store');
+    res.json({
+      clients: rows.map(row => ({ seniorProfileId: row.senior_id, name: row.name }))
+    });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de charger les personnes déjà accompagnées.');
+  }
+});
+
+app.post('/api/directory/bookings/propose', requireAuth, async (req, res) => {
+  if (req.authUser.role !== 'pro') {
+    return res.status(403).json({ error: 'Seul un professionnel peut proposer un rendez-vous à un client connu.' });
+  }
+  const seniorProfileId = req.body?.seniorProfileId;
+  if (!isValidUuid(seniorProfileId) ||
+      typeof req.body?.start !== 'string' ||
+      !Number.isFinite(Date.parse(req.body.start)) ||
+      new Date(req.body.start).toISOString() !== req.body.start) {
+    return res.status(400).json({ error: 'Choisissez une personne et un créneau valides.' });
+  }
+
+  let client;
+  let accessToken;
+  let createdEventId;
+  let bookingId;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    await lockScheduleParticipants(client, req.authUser.id, seniorProfileId);
+    const { rows: clients } = await client.query(
+      `SELECT senior.id, senior.email
+       FROM app_users senior
+       WHERE senior.senior_id = $1 AND senior.role = 'senior' AND senior.is_active = TRUE
+         AND EXISTS (
+           SELECT 1 FROM app_directory_bookings prior
+           WHERE prior.professional_user_id = $2 AND prior.senior_profile_id = $1
+             AND prior.status = 'confirmed'
+         )
+       FOR SHARE OF senior`,
+      [seniorProfileId, req.authUser.id]
+    );
+    if (!clients[0]) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Cette personne ne figure pas parmi vos clients confirmés.' });
+    }
+    const { rows: professionals } = await client.query(
+      `SELECT id, appointment_timezone, appointment_weekly_hours,
+              appointment_duration_minutes, google_calendar_refresh_token
+       FROM app_users
+       WHERE id = $1 AND role = 'pro' AND is_active = TRUE
+         AND verification_status = 'approved' AND directory_listed = TRUE
+         AND home_latitude IS NOT NULL AND home_longitude IS NOT NULL
+       FOR UPDATE`,
+      [req.authUser.id]
+    );
+    const professional = professionals[0];
+    if (!professional) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Votre profil professionnel n’est plus disponible dans l’annuaire.' });
+    }
+
+    const start = new Date(req.body.start);
+    const appointmentDate = dateInTimeZone(start, professional.appointment_timezone);
+    const range = getDailyRange(appointmentDate, professional.appointment_timezone);
+    const maximumDate = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000);
+    if (!range.start || !range.end || start <= new Date() || start >= range.end ||
+        range.end <= new Date() || start > maximumDate || range.start > maximumDate) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Choisissez un créneau futur, dans les 60 prochains jours.' });
+    }
+
+    accessToken = await getCalendarAccessToken(professional.google_calendar_refresh_token);
+    const busyIntervals = await getProfessionalBusyIntervals(
+      client,
+      professional.id,
+      range.start,
+      range.end,
+      accessToken
+    );
+    const requestedSlots = availableSlots({
+      date: appointmentDate,
+      timeZone: professional.appointment_timezone,
+      weeklyAvailability: normalizeWeeklyAvailability(professional.appointment_weekly_hours),
+      durationMinutes: professional.appointment_duration_minutes,
+      busyIntervals
+    });
+    const selectedSlot = requestedSlots.find(slot => slot.start === req.body.start);
+    if (!selectedSlot) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Ce créneau vient d’être pris ou n’est plus disponible.' });
+    }
+    await assertScheduleAvailable(client, {
+      professionalId: professional.id,
+      seniorId: seniorProfileId,
+      start: selectedSlot.start,
+      durationMinutes: professional.appointment_duration_minutes
+    });
+
+    bookingId = randomUUID();
+    createdEventId = accessToken
+      ? await googleCalendar.createHoldEvent(accessToken, {
+        start: new Date(selectedSlot.start),
+        end: new Date(selectedSlot.end),
+        bookingId
+      })
+      : null;
+    await client.query(
+      `INSERT INTO app_directory_bookings
+         (id, requester_user_id, professional_user_id, scheduled_at,
+          duration_minutes, google_event_id, senior_profile_id, hold_expires_at)
+       VALUES ($1, $2, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP + INTERVAL '15 minutes')`,
+      [
+        bookingId,
+        professional.id,
+        selectedSlot.start,
+        professional.appointment_duration_minutes,
+        createdEventId,
+        seniorProfileId
+      ]
+    );
+    const { rows: recipients } = await client.query(
+      `SELECT senior.id
+       FROM app_users senior
+       WHERE senior.role = 'senior' AND senior.senior_id = $1 AND senior.is_active = TRUE
+       UNION
+       SELECT aidant.id
+       FROM app_aidant_senior_links link
+       JOIN app_users aidant ON aidant.id = link.aidant_user_id
+       WHERE link.senior_profile_id = $1 AND link.suspended_at IS NULL
+         AND aidant.is_active = TRUE
+         AND (aidant.is_legal_guardian = FALSE OR aidant.guardian_verification_status = 'approved')`,
+      [seniorProfileId]
+    );
+    for (const recipient of recipients) {
+      await insertAppNotification(
+        client,
+        recipient.id,
+        'directory_booking',
+        'Proposition de rendez-vous à valider',
+        'Un soignant avec lequel vous avez déjà eu un rendez-vous confirmé propose un créneau. Acceptez ou refusez la proposition dans vos demandes de rendez-vous. Le créneau est réservé provisoirement pendant 15 minutes.',
+        'directory_booking',
+        bookingId
+      );
+    }
+    await client.query('COMMIT');
+    return res.status(201).json({
+      id: bookingId,
+      status: 'pending',
+      holdExpiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString()
+    });
+  } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    if (createdEventId && accessToken) {
+      try {
+        await googleCalendar.deleteHoldEvent(accessToken, createdEventId);
+      } catch (cleanupError) {
+        console.error('Suppression du blocage Google Calendar impossible :', cleanupError);
+      }
+    }
+    return sendApiError(res, error, 'Impossible de proposer ce rendez-vous.');
+  } finally {
+    if (client) client.release();
+  }
+});
+
 app.get('/api/directory/bookings', requireAuth, requireAidantSeniorContext, async (req, res) => {
   if (!['senior', 'aidant', 'pro'].includes(req.authUser.role)) {
     return res.status(403).json({ error: 'Accès aux demandes de rendez-vous refusé.' });
@@ -7359,10 +7542,13 @@ app.get('/api/directory/bookings', requireAuth, requireAidantSeniorContext, asyn
               booking.scheduled_at, booking.duration_minutes, booking.status,
               booking.hold_expires_at, booking.created_at,
               requester.name AS requester_name, professional.name AS professional_name,
-              professional.appointment_timezone, booking.senior_profile_id, requester.role AS requester_role
+              professional.appointment_timezone, booking.senior_profile_id, requester.role AS requester_role,
+              senior.name AS senior_name
        FROM app_directory_bookings booking
        JOIN app_users requester ON requester.id = booking.requester_user_id
        JOIN app_users professional ON professional.id = booking.professional_user_id
+       LEFT JOIN app_users senior ON senior.senior_id = booking.senior_profile_id
+         AND senior.role = 'senior' AND senior.is_active = TRUE
        WHERE (($1 = 'pro' AND booking.professional_user_id = $2)
           OR ($1 IN ('senior', 'aidant') AND (
             booking.senior_profile_id = $3 OR
@@ -7393,6 +7579,8 @@ app.get('/api/directory/bookings', requireAuth, requireAidantSeniorContext, asyn
         professionalName: req.authUser.role !== 'pro' && !row.senior_profile_id
           ? 'Créneau réservé : personne non identifiée' : row.professional_name,
         requesterName: req.authUser.role === 'pro' ? row.requester_name : null,
+        seniorName: req.authUser.role === 'pro' ? row.senior_name : null,
+        createdByRole: row.requester_role,
         timeZone: req.authUser.role !== 'pro' && !row.senior_profile_id ? 'Europe/Paris' : row.appointment_timezone,
         scheduledAt: row.scheduled_at,
         durationMinutes: row.duration_minutes,
@@ -7406,9 +7594,9 @@ app.get('/api/directory/bookings', requireAuth, requireAidantSeniorContext, asyn
   }
 });
 
-app.patch('/api/directory/bookings/:bookingId', requireAuth, async (req, res) => {
-  if (req.authUser.role !== 'pro') {
-    return res.status(403).json({ error: 'Seul le professionnel peut répondre à cette demande.' });
+app.patch('/api/directory/bookings/:bookingId', requireAuth, requireAidantSeniorContext, async (req, res) => {
+  if (!['pro', 'senior', 'aidant'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Seuls les participants peuvent répondre à cette demande.' });
   }
   if (!isValidUuid(req.params.bookingId) ||
       !['confirmed', 'declined'].includes(req.body?.decision)) {
@@ -7425,13 +7613,29 @@ app.patch('/api/directory/bookings/:bookingId', requireAuth, async (req, res) =>
               booking.scheduled_at, booking.google_event_id, booking.status,
               booking.duration_minutes, booking.hold_expires_at, professional.google_calendar_refresh_token,
               requester.email AS requester_email, requester.role AS requester_role,
-              booking.senior_profile_id
+              booking.senior_profile_id, senior.id AS senior_user_id, senior.email AS senior_email
        FROM app_directory_bookings booking
        JOIN app_users professional ON professional.id = booking.professional_user_id
        JOIN app_users requester ON requester.id = booking.requester_user_id
-       WHERE booking.id = $1 AND booking.professional_user_id = $2
+       LEFT JOIN app_users senior ON senior.senior_id = booking.senior_profile_id
+         AND senior.role = 'senior' AND senior.is_active = TRUE
+       WHERE booking.id = $1
+         AND (
+           ($2 = 'pro' AND booking.professional_user_id = $3
+             AND booking.requester_user_id <> $3)
+           OR ($2 = 'senior' AND booking.requester_user_id = booking.professional_user_id
+             AND booking.senior_profile_id = $4)
+           OR ($2 = 'aidant' AND booking.requester_user_id = booking.professional_user_id
+             AND booking.senior_profile_id = $4 AND EXISTS (
+               SELECT 1 FROM app_aidant_senior_links link
+               JOIN app_users aidant ON aidant.id = link.aidant_user_id
+               WHERE link.aidant_user_id = $3 AND link.senior_profile_id = $4
+                 AND link.suspended_at IS NULL AND aidant.is_active = TRUE
+                 AND (aidant.is_legal_guardian = FALSE OR aidant.guardian_verification_status = 'approved')
+             ))
+         )
        FOR UPDATE OF booking`,
-      [req.params.bookingId, req.authUser.id]
+      [req.params.bookingId, req.authUser.role, req.authUser.id, req.authUser.seniorId]
     );
     const booking = rows[0];
     if (!booking || booking.status !== 'pending') {
@@ -7454,6 +7658,32 @@ app.patch('/api/directory/bookings/:bookingId', requireAuth, async (req, res) =>
         'directory_booking',
         booking.id
       );
+      if (booking.requester_role === 'pro') {
+        const { rows: recipients } = await client.query(
+          `SELECT senior.id
+           FROM app_users senior
+           WHERE senior.role = 'senior' AND senior.senior_id = $1 AND senior.is_active = TRUE
+           UNION
+           SELECT aidant.id
+           FROM app_aidant_senior_links link
+           JOIN app_users aidant ON aidant.id = link.aidant_user_id
+           WHERE link.senior_profile_id = $1 AND link.suspended_at IS NULL
+             AND aidant.is_active = TRUE
+             AND (aidant.is_legal_guardian = FALSE OR aidant.guardian_verification_status = 'approved')`,
+          [booking.senior_profile_id]
+        );
+        for (const recipient of recipients) {
+          await insertAppNotification(
+            client,
+            recipient.id,
+            'directory_booking',
+            'Proposition de rendez-vous expirée',
+            'La proposition du soignant a expiré. Choisissez un autre créneau si besoin.',
+            'directory_booking',
+            booking.id
+          );
+        }
+      }
       await client.query('COMMIT');
       try {
         if (booking.google_event_id) {
@@ -7505,7 +7735,9 @@ app.patch('/api/directory/bookings/:bookingId', requireAuth, async (req, res) =>
       : null;
     if (accessToken) {
       if (req.body.decision === 'confirmed') {
-        await googleCalendar.confirmHoldEvent(accessToken, booking.google_event_id, booking.requester_email);
+        const attendeeEmail = booking.requester_role === 'pro'
+          ? booking.senior_email : booking.requester_email;
+        await googleCalendar.confirmHoldEvent(accessToken, booking.google_event_id, attendeeEmail);
       } else {
         await googleCalendar.deleteHoldEvent(accessToken, booking.google_event_id);
       }
@@ -7517,8 +7749,13 @@ app.patch('/api/directory/bookings/:bookingId', requireAuth, async (req, res) =>
       [booking.id, req.body.decision]
     );
     const notification = req.body.decision === 'confirmed'
-      ? ['Rendez-vous confirmé', 'Le professionnel a confirmé votre demande de rendez-vous.']
-      : ['Demande refusée', 'Le professionnel ne peut pas accepter ce créneau. Vous pouvez en choisir un autre.'];
+      ? ['Rendez-vous confirmé', booking.requester_role === 'pro'
+        ? 'Le senior ou son aidant a accepté votre proposition de rendez-vous.'
+        : 'Le professionnel a confirmé votre demande de rendez-vous.']
+      : [booking.requester_role === 'pro' ? 'Proposition refusée' : 'Demande refusée',
+        booking.requester_role === 'pro'
+          ? 'Le senior ou son aidant ne peut pas accepter ce créneau. Vous pouvez en proposer un autre.'
+          : 'Le professionnel ne peut pas accepter ce créneau. Vous pouvez en choisir un autre.'];
     await insertAppNotification(
       client,
       booking.requester_user_id,

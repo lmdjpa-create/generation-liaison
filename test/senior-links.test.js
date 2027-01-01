@@ -7043,13 +7043,16 @@ test('calendar and conflicts isolate identified bookings and conservatively cove
         professionalId: randomUUID(), seniorId: second.user.seniorId, start: firstTime, durationMinutes: 30
       });
       const calendar = require('../google-calendar');
-      const methods = ['decryptRefreshToken', 'getAccessToken', 'getBusyIntervals', 'createHoldEvent'];
+      const methods = ['decryptRefreshToken', 'getAccessToken', 'getBusyIntervals', 'createHoldEvent', 'confirmHoldEvent', 'deleteHoldEvent'];
       const originals = Object.fromEntries(methods.map(name => [name, calendar[name]]));
+      const confirmedAttendees = [];
       Object.assign(calendar, {
         decryptRefreshToken: () => 'token',
         getAccessToken: async () => 'access',
         getBusyIntervals: async () => [],
-        createHoldEvent: async () => randomUUID()
+        createHoldEvent: async () => randomUUID(),
+        confirmHoldEvent: async (_accessToken, _eventId, attendeeEmail) => confirmedAttendees.push(attendeeEmail),
+        deleteHoldEvent: async () => {}
       });
       try {
         const weekly = Array.from({ length: 7 }, (_, dayOfWeek) => ({ dayOfWeek, startTime: '08:00', endTime: '20:00' }));
@@ -7067,6 +7070,56 @@ test('calendar and conflicts isolate identified bookings and conservatively cove
         assert.equal(created.status, 201, JSON.stringify(created.data));
         const saved = await db.query('SELECT senior_profile_id FROM app_directory_bookings WHERE id = $1', [created.data.id]);
         assert.equal(saved.rows[0].senior_profile_id, second.user.seniorId);
+
+        const contacts = await request('/api/directory/booking-contacts', { user: pro });
+        assert.equal(contacts.status, 200);
+        assert.deepEqual(new Set(contacts.data.clients.map(item => item.seniorProfileId)),
+          new Set([first.user.seniorId, second.user.seniorId]));
+        assert.equal((await request('/api/directory/booking-contacts', { user: first })).status, 403);
+        const availabilityDate = start.toISOString().slice(0, 10);
+        assert.equal((await request(`/api/directory/${pro.user.id}/availability?date=${availabilityDate}`,
+          { user: pro })).status, 200);
+
+        const proposalTime = new Date(start.getTime() + 8 * 3600000);
+        const proposalPath = '/api/directory/bookings/propose';
+        assert.equal((await request(proposalPath, { user: pro, body: {
+          seniorProfileId: outsider.user.seniorId, start: proposalTime.toISOString()
+        } })).status, 404);
+        const proposal = await request(proposalPath, { user: pro, body: {
+          seniorProfileId: first.user.seniorId, start: proposalTime.toISOString()
+        } });
+        assert.equal(proposal.status, 201, JSON.stringify(proposal.data));
+        const professionalBookings = await request('/api/directory/bookings', { user: pro });
+        const professionalProposal = professionalBookings.data.bookings.find(item => item.id === proposal.data.id);
+        assert.equal(professionalProposal.createdByRole, 'pro');
+        assert.equal(professionalProposal.seniorName, first.user.name);
+        const seniorBookings = await request('/api/directory/bookings', { user: first });
+        const seniorProposal = seniorBookings.data.bookings.find(item => item.id === proposal.data.id);
+        assert.equal(seniorProposal.createdByRole, 'pro');
+        assert.equal(seniorProposal.status, 'pending');
+        const outsiderDecision = await request(`/api/directory/bookings/${proposal.data.id}`, {
+          user: outsider, method: 'PATCH', body: { decision: 'confirmed' }
+        });
+        assert.equal(outsiderDecision.status, 404);
+        const selfDecision = await request(`/api/directory/bookings/${proposal.data.id}`, {
+          user: pro, method: 'PATCH', body: { decision: 'confirmed' }
+        });
+        assert.equal(selfDecision.status, 404);
+        const accepted = await request(`/api/directory/bookings/${proposal.data.id}`, {
+          user: aidant, seniorId: first.user.seniorId,
+          method: 'PATCH', body: { decision: 'confirmed' }
+        });
+        assert.equal(accepted.status, 200, JSON.stringify(accepted.data));
+        assert.equal(confirmedAttendees[confirmedAttendees.length - 1], first.user.email);
+        const savedProposal = await db.query(
+          'SELECT status FROM app_directory_bookings WHERE id = $1', [proposal.data.id]
+        );
+        assert.equal(savedProposal.rows[0].status, 'confirmed');
+        const proposalNotifications = await db.query(
+          'SELECT user_id FROM app_notifications WHERE entity_id = $1', [proposal.data.id]
+        );
+        assert.ok(proposalNotifications.rows.some(row => row.user_id === first.user.id));
+        assert.ok(proposalNotifications.rows.some(row => row.user_id === aidant.user.id));
       } finally {
         Object.assign(calendar, originals);
       }

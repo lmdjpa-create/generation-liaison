@@ -13,18 +13,29 @@ function setup() {
   function makeElement(tag = 'div') {
     const element = {
       tag, id: '', textContent: '', value: '', children: [], events: {}, className: '',
-      classList: { add(name) { element.className += ` ${name}`; } },
       append(...children) { children.forEach(child => { child.parent = this; }); this.children.push(...children); },
       replaceChildren(...children) { this.children = []; this.append(...children); },
       remove() { this.parent.children = this.parent.children.filter(child => child !== this); },
       querySelector(selector) { return this.children.find(child => child.className.split(' ').includes(selector.slice(1))) || null; },
-      addEventListener(type, handler) { this.events[type] = handler; }
+      addEventListener(type, handler) { this.events[type] = handler; },
+      classList: {
+        add(name) { element.className = `${element.className} ${name}`.trim(); },
+        remove(name) { element.className = element.className.split(' ').filter(value => value !== name).join(' '); }
+      }
     };
     return element;
   }
   const results = makeElement();
   elements.set('directory-results', results);
   elements.set('shared-directory-results', makeElement());
+  for (const id of [
+    'directory-professional-bookings', 'directory-professional-bookings-details',
+    'directory-professional-bookings-count', 'directory-professional-bookings-shortcut-count',
+    'directory-requester-bookings', 'directory-requester-bookings-details',
+    'directory-requester-bookings-count'
+  ]) {
+    elements.set(id, makeElement(id.endsWith('-details') ? 'details' : 'div'));
+  }
   for (const id of ['directory-search-query', 'directory-search-city', 'directory-search-postcode', 'directory-search-radius', 'directory-search-day']) {
     elements.set(id, makeElement());
   }
@@ -69,6 +80,7 @@ function setup() {
 }
 
 test('senior and caregiver homes expose the professional search with its form open', () => {
+  assert.match(source, /id="pro-directory-bookings-tile"[^>]*>[\s\S]*?Demandes de rendez-vous/);
   assert.match(source, /id="senior-directory-shortcut"[^>]*onclick="switchScreen\('directory'\)"[^>]*>[\s\S]*?Trouver un professionnel/);
   assert.match(source, /<div id="aidant-shortcuts"[\s\S]*?id="aidant-directory-shortcut"[^>]*onclick="switchScreen\('directory'\)"[^>]*>[\s\S]*?Trouver un professionnel/);
   assert.match(source, /<details class="senior-tab-disclosure" id="directory-search-details" open>[\s\S]*?id="directory-search-form"/);
@@ -87,6 +99,10 @@ test('professional directory verification limits are translated into English', (
   assert.equal(window.generationLiaisonTranslate('Rayon local (km)'), 'Local search radius (km)');
   assert.equal(window.generationLiaisonTranslate('Jour disponible pour un rendez-vous'), 'Available appointment day');
   assert.equal(window.generationLiaisonTranslate('Tous les jours'), 'Any day');
+  assert.equal(window.generationLiaisonTranslate('Demandes de rendez-vous'), 'Appointment requests');
+  assert.equal(window.generationLiaisonTranslate('Demandes et propositions de rendez-vous'), 'Appointment requests and proposals');
+  assert.equal(window.generationLiaisonTranslate('1 demande en attente'), '1 request pending');
+  assert.equal(window.generationLiaisonTranslate('{count} demandes en attente'), '{count} requests pending');
   for (const [weekday, translation] of [
     ['Lundi', 'Monday'], ['Mardi', 'Tuesday'], ['Mercredi', 'Wednesday'], ['Jeudi', 'Thursday'],
     ['Vendredi', 'Friday'], ['Samedi', 'Saturday'], ['Dimanche', 'Sunday']
@@ -271,6 +287,49 @@ test('directory day filter explains why public listings are omitted', async () =
   await context.search();
   assert.match(results.children[0].textContent, /horaires déclarés sur les profils vérifiés/);
   assert.equal(results.children[1].children[0].textContent, 'Professionnels vérifiés');
+});
+
+test('pending directory bookings are opened and highlighted for professionals and requesters', async () => {
+  const { context, elements } = setup();
+  context.directoryBookingsLoadId = 0;
+  context.connectedUser = { id: 'professional-id' };
+  context.activeSeniorProfileId = 'senior-id';
+  context.window.generationLiaisonFormatDate = () => '1 janvier 2027, 10:00';
+  const start = source.indexOf('    async function chargerDirectoryBookings(forProfessional)');
+  const end = source.indexOf('    async function repondreDemandeAnnuaire(', start);
+  assert.ok(start >= 0 && end > start);
+  vm.runInNewContext(`${source.slice(start, end)} globalThis.loadBookings = chargerDirectoryBookings;`, context);
+  context.chargerDirectoryBookingClients = () => {};
+  let bookingListRequest = 0;
+  context.planningRequest = async () => {
+    const createdByRole = bookingListRequest++ === 0 ? 'aidant' : 'pro';
+    const booking = {
+      id: 'booking-id', status: 'pending', professionalName: 'Soignant',
+      requesterName: 'Personne aidante', scheduledAt: '2027-01-02T09:00:00.000Z',
+      seniorName: 'Personne accompagnée', createdByRole,
+      durationMinutes: 45, timeZone: 'Europe/Paris'
+    };
+    return {
+      bookings: [{ ...booking, id: 'confirmed-first', status: 'confirmed' }, booking]
+    };
+  };
+  await context.loadBookings(true);
+  const professionalDetails = elements.get('directory-professional-bookings-details');
+  assert.equal(professionalDetails.open, true);
+  assert.match(professionalDetails.className, /directory-bookings-attention/);
+  assert.equal(elements.get('directory-professional-bookings-count').textContent, '1 demande en attente');
+  assert.equal(elements.get('directory-professional-bookings-shortcut-count').textContent, '1 demande en attente');
+  assert.match(elements.get('directory-professional-bookings').children[0].className, /directory-booking-pending/);
+  assert.deepEqual(elements.get('directory-professional-bookings').children[0].children[3].children
+    .map(child => child.textContent), ['Accepter', 'Refuser']);
+
+  await context.loadBookings(false);
+  const requesterDetails = elements.get('directory-requester-bookings-details');
+  assert.equal(requesterDetails.open, true);
+  assert.match(requesterDetails.className, /directory-bookings-attention/);
+  assert.equal(elements.get('directory-requester-bookings-count').textContent, '1 demande en attente');
+  assert.deepEqual(elements.get('directory-requester-bookings').children[0].children[3].children
+    .map(child => child.textContent), ['Accepter la proposition', 'Refuser la proposition']);
 });
 
 test('search separates unverified results, preserves them across pages, and reports public failure', async () => {

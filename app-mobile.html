@@ -666,6 +666,8 @@
         .checkbox-line input[type="checkbox"] { width: 24px; height: 24px; margin: 0; flex-shrink: 0; }
         .directory-hours-day input[type="time"] { min-width: 0; padding: 8px; }
         .directory-booking { margin: 10px 0; padding: 12px; border-radius: 10px; background: #f7f9fa; text-align: left; }
+        .directory-booking-pending { border: 2px solid #d39a1e; background: #fff8e4; }
+        .directory-bookings-attention > summary { border: 2px solid #d39a1e !important; background: #fff8e4 !important; }
         .importance-badge { display: inline-block; margin: 0 0 6px; padding: 4px 8px; border: 1px solid transparent; border-radius: 999px; font-size: 0.75rem; font-weight: 800; }
         .importance-information { color: #155b88; background: #e7f3fb; border-color: #b7d9ef; }
         .importance-follow-up { color: #744700; background: #fff3d6; border-color: #f0d48e; }
@@ -3502,6 +3504,7 @@
       </details>
     </section>
     <div id="pro-shortcuts" class="action-tiles">
+        <button type="button" id="pro-directory-bookings-tile" class="action-tile" onclick="document.getElementById('directory-professional-bookings-details').open = true; document.getElementById('directory-professional-bookings-details').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'})"><span class="tile-icon" aria-hidden="true" style="background:#fff1d8;">📨</span><span>Demandes de rendez-vous</span><span id="directory-professional-bookings-shortcut-count" class="importance-badge importance-follow-up" hidden></span></button>
         <button type="button" class="action-tile" onclick="ouvrirAgenda()"><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">📅</span><span>Agenda</span></button>
         <button type="button" class="action-tile" onclick="document.getElementById('pro-intervention-tasks-details').open = true; document.getElementById('pro-intervention-tasks-details').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'})"><span class="tile-icon" aria-hidden="true" style="background:#fff1d8;">✅</span><span>Tâches</span></button>
         <button type="button" class="action-tile" onclick="document.getElementById('pro-home-visit-qr-details').open = true; document.getElementById('pro-home-visit-qr-details').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'})"><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">▦</span><span>Arrivée QR</span></button>
@@ -3517,8 +3520,20 @@
         </details>
     </section>
         <section class="form-card">
-      <details class="senior-tab-disclosure">
-        <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">📨</span>Demandes reçues</summary>
+      <details class="senior-tab-disclosure" id="directory-professional-bookings-details">
+      <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">📨</span>Demandes et propositions de rendez-vous <span id="directory-professional-bookings-count" class="importance-badge importance-follow-up" hidden></span></summary>
+      <p class="helper-text">Chaque demande reste en attente de l’accord de l’autre participant. Les propositions bloquent le créneau pendant 15 minutes.</p>
+      <form id="directory-propose-booking-form" class="form-grid">
+        <label for="directory-propose-senior">Personne déjà accompagnée</label>
+        <select id="directory-propose-senior" required>
+          <option value="">Chargement des personnes déjà accompagnées…</option>
+        </select>
+        <label for="directory-propose-date">Date proposée</label>
+        <input id="directory-propose-date" type="date" required>
+        <button type="submit" id="directory-propose-booking-submit">Voir mes créneaux</button>
+      </form>
+      <div id="directory-propose-booking-status" class="helper-text" aria-live="polite"></div>
+      <div id="directory-propose-booking-slots" aria-live="polite"></div>
         <div id="directory-professional-bookings" aria-live="polite">Chargement des demandes…</div>
       </details>
     </section>
@@ -4302,7 +4317,7 @@
 <section class="form-card" id="directory-profile-panel">
       <details class="senior-tab-disclosure">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🩺</span>Annuaire national et rendez-vous</summary>
-        <p class="helper-text">Seuls les intervenants dont le dossier est validé peuvent publier un profil. Votre activité est publique ; votre adresse, votre position et vos coordonnées ne le sont pas. Les demandes sont confirmées par vous.</p>
+        <p class="helper-text">Seuls les intervenants dont le dossier est validé peuvent publier un profil. Votre activité est publique ; votre adresse, votre position et vos coordonnées ne le sont pas. Chaque demande de rendez-vous doit être acceptée par l’autre participant.</p>
         <div class="form-grid">
             <p id="directory-calendar-status" class="helper-text" aria-live="polite">Vérification de Google Calendar…</p>
             <button id="directory-calendar-connect" type="button">Connecter mon agenda Google</button>
@@ -4615,8 +4630,8 @@
       </details>
     </section>
     <section class="form-card">
-      <details class="senior-tab-disclosure">
-        <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">📅</span>Mes demandes de rendez-vous</summary>
+      <details class="senior-tab-disclosure" id="directory-requester-bookings-details">
+        <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">📅</span>Mes demandes de rendez-vous <span id="directory-requester-bookings-count" class="importance-badge importance-follow-up" hidden></span></summary>
         <div id="directory-requester-bookings" aria-live="polite">Chargement de vos demandes…</div>
       </details>
     </section>
@@ -4931,6 +4946,8 @@
     let calendarRequestsLoadId = 0;
     let calendarSettingsLoadId = 0;
     let directoryBookingsLoadId = 0;
+    let directoryBookingClientsLoadId = 0;
+    let directoryProposedSlotsLoadId = 0;
     let directoryLocation = null;
     const communeSearches = {
         directory: { key: '', communes: [] },
@@ -13039,6 +13056,19 @@
             event.preventDefault();
             chargerAnnuaire();
         });
+        const proposalDate = document.getElementById('directory-propose-date');
+        proposalDate.value = dateInputValue(new Date());
+        proposalDate.min = proposalDate.value;
+        document.getElementById('directory-propose-booking-form').addEventListener('submit', event => {
+            event.preventDefault();
+            chargerCreneauxProposerAnnuaire();
+        });
+        ['directory-propose-senior', 'directory-propose-date'].forEach(id => {
+            document.getElementById(id).addEventListener('change', () => {
+                directoryProposedSlotsLoadId++;
+                document.getElementById('directory-propose-booking-slots').replaceChildren();
+            });
+        });
         document.getElementById('shared-directory-refresh').addEventListener('click', chargerAnnuairePartage);
         document.getElementById('directory-location-button').addEventListener('change', async () => {
             const status = document.getElementById('directory-location-status');
@@ -13537,7 +13567,9 @@
         return card;
     }
 
-    async function chargerCreneauxAnnuaire(professional, date, container, button) {
+    async function chargerCreneauxAnnuaire(
+        professional, date, container, button, onSlotSelected = null, isCurrent = () => true
+    ) {
         if (!date) {
             showToast('Choisissez une date pour consulter les disponibilités.', false);
             return;
@@ -13548,6 +13580,7 @@
             const result = await planningRequest(
                 `/api/directory/${encodeURIComponent(professional.id)}/availability?date=${encodeURIComponent(date)}`
             );
+            if (!isCurrent()) return;
             container.replaceChildren();
             if (!result.slots.length) {
                 container.append(makeTextElement('p', window.generationLiaisonTranslate('Aucun créneau disponible à cette date.'), 'helper-text'));
@@ -13561,13 +13594,65 @@
                 }).format(new Date(slot.start)));
                 slotButton.type = 'button';
                 slotButton.className = 'visit-notes-button';
-                slotButton.addEventListener('click', () => reserverCreneauAnnuaire(professional, slot.start, slotButton));
+                slotButton.addEventListener('click', () => {
+                    if (!isCurrent()) return;
+                    if (onSlotSelected) onSlotSelected(professional, slot.start, slotButton);
+                    else reserverCreneauAnnuaire(professional, slot.start, slotButton);
+                });
                 container.append(slotButton);
             });
         } catch (error) {
+            if (!isCurrent()) return;
             container.replaceChildren(makeTextElement('p', window.generationLiaisonTranslateError(error.message, 'Impossible de vérifier les disponibilités.'), 'helper-text'));
         } finally {
-            button.disabled = false;
+            if (isCurrent()) button.disabled = false;
+        }
+    }
+
+    async function chargerCreneauxProposerAnnuaire() {
+        const seniorSelect = document.getElementById('directory-propose-senior');
+        const dateInput = document.getElementById('directory-propose-date');
+        const button = document.getElementById('directory-propose-booking-submit');
+        const slots = document.getElementById('directory-propose-booking-slots');
+        const seniorProfileId = seniorSelect.value;
+        const date = dateInput.value;
+        const userId = connectedUser?.id;
+        const loadId = ++directoryProposedSlotsLoadId;
+        const isCurrent = () => loadId === directoryProposedSlotsLoadId &&
+            connectedUser?.id === userId && seniorSelect.value === seniorProfileId && dateInput.value === date;
+        if (!seniorProfileId || !userId) {
+            showToast('Choisissez une personne déjà accompagnée.', false);
+            return;
+        }
+        await chargerCreneauxAnnuaire(
+            { id: userId },
+            date,
+            slots,
+            button,
+            (_professional, start, slotButton) => proposerCreneauAnnuaire(seniorProfileId, start, slotButton, isCurrent),
+            isCurrent
+        );
+    }
+
+    async function proposerCreneauAnnuaire(seniorProfileId, start, button, isCurrent) {
+        if (!isCurrent()) return;
+        button.disabled = true;
+        try {
+            await planningRequest('/api/directory/bookings/propose', {
+                method: 'POST',
+                body: { seniorProfileId, start }
+            });
+            if (!isCurrent()) return;
+            directoryProposedSlotsLoadId++;
+            document.getElementById('directory-propose-booking-slots').replaceChildren();
+            showToast('Proposition envoyée, en attente de l’accord du senior ou de son aidant.');
+            await chargerDirectoryBookings(true);
+        } catch (error) {
+            if (isCurrent()) {
+                showToast(window.generationLiaisonTranslateError(error.message, 'Impossible de proposer ce rendez-vous.'), false, false);
+            }
+        } finally {
+            if (isCurrent()) button.disabled = false;
         }
     }
 
@@ -13598,6 +13683,7 @@
     }
 
     async function chargerDirectoryBookings(forProfessional) {
+        if (forProfessional) void chargerDirectoryBookingClients();
         const container = document.getElementById(
             forProfessional ? 'directory-professional-bookings' : 'directory-requester-bookings'
         );
@@ -13609,17 +13695,52 @@
             const result = await planningRequest('/api/directory/bookings');
             if (loadId !== directoryBookingsLoadId || connectedUser?.id !== userId ||
                 activeSeniorProfileId !== seniorId) return;
+            const pendingCount = result.bookings.filter(booking => booking.status === 'pending').length;
+            const attentionText = window.generationLiaisonTranslate(
+                pendingCount === 1 ? '1 demande en attente' : '{count} demandes en attente'
+            ).replace('{count}', () => pendingCount);
+            const detailsId = forProfessional
+                ? 'directory-professional-bookings-details' : 'directory-requester-bookings-details';
+            const details = document.getElementById(detailsId);
+            const badgeIds = forProfessional
+                ? ['directory-professional-bookings-count', 'directory-professional-bookings-shortcut-count']
+                : ['directory-requester-bookings-count'];
+            badgeIds.forEach(id => {
+                const badge = document.getElementById(id);
+                if (!badge) return;
+                badge.hidden = pendingCount === 0;
+                badge.textContent = pendingCount ? attentionText : '';
+            });
+            if (details) {
+                if (pendingCount) {
+                    details.open = true;
+                    details.classList.add('directory-bookings-attention');
+                } else {
+                    details.classList.remove('directory-bookings-attention');
+                }
+            }
             container.replaceChildren();
             if (!result.bookings.length) {
                 container.append(makeTextElement('p', window.generationLiaisonTranslate('Aucune demande de rendez-vous.'), 'helper-text'));
                 return;
             }
-            result.bookings.forEach(booking => {
+            const orderedBookings = [
+                ...result.bookings.filter(booking => booking.status === 'pending'),
+                ...result.bookings.filter(booking => booking.status !== 'pending')
+            ];
+            orderedBookings.forEach(booking => {
                 const item = document.createElement('article');
-                item.className = 'directory-booking';
-                const otherPerson = forProfessional ? booking.requesterName : booking.professionalName;
-                const status = window.generationLiaisonTranslate({
-                    pending: 'En attente · blocage provisoire de 15 minutes',
+                item.className = `directory-booking${booking.status === 'pending' ? ' directory-booking-pending' : ''}`;
+                const otherPerson = forProfessional
+                    ? booking.createdByRole === 'pro' ? booking.seniorName : booking.requesterName
+                    : booking.professionalName;
+                const pendingStatus = booking.createdByRole === 'pro'
+                    ? forProfessional
+                        ? 'Proposition envoyée · en attente de l’accord du senior'
+                        : 'Proposition du soignant · votre accord est attendu'
+                    : 'En attente · blocage provisoire de 15 minutes';
+                const status = window.generationLiaisonTranslate(booking.status === 'pending'
+                    ? pendingStatus : {
                     confirmed: 'Confirmé',
                     occupied: 'Créneau occupé',
                     declined: 'Refusé',
@@ -13634,10 +13755,15 @@
                     })} · ${booking.durationMinutes} min`),
                     makeTextElement('p', status, 'visit-status')
                 );
-                if (forProfessional && booking.status === 'pending') {
+                const canRespond = booking.status === 'pending' &&
+                    (forProfessional ? booking.createdByRole !== 'pro' : booking.createdByRole === 'pro');
+                if (canRespond) {
                     const actions = document.createElement('div');
                     actions.className = 'notification-actions';
-                    [['confirmed', 'Accepter'], ['declined', 'Refuser']].forEach(([decision, label]) => {
+                    const labels = forProfessional
+                        ? [['confirmed', 'Accepter'], ['declined', 'Refuser']]
+                        : [['confirmed', 'Accepter la proposition'], ['declined', 'Refuser la proposition']];
+                    labels.forEach(([decision, label]) => {
                         const action = makeTextElement('button', label);
                         action.type = 'button';
                         if (decision === 'declined') action.classList.add('decline');
@@ -13659,6 +13785,55 @@
         }
     }
 
+    async function chargerDirectoryBookingClients() {
+        const select = document.getElementById('directory-propose-senior');
+        const status = document.getElementById('directory-propose-booking-status');
+        const submit = document.getElementById('directory-propose-booking-submit');
+        if (!select || !status || !submit) return;
+        const loadId = ++directoryBookingClientsLoadId;
+        const userId = connectedUser?.id;
+        select.disabled = true;
+        submit.disabled = true;
+        status.textContent = window.generationLiaisonTranslate('Chargement des personnes déjà accompagnées…');
+        try {
+            const result = await planningRequest('/api/directory/booking-contacts');
+            if (loadId !== directoryBookingClientsLoadId || connectedUser?.id !== userId) return;
+            const previousValue = select.value;
+            select.replaceChildren();
+            const placeholder = document.createElement('option');
+            placeholder.value = '';
+            placeholder.textContent = window.generationLiaisonTranslate('Choisissez une personne');
+            select.append(placeholder);
+            result.clients.forEach(client => {
+                const option = document.createElement('option');
+                option.value = client.seniorProfileId;
+                option.textContent = client.name;
+                select.append(option);
+            });
+            select.value = result.clients.some(client => client.seniorProfileId === previousValue)
+                ? previousValue : '';
+            const hasClients = result.clients.length > 0;
+            select.disabled = !hasClients;
+            submit.disabled = !hasClients;
+            status.textContent = window.generationLiaisonTranslate(hasClients
+                ? 'Les propositions sont réservées aux personnes avec lesquelles vous avez déjà eu un rendez-vous confirmé.'
+                : 'Aucune personne avec un rendez-vous confirmé ne peut recevoir de proposition pour le moment.');
+        } catch (error) {
+            if (loadId !== directoryBookingClientsLoadId || connectedUser?.id !== userId) return;
+            select.replaceChildren();
+            const placeholder = document.createElement('option');
+            placeholder.value = '';
+            placeholder.textContent = window.generationLiaisonTranslate('Liste indisponible');
+            select.append(placeholder);
+            status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les personnes déjà accompagnées.');
+        } finally {
+            if (loadId === directoryBookingClientsLoadId && connectedUser?.id === userId) {
+                select.disabled = select.options.length <= 1;
+                submit.disabled = select.disabled;
+            }
+        }
+    }
+
     async function repondreDemandeAnnuaire(bookingId, decision, button) {
         button.disabled = true;
         try {
@@ -13667,11 +13842,11 @@
                 body: { decision }
             });
             showToast(decision === 'confirmed' ? 'Rendez-vous confirmé' : 'Demande refusée');
-            await chargerDirectoryBookings(true);
+            await chargerDirectoryBookings(connectedUser?.role === 'pro');
         } catch (error) {
             showToast(window.generationLiaisonTranslateError(error.message, 'Impossible de traiter cette demande.'), false, false);
             button.disabled = false;
-            await chargerDirectoryBookings(true);
+            await chargerDirectoryBookings(connectedUser?.role === 'pro');
         }
     }
 

@@ -2874,6 +2874,7 @@ test('service rating privacy disclosures have English translations', () => {
   const translate = setup('en').window.generationLiaisonTranslate;
   assert.match(translate('Pour les avis sur les services : note de 1 à 5, réservation concernée, profil senior et compte auteur ; aucun commentaire n’est demandé ;'), /For service ratings/);
   assert.match(translate('Permettre au senior et à ses aidants associés d’évaluer une prestation après que le partenaire l’a marquée comme terminée. La note est liée à une réservation réelle ; le catalogue ne présente aux familles autorisées que la moyenne et le nombre d’avis, sans nom ni commentaire ;'), /Allow the senior/);
+  assert.match(translate('Permettre aux seniors et à leurs aidants associés ainsi qu’aux soignants inscrits de proposer des rendez-vous. Chaque proposition attend la validation de l’autre participant et bloque provisoirement le créneau pendant 15 minutes. Un soignant ne peut proposer un rendez-vous qu’à un senior ayant déjà eu avec lui un rendez-vous confirmé. Le senior et ses aidants actifs associés peuvent recevoir une notification de la proposition. Les fiches de professionnels externes issues d’annuaires publics ne permettent pas de réserver ;'), /Each proposal waits for the other participant’s approval/);
   assert.match(translate('Les notes de service sont supprimées avec la réservation, le profil senior ou le compte qui les a déposées ; leur moyenne et leur nombre sont recalculés à partir des notes restantes.'), /Service ratings are deleted/);
 });
 
