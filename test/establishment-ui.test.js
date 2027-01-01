@@ -9,6 +9,16 @@ function personLabelSource(source) {
   return source.slice(source.indexOf('    function libellerPersonne('), source.indexOf('    function afficherAccueilSenior('));
 }
 
+test('facility message recipients refresh on panel open without a manual refresh button', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const panel = source.match(/<section class="form-card" id="establishment-announcement-panel"[\s\S]*?<\/section>/)?.[0];
+  assert.ok(panel);
+  assert.doesNotMatch(panel, /<button\b[^>]*>Actualiser les destinataires<\/button>/);
+  const openerStart = source.indexOf('    function ouvrirActionEtablissement(button)');
+  const openerEnd = source.indexOf('    function reinitialiserChiffresEtablissement()', openerStart);
+  assert.match(source.slice(openerStart, openerEnd), /chargerDestinatairesMessagesEtablissement\(\)/);
+});
+
 test('resident identity keeps optional room, floor and wing beside the name without markup', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
   const context = { window: { generationLiaisonTranslate: text => text } };
@@ -1350,7 +1360,7 @@ test('director announcements require a current list and a nonempty confirmed sel
   unavailable.context.establishmentAnnouncementRecipientsReady = false;
   await unavailable.submit();
   assert.equal(unavailable.calls.length, 0);
-  assert.match(unavailable.element('establishment-announcement-status').textContent, /Actualisez/);
+  assert.match(unavailable.element('establishment-announcement-status').textContent, /Fermez puis rouvrez/);
   const chosen = createDirectorSubmission('announcement');
   chosen.setRecipients(['resident', 'staff']);
   chosen.setConfirmation(text => { assert.match(text, /2 personnes cochées.*cinq jours/); return true; });

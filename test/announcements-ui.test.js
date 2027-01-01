@@ -6,6 +6,28 @@ const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
 
+test('announcement panel displays messages without a title or manual refresh button', () => {
+  const panel = source.match(/<section id="admin-announcements"[\s\S]*?<\/section>/)?.[0];
+  assert.ok(panel);
+  assert.doesNotMatch(panel, /<h[1-6]\b/);
+  assert.doesNotMatch(panel, /<button\b[^>]*>Actualiser<\/button>/);
+  assert.match(panel, /aria-label="Messages importants"/);
+  assert.match(panel, /id="admin-announcements-list"/);
+});
+
+test('the bold 2027 greeting is shown for every authenticated account', () => {
+  const greeting = source.match(/<section id="global-new-year-greeting"[\s\S]*?<\/section>/)?.[0];
+  assert.ok(greeting);
+  assert.match(greeting, /<strong>Bonne et Heureuse Année 2027<\/strong>/);
+  assert.match(greeting, /aria-label="Message pour tous les comptes"/);
+  const viewStart = source.indexOf('    async function setAuthenticatedView(user)');
+  const viewEnd = source.indexOf('        if (user.passwordChangeRequired)', viewStart);
+  assert.match(source.slice(viewStart, viewEnd), /global-new-year-greeting'\)\.hidden = false/);
+  const logoutStart = source.indexOf('    async function deconnecterUtilisateur(');
+  const logoutEnd = source.indexOf("        document.getElementById('establishment-announcement-form').reset();", logoutStart);
+  assert.match(source.slice(logoutStart, logoutEnd), /global-new-year-greeting'\)\.hidden = true/);
+});
+
 function node(tag = 'div') {
   return {
     tag, children: [], style: {}, textContent: '', listeners: {},
@@ -124,6 +146,7 @@ test('messages render directly as text without read or delete controls', async (
   assert.equal(card.children.length, 2);
   assert.equal(card.children[0].textContent, '<script>titre</script>');
   assert.equal(card.children[1].textContent, '<img src=x>');
+  assert.equal(card.children[1].style.fontWeight, 'bold');
 });
 
 test('announcement responses from a previous account are discarded', async () => {

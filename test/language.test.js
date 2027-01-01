@@ -13,6 +13,16 @@ test('lost-person guidance keeps its safety limits in English', () => {
   assert.match(translate('Aucun proche n’est prévenu automatiquement et aucune position n’est envoyée.'), /No one is notified automatically and no location is sent/);
 });
 
+test('senior home-address settings explain conditional professional sharing in English', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('Mon adresse pour les rendez-vous'), 'My address for appointments');
+  assert.equal(translate('Ville'), 'City');
+  assert.equal(translate('Adresse du domicile'), 'Home address');
+  assert.match(translate('Votre ville est indiquée au professionnel lors d’une demande. L’adresse complète n’apparaît dans ses demandes et son agenda qu’après confirmation du rendez-vous, si vous l’autorisez ci-dessous.'), /only after the appointment is confirmed/);
+  assert.equal(translate('Autoriser l’affichage de mon adresse au professionnel après confirmation du rendez-vous'),
+    'Allow the professional to see my address after the appointment is confirmed');
+});
+
 test('guardian dashboard labels translate to English', () => {
   const translate = setup('en').window.generationLiaisonTranslate;
   assert.equal(translate('Espace tuteur légal'), 'Legal guardian workspace');
@@ -170,6 +180,51 @@ test('example account workspace content has English translations', () => {
   assert.equal(translate('Prochain rendez-vous'), 'Next appointment');
   assert.equal(translate('Visite du jour'), 'Today’s visit');
   assert.equal(translate('Note du quotidien'), 'Daily update');
+});
+
+test('professional workspace descriptions translate to English', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  for (const [french, english] of [
+    ['Accueil et informations du jour', 'Home and daily information'],
+    ['La synthèse rassemble les rendez-vous, demandes, services, tâches et messages accessibles à votre compte. Elle ne constitue pas un dossier médical.',
+      'The summary brings together the appointments, requests, services, tasks and messages available to your account. It is not a medical record.'],
+    ['Listes de courses partagées', 'Shared shopping lists'],
+    ['Elles apparaissent uniquement pour les seniors qui vous ont autorisé à les consulter. Vos modifications sont synchronisées avec les autres personnes autorisées.',
+      'These lists appear only for older adults who have authorized you to view them. Your changes are synchronized with the other authorized people.'],
+    ['Annuaire intérieur et extérieur', 'Internal and external directory'],
+    ['Recherchez des professionnels par nom, activité, service, ville, code postal, rayon ou jour disponible. Les dossiers vérifiés sont affichés en priorité, mais cette vérification ne certifie ni les qualifications, ni les assurances, ni la qualité des prestations. L’annuaire partagé contient les professionnels enregistrés par le senior et reste visible et modifiable par lui et ses aidants associés. Une recherche par ville ou code postal transmet ces données à geo.api.gouv.fr pour trouver le centre de la commune; le rayon est calculé à vol d’oiseau. La position GPS, si vous l’utilisez, ne sert qu’à cette recherche et n’est pas enregistrée.',
+      'Search for professionals by name, activity, service, city, postal code, radius or available day. Verified profiles appear first, but verification does not certify qualifications, insurance or service quality. The shared directory contains professionals saved by the older adult and remains visible and editable to them and their associated caregivers. A city or postal-code search sends that information to geo.api.gouv.fr to find the town center; the radius is calculated in a straight line. If you use GPS, it is only used for this search and is not saved.'],
+    ['Demandes et propositions de rendez-vous', 'Appointment requests and proposals'],
+    ['Consultez les demandes et répondez selon vos disponibilités. Une proposition réserve temporairement le créneau pendant 15 minutes et doit être acceptée avant son expiration. Avant confirmation, vous voyez le nom et la ville; l’adresse complète du senior apparaît uniquement après confirmation et si son consentement au partage est toujours actif.',
+      'Review requests and respond according to your availability. A proposal temporarily reserves the time slot for 15 minutes and must be accepted before it expires. Before confirmation, you see the person’s name and city; the older adult’s full address appears only after confirmation and while their sharing consent remains active.'],
+    ['Agenda et planning des visites', 'Calendar and visit schedule'],
+    ['Consultez les rendez-vous autorisés, les visites prévues et les demandes en attente, qui restent distinctes des rendez-vous confirmés. Les horaires sont indiqués à l’heure de Paris. Les descriptions de vos événements personnels restent privées dans votre agenda.',
+      'Review authorized appointments, planned visits and pending requests, which remain separate from confirmed appointments. Times are shown in Paris time. Descriptions of your personal events remain private in your calendar.'],
+    ['Mes tâches confiées', 'Tasks assigned to me'],
+    ['Consultez les tâches qui vous sont attribuées et indiquez lorsqu’elles sont terminées. Une attribution ne vaut ni acceptation de la prestation ni confirmation d’un rendez-vous.',
+      'Review tasks assigned to you and mark them when complete. An assignment is not acceptance of the service or confirmation of an appointment.'],
+    ['Arrivée par QR', 'QR check-in'],
+    ['Scannez le code présenté par le senior, ou saisissez-le, pour valider l’arrivée d’une visite acceptée qui vous est attribuée et pendant la période prévue. Le code ne révèle ni le nom ni le profil du senior.',
+      'Scan the code shown by the older adult, or enter it, to check in for an accepted visit assigned to you during the allowed time window. The code does not reveal the older adult’s name or profile.'],
+    ['Journal du quotidien', 'Daily journal'],
+    ['Retrouvez les étapes de visite et les notes pratiques, accessibles aux personnes autorisées. Ce journal ne remplace pas un dossier médical : n’y saisissez aucune donnée clinique ni information d’urgence.',
+      'Find visit steps and practical notes that are available to authorized people. This journal is not a medical record: do not enter clinical or emergency information.'],
+    ['Agenda des services du quotidien', 'Everyday services schedule'],
+    ['Il affiche uniquement vos rendez-vous de services, comme les repas, la coiffure ou le ménage, avec les coordonnées utiles à leur réalisation. Aucun dossier ni renseignement médical n’y est accessible.',
+      'It displays only your service appointments, such as meal delivery, hairdressing or housekeeping, with the contact details needed to carry them out. No medical record or health information is available here.'],
+    ['Contacts, messages et appels vidéo', 'Contacts, messages and video calls'],
+    ['Ajoutez un contact inscrit pour échanger par message; chacun doit ajouter l’autre, sauf si vous êtes déjà associés comme senior et aidant. La visio se fait à deux : votre contact doit rejoindre l’invitation dans les cinq minutes et l’appel se termine au plus tard après une heure. Ces moyens de communication ne remplacent pas les secours.',
+      'Add an account holder as a contact to exchange messages; each person must add the other unless you are already linked as an older adult and caregiver. Video calls are one-to-one: your contact must join within five minutes, and calls end after one hour at the latest. These communication tools do not replace emergency services.'],
+    ['Réglages et notifications', 'Settings and notifications'],
+    ['Gérez votre compte, la langue, l’affichage et les canaux de notification disponibles. Les alertes par e-mail, SMS ou appareil sont facultatives et leur réception n’est pas garantie; consultez aussi votre espace dans l’application.',
+      'Manage your account, language, display and available notification channels. Email, text-message and device alerts are optional and delivery is not guaranteed; also check your workspace in the app.'],
+    ['Vérification du compte professionnel', 'Professional account verification'],
+    ['L’accès à l’espace intervenant est ouvert après vérification manuelle du dossier, notamment de la pièce d’identité et du Kbis. Cette vérification ne certifie pas les compétences, les assurances ni la qualité des prestations.',
+      'Access to the professional workspace opens after a manual review of the file, including identity and business-registration documents. This review does not certify qualifications, insurance or service quality.'],
+    ['Liens complémentaires', 'Additional links'],
+    ['L’agenda des sorties s’ouvre sur un service séparé; vérifiez les informations auprès de l’organisateur. Le carnet de santé accessible dans cette démo est fictif et ne constitue pas un dossier médical réel.',
+      'The outings calendar opens a separate service; verify information with the organizer. The health journal available in this demo is fictional and is not a real medical record.']
+  ]) assert.equal(translate(french), english, french);
 });
 
 test('message and appointment read-aloud controls translate and explain the audible output', () => {
@@ -2147,7 +2202,7 @@ test('English calendar translates dates, empty states and deletion confirmation'
   context.renderCalendar();
   assert.equal(element('calendar-title').textContent, 'Week of March 23, 2026');
   assert.equal(element('calendar-grid').children[0].textContent, 'Mon.');
-  assert.equal(element('calendar-grid').children[7].children[0].attrs['aria-label'], 'Monday, March 23, 2026');
+  assert.equal(element('calendar-grid').children[7].attrs['aria-label'], 'Monday, March 23, 2026');
   assert.equal(element('calendar-week-summary-content').children[0].textContent, 'No appointments this week.');
   assert.ok(element('calendar-selected-day').children.some(child => child.textContent === 'No appointments on this date.'));
   context.calendarView = 'month';
@@ -2337,7 +2392,7 @@ test('personal deletion confirms each event, guards rerenders and ignores stale 
   context.calendarView = 'week';
   const weekOperation = getRemove().listeners.click();
   context.renderCalendar();
-  const day = element('calendar-grid').children.map(cell => cell.children?.[0])
+  const day = element('calendar-grid').children
     .find(button => button?.dataset?.calendarDay === '2026-03-28');
   assert.ok(day);
   day.focus();
@@ -2874,6 +2929,7 @@ test('service rating privacy disclosures have English translations', () => {
   const translate = setup('en').window.generationLiaisonTranslate;
   assert.match(translate('Pour les avis sur les services : note de 1 à 5, réservation concernée, profil senior et compte auteur ; aucun commentaire n’est demandé ;'), /For service ratings/);
   assert.match(translate('Permettre au senior et à ses aidants associés d’évaluer une prestation après que le partenaire l’a marquée comme terminée. La note est liée à une réservation réelle ; le catalogue ne présente aux familles autorisées que la moyenne et le nombre d’avis, sans nom ni commentaire ;'), /Allow the senior/);
+  assert.match(translate('Permettre aux seniors et à leurs aidants associés ainsi qu’aux soignants inscrits de proposer des rendez-vous. Chaque proposition attend la validation de l’autre participant et bloque provisoirement le créneau pendant 15 minutes. Un soignant ne peut proposer un rendez-vous qu’à un senior ayant déjà eu avec lui un rendez-vous confirmé. Le senior et ses aidants actifs associés peuvent recevoir une notification de la proposition. Le senior peut enregistrer sa ville et son adresse dans ses réglages : la ville est communiquée au professionnel concerné avec la demande ; l’adresse complète ne lui est communiquée que pour un rendez-vous confirmé et si le senior a expressément autorisé ce partage. Le senior peut retirer cet accord, ce qui empêche les consultations ultérieures de l’adresse dans l’application. Les fiches de professionnels externes issues d’annuaires publics ne permettent pas de réserver ;'), /full address is shared only for a confirmed appointment/);
   assert.match(translate('Les notes de service sont supprimées avec la réservation, le profil senior ou le compte qui les a déposées ; leur moyenne et leur nombre sont recalculés à partir des notes restantes.'), /Service ratings are deleted/);
 });
 
@@ -4262,9 +4318,11 @@ test('appointment and birthday messages translate without altering entered detai
     context
   );
   const submit = id => element(id).handlers.submit({ preventDefault() {} });
+  element('personal-event-description').value = 'Documents à apporter';
   await submit('personal-event-form');
   assert.equal(requests[0].url, '/api/agenda/events');
   assert.equal(requests[0].options.body.title, 'Votre réponse');
+  assert.equal(requests[0].options.body.description, 'Documents à apporter');
   assert.equal(requests[0].options.body.start, '2026-03-29T03:30');
   assert.equal(requests[0].options.body.durationMinutes, 30);
   assert.equal(element('personal-event-duration').value, '60');

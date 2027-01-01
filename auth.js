@@ -96,8 +96,17 @@ function createAuthService(pool) {
         CREATE TABLE IF NOT EXISTS senior_profiles (
           id UUID PRIMARY KEY,
           name VARCHAR(120) NOT NULL,
+          home_city VARCHAR(120),
+          home_address VARCHAR(500),
+          home_address_share_consent BOOLEAN NOT NULL DEFAULT FALSE,
+          home_address_share_consented_at TIMESTAMPTZ,
           created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
+        ALTER TABLE senior_profiles
+          ADD COLUMN IF NOT EXISTS home_city VARCHAR(120),
+          ADD COLUMN IF NOT EXISTS home_address VARCHAR(500),
+          ADD COLUMN IF NOT EXISTS home_address_share_consent BOOLEAN NOT NULL DEFAULT FALSE,
+          ADD COLUMN IF NOT EXISTS home_address_share_consented_at TIMESTAMPTZ;
         CREATE TABLE IF NOT EXISTS app_users (
           id UUID PRIMARY KEY,
           senior_id UUID NOT NULL UNIQUE REFERENCES senior_profiles(id) ON DELETE CASCADE,
@@ -346,6 +355,7 @@ function createAuthService(pool) {
           ADD COLUMN IF NOT EXISTS directory_listed BOOLEAN NOT NULL DEFAULT FALSE,
           ADD COLUMN IF NOT EXISTS directory_activity VARCHAR(160),
           ADD COLUMN IF NOT EXISTS directory_description VARCHAR(500),
+          ADD COLUMN IF NOT EXISTS directory_city VARCHAR(120),
           ADD COLUMN IF NOT EXISTS profile_photo_url TEXT,
           ADD COLUMN IF NOT EXISTS profile_photo BYTEA,
           ADD COLUMN IF NOT EXISTS profile_photo_content_type VARCHAR(64),
@@ -1290,6 +1300,7 @@ function createAuthService(pool) {
         ALTER TABLE app_personal_events ADD COLUMN IF NOT EXISTS reminder_last_notification_id UUID;
         ALTER TABLE app_personal_events ADD COLUMN IF NOT EXISTS is_private BOOLEAN NOT NULL DEFAULT FALSE;
         ALTER TABLE app_personal_events ALTER COLUMN is_private SET DEFAULT TRUE;
+        ALTER TABLE app_personal_events ADD COLUMN IF NOT EXISTS description VARCHAR(500) NOT NULL DEFAULT '';
         CREATE INDEX IF NOT EXISTS app_personal_events_reminder_idx
           ON app_personal_events (starts_at) WHERE reminder_minutes IS NOT NULL;
         CREATE INDEX IF NOT EXISTS app_personal_events_owner_date_idx
@@ -2165,6 +2176,7 @@ function createAuthService(pool) {
              directory_listed = FALSE,
              directory_activity = NULL,
              directory_description = NULL,
+             directory_city = NULL,
              profile_photo_url = NULL,
              profile_photo = NULL,
              profile_photo_content_type = NULL,

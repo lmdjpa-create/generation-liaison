@@ -6625,7 +6625,7 @@ app.get('/api/directory/profile', requireAuth, async (req, res) => {
   }
   try {
     const { rows } = await pool.query(
-      `SELECT directory_listed, directory_activity, directory_description,
+      `SELECT directory_listed, directory_activity, directory_description, directory_city,
               profile_photo_url,
               appointment_duration_minutes, appointment_timezone, appointment_weekly_hours,
               google_calendar_connected_at, home_latitude, home_longitude, service_radius_km
@@ -6638,6 +6638,7 @@ app.get('/api/directory/profile', requireAuth, async (req, res) => {
     res.json({
       listed: profile.directory_listed,
       activity: profile.directory_activity || '',
+      city: profile.directory_city || '',
       description: profile.directory_description || '',
       photoUrl: profile.profile_photo_url || null,
       durationMinutes: profile.appointment_duration_minutes,
@@ -6656,22 +6657,25 @@ app.put('/api/directory/profile', requireAuth, async (req, res) => {
   if (req.authUser.role !== 'pro') {
     return res.status(403).json({ error: 'Le profil annuaire est réservé aux intervenants.' });
   }
-  const { listed, activity, description, photoUrl, durationMinutes, timeZone, weeklyAvailability } = req.body || {};
+  const { listed, activity, city, description, photoUrl, durationMinutes, timeZone, weeklyAvailability } = req.body || {};
   if (typeof listed !== 'boolean' || !Number.isInteger(durationMinutes) ||
       durationMinutes < 15 || durationMinutes > 240 || durationMinutes % 15 !== 0 ||
       !isValidTimeZone(timeZone)) {
     return res.status(400).json({ error: 'Vérifiez votre choix d’affichage, la durée et le fuseau horaire.' });
   }
   let normalizedActivity = null;
+  let normalizedCity = null;
   let normalizedDescription = null;
   let normalizedPhotoUrl = null;
   let normalizedHours;
   try {
     if (typeof activity !== 'string' || activity.trim().length > 160 ||
+        typeof city !== 'string' || city.trim().length > 120 ||
         typeof description !== 'string' || description.trim().length > 500) {
-      throw new AuthError(400, 'L’activité est limitée à 160 caractères et la présentation à 500 caractères.');
+      throw new AuthError(400, 'Vérifiez votre activité, votre ville et votre présentation.');
     }
     normalizedActivity = activity.trim() || null;
+    normalizedCity = city.trim() || null;
     normalizedDescription = description.trim() || null;
     normalizedPhotoUrl = normalizeProfilePhotoUrl(photoUrl);
     normalizedHours = normalizeWeeklyAvailability(weeklyAvailability);
@@ -6679,19 +6683,20 @@ app.put('/api/directory/profile', requireAuth, async (req, res) => {
     return sendApiError(res, error, 'Vérifiez votre activité, votre photo et vos horaires.');
   }
 
-  if (listed && (!normalizedActivity || normalizedHours.length === 0)) {
-    return res.status(400).json({ error: 'Pour publier votre profil, indiquez une activité et au moins un horaire de rendez-vous.' });
+  if (listed && (!normalizedActivity || !normalizedCity || normalizedHours.length === 0)) {
+    return res.status(400).json({ error: 'Pour publier votre profil, indiquez une activité, une ville et au moins un horaire de rendez-vous.' });
   }
   try {
     const { rows } = await pool.query(
       `UPDATE app_users
        SET directory_listed = $2,
            directory_activity = $3,
-           directory_description = $4,
-           profile_photo_url = $5,
-           appointment_duration_minutes = $6,
-           appointment_timezone = $7,
-           appointment_weekly_hours = $8::jsonb
+           directory_city = $4,
+           directory_description = $5,
+           profile_photo_url = $6,
+           appointment_duration_minutes = $7,
+           appointment_timezone = $8,
+           appointment_weekly_hours = $9::jsonb
        WHERE id = $1 AND role = 'pro'
          AND ($2 = FALSE OR (
            verification_status = 'approved'
@@ -6704,6 +6709,7 @@ app.put('/api/directory/profile', requireAuth, async (req, res) => {
         req.authUser.id,
         listed,
         normalizedActivity,
+        normalizedCity,
         normalizedDescription,
         normalizedPhotoUrl,
         durationMinutes,
@@ -6910,8 +6916,11 @@ app.delete('/api/admin/external-professionals/:id', requireAuth, requireAdmin, a
 });
 
 app.post('/api/directory/search', requireAuth, async (req, res) => {
-  if (!['senior', 'aidant'].includes(req.authUser.role)) {
-    return res.status(403).json({ error: 'L’annuaire est réservé aux seniors et aux aidants.' });
+  if (!['senior', 'aidant', 'pro'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Accès à l’annuaire non autorisé.' });
+  }
+  if (req.authUser.role === 'pro' && req.authUser.verificationStatus !== 'approved') {
+    return res.status(403).json({ error: 'Compte professionnel en attente de validation.' });
   }
   const query = typeof req.body?.q === 'string' ? req.body.q.trim() : '';
   const latitude = req.body?.latitude === undefined || req.body.latitude === null
@@ -6923,19 +6932,23 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
   const radiusKm = req.body?.radiusKm === undefined || req.body.radiusKm === null
     ? null
     : req.body.radiusKm;
+  const availableDay = req.body?.availableDay === undefined || req.body.availableDay === null
+    ? null
+    : req.body.availableDay;
   const limit = Math.min(30, Math.max(1, Number.parseInt(req.body?.limit, 10) || 20));
   const offset = Math.max(0, Number.parseInt(req.body?.offset, 10) || 0);
   if (query.length > 120 || offset > 10000 ||
       (req.body?.postalCodeProvided !== undefined && typeof req.body.postalCodeProvided !== 'boolean') ||
       ((latitude === null) !== (longitude === null)) ||
       (latitude !== null && !hasValidCoordinates(latitude, longitude)) ||
-      (radiusKm !== null && (!Number.isInteger(radiusKm) || radiusKm < 1 || radiusKm > 500 || latitude === null))) {
+      (radiusKm !== null && (!Number.isInteger(radiusKm) || radiusKm < 1 || radiusKm > 500 || latitude === null)) ||
+      (availableDay !== null && (!Number.isInteger(availableDay) || availableDay < 0 || availableDay > 6))) {
     return res.status(400).json({ error: 'Vérifiez le filtre ou la position de recherche.' });
   }
   try {
     const { rows } = await pool.query(
       `WITH matches AS (
-       SELECT id, name, directory_activity, directory_description, profile_photo_url, service_radius_km,
+       SELECT id, name, directory_activity, directory_description, directory_city, profile_photo_url, service_radius_km,
               appointment_duration_minutes, appointment_timezone, appointment_weekly_hours, created_at,
               CASE WHEN $2::double precision IS NULL THEN NULL ELSE
                 6371 * 2 * asin(sqrt(LEAST(1,
@@ -6953,13 +6966,18 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
          AND ($1 = '' OR name ILIKE '%' || $1 || '%'
               OR directory_activity ILIKE '%' || $1 || '%'
               OR directory_description ILIKE '%' || $1 || '%')
+           AND ($7::integer IS NULL OR EXISTS (
+             SELECT 1
+             FROM jsonb_array_elements(COALESCE(appointment_weekly_hours, '[]'::jsonb)) availability
+             WHERE availability->>'dayOfWeek' = $7::text
+           ))
        )
        SELECT *, round(exact_distance_km::numeric)::integer AS distance_km
        FROM matches
        WHERE $6::double precision IS NULL OR exact_distance_km <= $6
        ORDER BY exact_distance_km ASC NULLS LAST, created_at DESC, id ASC
        LIMIT $4 OFFSET $5`,
-      [query, latitude, longitude, limit + 1, offset, radiusKm]
+      [query, latitude, longitude, limit + 1, offset, radiusKm, availableDay]
     );
     const hasMore = rows.length > limit;
     let externalProfessionals = [];
@@ -6988,7 +7006,7 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
         console.warn('Recherche de commune indisponible.');
       }
     }
-    if (offset === 0 && (latitude === null || searchCity || searchPostalCode)) {
+    if (offset === 0 && availableDay === null && (latitude === null || searchCity || searchPostalCode)) {
       const { rows: externals } = await pool.query(
         `SELECT id, name, activity, phone, email, address, city, postal_code
          FROM app_external_professionals
@@ -7009,13 +7027,14 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
         external: true,
         phone: row.phone,
         email: row.email,
-        address: [row.address, [row.postal_code, row.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || null,
+        address: [row.address, row.postal_code].filter(Boolean).join(', ') || null,
+        city: row.city || null,
         distanceKm: null
       }));
     }
-    if (offset === 0) {
+    if (offset === 0 && availableDay === null) {
       const { rows: pending } = await pool.query(
-        `SELECT id, name, verification_status, directory_activity, directory_description, profile_photo_url,
+        `SELECT id, name, verification_status, directory_activity, directory_description, directory_city, profile_photo_url,
                 service_radius_km, appointment_duration_minutes, appointment_timezone,
                 appointment_weekly_hours
          FROM app_users
@@ -7030,6 +7049,7 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
         name: row.name,
         activity: row.directory_activity,
         description: row.directory_description,
+        city: row.directory_city || null,
         photoUrl: row.profile_photo_url || null,
         serviceRadiusKm: row.service_radius_km,
         durationMinutes: row.appointment_duration_minutes,
@@ -7043,7 +7063,8 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
         distanceKm: null
       })));
     }
-    if (offset === 0 && query && (/^\d{5}$/.test(searchPostalCode) || /^[0-9AB]{5}$/i.test(searchCommuneCode))) {
+    if (offset === 0 && availableDay === null && query &&
+        (/^\d{5}$/.test(searchPostalCode) || /^[0-9AB]{5}$/i.test(searchCommuneCode))) {
       try {
         const arrondissements = PUBLIC_DIRECTORY_ARRONDISSEMENTS[searchCommuneCode];
         const arrondissementPostalCode = arrondissements?.some((_, index) =>
@@ -7080,7 +7101,8 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
               source: 'sirene',
               description: null, photoUrl: null, serviceRadiusKm: null, verified: false, external: true,
               phone: null, email: null,
-              address: [place.numero_voie, place.type_voie, place.libelle_voie, place.code_postal, place.libelle_commune].filter(Boolean).join(' ') || null,
+              address: [place.numero_voie, place.type_voie, place.libelle_voie, place.code_postal].filter(Boolean).join(' ') || null,
+              city: place.libelle_commune || null,
               distanceKm: null
             };
           }));
@@ -7090,7 +7112,7 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
         console.warn('Recherche dans l’annuaire public indisponible.');
       }
     }
-    if (offset === 0 && query && process.env.GOOGLE_PLACES_API_KEY) {
+    if (offset === 0 && availableDay === null && query && process.env.GOOGLE_PLACES_API_KEY) {
       try {
         const googleResults = await searchGooglePlaces({
           apiKey: process.env.GOOGLE_PLACES_API_KEY,
@@ -7116,6 +7138,7 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
         name: row.name,
         activity: row.directory_activity,
         description: row.directory_description,
+        city: row.directory_city || null,
         photoUrl: row.profile_photo_url || null,
         serviceRadiusKm: row.service_radius_km,
         durationMinutes: row.appointment_duration_minutes,
@@ -7136,8 +7159,9 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
 });
 
 app.get('/api/directory/:professionalId/availability', requireAuth, async (req, res) => {
-  if (!['senior', 'aidant'].includes(req.authUser.role)) {
-    return res.status(403).json({ error: 'Les disponibilités sont réservées aux seniors et aux aidants.' });
+  const isProfessionalOwner = req.authUser.role === 'pro' && req.authUser.id === req.params.professionalId;
+  if (!['senior', 'aidant'].includes(req.authUser.role) && !isProfessionalOwner) {
+    return res.status(403).json({ error: 'Les disponibilités sont réservées aux participants du rendez-vous.' });
   }
   const date = req.query.date;
   if (!isValidUuid(req.params.professionalId) || !isValidIsoDate(date)) {
@@ -7222,6 +7246,16 @@ app.post('/api/directory/:professionalId/bookings', requireAuth, requireAidantSe
         await client.query('ROLLBACK');
         return res.status(403).json({ error: 'Ce profil senior n’est plus associé à votre compte.' });
       }
+    }
+    const { rows: profiles } = await client.query(
+      `SELECT id FROM senior_profiles
+       WHERE id = $1 AND home_city IS NOT NULL AND BTRIM(home_city) <> ''
+       FOR SHARE`,
+      [req.authUser.seniorId]
+    );
+    if (!profiles[0]) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Enregistrez votre ville dans Réglages avant de demander un rendez-vous.' });
     }
     const { rows } = await client.query(
       `SELECT id, appointment_timezone, appointment_weekly_hours,
@@ -7339,6 +7373,260 @@ app.post('/api/directory/:professionalId/bookings', requireAuth, requireAidantSe
   }
 });
 
+app.get('/api/directory/booking-contacts', requireAuth, async (req, res) => {
+  if (req.authUser.role !== 'pro') {
+    return res.status(403).json({ error: 'Cette liste est réservée aux professionnels.' });
+  }
+  try {
+    const { rows } = await pool.query(
+      `SELECT DISTINCT senior.senior_id, senior.name
+       FROM app_directory_bookings booking
+       JOIN app_users senior ON senior.senior_id = booking.senior_profile_id
+         AND senior.role = 'senior' AND senior.is_active = TRUE
+       JOIN app_users professional ON professional.id = booking.professional_user_id
+       WHERE booking.professional_user_id = $1 AND booking.status = 'confirmed'
+         AND professional.role = 'pro' AND professional.is_active = TRUE
+         AND professional.verification_status = 'approved' AND professional.directory_listed = TRUE
+       ORDER BY senior.name, senior.senior_id`,
+      [req.authUser.id]
+    );
+    res.set('Cache-Control', 'private, no-store');
+    res.json({
+      clients: rows.map(row => ({ seniorProfileId: row.senior_id, name: row.name }))
+    });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de charger les personnes déjà accompagnées.');
+  }
+});
+
+app.get('/api/senior/home-address', requireAuth, async (req, res) => {
+  if (req.authUser.role !== 'senior') {
+    return res.status(403).json({ error: 'Seul le compte senior peut consulter ces coordonnées.' });
+  }
+  try {
+    const { rows } = await pool.query(
+      `SELECT home_city, home_address, home_address_share_consent, home_address_share_consented_at
+       FROM senior_profiles WHERE id = $1`,
+      [req.authUser.seniorId]
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Profil senior introuvable.' });
+    res.set('Cache-Control', 'private, no-store');
+    res.json({
+      city: rows[0].home_city || '',
+      address: rows[0].home_address || '',
+      shareAddressAfterAcceptance: rows[0].home_address_share_consent,
+      consentUpdatedAt: rows[0].home_address_share_consented_at
+    });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de charger les coordonnées du domicile.');
+  }
+});
+
+app.put('/api/senior/home-address', requireAuth, async (req, res) => {
+  if (req.authUser.role !== 'senior') {
+    return res.status(403).json({ error: 'Seul le compte senior peut modifier ces coordonnées.' });
+  }
+  let city;
+  let address;
+  try {
+    city = requiredText(req.body?.city, 120, 'ville').replace(/\s+/g, ' ');
+    address = (optionalText(req.body?.address ?? '', 500, 'adresse') || '').replace(/\s+/g, ' ');
+  } catch (error) {
+    return sendApiError(res, error, 'Indiquez une ville valide et une adresse de 500 caractères maximum.');
+  }
+  if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(city + address)) {
+    return res.status(400).json({ error: 'Les coordonnées contiennent des caractères non autorisés.' });
+  }
+  if (typeof req.body?.shareAddressAfterAcceptance !== 'boolean') {
+    return res.status(400).json({ error: 'Choisissez si l’adresse peut être partagée après acceptation.' });
+  }
+  if (req.body.shareAddressAfterAcceptance && !address) {
+    return res.status(400).json({ error: 'Saisissez une adresse avant d’autoriser son partage.' });
+  }
+  try {
+    const { rows } = await pool.query(
+      `UPDATE senior_profiles
+       SET home_city = $2, home_address = NULLIF($3, ''),
+           home_address_share_consent = $4,
+           home_address_share_consented_at = CASE WHEN $4 THEN CURRENT_TIMESTAMP ELSE NULL END
+       WHERE id = $1
+       RETURNING home_city, home_address, home_address_share_consent, home_address_share_consented_at`,
+      [req.authUser.seniorId, city, address, req.body.shareAddressAfterAcceptance]
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Profil senior introuvable.' });
+    res.set('Cache-Control', 'private, no-store');
+    res.json({
+      city: rows[0].home_city,
+      address: rows[0].home_address || '',
+      shareAddressAfterAcceptance: rows[0].home_address_share_consent,
+      consentUpdatedAt: rows[0].home_address_share_consented_at
+    });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible d’enregistrer les coordonnées du domicile.');
+  }
+});
+
+app.post('/api/directory/bookings/propose', requireAuth, async (req, res) => {
+  if (req.authUser.role !== 'pro') {
+    return res.status(403).json({ error: 'Seul un professionnel peut proposer un rendez-vous à un client connu.' });
+  }
+  const seniorProfileId = req.body?.seniorProfileId;
+  if (!isValidUuid(seniorProfileId) ||
+      typeof req.body?.start !== 'string' ||
+      !Number.isFinite(Date.parse(req.body.start)) ||
+      new Date(req.body.start).toISOString() !== req.body.start) {
+    return res.status(400).json({ error: 'Choisissez une personne et un créneau valides.' });
+  }
+
+  let client;
+  let accessToken;
+  let createdEventId;
+  let bookingId;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    await lockScheduleParticipants(client, req.authUser.id, seniorProfileId);
+    const { rows: clients } = await client.query(
+      `SELECT senior.id, senior.email, senior_profile.home_city
+       FROM app_users senior
+       JOIN senior_profiles senior_profile ON senior_profile.id = senior.senior_id
+       WHERE senior.senior_id = $1 AND senior.role = 'senior' AND senior.is_active = TRUE
+         AND EXISTS (
+           SELECT 1 FROM app_directory_bookings prior
+           WHERE prior.professional_user_id = $2 AND prior.senior_profile_id = $1
+             AND prior.status = 'confirmed'
+         )
+       FOR SHARE OF senior, senior_profile`,
+      [seniorProfileId, req.authUser.id]
+    );
+    if (!clients[0]) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Cette personne ne figure pas parmi vos clients confirmés.' });
+    }
+    if (!clients[0].home_city?.trim()) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'La personne doit enregistrer sa ville dans Réglages avant de recevoir une proposition.' });
+    }
+    const { rows: professionals } = await client.query(
+      `SELECT id, appointment_timezone, appointment_weekly_hours,
+              appointment_duration_minutes, google_calendar_refresh_token
+       FROM app_users
+       WHERE id = $1 AND role = 'pro' AND is_active = TRUE
+         AND verification_status = 'approved' AND directory_listed = TRUE
+         AND home_latitude IS NOT NULL AND home_longitude IS NOT NULL
+       FOR UPDATE`,
+      [req.authUser.id]
+    );
+    const professional = professionals[0];
+    if (!professional) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Votre profil professionnel n’est plus disponible dans l’annuaire.' });
+    }
+
+    const start = new Date(req.body.start);
+    const appointmentDate = dateInTimeZone(start, professional.appointment_timezone);
+    const range = getDailyRange(appointmentDate, professional.appointment_timezone);
+    const maximumDate = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000);
+    if (!range.start || !range.end || start <= new Date() || start >= range.end ||
+        range.end <= new Date() || start > maximumDate || range.start > maximumDate) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Choisissez un créneau futur, dans les 60 prochains jours.' });
+    }
+
+    accessToken = await getCalendarAccessToken(professional.google_calendar_refresh_token);
+    const busyIntervals = await getProfessionalBusyIntervals(
+      client,
+      professional.id,
+      range.start,
+      range.end,
+      accessToken
+    );
+    const requestedSlots = availableSlots({
+      date: appointmentDate,
+      timeZone: professional.appointment_timezone,
+      weeklyAvailability: normalizeWeeklyAvailability(professional.appointment_weekly_hours),
+      durationMinutes: professional.appointment_duration_minutes,
+      busyIntervals
+    });
+    const selectedSlot = requestedSlots.find(slot => slot.start === req.body.start);
+    if (!selectedSlot) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Ce créneau vient d’être pris ou n’est plus disponible.' });
+    }
+    await assertScheduleAvailable(client, {
+      professionalId: professional.id,
+      seniorId: seniorProfileId,
+      start: selectedSlot.start,
+      durationMinutes: professional.appointment_duration_minutes
+    });
+
+    bookingId = randomUUID();
+    createdEventId = accessToken
+      ? await googleCalendar.createHoldEvent(accessToken, {
+        start: new Date(selectedSlot.start),
+        end: new Date(selectedSlot.end),
+        bookingId
+      })
+      : null;
+    await client.query(
+      `INSERT INTO app_directory_bookings
+         (id, requester_user_id, professional_user_id, scheduled_at,
+          duration_minutes, google_event_id, senior_profile_id, hold_expires_at)
+       VALUES ($1, $2, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP + INTERVAL '15 minutes')`,
+      [
+        bookingId,
+        professional.id,
+        selectedSlot.start,
+        professional.appointment_duration_minutes,
+        createdEventId,
+        seniorProfileId
+      ]
+    );
+    const { rows: recipients } = await client.query(
+      `SELECT senior.id
+       FROM app_users senior
+       WHERE senior.role = 'senior' AND senior.senior_id = $1 AND senior.is_active = TRUE
+       UNION
+       SELECT aidant.id
+       FROM app_aidant_senior_links link
+       JOIN app_users aidant ON aidant.id = link.aidant_user_id
+       WHERE link.senior_profile_id = $1 AND link.suspended_at IS NULL
+         AND aidant.is_active = TRUE
+         AND (aidant.is_legal_guardian = FALSE OR aidant.guardian_verification_status = 'approved')`,
+      [seniorProfileId]
+    );
+    for (const recipient of recipients) {
+      await insertAppNotification(
+        client,
+        recipient.id,
+        'directory_booking',
+        'Proposition de rendez-vous à valider',
+        'Un soignant avec lequel vous avez déjà eu un rendez-vous confirmé propose un créneau. Acceptez ou refusez la proposition dans vos demandes de rendez-vous. Le créneau est réservé provisoirement pendant 15 minutes.',
+        'directory_booking',
+        bookingId
+      );
+    }
+    await client.query('COMMIT');
+    return res.status(201).json({
+      id: bookingId,
+      status: 'pending',
+      holdExpiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString()
+    });
+  } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    if (createdEventId && accessToken) {
+      try {
+        await googleCalendar.deleteHoldEvent(accessToken, createdEventId);
+      } catch (cleanupError) {
+        console.error('Suppression du blocage Google Calendar impossible :', cleanupError);
+      }
+    }
+    return sendApiError(res, error, 'Impossible de proposer ce rendez-vous.');
+  } finally {
+    if (client) client.release();
+  }
+});
+
 app.get('/api/directory/bookings', requireAuth, requireAidantSeniorContext, async (req, res) => {
   if (!['senior', 'aidant', 'pro'].includes(req.authUser.role)) {
     return res.status(403).json({ error: 'Accès aux demandes de rendez-vous refusé.' });
@@ -7349,10 +7637,19 @@ app.get('/api/directory/bookings', requireAuth, requireAidantSeniorContext, asyn
               booking.scheduled_at, booking.duration_minutes, booking.status,
               booking.hold_expires_at, booking.created_at,
               requester.name AS requester_name, professional.name AS professional_name,
-              professional.appointment_timezone, booking.senior_profile_id, requester.role AS requester_role
+              professional.appointment_timezone, booking.senior_profile_id, requester.role AS requester_role,
+              senior.name AS senior_name,
+              CASE WHEN $1 = 'pro' AND senior.id IS NOT NULL
+                   THEN senior_profile.home_city ELSE NULL END AS senior_city,
+              CASE WHEN $1 = 'pro' AND booking.status = 'confirmed'
+                         AND senior.id IS NOT NULL AND senior_profile.home_address_share_consent
+                   THEN senior_profile.home_address ELSE NULL END AS senior_address
        FROM app_directory_bookings booking
        JOIN app_users requester ON requester.id = booking.requester_user_id
        JOIN app_users professional ON professional.id = booking.professional_user_id
+       LEFT JOIN app_users senior ON senior.senior_id = booking.senior_profile_id
+         AND senior.role = 'senior' AND senior.is_active = TRUE
+       LEFT JOIN senior_profiles senior_profile ON senior_profile.id = booking.senior_profile_id
        WHERE (($1 = 'pro' AND booking.professional_user_id = $2)
           OR ($1 IN ('senior', 'aidant') AND (
             booking.senior_profile_id = $3 OR
@@ -7383,6 +7680,10 @@ app.get('/api/directory/bookings', requireAuth, requireAidantSeniorContext, asyn
         professionalName: req.authUser.role !== 'pro' && !row.senior_profile_id
           ? 'Créneau réservé : personne non identifiée' : row.professional_name,
         requesterName: req.authUser.role === 'pro' ? row.requester_name : null,
+        seniorName: req.authUser.role === 'pro' ? row.senior_name : null,
+        seniorCity: req.authUser.role === 'pro' ? row.senior_city : null,
+        seniorAddress: req.authUser.role === 'pro' ? row.senior_address : null,
+        createdByRole: row.requester_role,
         timeZone: req.authUser.role !== 'pro' && !row.senior_profile_id ? 'Europe/Paris' : row.appointment_timezone,
         scheduledAt: row.scheduled_at,
         durationMinutes: row.duration_minutes,
@@ -7396,9 +7697,9 @@ app.get('/api/directory/bookings', requireAuth, requireAidantSeniorContext, asyn
   }
 });
 
-app.patch('/api/directory/bookings/:bookingId', requireAuth, async (req, res) => {
-  if (req.authUser.role !== 'pro') {
-    return res.status(403).json({ error: 'Seul le professionnel peut répondre à cette demande.' });
+app.patch('/api/directory/bookings/:bookingId', requireAuth, requireAidantSeniorContext, async (req, res) => {
+  if (!['pro', 'senior', 'aidant'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Seuls les participants peuvent répondre à cette demande.' });
   }
   if (!isValidUuid(req.params.bookingId) ||
       !['confirmed', 'declined'].includes(req.body?.decision)) {
@@ -7415,13 +7716,29 @@ app.patch('/api/directory/bookings/:bookingId', requireAuth, async (req, res) =>
               booking.scheduled_at, booking.google_event_id, booking.status,
               booking.duration_minutes, booking.hold_expires_at, professional.google_calendar_refresh_token,
               requester.email AS requester_email, requester.role AS requester_role,
-              booking.senior_profile_id
+              booking.senior_profile_id, senior.id AS senior_user_id, senior.email AS senior_email
        FROM app_directory_bookings booking
        JOIN app_users professional ON professional.id = booking.professional_user_id
        JOIN app_users requester ON requester.id = booking.requester_user_id
-       WHERE booking.id = $1 AND booking.professional_user_id = $2
+       LEFT JOIN app_users senior ON senior.senior_id = booking.senior_profile_id
+         AND senior.role = 'senior' AND senior.is_active = TRUE
+       WHERE booking.id = $1
+         AND (
+           ($2 = 'pro' AND booking.professional_user_id = $3
+             AND booking.requester_user_id <> $3)
+           OR ($2 = 'senior' AND booking.requester_user_id = booking.professional_user_id
+             AND booking.senior_profile_id = $4)
+           OR ($2 = 'aidant' AND booking.requester_user_id = booking.professional_user_id
+             AND booking.senior_profile_id = $4 AND EXISTS (
+               SELECT 1 FROM app_aidant_senior_links link
+               JOIN app_users aidant ON aidant.id = link.aidant_user_id
+               WHERE link.aidant_user_id = $3 AND link.senior_profile_id = $4
+                 AND link.suspended_at IS NULL AND aidant.is_active = TRUE
+                 AND (aidant.is_legal_guardian = FALSE OR aidant.guardian_verification_status = 'approved')
+             ))
+         )
        FOR UPDATE OF booking`,
-      [req.params.bookingId, req.authUser.id]
+      [req.params.bookingId, req.authUser.role, req.authUser.id, req.authUser.seniorId]
     );
     const booking = rows[0];
     if (!booking || booking.status !== 'pending') {
@@ -7444,6 +7761,32 @@ app.patch('/api/directory/bookings/:bookingId', requireAuth, async (req, res) =>
         'directory_booking',
         booking.id
       );
+      if (booking.requester_role === 'pro') {
+        const { rows: recipients } = await client.query(
+          `SELECT senior.id
+           FROM app_users senior
+           WHERE senior.role = 'senior' AND senior.senior_id = $1 AND senior.is_active = TRUE
+           UNION
+           SELECT aidant.id
+           FROM app_aidant_senior_links link
+           JOIN app_users aidant ON aidant.id = link.aidant_user_id
+           WHERE link.senior_profile_id = $1 AND link.suspended_at IS NULL
+             AND aidant.is_active = TRUE
+             AND (aidant.is_legal_guardian = FALSE OR aidant.guardian_verification_status = 'approved')`,
+          [booking.senior_profile_id]
+        );
+        for (const recipient of recipients) {
+          await insertAppNotification(
+            client,
+            recipient.id,
+            'directory_booking',
+            'Proposition de rendez-vous expirée',
+            'La proposition du soignant a expiré. Choisissez un autre créneau si besoin.',
+            'directory_booking',
+            booking.id
+          );
+        }
+      }
       await client.query('COMMIT');
       try {
         if (booking.google_event_id) {
@@ -7495,7 +7838,9 @@ app.patch('/api/directory/bookings/:bookingId', requireAuth, async (req, res) =>
       : null;
     if (accessToken) {
       if (req.body.decision === 'confirmed') {
-        await googleCalendar.confirmHoldEvent(accessToken, booking.google_event_id, booking.requester_email);
+        const attendeeEmail = booking.requester_role === 'pro'
+          ? booking.senior_email : booking.requester_email;
+        await googleCalendar.confirmHoldEvent(accessToken, booking.google_event_id, attendeeEmail);
       } else {
         await googleCalendar.deleteHoldEvent(accessToken, booking.google_event_id);
       }
@@ -7507,8 +7852,13 @@ app.patch('/api/directory/bookings/:bookingId', requireAuth, async (req, res) =>
       [booking.id, req.body.decision]
     );
     const notification = req.body.decision === 'confirmed'
-      ? ['Rendez-vous confirmé', 'Le professionnel a confirmé votre demande de rendez-vous.']
-      : ['Demande refusée', 'Le professionnel ne peut pas accepter ce créneau. Vous pouvez en choisir un autre.'];
+      ? ['Rendez-vous confirmé', booking.requester_role === 'pro'
+        ? 'Le senior ou son aidant a accepté votre proposition de rendez-vous.'
+        : 'Le professionnel a confirmé votre demande de rendez-vous.']
+      : [booking.requester_role === 'pro' ? 'Proposition refusée' : 'Demande refusée',
+        booking.requester_role === 'pro'
+          ? 'Le senior ou son aidant ne peut pas accepter ce créneau. Vous pouvez en proposer un autre.'
+          : 'Le professionnel ne peut pas accepter ce créneau. Vous pouvez en choisir un autre.'];
     await insertAppNotification(
       client,
       booking.requester_user_id,
@@ -10215,7 +10565,7 @@ async function loadPersonalAgenda(
   const bounds = `$2::date::timestamp AT TIME ZONE $4::text`;
   const endBounds = `$3::date::timestamp AT TIME ZONE $4::text`;
   const { rows: own } = await pool.query(
-    personalOccurrencesQuery(`SELECT id, title, starts_at, duration_minutes, recurrence, recurrence_timezone, recurrence_start_date, recurrence_local_time, birth_date FROM app_personal_events
+    personalOccurrencesQuery(`SELECT id, title, description, starts_at, duration_minutes, recurrence, recurrence_timezone, recurrence_start_date, recurrence_local_time, birth_date FROM app_personal_events
      WHERE owner_user_id = $1 AND starts_at < ${endBounds}
        AND (recurrence <> 'none' OR starts_at >= ${bounds})`, '$4::text'),
     [user.id, start, end, viewerTimeZone]
@@ -10256,7 +10606,7 @@ async function loadPersonalAgenda(
   return [
     ...own.map(row => ({
       id: row.id, kind: 'personal', scheduledAt: row.starts_at, durationMinutes: row.duration_minutes,
-      title: row.title, person: null, status: 'confirmed', recurrence: row.recurrence,
+      title: row.title, description: row.description, person: null, status: 'confirmed', recurrence: row.recurrence,
       conflict: !next && overlaps(row, [...otherEvents, ...own.filter(item => item.id !== row.id)].concat(shared))
     })),
     ...shared.map(row => ({
@@ -10304,7 +10654,8 @@ app.get('/api/planning/calendar', requireAuth, async (req, res) => {
        )
        SELECT visit.id, 'visit' AS kind, visit.scheduled_at, visit.duration_minutes,
               visit.visit_type AS title, visit.status,
-              CASE WHEN $3 = 'pro' THEN recipient.name ELSE NULL END AS person
+              CASE WHEN $3 = 'pro' THEN recipient.name ELSE NULL END AS person,
+              NULL::text AS home_address
        FROM planning_visits visit
        JOIN planning_recipients recipient ON recipient.id = visit.recipient_id
          AND recipient.organization_id = visit.organization_id
@@ -10325,7 +10676,8 @@ app.get('/api/planning/calendar', requireAuth, async (req, res) => {
        UNION ALL
        SELECT booking.id, 'service', booking.requested_at, 30,
               partner.display_name, booking.status,
-              CASE WHEN $3 = 'pro' THEN recipient.name ELSE NULL END
+              CASE WHEN $3 = 'pro' THEN recipient.name ELSE NULL END,
+              NULL::text
        FROM planning_service_bookings booking
        JOIN planning_service_partners partner ON partner.id = booking.partner_id
          AND partner.organization_id = booking.organization_id
@@ -10348,13 +10700,22 @@ app.get('/api/planning/calendar', requireAuth, async (req, res) => {
        UNION ALL
        SELECT CASE WHEN $3 <> 'pro' AND booking.senior_profile_id IS NULL THEN NULL ELSE booking.id END,
               'directory', booking.scheduled_at, booking.duration_minutes,
-              CASE WHEN $3 = 'pro' THEN requester.name
+              CASE WHEN $3 = 'pro' AND senior_account.id IS NOT NULL THEN senior_profile.name
+                   WHEN $3 = 'pro' THEN requester.name
                    WHEN booking.senior_profile_id IS NULL THEN 'Créneau réservé : personne non identifiée'
                    ELSE professional.name END,
-              CASE WHEN $3 <> 'pro' AND booking.senior_profile_id IS NULL THEN 'occupied' ELSE booking.status END, NULL
+              CASE WHEN $3 <> 'pro' AND booking.senior_profile_id IS NULL THEN 'occupied' ELSE booking.status END,
+              CASE WHEN $3 = 'pro' AND senior_account.id IS NOT NULL THEN senior_profile.home_city ELSE NULL END,
+              CASE WHEN $3 = 'pro' AND booking.status = 'confirmed'
+                         AND senior_account.id IS NOT NULL
+                         AND senior_profile.home_address_share_consent
+                   THEN senior_profile.home_address ELSE NULL END
        FROM app_directory_bookings booking
        JOIN app_users requester ON requester.id = booking.requester_user_id
        JOIN app_users professional ON professional.id = booking.professional_user_id
+       LEFT JOIN senior_profiles senior_profile ON senior_profile.id = booking.senior_profile_id
+       LEFT JOIN app_users senior_account ON senior_account.senior_id = booking.senior_profile_id
+         AND senior_account.role = 'senior' AND senior_account.is_active = TRUE
        CROSS JOIN bounds
        WHERE bounds.authorized AND booking.status IN ('pending', 'confirmed')
          AND (NOT $7::boolean OR (booking.scheduled_at >= CURRENT_TIMESTAMP AND booking.status = 'confirmed'
@@ -10380,6 +10741,7 @@ app.get('/api/planning/calendar', requireAuth, async (req, res) => {
       durationMinutes: row.duration_minutes,
       title: row.title,
       person: row.person,
+      homeAddress: row.home_address || null,
       status: row.status
     }));
     let personalEvents;
@@ -10506,7 +10868,8 @@ app.delete('/api/key-contacts/:id', requireAuth, (req, res) => {
 app.get('/api/shared-directory', requireAuth, (req, res) => withSharedTasks(req, res, async (client, seniorId) => {
   const { rows } = await client.query(
     `SELECT entry.professional_user_id AS id, professional.name, professional.directory_activity AS activity,
-            professional.directory_description AS description, professional.profile_photo_url AS "photoUrl",
+            professional.directory_description AS description, professional.directory_city AS city,
+            professional.profile_photo_url AS "photoUrl",
             professional.service_radius_km AS "serviceRadiusKm"
      FROM app_shared_directory entry
      LEFT JOIN app_users professional ON professional.id = entry.professional_user_id
@@ -11277,6 +11640,7 @@ app.post('/api/agenda/events', requireAuth, async (req, res) => {
     return res.status(403).json({ error: 'Accès à l’agenda non autorisé.' });
   }
   const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
+  const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
   const start = req.body?.start;
   const recurrence = req.body?.recurrence === undefined ? 'none' : req.body.recurrence;
   const timeZone = req.body?.timeZone;
@@ -11285,6 +11649,10 @@ app.post('/api/agenda/events', requireAuth, async (req, res) => {
   const reminderMinutes = req.body?.reminderMinutes === undefined ? null : req.body.reminderMinutes;
   if (!title || title.length > 120) {
     return res.status(400).json({ error: 'Indiquez un titre de 120 caractères maximum.' });
+  }
+  if ((req.body?.description !== undefined && typeof req.body.description !== 'string') ||
+      description.length > 500) {
+    return res.status(400).json({ error: 'La description doit contenir au maximum 500 caractères.' });
   }
   if (!Number.isInteger(duration) || duration < 5 || duration > 1440) {
     return res.status(400).json({ error: 'Choisissez une durée entre 5 minutes et 24 heures.' });
@@ -11320,10 +11688,10 @@ app.post('/api/agenda/events', requireAuth, async (req, res) => {
   try {
     const id = randomUUID();
     await pool.query(
-      `INSERT INTO app_personal_events (id, owner_user_id, title, starts_at, duration_minutes, recurrence, reminder_minutes,
+      `INSERT INTO app_personal_events (id, owner_user_id, title, description, starts_at, duration_minutes, recurrence, reminder_minutes,
          recurrence_timezone, recurrence_start_date, recurrence_local_time, is_private)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, FALSE)`,
-      [id, req.authUser.id, title, startsAt.toISOString(), duration, recurrence, reminderMinutes,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, FALSE)`,
+      [id, req.authUser.id, title, description, startsAt.toISOString(), duration, recurrence, reminderMinutes,
         timeZone ?? null, timeZone && recurrence !== 'none' ? localStart[1] : null,
         timeZone && recurrence !== 'none' ? localStart[2] : null]
     );

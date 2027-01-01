@@ -13,19 +13,30 @@ function setup() {
   function makeElement(tag = 'div') {
     const element = {
       tag, id: '', textContent: '', value: '', children: [], events: {}, className: '',
-      classList: { add(name) { element.className += ` ${name}`; } },
       append(...children) { children.forEach(child => { child.parent = this; }); this.children.push(...children); },
       replaceChildren(...children) { this.children = []; this.append(...children); },
       remove() { this.parent.children = this.parent.children.filter(child => child !== this); },
       querySelector(selector) { return this.children.find(child => child.className.split(' ').includes(selector.slice(1))) || null; },
-      addEventListener(type, handler) { this.events[type] = handler; }
+      addEventListener(type, handler) { this.events[type] = handler; },
+      classList: {
+        add(name) { element.className = `${element.className} ${name}`.trim(); },
+        remove(name) { element.className = element.className.split(' ').filter(value => value !== name).join(' '); }
+      }
     };
     return element;
   }
   const results = makeElement();
   elements.set('directory-results', results);
   elements.set('shared-directory-results', makeElement());
-  for (const id of ['directory-search-query', 'directory-search-city', 'directory-search-postcode', 'directory-search-radius']) {
+  for (const id of [
+    'directory-professional-bookings', 'directory-professional-bookings-details',
+    'directory-professional-bookings-count', 'directory-professional-bookings-shortcut-count',
+    'directory-requester-bookings', 'directory-requester-bookings-details',
+    'directory-requester-bookings-count'
+  ]) {
+    elements.set(id, makeElement(id.endsWith('-details') ? 'details' : 'div'));
+  }
+  for (const id of ['directory-search-query', 'directory-search-city', 'directory-search-postcode', 'directory-search-radius', 'directory-search-day']) {
     elements.set(id, makeElement());
   }
   elements.get('directory-search-radius').value = '30';
@@ -36,7 +47,7 @@ function setup() {
     }
   };
   const context = {
-    URL,
+    URL, connectedUser: { role: 'senior' },
     document, directoryOffset: 0, directoryLoadId: 0, directorySearchParams: null,
     sharedDirectoryLoadId: 0, directoryLocation: null,
     window: {
@@ -69,10 +80,21 @@ function setup() {
 }
 
 test('senior and caregiver homes expose the professional search with its form open', () => {
+  assert.match(source, /id="pro-directory-bookings-tile"[^>]*>[\s\S]*?Demandes de rendez-vous/);
   assert.match(source, /id="senior-directory-shortcut"[^>]*onclick="switchScreen\('directory'\)"[^>]*>[\s\S]*?Trouver un professionnel/);
   assert.match(source, /<div id="aidant-shortcuts"[\s\S]*?id="aidant-directory-shortcut"[^>]*onclick="switchScreen\('directory'\)"[^>]*>[\s\S]*?Trouver un professionnel/);
   assert.match(source, /<details class="senior-tab-disclosure" id="directory-search-details" open>[\s\S]*?id="directory-search-form"/);
   assert.match(source, /Cette vérification du compte ne certifie pas les qualifications, les assurances ni la qualité des prestations/);
+  assert.match(source, /<label for="directory-search-radius">Rayon local \(km\)<\/label>\s*<input id="directory-search-radius" type="number" min="1" max="500" step="1" value="30">/);
+  assert.match(source, /<label for="directory-search-day">Jour disponible pour un rendez-vous<\/label>\s*<select id="directory-search-day">[\s\S]*?<option value="0">Dimanche<\/option>/);
+});
+
+test('professional directory profile captures a public city only when published', () => {
+  assert.match(source, /<label for="directory-city">Ville affichée dans l’annuaire<\/label>\s*<input id="directory-city" type="text" maxlength="120"/);
+  assert.match(source, /La ville est publique uniquement si vous publiez votre profil/);
+  assert.match(source, /directory-city'\)\.required = event\.target\.checked/);
+  assert.match(source, /directory-city'\)\.value = profile\.city \|\| ''/);
+  assert.match(source, /city: document\.getElementById\('directory-city'\)\.value\.trim\(\)/);
 });
 
 test('professional directory verification limits are translated into English', () => {
@@ -82,6 +104,24 @@ test('professional directory verification limits are translated into English', (
   assert.equal(window.generationLiaisonTranslate(
     'Les professionnels dont le dossier est vérifié apparaissent en priorité. Cette vérification du compte ne certifie pas les qualifications, les assurances ni la qualité des prestations.'
   ), 'Professionals whose account file has been reviewed appear first. This review does not certify qualifications, insurance, or service quality.');
+  assert.equal(window.generationLiaisonTranslate('Rayon local (km)'), 'Local search radius (km)');
+  assert.equal(window.generationLiaisonTranslate('Jour disponible pour un rendez-vous'), 'Available appointment day');
+  assert.equal(window.generationLiaisonTranslate('Tous les jours'), 'Any day');
+  assert.equal(window.generationLiaisonTranslate('Demandes de rendez-vous'), 'Appointment requests');
+  assert.equal(window.generationLiaisonTranslate('Ville : {city}'), 'City: {city}');
+  assert.equal(window.generationLiaisonTranslate('Ville affichée dans l’annuaire'), 'City shown in the directory');
+  assert.equal(window.generationLiaisonTranslate(
+    'La ville est publique uniquement si vous publiez votre profil. N’indiquez pas votre adresse précise.'
+  ), 'Your city is public only if you publish your profile. Do not enter your precise address.');
+  assert.equal(window.generationLiaisonTranslate('Demandes et propositions de rendez-vous'), 'Appointment requests and proposals');
+  assert.equal(window.generationLiaisonTranslate('1 demande en attente'), '1 request pending');
+  assert.equal(window.generationLiaisonTranslate('{count} demandes en attente'), '{count} requests pending');
+  for (const [weekday, translation] of [
+    ['Lundi', 'Monday'], ['Mardi', 'Tuesday'], ['Mercredi', 'Wednesday'], ['Jeudi', 'Thursday'],
+    ['Vendredi', 'Friday'], ['Samedi', 'Saturday'], ['Dimanche', 'Sunday']
+  ]) {
+    assert.equal(window.generationLiaisonTranslate(weekday), translation);
+  }
 });
 
 test('verified directory cards show public profile, service area and appointment details', () => {
@@ -115,6 +155,15 @@ test('verified directory cards show public profile, service area and appointment
   assert.match(rendered, /Compte professionnel validé/);
   assert.equal(card.children[0].children[0].src, 'https://example.test/profile.jpg');
 
+  context.connectedUser = { role: 'pro' };
+  const professionalCard = context.renderCard({
+    id: 'listed-professional',
+    name: 'Sam Exemple',
+    activity: 'Aide à domicile',
+    verified: true
+  });
+  assert.doesNotMatch(text(professionalCard), /Ajouter à l’annuaire partagé|Date du rendez-vous|Voir les créneaux disponibles/);
+
   const incompleteCard = context.renderCard({
     id: 'incomplete-professional',
     name: 'Alex Exemple',
@@ -147,6 +196,7 @@ test('external directory cards show source hours, business status and map link',
     activity: 'Salon de coiffure',
     external: true,
     source: 'google',
+    city: 'Lyon',
     address: '10 rue Exemple, Lyon',
     openingHours: ['Lundi : 09:00–17:00'],
     openNow: false,
@@ -155,6 +205,9 @@ test('external directory cards show source hours, business status and map link',
   });
   const text = node => [node.textContent, ...node.children.map(text)].join(' ');
   assert.match(text(card), /Salon de coiffure/);
+  assert.match(text(card), /10 rue Exemple, Lyon/);
+  assert.match(text(card), /Ville : Lyon/);
+  assert.match(text(card), /Source publique : Google Places/);
   assert.match(text(card), /Lundi : 09:00–17:00/);
   assert.match(text(card), /actuellement fermé/);
   assert.match(text(card), /opérationnel/);
@@ -216,6 +269,93 @@ test('city searches distinguish a typed postcode from the commune default', asyn
   assert.equal(calls[0].postalCodeProvided, false);
   assert.equal(calls[1].postalCode, '75015');
   assert.equal(calls[1].postalCodeProvided, true);
+});
+
+test('national directory search does not require a radius, but local search does', async () => {
+  const { context, elements, results } = setup();
+  const calls = [];
+  context.planningRequest = async (_path, options) => {
+    calls.push(options.body);
+    return { professionals: [], hasMore: false };
+  };
+  elements.get('directory-search-radius').value = '';
+  await context.search();
+  assert.equal(calls.length, 1);
+  assert.equal(Object.hasOwn(calls[0], 'radiusKm'), false);
+
+  elements.get('directory-search-city').value = 'Paris';
+  context.choisirCommune = async () => ({
+    latitude: 48.86, longitude: 2.35, name: 'Paris', communeCode: '75056'
+  });
+  await context.search();
+  assert.equal(calls.length, 1);
+  assert.match(results.children[0].textContent, /Choisissez un rayon entier compris entre 1 et 500 km/);
+});
+
+test('directory search sends the selected appointment day to the API', async () => {
+  const { context, elements } = setup();
+  const calls = [];
+  context.planningRequest = async (_path, options) => {
+    calls.push(options.body);
+    return { professionals: [], hasMore: false };
+  };
+  elements.get('directory-search-day').value = '1';
+  await context.search();
+  assert.equal(calls[0].availableDay, 1);
+});
+
+test('directory day filter explains why public listings are omitted', async () => {
+  const { context, elements, results } = setup();
+  context.planningRequest = async () => ({
+    professionals: [], localityStatus: 'available', publicDirectoryStatus: 'not_requested', hasMore: false
+  });
+  elements.get('directory-search-day').value = '1';
+  await context.search();
+  assert.match(results.children[0].textContent, /horaires déclarés sur les profils vérifiés/);
+  assert.equal(results.children[1].children[0].textContent, 'Professionnels vérifiés');
+});
+
+test('pending directory bookings are opened and highlighted for professionals and requesters', async () => {
+  const { context, elements } = setup();
+  context.directoryBookingsLoadId = 0;
+  context.connectedUser = { id: 'professional-id' };
+  context.activeSeniorProfileId = 'senior-id';
+  context.window.generationLiaisonFormatDate = () => '1 janvier 2027, 10:00';
+  const start = source.indexOf('    async function chargerDirectoryBookings(forProfessional)');
+  const end = source.indexOf('    async function repondreDemandeAnnuaire(', start);
+  assert.ok(start >= 0 && end > start);
+  vm.runInNewContext(`${source.slice(start, end)} globalThis.loadBookings = chargerDirectoryBookings;`, context);
+  context.chargerDirectoryBookingClients = () => {};
+  let bookingListRequest = 0;
+  context.planningRequest = async () => {
+    const createdByRole = bookingListRequest++ === 0 ? 'aidant' : 'pro';
+    const booking = {
+      id: 'booking-id', status: 'pending', professionalName: 'Soignant',
+      requesterName: 'Personne aidante', scheduledAt: '2027-01-02T09:00:00.000Z',
+      seniorName: 'Personne accompagnée', createdByRole,
+      durationMinutes: 45, timeZone: 'Europe/Paris'
+    };
+    return {
+      bookings: [{ ...booking, id: 'confirmed-first', status: 'confirmed' }, booking]
+    };
+  };
+  await context.loadBookings(true);
+  const professionalDetails = elements.get('directory-professional-bookings-details');
+  assert.equal(professionalDetails.open, true);
+  assert.match(professionalDetails.className, /directory-bookings-attention/);
+  assert.equal(elements.get('directory-professional-bookings-count').textContent, '1 demande en attente');
+  assert.equal(elements.get('directory-professional-bookings-shortcut-count').textContent, '1 demande en attente');
+  assert.match(elements.get('directory-professional-bookings').children[0].className, /directory-booking-pending/);
+  assert.deepEqual(elements.get('directory-professional-bookings').children[0].children[3].children
+    .map(child => child.textContent), ['Accepter', 'Refuser']);
+
+  await context.loadBookings(false);
+  const requesterDetails = elements.get('directory-requester-bookings-details');
+  assert.equal(requesterDetails.open, true);
+  assert.match(requesterDetails.className, /directory-bookings-attention/);
+  assert.equal(elements.get('directory-requester-bookings-count').textContent, '1 demande en attente');
+  assert.deepEqual(elements.get('directory-requester-bookings').children[0].children[3].children
+    .map(child => child.textContent), ['Accepter la proposition', 'Refuser la proposition']);
 });
 
 test('search separates unverified results, preserves them across pages, and reports public failure', async () => {

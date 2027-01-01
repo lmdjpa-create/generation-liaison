@@ -525,7 +525,7 @@ test('full senior home exposes meal responses and video calls even with a saved 
     assert.equal(await page.evaluate("document.querySelectorAll('#calendar-grid button[aria-current=\"date\"]').length"), 1);
     assert.notEqual(await page.evaluate("getComputedStyle(document.querySelector('#calendar-grid .today')).backgroundColor"),
       await page.evaluate("getComputedStyle(document.querySelector('#calendar-grid .calendar-day:not(.today):not(.outside)')).backgroundColor"));
-    await page.click('#calendar-grid .calendar-day:not(.today):not(.outside) > button');
+    await page.click('#calendar-grid .calendar-day:not(.today):not(.outside)');
     assert.equal(await page.evaluate("document.querySelector('#calendar-grid button[aria-current=\"date\"]').getAttribute('aria-pressed')"), 'false');
     assert.equal(await page.evaluate("document.querySelector('#calendar-selected-day').dataset.today"), 'false');
     await page.evaluate("switchScreen('settings')");
@@ -5824,6 +5824,7 @@ async function verifyPublicOutingSaved(t, role) {
   assert.equal(await page.evaluate("document.activeElement.id"), 'personal-event-date-button');
   assert.equal(await page.evaluate("document.getElementById('personal-event-reminder').value"), '60');
   await page.evaluate("document.getElementById('personal-event-reminder').value = '120'");
+  await page.fill('#personal-event-description', 'Documents à apporter');
   assert.equal((await request(calendar, { user })).data.events.length, 0);
   assert.equal(await page.evaluate("document.getElementById('agenda-calendar-details').open"), false);
   await page.click('#personal-event-form button[type=submit]');
@@ -5831,11 +5832,13 @@ async function verifyPublicOutingSaved(t, role) {
   assert.equal(await page.evaluate("document.getElementById('personal-event-duration').value"), '60');
   await page.wait("document.getElementById('agenda-calendar-details').open && document.getElementById('calendar-selected-day').textContent.includes('Vide-grenier — Auch')", 30000);
   assert.match(await page.text('#calendar-selected-day'), /90 min/);
+  assert.match(await page.text('#calendar-selected-day'), /Documents à apporter/);
   const saved = (await request(calendar, { user })).data.events;
   assert.equal(saved.length, 1);
   assert.equal(saved[0].title, 'Vide-grenier — Auch');
   assert.equal(saved[0].scheduledAt, '2099-07-15T12:30:00.000Z');
   assert.equal(saved[0].durationMinutes, 90);
+  assert.equal(saved[0].description, 'Documents à apporter');
   assert.equal((await db.query('SELECT reminder_minutes FROM app_personal_events WHERE id = $1', [saved[0].id])).rows[0].reminder_minutes, 120);
   assert.equal((await request(calendar, { user: other })).data.events.length, 0);
   let expectedEvents = 1;
@@ -6359,11 +6362,17 @@ test('personal agenda events can be compared only after the linked owner accepts
   const day = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
   const path = `/api/planning/calendar?start=${day}&end=${new Date(Date.parse(day) + 2 * 86400000).toISOString().slice(0, 10)}`;
   const at = hour => `${day}T${hour}:00:00.000Z`;
-  const own = { title: 'Mon rendez-vous', start: at('10'), durationMinutes: 60 };
+  const own = { title: 'Mon rendez-vous', description: 'Documents à apporter', start: at('10'), durationMinutes: 60 };
+  assert.equal((await request('/api/agenda/events', {
+    user: aidant, body: { ...own, description: 'x'.repeat(501) }
+  })).status, 400);
+  assert.equal((await request('/api/agenda/events', {
+    user: aidant, body: { ...own, description: { text: 'invalide' } }
+  })).status, 400);
   assert.equal((await request('/api/agenda/events', { user: aidant, body: { ...own, title: ' ' } })).status, 400);
   assert.equal((await request('/api/agenda/events', { user: aidant, body: own })).status, 201);
   const seniorEvent = await request('/api/agenda/events', {
-    user: senior, body: { title: 'Médecin', start: at('10'), durationMinutes: 30 }
+    user: senior, body: { title: 'Médecin', description: 'Note privée', start: at('10'), durationMinutes: 30 }
   });
   assert.equal(seniorEvent.status, 201);
 
@@ -6381,6 +6390,8 @@ test('personal agenda events can be compared only after the linked owner accepts
 
   const compared = await request(path, { user: aidant });
   assert.deepEqual(compared.data.events.map(event => [event.kind, event.conflict]).sort(), [['personal', true], ['shared', true]]);
+  assert.equal(compared.data.events.find(event => event.kind === 'personal').description, own.description);
+  assert.equal(compared.data.events.find(event => event.kind === 'shared').description, undefined);
   assert.deepEqual((await request(path, { user: senior })).data.events.map(event => event.kind), ['personal']);
   const series = await request('/api/agenda/events', {
     user: senior, body: { title: 'Régulier', start: at('12'), durationMinutes: 30, recurrence: 'weekly' }
@@ -6994,8 +7005,21 @@ test('calendar and conflicts isolate identified bookings and conservatively cove
       const outsider = await register('calendar-outsider@example.test', 'senior');
       const aidant = await register('calendar-aidant@example.test', 'aidant');
       const pro = await register('calendar-pro@example.test', 'senior');
+      const firstCoordinates = await request('/api/senior/home-address', { user: first, method: 'PUT', body: {
+        city: 'Lyon', address: '12 rue des Lilas', shareAddressAfterAcceptance: true
+      } });
+      const secondCoordinates = await request('/api/senior/home-address', { user: second, method: 'PUT', body: {
+        city: 'Nantes', address: '8 avenue du Parc', shareAddressAfterAcceptance: true
+      } });
+      assert.equal(firstCoordinates.status, 200);
+      assert.equal(secondCoordinates.status, 200);
+      assert.equal((await request('/api/senior/home-address', { user: aidant })).status, 403);
+      assert.equal((await request('/api/senior/home-address', { user: outsider, method: 'PUT', body: {
+        city: 'Lille', address: '', shareAddressAfterAcceptance: true
+      } })).status, 400);
       await db.query(`UPDATE app_users SET role = 'pro', verification_status = 'approved', verification_reviewed_at = CURRENT_TIMESTAMP
         WHERE id = $1`, [pro.user.id]);
+      assert.equal((await request('/api/senior/home-address', { user: pro })).status, 403);
       await db.query(`INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
         VALUES ($1, $2, $1), ($1, $3, $1)`, [aidant.user.id, first.user.seniorId, second.user.seniorId]);
       const start = new Date(Date.now() + 5 * 86400000);
@@ -7043,13 +7067,16 @@ test('calendar and conflicts isolate identified bookings and conservatively cove
         professionalId: randomUUID(), seniorId: second.user.seniorId, start: firstTime, durationMinutes: 30
       });
       const calendar = require('../google-calendar');
-      const methods = ['decryptRefreshToken', 'getAccessToken', 'getBusyIntervals', 'createHoldEvent'];
+      const methods = ['decryptRefreshToken', 'getAccessToken', 'getBusyIntervals', 'createHoldEvent', 'confirmHoldEvent', 'deleteHoldEvent'];
       const originals = Object.fromEntries(methods.map(name => [name, calendar[name]]));
+      const confirmedAttendees = [];
       Object.assign(calendar, {
         decryptRefreshToken: () => 'token',
         getAccessToken: async () => 'access',
         getBusyIntervals: async () => [],
-        createHoldEvent: async () => randomUUID()
+        createHoldEvent: async () => randomUUID(),
+        confirmHoldEvent: async (_accessToken, _eventId, attendeeEmail) => confirmedAttendees.push(attendeeEmail),
+        deleteHoldEvent: async () => {}
       });
       try {
         const weekly = Array.from({ length: 7 }, (_, dayOfWeek) => ({ dayOfWeek, startTime: '08:00', endTime: '20:00' }));
@@ -7060,6 +7087,7 @@ test('calendar and conflicts isolate identified bookings and conservatively cove
         const newTime = new Date(start.getTime() + 6 * 3600000);
         const route = `/api/directory/${pro.user.id}/bookings`;
         assert.equal((await request(route, { user: aidant, body: { start: newTime.toISOString() } })).status, 409);
+        assert.equal((await request(route, { user: outsider, body: { start: newTime.toISOString() } })).status, 400);
         assert.equal((await request(route, { user: aidant, seniorId: outsider.user.seniorId,
           body: { start: newTime.toISOString() } })).status, 403);
         const created = await request(route, { user: aidant, seniorId: second.user.seniorId,
@@ -7067,6 +7095,79 @@ test('calendar and conflicts isolate identified bookings and conservatively cove
         assert.equal(created.status, 201, JSON.stringify(created.data));
         const saved = await db.query('SELECT senior_profile_id FROM app_directory_bookings WHERE id = $1', [created.data.id]);
         assert.equal(saved.rows[0].senior_profile_id, second.user.seniorId);
+
+        const contacts = await request('/api/directory/booking-contacts', { user: pro });
+        assert.equal(contacts.status, 200);
+        assert.deepEqual(new Set(contacts.data.clients.map(item => item.seniorProfileId)),
+          new Set([first.user.seniorId, second.user.seniorId]));
+        assert.equal((await request('/api/directory/booking-contacts', { user: first })).status, 403);
+        const availabilityDate = start.toISOString().slice(0, 10);
+        assert.equal((await request(`/api/directory/${pro.user.id}/availability?date=${availabilityDate}`,
+          { user: pro })).status, 200);
+
+        const proposalTime = new Date(start.getTime() + 8 * 3600000);
+        const proposalPath = '/api/directory/bookings/propose';
+        assert.equal((await request(proposalPath, { user: pro, body: {
+          seniorProfileId: outsider.user.seniorId, start: proposalTime.toISOString()
+        } })).status, 404);
+        const proposal = await request(proposalPath, { user: pro, body: {
+          seniorProfileId: first.user.seniorId, start: proposalTime.toISOString()
+        } });
+        assert.equal(proposal.status, 201, JSON.stringify(proposal.data));
+        const professionalBookings = await request('/api/directory/bookings', { user: pro });
+        const professionalProposal = professionalBookings.data.bookings.find(item => item.id === proposal.data.id);
+        assert.equal(professionalProposal.createdByRole, 'pro');
+        assert.equal(professionalProposal.seniorName, first.user.name);
+        assert.equal(professionalProposal.seniorCity, 'Lyon');
+        assert.equal(professionalProposal.seniorAddress, null);
+        const pendingCalendar = await request(path, { user: pro });
+        const pendingCalendarEvent = pendingCalendar.data.events.find(item => item.id === proposal.data.id);
+        assert.equal(pendingCalendarEvent.title, first.user.name);
+        assert.equal(pendingCalendarEvent.person, 'Lyon');
+        assert.equal(pendingCalendarEvent.homeAddress, null);
+        const seniorBookings = await request('/api/directory/bookings', { user: first });
+        const seniorProposal = seniorBookings.data.bookings.find(item => item.id === proposal.data.id);
+        assert.equal(seniorProposal.createdByRole, 'pro');
+        assert.equal(seniorProposal.status, 'pending');
+        const seniorCalendar = await request(path, { user: first });
+        const seniorCalendarEvent = seniorCalendar.data.events.find(item => item.id === proposal.data.id);
+        assert.equal(seniorCalendarEvent.person, null);
+        assert.equal(seniorCalendarEvent.homeAddress, null);
+        const outsiderDecision = await request(`/api/directory/bookings/${proposal.data.id}`, {
+          user: outsider, method: 'PATCH', body: { decision: 'confirmed' }
+        });
+        assert.equal(outsiderDecision.status, 404);
+        const selfDecision = await request(`/api/directory/bookings/${proposal.data.id}`, {
+          user: pro, method: 'PATCH', body: { decision: 'confirmed' }
+        });
+        assert.equal(selfDecision.status, 404);
+        const accepted = await request(`/api/directory/bookings/${proposal.data.id}`, {
+          user: aidant, seniorId: first.user.seniorId,
+          method: 'PATCH', body: { decision: 'confirmed' }
+        });
+        assert.equal(accepted.status, 200, JSON.stringify(accepted.data));
+        assert.equal(confirmedAttendees[confirmedAttendees.length - 1], first.user.email);
+        const savedProposal = await db.query(
+          'SELECT status FROM app_directory_bookings WHERE id = $1', [proposal.data.id]
+        );
+        assert.equal(savedProposal.rows[0].status, 'confirmed');
+        const confirmedBookings = await request('/api/directory/bookings', { user: pro });
+        assert.equal(confirmedBookings.data.bookings.find(item => item.id === proposal.data.id).seniorAddress,
+          '12 rue des Lilas');
+        const confirmedCalendar = await request(path, { user: pro });
+        assert.equal(confirmedCalendar.data.events.find(item => item.id === proposal.data.id).homeAddress,
+          '12 rue des Lilas');
+        const consentRevoked = await request('/api/senior/home-address', { user: first, method: 'PUT', body: {
+          city: 'Lyon', address: '12 rue des Lilas', shareAddressAfterAcceptance: false
+        } });
+        assert.equal(consentRevoked.status, 200);
+        const revokedBookings = await request('/api/directory/bookings', { user: pro });
+        assert.equal(revokedBookings.data.bookings.find(item => item.id === proposal.data.id).seniorAddress, null);
+        const proposalNotifications = await db.query(
+          'SELECT user_id FROM app_notifications WHERE entity_id = $1', [proposal.data.id]
+        );
+        assert.ok(proposalNotifications.rows.some(row => row.user_id === first.user.id));
+        assert.ok(proposalNotifications.rows.some(row => row.user_id === aidant.user.id));
       } finally {
         Object.assign(calendar, originals);
       }
@@ -7659,24 +7760,25 @@ test('visit decisions notify the profile owner, or nobody when the profile has n
 
 test('directory radius filters exact distances before pagination', async () => {
   const searcher = await register('directory-searcher@example.test', 'senior');
-  for (const [email, longitude] of [
-    ['near@example.test', 0.04],
-    ['inside@example.test', 0.089],
-    ['outside@example.test', 0.092]
+  for (const [email, longitude, day] of [
+    ['near@example.test', 0.04, 1],
+    ['inside@example.test', 0.089, 2],
+    ['outside@example.test', 0.092, 1]
   ]) {
     const account = await register(email, 'aidant');
     await db.query(
       `UPDATE app_users SET role = 'pro', verification_status = 'approved',
          directory_listed = TRUE, directory_activity = 'Service test',
+         directory_city = 'Ville test',
          directory_description = 'Présentation publique',
          profile_photo_url = 'https://example.test/profil.jpg',
          appointment_duration_minutes = 45,
          appointment_timezone = 'Europe/Paris',
-         appointment_weekly_hours = '[{"dayOfWeek":1,"startTime":"09:00","endTime":"17:00"}]'::jsonb,
+         appointment_weekly_hours = $3::jsonb,
          service_radius_km = 30,
          google_calendar_refresh_token = 'test', home_latitude = 0, home_longitude = $2
        WHERE id = $1`,
-      [account.user.id, longitude]
+      [account.user.id, longitude, JSON.stringify([{ dayOfWeek: day, startTime: '09:00', endTime: '17:00' }])]
     );
   }
   const body = { q: 'Service test', latitude: 0, longitude: 0, radiusKm: 10, limit: 1 };
@@ -7684,6 +7786,7 @@ test('directory radius filters exact distances before pagination', async () => {
   assert.equal(first.status, 200);
   const nearest = first.data.professionals[0];
   assert.equal(nearest.name, 'near@example.test');
+  assert.equal(nearest.city, 'Ville test');
   assert.equal(nearest.description, 'Présentation publique');
   assert.equal(nearest.photoUrl, 'https://example.test/profil.jpg');
   assert.equal(nearest.distanceKm, 4);
@@ -7703,9 +7806,63 @@ test('directory radius filters exact distances before pagination', async () => {
   assert.equal(second.data.hasMore, false);
   const all = await request('/api/directory/search', { user: searcher, body: { q: 'Service test' } });
   assert.equal(all.data.professionals.length, 3);
-  for (const invalid of [{ radiusKm: 10 }, { ...body, radiusKm: 0 }, { ...body, radiusKm: 501 }]) {
+  const monday = await request('/api/directory/search', {
+    user: searcher, body: { q: 'Service test', availableDay: 1 }
+  });
+  assert.deepEqual(monday.data.professionals.map(professional => professional.name).sort(), [
+    'near@example.test', 'outside@example.test'
+  ].sort());
+  const pendingProfessional = await register('pending-directory-search@example.test', 'pro');
+  assert.equal((await request('/api/directory/search', {
+    user: pendingProfessional, body: { q: 'Service test' }
+  })).status, 403);
+  await db.query("UPDATE app_users SET verification_status = 'approved' WHERE id = $1", [pendingProfessional.user.id]);
+  const professionalSearch = await request('/api/directory/search', {
+    user: pendingProfessional, body: { q: 'Service test' }
+  });
+  assert.equal(professionalSearch.status, 200);
+  assert.deepEqual(professionalSearch.data.professionals.map(professional => professional.name).sort(), [
+    'inside@example.test', 'near@example.test', 'outside@example.test'
+  ]);
+  assert.equal(professionalSearch.data.professionals.every(professional =>
+    professional.phone === undefined && professional.email === undefined && professional.address === undefined), true);
+  for (const invalid of [
+    { radiusKm: 10 }, { ...body, radiusKm: 0 }, { ...body, radiusKm: 501 },
+    { availableDay: -1 }, { availableDay: 7 }, { availableDay: '1' }
+  ]) {
     assert.equal((await request('/api/directory/search', { user: searcher, body: invalid })).status, 400);
   }
+});
+
+test('professional directory profile requires and persists its public city', async () => {
+  const professional = await register('directory-profile-city@example.test', 'pro');
+  await db.query(
+    "UPDATE app_users SET verification_status = 'approved' WHERE id = $1",
+    [professional.user.id]
+  );
+  const profile = {
+    listed: true,
+    activity: 'Service avec ville',
+    city: '',
+    description: 'Présentation publique',
+    photoUrl: '',
+    durationMinutes: 60,
+    timeZone: 'Europe/Paris',
+    weeklyAvailability: [{ dayOfWeek: 1, startTime: '09:00', endTime: '17:00' }]
+  };
+  const missingCity = await request('/api/directory/profile', {
+    user: professional, method: 'PUT', body: profile
+  });
+  assert.equal(missingCity.status, 400);
+  assert.match(missingCity.data.error, /ville/i);
+
+  const saved = await request('/api/directory/profile', {
+    user: professional, method: 'PUT', body: { ...profile, city: 'Lyon' }
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.data));
+  const loaded = await request('/api/directory/profile', { user: professional });
+  assert.equal(loaded.status, 200);
+  assert.equal(loaded.data.city, 'Lyon');
 });
 
 test('pending directory profiles expose opted-in public details without login email', async () => {
@@ -7714,6 +7871,7 @@ test('pending directory profiles expose opted-in public details without login em
   await db.query(
     `UPDATE app_users SET role = 'pro', verification_status = 'pending',
        directory_listed = TRUE, directory_activity = 'Service externe unique',
+       directory_city = 'Lyon',
        directory_description = 'Présentation publique en attente',
        profile_photo_url = 'https://example.test/pending-pro.jpg',
        service_radius_km = 25, appointment_duration_minutes = 45,
@@ -7730,6 +7888,7 @@ test('pending directory profiles expose opted-in public details without login em
   assert.equal(pending.external, true);
   assert.equal(pending.verified, false);
   assert.equal(pending.verificationStatus, 'pending');
+  assert.equal(pending.city, 'Lyon');
   assert.equal(pending.description, 'Présentation publique en attente');
   assert.equal(pending.photoUrl, 'https://example.test/pending-pro.jpg');
   assert.equal(pending.serviceRadiusKm, 25);
@@ -7738,6 +7897,10 @@ test('pending directory profiles expose opted-in public details without login em
   assert.deepEqual(pending.weeklyAvailability, [{ dayOfWeek: 1, startTime: '09:00', endTime: '17:00' }]);
   assert.equal(pending.email, undefined);
   assert.equal(pending.phone, null);
+  const filtered = await request('/api/directory/search', {
+    user: searcher, body: { q: 'Service externe unique', availableDay: 1 }
+  });
+  assert.equal(filtered.data.professionals.some(professional => professional.id === account.user.id), false);
 });
 
 test('public directory searches metropolitan arrondissements and respects explicit postcodes', async () => {
@@ -7827,14 +7990,19 @@ test('directory reports public service failures separately from searches not att
       if (responseKind === 'bad-shape') return new Response('{}');
       if (responseKind === 'network-error') throw new Error('network');
       return new Response(JSON.stringify({ results: [{ nom_complet: 'Entreprise', siren: '123',
-        matching_etablissements: [{ etat_administratif: 'A', siret: '123456' }] }] }));
+        matching_etablissements: [{
+          etat_administratif: 'A', siret: '123456', code_postal: '69000', libelle_commune: 'Lyon'
+        }] }] }));
     };
     const body = { q: 'Testrecherche', latitude: 45.75, longitude: 4.85, radiusKm: 1 };
     const success = await request('/api/directory/search', { user: searcher, body });
     assert.equal(success.data.localityStatus, 'available');
     assert.equal(success.data.publicDirectoryStatus, 'available');
-    assert.ok(success.data.professionals.some(p => p.id === id && p.external && p.distanceKm === null));
-    assert.ok(success.data.professionals.some(p => p.id === 'sirene-123456'));
+    const external = success.data.professionals.find(p => p.id === id);
+    assert.ok(external && external.external && external.distanceKm === null);
+    assert.equal(external.city, 'Autre ville du département');
+    const sirene = success.data.professionals.find(p => p.id === 'sirene-123456');
+    assert.equal(sirene.city, 'Lyon');
     for (responseKind of ['http-error', 'bad-json', 'bad-shape', 'network-error']) {
       const failed = await request('/api/directory/search', { user: searcher, body });
       assert.equal(failed.status, 200);
@@ -7868,6 +8036,7 @@ test('shared directory is scoped to an active senior association and published v
   const options = { user: aidant, seniorId: senior.user.seniorId };
   await db.query(`UPDATE app_users SET role = 'pro', verification_status = 'approved',
     directory_listed = TRUE, directory_activity = 'Professionnel test',
+    directory_city = 'Ville partagée',
     home_latitude = 0, home_longitude = 0 WHERE id = $1`, [pro.user.id]);
   await db.query(`INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
     VALUES ($1, $2, $1), ($1, $3, $1)`, [aidant.user.id, senior.user.seniorId, other.user.seniorId]);
@@ -7878,7 +8047,9 @@ test('shared directory is scoped to an active senior association and published v
   assert.equal((await request(`/api/shared-directory/${stranger.user.id}`, { user: senior, method: 'POST' })).status, 404);
   assert.equal((await request(path, { user: senior, method: 'POST' })).status, 200);
   assert.equal((await request(path, { ...options, method: 'POST' })).status, 200);
-  assert.equal((await request('/api/shared-directory', options)).data.professionals.length, 1);
+  const shared = (await request('/api/shared-directory', options)).data.professionals;
+  assert.equal(shared.length, 1);
+  assert.equal(shared[0].city, 'Ville partagée');
   assert.deepEqual((await request('/api/shared-directory', { user: aidant, seniorId: other.user.seniorId })).data.professionals, []);
   assert.equal((await request(path, { user: aidant, seniorId: other.user.seniorId, method: 'DELETE' })).status, 404);
   await db.query("UPDATE app_users SET directory_listed = FALSE WHERE id = $1", [pro.user.id]);
