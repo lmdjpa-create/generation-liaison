@@ -5,6 +5,7 @@ const vm = require('node:vm');
 const { test } = require('node:test');
 
 const homepage = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const mobileApp = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
 const installScript = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'homepage-install.js'), 'utf8');
 const languageScript = fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8');
 
@@ -44,6 +45,9 @@ test('homepage exposes a browser-triggered install action without replacing plat
   assert.match(homepage, /le bouton « Installer la version web » s’affiche lorsqu’une installation est proposée/);
   assert.match(homepage, /Sur iPhone : ajouter le site à l’écran d’accueil/);
   assert.match(homepage, /Télécharger l’application Android/);
+  assert.match(mobileApp, /<script defer src="\/homepage-install\.js"><\/script>/);
+  assert.match(mobileApp, /id="pwa-install-button" hidden>Installer la version web<\/button>/);
+  assert.match(mobileApp, /id="pwa-install-status" role="status" aria-live="polite" hidden/);
 });
 
 test('install prompt labels and status messages translate into English', () => {
