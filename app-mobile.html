@@ -4317,7 +4317,7 @@
 <section class="form-card" id="directory-profile-panel">
       <details class="senior-tab-disclosure">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🩺</span>Annuaire national et rendez-vous</summary>
-        <p class="helper-text">Seuls les intervenants dont le dossier est validé peuvent publier un profil. Votre activité est publique ; votre adresse, votre position et vos coordonnées ne le sont pas. Chaque demande de rendez-vous doit être acceptée par l’autre participant.</p>
+        <p class="helper-text">Seuls les intervenants dont le dossier est validé peuvent publier un profil. Votre activité, votre présentation, votre photo et la ville indiquée ci-dessous sont publiques ; votre adresse précise, votre position et vos coordonnées ne le sont pas. Chaque demande de rendez-vous doit être acceptée par l’autre participant.</p>
         <div class="form-grid">
             <p id="directory-calendar-status" class="helper-text" aria-live="polite">Vérification de Google Calendar…</p>
             <button id="directory-calendar-connect" type="button">Connecter mon agenda Google</button>
@@ -4326,6 +4326,9 @@
             <label class="notification-choice"><input id="directory-listed" type="checkbox"> Publier mon profil dans l’annuaire</label>
             <label for="directory-activity">Activité professionnelle</label>
             <input id="directory-activity" type="text" maxlength="160" placeholder="Ex. aide à domicile, kinésithérapie">
+            <label for="directory-city">Ville affichée dans l’annuaire</label>
+            <input id="directory-city" type="text" maxlength="120" placeholder="Ex. Lyon">
+            <p class="helper-text">La ville est publique uniquement si vous publiez votre profil. N’indiquez pas votre adresse précise.</p>
             <label for="directory-description">Présentation publique (facultatif)</label>
             <textarea id="directory-description" maxlength="500" placeholder="Présentez votre activité, sans coordonnées personnelles"></textarea>
             <label for="directory-photo-url">Photo de profil (URL http(s))</label>
@@ -13052,6 +13055,9 @@
 
         document.getElementById('directory-calendar-connect').addEventListener('click', connecterAgendaGoogle);
         document.getElementById('directory-profile-form').addEventListener('submit', enregistrerProfilAnnuaire);
+        document.getElementById('directory-listed').addEventListener('change', event => {
+            document.getElementById('directory-city').required = event.target.checked;
+        });
         document.getElementById('directory-search-form').addEventListener('submit', event => {
             event.preventDefault();
             chargerAnnuaire();
@@ -13132,6 +13138,8 @@
             ]);
             document.getElementById('directory-listed').checked = profile.listed;
             document.getElementById('directory-activity').value = profile.activity;
+            document.getElementById('directory-city').value = profile.city || '';
+            document.getElementById('directory-city').required = profile.listed;
             document.getElementById('directory-description').value = profile.description;
             document.getElementById('directory-photo-url').value = profile.photoUrl || '';
             document.getElementById('directory-duration').value = String(profile.durationMinutes);
@@ -13191,6 +13199,7 @@
                 body: {
                     listed: document.getElementById('directory-listed').checked,
                     activity: document.getElementById('directory-activity').value.trim(),
+                    city: document.getElementById('directory-city').value.trim(),
                     description: document.getElementById('directory-description').value.trim(),
                     photoUrl: document.getElementById('directory-photo-url').value.trim(),
                     durationMinutes: Number(document.getElementById('directory-duration').value),

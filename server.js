@@ -6625,7 +6625,7 @@ app.get('/api/directory/profile', requireAuth, async (req, res) => {
   }
   try {
     const { rows } = await pool.query(
-      `SELECT directory_listed, directory_activity, directory_description,
+      `SELECT directory_listed, directory_activity, directory_description, directory_city,
               profile_photo_url,
               appointment_duration_minutes, appointment_timezone, appointment_weekly_hours,
               google_calendar_connected_at, home_latitude, home_longitude, service_radius_km
@@ -6638,6 +6638,7 @@ app.get('/api/directory/profile', requireAuth, async (req, res) => {
     res.json({
       listed: profile.directory_listed,
       activity: profile.directory_activity || '',
+      city: profile.directory_city || '',
       description: profile.directory_description || '',
       photoUrl: profile.profile_photo_url || null,
       durationMinutes: profile.appointment_duration_minutes,
@@ -6656,22 +6657,25 @@ app.put('/api/directory/profile', requireAuth, async (req, res) => {
   if (req.authUser.role !== 'pro') {
     return res.status(403).json({ error: 'Le profil annuaire est réservé aux intervenants.' });
   }
-  const { listed, activity, description, photoUrl, durationMinutes, timeZone, weeklyAvailability } = req.body || {};
+  const { listed, activity, city, description, photoUrl, durationMinutes, timeZone, weeklyAvailability } = req.body || {};
   if (typeof listed !== 'boolean' || !Number.isInteger(durationMinutes) ||
       durationMinutes < 15 || durationMinutes > 240 || durationMinutes % 15 !== 0 ||
       !isValidTimeZone(timeZone)) {
     return res.status(400).json({ error: 'Vérifiez votre choix d’affichage, la durée et le fuseau horaire.' });
   }
   let normalizedActivity = null;
+  let normalizedCity = null;
   let normalizedDescription = null;
   let normalizedPhotoUrl = null;
   let normalizedHours;
   try {
     if (typeof activity !== 'string' || activity.trim().length > 160 ||
+        typeof city !== 'string' || city.trim().length > 120 ||
         typeof description !== 'string' || description.trim().length > 500) {
-      throw new AuthError(400, 'L’activité est limitée à 160 caractères et la présentation à 500 caractères.');
+      throw new AuthError(400, 'Vérifiez votre activité, votre ville et votre présentation.');
     }
     normalizedActivity = activity.trim() || null;
+    normalizedCity = city.trim() || null;
     normalizedDescription = description.trim() || null;
     normalizedPhotoUrl = normalizeProfilePhotoUrl(photoUrl);
     normalizedHours = normalizeWeeklyAvailability(weeklyAvailability);
@@ -6679,19 +6683,20 @@ app.put('/api/directory/profile', requireAuth, async (req, res) => {
     return sendApiError(res, error, 'Vérifiez votre activité, votre photo et vos horaires.');
   }
 
-  if (listed && (!normalizedActivity || normalizedHours.length === 0)) {
-    return res.status(400).json({ error: 'Pour publier votre profil, indiquez une activité et au moins un horaire de rendez-vous.' });
+  if (listed && (!normalizedActivity || !normalizedCity || normalizedHours.length === 0)) {
+    return res.status(400).json({ error: 'Pour publier votre profil, indiquez une activité, une ville et au moins un horaire de rendez-vous.' });
   }
   try {
     const { rows } = await pool.query(
       `UPDATE app_users
        SET directory_listed = $2,
            directory_activity = $3,
-           directory_description = $4,
-           profile_photo_url = $5,
-           appointment_duration_minutes = $6,
-           appointment_timezone = $7,
-           appointment_weekly_hours = $8::jsonb
+           directory_city = $4,
+           directory_description = $5,
+           profile_photo_url = $6,
+           appointment_duration_minutes = $7,
+           appointment_timezone = $8,
+           appointment_weekly_hours = $9::jsonb
        WHERE id = $1 AND role = 'pro'
          AND ($2 = FALSE OR (
            verification_status = 'approved'
@@ -6704,6 +6709,7 @@ app.put('/api/directory/profile', requireAuth, async (req, res) => {
         req.authUser.id,
         listed,
         normalizedActivity,
+        normalizedCity,
         normalizedDescription,
         normalizedPhotoUrl,
         durationMinutes,
@@ -6939,7 +6945,7 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
   try {
     const { rows } = await pool.query(
       `WITH matches AS (
-       SELECT id, name, directory_activity, directory_description, profile_photo_url, service_radius_km,
+       SELECT id, name, directory_activity, directory_description, directory_city, profile_photo_url, service_radius_km,
               appointment_duration_minutes, appointment_timezone, appointment_weekly_hours, created_at,
               CASE WHEN $2::double precision IS NULL THEN NULL ELSE
                 6371 * 2 * asin(sqrt(LEAST(1,
@@ -7025,7 +7031,7 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
     }
     if (offset === 0 && availableDay === null) {
       const { rows: pending } = await pool.query(
-        `SELECT id, name, verification_status, directory_activity, directory_description, profile_photo_url,
+        `SELECT id, name, verification_status, directory_activity, directory_description, directory_city, profile_photo_url,
                 service_radius_km, appointment_duration_minutes, appointment_timezone,
                 appointment_weekly_hours
          FROM app_users
@@ -7040,6 +7046,7 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
         name: row.name,
         activity: row.directory_activity,
         description: row.directory_description,
+        city: row.directory_city || null,
         photoUrl: row.profile_photo_url || null,
         serviceRadiusKm: row.service_radius_km,
         durationMinutes: row.appointment_duration_minutes,
@@ -7128,6 +7135,7 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
         name: row.name,
         activity: row.directory_activity,
         description: row.directory_description,
+        city: row.directory_city || null,
         photoUrl: row.profile_photo_url || null,
         serviceRadiusKm: row.service_radius_km,
         durationMinutes: row.appointment_duration_minutes,
@@ -10755,7 +10763,8 @@ app.delete('/api/key-contacts/:id', requireAuth, (req, res) => {
 app.get('/api/shared-directory', requireAuth, (req, res) => withSharedTasks(req, res, async (client, seniorId) => {
   const { rows } = await client.query(
     `SELECT entry.professional_user_id AS id, professional.name, professional.directory_activity AS activity,
-            professional.directory_description AS description, professional.profile_photo_url AS "photoUrl",
+            professional.directory_description AS description, professional.directory_city AS city,
+            professional.profile_photo_url AS "photoUrl",
             professional.service_radius_km AS "serviceRadiusKm"
      FROM app_shared_directory entry
      LEFT JOIN app_users professional ON professional.id = entry.professional_user_id

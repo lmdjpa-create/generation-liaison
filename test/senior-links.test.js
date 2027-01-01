@@ -7721,6 +7721,7 @@ test('directory radius filters exact distances before pagination', async () => {
     await db.query(
       `UPDATE app_users SET role = 'pro', verification_status = 'approved',
          directory_listed = TRUE, directory_activity = 'Service test',
+         directory_city = 'Ville test',
          directory_description = 'Présentation publique',
          profile_photo_url = 'https://example.test/profil.jpg',
          appointment_duration_minutes = 45,
@@ -7737,6 +7738,7 @@ test('directory radius filters exact distances before pagination', async () => {
   assert.equal(first.status, 200);
   const nearest = first.data.professionals[0];
   assert.equal(nearest.name, 'near@example.test');
+  assert.equal(nearest.city, 'Ville test');
   assert.equal(nearest.description, 'Présentation publique');
   assert.equal(nearest.photoUrl, 'https://example.test/profil.jpg');
   assert.equal(nearest.distanceKm, 4);
@@ -7770,12 +7772,44 @@ test('directory radius filters exact distances before pagination', async () => {
   }
 });
 
+test('professional directory profile requires and persists its public city', async () => {
+  const professional = await register('directory-profile-city@example.test', 'pro');
+  await db.query(
+    "UPDATE app_users SET verification_status = 'approved' WHERE id = $1",
+    [professional.user.id]
+  );
+  const profile = {
+    listed: true,
+    activity: 'Service avec ville',
+    city: '',
+    description: 'Présentation publique',
+    photoUrl: '',
+    durationMinutes: 60,
+    timeZone: 'Europe/Paris',
+    weeklyAvailability: [{ dayOfWeek: 1, startTime: '09:00', endTime: '17:00' }]
+  };
+  const missingCity = await request('/api/directory/profile', {
+    user: professional, method: 'PUT', body: profile
+  });
+  assert.equal(missingCity.status, 400);
+  assert.match(missingCity.data.error, /ville/i);
+
+  const saved = await request('/api/directory/profile', {
+    user: professional, method: 'PUT', body: { ...profile, city: 'Lyon' }
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.data));
+  const loaded = await request('/api/directory/profile', { user: professional });
+  assert.equal(loaded.status, 200);
+  assert.equal(loaded.data.city, 'Lyon');
+});
+
 test('pending directory profiles expose opted-in public details without login email', async () => {
   const searcher = await register('pending-directory-searcher@example.test', 'senior');
   const account = await register('pending-directory-pro@example.test', 'aidant');
   await db.query(
     `UPDATE app_users SET role = 'pro', verification_status = 'pending',
        directory_listed = TRUE, directory_activity = 'Service externe unique',
+       directory_city = 'Lyon',
        directory_description = 'Présentation publique en attente',
        profile_photo_url = 'https://example.test/pending-pro.jpg',
        service_radius_km = 25, appointment_duration_minutes = 45,
@@ -7792,6 +7826,7 @@ test('pending directory profiles expose opted-in public details without login em
   assert.equal(pending.external, true);
   assert.equal(pending.verified, false);
   assert.equal(pending.verificationStatus, 'pending');
+  assert.equal(pending.city, 'Lyon');
   assert.equal(pending.description, 'Présentation publique en attente');
   assert.equal(pending.photoUrl, 'https://example.test/pending-pro.jpg');
   assert.equal(pending.serviceRadiusKm, 25);
@@ -7939,6 +7974,7 @@ test('shared directory is scoped to an active senior association and published v
   const options = { user: aidant, seniorId: senior.user.seniorId };
   await db.query(`UPDATE app_users SET role = 'pro', verification_status = 'approved',
     directory_listed = TRUE, directory_activity = 'Professionnel test',
+    directory_city = 'Ville partagée',
     home_latitude = 0, home_longitude = 0 WHERE id = $1`, [pro.user.id]);
   await db.query(`INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
     VALUES ($1, $2, $1), ($1, $3, $1)`, [aidant.user.id, senior.user.seniorId, other.user.seniorId]);
@@ -7949,7 +7985,9 @@ test('shared directory is scoped to an active senior association and published v
   assert.equal((await request(`/api/shared-directory/${stranger.user.id}`, { user: senior, method: 'POST' })).status, 404);
   assert.equal((await request(path, { user: senior, method: 'POST' })).status, 200);
   assert.equal((await request(path, { ...options, method: 'POST' })).status, 200);
-  assert.equal((await request('/api/shared-directory', options)).data.professionals.length, 1);
+  const shared = (await request('/api/shared-directory', options)).data.professionals;
+  assert.equal(shared.length, 1);
+  assert.equal(shared[0].city, 'Ville partagée');
   assert.deepEqual((await request('/api/shared-directory', { user: aidant, seniorId: other.user.seniorId })).data.professionals, []);
   assert.equal((await request(path, { user: aidant, seniorId: other.user.seniorId, method: 'DELETE' })).status, 404);
   await db.query("UPDATE app_users SET directory_listed = FALSE WHERE id = $1", [pro.user.id]);

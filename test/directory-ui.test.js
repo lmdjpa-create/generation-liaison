@@ -89,6 +89,14 @@ test('senior and caregiver homes expose the professional search with its form op
   assert.match(source, /<label for="directory-search-day">Jour disponible pour un rendez-vous<\/label>\s*<select id="directory-search-day">[\s\S]*?<option value="0">Dimanche<\/option>/);
 });
 
+test('professional directory profile captures a public city only when published', () => {
+  assert.match(source, /<label for="directory-city">Ville affichée dans l’annuaire<\/label>\s*<input id="directory-city" type="text" maxlength="120"/);
+  assert.match(source, /La ville est publique uniquement si vous publiez votre profil/);
+  assert.match(source, /directory-city'\)\.required = event\.target\.checked/);
+  assert.match(source, /directory-city'\)\.value = profile\.city \|\| ''/);
+  assert.match(source, /city: document\.getElementById\('directory-city'\)\.value\.trim\(\)/);
+});
+
 test('professional directory verification limits are translated into English', () => {
   const window = { localStorage: { getItem: () => 'en' } };
   const document = { documentElement: {}, addEventListener() {} };
@@ -101,6 +109,10 @@ test('professional directory verification limits are translated into English', (
   assert.equal(window.generationLiaisonTranslate('Tous les jours'), 'Any day');
   assert.equal(window.generationLiaisonTranslate('Demandes de rendez-vous'), 'Appointment requests');
   assert.equal(window.generationLiaisonTranslate('Ville : {city}'), 'City: {city}');
+  assert.equal(window.generationLiaisonTranslate('Ville affichée dans l’annuaire'), 'City shown in the directory');
+  assert.equal(window.generationLiaisonTranslate(
+    'La ville est publique uniquement si vous publiez votre profil. N’indiquez pas votre adresse précise.'
+  ), 'Your city is public only if you publish your profile. Do not enter your precise address.');
   assert.equal(window.generationLiaisonTranslate('Demandes et propositions de rendez-vous'), 'Appointment requests and proposals');
   assert.equal(window.generationLiaisonTranslate('1 demande en attente'), '1 request pending');
   assert.equal(window.generationLiaisonTranslate('{count} demandes en attente'), '{count} requests pending');
