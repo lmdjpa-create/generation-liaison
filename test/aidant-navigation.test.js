@@ -29,16 +29,21 @@ test('caregiver journal and settings use single rounded cards and usable spacing
       await page.viewport(width, 800);
       assert.equal(await page.evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
     }
-    await page.evaluate("document.getElementById('screen-aidant').classList.remove('active'); document.getElementById('screen-settings').classList.add('active'); document.querySelector('#settings-accessibility > details').open = true;");
+    await page.evaluate("document.getElementById('screen-aidant').classList.remove('active'); document.getElementById('screen-settings').classList.add('active'); document.getElementById('settings-simple-display').style.display = 'block'; document.querySelector('#settings-simple-display > details').open = true; document.querySelector('#settings-accessibility > details').open = true;");
     for (const mode of ['soft-workspace', 'senior-mode', 'senior-mode high-contrast']) {
       await page.evaluate(`document.body.className = ${JSON.stringify(mode)};`);
       for (const width of [320, 1024]) {
         await page.viewport(width, 800);
-        assert.equal(await page.evaluate("getComputedStyle(document.getElementById('settings-accessibility')).borderRadius"), '16px');
-        assert.equal(await page.evaluate("getComputedStyle(document.querySelector('#settings-accessibility > details > summary')).borderTopWidth"), '0px');
+        assert.equal(await page.evaluate("getComputedStyle(document.getElementById('settings-simple-display')).borderRadius"), '16px');
+        assert.equal(await page.evaluate("getComputedStyle(document.querySelector('#settings-simple-display > details > summary')).borderTopWidth"), '0px');
         assert.equal(await page.evaluate("getComputedStyle(document.getElementById('senior-large-toggle')).marginTop"), '12px');
         assert.equal(await page.evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
       }
+    }
+    for (const mode of ['staff-mode soft-workspace', 'establishment-mode soft-workspace']) {
+      await page.evaluate(`document.body.className = ${JSON.stringify(mode)};`);
+      assert.notEqual(await page.evaluate("getComputedStyle(document.getElementById('settings-simple-display')).display"), 'none');
+      assert.notEqual(await page.evaluate("getComputedStyle(document.getElementById('high-contrast-toggle')).display"), 'none');
     }
   } finally {
     await browser.close();
@@ -1704,6 +1709,7 @@ function createView(response) {
     if (!elements.has(id)) {
       const classes = new Set();
       elements.set(id, {
+        id,
         style: {},
         dataset: {},
         value: '',
@@ -1738,6 +1744,9 @@ function createView(response) {
   const weatherDisclosures = [element('senior-weather-week'), element('aidant-weather-week')];
   const explanation = { open: false };
   const respite = [{ id: 'aidant-respite-details', open: false }];
+  for (const [screen, disclosures] of Object.entries(featureDisclosures)) {
+    element(`screen-${screen}`).querySelectorAll = () => disclosures.filter(details => details.open);
+  }
   const context = {
     console: { error() {} },
     document: {
@@ -1748,7 +1757,9 @@ function createView(response) {
       activeElement: null,
       getElementById: element,
       createElement: () => element(Symbol()),
-      querySelector: element,
+      querySelector: selector => selector === '.screen-container.active'
+        ? [...elements.values()].find(item => typeof item.id === 'string' && item.id.startsWith('screen-') && item.classList.contains('active')) || null
+        : element(selector),
       querySelectorAll: selector => {
         if (selector === '.screen-container details') return [
           ...tabDisclosures, ...Object.values(featureDisclosures).flat(), ...weatherDisclosures, ...respite, explanation
@@ -1788,6 +1799,8 @@ function createView(response) {
     serviceFamilyLoadIds: { senior: 0, aidant: 0 },
     authenticatedViewRevision: 0,
     directoryLoadId: 0,
+    directoryLocationRevision: 0,
+    directorySuggestionsRevision: 0,
     associationLoadId: 0,
     establishmentOverviewLoadId: 0,
     establishmentDocumentAuthorization: null,
@@ -1838,7 +1851,7 @@ function createView(response) {
       'reinitialiserMeteo', 'chargerMeteo', 'actualiserRecetteDuJour', 'reinitialiserCentresInteret',
       'chargerCentresInteret', 'chargerFavorisDecouvertes', 'afficherDecouvertesDuJour',
       'chargerEtablissement',
-      'chargerResidentsSoignant', 'reinitialiserCarnetEtablissement', 'fermerActionsEtablissement', 'reinitialiserRegistresEtablissement', 'reinitialiserChiffresEtablissement',
+      'chargerResidentsSoignant', 'chargerProfilLouisSoignant', 'reinitialiserCarnetEtablissement', 'fermerActionsEtablissement', 'reinitialiserRegistresEtablissement', 'reinitialiserChiffresEtablissement',
       'annulerDicteeMessage', 'annulerDicteeTache', 'annulerPropositionTache', 'annulerPropositionMessage', 'reinitialiserChargementConversationSenior', 'reinitialiserFiltresMessages', 'initialiserLectureSenior', 'initialiserVueSenior', 'initialiserPresentation', 'planifierLectureSenior'
     ].map(name => [name, () => {
       calls.push(name);
@@ -1852,7 +1865,7 @@ function createView(response) {
     calendarView: 'day',
     calendarDate: ''
   };
-  const screenStart = source.indexOf('    function switchScreen(');
+  const screenStart = source.indexOf('    function fermerDivulgationsEcran(');
   const screenEnd = source.indexOf('    function basculerFormulaire', screenStart);
   const viewStart = source.indexOf('    async function setAuthenticatedView(user)');
   const viewEnd = source.indexOf('    function afficherAccueilSenior(user)', viewStart);
@@ -2356,7 +2369,7 @@ test('staff sign-in completes and opens Lia while its optional profile is still 
   }
 });
 
-test('sections start closed, preserve user choices while navigating and keep settings separate', async () => {
+test('sections close while navigating and settings remain separate', async () => {
   const { context, tabDisclosures, calls, featureDisclosures, weatherDisclosures, explanation } = createView({ seniors: [] });
   featureDisclosures.senior[0].open = true;
   weatherDisclosures[0].open = true;
@@ -2370,13 +2383,24 @@ test('sections start closed, preserve user choices while navigating and keep set
   context.openScreen('agenda');
   assert.ok(featureDisclosures.agenda.every(details => !details.open));
   context.openScreen('senior');
-  assert.equal(featureDisclosures.senior[0].open, true);
+  assert.equal(featureDisclosures.senior[0].open, false);
   calls.length = 0;
   context.openScreen('settings');
   assert.ok(calls.includes('chargerConsentements'));
   await context.openView({ id: 'aidant', role: 'aidant' });
   assert.ok(tabDisclosures.every(details => !details.open));
   assert.equal(featureDisclosures.senior[0].open, false);
+});
+
+test('all account roles can reach accessibility inside display settings', async () => {
+  assert.match(source, /id="settings-simple-display"[\s\S]*?<summary>Réglages d’affichage<\/summary>[\s\S]*?id="settings-accessibility"[\s\S]*?<summary>Accessibilité : contraste et taille<\/summary>/);
+  for (const role of ['senior', 'aidant', 'pro', 'staff', 'establishment']) {
+    const view = createView({ seniors: [] });
+    await view.context.openView({ id: role, role, verificationStatus: 'approved' });
+    assert.equal(view.element('settings-simple-display').style.display, 'block', role);
+    view.context.openScreen('settings');
+    assert.equal(view.element('screen-settings').classList.contains('active'), true, role);
+  }
 });
 
 test('an aidant without a linked senior can use account navigation without loading senior data', async () => {

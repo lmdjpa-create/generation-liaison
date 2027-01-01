@@ -718,6 +718,8 @@
       }
     }
 
+    body.landing-page::before { display: none; }
+
     .landing {
       min-height: 100vh;
       display: grid;
@@ -1235,6 +1237,13 @@
       bottom: 0;
       left: 0;
       right: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas: "title actions" "copy actions" "status status";
+      align-items: center;
+      gap: 8px 20px;
+      max-height: 100dvh;
+      overflow-y: auto;
       padding: 18px;
       background: #fff;
       border-top: 2px solid #156c4f;
@@ -1242,8 +1251,16 @@
       color: #20313c;
     }
     .analytics-consent[hidden] { display: none; }
-    .analytics-consent p { margin: 0 0 12px; }
-    .analytics-consent-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+    .analytics-consent h2 { grid-area: title; margin: 0; }
+    .analytics-consent > p:not(#analytics-status) { grid-area: copy; margin: 0; }
+    .analytics-consent #analytics-status { grid-area: status; margin: 0; }
+    .analytics-consent-actions { grid-area: actions; display: flex; gap: 12px; flex-wrap: wrap; }
+    @media (max-width: 640px) {
+      .analytics-consent {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: "title" "copy" "actions" "status";
+      }
+    }
     .analytics-consent button, .analytics-settings {
       min-height: 44px;
       padding: 10px 16px;
@@ -1271,7 +1288,7 @@
       width: 100%;
       max-width: 100%;
       gap: 16px;
-      padding: clamp(28px, 5vw, 48px);
+      padding: clamp(18px, 3vw, 28px);
       border: 2px solid #a9d2bc;
       border-radius: 22px;
       background: linear-gradient(135deg, #f8fcf9 0%, #e8f5ed 100%);
@@ -1279,7 +1296,7 @@
       font-size: clamp(2.45rem, 7.8vw, 3.6rem);
     }
     .audience-header .landing-brand img {
-      width: clamp(100px, 20vw, 140px);
+      width: clamp(88px, 11vw, 112px);
       height: auto;
       border-radius: 16px;
     }
@@ -1628,7 +1645,7 @@
   </style>
   <link rel="stylesheet" href="/accessibility.css">
 </head>
-<body data-gl-home-toolbar data-gl-hide-toolbar-agenda>
+<body class="landing-page" data-gl-home-toolbar data-gl-hide-toolbar-agenda>
   <a class="skip-link" href="#main-content">Aller au contenu principal</a>
   <main class="landing" id="main-content" tabindex="-1">
     <header class="audience-header">
