@@ -4098,6 +4098,8 @@
     "S'inscrire": 'Sign up',
     'Ouvrir l’application en ligne': 'Open the app online',
     'Installer la version web': 'Install the web app',
+    'Non, Génération Liaison fonctionne directement dans un navigateur Internet. Sur les navigateurs compatibles, le bouton « Installer la version web » s’affiche lorsqu’une installation est proposée. Sur Android, une application distincte est aussi disponible au téléchargement. Sur iPhone, utilisez « Partager » dans Safari puis « Ajouter à l’écran d’accueil ».':
+      'No, Génération Liaison works directly in an internet browser. In compatible browsers, the “Install the web app” button appears when installation is available. A separate Android app is also available for download. On iPhone, use “Share” in Safari, then “Add to Home Screen”.',
     'La demande d’installation a été acceptée.': 'The installation request was accepted.',
     'Vous pouvez ajouter le site plus tard depuis le menu de votre navigateur.':
       'You can add the website later from your browser menu.',

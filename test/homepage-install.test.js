@@ -41,6 +41,7 @@ test('homepage exposes a browser-triggered install action without replacing plat
   assert.match(homepage, /<script src="\/homepage-install\.js" defer><\/script>/);
   assert.match(homepage, /id="pwa-install-button" hidden>Installer la version web<\/button>/);
   assert.match(homepage, /id="pwa-install-status" role="status" aria-live="polite" hidden/);
+  assert.match(homepage, /le bouton « Installer la version web » s’affiche lorsqu’une installation est proposée/);
   assert.match(homepage, /Sur iPhone : ajouter le site à l’écran d’accueil/);
   assert.match(homepage, /Télécharger l’application Android/);
 });
@@ -51,6 +52,8 @@ test('install prompt labels and status messages translate into English', () => {
   vm.runInNewContext(languageScript, { window, document });
   assert.equal(window.generationLiaisonTranslate('Installer la version web'), 'Install the web app');
   assert.equal(window.generationLiaisonTranslate('La version web a été installée.'), 'The web app has been installed.');
+  assert.match(window.generationLiaisonTranslate('Non, Génération Liaison fonctionne directement dans un navigateur Internet. Sur les navigateurs compatibles, le bouton « Installer la version web » s’affiche lorsqu’une installation est proposée. Sur Android, une application distincte est aussi disponible au téléchargement. Sur iPhone, utilisez « Partager » dans Safari puis « Ajouter à l’écran d’accueil ».'),
+    /In compatible browsers, the “Install the web app” button appears when installation is available/);
 });
 
 test('supported browsers reveal the install button and report accepted or declined prompts', async () => {
