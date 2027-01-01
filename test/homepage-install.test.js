@@ -48,6 +48,7 @@ test('homepage exposes a browser-triggered install action without replacing plat
   assert.match(mobileApp, /<script defer src="\/homepage-install\.js"><\/script>/);
   assert.match(mobileApp, /id="pwa-install-button" hidden>Installer la version web<\/button>/);
   assert.match(mobileApp, /id="pwa-install-status" role="status" aria-live="polite" hidden/);
+  assert.match(mobileApp, /Sur iPhone, ouvrez cette page dans Safari, touchez « Partager », puis « Ajouter à l’écran d’accueil »/);
 });
 
 test('install prompt labels and status messages translate into English', () => {
@@ -55,6 +56,8 @@ test('install prompt labels and status messages translate into English', () => {
   const document = { documentElement: {}, addEventListener() {} };
   vm.runInNewContext(languageScript, { window, document });
   assert.equal(window.generationLiaisonTranslate('Installer la version web'), 'Install the web app');
+  assert.equal(window.generationLiaisonTranslate('Sur iPhone, ouvrez cette page dans Safari, touchez « Partager », puis « Ajouter à l’écran d’accueil ».'),
+    'On iPhone, open this page in Safari, tap “Share”, then “Add to Home Screen”.');
   assert.equal(window.generationLiaisonTranslate('La version web a été installée.'), 'The web app has been installed.');
   assert.match(window.generationLiaisonTranslate('Non, Génération Liaison fonctionne directement dans un navigateur Internet. Sur les navigateurs compatibles, le bouton « Installer la version web » s’affiche lorsqu’une installation est proposée. Sur Android, une application distincte est aussi disponible au téléchargement. Sur iPhone, utilisez « Partager » dans Safari puis « Ajouter à l’écran d’accueil ».'),
     /In compatible browsers, the “Install the web app” button appears when installation is available/);
