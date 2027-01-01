@@ -1762,13 +1762,13 @@ test('announcements are authorized, role-targeted and confined to the directorâ€
   const selectedRows = await db.query('SELECT id, user_id, created_at FROM app_notifications WHERE title = $1', [selectedPayload.title]);
   assert.equal(selectedRows.rows.length, 1);
   assert.equal(selectedRows.rows[0].user_id, staff.user.id);
-  assert.equal(Date.parse(selected.data.expiresAt) - new Date(selectedRows.rows[0].created_at).getTime(), 24 * 60 * 60 * 1000);
+  assert.equal(Date.parse(selected.data.expiresAt) - new Date(selectedRows.rows[0].created_at).getTime(), 5 * 24 * 60 * 60 * 1000);
   assert.ok(!(await request('/api/announcements', { user: senior })).data.announcements.some(item => item.title === selectedPayload.title));
   const selectedId = selectedRows.rows[0].id;
   await request(`/api/announcements/${selectedId}`, { user: staff, method: 'PATCH', body: { read: true } });
   const selectedMessage = (await request('/api/announcements', { user: staff })).data.announcements.find(item => item.id === selectedId);
   assert.equal(selectedMessage.read, true);
-  assert.ok(selectedMessage.remainingMs > 0 && selectedMessage.remainingMs <= 24 * 60 * 60 * 1000);
+  assert.ok(selectedMessage.remainingMs > 0 && selectedMessage.remainingMs <= 5 * 24 * 60 * 60 * 1000);
 
   for (const [recipientIds, status] of [
     [undefined, 400], [[], 400], [['invalid'], 400], [staff.user.id, 400],
@@ -1781,16 +1781,18 @@ test('announcements are authorized, role-targeted and confined to the directorâ€
   }
   assert.equal((await request('/api/establishment/announcements', { user: director, body: { ...selectedPayload, audience: 'senior', title: 'Mauvaise catÃ©gorie' } })).status, 403);
 
-  await db.query("UPDATE app_notifications SET created_at = CURRENT_TIMESTAMP - INTERVAL '23 hours 59 minutes 50 seconds' WHERE id = $1", [selectedId]);
+  await db.query("UPDATE app_notifications SET created_at = CURRENT_TIMESTAMP - INTERVAL '4 days 23 hours 59 minutes 50 seconds' WHERE id = $1", [selectedId]);
   const almostExpired = (await request('/api/announcements', { user: staff })).data.announcements.find(item => item.id === selectedId);
   assert.ok(almostExpired.remainingMs > 0 && almostExpired.remainingMs <= 10000);
-  await db.query("UPDATE app_notifications SET created_at = CURRENT_TIMESTAMP - INTERVAL '24 hours' WHERE id = $1", [selectedId]);
+  await db.query("UPDATE app_notifications SET created_at = CURRENT_TIMESTAMP - INTERVAL '5 days' WHERE id = $1", [selectedId]);
   assert.ok(!(await request('/api/announcements', { user: staff })).data.announcements.some(item => item.id === selectedId));
   assert.equal((await db.query('SELECT id FROM app_notifications WHERE id = $1', [selectedId])).rows.length, 1);
   await db.query("UPDATE app_notifications SET created_at = CURRENT_TIMESTAMP - INTERVAL '3 days' WHERE user_id = $1 AND notification_type = 'admin_announcement'", [senior.user.id]);
   assert.ok((await request('/api/announcements', { user: senior })).data.announcements.some(item => item.title === payload.title));
+  await db.query("UPDATE app_notifications SET created_at = CURRENT_TIMESTAMP - INTERVAL '6 days' WHERE user_id = $1 AND notification_type = 'admin_announcement'", [senior.user.id]);
+  assert.ok(!(await request('/api/announcements', { user: senior })).data.announcements.some(item => item.title === payload.title));
   await db.query("UPDATE app_notifications SET created_at = CURRENT_TIMESTAMP WHERE id = $1", [selectedId]);
-  for (const [type, count] of [['admin_announcement', 50], ['establishment_announcement', 51]]) {
+  for (const [type, count] of [['admin_announcement', 51], ['establishment_announcement', 51]]) {
     await db.query(
       `INSERT INTO app_notifications (id, user_id, notification_type, title, message)
        SELECT id, $2, $3, 'Nombreux messages', 'Information' FROM unnest($1::uuid[]) AS id`,
@@ -1799,7 +1801,7 @@ test('announcements are authorized, role-targeted and confined to the directorâ€
   }
   const crowded = (await request('/api/announcements', { user: staff })).data.announcements;
   assert.ok(crowded.some(item => item.id === selectedId && item.read));
-  assert.equal(crowded.filter(item => item.type === 'admin_announcement').length, 50);
+  assert.ok(crowded.filter(item => item.type === 'admin_announcement').length >= 51);
   assert.ok(crowded.filter(item => item.type === 'establishment_announcement').length > 50);
 });
 

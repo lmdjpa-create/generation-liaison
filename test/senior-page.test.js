@@ -6831,7 +6831,7 @@ test('opening an announcement notification works in the staff workspace', async 
   vm.runInNewContext(extract('        window.handlePendingNotification = async () => {',
     "        window.addEventListener('generation-notification-opened'"), context);
   await context.window.handlePendingNotification();
-  assert.equal(element('admin-announcements-details').open, true);
+  assert.equal(element('admin-announcements').hidden, false);
   assert.equal(element('admin-announcements').scrolled, true);
 });
 

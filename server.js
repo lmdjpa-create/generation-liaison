@@ -2475,7 +2475,7 @@ app.post('/api/establishment/announcements', requireAuth, async (req, res) => {
     client = await pool.connect();
     await client.query('BEGIN');
     const owner = await client.query(
-      `SELECT id, CURRENT_TIMESTAMP + INTERVAL '24 hours' AS expires_at FROM app_users WHERE id = $1 AND role = 'establishment'
+      `SELECT id, CURRENT_TIMESTAMP + INTERVAL '5 days' AS expires_at FROM app_users WHERE id = $1 AND role = 'establishment'
        AND is_active = TRUE AND establishment_subscription_active = TRUE FOR UPDATE`,
       [req.authUser.id]
     );
@@ -2520,18 +2520,18 @@ app.get('/api/announcements', requireAuth, async (req, res) => {
       `WITH visible_announcements AS (
          (SELECT id, title, message, notification_type, read_at, created_at
           FROM app_notifications WHERE user_id = $1 AND notification_type = 'admin_announcement'
-          ORDER BY (read_at IS NULL) DESC, created_at DESC LIMIT 50)
+            AND created_at > CURRENT_TIMESTAMP - INTERVAL '5 days'
+         )
          UNION ALL
          SELECT id, title, message, notification_type, read_at, created_at
          FROM app_notifications WHERE user_id = $1 AND notification_type = 'establishment_announcement'
-           AND created_at > CURRENT_TIMESTAMP - INTERVAL '24 hours'
+           AND created_at > CURRENT_TIMESTAMP - INTERVAL '5 days'
        )
        SELECT id, title, message, notification_type, read_at, created_at,
-          CASE WHEN notification_type = 'establishment_announcement' THEN created_at + INTERVAL '24 hours' END AS expires_at,
-          CASE WHEN notification_type = 'establishment_announcement'
-            THEN (EXTRACT(EPOCH FROM (created_at + INTERVAL '24 hours' - CURRENT_TIMESTAMP)) * 1000)::double precision END AS remaining_ms
+          created_at + INTERVAL '5 days' AS expires_at,
+          (EXTRACT(EPOCH FROM (created_at + INTERVAL '5 days' - CURRENT_TIMESTAMP)) * 1000)::double precision AS remaining_ms
        FROM visible_announcements
-       ORDER BY (read_at IS NULL) DESC, created_at DESC`,
+       ORDER BY created_at DESC`,
       [req.authUser.id]
     );
     res.set('Cache-Control', 'private, no-store');
