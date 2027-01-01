@@ -6174,7 +6174,7 @@ test('a lost birthday response retains submitted details and prevents an acciden
   assert.equal(await page.evaluate("document.getElementById('birthday-date').value"), '2001-01-01');
   await page.evaluate("switchScreen('senior'); window.generationLiaisonSetLanguage('en')");
   assert.match(await page.text('#birthday-message'), /Alice.*February 29, 2000.*this year/);
-  await page.evaluate("switchScreen('agenda')");
+  await page.evaluate("switchScreen('agenda'); document.querySelector('#birthday-card details').open = true");
   await page.evaluate("definirVueCalendrier('month')");
   assert.equal(await page.text('#birthday-view-date'), 'View this date in the calendar');
   await page.click('#birthday-view-date');

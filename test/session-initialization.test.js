@@ -28,7 +28,7 @@ function createApp(response) {
       elements.set(id, {
         style: {}, value: '', textContent: '', listeners: {},
         addEventListener(type, handler) { this.listeners[type] = handler; },
-        querySelector() { return { disabled: false, focus() {} }; },
+        querySelector() { return { disabled: false, focus() {}, addEventListener() {} }; },
         replaceChildren() {}
       });
     }
@@ -86,7 +86,9 @@ function createApp(response) {
     actualiserLangueReglagesGoogle() {}, actualiserLangueNotifications() {}, actualiserLangueAvisVisites() {},
     synchroniserLangueAbonnementPush() {},
     surveillerNotificationsVisibles() {},
-    modifierSynchronisationGoogle() {}
+    modifierSynchronisationGoogle() {},
+    connecterAgendaGooglePersonnel() {}, chargerAgendasGooglePersonnels() {},
+    choisirAgendaGooglePersonnel() {}, synchroniserAgendaGooglePersonnel() {}
   };
   vm.runInNewContext([
     extract('    function basculerFormulaire(estInscription)', '    function afficherChampsInscriptionProfessionnel()'),
@@ -562,6 +564,7 @@ function createInitialConsent() {
     SERVER_URL: '',
     fetch: (url, options) => { calls.push({ url, options }); return pending; },
     readResponse: async response => response,
+    fermerPanneauxOuverts() {},
     ouvrirLouisAuDemarrage: user => calls.push({ louisUser: user.id }),
     console: { error() {} }
   };
@@ -944,7 +947,7 @@ function createLogout(push) {
     'actualiserCompteurNotifications', 'reinitialiserContactEtablissement', 'actualiserConfirmationInscription',
     'afficherEtapeInscription', 'actualiserLieuInscription', 'reinitialiserCommuneCompte',
     'afficherChampsInscriptionProfessionnel', 'basculerFormulaire',
-    'afficherLiensLocalisationFictive', 'fermerAidePerduFictive', 'chargerMessagesAdministration'
+    'afficherLiensLocalisationFictive', 'fermerAidePerduFictive', 'fermerPanneauxOuverts', 'chargerMessagesAdministration'
   ];
   const context = {
     ...Object.fromEntries(noops.map(name => [name, () => {}])),
