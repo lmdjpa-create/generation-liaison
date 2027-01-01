@@ -488,6 +488,43 @@
     'Impossible de vérifier les événements de l’agenda Google principal.': 'Unable to check events in the primary Google calendar.',
     'Événement Google incomplet : vérification impossible.': 'Incomplete Google event: verification impossible.',
     'Pagination Google Calendar invalide.': 'Invalid Google Calendar pagination.',
+    'La connexion Google Agenda personnelle n’est pas encore configurée.': 'Personal Google Calendar connection is not configured yet.',
+    'Impossible de vérifier la connexion à Google Agenda.': 'Unable to check the Google Calendar connection.',
+    'Impossible de démarrer la connexion à Google Agenda.': 'Unable to start the Google Calendar connection.',
+    'Impossible de sélectionner cet agenda Google.': 'Unable to select this Google Calendar.',
+    'Impossible de charger les agendas Google.': 'Unable to load Google Calendars.',
+    'Choisissez un agenda Google à synchroniser.': 'Choose a Google Calendar to sync.',
+    'Cet agenda Google n’est pas sélectionné.': 'This Google Calendar is not selected.',
+    'Impossible de synchroniser les rendez-vous Google Agenda.': 'Unable to sync Google Calendar appointments.',
+    'Un événement Google ne peut pas être importé sans perte. Aucun rendez-vous n’a été ajouté ni modifié.':
+      'A Google Calendar event cannot be imported without losing information. No appointments were added or changed.',
+    'Une suppression dans Google Agenda demande une décision explicite. Aucun changement local n’a été appliqué.':
+      'A deletion in Google Calendar requires an explicit decision. No local changes were applied.',
+    'Un rendez-vous a été modifié dans les deux agendas. Examinez les deux versions avant de relancer la synchronisation.':
+      'An appointment changed in both calendars. Review both versions before syncing again.',
+    'La collecte à reprendre est invalide.': 'The import run to resume is invalid.',
+    'La collecte à reprendre a expiré.': 'The import run to resume has expired.',
+    'Ce type de collecte ne peut pas être repris.': 'This type of import run cannot be resumed.',
+    'Google a supprimé un rendez-vous. Choisissez si vous souhaitez le conserver ici ou le supprimer aussi de votre agenda.':
+      'Google deleted an appointment. Choose whether to keep it here or delete it from your agenda too.',
+    'Impossible de comparer les versions du rendez-vous.': 'Unable to compare the appointment versions.',
+    'Impossible d’enregistrer votre choix.': 'Unable to save your choice.',
+    'Enregistrement de votre choix…': 'Saving your choice…',
+    'Choisir la version du rendez-vous': 'Choose the appointment version',
+    'Votre version': 'Your version',
+    'Version Google': 'Google version',
+    'Garder ma version': 'Keep my version',
+    'Garder la version Google': 'Keep the Google version',
+    'Sans titre': 'Untitled',
+    'Horaire indisponible': 'Time unavailable',
+    'Choisissez la version à conserver avant de reprendre la synchronisation.':
+      'Choose which version to keep before resuming sync.',
+    'Rendez-vous supprimé dans Google Agenda': 'Appointment deleted in Google Calendar',
+    'Conserver uniquement ici': 'Keep only here',
+    'Supprimer aussi de mon agenda': 'Delete from my calendar too',
+    'Google a supprimé ce rendez-vous. Choisissez de conserver la copie locale sans lien ou de la supprimer aussi.':
+      'Google deleted this appointment. Choose to keep the local copy without a Google link or delete it too.',
+    'Supprimé dans Google Agenda': 'Deleted in Google Calendar',
     'Trop d’événements Google pour vérifier le créneau.': 'Too many Google events to check the slot.',
     'La version de l’événement Google est absente.': 'The Google event version is missing.',
     'Configuration Twilio incomplète.': 'Incomplete Twilio configuration.',
@@ -2935,7 +2972,6 @@
     'Soignants en établissement': 'Facility care staff',
     'Tous les comptes rattachés': 'All linked accounts',
     'Messages importants': 'Important messages',
-    'Bonne et Heureuse Année 2027': 'Happy New Year 2027',
     'Messages de l’équipe et de l’établissement': 'Messages from the team and the facility',
     'Administration': 'Administration',
     'Impossible de marquer le message comme lu.': 'Unable to mark the message as read.',
@@ -3783,7 +3819,8 @@
     'Préférences et coordonnées de notification, ainsi que les identifiants techniques nécessaires aux notifications push ;': 'Notification preferences and contact details, as well as technical identifiers needed for push notifications;',
     'Informations techniques de connexion et de sécurité, notamment les identifiants de session ;': 'Technical login and security information, including session identifiers;',
     'Statut et suivi des clôtures, leur origine et, pour une clôture administrative, l’administrateur et son motif, avec un inventaire de décomptes de données associées et un pré-jugement IA indicatif ;': 'Status and tracking of closures, their origin and, for an administrative closure, the administrator and reason, with an inventory of counts of associated data and an indicative AI preliminary assessment;',
-    'Informations nécessaires à la connexion facultative d’un agenda Google et à la visioconférence.': 'Information needed for the optional connection of a Google calendar and for video calls.',
+    'Informations nécessaires à la connexion facultative d’un agenda Google et à la visioconférence ; si vous demandez l’import personnel, données des événements Google temporairement collectées pour la synchronisation et, pour les événements importables, titre, date, heure, durée et identifiants techniques.':
+      'Information needed for the optional connection of a Google calendar and for video calls; if you request a personal import, Google event data temporarily collected for synchronization and, for importable events, title, date, time, duration and technical identifiers.',
     '2. Finalité du traitement': '2. Purpose of processing',
     'Les données sont traitées pour :': 'Data is processed to:',
     'Créer et gérer les comptes et les espaces correspondant aux différents rôles ;': 'Create and manage accounts and sections corresponding to the different roles;',
@@ -3809,7 +3846,8 @@
     'Permettre à l’intervenant qui choisit de publier son profil dans l’annuaire d’indiquer une ville, affichée publiquement séparément de son adresse précise ;': 'Allow a professional who chooses to publish a directory profile to provide a city, shown publicly and separately from their precise address;',
     'Vérifier les justificatifs des professionnels ;': 'Verify professionals’ supporting documents;',
     'Vérifier manuellement les justificatifs d’identité et de tutelle, puis permettre à l’administration d’associer des profils seniors aux aidants autorisés ;': 'Manually verify identity and guardianship documents, then allow the administration to associate senior profiles with authorized caregivers;',
-    'Envoyer les notifications demandées et, selon les fonctions activées, synchroniser les disponibilités et rendez-vous avec Google Calendar ;': 'Send requested notifications and, depending on enabled features, synchronize availability and appointments with Google Calendar;',
+    'Envoyer les notifications demandées et, selon les fonctions activées, synchroniser les disponibilités et rendez-vous avec Google Calendar. Si vous autorisez explicitement l’import personnel, seuls les événements confirmés, ponctuels, avec horaires précis et sans rappel sont ajoutés manuellement à votre agenda personnel ; ils restent privés. En cas de modifications concurrentes, vous choisissez explicitement la version à conserver avant que la synchronisation puisse reprendre. Pour une suppression Google, vous choisissez de conserver la copie locale sans lien Google ou de la supprimer aussi ;':
+      'Send requested notifications and, depending on enabled features, synchronize availability and appointments with Google Calendar. If you explicitly authorize a personal import, only confirmed, one-time events with exact times and no reminders are manually added to your personal calendar; they remain private. If both calendars have been changed, you explicitly choose which version to keep before synchronization resumes. For a Google deletion, you choose whether to keep the local copy without a Google link or delete it too;',
     'Permettre les visioconférences demandées ;': 'Enable requested video calls;',
     'Permettre au senior de demander l’aide de l’équipe et consulter les anciennes conversations ; la conversation avec l’assistant IA est désactivée ;': 'Allow the senior to request help from the team and view previous conversations; conversation with the AI assistant is disabled;',
     'Proposer une vérification de bien-être quotidienne et une réponse empathique de l’assistant IA, si vous choisissez cette fonction ;': 'Offer a daily wellbeing check and an empathetic response from the AI assistant, if you choose this feature;',
@@ -3827,7 +3865,8 @@
     'texte de la vérification de bien-être transmis pour préparer une réponse ; à votre demande et après confirmation, les messages adressés à Lia personnelle (le message actuel seul par défaut ; jusqu’à deux messages précédents de la conversation uniquement si vous cochez cette option) ; les notes de vos 7 derniers jours de journal pour en préparer un résumé (sans donnée de santé) ; pour le pré-examen des clôtures, rôle, catégorie de formule et décomptes par type de dossier uniquement. L’API utilise le paramètre de non-stockage ;':
       'wellbeing check text sent to prepare a response; at your request and after confirmation, messages sent to personal Lia (only the current message by default; up to two previous messages from the conversation only if you select this option); your journal notes from the last 7 days to prepare a summary (no health data); for preliminary closure review, only role, plan category and counts by record type. The API uses the non-storage setting;',
     'Google :': 'Google:',
-    'connexion et échanges nécessaires à Google Calendar. Si l’intervenant active la synchronisation du planning, les dates et durées des prochaines visites et prestations confirmées sont copiées dans son agenda avec un titre générique, sans nom ni détail de soin, ainsi qu’un identifiant technique. Les modifications Google de ces événements nécessitent l’accord de l’intervenant et de la personne accompagnée ou de son aidant avant modification du planning partagé. La synchronisation de l’annuaire transmet séparément les données nécessaires aux réservations confirmées ;': 'connection and exchanges needed for Google Calendar. If the provider enables schedule synchronization, dates and durations of upcoming confirmed visits and services are copied to their calendar with a generic title, without names or care details, and a technical identifier. Changes to these events in Google require agreement from the provider and the person receiving support or their caregiver before the shared schedule is changed. Directory synchronization separately transmits data needed for confirmed bookings;',
+    'connexion et échanges nécessaires à Google Calendar. Pour l’import personnel demandé par l’utilisateur, Google transmet les données des événements des seuls agendas choisis ; celles-ci sont utilisées temporairement pour la synchronisation. Les événements importables sont enregistrés dans l’agenda privé de l’application sous forme de titre, date, heure et durée. Si l’intervenant active la synchronisation du planning, les dates et durées des prochaines visites et prestations confirmées sont copiées dans son agenda avec un titre générique, sans nom ni détail de soin, ainsi qu’un identifiant technique. Les modifications Google de ces événements nécessitent l’accord de l’intervenant et de la personne accompagnée ou de son aidant avant modification du planning partagé. La synchronisation de l’annuaire transmet séparément les données nécessaires aux réservations confirmées ;':
+      'connection and exchanges needed for Google Calendar. For a personal import requested by the user, Google sends event data from only the calendars they selected; this data is used temporarily for synchronization. Importable events are saved in the app’s private calendar as title, date, time and duration. If a provider enables schedule synchronization, dates and durations of upcoming confirmed visits and services are copied to their calendar with a generic title, without names or care details, and a technical identifier. Changes to these events in Google require agreement from the provider and the person receiving support or their caregiver before the shared schedule is changed. Directory synchronization separately transmits data needed for confirmed bookings;',
     'Service public geo.api.gouv.fr :': 'geo.api.gouv.fr public service:',
     'ville ou code postal saisi pour trouver le centre d’une commune française lors d’une recherche, de l’inscription d’un professionnel ou du choix de la commune météo ; position GPS recherchée pour identifier la commune correspondante dans l’annuaire ;': 'city or postal code entered to find the centre of a French municipality during a search, professional registration or selection of the weather municipality; GPS position searched to identify the corresponding municipality in the directory;',
     'Visual Crossing :': 'Visual Crossing:',
@@ -3861,6 +3900,8 @@
     '5. Durée de conservation': '5. Retention period',
     'Les conversations avec l’assistant IA expirent après 30 jours d’inactivité et sont purgées lors du nettoyage de ces conversations par l’application. Les identifiants de session expirent au plus tard après 30 jours. Les demandes de réservation en attente expirent à la fin de leur délai de réservation.': 'Conversations with the AI assistant expire after 30 days of inactivity and are purged when the application cleans up those conversations. Session identifiers expire after at most 30 days. Pending booking requests expire at the end of their booking period.',
     'Chaque compte senior peut enregistrer une vérification de bien-être par jour. Le texte de la vérification de bien-être, la réponse IA et ses partages expirent 30 jours après leur création et sont supprimés lors du nettoyage automatique régulier de l’application. Les notifications associées sont également supprimées à cette échéance. Les messages automatiques de sécurité sont accessibles uniquement aux aidants destinataires pendant 30 jours et sont ensuite supprimés lors du nettoyage automatique. Ils ne contiennent pas le texte de la réponse de bien-être.': 'Each senior account may save one wellbeing check per day. The wellbeing check text, AI response and its shares expire 30 days after creation and are deleted during the application’s regular automatic cleanup. Associated notifications are also deleted at that time. Automatic safety messages are accessible only to recipient caregivers for 30 days and are then deleted during automatic cleanup. They do not contain the wellbeing response text.',
+    'Les données Google collectées temporairement pour une synchronisation sont supprimées à son achèvement ou au plus tard après sept jours. Les événements importés restent dans l’agenda personnel de l’application jusqu’à leur suppression par l’utilisateur ou à l’examen d’une demande de clôture du compte ; couper la connexion Google ne supprime pas les événements déjà importés.':
+      'Google data temporarily collected for synchronization is deleted when it completes or after seven days at the latest. Imported events remain in the application’s personal calendar until the user deletes them or a request to close the account is reviewed; disconnecting Google does not delete events already imported.',
     'Pour les rendez-vous, interventions, notes, tâches et annuaire partagés, messages entre contacts, justificatifs et notifications, aucun délai automatique unique n’est défini dans l’application. Ils sont examinés lors d’une demande d’effacement et peuvent être conservés uniquement lorsqu’ils restent nécessaires à d’autres personnes, à une obligation légale ou à la gestion d’un litige ; les autres données personnelles sont supprimées après examen. Les durées de conservation applicables à ces catégories doivent encore être précisées.': 'For appointments, visits, shared notes, tasks and directory, messages between contacts, supporting documents and notifications, no single automatic period is defined in the application. They are reviewed when deletion is requested and may be retained only when still needed by other people, for a legal obligation or to handle a dispute; other personal data is deleted after review. Retention periods for these categories still need to be specified.',
     'Vous pouvez demander la clôture dans les paramètres de notification de votre espace, après confirmation par mot de passe, ou écrire à l’adresse ci-dessous. L’équipe traite la demande dans les 30 jours calendaires suivant sa réception. La clôture désactive immédiatement le compte et révoque ses sessions. Le profil d’annuaire, sa position de domicile, ses coordonnées et préférences de notification, ses abonnements push et son accès Google Calendar sont supprimés ou désactivés. Les notes, rendez-vous, interventions et autres données partagées sont examinés par l’équipe avant leur effacement. La demande et son analyse préparatoire sont conservées dans un registre de suivi pendant son traitement. Les événements déjà copiés dans un agenda externe ne sont pas supprimés par l’application.': 'You can request closure in your account’s notification settings, after password confirmation, or write to the address below. The team processes the request within 30 calendar days of receipt. Closure immediately disables the account and revokes its sessions. The directory profile, home location, notification contact details and preferences, push subscriptions and Google Calendar access are deleted or disabled. Notes, appointments, visits and other shared data are reviewed by the team before deletion. The request and its preliminary analysis are kept in a tracking register during processing. Events already copied to an external calendar are not deleted by the application.',
     'Le registre de suivi conserve le statut, les dates de la demande, le pré-jugement IA, l’inventaire par catégorie et, lorsqu’elle est traitée, la note de résolution. L’application ne définit pas de durée automatique de suppression pour ce registre ; les données partagées suivent la durée de vie du compte et la procédure de clôture décrite ci-dessus.': 'The tracking register keeps the status, request dates, AI preliminary assessment, inventory by category and, once processed, the resolution note. The application does not define an automatic deletion period for this register; shared data follows the account lifetime and the closure procedure described above.',
@@ -4337,6 +4378,101 @@
     'Impossible de charger l’agenda.': 'Unable to load the calendar.',
     'Agenda Google connecté. Réactivez la synchronisation du planning dans les réglages si vous le souhaitez.':
       'Google Calendar connected. You can re-enable schedule synchronization in settings if you wish.',
+    'Importer depuis Google Agenda': 'Import from Google Calendar',
+    'La synchronisation est manuelle. Choisissez un agenda Google et autorisez explicitement son import. Seuls les rendez-vous confirmés, ponctuels, avec horaires précis et sans rappel sont pris en charge. Si un événement ne peut pas être importé sans perte, la synchronisation est interrompue. Les heures sont affichées dans le fuseau de votre agenda.':
+      'Sync is manual. Choose a Google Calendar and explicitly authorize its import. Only confirmed, one-time appointments with exact start and end times and no reminders are supported. Sync stops if an event cannot be imported without loss. Times are shown in your calendar’s time zone.',
+    'Vérification de Google Agenda…': 'Checking Google Calendar…',
+    'Connecter Google Agenda': 'Connect Google Calendar',
+    'Connectez Google pour importer manuellement vos rendez-vous.':
+      'Connect Google to manually import your appointments.',
+    'Agenda Google': 'Google Calendar',
+    'Actualiser la liste des agendas': 'Refresh calendar list',
+    'J’autorise l’import des rendez-vous de cet agenda dans mon agenda personnel.':
+      'I authorize importing appointments from this calendar into my personal calendar.',
+    'Autoriser cet agenda': 'Authorize this calendar',
+    'Synchroniser les rendez-vous': 'Sync appointments',
+    'La connexion Google Agenda personnelle n’est pas encore configurée.':
+      'Personal Google Calendar connection is not configured yet.',
+    'Impossible de vérifier la connexion à Google Agenda.':
+      'Unable to check the Google Calendar connection.',
+    'Impossible de démarrer la connexion à Google Agenda.':
+      'Unable to start the Google Calendar connection.',
+    'Impossible de sélectionner cet agenda Google.':
+      'Unable to select this Google Calendar.',
+    'Choisissez un agenda Google à synchroniser.':
+      'Choose a Google Calendar to sync.',
+    'Cet agenda Google n’est pas sélectionné.':
+      'This Google Calendar is not selected.',
+    'Impossible de synchroniser les rendez-vous Google Agenda.':
+      'Unable to sync Google Calendar appointments.',
+    'Un événement Google ne peut pas être importé sans perte. Aucun rendez-vous n’a été ajouté ni modifié.':
+      'A Google Calendar event cannot be imported without losing information. No appointments were added or changed.',
+    'Une suppression dans Google Agenda demande une décision explicite. Aucun changement local n’a été appliqué.':
+      'A deletion in Google Calendar requires an explicit decision. No local changes were applied.',
+    'Un rendez-vous a été modifié dans les deux agendas. Examinez les deux versions avant de relancer la synchronisation.':
+      'An appointment changed in both calendars. Review both versions before syncing again.',
+    'La collecte à reprendre est invalide.':
+      'The import run to resume is invalid.',
+    'La collecte à reprendre a expiré.':
+      'The import run to resume has expired.',
+    'Ce type de collecte ne peut pas être repris.':
+      'This type of import run cannot be resumed.',
+    'Google a supprimé un rendez-vous. Choisissez si vous souhaitez le conserver ici ou le supprimer aussi de votre agenda.':
+      'Google deleted an appointment. Choose whether to keep it here or delete it from your agenda too.',
+    'Impossible de comparer les versions du rendez-vous.':
+      'Unable to compare the appointment versions.',
+    'Impossible d’enregistrer votre choix.':
+      'Unable to save your choice.',
+    'Enregistrement de votre choix…':
+      'Saving your choice…',
+    'Choisir la version du rendez-vous':
+      'Choose the appointment version',
+    'Votre version':
+      'Your version',
+    'Version Google':
+      'Google version',
+    'Garder ma version':
+      'Keep my version',
+    'Garder la version Google':
+      'Keep the Google version',
+    'Sans titre':
+      'Untitled',
+    'Horaire indisponible':
+      'Time unavailable',
+    'Choisissez la version à conserver avant de reprendre la synchronisation.':
+      'Choose which version to keep before resuming sync.',
+    'Rendez-vous supprimé dans Google Agenda':
+      'Appointment deleted in Google Calendar',
+    'Conserver uniquement ici':
+      'Keep only here',
+    'Supprimer aussi de mon agenda':
+      'Delete from my calendar too',
+    'Google a supprimé ce rendez-vous. Choisissez de conserver la copie locale sans lien ou de la supprimer aussi.':
+      'Google deleted this appointment. Choose to keep the local copy without a Google link or delete it too.',
+    'Supprimé dans Google Agenda':
+      'Deleted in Google Calendar',
+    'Agenda Google connecté. La synchronisation est manuelle.':
+      'Google Calendar is connected. Sync is manual.',
+    'Agenda Google sélectionné. Lancez la première synchronisation manuellement.':
+      'Google Calendar selected. Start the first sync manually.',
+    'Google connecté. Choisissez un agenda à importer.':
+      'Google is connected. Choose a calendar to import.',
+    'Cochez votre autorisation avant de sélectionner cet agenda.':
+      'Check the authorization box before selecting this calendar.',
+    'Agenda autorisé. Vous pouvez lancer la synchronisation manuellement.':
+      'Calendar authorized. You can start syncing manually.',
+    'Synchronisation des rendez-vous en cours…': 'Syncing appointments…',
+    'Import initial terminé. Les rendez-vous pris en charge sont dans votre agenda.':
+      'Initial import complete. Supported appointments are in your calendar.',
+    'Agenda Google synchronisé.': 'Google Calendar synced.',
+    'Continuer vers Google pour autoriser Génération Liaison à consulter l’agenda que vous choisirez ?':
+      'Continue to Google to authorize Génération Liaison to access the calendar you choose?',
+    'Google Agenda est connecté. Choisissez explicitement un agenda à importer.':
+      'Google Calendar is connected. Explicitly choose a calendar to import.',
+    'L’autorisation de Google Agenda a été refusée.':
+      'Google Calendar authorization was denied.',
+    'La connexion à Google Agenda a échoué.':
+      'Google Calendar connection failed.',
     'L’autorisation Google Calendar a été refusée.': 'Google Calendar authorization was denied.',
     'La connexion Google Calendar a échoué.': 'Google Calendar connection failed.',
     'Aucun rendez-vous pour cette semaine.': 'No appointments this week.',
@@ -5182,6 +5318,24 @@
     'Mon domicile et mon rayon d’intervention': 'My home and service radius',
     'La position sert uniquement à calculer la distance approximative jusqu’aux rendez-vous qui vous sont affectés. Elle n’est pas communiquée aux seniors ni envoyée à un service cartographique.':
       'Your location is used only to estimate distances to assigned appointments. It is not shared with seniors or sent to a mapping service.',
+    'Choisissez d’abord votre ville : le centre approximatif de la commune servira de point de départ. La ville ou le code postal saisi est transmis à geo.api.gouv.fr pour la recherche. Vous pouvez aussi utiliser le GPS de votre domicile; les coordonnées ne sont pas communiquées aux seniors ni envoyées à un service cartographique.':
+      'First choose your city: the approximate center of the municipality will be used as your starting point. The city or postal code you enter is sent to geo.api.gouv.fr for the search. You can also use your home GPS; the coordinates are not shared with seniors or sent to a mapping service.',
+    'Ville de départ': 'Starting city',
+    'Code postal (facultatif)': 'Postal code (optional)',
+    'Rechercher la commune': 'Search municipalities',
+    'Choisissez une commune': 'Choose a municipality',
+    'Ou utiliser le GPS de mon domicile': 'Or use my home GPS',
+    'Recherchez une ville et choisissez sa commune, ou utilisez le GPS de votre domicile.':
+      'Search for a city and choose its municipality, or use your home GPS.',
+    'Point de départ approximatif choisi : {city}.': 'Approximate starting point selected: {city}.',
+    'Relancez la recherche pour confirmer le nouveau point de départ.':
+      'Search again to confirm the new starting point.',
+    'Confirmez votre nouvelle ville de départ ou utilisez le GPS avant d’enregistrer.':
+      'Confirm your new starting city or use GPS before saving.',
+    'Choisissez une commune de départ ou relevez la position GPS de votre domicile avant d’enregistrer.':
+      'Choose a starting municipality or capture your home GPS location before saving.',
+    'Localisation en cours…': 'Getting location…',
+    'Impossible de rechercher la commune.': 'Unable to search for the municipality.',
     'Rayon d’intervention (1 à 500 km)': 'Service radius (1 to 500 km)',
     'Mettre à jour ma position depuis mon domicile': 'Update my location from home',
     'Enregistrer le rayon et la position': 'Save radius and location',
@@ -5222,6 +5376,22 @@
     'Annuaire intérieur et extérieur': 'Internal and external directory',
     'Les professionnels dont le dossier est vérifié apparaissent en priorité. Cette vérification du compte ne certifie pas les qualifications, les assurances ni la qualité des prestations.':
       'Professionals whose account file has been reviewed appear first. This review does not certify qualifications, insurance, or service quality.',
+    'Suggestions de noms, activités et services à partir des profils de l’annuaire.':
+      'Name, profession, and service suggestions from directory profiles.',
+    'Suggestions de noms, activités et services disponibles.':
+      'Name, profession, and service suggestions are available.',
+    'Aucune suggestion pour cette recherche. Vous pouvez saisir votre recherche manuellement.':
+      'No suggestions for this search. You can enter your search manually.',
+    'Suggestions indisponibles. Vous pouvez saisir votre recherche manuellement.':
+      'Suggestions are unavailable. You can enter your search manually.',
+    'Suggestions de villes à partir des communes françaises.':
+      'City suggestions from French municipalities.',
+    'Suggestions de communes disponibles.': 'Municipality suggestions are available.',
+    'Aucune suggestion de commune. Vous pouvez saisir la ville manuellement.':
+      'No municipality suggestions. You can enter the city manually.',
+    'Suggestions de ville indisponibles. Vous pouvez saisir la ville manuellement.':
+      'City suggestions are unavailable. You can enter the city manually.',
+    'Activité ou service': 'Profession or service',
     'Rayon local (km)': 'Local search radius (km)',
     'Jour disponible pour un rendez-vous': 'Available appointment day',
     'Tous les jours': 'Any day',

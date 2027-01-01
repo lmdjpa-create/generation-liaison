@@ -32,6 +32,12 @@ function isConfigured() {
   return Boolean(config.clientId && config.clientSecret && config.redirectUri && config.encryptionKey);
 }
 
+function isPersonalConfigured() {
+  const config = configuration();
+  return Boolean(config.clientId && config.clientSecret && config.encryptionKey &&
+    process.env.GOOGLE_PERSONAL_CALENDAR_REDIRECT_URI);
+}
+
 function assertConfigured() {
   if (!isConfigured()) {
     throw new Error('La connexion Google Calendar n’est pas encore configurée par l’administrateur.');
@@ -584,5 +590,6 @@ module.exports = {
   stagePersonalEvents,
   updatePlanningEvent,
   validatePersonalCreatedEvent,
+  isPersonalConfigured,
   isConfigured
 };

@@ -10,10 +10,12 @@ body::before {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: url("/logo-generation-liaison.jpg") center center / min(70vw, 420px) no-repeat;
-  opacity: 0.14;
+  background: url("/logo-generation-liaison.jpg") center center / min(60vw, 360px) no-repeat;
+  opacity: 0.06;
   mix-blend-mode: multiply;
 }
+
+body[data-gl-app-shell]::before { display: none; }
 
 @media print, (forced-colors: active) {
   body::before { display: none; }

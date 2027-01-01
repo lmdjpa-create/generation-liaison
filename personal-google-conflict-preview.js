@@ -11,26 +11,35 @@ async function previewSimpleGoogleConflict(options) {
   return inspectSimpleGoogleConflict(options);
 }
 
+async function previewSimpleGoogleDeletion(options) {
+  return inspectSimpleGoogleConflict(options, undefined, 'deletion');
+}
+
 async function recordSimpleGoogleConflictDecision(options) {
-  const { choice, confirmed, expected } = options;
+  const { choice, confirmed, expected, reviewType = 'conflict' } = options;
   if (confirmed !== true || !['keep_local', 'keep_google'].includes(choice) ||
-      !expected || typeof expected !== 'object' || Array.isArray(expected)) {
+      !expected || typeof expected !== 'object' || Array.isArray(expected) ||
+      !['conflict', 'deletion'].includes(reviewType)) {
     throw new TypeError('Une décision explicite et les versions examinées sont obligatoires.');
   }
-  return inspectSimpleGoogleConflict(options, { type: 'record', choice, expected });
+  return inspectSimpleGoogleConflict(options, { type: 'record', choice, expected }, reviewType);
 }
 
 async function verifySimpleGoogleConflictDecision(options) {
   const saved = await getGoogleConflictDecision(options);
   return inspectSimpleGoogleConflict({ ...options, runId: saved.runId, eventId: saved.eventId },
-    { type: 'verify', decisionId: saved.decisionId });
+    { type: 'verify', decisionId: saved.decisionId },
+    saved.staged?.status === 'cancelled' ? 'deletion' : 'conflict');
 }
 
-async function inspectSimpleGoogleConflict(options, operation) {
+async function inspectSimpleGoogleConflict(options, operation, reviewType = 'conflict') {
   const { pool, ownerUserId, sessionHash, calendarId, runId, eventId } = options;
   const current = await inspectCurrentGoogleEvent(options);
   if (current.stagedVersion !== 'same') {
     throw new AuthError(409, 'La version Google a changé ou ne peut pas être comparée. Rechargez la collecte.');
+  }
+  if (reviewType === 'deletion' && current.event.status !== 'cancelled') {
+    throw new AuthError(409, 'Google ne confirme plus la suppression de cet événement.');
   }
   const client = await pool.connect();
   try {
@@ -73,7 +82,10 @@ async function inspectSimpleGoogleConflict(options, operation) {
     if (!staged.length || staged[0].payload?.id !== eventId || staged[0].payload?.etag !== current.event.etag) {
       throw new AuthError(409, 'La collecte ou la version Google a changé.');
     }
-    const parsed = parseSimpleEvent(staged[0].payload);
+    if (reviewType === 'deletion' && staged[0].payload.status !== 'cancelled') {
+      throw new AuthError(409, 'La collecte ne contient pas une suppression Google.');
+    }
+    const parsed = reviewType === 'conflict' ? parseSimpleEvent(staged[0].payload) : null;
     const { rows: links } = await client.query(
       `SELECT google_subject, local_event_id FROM app_personal_google_event_links
        WHERE owner_user_id = $1 AND calendar_id = $2 AND google_event_id = $3`,
@@ -99,7 +111,7 @@ async function inspectSimpleGoogleConflict(options, operation) {
     }
     const local = locals[0].snapshot;
     const link = currentLinks[0].snapshot;
-    if (!localChanged(local, link) || !remoteChanged(parsed, link)) {
+    if (reviewType === 'conflict' && (!localChanged(local, link) || !remoteChanged(parsed, link))) {
       throw new AuthError(409, 'Cet événement ne présente plus deux modifications concurrentes.');
     }
     const snapshot = { staged: staged[0].payload, current: current.event, local, baseline: link };
@@ -180,4 +192,7 @@ async function inspectSimpleGoogleConflict(options, operation) {
   }
 }
 
-module.exports = { previewSimpleGoogleConflict, recordSimpleGoogleConflictDecision, verifySimpleGoogleConflictDecision };
+module.exports = {
+  previewSimpleGoogleConflict, previewSimpleGoogleDeletion,
+  recordSimpleGoogleConflictDecision, verifySimpleGoogleConflictDecision
+};

@@ -13,7 +13,17 @@ const notificationDelivery = require('./notification-delivery');
 const { registerUrgentCalls } = require('./urgent-calls');
 const { isAllowedWebPushSubscription } = require('./push-subscriptions');
 const googleCalendar = require('./google-calendar');
-const { startPersonalGoogleImportCleanup } = require('./personal-google-import');
+const {
+  startPersonalGoogleImportCleanup, stageGoogleCalendarImport, stageGoogleCalendarChanges
+} = require('./personal-google-import');
+const { createPersonalGoogleConnection } = require('./personal-google-connection');
+const { applyInitialPersonalGoogleImport } = require('./personal-google-initial-import');
+const { applyPersonalGoogleChanges } = require('./personal-google-changes-import');
+const {
+  previewSimpleGoogleConflict, previewSimpleGoogleDeletion,
+  recordSimpleGoogleConflictDecision, verifySimpleGoogleConflictDecision
+} = require('./personal-google-conflict-preview');
+const { cancelGoogleConflictDecision } = require('./personal-google-decisions');
 const { assertLegacyBookingsSafeForLink, assertScheduleAvailable, lockScheduleParticipants } = require('./schedule-conflicts');
 const { startTaskReminderWorker } = require('./task-reminders');
 const { startDiscoveryReminderWorker } = require('./discovery-reminders');
@@ -77,6 +87,7 @@ const pool = process.env.DATABASE_URL
     })
   : null;
 const authService = createAuthService(pool);
+const personalGoogleConnection = createPersonalGoogleConnection({ pool, calendar: googleCalendar });
 const coordinatorEmails = new Set(
   (process.env.PLANNING_COORDINATOR_EMAILS || '')
     .split(',')
@@ -300,6 +311,13 @@ function redirectCalendarResult(res, status) {
   const appUrl = process.env.PUBLIC_APP_URL || 'https://generation-liaison.onrender.com';
   const target = new URL('/app-mobile.html', appUrl);
   target.searchParams.set('calendar', status);
+  return res.redirect(target.toString());
+}
+
+function redirectPersonalCalendarResult(res, status) {
+  const appUrl = process.env.PUBLIC_APP_URL || 'https://generation-liaison.onrender.com';
+  const target = new URL('/app-mobile.html', appUrl);
+  target.searchParams.set('personalCalendar', status);
   return res.redirect(target.toString());
 }
 
@@ -6499,6 +6517,251 @@ app.get('/api/calendar/google/callback', async (req, res) => {
   } catch (callbackError) {
     console.error('Connexion Google Calendar impossible :', callbackError);
     return redirectCalendarResult(res, 'error');
+  }
+});
+
+app.get('/api/agenda/google/callback', async (req, res) => {
+  const { code, state, error: authorizationError } = req.query;
+  if (authorizationError) return redirectPersonalCalendarResult(res, 'denied');
+  try {
+    await personalGoogleConnection.complete({ state, code });
+    return redirectPersonalCalendarResult(res, 'connected');
+  } catch (error) {
+    console.error('Connexion de l’agenda Google personnel impossible :', error);
+    return redirectPersonalCalendarResult(res, 'error');
+  }
+});
+
+app.get('/api/agenda/google/status', requireAuth, async (req, res) => {
+  if (!AGENDA_ROLES.includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Accès à l’agenda non autorisé.' });
+  }
+  try {
+    const { rows } = await pool.query(
+      `SELECT connection.owner_user_id IS NOT NULL AS connected,
+              selected.calendar_id, selected.sync_token IS NOT NULL AS synchronized
+       FROM app_users account
+       LEFT JOIN app_personal_google_connections connection ON connection.owner_user_id = account.id
+       LEFT JOIN app_personal_google_calendars selected ON selected.owner_user_id = account.id
+       WHERE account.id = $1`,
+      [req.authUser.id]
+    );
+    res.set('Cache-Control', 'private, no-store');
+    res.json({
+      configured: googleCalendar.isPersonalConfigured(),
+      connected: Boolean(rows[0]?.connected),
+      calendars: rows.filter(row => row.calendar_id).map(row => ({
+        id: row.calendar_id, synchronized: row.synchronized
+      }))
+    });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de vérifier la connexion à Google Agenda.');
+  }
+});
+
+app.post('/api/agenda/google/connect', requireAuth, async (req, res) => {
+  if (!AGENDA_ROLES.includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Accès à l’agenda non autorisé.' });
+  }
+  if (!googleCalendar.isPersonalConfigured()) {
+    return res.status(503).json({ error: 'La connexion Google Agenda personnelle n’est pas encore configurée.' });
+  }
+  try {
+    const sessionHash = createHash('sha256').update(req.authToken).digest('hex');
+    const result = await personalGoogleConnection.begin({
+      userId: req.authUser.id, sessionHash, consent: req.body?.consent === true
+    });
+    res.set('Cache-Control', 'private, no-store');
+    res.json(result);
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de démarrer la connexion à Google Agenda.');
+  }
+});
+
+app.get('/api/agenda/google/calendars', requireAuth, async (req, res) => {
+  if (!AGENDA_ROLES.includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Accès à l’agenda non autorisé.' });
+  }
+  try {
+    const sessionHash = createHash('sha256').update(req.authToken).digest('hex');
+    const { calendars } = await personalGoogleConnection.listCalendars({
+      userId: req.authUser.id, sessionHash
+    });
+    const { rows: selected } = await pool.query(
+      `SELECT calendar_id, sync_token IS NOT NULL AS synchronized
+       FROM app_personal_google_calendars WHERE owner_user_id = $1`,
+      [req.authUser.id]
+    );
+    const selectedById = new Map(selected.map(row => [row.calendar_id, row.synchronized]));
+    res.set('Cache-Control', 'private, no-store');
+    res.json({
+      calendars: calendars.map(calendar => ({
+        ...calendar,
+        selected: selectedById.has(calendar.id),
+        synchronized: selectedById.get(calendar.id) === true
+      }))
+    });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de charger les agendas Google.');
+  }
+});
+
+app.post('/api/agenda/google/calendars/select', requireAuth, async (req, res) => {
+  if (!AGENDA_ROLES.includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Accès à l’agenda non autorisé.' });
+  }
+  try {
+    const sessionHash = createHash('sha256').update(req.authToken).digest('hex');
+    const result = await personalGoogleConnection.selectCalendar({
+      userId: req.authUser.id, sessionHash, calendarId: req.body?.calendarId,
+      consent: req.body?.consent === true
+    });
+    res.set('Cache-Control', 'private, no-store');
+    res.json(result);
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de sélectionner cet agenda Google.');
+  }
+});
+
+app.get('/api/agenda/google/conflicts/preview', requireAuth, async (req, res) => {
+  if (!AGENDA_ROLES.includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Accès à l’agenda non autorisé.' });
+  }
+  try {
+    const sessionHash = createHash('sha256').update(req.authToken).digest('hex');
+    const options = {
+      pool, calendar: googleCalendar, ownerUserId: req.authUser.id, sessionHash,
+      calendarId: req.query.calendarId, runId: req.query.runId, eventId: req.query.eventId
+    };
+    const preview = req.query.reviewType === 'deletion'
+      ? await previewSimpleGoogleDeletion(options)
+      : await previewSimpleGoogleConflict(options);
+    res.set('Cache-Control', 'private, no-store');
+    res.json(preview);
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de comparer les versions du rendez-vous.');
+  }
+});
+
+app.post('/api/agenda/google/conflicts/decision', requireAuth, async (req, res) => {
+  if (!AGENDA_ROLES.includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Accès à l’agenda non autorisé.' });
+  }
+  try {
+    const sessionHash = createHash('sha256').update(req.authToken).digest('hex');
+    const decision = await recordSimpleGoogleConflictDecision({
+      pool, calendar: googleCalendar, ownerUserId: req.authUser.id, sessionHash,
+      calendarId: req.body?.calendarId, runId: req.body?.runId, eventId: req.body?.eventId,
+      choice: req.body?.choice, confirmed: req.body?.confirmed, expected: req.body?.expected,
+      reviewType: req.body?.reviewType
+    });
+    res.set('Cache-Control', 'private, no-store');
+    res.json(decision);
+  } catch (error) {
+    sendApiError(res, error, 'Impossible d’enregistrer votre choix.');
+  }
+});
+
+app.post('/api/agenda/google/sync', requireAuth, async (req, res) => {
+  if (!AGENDA_ROLES.includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Accès à l’agenda non autorisé.' });
+  }
+  const calendarId = req.body?.calendarId;
+  if (typeof calendarId !== 'string' || !calendarId.trim()) {
+    return res.status(400).json({ error: 'Choisissez un agenda Google à synchroniser.' });
+  }
+  const requestedRunId = req.body?.runId;
+  if (requestedRunId !== undefined &&
+      (typeof requestedRunId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedRunId))) {
+    return res.status(400).json({ error: 'La collecte à reprendre est invalide.' });
+  }
+  let runId = requestedRunId;
+  try {
+    const { rows } = await pool.query(
+      `SELECT sync_token FROM app_personal_google_calendars
+       WHERE owner_user_id = $1 AND calendar_id = $2 AND consent_id IS NOT NULL`,
+      [req.authUser.id, calendarId]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Cet agenda Google n’est pas sélectionné.' });
+    const options = { pool, calendar: googleCalendar, ownerUserId: req.authUser.id, calendarId };
+    const initial = rows[0].sync_token === null;
+    if (runId) {
+      const { rows: pendingRuns } = await pool.query(
+        `SELECT run_kind FROM app_personal_google_import_runs
+         WHERE id = $1 AND owner_user_id = $2 AND calendar_id = $3 AND state = 'ready'`,
+        [runId, req.authUser.id, calendarId]
+      );
+      if (!pendingRuns.length) return res.status(409).json({ error: 'La collecte à reprendre a expiré.' });
+      if (pendingRuns[0].run_kind === 'initial') {
+        await applyInitialPersonalGoogleImport({ pool, ownerUserId: req.authUser.id, calendarId, runId });
+      } else if (pendingRuns[0].run_kind === 'incremental') {
+        const sessionHash = createHash('sha256').update(req.authToken).digest('hex');
+        const { rows: decisions } = await pool.query(
+          `SELECT decision_id, event_id FROM app_personal_google_conflict_decisions
+           WHERE run_id = $1 ORDER BY event_id COLLATE "C"`,
+          [runId]
+        );
+        for (const decision of decisions) {
+          try {
+            await verifySimpleGoogleConflictDecision({
+              ...options, sessionHash, decisionId: decision.decision_id
+            });
+          } catch (error) {
+            if (error.status !== 409) throw error;
+            await cancelGoogleConflictDecision({
+              ...options, sessionHash, decisionId: decision.decision_id, confirmed: true
+            });
+            await pool.query(
+              `DELETE FROM app_personal_google_pending_conflicts
+               WHERE run_id = $1 AND event_id = $2`,
+              [runId, decision.event_id]
+            );
+          }
+        }
+        await applyPersonalGoogleChanges({ ...options, runId, allowResolvedConflicts: true });
+      } else {
+        return res.status(409).json({ error: 'Ce type de collecte ne peut pas être repris.' });
+      }
+    } else {
+      const staged = initial
+        ? await stageGoogleCalendarImport(options)
+        : await stageGoogleCalendarChanges(options);
+      runId = staged.runId;
+      if (initial) await applyInitialPersonalGoogleImport({ pool, ownerUserId: req.authUser.id, calendarId, runId });
+      else await applyPersonalGoogleChanges({ ...options, runId });
+    }
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ synchronized: true, initial });
+  } catch (error) {
+    if (error.eventId && error.message === 'Une suppression Google nécessite une décision avant toute modification locale.') {
+      return res.status(409).json({
+        error: 'Google a supprimé un rendez-vous. Choisissez si vous souhaitez le conserver ici ou le supprimer aussi de votre agenda.',
+        reviewRequired: true, reviewType: 'deletion', runId, eventId: error.eventId
+      });
+    }
+    if (error.eventId && error.message === 'Les deux versions de cet événement ont changé et nécessitent une décision.') {
+      return res.status(409).json({
+        error: 'Un rendez-vous a été modifié dans les deux agendas. Examinez les deux versions avant de relancer la synchronisation.',
+        reviewRequired: true, runId: requestedRunId || runId, eventId: error.eventId
+      });
+    }
+    if (error.message === 'Cet événement Google ne peut pas encore être importé sans perte.') {
+      return res.status(422).json({
+        error: 'Un événement Google ne peut pas être importé sans perte. Aucun rendez-vous n’a été ajouté ni modifié.'
+      });
+    }
+    if (error.message === 'Une suppression Google nécessite une confirmation avant toute modification locale.') {
+      return res.status(409).json({
+        error: 'Une suppression dans Google Agenda demande une décision explicite. Aucun changement local n’a été appliqué.'
+      });
+    }
+    if (error.message === 'Les deux versions de cet événement ont changé et nécessitent une décision.' ||
+        error.message === 'Cet événement Google nécessite une décision avant le rapprochement.') {
+      return res.status(409).json({
+        error: 'Un rendez-vous a été modifié dans les deux agendas. Examinez les deux versions avant de relancer la synchronisation.'
+      });
+    }
+    sendApiError(res, error, 'Impossible de synchroniser les rendez-vous Google Agenda.');
   }
 });
 

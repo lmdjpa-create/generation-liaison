@@ -167,7 +167,7 @@
           <li>Préférences et coordonnées de notification, ainsi que les identifiants techniques nécessaires aux notifications push ;</li>
           <li>Informations techniques de connexion et de sécurité, notamment les identifiants de session ;</li>
           <li>Statut et suivi des clôtures, leur origine et, pour une clôture administrative, l’administrateur et son motif, avec un inventaire de décomptes de données associées et un pré-jugement IA indicatif ;</li>
-          <li>Informations nécessaires à la connexion facultative d’un agenda Google et à la visioconférence.</li>
+          <li>Informations nécessaires à la connexion facultative d’un agenda Google et à la visioconférence ; si vous demandez l’import personnel, données des événements Google temporairement collectées pour la synchronisation et, pour les événements importables, titre, date, heure, durée et identifiants techniques.</li>
         </ul>
 
         <h2>2. Finalité du traitement</h2>
@@ -207,7 +207,7 @@
           <li>Permettre à l’intervenant qui choisit de publier son profil dans l’annuaire d’indiquer une ville, affichée publiquement séparément de son adresse précise ;</li>
           <li>Vérifier les justificatifs des professionnels ;</li>
           <li>Vérifier manuellement les justificatifs d’identité et de tutelle, puis permettre à l’administration d’associer des profils seniors aux aidants autorisés ;</li>
-          <li>Envoyer les notifications demandées et, selon les fonctions activées, synchroniser les disponibilités et rendez-vous avec Google Calendar ;</li>
+          <li>Envoyer les notifications demandées et, selon les fonctions activées, synchroniser les disponibilités et rendez-vous avec Google Calendar. Si vous autorisez explicitement l’import personnel, seuls les événements confirmés, ponctuels, avec horaires précis et sans rappel sont ajoutés manuellement à votre agenda personnel ; ils restent privés. En cas de modifications concurrentes, vous choisissez explicitement la version à conserver avant que la synchronisation puisse reprendre. Pour une suppression Google, vous choisissez de conserver la copie locale sans lien Google ou de la supprimer aussi ;</li>
           <li>Permettre les visioconférences demandées ;</li>
           <li>Permettre au senior de demander l’aide de l’équipe et consulter les anciennes conversations ; la conversation avec l’assistant IA est désactivée ;</li>
           <li>Proposer une vérification de bien-être quotidienne et une réponse empathique de l’assistant IA, si vous choisissez cette fonction ;</li>
@@ -230,7 +230,7 @@
         <ul>
           <li><strong>Render :</strong> hébergement de l’application et de la base de données PostgreSQL de production ;</li>
           <li><strong>OpenAI :</strong> texte de la vérification de bien-être transmis pour préparer une réponse ; à votre demande et après confirmation, les messages adressés à Lia personnelle (le message actuel seul par défaut ; jusqu’à deux messages précédents de la conversation uniquement si vous cochez cette option) ; les notes de vos 7 derniers jours de journal pour en préparer un résumé (sans donnée de santé) ; pour le pré-examen des clôtures, rôle, catégorie de formule et décomptes par type de dossier uniquement. L’API utilise le paramètre de non-stockage ;</li>
-          <li><strong>Google :</strong> connexion et échanges nécessaires à Google Calendar. Si l’intervenant active la synchronisation du planning, les dates et durées des prochaines visites et prestations confirmées sont copiées dans son agenda avec un titre générique, sans nom ni détail de soin, ainsi qu’un identifiant technique. Les modifications Google de ces événements nécessitent l’accord de l’intervenant et de la personne accompagnée ou de son aidant avant modification du planning partagé. La synchronisation de l’annuaire transmet séparément les données nécessaires aux réservations confirmées ;</li>
+          <li><strong>Google :</strong> connexion et échanges nécessaires à Google Calendar. Pour l’import personnel demandé par l’utilisateur, Google transmet les données des événements des seuls agendas choisis ; celles-ci sont utilisées temporairement pour la synchronisation. Les événements importables sont enregistrés dans l’agenda privé de l’application sous forme de titre, date, heure et durée. Si l’intervenant active la synchronisation du planning, les dates et durées des prochaines visites et prestations confirmées sont copiées dans son agenda avec un titre générique, sans nom ni détail de soin, ainsi qu’un identifiant technique. Les modifications Google de ces événements nécessitent l’accord de l’intervenant et de la personne accompagnée ou de son aidant avant modification du planning partagé. La synchronisation de l’annuaire transmet séparément les données nécessaires aux réservations confirmées ;</li>
           <li><strong>Service public geo.api.gouv.fr :</strong> ville ou code postal saisi pour trouver le centre d’une commune française lors d’une recherche, de l’inscription d’un professionnel ou du choix de la commune météo ; position GPS recherchée pour identifier la commune correspondante dans l’annuaire ;</li>
           <li><strong>OpenStreetMap :</strong> uniquement si vous ouvrez la carte de recherche et confirmez, les coordonnées de la dernière position connue sont transmises à ce service externe. Aucune carte ni requête vers ce service n’est chargée automatiquement ;</li>
           <li><strong>Visual Crossing :</strong> coordonnées arrondies du centre de la commune choisie, transmises par notre serveur pour obtenir les prévisions, sans nom ni identifiant de compte ;</li>
@@ -368,6 +368,9 @@
         </p>
         <p>
           Les notes de service sont supprimées avec la réservation, le profil senior ou le compte qui les a déposées ; leur moyenne et leur nombre sont recalculés à partir des notes restantes.
+        </p>
+        <p>
+          Les données Google collectées temporairement pour une synchronisation sont supprimées à son achèvement ou au plus tard après sept jours. Les événements importés restent dans l’agenda personnel de l’application jusqu’à leur suppression par l’utilisateur ou à l’examen d’une demande de clôture du compte ; couper la connexion Google ne supprime pas les événements déjà importés.
         </p>
         <p>
           Le code QR de validation reste actif sous forme d’empreinte jusqu’à son remplacement, sa désactivation ou la clôture du compte senior. Chaque arrivée validée est ajoutée au suivi de la visite et à sa trace d’accès ; ces données suivent les règles de conservation des interventions ci-dessus. Protégez toute copie imprimée : une personne qui la photographie pourrait tenter de l’utiliser, mais seul un intervenant vérifié auquel une visite admissible est attribuée peut valider une arrivée.

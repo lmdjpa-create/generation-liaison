@@ -36,10 +36,16 @@ function setup() {
   ]) {
     elements.set(id, makeElement(id.endsWith('-details') ? 'details' : 'div'));
   }
-  for (const id of ['directory-search-query', 'directory-search-city', 'directory-search-postcode', 'directory-search-radius', 'directory-search-day']) {
+  for (const id of [
+    'directory-search-query', 'directory-search-city', 'directory-search-postcode',
+    'directory-search-radius', 'directory-search-day', 'directory-query-suggestions',
+    'directory-city-suggestions', 'directory-query-suggestions-status', 'directory-city-suggestions-status'
+  ]) {
     elements.set(id, makeElement());
   }
   elements.get('directory-search-radius').value = '30';
+  const timers = new Map();
+  let nextTimerId = 0;
   const document = {
     createElement: makeElement,
     getElementById(id) {
@@ -50,6 +56,10 @@ function setup() {
     URL, connectedUser: { role: 'senior' },
     document, directoryOffset: 0, directoryLoadId: 0, directorySearchParams: null,
     sharedDirectoryLoadId: 0, directoryLocation: null,
+    directoryQuerySuggestionRevision: 0, directoryQuerySuggestionTimer: null,
+    directoryCitySuggestionRevision: 0, directoryCitySuggestionTimer: null,
+    setTimeout(callback) { const id = ++nextTimerId; timers.set(id, callback); return id; },
+    clearTimeout(id) { timers.delete(id); },
     window: {
       generationLiaisonTranslate: value => value,
       generationLiaisonTranslateError: (message, fallback) => message || fallback,
@@ -68,14 +78,22 @@ function setup() {
     },
     showToast() {}
   };
-  const start = source.indexOf('    async function chargerAnnuaire(offset = 0');
+  const start = source.indexOf('    function actualiserSuggestionsVilleAnnuaire()');
   const end = source.indexOf('    function creerCarteAnnuaire(', start);
   assert.ok(start >= 0 && end > start);
   vm.runInNewContext(`${source.slice(start, end)}
     globalThis.search = chargerAnnuaire;
+    globalThis.suggestQuery = actualiserSuggestionsAnnuaire;
+    globalThis.suggestCity = actualiserSuggestionsVilleAnnuaire;
     globalThis.loadShared = chargerAnnuairePartage;
     globalThis.sharedButton = boutonAnnuairePartage;
     globalThis.resetShared = reinitialiserAnnuairePartage;`, context);
+  context.runSuggestionTimer = async () => {
+    const timer = [...timers.entries()].pop();
+    assert.ok(timer, 'Expected a pending suggestion timer');
+    timers.delete(timer[0]);
+    await timer[1]();
+  };
   return { context, elements, results };
 }
 
@@ -384,6 +402,46 @@ test('search separates unverified results, preserves them across pages, and repo
   assert.equal(calls[1].offset, 1);
   assert.equal(verified.children[2].textContent, 'Deuxième');
   assert.equal(results.children[2], others);
+});
+
+test('directory suggests cities, names, and activities while typing and ignores stale suggestions', async () => {
+  const { context, elements } = setup();
+  const query = elements.get('directory-search-query');
+  const querySuggestions = elements.get('directory-query-suggestions');
+  const city = elements.get('directory-search-city');
+  const citySuggestions = elements.get('directory-city-suggestions');
+  let resolveSearch;
+  context.planningRequest = () => new Promise(resolve => { resolveSearch = resolve; });
+  query.value = 'phys';
+  context.suggestQuery();
+  const staleSearch = context.runSuggestionTimer();
+  query.value = 'aide';
+  context.suggestQuery();
+  resolveSearch({ professionals: [{ name: 'Ancien résultat', activity: 'Kinésithérapie' }] });
+  await staleSearch;
+  assert.equal(querySuggestions.children.length, 0);
+
+  context.planningRequest = async (path, options) => {
+    assert.equal(path, '/api/directory/search');
+    assert.equal(options.body.q, 'aide');
+    return { professionals: [{ name: 'Sophie Martin', activity: 'Aide à domicile' }] };
+  };
+  await context.runSuggestionTimer();
+  assert.deepEqual(querySuggestions.children.map(option => option.value), ['Sophie Martin', 'Aide à domicile']);
+  assert.equal(elements.get('directory-query-suggestions-status').textContent, 'Suggestions de noms, activités et services disponibles.');
+
+  context.rechercherCommunes = async value => {
+    assert.equal(value, 'Par');
+    return [{ nom: 'Paris' }, { nom: 'Paray-le-Monial' }];
+  };
+  city.value = 'Par';
+  context.suggestCity();
+  await context.runSuggestionTimer();
+  assert.deepEqual(citySuggestions.children.map(option => option.value), ['Paris', 'Paray-le-Monial']);
+
+  query.value = 'x';
+  context.suggestQuery();
+  assert.equal(querySuggestions.children.length, 0);
 });
 
 test('pagination errors leave existing results and retry available', async () => {

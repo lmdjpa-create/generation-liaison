@@ -66,6 +66,7 @@
     }
 
     * { box-sizing: border-box; }
+    body.landing-page::before { display: none; }
     .skip-link {
       position: fixed;
       top: 8px;
@@ -1235,15 +1236,23 @@
       bottom: 0;
       left: 0;
       right: 0;
-      padding: 18px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas: "title actions" "copy actions" "status status";
+      align-items: center;
+      gap: 4px 24px;
+      padding: 12px clamp(16px, 3vw, 32px);
       background: #fff;
       border-top: 2px solid #156c4f;
       box-shadow: 0 -4px 18px rgba(0, 0, 0, .15);
       color: #20313c;
     }
     .analytics-consent[hidden] { display: none; }
-    .analytics-consent p { margin: 0 0 12px; }
-    .analytics-consent-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+    .analytics-consent h2 { grid-area: title; margin: 0; font-size: 1.1rem; }
+    .analytics-consent > p:not(#analytics-status) { grid-area: copy; max-width: 90ch; margin: 0; line-height: 1.45; }
+    .analytics-consent-actions { grid-area: actions; display: flex; gap: 8px; flex-wrap: wrap; }
+    #analytics-status { grid-area: status; margin: 0; }
+    .analytics-consent p:empty { display: none; }
     .analytics-consent button, .analytics-settings {
       min-height: 44px;
       padding: 10px 16px;
@@ -1259,6 +1268,16 @@
       outline: 3px solid #163b72;
       outline-offset: 3px;
     }
+    @media (max-width: 640px) {
+      .analytics-consent {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: "title" "copy" "actions" "status";
+        gap: 8px;
+        padding: 12px 16px;
+      }
+      .analytics-consent-actions { gap: 8px; }
+      .analytics-consent button { flex: 1 1 8rem; }
+    }
 
     .audience-header, .audience-list, .landing-more, .audience-guide, .home-examples, .louis-personnel {
       width: min(100%, 960px);
@@ -1271,7 +1290,7 @@
       width: 100%;
       max-width: 100%;
       gap: 16px;
-      padding: clamp(28px, 5vw, 48px);
+      padding: clamp(18px, 3vw, 28px);
       border: 2px solid #a9d2bc;
       border-radius: 22px;
       background: linear-gradient(135deg, #f8fcf9 0%, #e8f5ed 100%);
@@ -1279,7 +1298,7 @@
       font-size: clamp(2.45rem, 7.8vw, 3.6rem);
     }
     .audience-header .landing-brand img {
-      width: clamp(100px, 20vw, 140px);
+      width: clamp(88px, 11vw, 112px);
       height: auto;
       border-radius: 16px;
     }
@@ -1628,7 +1647,7 @@
   </style>
   <link rel="stylesheet" href="/accessibility.css">
 </head>
-<body data-gl-home-toolbar data-gl-hide-toolbar-agenda>
+<body class="landing-page" data-gl-home-toolbar data-gl-hide-toolbar-agenda>
   <a class="skip-link" href="#main-content">Aller au contenu principal</a>
   <main class="landing" id="main-content" tabindex="-1">
     <header class="audience-header">

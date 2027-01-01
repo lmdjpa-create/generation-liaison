@@ -13,7 +13,8 @@ const { applyPersonalGoogleChanges } = require('../personal-google-changes-impor
 const { inspectReadyGoogleImport, inspectMissingGoogleRecovery } = require('../personal-google-review');
 const { inspectCurrentGoogleEvent } = require('../personal-google-current-review');
 const {
-  previewSimpleGoogleConflict, recordSimpleGoogleConflictDecision, verifySimpleGoogleConflictDecision
+  previewSimpleGoogleConflict, previewSimpleGoogleDeletion,
+  recordSimpleGoogleConflictDecision, verifySimpleGoogleConflictDecision
 } = require('../personal-google-conflict-preview');
 const {
   listGoogleConflictDecisions, cancelGoogleConflictDecision, listGooglePendingConflicts
@@ -715,7 +716,7 @@ test('incremental import applies simple remote changes privately and blocks conc
 
   events = [{ id: 'b', status: 'cancelled' }];
   const deletedRemote = await stageGoogleCalendarChanges(options);
-  await assert.rejects(applyPersonalGoogleChanges({ ...options, runId: deletedRemote.runId }), /confirmation/);
+  await assert.rejects(applyPersonalGoogleChanges({ ...options, runId: deletedRemote.runId }), /décision/);
   assert.equal((await pool.query('SELECT title FROM app_personal_events WHERE id = $1', [b])).rows[0].title,
     'Modifié localement');
   await pool.query('DELETE FROM app_personal_events WHERE id = $1', [b]);
@@ -725,6 +726,72 @@ test('incremental import applies simple remote changes privately and blocks conc
   assert.equal((await pool.query('SELECT id FROM app_personal_events WHERE id = $1', [b])).rows.length, 0);
   assert.equal((await pool.query(`SELECT local_event_id FROM app_personal_google_event_links
     WHERE owner_user_id = $1 AND calendar_id = $2 AND google_event_id = 'b'`, [userId, options.calendarId])).rows[0].local_event_id, null);
+});
+
+test('Google deletions require a reviewed choice and apply it atomically with the cursor', async () => {
+  const calendarId = 'deletion-review';
+  await pool.query(`INSERT INTO app_personal_google_calendars (owner_user_id, calendar_id, consent_id)
+    VALUES ($1, $2, $3)`, [userId, calendarId, randomUUID()]);
+  let events = [simpleGoogleEvent('keep-here'), simpleGoogleEvent('delete-too')];
+  let nextToken = 'deletion-initial';
+  const calendar = {
+    ...calendarClient,
+    async stagePersonalEvents(token, id, stage) {
+      await stage(events, { accessRole: 'owner' });
+      return nextToken;
+    },
+    async getPersonalEvent(token, id, eventId) {
+      return events.find(event => event.id === eventId) || null;
+    }
+  };
+  const options = { pool, calendar, ownerUserId: userId, calendarId };
+  let run = await stageGoogleCalendarImport(options);
+  await applyInitialPersonalGoogleImport({ ...options, runId: run.runId });
+  const linked = await pool.query(`SELECT google_event_id, local_event_id
+    FROM app_personal_google_event_links WHERE owner_user_id = $1 AND calendar_id = $2`,
+  [userId, calendarId]);
+  const localIds = new Map(linked.rows.map(row => [row.google_event_id, row.local_event_id]));
+
+  events = [{ id: 'keep-here', status: 'cancelled', etag: '"delete-keep-local"' }];
+  nextToken = 'deletion-keep-local';
+  run = await stageGoogleCalendarChanges(options);
+  await assert.rejects(applyPersonalGoogleChanges({ ...options, runId: run.runId }), /décision/);
+  const keepPreview = await previewSimpleGoogleDeletion({
+    ...options, sessionHash, runId: run.runId, eventId: 'keep-here'
+  });
+  assert.equal(keepPreview.local.id, localIds.get('keep-here'));
+  const keepDecision = await recordSimpleGoogleConflictDecision({
+    ...options, sessionHash, runId: run.runId, eventId: 'keep-here',
+    choice: 'keep_local', confirmed: true, expected: keepPreview, reviewType: 'deletion'
+  });
+  await verifySimpleGoogleConflictDecision({ ...options, sessionHash, decisionId: keepDecision.decisionId });
+  await applyPersonalGoogleChanges({ ...options, runId: run.runId, allowResolvedConflicts: true });
+  assert.equal((await pool.query('SELECT id FROM app_personal_events WHERE id = $1',
+    [localIds.get('keep-here')])).rows.length, 1);
+  assert.equal((await pool.query(`SELECT local_event_id FROM app_personal_google_event_links
+    WHERE owner_user_id = $1 AND calendar_id = $2 AND google_event_id = 'keep-here'`,
+  [userId, calendarId])).rows.length, 0);
+
+  events = [{ id: 'delete-too', status: 'cancelled', etag: '"delete-keep-google"' }];
+  nextToken = 'deletion-keep-google';
+  run = await stageGoogleCalendarChanges(options);
+  const deletePreview = await previewSimpleGoogleDeletion({
+    ...options, sessionHash, runId: run.runId, eventId: 'delete-too'
+  });
+  const deleteDecision = await recordSimpleGoogleConflictDecision({
+    ...options, sessionHash, runId: run.runId, eventId: 'delete-too',
+    choice: 'keep_google', confirmed: true, expected: deletePreview, reviewType: 'deletion'
+  });
+  await verifySimpleGoogleConflictDecision({ ...options, sessionHash, decisionId: deleteDecision.decisionId });
+  await applyPersonalGoogleChanges({ ...options, runId: run.runId, allowResolvedConflicts: true });
+  assert.equal((await pool.query('SELECT id FROM app_personal_events WHERE id = $1',
+    [localIds.get('delete-too')])).rows.length, 0);
+  assert.equal((await pool.query(`SELECT local_event_id FROM app_personal_google_event_links
+    WHERE owner_user_id = $1 AND calendar_id = $2 AND google_event_id = 'delete-too'`,
+  [userId, calendarId])).rows.length, 0);
+  assert.equal((await pool.query(`SELECT sync_token FROM app_personal_google_calendars
+    WHERE owner_user_id = $1 AND calendar_id = $2`, [userId, calendarId])).rows[0].sync_token,
+  'deletion-keep-google');
 });
 
 test('a local-only edit is preserved for a future outbound sync and unsupported changes abort', async () => {
@@ -1183,6 +1250,84 @@ test('conflict previews preserve complete local and staged versions without maki
   assert.equal((await pool.query(`SELECT run_id FROM app_personal_google_conflict_decisions
     WHERE run_id = $1`, [runId])).rows.length, 0);
   assert.equal((await listGooglePendingConflicts(options)).items.length, 0);
+});
+
+test('explicit conflict choices are atomically applied before the sync cursor advances', async () => {
+  const calendarId = 'apply-conflict-decisions';
+  await pool.query(`INSERT INTO app_personal_google_calendars (owner_user_id, calendar_id, consent_id)
+    VALUES ($1, $2, $3)`, [userId, calendarId, randomUUID()]);
+  let events = [simpleGoogleEvent('apply-choice')];
+  const calendar = {
+    ...calendarClient,
+    async stagePersonalEvents(token, id, stage) {
+      await stage(events, { accessRole: 'owner' });
+      return `cursor-${events[0].etag}`;
+    },
+    async getPersonalEvent() { return events[0]; }
+  };
+  const options = { pool, calendar, ownerUserId: userId, sessionHash, calendarId };
+  const initial = await stageGoogleCalendarImport(options);
+  await applyInitialPersonalGoogleImport({ ...options, runId: initial.runId });
+  const { rows: linked } = await pool.query(`SELECT local_event_id FROM app_personal_google_event_links
+    WHERE owner_user_id = $1 AND calendar_id = $2 AND google_event_id = 'apply-choice'`, [userId, calendarId]);
+  const localId = linked[0].local_event_id;
+
+  await pool.query(`UPDATE app_personal_events SET title = 'Choix local' WHERE id = $1`, [localId]);
+  events = [{ ...simpleGoogleEvent('apply-choice'), etag: '"version-2"', summary: 'Choix Google' }];
+  let run = await stageGoogleCalendarChanges(options);
+  let preview = await previewSimpleGoogleConflict({ ...options, runId: run.runId, eventId: 'apply-choice' });
+  let decision = await recordSimpleGoogleConflictDecision({
+    ...options, runId: run.runId, eventId: 'apply-choice', choice: 'keep_google',
+    confirmed: true, expected: preview
+  });
+  await verifySimpleGoogleConflictDecision({ ...options, decisionId: decision.decisionId });
+  await applyPersonalGoogleChanges({ ...options, runId: run.runId, allowResolvedConflicts: true });
+  assert.equal((await pool.query('SELECT title FROM app_personal_events WHERE id = $1', [localId])).rows[0].title,
+    'Choix Google');
+  assert.equal((await pool.query(`SELECT base_title FROM app_personal_google_event_links
+    WHERE owner_user_id = $1 AND calendar_id = $2 AND google_event_id = 'apply-choice'`,
+  [userId, calendarId])).rows[0].base_title, 'Choix Google');
+
+  await pool.query(`UPDATE app_personal_events SET title = 'Autre choix local' WHERE id = $1`, [localId]);
+  events = [{ ...simpleGoogleEvent('apply-choice'), etag: '"version-3"', summary: 'Autre choix Google' }];
+  run = await stageGoogleCalendarChanges(options);
+  preview = await previewSimpleGoogleConflict({ ...options, runId: run.runId, eventId: 'apply-choice' });
+  decision = await recordSimpleGoogleConflictDecision({
+    ...options, runId: run.runId, eventId: 'apply-choice', choice: 'keep_local',
+    confirmed: true, expected: preview
+  });
+  await verifySimpleGoogleConflictDecision({ ...options, decisionId: decision.decisionId });
+  await applyPersonalGoogleChanges({ ...options, runId: run.runId, allowResolvedConflicts: true });
+  assert.equal((await pool.query('SELECT title FROM app_personal_events WHERE id = $1', [localId])).rows[0].title,
+    'Autre choix local');
+  assert.equal((await pool.query(`SELECT base_title, google_etag FROM app_personal_google_event_links
+    WHERE owner_user_id = $1 AND calendar_id = $2 AND google_event_id = 'apply-choice'`,
+  [userId, calendarId])).rows[0].base_title, 'Autre choix Google');
+  assert.equal((await pool.query(`SELECT sync_token FROM app_personal_google_calendars
+    WHERE owner_user_id = $1 AND calendar_id = $2`, [userId, calendarId])).rows[0].sync_token,
+  'cursor-"version-3"');
+
+  await pool.query(`UPDATE app_personal_events SET title = 'Local avant nouvelle décision' WHERE id = $1`, [localId]);
+  events = [{ ...simpleGoogleEvent('apply-choice'), etag: '"version-4"', summary: 'Google nouvelle version' }];
+  run = await stageGoogleCalendarChanges(options);
+  preview = await previewSimpleGoogleConflict({ ...options, runId: run.runId, eventId: 'apply-choice' });
+  await recordSimpleGoogleConflictDecision({
+    ...options, runId: run.runId, eventId: 'apply-choice', choice: 'keep_google',
+    confirmed: true, expected: preview
+  });
+  await pool.query(`UPDATE app_personal_events SET title = 'Modification après examen' WHERE id = $1`, [localId]);
+  const cursorBeforeStaleApply = (await pool.query(`SELECT sync_token FROM app_personal_google_calendars
+    WHERE owner_user_id = $1 AND calendar_id = $2`, [userId, calendarId])).rows[0].sync_token;
+  await assert.rejects(
+    applyPersonalGoogleChanges({ ...options, runId: run.runId, allowResolvedConflicts: true }),
+    error => error.status === 409
+  );
+  assert.equal((await pool.query(`SELECT sync_token FROM app_personal_google_calendars
+    WHERE owner_user_id = $1 AND calendar_id = $2`, [userId, calendarId])).rows[0].sync_token,
+  cursorBeforeStaleApply);
+  assert.equal((await pool.query('SELECT title FROM app_personal_events WHERE id = $1', [localId])).rows[0].title,
+    'Modification après examen');
+  await pool.query('DELETE FROM app_personal_google_import_runs WHERE id = $1', [run.runId]);
 });
 
 test('a completed run requires the same owner, account, consent and unexpired data', async () => {

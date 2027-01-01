@@ -181,6 +181,7 @@
         .establishment-actions-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
         .establishment-actions-buttons button { flex: 1 1 170px; text-align: left; }
         #aidant-daily-summary p, #senior-daily-summary p, #pro-daily-summary p { white-space: pre-line; overflow-wrap: anywhere; }
+        .daily-summary-title { text-align: center; }
         #aidant-tasks-week p { white-space: pre-line; overflow-wrap: anywhere; }
         [id$="-today-preview"] { white-space: pre-line; overflow-wrap: anywhere; }
         [id$="-daily-recap"] { white-space: pre-line; overflow-wrap: anywhere; }
@@ -358,7 +359,8 @@
         .form-card textarea { height: 76px; }
         .form-grid { display: grid; gap: 8px; }
         #reg-service-radius, #reg-home-city, #reg-home-postcode,
-        #pro-service-radius, #directory-search-city, #directory-search-postcode, #directory-search-radius {
+        #pro-service-radius, #pro-home-city, #pro-home-postcode, #pro-city-select,
+        #directory-search-city, #directory-search-postcode, #directory-search-radius {
             display: block;
             width: min(100%, 360px);
             min-height: 46px;
@@ -371,7 +373,7 @@
             display: block;
             margin-top: 8px;
         }
-        #reg-home-location-button, #reg-city-search, #pro-home-location-button,
+        #reg-home-location-button, #reg-city-search, #pro-city-search, #pro-home-location-button,
         #directory-location-button, #contact-home-location-button {
             display: block;
             width: fit-content;
@@ -1484,6 +1486,18 @@
             color: #60431e;
             border-color: #d3b689;
         }
+        #main-app-senior #senior-shopping-details > summary,
+        #screen-aidant #aidant-shared-shopping-details > summary,
+        #screen-pro #pro-shared-shopping-details > summary {
+            background: linear-gradient(120deg, #f3fbf7, #dcefe7);
+            color: #183c34;
+        }
+        body.high-contrast #main-app-senior #senior-shopping-details > summary,
+        body.high-contrast #screen-aidant #aidant-shared-shopping-details > summary,
+        body.high-contrast #screen-pro #pro-shared-shopping-details > summary {
+            background: #fff;
+            color: #000;
+        }
         body.senior-mode :is(.screen-container, #nav-bar) button:not(#senior-game-section button, .emergency-call-actions button):is([aria-pressed="true"], .selected, .active) {
             box-shadow: inset 0 0 0 2px #22694e;
         }
@@ -1583,7 +1597,7 @@
     </style>
     <link rel="stylesheet" href="/accessibility.css">
 </head>
-<body data-gl-home-toolbar data-gl-hide-toolbar-agenda>
+<body data-gl-app-shell data-gl-home-toolbar data-gl-hide-toolbar-agenda>
 <a id="local-demo-banner" href="/demo-locale.html" hidden style="position:fixed;top:0;right:0;z-index:10000;padding:8px 12px;background:#563b00;color:#fff;font-weight:bold;border-radius:0 0 0 8px">Démonstration locale · changer de compte fictif</a>
 <script>
     window.localDemoVerification = Promise.resolve(false);
@@ -1680,10 +1694,6 @@
     <p id="admin-announcements-status" role="status" aria-live="polite"></p>
     <div id="admin-announcements-list" role="region" aria-label="Messages importants" tabindex="0"></div>
 </section>
-<section id="global-new-year-greeting" class="form-card" hidden aria-label="Message pour tous les comptes">
-    <p><strong>Bonne et Heureuse Année 2027</strong></p>
-</section>
-
 <!-- 📱 1. INTERFACE SÉNIOR (Avec Authentification) -->
 <div id="screen-senior" class="screen-container active" style="background-color: var(--senior-bg);">
     <div id="auth-box" class="card">
@@ -2152,7 +2162,7 @@
         <button type="button" id="senior-key-contacts-shortcut" class="action-tile senior-action-tile senior-full-only" onclick="ouvrirContactsUtilesSenior()"><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🧑‍⚕️</span><span>Contacts utiles</span></button>
         <section class="form-card" id="senior-shopping-section" style="text-align:left;">
           <details class="senior-disclosure" id="senior-shopping-details">
-            <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">🛒</span>Ma liste de courses</summary>
+            <summary><span class="tile-icon" aria-hidden="true" style="background:#fdf1dc;">🛒</span>Listes de courses partagées</summary>
             <p class="helper-text">Votre liste est privée par défaut. Vous pouvez partager l’accès avec des contacts choisis : ils pourront consulter et modifier la liste. Vous pouvez retirer leur accès à tout moment.</p>
             <label for="senior-shopping-content">Articles à acheter (un par ligne)</label>
             <textarea id="senior-shopping-content" maxlength="1800" rows="6" placeholder="Pain&#10;Lait&#10;Pommes"></textarea>
@@ -2667,7 +2677,7 @@
           </details>
         </section>
         <section class="form-card" id="senior-daily-summary" aria-labelledby="senior-daily-summary-title">
-            <h2 id="senior-daily-summary-title">Aujourd’hui</h2>
+            <h2 id="senior-daily-summary-title" class="daily-summary-title">Aujourd’hui</h2>
             <p id="senior-summary-visit" role="status">Chargement des rendez-vous…</p>
             <p id="senior-summary-tasks" role="status">Chargement des tâches…</p>
             <button type="button" id="senior-summary-messages" onclick="ouvrirNotifications()">Chargement des messages…</button>
@@ -3166,7 +3176,7 @@
         </section>
         <h2>Mes informations du jour</h2>
         <section class="form-card" id="aidant-today-card" aria-labelledby="aidant-daily-summary-title">
-            <h3 id="aidant-daily-summary-title">Aujourd’hui</h3>
+            <h3 id="aidant-daily-summary-title" class="daily-summary-title">Aujourd’hui</h3>
             <div id="aidant-welcome-action" aria-live="polite"></div>
             <div id="aidant-daily-summary" hidden>
             <p id="aidant-summary-visit" role="status">Chargement du prochain rendez-vous…</p>
@@ -3494,7 +3504,7 @@
         </section>
         <h2>Mes informations du jour</h2>
         <section class="form-card" id="pro-daily-summary" aria-labelledby="pro-daily-summary-title">
-            <h3 id="pro-daily-summary-title">Aujourd’hui</h3>
+            <h3 id="pro-daily-summary-title" class="daily-summary-title">Aujourd’hui</h3>
             <p class="helper-text">Aperçu des informations accessibles à votre compte.</p>
             <p id="pro-summary-visit" role="status">Chargement des rendez-vous…</p>
             <p id="pro-summary-demands" role="status">Chargement des demandes…</p>
@@ -3938,8 +3948,8 @@
         <button type="button" onclick="choisirLocalisationFictive(false)">Retirer ou refuser pour cet exemple</button>
       </details>
     </section>
-    <section class="form-card" id="settings-accessibility">
-      <details class="senior-tab-disclosure">
+    <section class="form-card" id="settings-accessibility" hidden>
+      <details class="senior-tab-disclosure" id="settings-accessibility-details">
         <summary>Accessibilité : contraste et taille</summary>
         <p>Renforce le contraste des textes et des boutons. Ce réglage est mémorisé sur cet appareil.</p>
         <button type="button" id="high-contrast-toggle" aria-pressed="false" onclick="changerContrasteEleve()">Activer le contraste élevé</button>
@@ -4102,7 +4112,7 @@
     </section>
     <section class="form-card" id="settings-senior-display" style="display:none;">
       <details class="senior-tab-disclosure">
-        <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">👁️</span>Affichage senior</summary>
+        <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">👁️</span>Réglages d’affichage</summary>
         <p>La vue simplifiée senior est temporairement indisponible. Toutes les fonctions sont affichées.</p>
         <p>L’agrandissement de l’affichage se règle dans « Accessibilité ».</p>
       </details>
@@ -4398,12 +4408,19 @@
 <section class="form-card" id="professional-location-card">
           <details class="senior-tab-disclosure">
             <summary><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">📍</span>Mon point de départ et mon rayon d’intervention</summary>
-            <p class="helper-text">La position sert uniquement à calculer la distance approximative jusqu’aux rendez-vous qui vous sont affectés. Elle n’est pas communiquée aux seniors ni envoyée à un service cartographique.</p>
+            <p class="helper-text">Choisissez d’abord votre ville : le centre approximatif de la commune servira de point de départ. La ville ou le code postal saisi est transmis à geo.api.gouv.fr pour la recherche. Vous pouvez aussi utiliser le GPS de votre domicile; les coordonnées ne sont pas communiquées aux seniors ni envoyées à un service cartographique.</p>
             <form id="professional-location-form" class="form-grid">
+                <label for="pro-home-city">Ville de départ</label>
+                <input id="pro-home-city" type="text" maxlength="120" autocomplete="address-level2">
+                <label for="pro-home-postcode">Code postal (facultatif)</label>
+                <input id="pro-home-postcode" type="text" inputmode="numeric" maxlength="5" autocomplete="postal-code">
+                <button id="pro-city-search" type="button">Rechercher la commune</button>
+                <label for="pro-city-select" id="pro-city-label" hidden>Choisissez une commune</label>
+                <select id="pro-city-select" hidden></select>
+                <button id="pro-home-location-button" type="button">Ou utiliser le GPS de mon domicile</button>
+                <p id="pro-home-location-status" class="helper-text" aria-live="polite">Recherchez une ville et choisissez sa commune, ou utilisez le GPS de votre domicile.</p>
                 <label for="pro-service-radius">Rayon d’intervention (1 à 500 km)</label>
                 <input id="pro-service-radius" type="number" min="1" max="500" step="1" value="30" required>
-                <button id="pro-home-location-button" type="button">Mettre à jour ma position depuis mon domicile</button>
-                <p id="pro-home-location-status" class="helper-text" aria-live="polite">Position du domicile non enregistrée.</p>
                 <button type="submit">Enregistrer le rayon et la position</button>
             </form>
           </details>
@@ -4497,6 +4514,36 @@
     </section>
     <div id="calendar-scroll" class="calendar-scroll" hidden><div id="calendar-grid" class="calendar-grid"></div></div>
     <section class="form-card" id="calendar-selected-day" aria-live="polite"></section>
+      </details>
+    </section>
+    <section class="form-card" id="personal-google-calendar-panel">
+      <details class="senior-tab-disclosure">
+        <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">🔄</span>Importer depuis Google Agenda</summary>
+        <p class="helper-text">La synchronisation est manuelle. Choisissez un agenda Google et autorisez explicitement son import. Seuls les rendez-vous confirmés, ponctuels, avec horaires précis et sans rappel sont pris en charge. Si un événement ne peut pas être importé sans perte, la synchronisation est interrompue. Les heures sont affichées dans le fuseau de votre agenda.</p>
+        <p id="personal-google-calendar-status" class="helper-text" role="status" aria-live="polite">Vérification de Google Agenda…</p>
+        <button id="personal-google-calendar-connect" type="button">Connecter Google Agenda</button>
+        <div id="personal-google-calendar-controls" hidden>
+          <label for="personal-google-calendar-select">Agenda Google</label>
+          <select id="personal-google-calendar-select"></select>
+          <button id="personal-google-calendar-load" type="button">Actualiser la liste des agendas</button>
+          <label class="notification-choice"><input id="personal-google-calendar-consent" type="checkbox"> J’autorise l’import des rendez-vous de cet agenda dans mon agenda personnel.</label>
+          <button id="personal-google-calendar-choose" type="button">Autoriser cet agenda</button>
+          <button id="personal-google-calendar-sync" type="button" disabled>Synchroniser les rendez-vous</button>
+          <section id="personal-google-conflict-review" hidden aria-labelledby="personal-google-conflict-title">
+            <h3 id="personal-google-conflict-title">Choisir la version du rendez-vous</h3>
+            <p id="personal-google-conflict-description" class="helper-text"></p>
+            <div>
+              <h4>Votre version</h4>
+              <p id="personal-google-conflict-local"></p>
+              <button id="personal-google-conflict-keep-local" type="button">Garder ma version</button>
+            </div>
+            <div>
+              <h4>Version Google</h4>
+              <p id="personal-google-conflict-google"></p>
+              <button id="personal-google-conflict-keep-google" type="button">Garder la version Google</button>
+            </div>
+          </section>
+        </div>
       </details>
     </section>
     <details class="senior-disclosure senior-explanation" data-help-for="#calendar-today">
@@ -4642,9 +4689,13 @@
         <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🔎</span>Chercher un professionnel</summary>
     <form id="directory-search-form" class="form-grid">
         <label for="directory-search-query">Nom, activité ou service</label>
-        <input id="directory-search-query" type="search" maxlength="120" placeholder="Ex. aide à domicile">
+        <input id="directory-search-query" type="search" maxlength="120" placeholder="Ex. aide à domicile" list="directory-query-suggestions">
+        <datalist id="directory-query-suggestions"></datalist>
+        <p id="directory-query-suggestions-status" class="helper-text" aria-live="polite">Suggestions de noms, activités et services à partir des profils de l’annuaire.</p>
         <label for="directory-search-city">Ville</label>
-        <input id="directory-search-city" type="text" maxlength="120" autocomplete="address-level2">
+        <input id="directory-search-city" type="text" maxlength="120" autocomplete="address-level2" list="directory-city-suggestions">
+        <datalist id="directory-city-suggestions"></datalist>
+        <p id="directory-city-suggestions-status" class="helper-text" aria-live="polite">Suggestions de villes à partir des communes françaises.</p>
         <label for="directory-search-postcode">Code postal</label>
         <input id="directory-search-postcode" type="text" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" autocomplete="postal-code">
         <label for="directory-search-radius">Rayon local (km)</label>
@@ -4915,6 +4966,7 @@
     let wellbeingSafetyTimer = null;
     let registrationHomeCoordinates = null;
     let professionalHomeCoordinates = null;
+    let professionalLocationCityDirty = false;
     let professionalLocationRevision = 0;
     let recipientHomeCoordinates = null;
     let recipientLocationRevision = 0;
@@ -5001,11 +5053,16 @@
     const communeSearches = {
         directory: { key: '', communes: [] },
         registration: { key: '', communes: [] },
-        account: { key: '', communes: [] }
+        account: { key: '', communes: [] },
+        professional: { key: '', communes: [] }
     };
     let directoryOffset = 0;
     let directoryLoadId = 0;
     let directorySearchParams = null;
+    let directoryQuerySuggestionRevision = 0;
+    let directoryQuerySuggestionTimer = null;
+    let directoryCitySuggestionRevision = 0;
+    let directoryCitySuggestionTimer = null;
     let sharedDirectoryLoadId = 0;
     const serviceFamilyLoadIds = { senior: 0, aidant: 0 };
     const serviceLabels = {
@@ -5527,6 +5584,7 @@
         videoCallState.active = true;
         videoCallState.targetName = targetName;
         videoCallState.authorization = authorization;
+        fermerPanneauxOuverts();
         document.querySelectorAll('.screen-container').forEach(screen => screen.classList.remove('active'));
         document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));
         document.getElementById('screen-video-call').classList.add('active');
@@ -5786,6 +5844,19 @@
         fermerPagePersonneTuteur();
     }
 
+    function fermerPanneauxOuverts() {
+        document.querySelectorAll('details[open]').forEach(details => { details.open = false; });
+        document.querySelectorAll('[aria-expanded="true"][aria-controls]').forEach(control => {
+            control.getAttribute('aria-controls').split(/\s+/).forEach(id => {
+                const panel = document.getElementById(id);
+                if (panel) panel.hidden = true;
+            });
+            control.setAttribute('aria-expanded', 'false');
+        });
+        fermerActionsEtablissement();
+        fermerAidePerduFictive();
+    }
+
     function switchScreen(screenName, skipContacts = false) {
         if (screenName !== 'messages') document.body.classList.toggle('guardian-person-messaging', false);
         const focusedScreen = document.activeElement?.closest?.('.screen-container');
@@ -5817,6 +5888,7 @@
             return;
         }
 
+        fermerPanneauxOuverts();
         globalThis.generationLiaisonHideVisiblePasswords?.();
         if (connectedUser.role === 'staff' && screenName !== 'staff') {
             careQrRevision++;
@@ -6948,6 +7020,28 @@
         );
     }
 
+    function placerReglagesAccessibilite(role) {
+        const section = document.getElementById('settings-accessibility');
+        const details = document.getElementById('settings-accessibility-details');
+        if (!section || !details) return;
+        const target = role === 'senior'
+            ? document.querySelector('#settings-senior-display > details')
+            : ['aidant', 'pro'].includes(role)
+                ? document.querySelector('#settings-simple-display > details')
+                : role === 'establishment'
+                    ? document.getElementById('establishment-display-settings')
+                    : role === 'staff'
+                        ? document.getElementById('staff-display-settings')
+                        : null;
+        if (!target) {
+            section.append(details);
+            section.hidden = false;
+            return;
+        }
+        if (details.parentElement !== target) target.append(details);
+        section.hidden = true;
+    }
+
     function changerContrasteEleve() {
         if (!connectedUser) return;
         const key = `generation-liaison-high-contrast-${connectedUser.id}`;
@@ -7319,8 +7413,9 @@
             document.getElementById('aidant-task-reminders-save').disabled = true;
             document.getElementById('aidant-task-reminders-status').textContent = '';
         }
+        if (openingAccountSession) fermerPanneauxOuverts();
         connectedUser = user;
-        document.getElementById('global-new-year-greeting').hidden = false;
+        placerReglagesAccessibilite(user.role);
         document.getElementById('staff-header').hidden = user.role !== 'staff' || !!user.passwordChangeRequired;
         document.getElementById('staff-name').textContent =
             user.role === 'staff' ? (user.name || user.firstName || '') : '';
@@ -7422,9 +7517,7 @@
         reinitialiserPhotoMessages();
         reinitialiserProfil();
         if (user.hasAccountPhoto) void chargerPhotoProfil();
-        document.querySelectorAll('.screen-container details').forEach(details => {
-            details.open = false;
-        });
+        fermerPanneauxOuverts();
         const pendingProfessional = user.role === 'pro' && user.verificationStatus !== 'approved';
         const pendingGuardian = user.role === 'aidant' && user.isLegalGuardian &&
             user.guardianVerificationStatus !== 'approved';
@@ -7883,6 +7976,7 @@
         if (!response.ok) {
             const error = new Error(result.error || 'Une erreur est survenue.');
             error.status = response.status;
+            error.details = result;
             throw error;
         }
         return result;
@@ -13254,6 +13348,8 @@
                 document.getElementById('directory-city-label').hidden = true;
             });
         });
+        document.getElementById('directory-search-query').addEventListener('input', actualiserSuggestionsAnnuaire);
+        document.getElementById('directory-search-city').addEventListener('input', actualiserSuggestionsVilleAnnuaire);
         document.getElementById('directory-photo-url').addEventListener('input', mettreAJourApercuPhotoAnnuaire);
     }
 
@@ -13358,6 +13454,91 @@
         } catch (error) {
             showToast(window.generationLiaisonTranslateError(error.message, 'Impossible d’enregistrer le profil annuaire.'), false, false);
         }
+    }
+
+    function actualiserSuggestionsVilleAnnuaire() {
+        const input = document.getElementById('directory-search-city');
+        const list = document.getElementById('directory-city-suggestions');
+        const status = document.getElementById('directory-city-suggestions-status');
+        const revision = ++directoryCitySuggestionRevision;
+        clearTimeout(directoryCitySuggestionTimer);
+        list.replaceChildren();
+        const city = input.value.trim();
+        if (city.length < 2) {
+            status.textContent = window.generationLiaisonTranslate('Suggestions de villes à partir des communes françaises.');
+            return;
+        }
+        directoryCitySuggestionTimer = setTimeout(async () => {
+            try {
+                const communes = await rechercherCommunes(city, '');
+                if (revision !== directoryCitySuggestionRevision || input.value.trim() !== city) return;
+                const names = [...new Set(communes.map(commune => commune.nom))].slice(0, 8);
+                list.replaceChildren(...names.map(name => {
+                    const option = document.createElement('option');
+                    option.value = name;
+                    return option;
+                }));
+                status.textContent = window.generationLiaisonTranslate(names.length
+                    ? 'Suggestions de communes disponibles.'
+                    : 'Aucune suggestion de commune. Vous pouvez saisir la ville manuellement.');
+            } catch (error) {
+                if (revision !== directoryCitySuggestionRevision) return;
+                status.textContent = window.generationLiaisonTranslateError(
+                    error.message, 'Suggestions de ville indisponibles. Vous pouvez saisir la ville manuellement.'
+                );
+            }
+        }, 250);
+    }
+
+    function actualiserSuggestionsAnnuaire() {
+        const input = document.getElementById('directory-search-query');
+        const list = document.getElementById('directory-query-suggestions');
+        const status = document.getElementById('directory-query-suggestions-status');
+        const revision = ++directoryQuerySuggestionRevision;
+        clearTimeout(directoryQuerySuggestionTimer);
+        list.replaceChildren();
+        const query = input.value.trim();
+        if (query.length < 2) {
+            status.textContent = window.generationLiaisonTranslate('Suggestions de noms, activités et services à partir des profils de l’annuaire.');
+            return;
+        }
+        directoryQuerySuggestionTimer = setTimeout(async () => {
+            try {
+                const result = await planningRequest('/api/directory/search', {
+                    method: 'POST',
+                    body: {
+                        q: query,
+                        limit: 10,
+                        languageCode: window.generationLiaisonLocale() === 'en-US' ? 'en' : 'fr'
+                    }
+                });
+                if (revision !== directoryQuerySuggestionRevision || input.value.trim() !== query) return;
+                const suggestions = new Map();
+                for (const professional of result.professionals || []) {
+                    for (const [value, label] of [
+                        [professional.name, 'Nom'],
+                        [professional.activity, 'Activité ou service']
+                    ]) {
+                        const term = typeof value === 'string' ? value.trim() : '';
+                        if (term && !suggestions.has(term)) suggestions.set(term, label);
+                    }
+                }
+                list.replaceChildren(...[...suggestions].map(([value, label]) => {
+                    const option = document.createElement('option');
+                    option.value = value;
+                    option.label = window.generationLiaisonTranslate(label);
+                    return option;
+                }));
+                status.textContent = window.generationLiaisonTranslate(suggestions.size
+                    ? 'Suggestions de noms, activités et services disponibles.'
+                    : 'Aucune suggestion pour cette recherche. Vous pouvez saisir votre recherche manuellement.');
+            } catch (error) {
+                if (revision !== directoryQuerySuggestionRevision) return;
+                status.textContent = window.generationLiaisonTranslateError(
+                    error.message, 'Suggestions indisponibles. Vous pouvez saisir votre recherche manuellement.'
+                );
+            }
+        }, 300);
     }
 
     async function chargerAnnuaire(offset = 0, append = false) {
@@ -18078,7 +18259,7 @@
             if (role !== 'pro') mettreAJourAccueilPersonnalise(role, { hasVisit: events.length > 0 });
             const labels = events.map(event => calendarEventLabel(event, timeZone));
             fields.visit.textContent = events.length
-                ? `${t('Rendez-vous')} :\n${labels.join('\n')}`
+                ? `${t('Rendez-vous')} : ${labels.join('\n')}`
                 : `${t('Rendez-vous')} : ${t('Aucun aujourd’hui.')}`;
         } else {
             if (role !== 'pro') mettreAJourAccueilPersonnalise(role, { hasVisit: false });
@@ -18097,7 +18278,7 @@
                     (date ? ` · ${t('Date prévue')} : ${date}${role === 'pro' && task.dueDate < today ? ` (${t('En retard')})` : ''}` : '') +
                     (role === 'aidant' && task.assigneeName ? ` · ${task.assigneeName}` : '');
             });
-            fields.tasks.textContent = !open.length ? (role === 'pro' ? t('Aucune tâche pour le moment.') : '') :
+            fields.tasks.textContent = !open.length ? t('Aucune tâche pour le moment.') :
                 `${t('Tâches à faire')} : ${open.length} · ${t('Pour aujourd’hui')} : ${due.length}` +
                 (role === 'pro' ? ` · ${t('En retard')} : ${overdue.length}` : '') +
                 (role === 'aidant' ? ` · ${t('Sans volontaire')} : ${open.filter(task => !task.assigned).length}` : '') +
@@ -18696,6 +18877,243 @@
             retry.textContent = window.generationLiaisonTranslate('Réessayer');
             retry.addEventListener('click', () => chargerPartagesAgenda());
             container.replaceChildren(message, retry);
+        }
+    }
+
+    let personalGoogleCalendarLoadId = 0;
+
+    async function chargerAgendasGooglePersonnels() {
+        const panel = document.getElementById('personal-google-calendar-panel');
+        if (!connectedUser || !['senior', 'aidant', 'pro'].includes(connectedUser.role)) {
+            panel.hidden = true;
+            return;
+        }
+        panel.hidden = false;
+        const status = document.getElementById('personal-google-calendar-status');
+        const connect = document.getElementById('personal-google-calendar-connect');
+        const controls = document.getElementById('personal-google-calendar-controls');
+        const selector = document.getElementById('personal-google-calendar-select');
+        const choose = document.getElementById('personal-google-calendar-choose');
+        const sync = document.getElementById('personal-google-calendar-sync');
+        const userId = connectedUser.id;
+        const loadId = ++personalGoogleCalendarLoadId;
+        status.textContent = window.generationLiaisonTranslate('Vérification de Google Agenda…');
+        try {
+            const result = await planningRequest('/api/agenda/google/status');
+            if (loadId !== personalGoogleCalendarLoadId || connectedUser?.id !== userId) return;
+            if (!result.configured) {
+                status.textContent = window.generationLiaisonTranslate('La connexion Google Agenda personnelle n’est pas encore configurée.');
+                connect.hidden = true;
+                controls.hidden = true;
+                return;
+            }
+            connect.hidden = result.connected;
+            controls.hidden = !result.connected;
+            if (!result.connected) {
+                status.textContent = window.generationLiaisonTranslate('Connectez Google pour importer manuellement vos rendez-vous.');
+                return;
+            }
+            const { calendars } = await planningRequest('/api/agenda/google/calendars');
+            if (loadId !== personalGoogleCalendarLoadId || connectedUser?.id !== userId) return;
+            selector.replaceChildren();
+            for (const calendar of calendars) {
+                const option = document.createElement('option');
+                option.value = calendar.id;
+                option.textContent = `${calendar.name}${calendar.selected ? ' · sélectionné' : ''}`;
+                option.disabled = !calendar.canSync;
+                option.dataset.selected = String(calendar.selected);
+                option.dataset.synchronized = String(calendar.synchronized);
+                selector.append(option);
+            }
+            const selected = calendars.find(calendar => calendar.selected);
+            if (selected) selector.value = selected.id;
+            const current = selector.selectedOptions[0];
+            choose.disabled = !current || current.disabled || current.dataset.selected === 'true';
+            sync.disabled = !current || current.dataset.selected !== 'true';
+            status.textContent = selected
+                ? window.generationLiaisonTranslate(selected.synchronized
+                    ? 'Agenda Google connecté. La synchronisation est manuelle.'
+                    : 'Agenda Google sélectionné. Lancez la première synchronisation manuellement.')
+                : window.generationLiaisonTranslate('Google connecté. Choisissez un agenda à importer.');
+        } catch (error) {
+            if (loadId !== personalGoogleCalendarLoadId || connectedUser?.id !== userId) return;
+            status.textContent = error.message
+                ? window.generationLiaisonTranslateError(error.message)
+                : window.generationLiaisonTranslate('Impossible de charger les agendas Google.');
+        }
+    }
+
+    async function choisirAgendaGooglePersonnel() {
+        const selector = document.getElementById('personal-google-calendar-select');
+        const consent = document.getElementById('personal-google-calendar-consent');
+        const status = document.getElementById('personal-google-calendar-status');
+        const option = selector.selectedOptions[0];
+        if (!option || option.disabled || option.dataset.selected === 'true') return;
+        if (!consent.checked) {
+            status.textContent = window.generationLiaisonTranslate('Cochez votre autorisation avant de sélectionner cet agenda.');
+            consent.focus();
+            return;
+        }
+        const button = document.getElementById('personal-google-calendar-choose');
+        button.disabled = true;
+        try {
+            await planningRequest('/api/agenda/google/calendars/select', {
+                method: 'POST', body: { calendarId: selector.value, consent: true }
+            });
+            consent.checked = false;
+            status.textContent = window.generationLiaisonTranslate('Agenda autorisé. Vous pouvez lancer la synchronisation manuellement.');
+            await chargerAgendasGooglePersonnels();
+        } catch (error) {
+            status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’autoriser cet agenda.');
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    let personalGooglePendingConflict = null;
+
+    function afficherVersionConflitGoogle(targetId, title, startsAt, durationMinutes) {
+        const start = startsAt
+            ? new Date(startsAt).toLocaleString('fr-FR')
+            : window.generationLiaisonTranslate('Horaire indisponible');
+        document.getElementById(targetId).textContent =
+            `${title || window.generationLiaisonTranslate('Sans titre')} — ${start} — ${durationMinutes} min`;
+    }
+
+    async function chargerConflitGoogle(runId, eventId, calendarId, reviewType = 'conflict') {
+        const params = new URLSearchParams({ runId, eventId, calendarId, reviewType });
+        const preview = await planningRequest(`/api/agenda/google/conflicts/preview?${params}`);
+        personalGooglePendingConflict = { runId, eventId, calendarId, reviewType, preview };
+        document.getElementById('personal-google-conflict-title').textContent =
+            window.generationLiaisonTranslate(reviewType === 'deletion'
+                ? 'Rendez-vous supprimé dans Google Agenda'
+                : 'Choisir la version du rendez-vous');
+        document.getElementById('personal-google-conflict-local').previousElementSibling.textContent =
+            window.generationLiaisonTranslate('Votre version');
+        document.getElementById('personal-google-conflict-google').previousElementSibling.textContent =
+            window.generationLiaisonTranslate('Version Google');
+        document.getElementById('personal-google-conflict-keep-local').textContent =
+            window.generationLiaisonTranslate(reviewType === 'deletion'
+                ? 'Conserver uniquement ici'
+                : 'Garder ma version');
+        document.getElementById('personal-google-conflict-keep-google').textContent =
+            window.generationLiaisonTranslate(reviewType === 'deletion'
+                ? 'Supprimer aussi de mon agenda'
+                : 'Garder la version Google');
+        document.getElementById('personal-google-conflict-description').textContent =
+            window.generationLiaisonTranslate(
+                reviewType === 'deletion'
+                    ? 'Google a supprimé ce rendez-vous. Choisissez de conserver la copie locale sans lien ou de la supprimer aussi.'
+                    : 'Choisissez la version à conserver avant de reprendre la synchronisation.'
+            );
+        const local = preview.local;
+        const google = preview.current || preview.staged;
+        afficherVersionConflitGoogle(
+            'personal-google-conflict-local', local.title, local.starts_at, local.duration_minutes
+        );
+        document.getElementById('personal-google-conflict-google').textContent =
+            reviewType === 'deletion'
+                ? window.generationLiaisonTranslate('Supprimé dans Google Agenda')
+                : (() => {
+                    const duration = google.end && google.start
+                        ? (new Date(google.end.dateTime).getTime() - new Date(google.start.dateTime).getTime()) / 60000
+                        : 0;
+                    const start = google.start?.dateTime;
+                    if (!start) return window.generationLiaisonTranslate('Horaire indisponible');
+                    const formatted = new Date(start).toLocaleString('fr-FR');
+                    return `${google.summary || window.generationLiaisonTranslate('Sans titre')} — ${formatted} — ${duration} min`;
+                })();
+        document.getElementById('personal-google-conflict-review').hidden = false;
+    }
+
+    async function resoudreConflitGoogle(choice) {
+        if (!personalGooglePendingConflict) return;
+        const buttons = [
+            document.getElementById('personal-google-conflict-keep-local'),
+            document.getElementById('personal-google-conflict-keep-google')
+        ];
+        buttons.forEach(button => { button.disabled = true; });
+        const status = document.getElementById('personal-google-calendar-status');
+        status.textContent = window.generationLiaisonTranslate('Enregistrement de votre choix…');
+        const pending = personalGooglePendingConflict;
+        try {
+            await planningRequest('/api/agenda/google/conflicts/decision', {
+                method: 'POST',
+                body: {
+                    calendarId: pending.calendarId, runId: pending.runId, eventId: pending.eventId,
+                    choice, confirmed: true, expected: pending.preview, reviewType: pending.reviewType
+                }
+            });
+            document.getElementById('personal-google-conflict-review').hidden = true;
+            personalGooglePendingConflict = null;
+            await synchroniserAgendaGooglePersonnel(pending.runId, pending.calendarId);
+        } catch (error) {
+            status.textContent = window.generationLiaisonTranslateError(
+                error.message, 'Impossible d’enregistrer votre choix.'
+            );
+            if (error.status === 409) {
+                document.getElementById('personal-google-conflict-review').hidden = true;
+                personalGooglePendingConflict = null;
+            }
+        } finally {
+            buttons.forEach(button => { button.disabled = false; });
+        }
+    }
+
+    async function synchroniserAgendaGooglePersonnel(runId = null, calendarId = null) {
+        const selector = document.getElementById('personal-google-calendar-select');
+        const status = document.getElementById('personal-google-calendar-status');
+        const option = selector.selectedOptions[0];
+        if (!runId && (!option || option.dataset.selected !== 'true')) return;
+        const button = document.getElementById('personal-google-calendar-sync');
+        button.disabled = true;
+        status.textContent = window.generationLiaisonTranslate('Synchronisation des rendez-vous en cours…');
+        try {
+            const result = await planningRequest('/api/agenda/google/sync', {
+                method: 'POST', body: { calendarId: calendarId || selector.value, ...(runId ? { runId } : {}) }
+            });
+            personalGooglePendingConflict = null;
+            document.getElementById('personal-google-conflict-review').hidden = true;
+            status.textContent = window.generationLiaisonTranslate(result.initial
+                ? 'Import initial terminé. Les rendez-vous pris en charge sont dans votre agenda.'
+                : 'Agenda Google synchronisé.');
+            await Promise.all([chargerCalendrier(), chargerAgendasGooglePersonnels()]);
+        } catch (error) {
+            status.textContent = window.generationLiaisonTranslateError(error.message,
+                'Impossible de synchroniser les rendez-vous Google Agenda.');
+            const conflict = error.details;
+            if (conflict?.reviewRequired && conflict.runId && conflict.eventId) {
+                try {
+                    await chargerConflitGoogle(
+                        conflict.runId, conflict.eventId, calendarId || selector.value, conflict.reviewType
+                    );
+                } catch (previewError) {
+                    status.textContent = window.generationLiaisonTranslateError(
+                        previewError.message, 'Impossible de comparer les versions du rendez-vous.'
+                    );
+                }
+            }
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    async function connecterAgendaGooglePersonnel() {
+        const status = document.getElementById('personal-google-calendar-status');
+        const connect = document.getElementById('personal-google-calendar-connect');
+        if (!window.confirm(window.generationLiaisonTranslate(
+            'Continuer vers Google pour autoriser Génération Liaison à consulter l’agenda que vous choisirez ?'))) return;
+        connect.disabled = true;
+        try {
+            const result = await planningRequest('/api/agenda/google/connect', {
+                method: 'POST', body: { consent: true }
+            });
+            if (typeof result.authorizationUrl !== 'string') throw new Error('Google n’a pas fourni de lien de connexion valide.');
+            window.location.assign(result.authorizationUrl);
+        } catch (error) {
+            status.textContent = window.generationLiaisonTranslateError(error.message,
+                'Impossible de démarrer la connexion à Google Agenda.');
+            connect.disabled = false;
         }
     }
 
@@ -19323,6 +19741,9 @@
         professionalLocationRevision++;
         recipientLocationRevision++;
         professionalHomeCoordinates = null;
+        professionalLocationCityDirty = false;
+        communeSearches.professional.key = '';
+        communeSearches.professional.communes = [];
         recipientHomeCoordinates = null;
         contactDraftRecipientId = '';
         planningState = { members: [], recipients: [], servicePartners: [] };
@@ -19334,7 +19755,11 @@
             .forEach(id => document.getElementById(id).reset());
         document.getElementById('professional-location-form').reset();
         document.getElementById('professional-location-form').querySelector('button[type="submit"]').disabled = false;
-        document.getElementById('pro-home-location-status').textContent = window.generationLiaisonTranslate('Position du domicile non enregistrée.');
+        document.getElementById('pro-city-select').replaceChildren();
+        document.getElementById('pro-city-select').hidden = true;
+        document.getElementById('pro-city-label').hidden = true;
+        document.getElementById('pro-home-location-status').textContent =
+            window.generationLiaisonTranslate('Recherchez une ville et choisissez sa commune, ou utilisez le GPS de votre domicile.');
         ['visit-member', 'service-partner-member', 'contact-recipient', 'visit-recipient']
             .forEach(id => document.getElementById(id).replaceChildren());
         document.getElementById('contact-home-location-status').textContent = window.generationLiaisonTranslate('Position GPS non relevée.');
@@ -20625,10 +21050,59 @@
         };
         document.getElementById('reg-city-search').addEventListener('click', choisirCommuneInscription);
         document.getElementById('reg-city-select').addEventListener('change', choisirCommuneInscription);
+        const choisirCommuneProfessionnelle = async () => {
+            const status = document.getElementById('pro-home-location-status');
+            const revision = ++professionalLocationRevision;
+            professionalHomeCoordinates = null;
+            professionalLocationCityDirty = true;
+            try {
+                const coordinates = await choisirCommune(
+                    'professional', 'pro-home-city', 'pro-home-postcode', 'pro-city-select', 'pro-city-label'
+                );
+                if (revision !== professionalLocationRevision) return;
+                professionalHomeCoordinates = coordinates;
+                professionalLocationCityDirty = false;
+                status.textContent = window.generationLiaisonTranslate('Point de départ approximatif choisi : {city}.')
+                    .replace('{city}', coordinates.name);
+            } catch (error) {
+                if (revision !== professionalLocationRevision) return;
+                status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de rechercher la commune.');
+            }
+        };
+        document.getElementById('pro-city-search').addEventListener('click', choisirCommuneProfessionnelle);
+        document.getElementById('pro-city-select').addEventListener('change', choisirCommuneProfessionnelle);
+        ['pro-home-city', 'pro-home-postcode'].forEach(id => {
+            document.getElementById(id).addEventListener('input', () => {
+                professionalLocationRevision++;
+                professionalHomeCoordinates = null;
+                const hasCityQuery = document.getElementById('pro-home-city').value.trim() ||
+                    document.getElementById('pro-home-postcode').value.trim();
+                professionalLocationCityDirty = Boolean(hasCityQuery);
+                communeSearches.professional.key = '';
+                communeSearches.professional.communes = [];
+                document.getElementById('pro-home-city').value = '';
+                document.getElementById('pro-home-postcode').value = '';
+                document.getElementById('pro-city-select').replaceChildren();
+                document.getElementById('pro-city-select').hidden = true;
+                document.getElementById('pro-city-label').hidden = true;
+                document.getElementById('pro-home-location-status').textContent =
+                    hasCityQuery
+                        ? window.generationLiaisonTranslate('Relancez la recherche pour confirmer le nouveau point de départ.')
+                        : window.generationLiaisonTranslate(connectedUser?.hasHomeLocation
+                            ? 'Position du domicile enregistrée.'
+                            : 'Recherchez une ville et choisissez sa commune, ou utilisez le GPS de votre domicile.');
+            });
+        });
         document.getElementById('pro-home-location-button').addEventListener('click', async () => {
             const status = document.getElementById('pro-home-location-status');
             const revision = ++professionalLocationRevision;
             professionalHomeCoordinates = null;
+            professionalLocationCityDirty = false;
+            communeSearches.professional.key = '';
+            communeSearches.professional.communes = [];
+            document.getElementById('pro-city-select').replaceChildren();
+            document.getElementById('pro-city-select').hidden = true;
+            document.getElementById('pro-city-label').hidden = true;
             status.textContent = window.generationLiaisonTranslate('Localisation en cours…');
             try {
                 const coordinates = await obtenirPositionActuelle();
@@ -20647,8 +21121,12 @@
             event.preventDefault();
             const form = event.currentTarget;
             const serviceRadiusKm = Number(document.getElementById('pro-service-radius').value);
+            if (professionalLocationCityDirty) {
+                showToast(window.generationLiaisonTranslate('Confirmez votre nouvelle ville de départ ou utilisez le GPS avant d’enregistrer.'), false);
+                return;
+            }
             if (!professionalHomeCoordinates && !connectedUser?.hasHomeLocation) {
-                showToast(window.generationLiaisonTranslate('Relevez votre position depuis votre domicile avant d’enregistrer.'), false);
+                showToast(window.generationLiaisonTranslate('Choisissez une commune de départ ou relevez la position GPS de votre domicile avant d’enregistrer.'), false);
                 return;
             }
             const submit = form.querySelector('button[type="submit"]');
@@ -20667,6 +21145,7 @@
                 if (revision !== professionalSessionRevision) return;
                 connectedUser = { ...connectedUser, ...result };
                 professionalHomeCoordinates = null;
+                professionalLocationCityDirty = false;
                 document.getElementById('pro-home-location-status').textContent = window.generationLiaisonTranslate('Rayon et position du domicile enregistrés.');
                 showToast(window.generationLiaisonTranslate('Zone d’intervention enregistrée'));
             } catch (error) {
@@ -20955,6 +21434,7 @@
                     if (consent.establishment && !consent.establishment.decided) {
                         document.getElementById('care-onboarding-establishment').textContent = consent.establishment.establishment_name;
                         document.getElementById('care-onboarding-status').textContent = '';
+                        fermerPanneauxOuverts();
                         document.querySelectorAll('.screen-container').forEach(screen => screen.classList.remove('active'));
                         document.getElementById('nav-bar').style.display = 'none';
                         document.getElementById('screen-care-onboarding').classList.add('active');
@@ -21000,6 +21480,7 @@
                 body: JSON.stringify({ consented })
             }));
             if (!isCurrentSession()) return;
+            fermerPanneauxOuverts();
             document.getElementById('screen-care-onboarding').classList.remove('active');
             document.getElementById('screen-senior').classList.add('active');
             document.getElementById('nav-bar').style.display = 'flex';
@@ -22832,6 +23313,7 @@
                 return;
             }
         }
+        fermerPanneauxOuverts();
         if (videoCallState.active) terminerAppelVideo(false, false);
         authenticatedViewRevision++;
         serviceFamilyLoadIds.aidant++;
@@ -22954,7 +23436,6 @@
         document.getElementById('admin-announcements').hidden = true;
         document.getElementById('admin-announcements-list').replaceChildren();
         document.getElementById('admin-announcements-status').textContent = '';
-        document.getElementById('global-new-year-greeting').hidden = true;
         document.getElementById('establishment-announcement-form').reset();
         document.getElementById('establishment-announcement-status').textContent = '';
         associationLoadId++;
@@ -24732,6 +25213,21 @@
             url.searchParams.delete('calendar');
             window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
         }
+        const personalCalendarResult = new URLSearchParams(window.location.search).get('personalCalendar');
+        if (personalCalendarResult) {
+            const messages = {
+                connected: 'Google Agenda est connecté. Choisissez explicitement un agenda à importer.',
+                denied: 'L’autorisation de Google Agenda a été refusée.',
+                error: 'La connexion à Google Agenda a échoué.'
+            };
+            if (messages[personalCalendarResult]) {
+                showToast(window.generationLiaisonTranslate(messages[personalCalendarResult]),
+                    personalCalendarResult === 'connected');
+            }
+            const url = new URL(window.location.href);
+            url.searchParams.delete('personalCalendar');
+            window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+        }
         document.getElementById('planning-previous-day').addEventListener('click', () => decalerJourPlanning(-1));
         document.getElementById('public-event-offer-form').addEventListener('submit', preparerSortiePublique);
         document.getElementById('public-event-cancel').addEventListener('click', effacerPropositionSortie);
@@ -24976,6 +25472,29 @@
         document.getElementById('calendar-google-sync-toggle').addEventListener('click', modifierSynchronisationGoogle);
         document.getElementById('calendar-google-same').addEventListener('click', event => confirmerReconnexionGoogle(event.currentTarget));
         document.getElementById('calendar-google-new').addEventListener('click', event => changerAgendaGoogle(event.currentTarget));
+        document.getElementById('personal-google-calendar-panel').querySelector('details')
+            .addEventListener('toggle', event => {
+                if (event.currentTarget.open) void chargerAgendasGooglePersonnels();
+            });
+        document.getElementById('personal-google-calendar-connect')
+            .addEventListener('click', connecterAgendaGooglePersonnel);
+        document.getElementById('personal-google-calendar-load')
+            .addEventListener('click', chargerAgendasGooglePersonnels);
+        document.getElementById('personal-google-calendar-choose')
+            .addEventListener('click', choisirAgendaGooglePersonnel);
+        document.getElementById('personal-google-calendar-sync')
+            .addEventListener('click', synchroniserAgendaGooglePersonnel);
+        document.getElementById('personal-google-conflict-keep-local')
+            .addEventListener('click', () => resoudreConflitGoogle('keep_local'));
+        document.getElementById('personal-google-conflict-keep-google')
+            .addEventListener('click', () => resoudreConflitGoogle('keep_google'));
+        document.getElementById('personal-google-calendar-select').addEventListener('change', event => {
+            const option = event.currentTarget.selectedOptions[0];
+            document.getElementById('personal-google-calendar-choose').disabled =
+                !option || option.disabled || option.dataset.selected === 'true';
+            document.getElementById('personal-google-calendar-sync').disabled =
+                !option || option.dataset.selected !== 'true';
+        });
         const token = localStorage.getItem(SESSION_KEY);
         let sessionRejected = false;
         try {

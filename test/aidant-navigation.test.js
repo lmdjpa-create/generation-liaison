@@ -859,6 +859,12 @@ test('daily caregiver summary shows only current profile data and reports partia
     return elements.get(id);
   };
   const firstResolvers = [];
+  let tasks = [
+    { title: 'Acheter du pain', dueDate: '2028-02-29', completed: false, assigned: false },
+    { title: 'Ancienne tâche', dueDate: '2028-02-28', completed: false, assigned: true },
+    { title: 'Tâche terminée', dueDate: '2028-02-29', completed: true, assigned: false },
+    { title: 'Préparer le repas', dueDate: '2028-03-01', completed: false, assigned: false }
+  ];
   const context = {
     mettreAJourAccueilPersonnalise() {},
     connectedUser: { id: 'user', role: 'aidant' }, activeSeniorProfileId: 'old', aidantSummaryLoadId: 0, aidantSummaryContext: '',
@@ -879,12 +885,7 @@ test('daily caregiver summary shows only current profile data and reports partia
         { status: 'scheduled', title: 'Autre rendez-vous', scheduledAt: '2028-02-29T16:00:00Z' },
         { status: 'scheduled', title: 'Dernier rendez-vous', scheduledAt: '2028-02-29T17:00:00Z' }
       ] });
-      if (url === '/api/shared-tasks') return Promise.resolve({ tasks: [
-        { title: 'Acheter du pain', dueDate: '2028-02-29', completed: false, assigned: false },
-        { title: 'Ancienne tâche', dueDate: '2028-02-28', completed: false, assigned: true },
-        { title: 'Tâche terminée', dueDate: '2028-02-29', completed: true, assigned: false },
-        { title: 'Préparer le repas', dueDate: '2028-03-01', completed: false, assigned: false }
-      ] });
+      if (url === '/api/shared-tasks') return Promise.resolve({ tasks });
       if (url === '/api/messages/unread-count') return Promise.reject(new Error('offline'));
       if (url === '/api/notifications') return Promise.resolve({ unreadCount: 2, notifications: [
         { createdAt: '2028-02-29T10:00:00Z', title: 'Nouvelle alerte', message: 'Détail de l’alerte' },
@@ -909,7 +910,7 @@ test('daily caregiver summary shows only current profile data and reports partia
   const first = context.loadSummary();
   context.activeSeniorProfileId = 'new';
   await context.loadSummary();
-  assert.equal(getElementById('aidant-summary-visit').textContent, 'Rendez-vous :\nEn attente\nVisite prévue\nAutre rendez-vous\nDernier rendez-vous');
+  assert.equal(getElementById('aidant-summary-visit').textContent, 'Rendez-vous : En attente\nVisite prévue\nAutre rendez-vous\nDernier rendez-vous');
   assert.equal(getElementById('aidant-summary-tasks').textContent, 'Tâches à faire : 2 · Pour aujourd’hui : 1 · Sans volontaire : 2\n• Acheter du pain · Date prévue : 29/02/2028\n• Préparer le repas · Date prévue : 01/03/2028');
   assert.equal(elements.has('aidant-summary-messages'), false);
   assert.equal(elements.has('aidant-summary-notifications'), false);
@@ -921,6 +922,9 @@ test('daily caregiver summary shows only current profile data and reports partia
   firstResolvers.forEach(resolve => resolve({}));
   await first;
   assert.match(getElementById('aidant-summary-tasks').textContent, /Acheter du pain/);
+  tasks = [];
+  await context.loadSummary();
+  assert.equal(getElementById('aidant-summary-tasks').textContent, 'Aucune tâche pour le moment.');
 });
 
 test('senior summary uses the calendar and accessible updates without requesting shared check-ins', async () => {
@@ -1026,7 +1030,7 @@ test('senior today summary removes past dates without deleting data and refreshe
   let today = '2028-02-29';
   let resolveCalendar;
   const paths = [];
-  const tasks = [
+  let tasks = [
     { title: 'Hier', completed: false, dueDate: '2028-02-28' },
     { title: 'Aujourd’hui', completed: false, dueDate: '2028-02-29' },
     { title: 'Demain', completed: false, dueDate: '2028-03-01' },
@@ -1066,7 +1070,7 @@ test('senior today summary removes past dates without deleting data and refreshe
   const end = source.indexOf('    function afficherProchainRendezVous()', start);
   vm.runInNewContext(`${source.slice(calendarStart, calendarEnd)}\n${source.slice(start, end)}`, context);
   await context.chargerSyntheseSenior();
-  assert.equal(getElementById('senior-summary-visit').textContent, 'Rendez-vous :\nAujourd’hui à Paris');
+  assert.equal(getElementById('senior-summary-visit').textContent, 'Rendez-vous : Aujourd’hui à Paris');
   assert.equal(getElementById('senior-summary-tasks').textContent, 'Tâches à faire : 3 · Pour aujourd’hui : 1\n• Aujourd’hui · Date prévue : 29/02/2028\n• Demain · Date prévue : 01/03/2028\n• Sans date');
   assert.match(getElementById('senior-summary-services').textContent, /Services du jour : 1/);
   assert.equal(tasks.length, 4);
@@ -1081,6 +1085,9 @@ test('senior today summary removes past dates without deleting data and refreshe
   assert.equal(getElementById('senior-summary-tasks').textContent, 'Tâches à faire : 1 · Pour aujourd’hui : 0\n• Sans date');
   assert.ok(paths.includes('/api/planning/calendar?start=2028-03-02&end=2028-03-03'));
   assert.equal(tasks.length, 4);
+  tasks = [];
+  await context.chargerSyntheseSenior();
+  assert.equal(getElementById('senior-summary-tasks').textContent, 'Aucune tâche pour le moment.');
   assert.match(source, /screen-senior-pro'\)\.classList\.contains\('active'\)\) \{\s*chargerSyntheseSenior\(\);/);
 });
 
@@ -1797,6 +1804,13 @@ function createView(response) {
     currentWellbeingCheckin: null,
     reinitialiserCheckinBienEtre() {},
     SERVER_URL: '',
+    placerReglagesAccessibilite() {},
+    fermerPanneauxOuverts() {
+      for (const disclosure of [
+        ...tabDisclosures, ...Object.values(featureDisclosures).flat(), ...weatherDisclosures,
+        ...respite, explanation
+      ]) disclosure.open = false;
+    },
     authHeaders: () => ({}),
     afficherAccueilSenior() {},
     reinitialiserPhotosContacts() {},
@@ -2356,7 +2370,7 @@ test('staff sign-in completes and opens Lia while its optional profile is still 
   }
 });
 
-test('sections start closed, preserve user choices while navigating and keep settings separate', async () => {
+test('sections start closed, close again when navigating and keep settings separate', async () => {
   const { context, tabDisclosures, calls, featureDisclosures, weatherDisclosures, explanation } = createView({ seniors: [] });
   featureDisclosures.senior[0].open = true;
   weatherDisclosures[0].open = true;
@@ -2370,7 +2384,7 @@ test('sections start closed, preserve user choices while navigating and keep set
   context.openScreen('agenda');
   assert.ok(featureDisclosures.agenda.every(details => !details.open));
   context.openScreen('senior');
-  assert.equal(featureDisclosures.senior[0].open, true);
+  assert.equal(featureDisclosures.senior[0].open, false);
   calls.length = 0;
   context.openScreen('settings');
   assert.ok(calls.includes('chargerConsentements'));

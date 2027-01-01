@@ -533,6 +533,18 @@ test('professional workspace explains its areas and assigned tasks in separate t
   assert.match(pro, /<details class="senior-disclosure senior-tab-disclosure" id="pro-intervention-tasks-details">[\s\S]*?Mes tâches confiées[\s\S]*?ne remplace pas votre accord[\s\S]*?id="pro-intervention-tasks-list"/);
 });
 
+test('all account summaries center Today and use the shared shopping-list label', () => {
+  for (const [role, heading] of [
+    ['senior', 'h2'], ['aidant', 'h3'], ['pro', 'h3']
+  ]) {
+    assert.match(source, new RegExp(`<${heading} id="${role}-daily-summary-title" class="daily-summary-title">Aujourd’hui<\\/${heading}>`));
+  }
+  assert.match(source, /\.daily-summary-title\s*\{\s*text-align:\s*center;\s*\}/);
+  for (const role of ['senior', 'aidant', 'pro']) {
+    assert.match(source, new RegExp(`id="${role}(?:-shared-shopping-details|-shopping-details)"[\\s\\S]*?🛒<\\/span>Listes de courses partagées`));
+  }
+});
+
 function extract(start, end) {
   const first = source.indexOf(start);
   const last = source.indexOf(end, first);
@@ -1524,6 +1536,88 @@ test('other account types can adjust simplified display while senior view is una
   }
   assert.match(source, /body\.simple-mode \.screen-container \{ font-size: 1\.1rem/);
   assert.doesNotMatch(source, /body\.simple-mode[^{]*emergency-call-card[^{]*\{[^}]*display:\s*none/);
+});
+
+test('accessibility controls move into each role’s display settings', () => {
+  const section = { hidden: true, append(node) { node.parentElement = this; } };
+  const details = { parentElement: section };
+  const targets = {
+    senior: { append(node) { node.parentElement = this; } },
+    simple: { append(node) { node.parentElement = this; } },
+    establishment: { append(node) { node.parentElement = this; } },
+    staff: { append(node) { node.parentElement = this; } }
+  };
+  const context = {
+    document: {
+      getElementById(id) {
+        return {
+          'settings-accessibility': section,
+          'settings-accessibility-details': details,
+          'establishment-display-settings': targets.establishment,
+          'staff-display-settings': targets.staff
+        }[id] || null;
+      },
+      querySelector(selector) {
+        return selector === '#settings-senior-display > details' ? targets.senior
+          : selector === '#settings-simple-display > details' ? targets.simple : null;
+      }
+    }
+  };
+  vm.runInNewContext(extract('    function placerReglagesAccessibilite(role)', '    function changerContrasteEleve()'), context);
+  for (const [role, target] of [
+    ['senior', targets.senior], ['aidant', targets.simple], ['pro', targets.simple],
+    ['establishment', targets.establishment], ['staff', targets.staff]
+  ]) {
+    context.placerReglagesAccessibilite(role);
+    assert.equal(details.parentElement, target, role);
+    assert.equal(section.hidden, true, role);
+  }
+  context.placerReglagesAccessibilite('unknown');
+  assert.equal(details.parentElement, section);
+  assert.equal(section.hidden, false);
+  assert.match(source, /if \(openingAccountSession\) fermerPanneauxOuverts\(\);/);
+});
+
+test('navigation closes open disclosures and button-controlled information panels', () => {
+  const details = { open: true };
+  const controlled = { hidden: false };
+  const button = {
+    attributes: { 'aria-controls': 'panel-a panel-b', 'aria-expanded': 'true' },
+    getAttribute(name) { return this.attributes[name]; },
+    setAttribute(name, value) { this.attributes[name] = value; }
+  };
+  let closedEstablishment = 0;
+  let closedLostHelp = 0;
+  const context = {
+    document: {
+      querySelectorAll(selector) {
+        return selector === 'details[open]' ? [details] : [button];
+      },
+      getElementById(id) { return id === 'panel-a' ? controlled : null; }
+    },
+    fermerActionsEtablissement() { closedEstablishment++; },
+    fermerAidePerduFictive() { closedLostHelp++; }
+  };
+  vm.runInNewContext(extract('    function fermerPanneauxOuverts()', '    function switchScreen('), context);
+  context.fermerPanneauxOuverts();
+  assert.equal(details.open, false);
+  assert.equal(controlled.hidden, true);
+  assert.equal(button.attributes['aria-expanded'], 'false');
+  assert.equal(closedEstablishment, 1);
+  assert.equal(closedLostHelp, 1);
+  assert.match(source, /function switchScreen\([\s\S]{0,5000}fermerPanneauxOuverts\(\);/);
+});
+
+test('professional starting city appears before radius and unconfirmed edits cannot be saved', () => {
+  const start = source.indexOf('<section class="form-card" id="professional-location-card">');
+  const end = source.indexOf('</section>', start);
+  const card = source.slice(start, end);
+  assert.ok(card.indexOf('id="pro-home-city"') < card.indexOf('id="pro-service-radius"'));
+  assert.match(card, /id="pro-home-postcode"/);
+  assert.match(card, /id="pro-city-select"/);
+  assert.match(card, /geo\.api\.gouv\.fr/);
+  assert.match(source, /if \(professionalLocationCityDirty\)/);
+  assert.match(source, /professionalHomeCoordinates\?\.latitude \?\? null/);
 });
 
 test('daily journals center their entries and keep concise safety notices', () => {
@@ -2649,7 +2743,7 @@ test('professional sections and settings retain their controls in closed tabs', 
     assert.match(professional, new RegExp(`<details class="senior-tab-disclosure"[^>]*>\\s*<summary>[^<]*<span[^>]*>[^<]*<\\/span>${label}[\\s\\S]*?<\\/summary>[\\s\\S]*?id="${control}"`));
   }
   for (const [section, label, control] of [
-    ['settings-senior-display', 'Affichage senior', 'temporairement indisponible'],
+    ['settings-senior-display', 'Réglages d’affichage', 'temporairement indisponible'],
     ['notification-settings-pro', 'Mes préférences de notification', 'notification-preferences-form'],
     ['calendar-google-settings', 'Synchronisation du planning avec Google', 'calendar-google-sync-toggle'],
     ['directory-profile-panel', 'Annuaire national et rendez-vous', 'directory-profile-form'],
@@ -6309,6 +6403,7 @@ test('opening an inbox message loads correspondents only once while regular navi
       connectedUser: { id: role, role, verificationStatus: 'approved' },
       videoCallState: { active: false },
       document: { body: { classList: { toggle() {} } }, getElementById: element, querySelectorAll: () => [] },
+      fermerPanneauxOuverts() {},
       annulerDicteeMessage() {},
       annulerDicteeTache() {},
       annulerPropositionTache() {},
@@ -7186,6 +7281,7 @@ test('contact video calls use the selected contact and report failures without a
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: (message, fallback) => message || fallback,
       DailyIframe: { createFrame() { throw new Error('unexpected frame'); } } },
     console: { warn() {} },
+    fermerPanneauxOuverts() {},
     setVideoCallPlaceholder() {},
     switchScreen: screen => calls.push({ screen }),
     showToast: (message, success) => calls.push({ message, success }),
@@ -7279,6 +7375,7 @@ test('video calls do not create or accept an invitation when Daily is unavailabl
     },
     window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: text => text },
     setTimeout, clearTimeout, console: { warn() {} },
+    fermerPanneauxOuverts() {},
     setVideoCallPlaceholder() {}, switchScreen() {},
     planningRequest: (...args) => { requests.push(args); },
     showToast: (...args) => messages.push(args)
@@ -7319,7 +7416,7 @@ test('video SDK readiness gates invitations and rejects cancelled or changed ses
         head: { appendChild: script => scripts.push(script) }
       },
       window: { generationLiaisonTranslate: text => text },
-      setTimeout, clearTimeout, setVideoCallPlaceholder() {}, switchScreen() {},
+      setTimeout, clearTimeout, fermerPanneauxOuverts() {}, setVideoCallPlaceholder() {}, switchScreen() {},
       planningRequest: async (...args) => {
         requests.push(args);
         return { callId: 'call', roomUrl: 'https://example.test/room', token: 'test-token' };
@@ -7365,6 +7462,7 @@ test('an incomplete video response closes its room and reports a failure', async
     window: { DailyIframe: { createFrame() { throw new Error('must not open'); } },
       generationLiaisonTranslate: text => text, generationLiaisonTranslateError: text => text },
     console: { warn() {}, error() {} },
+    fermerPanneauxOuverts() {},
     setVideoCallPlaceholder() {}, switchScreen() {},
     planningRequest: async () => ({ callId: 'call', roomUrl: 'https://example.test/room' }),
     fetch: async (url, options) => { calls.push([url, options.method]); return { ok: true }; },
@@ -7400,7 +7498,7 @@ test('a late video invitation cannot reopen the camera after logout or cancellat
       querySelectorAll: () => []
     },
     window: { generationLiaisonTranslate: text => text, DailyIframe: { createFrame() { throw new Error('must not open'); } } },
-    console, setVideoCallPlaceholder() {}, switchScreen() {}, showToast() {},
+    console, fermerPanneauxOuverts() {}, setVideoCallPlaceholder() {}, switchScreen() {}, showToast() {},
     planningRequest: () => new Promise(resolve => { resolveCall = resolve; })
   };
   vm.runInNewContext(

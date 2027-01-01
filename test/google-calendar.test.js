@@ -71,6 +71,7 @@ test('personal and professional refreshes require their own configuration indepe
     return Response.json({ access_token: 'fresh-access' });
   };
   try {
+    assert.equal(googleCalendar.isPersonalConfigured(), true);
     assert.equal(await googleCalendar.getPersonalAccessToken('personal-refresh'), 'fresh-access');
     assert.equal(requests[0].url, 'https://oauth2.googleapis.com/token');
     assert.equal(requests[0].options.body.get('grant_type'), 'refresh_token');
@@ -80,6 +81,7 @@ test('personal and professional refreshes require their own configuration indepe
 
     delete process.env.GOOGLE_PERSONAL_CALENDAR_REDIRECT_URI;
     process.env.GOOGLE_CALENDAR_REDIRECT_URI = 'https://example.test/professional-callback';
+    assert.equal(googleCalendar.isPersonalConfigured(), false);
     await assert.rejects(googleCalendar.getPersonalAccessToken('personal-refresh'), /configurée/);
     assert.equal(requests.length, 1);
     assert.equal(await googleCalendar.getAccessToken('professional-refresh'), 'fresh-access');

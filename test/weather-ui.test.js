@@ -161,6 +161,42 @@ test('professional shopping triangle sits next to the cart and toggles the panel
   }
 });
 
+test('shared shopping headings use the same colors for each account and respect high contrast', { skip: !browserPath }, async () => {
+  const styles = source.slice(source.indexOf('<style>'), source.indexOf('</style>') + '</style>'.length);
+  const accessibility = fs.readFileSync(path.join(__dirname, '..', 'accessibility.css'), 'utf8');
+  const roles = [
+    { screen: 'main-app-senior', id: 'senior-shopping-details', mode: 'senior-mode' },
+    { screen: 'screen-aidant', id: 'aidant-shared-shopping-details', mode: 'soft-workspace' },
+    { screen: 'screen-aidant', id: 'aidant-shared-shopping-details', mode: 'soft-workspace guardian-mode' },
+    { screen: 'screen-pro', id: 'pro-shared-shopping-details', mode: 'soft-workspace' }
+  ];
+  const browser = await launchBrowser();
+  try {
+    for (const role of roles) {
+      const start = source.indexOf(`<details class="senior-disclosure" id="${role.id}">`);
+      assert.notEqual(start, -1);
+      const summary = source.slice(start, source.indexOf('</summary>', start) + '</summary>'.length);
+      const markup = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>${accessibility}</style>${styles}</head><body class="${role.mode}"><main id="${role.screen}" class="screen-container active"><section class="form-card">${summary}</details></section></main></body></html>`;
+      const page = await browser.page(`data:text/html;charset=utf-8,${encodeURIComponent(markup)}`, "document.readyState === 'complete'");
+      for (const width of [320, 1024]) {
+        await page.viewport(width, 800);
+        const colors = await page.evaluate(`(() => {
+          const style = getComputedStyle(document.querySelector('#${role.id} > summary'));
+          return [style.backgroundImage, style.color];
+        })()`);
+        assert.deepEqual(colors, ['linear-gradient(120deg, rgb(243, 251, 247), rgb(220, 239, 231))', 'rgb(24, 60, 52)']);
+      }
+      await page.evaluate("document.body.classList.add('high-contrast'); document.documentElement.dataset.glHighContrast = 'true'");
+      assert.deepEqual(await page.evaluate(`(() => {
+        const style = getComputedStyle(document.querySelector('#${role.id} > summary'));
+        return [style.backgroundColor, style.backgroundImage, style.color];
+      })()`), ['rgb(255, 255, 255)', 'none', 'rgb(0, 0, 0)']);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 function setup() {
   const elements = new Map();
   const values = new Map();

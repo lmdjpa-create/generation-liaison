@@ -174,7 +174,9 @@ async function cleanupExpiredGoogleImports(pool) {
   return rowCount;
 }
 
-async function commitReadyGoogleImport({ pool, ownerUserId, calendarId, runId, handleEvent, expectedKind }) {
+async function commitReadyGoogleImport({
+  pool, ownerUserId, calendarId, runId, handleEvent, expectedKind, allowResolvedConflicts = false
+}) {
   for (const [value, name] of [[ownerUserId, 'compte'], [calendarId, 'agenda'], [runId, 'collecte']]) {
     if (typeof value !== 'string' || !value.trim()) throw new TypeError(`Le ${name} est obligatoire.`);
   }
@@ -222,14 +224,23 @@ async function commitReadyGoogleImport({ pool, ownerUserId, calendarId, runId, h
       throw new Error('Le type de collecte Google ne correspond pas au traitement demandé.');
     }
     const decisions = await client.query(
-      `SELECT 1 FROM app_personal_google_pending_conflicts conflict
+      `SELECT conflict.run_id, conflict.event_id, decision.choice,
+              decision.local_snapshot, decision.baseline_snapshot, decision.google_snapshot,
+              decision.staged_snapshot
+       FROM app_personal_google_pending_conflicts conflict
        JOIN app_personal_google_import_runs pending ON pending.id = conflict.run_id
-       WHERE pending.owner_user_id = $1 AND pending.calendar_id = $2 LIMIT 1`,
+       LEFT JOIN app_personal_google_conflict_decisions decision
+         ON decision.run_id = conflict.run_id AND decision.event_id = conflict.event_id
+       WHERE pending.owner_user_id = $1 AND pending.calendar_id = $2
+       ORDER BY conflict.run_id, conflict.event_id COLLATE "C"`,
       [ownerUserId, calendarId]
     );
-    if (decisions.rows.length) {
+    if (decisions.rows.length && (!allowResolvedConflicts || decisions.rows.some(row =>
+      row.run_id !== runId || !row.choice || !row.local_snapshot || !row.baseline_snapshot ||
+      !row.google_snapshot || !row.staged_snapshot))) {
       throw new Error('Les décisions enregistrées ou conflits en attente nécessitent un traitement dédié avant tout rapprochement.');
     }
+    const decisionsByEvent = new Map(decisions.rows.map(row => [row.event_id, row]));
     let lastId = null;
     for (;;) {
       const { rows } = await client.query(
@@ -244,7 +255,8 @@ async function commitReadyGoogleImport({ pool, ownerUserId, calendarId, runId, h
           throw new Error('Un événement Google temporaire est invalide.');
         }
         if (await handleEvent({
-          client, event: row.payload, eventId: row.event_id, googleSubject: selection.google_subject
+          client, event: row.payload, eventId: row.event_id, googleSubject: selection.google_subject,
+          decision: decisionsByEvent.get(row.event_id) || null
         }) !== true) {
           throw new Error('Un événement Google n’a pas été traité entièrement.');
         }

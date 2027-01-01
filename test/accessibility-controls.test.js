@@ -311,6 +311,7 @@ test('display preferences apply, persist across pages, translate and reset', { s
     }
     const layout = await browser.page(`${origin}/app-layout`, ready);
     await layout.reduceMotion(false);
+    assert.equal(await layout.evaluate("getComputedStyle(document.body, '::before').display"), 'none');
     const loginLinks = ['Accueil', 'Affichage', 'Aide', 'Centre d’aide', 'Plus'];
     for (const width of [1013, 320]) {
       await layout.viewport(width, 700);

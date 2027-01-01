@@ -780,6 +780,12 @@ test('English live admin, weather, task and account statuses are translated', ()
     ['Écrivez une question avant d’envoyer.', 'Write a question before sending.'],
     ['Réponse de Lia reçue.', 'Lia’s response has arrived.'],
     ['Agenda Google connecté.', 'Google Calendar connected.'],
+    ['Importer depuis Google Agenda', 'Import from Google Calendar'],
+    ['Synchroniser les rendez-vous', 'Sync appointments'],
+    ['Agenda Google connecté. La synchronisation est manuelle.',
+      'Google Calendar is connected. Sync is manual.'],
+    ['L’autorisation de Google Agenda a été refusée.',
+      'Google Calendar authorization was denied.'],
     ['Agenda Google connecté · point de départ à renseigner avant publication.',
       'Google Calendar connected · add a starting location before publishing.'],
     ['Agenda Google facultatif : connectez-le pour éviter les doubles réservations avec votre agenda personnel.',
@@ -2948,6 +2954,7 @@ test('professional planning reset clears personal data and rejects old service r
     window: { generationLiaisonTranslate: value => value },
     recipientLocationRevision: 0, professionalLocationRevision: 0, professionalSessionRevision: 0,
     recipientHomeCoordinates: { latitude: 48, longitude: 2 }, professionalHomeCoordinates: { latitude: 48, longitude: 2 },
+    communeSearches: { professional: { key: '', communes: [] } },
     planningState: { members: ['Private information'], recipients: ['Private information'], servicePartners: [] },
     document: { getElementById: element },
     planningRequest: () => new Promise(resolve => { resolveRequest = resolve; })
@@ -3624,7 +3631,8 @@ test('professional location requests cannot update a later session', async () =>
   const element = id => elements[id] ||= {
     value: '30', textContent: '', listeners: {},
     addEventListener(type, handler) { this.listeners[type] = handler; },
-    querySelector() { return button; }
+    querySelector() { return button; },
+    replaceChildren() {}
   };
   let resolveLocation;
   let resolveSave;
@@ -3633,7 +3641,9 @@ test('professional location requests cannot update a later session', async () =>
     document: { getElementById: element },
     window: { generationLiaisonTranslate: text => text },
     professionalLocationRevision: 0, professionalSessionRevision: 0,
-    professionalHomeCoordinates: null, connectedUser: { id: 'alice', hasHomeLocation: true },
+    professionalHomeCoordinates: null, professionalLocationCityDirty: false,
+    communeSearches: { professional: { key: '', communes: [] } },
+    connectedUser: { id: 'alice', hasHomeLocation: true },
     obtenirPositionActuelle: () => new Promise(resolve => { resolveLocation = resolve; }),
     planningRequest: () => new Promise(resolve => { resolveSave = resolve; }),
     showToast: (...args) => toasts.push(args),
@@ -4933,13 +4943,17 @@ test('English professional location messages preserve locations and report error
   const elements = {};
   const element = id => elements[id] ||= {
     value: '', hidden: false, listeners: {},
-    addEventListener(name, callback) { this.listeners[name] = callback; }
+    addEventListener(name, callback) { this.listeners[name] = callback; },
+    replaceChildren() {},
+    querySelector() { return { disabled: false }; }
   };
   const toasts = [];
   const context = {
     window: app.window, document: { getElementById: element },
     registrationHomeCoordinates: null, professionalHomeCoordinates: null, professionalLocationRevision: 0,
-    connectedUser: { hasHomeLocation: true },
+    professionalLocationCityDirty: false, professionalSessionRevision: 0,
+    communeSearches: { professional: { key: '', communes: [] } },
+    connectedUser: { id: 'alice', hasHomeLocation: true },
     obtenirPositionActuelle: async () => ({ latitude: 48, longitude: 2, accuracy: 34.6 }),
     choisirCommune: async () => ({ latitude: 48, longitude: 2, name: 'Paris' }),
     showToast: (message, success) => toasts.push({ message, success })
@@ -4947,7 +4961,7 @@ test('English professional location messages preserve locations and report error
   const positionStart = page.indexOf('    function messagePositionEnregistree(position)');
   const positionEnd = page.indexOf('    async function rechercherCommunes(', positionStart);
   const start = page.indexOf("        document.getElementById('reg-home-location-button').addEventListener");
-  const end = page.indexOf("        document.getElementById('professional-location-form').addEventListener", start);
+  const end = page.indexOf("        document.getElementById('contact-recipient').addEventListener", start);
   assert.ok(positionStart >= 0 && positionEnd > positionStart && start >= 0 && end > start);
   vm.runInNewContext(page.slice(positionStart, positionEnd) + page.slice(start, end), context);
   await element('reg-home-location-button').listeners.click();
@@ -4959,6 +4973,17 @@ test('English professional location messages preserve locations and report error
   assert.equal(toasts.at(-1).message, 'GPS location is unavailable on this device.');
   await element('pro-home-location-button').listeners.click();
   assert.equal(element('pro-home-location-status').textContent, 'Your saved location remains unchanged.');
+  element('pro-home-city').value = 'Paris';
+  await element('pro-city-search').listeners.click();
+  assert.equal(context.professionalHomeCoordinates.name, 'Paris');
+  assert.equal(element('pro-home-location-status').textContent, 'Approximate starting point selected: Paris.');
+  element('pro-home-city').value = 'Lyon';
+  element('pro-home-city').listeners.input();
+  assert.equal(context.professionalLocationCityDirty, true);
+  assert.equal(context.professionalHomeCoordinates, null);
+  const form = element('professional-location-form');
+  await form.listeners.submit({ preventDefault() {}, currentTarget: form });
+  assert.equal(toasts.at(-1).message, 'Confirm your new starting city or use GPS before saving.');
   element('reg-home-city').listeners.input();
   assert.equal(element('reg-home-location-status').textContent, 'Search for and choose a municipality, or use your GPS location.');
   element('reg-city-select').hidden = false;

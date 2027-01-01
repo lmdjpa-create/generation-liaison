@@ -81,6 +81,23 @@ test('homepage guidance and fictional Lia examples work without personal input',
     }
     const page = await browser.page(`http://127.0.0.1:${server.address().port}/`, "document.readyState === 'complete' && !!document.querySelector('.gl-quick-help')");
     await page.viewport(320, 700);
+    assert.equal(await page.evaluate("getComputedStyle(document.body, '::before').display"), 'none');
+    assert.equal(await page.evaluate("document.querySelector('.audience-header .landing-brand').getBoundingClientRect().height <= 240"), true);
+    await page.evaluate("document.getElementById('analytics-consent').hidden = false");
+    await page.viewport(1013, 700);
+    assert.equal(await page.evaluate("document.querySelector('.audience-header .landing-brand').getBoundingClientRect().height <= 190"), true);
+    assert.equal(await page.evaluate(`(() => {
+      const copy = document.querySelector('.analytics-consent > p:not(#analytics-status)').getBoundingClientRect();
+      const actions = document.querySelector('.analytics-consent-actions').getBoundingClientRect();
+      return actions.left > copy.left && document.documentElement.scrollWidth <= innerWidth;
+    })()`), true);
+    await page.viewport(320, 700);
+    assert.equal(await page.evaluate(`(() => {
+      const copy = document.querySelector('.analytics-consent > p:not(#analytics-status)').getBoundingClientRect();
+      const actions = document.querySelector('.analytics-consent-actions').getBoundingClientRect();
+      return actions.top >= copy.bottom && document.documentElement.scrollWidth <= innerWidth;
+    })()`), true);
+    await page.evaluate("document.getElementById('analytics-consent').hidden = true");
     assert.deepEqual(await page.evaluate(`(() => {
       const audio = document.getElementById('homepage-music-primary');
       const button = document.getElementById('homepage-music-toggle');
