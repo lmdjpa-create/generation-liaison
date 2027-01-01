@@ -1840,13 +1840,16 @@ function createView(response) {
       'chargerEtablissement',
       'chargerResidentsSoignant', 'reinitialiserCarnetEtablissement', 'fermerActionsEtablissement', 'reinitialiserRegistresEtablissement', 'reinitialiserChiffresEtablissement',
       'annulerDicteeMessage', 'annulerDicteeTache', 'annulerPropositionTache', 'annulerPropositionMessage', 'reinitialiserChargementConversationSenior', 'reinitialiserFiltresMessages', 'initialiserLectureSenior', 'initialiserVueSenior', 'initialiserPresentation', 'planifierLectureSenior'
-    ].map(name => [name, () => { calls.push(name); }])),
+    ].map(name => [name, () => {
+      calls.push(name);
+      if (name === 'chargerCalendrier' && !context.calendarDate) context.calendarDate = '2026-01-01';
+    }])),
     dateCheckinBienEtre: () => '2026-01-01',
     calendarEventDate: () => '2026-01-01',
     agendaTimeZone: () => 'Europe/Paris',
     actualiserFuseauAgenda() {},
     definirVueCalendrier: view => { context.calendarView = view; calls.push('definirVueCalendrier'); },
-    calendarView: 'week',
+    calendarView: 'day',
     calendarDate: ''
   };
   const screenStart = source.indexOf('    function switchScreen(');
@@ -2638,6 +2641,12 @@ test('settings are separate and only the current role’s account panels are sho
     assert.ok(element('nav-agenda').classList.contains('active'));
     assert.equal(context.calendarView, 'day');
     assert.equal(context.calendarDate, '2026-01-01');
+    context.calendarView = 'month';
+    context.calendarDate = '2026-02-14';
+    context.openScreen('settings');
+    context.openAgenda();
+    assert.equal(context.calendarView, 'month');
+    assert.equal(context.calendarDate, '2026-02-14');
   }
 });
 

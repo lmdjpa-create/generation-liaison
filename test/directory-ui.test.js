@@ -5,6 +5,7 @@ const vm = require('node:vm');
 const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+const languageScript = fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8');
 const privacyPolicy = fs.readFileSync(path.join(__dirname, '..', 'privacy-policy.html'), 'utf8');
 
 function setup() {
@@ -71,6 +72,16 @@ test('senior and caregiver homes expose the professional search with its form op
   assert.match(source, /id="senior-directory-shortcut"[^>]*onclick="switchScreen\('directory'\)"[^>]*>[\s\S]*?Trouver un professionnel/);
   assert.match(source, /<div id="aidant-shortcuts"[\s\S]*?id="aidant-directory-shortcut"[^>]*onclick="switchScreen\('directory'\)"[^>]*>[\s\S]*?Trouver un professionnel/);
   assert.match(source, /<details class="senior-tab-disclosure" id="directory-search-details" open>[\s\S]*?id="directory-search-form"/);
+  assert.match(source, /Cette vérification du compte ne certifie pas les qualifications, les assurances ni la qualité des prestations/);
+});
+
+test('professional directory verification limits are translated into English', () => {
+  const window = { localStorage: { getItem: () => 'en' } };
+  const document = { documentElement: {}, addEventListener() {} };
+  vm.runInNewContext(languageScript, { window, document });
+  assert.equal(window.generationLiaisonTranslate(
+    'Les professionnels dont le dossier est vérifié apparaissent en priorité. Cette vérification du compte ne certifie pas les qualifications, les assurances ni la qualité des prestations.'
+  ), 'Professionals whose account file has been reviewed appear first. This review does not certify qualifications, insurance, or service quality.');
 });
 
 test('verified directory cards show public profile, service area and appointment details', () => {

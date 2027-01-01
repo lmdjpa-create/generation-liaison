@@ -4097,6 +4097,17 @@
     'S’inscrire': 'Sign up',
     "S'inscrire": 'Sign up',
     'Ouvrir l’application en ligne': 'Open the app online',
+    'Installer la version web': 'Install the web app',
+    'Sur iPhone, ouvrez cette page dans Safari, touchez « Partager », puis « Ajouter à l’écran d’accueil ».':
+      'On iPhone, open this page in Safari, tap “Share”, then “Add to Home Screen”.',
+    'Non, Génération Liaison fonctionne directement dans un navigateur Internet. Sur les navigateurs compatibles, le bouton « Installer la version web » s’affiche lorsqu’une installation est proposée. Sur Android, une application distincte est aussi disponible au téléchargement. Sur iPhone, utilisez « Partager » dans Safari puis « Ajouter à l’écran d’accueil ».':
+      'No, Génération Liaison works directly in an internet browser. In compatible browsers, the “Install the web app” button appears when installation is available. A separate Android app is also available for download. On iPhone, use “Share” in Safari, then “Add to Home Screen”.',
+    'La demande d’installation a été acceptée.': 'The installation request was accepted.',
+    'Vous pouvez ajouter le site plus tard depuis le menu de votre navigateur.':
+      'You can add the website later from your browser menu.',
+    'Impossible de lancer l’installation. Utilisez le menu de votre navigateur pour ajouter le site.':
+      'Unable to start installation. Use your browser menu to add the website.',
+    'La version web a été installée.': 'The web app has been installed.',
     'Utilisez l’application directement en ligne, sans installer de fichier.': 'Use the app online without installing a file.',
     'Sur votre téléphone, le menu de votre navigateur peut proposer « Ajouter à l’écran d’accueil » pour retrouver facilement le site.':
       'On your phone, your browser menu may offer “Add to home screen” so you can easily find the site again.',
@@ -5140,8 +5151,8 @@
     'Les proches ne voient que les étapes et notes pratiques lorsque leur compte est autorisé pour le profil ; les coordonnées ne leur sont pas transmises dans ce suivi.':
       'Family members can see updates and practical notes only when their account is authorized for the profile. Contact details are not shared in these updates.',
     'Annuaire des professionnels': 'Professional directory',
-    'Les professionnels dont le dossier est vérifié apparaissent en priorité.':
-      'Verified professionals appear first.',
+    'Les professionnels dont le dossier est vérifié apparaissent en priorité. Cette vérification du compte ne certifie pas les qualifications, les assurances ni la qualité des prestations.':
+      'Professionals whose account file has been reviewed appear first. This review does not certify qualifications, insurance, or service quality.',
     'Nom, activité ou service': 'Name, profession, or service',
     'Date souhaitée': 'Preferred date',
     'Trier par proximité (position utilisée uniquement pour ce tri)': 'Sort by distance (location used for sorting only)',

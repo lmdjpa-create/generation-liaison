@@ -6,6 +6,7 @@
     <meta name="robots" content="noindex, nofollow">
     <title>Génération Liaison - Mobile</title>
     <script src="/language.js"></script>
+    <script defer src="/homepage-install.js"></script>
     <script src="/discovery-catalog.js"></script>
     <script src="/recipe-details.js"></script>
     <script src="/recipe-guide.js"></script>
@@ -113,6 +114,8 @@
         .registration-actions #reg-submit { max-width: 360px; margin: 0; }
         #login-section > label, #reg-step-2 > label { display: block; margin-bottom: 6px; text-align: left; font-weight: 600; }
         .register-button { width: 100%; min-height: 50px; margin-bottom: 16px; padding: 12px; border: 2px solid #19785b; border-radius: 14px; background: white; color: #155e48; font-size: 1.1rem; font-weight: bold; cursor: pointer; }
+        .pwa-install-button { width: 100%; min-height: 48px; margin: 12px 0; }
+        .pwa-install-button[hidden], #pwa-install-status[hidden] { display: none; }
         .btn-gros { display: block; width: 100%; padding: 22px; font-size: 1.8rem; font-weight: bold; color: white; border: none; border-radius: 15px; margin: 15px 0; cursor: pointer; }
         .btn-success { background-color: #2ecc71; }
         .btn-danger { background-color: #e74c3c; }
@@ -1689,6 +1692,9 @@
             <label for="auth-password">Mot de passe</label>
             <input type="password" id="auth-password" name="password" autocomplete="current-password" placeholder="Mot de passe" aria-describedby="login-status" oninput="actualiserErreurConnexion()" required>
             <button id="login-submit" class="btn-submit" type="submit">Se connecter</button>
+            <button type="button" class="btn-submit pwa-install-button" id="pwa-install-button" hidden>Installer la version web</button>
+            <p class="helper-text" id="pwa-install-status" role="status" aria-live="polite" hidden></p>
+            <p class="helper-text">Sur iPhone, ouvrez cette page dans Safari, touchez « Partager », puis « Ajouter à l’écran d’accueil ».</p>
             <p id="login-status" class="helper-text" role="status" aria-live="polite"></p>
             <p class="helper-text">Après connexion, votre navigateur peut proposer d’enregistrer vos identifiants. Le site ne conserve pas votre mot de passe.</p>
             <p><a href="/reset-password.html">Mot de passe oublié ?</a></p>
@@ -4567,7 +4573,7 @@
     <nav class="section-navigation" aria-label="Navigation"><button type="button" onclick="switchScreen(connectedUser.role)">← Retour à l’accueil</button></nav>
     <div class="header-mobile">
         <h3 style="margin:0;">Annuaire des professionnels</h3>
-        <span style="font-size:0.9375rem;opacity:0.9;">Les professionnels dont le dossier est vérifié apparaissent en priorité.</span>
+        <span style="font-size:0.9375rem;opacity:0.9;">Les professionnels dont le dossier est vérifié apparaissent en priorité. Cette vérification du compte ne certifie pas les qualifications, les assurances ni la qualité des prestations.</span>
     </div>
     <p id="directory-senior-context" class="helper-text" hidden></p>
     <section class="form-card">
@@ -5902,9 +5908,7 @@
             chargerAnnuairePartage();
             chargerDirectoryBookings(false);
         } else if (screenName === 'agenda') {
-            calendarDate = calendarEventDate(new Date(), agendaTimeZone());
             actualiserFuseauAgenda();
-            definirVueCalendrier('day');
             chargerCalendrier();
             chargerPartagesAgenda();
             chargerModificationsGoogle();
@@ -17514,10 +17518,7 @@
         if (calendarView === 'week') {
             end.setDate(end.getDate() + 7);
         } else {
-            const last = new Date(selected.getFullYear(), selected.getMonth() + 1, 0, 12);
-            const days = (Date.UTC(last.getFullYear(), last.getMonth(), last.getDate()) -
-                Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())) / 86400000;
-            end.setDate(end.getDate() + (Math.floor(days / 7) + 1) * 7);
+            end.setDate(end.getDate() + 42);
         }
         return { start, end };
     }

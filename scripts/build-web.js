@@ -86,6 +86,7 @@ for (const file of ['ads.txt', 'robots.txt', 'sitemap.xml', 'logo-generation-lia
   fs.copyFileSync(path.join(root, file), path.join(output, file));
 }
 fs.copyFileSync(path.join(root, 'scripts', 'homepage-analytics.js'), path.join(output, 'homepage-analytics.js'));
+fs.copyFileSync(path.join(root, 'scripts', 'homepage-install.js'), path.join(output, 'homepage-install.js'));
 fs.copyFileSync(path.join(root, 'homepage-music.js'), path.join(output, 'homepage-music.js'));
 fs.mkdirSync(path.join(output, 'homepage-audio'), { recursive: true });
 fs.copyFileSync(
