@@ -7659,10 +7659,10 @@ test('visit decisions notify the profile owner, or nobody when the profile has n
 
 test('directory radius filters exact distances before pagination', async () => {
   const searcher = await register('directory-searcher@example.test', 'senior');
-  for (const [email, longitude] of [
-    ['near@example.test', 0.04],
-    ['inside@example.test', 0.089],
-    ['outside@example.test', 0.092]
+  for (const [email, longitude, day] of [
+    ['near@example.test', 0.04, 1],
+    ['inside@example.test', 0.089, 2],
+    ['outside@example.test', 0.092, 1]
   ]) {
     const account = await register(email, 'aidant');
     await db.query(
@@ -7672,11 +7672,11 @@ test('directory radius filters exact distances before pagination', async () => {
          profile_photo_url = 'https://example.test/profil.jpg',
          appointment_duration_minutes = 45,
          appointment_timezone = 'Europe/Paris',
-         appointment_weekly_hours = '[{"dayOfWeek":1,"startTime":"09:00","endTime":"17:00"}]'::jsonb,
+         appointment_weekly_hours = $3::jsonb,
          service_radius_km = 30,
          google_calendar_refresh_token = 'test', home_latitude = 0, home_longitude = $2
        WHERE id = $1`,
-      [account.user.id, longitude]
+      [account.user.id, longitude, JSON.stringify([{ dayOfWeek: day, startTime: '09:00', endTime: '17:00' }])]
     );
   }
   const body = { q: 'Service test', latitude: 0, longitude: 0, radiusKm: 10, limit: 1 };
@@ -7703,7 +7703,16 @@ test('directory radius filters exact distances before pagination', async () => {
   assert.equal(second.data.hasMore, false);
   const all = await request('/api/directory/search', { user: searcher, body: { q: 'Service test' } });
   assert.equal(all.data.professionals.length, 3);
-  for (const invalid of [{ radiusKm: 10 }, { ...body, radiusKm: 0 }, { ...body, radiusKm: 501 }]) {
+  const monday = await request('/api/directory/search', {
+    user: searcher, body: { q: 'Service test', availableDay: 1 }
+  });
+  assert.deepEqual(monday.data.professionals.map(professional => professional.name).sort(), [
+    'near@example.test', 'outside@example.test'
+  ].sort());
+  for (const invalid of [
+    { radiusKm: 10 }, { ...body, radiusKm: 0 }, { ...body, radiusKm: 501 },
+    { availableDay: -1 }, { availableDay: 7 }, { availableDay: '1' }
+  ]) {
     assert.equal((await request('/api/directory/search', { user: searcher, body: invalid })).status, 400);
   }
 });
@@ -7738,6 +7747,10 @@ test('pending directory profiles expose opted-in public details without login em
   assert.deepEqual(pending.weeklyAvailability, [{ dayOfWeek: 1, startTime: '09:00', endTime: '17:00' }]);
   assert.equal(pending.email, undefined);
   assert.equal(pending.phone, null);
+  const filtered = await request('/api/directory/search', {
+    user: searcher, body: { q: 'Service externe unique', availableDay: 1 }
+  });
+  assert.equal(filtered.data.professionals.some(professional => professional.id === account.user.id), false);
 });
 
 test('public directory searches metropolitan arrondissements and respects explicit postcodes', async () => {

@@ -25,7 +25,7 @@ function setup() {
   const results = makeElement();
   elements.set('directory-results', results);
   elements.set('shared-directory-results', makeElement());
-  for (const id of ['directory-search-query', 'directory-search-city', 'directory-search-postcode', 'directory-search-radius']) {
+  for (const id of ['directory-search-query', 'directory-search-city', 'directory-search-postcode', 'directory-search-radius', 'directory-search-day']) {
     elements.set(id, makeElement());
   }
   elements.get('directory-search-radius').value = '30';
@@ -74,6 +74,7 @@ test('senior and caregiver homes expose the professional search with its form op
   assert.match(source, /<details class="senior-tab-disclosure" id="directory-search-details" open>[\s\S]*?id="directory-search-form"/);
   assert.match(source, /Cette vérification du compte ne certifie pas les qualifications, les assurances ni la qualité des prestations/);
   assert.match(source, /<label for="directory-search-radius">Rayon local \(km\)<\/label>\s*<input id="directory-search-radius" type="number" min="1" max="500" step="1" value="30">/);
+  assert.match(source, /<label for="directory-search-day">Jour disponible pour un rendez-vous<\/label>\s*<select id="directory-search-day">[\s\S]*?<option value="0">Dimanche<\/option>/);
 });
 
 test('professional directory verification limits are translated into English', () => {
@@ -84,6 +85,14 @@ test('professional directory verification limits are translated into English', (
     'Les professionnels dont le dossier est vérifié apparaissent en priorité. Cette vérification du compte ne certifie pas les qualifications, les assurances ni la qualité des prestations.'
   ), 'Professionals whose account file has been reviewed appear first. This review does not certify qualifications, insurance, or service quality.');
   assert.equal(window.generationLiaisonTranslate('Rayon local (km)'), 'Local search radius (km)');
+  assert.equal(window.generationLiaisonTranslate('Jour disponible pour un rendez-vous'), 'Available appointment day');
+  assert.equal(window.generationLiaisonTranslate('Tous les jours'), 'Any day');
+  for (const [weekday, translation] of [
+    ['Lundi', 'Monday'], ['Mardi', 'Tuesday'], ['Mercredi', 'Wednesday'], ['Jeudi', 'Thursday'],
+    ['Vendredi', 'Friday'], ['Samedi', 'Saturday'], ['Dimanche', 'Sunday']
+  ]) {
+    assert.equal(window.generationLiaisonTranslate(weekday), translation);
+  }
 });
 
 test('verified directory cards show public profile, service area and appointment details', () => {
@@ -239,6 +248,29 @@ test('national directory search does not require a radius, but local search does
   await context.search();
   assert.equal(calls.length, 1);
   assert.match(results.children[0].textContent, /Choisissez un rayon entier compris entre 1 et 500 km/);
+});
+
+test('directory search sends the selected appointment day to the API', async () => {
+  const { context, elements } = setup();
+  const calls = [];
+  context.planningRequest = async (_path, options) => {
+    calls.push(options.body);
+    return { professionals: [], hasMore: false };
+  };
+  elements.get('directory-search-day').value = '1';
+  await context.search();
+  assert.equal(calls[0].availableDay, 1);
+});
+
+test('directory day filter explains why public listings are omitted', async () => {
+  const { context, elements, results } = setup();
+  context.planningRequest = async () => ({
+    professionals: [], localityStatus: 'available', publicDirectoryStatus: 'not_requested', hasMore: false
+  });
+  elements.get('directory-search-day').value = '1';
+  await context.search();
+  assert.match(results.children[0].textContent, /horaires déclarés sur les profils vérifiés/);
+  assert.equal(results.children[1].children[0].textContent, 'Professionnels vérifiés');
 });
 
 test('search separates unverified results, preserves them across pages, and reports public failure', async () => {

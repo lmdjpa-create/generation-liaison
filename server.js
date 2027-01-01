@@ -6923,13 +6923,17 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
   const radiusKm = req.body?.radiusKm === undefined || req.body.radiusKm === null
     ? null
     : req.body.radiusKm;
+  const availableDay = req.body?.availableDay === undefined || req.body.availableDay === null
+    ? null
+    : req.body.availableDay;
   const limit = Math.min(30, Math.max(1, Number.parseInt(req.body?.limit, 10) || 20));
   const offset = Math.max(0, Number.parseInt(req.body?.offset, 10) || 0);
   if (query.length > 120 || offset > 10000 ||
       (req.body?.postalCodeProvided !== undefined && typeof req.body.postalCodeProvided !== 'boolean') ||
       ((latitude === null) !== (longitude === null)) ||
       (latitude !== null && !hasValidCoordinates(latitude, longitude)) ||
-      (radiusKm !== null && (!Number.isInteger(radiusKm) || radiusKm < 1 || radiusKm > 500 || latitude === null))) {
+      (radiusKm !== null && (!Number.isInteger(radiusKm) || radiusKm < 1 || radiusKm > 500 || latitude === null)) ||
+      (availableDay !== null && (!Number.isInteger(availableDay) || availableDay < 0 || availableDay > 6))) {
     return res.status(400).json({ error: 'Vérifiez le filtre ou la position de recherche.' });
   }
   try {
@@ -6953,13 +6957,18 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
          AND ($1 = '' OR name ILIKE '%' || $1 || '%'
               OR directory_activity ILIKE '%' || $1 || '%'
               OR directory_description ILIKE '%' || $1 || '%')
+           AND ($7::integer IS NULL OR EXISTS (
+             SELECT 1
+             FROM jsonb_array_elements(COALESCE(appointment_weekly_hours, '[]'::jsonb)) availability
+             WHERE availability->>'dayOfWeek' = $7::text
+           ))
        )
        SELECT *, round(exact_distance_km::numeric)::integer AS distance_km
        FROM matches
        WHERE $6::double precision IS NULL OR exact_distance_km <= $6
        ORDER BY exact_distance_km ASC NULLS LAST, created_at DESC, id ASC
        LIMIT $4 OFFSET $5`,
-      [query, latitude, longitude, limit + 1, offset, radiusKm]
+      [query, latitude, longitude, limit + 1, offset, radiusKm, availableDay]
     );
     const hasMore = rows.length > limit;
     let externalProfessionals = [];
@@ -6988,7 +6997,7 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
         console.warn('Recherche de commune indisponible.');
       }
     }
-    if (offset === 0 && (latitude === null || searchCity || searchPostalCode)) {
+    if (offset === 0 && availableDay === null && (latitude === null || searchCity || searchPostalCode)) {
       const { rows: externals } = await pool.query(
         `SELECT id, name, activity, phone, email, address, city, postal_code
          FROM app_external_professionals
@@ -7013,7 +7022,7 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
         distanceKm: null
       }));
     }
-    if (offset === 0) {
+    if (offset === 0 && availableDay === null) {
       const { rows: pending } = await pool.query(
         `SELECT id, name, verification_status, directory_activity, directory_description, profile_photo_url,
                 service_radius_km, appointment_duration_minutes, appointment_timezone,
@@ -7043,7 +7052,8 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
         distanceKm: null
       })));
     }
-    if (offset === 0 && query && (/^\d{5}$/.test(searchPostalCode) || /^[0-9AB]{5}$/i.test(searchCommuneCode))) {
+    if (offset === 0 && availableDay === null && query &&
+        (/^\d{5}$/.test(searchPostalCode) || /^[0-9AB]{5}$/i.test(searchCommuneCode))) {
       try {
         const arrondissements = PUBLIC_DIRECTORY_ARRONDISSEMENTS[searchCommuneCode];
         const arrondissementPostalCode = arrondissements?.some((_, index) =>
@@ -7090,7 +7100,7 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
         console.warn('Recherche dans l’annuaire public indisponible.');
       }
     }
-    if (offset === 0 && query && process.env.GOOGLE_PLACES_API_KEY) {
+    if (offset === 0 && availableDay === null && query && process.env.GOOGLE_PLACES_API_KEY) {
       try {
         const googleResults = await searchGooglePlaces({
           apiKey: process.env.GOOGLE_PLACES_API_KEY,
