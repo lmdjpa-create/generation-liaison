@@ -166,6 +166,8 @@
         .visit-notes-button { width: 100%; margin-top: 10px; padding: 11px 12px; border: 1px solid #2c3e50; border-radius: 8px; color: #2c3e50; background: #fff; font-weight: bold; cursor: pointer; }
         .visit-progress button:disabled, .form-card button:disabled { opacity: 0.55; cursor: not-allowed; }
         .form-card { margin: 14px 0; padding: 16px; border-radius: 12px; background: white; box-shadow: 0 3px 10px rgba(0,0,0,0.05); text-align: left; }
+        #global-new-year-greeting { padding: 12px 16px; border: 1px solid #b9d8c8; border-left: 5px solid #17684f; background: #edf8f1; box-shadow: none; text-align: center; }
+        #global-new-year-greeting p { margin: 0; color: #155e48; font-size: clamp(1rem, 1.2vw, 1.2rem); line-height: 1.4; }
         #screen-establishment table { width: 100%; border-collapse: collapse; }
         #screen-establishment th, #screen-establishment td { text-align: left; padding: 9px; border-bottom: 1px solid #ddd; }
         #screen-establishment .overview-resident { --overview-color: #145f49; --overview-pale: #e8f5ee; }
@@ -1583,7 +1585,7 @@
     </style>
     <link rel="stylesheet" href="/accessibility.css">
 </head>
-<body data-gl-home-toolbar data-gl-hide-toolbar-agenda>
+<body data-gl-home-toolbar data-gl-hide-toolbar-agenda data-gl-app-shell>
 <a id="local-demo-banner" href="/demo-locale.html" hidden style="position:fixed;top:0;right:0;z-index:10000;padding:8px 12px;background:#563b00;color:#fff;font-weight:bold;border-radius:0 0 0 8px">Démonstration locale · changer de compte fictif</a>
 <script>
     window.localDemoVerification = Promise.resolve(false);

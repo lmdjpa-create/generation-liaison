@@ -165,6 +165,7 @@ test('display preferences apply, persist across pages, translate and reset', { s
     const ready = "document.readyState === 'complete' && !!document.querySelector('.gl-display-settings')";
     const page = await browser.page(origin, ready);
     await page.reduceMotion(false);
+    assert.notEqual(await page.evaluate("getComputedStyle(document.body, '::before').display"), 'none');
     await page.evaluate(`document.querySelector('main').insertAdjacentHTML('beforeend',
       '<div id="focus-test"><input type="text"><input type="checkbox"><select><option>Choix</option></select><textarea></textarea><button aria-pressed="true">Activé</button><button role="tab" aria-selected="true">Sélectionné</button><button class="nav-item active">Navigation</button></div>')`);
     for (const contrast of [false, true]) {
@@ -311,6 +312,8 @@ test('display preferences apply, persist across pages, translate and reset', { s
     }
     const layout = await browser.page(`${origin}/app-layout`, ready);
     await layout.reduceMotion(false);
+    await layout.evaluate("document.documentElement.dataset.glHighContrast = 'false'");
+    assert.equal(await layout.evaluate("document.body.hasAttribute('data-gl-app-shell') && getComputedStyle(document.body, '::before').display === 'none'"), true);
     const loginLinks = ['Accueil', 'Affichage', 'Aide', 'Centre d’aide', 'Plus'];
     for (const width of [1013, 320]) {
       await layout.viewport(width, 700);
