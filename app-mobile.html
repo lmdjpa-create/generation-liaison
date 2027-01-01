@@ -150,6 +150,8 @@
         .calendar-day[aria-pressed="true"] .calendar-day-number { background: #2c3e50; color: white; }
         .calendar-event { display: block; margin-top: 5px; padding: 4px; border-radius: 4px; background: #e8f4ee; color: #18352e; font-size: .9375rem; overflow-wrap: anywhere; }
         .calendar-event.pending { background: #fff3d6; color: #684f16; }
+        .pro-workspace-guide { padding-left: 1.25rem; }
+        .pro-workspace-guide li + li { margin-top: 10px; }
         .visit-card { margin: 12px 0; padding: 16px; border-radius: 12px; background: white; box-shadow: 0 3px 10px rgba(0,0,0,0.05); text-align: left; }
         .visit-heading { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
         .visit-time { color: #2471a3; font-weight: 800; white-space: nowrap; }
@@ -3509,6 +3511,21 @@
       <details class="senior-disclosure senior-tab-disclosure" data-close-on-mouse-leave>
         <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">ℹ️</span>Comprendre les espaces</summary>
         <p>Les soins et les services du quotidien disposent d’espaces séparés.</p>
+        <ul class="pro-workspace-guide">
+          <li><strong>Accueil et informations du jour</strong><br><span>La synthèse rassemble les rendez-vous, demandes, services, tâches et messages accessibles à votre compte. Elle ne constitue pas un dossier médical.</span></li>
+          <li><strong>Listes de courses partagées</strong><br><span>Elles apparaissent uniquement pour les seniors qui vous ont autorisé à les consulter. Vos modifications sont synchronisées avec les autres personnes autorisées.</span></li>
+          <li><strong>Annuaire intérieur et extérieur</strong><br><span>Recherchez des professionnels par nom, activité, service, ville, code postal, rayon ou jour disponible. Les dossiers vérifiés sont affichés en priorité, mais cette vérification ne certifie ni les qualifications, ni les assurances, ni la qualité des prestations. L’annuaire partagé contient les professionnels enregistrés par le senior et reste visible et modifiable par lui et ses aidants associés. Une recherche par ville ou code postal transmet ces données à geo.api.gouv.fr pour trouver le centre de la commune; le rayon est calculé à vol d’oiseau. La position GPS, si vous l’utilisez, ne sert qu’à cette recherche et n’est pas enregistrée.</span></li>
+          <li><strong>Demandes et propositions de rendez-vous</strong><br><span>Consultez les demandes et répondez selon vos disponibilités. Une proposition réserve temporairement le créneau pendant 15 minutes et doit être acceptée avant son expiration. Avant confirmation, vous voyez le nom et la ville; l’adresse complète du senior apparaît uniquement après confirmation et si son consentement au partage est toujours actif.</span></li>
+          <li><strong>Agenda et planning des visites</strong><br><span>Consultez les rendez-vous autorisés, les visites prévues et les demandes en attente, qui restent distinctes des rendez-vous confirmés. Les horaires sont indiqués à l’heure de Paris. Les descriptions de vos événements personnels restent privées dans votre agenda.</span></li>
+          <li><strong>Mes tâches confiées</strong><br><span>Consultez les tâches qui vous sont attribuées et indiquez lorsqu’elles sont terminées. Une attribution ne vaut ni acceptation de la prestation ni confirmation d’un rendez-vous.</span></li>
+          <li><strong>Arrivée par QR</strong><br><span>Scannez le code présenté par le senior, ou saisissez-le, pour valider l’arrivée d’une visite acceptée qui vous est attribuée et pendant la période prévue. Le code ne révèle ni le nom ni le profil du senior.</span></li>
+          <li><strong>Journal du quotidien</strong><br><span>Retrouvez les étapes de visite et les notes pratiques, accessibles aux personnes autorisées. Ce journal ne remplace pas un dossier médical : n’y saisissez aucune donnée clinique ni information d’urgence.</span></li>
+          <li><strong>Agenda des services du quotidien</strong><br><span>Il affiche uniquement vos rendez-vous de services, comme les repas, la coiffure ou le ménage, avec les coordonnées utiles à leur réalisation. Aucun dossier ni renseignement médical n’y est accessible.</span></li>
+          <li><strong>Contacts, messages et appels vidéo</strong><br><span>Ajoutez un contact inscrit pour échanger par message; chacun doit ajouter l’autre, sauf si vous êtes déjà associés comme senior et aidant. La visio se fait à deux : votre contact doit rejoindre l’invitation dans les cinq minutes et l’appel se termine au plus tard après une heure. Ces moyens de communication ne remplacent pas les secours.</span></li>
+          <li><strong>Réglages et notifications</strong><br><span>Gérez votre compte, la langue, l’affichage et les canaux de notification disponibles. Les alertes par e-mail, SMS ou appareil sont facultatives et leur réception n’est pas garantie; consultez aussi votre espace dans l’application.</span></li>
+          <li><strong>Vérification du compte professionnel</strong><br><span>L’accès à l’espace intervenant est ouvert après vérification manuelle du dossier, notamment de la pièce d’identité et du Kbis. Cette vérification ne certifie pas les compétences, les assurances ni la qualité des prestations.</span></li>
+          <li><strong>Liens complémentaires</strong><br><span>L’agenda des sorties s’ouvre sur un service séparé; vérifiez les informations auprès de l’organisateur. Le carnet de santé accessible dans cette démo est fictif et ne constitue pas un dossier médical réel.</span></li>
+        </ul>
         <p>Les proches autorisés à accéder au profil peuvent voir les étapes et les notes pratiques. Les coordonnées ne leur sont pas transmises dans ce suivi.</p>
       </details>
     </section>

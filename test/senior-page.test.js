@@ -520,6 +520,16 @@ test('message character counters update and warn at the limit', () => {
 test('professional workspace explains its areas and assigned tasks in separate tabs', () => {
   const pro = source.slice(source.indexOf('id="screen-pro"'), source.indexOf('id="screen-settings"'));
   assert.match(pro, /<details class="senior-disclosure senior-tab-disclosure" data-close-on-mouse-leave>[\s\S]*?Comprendre les espaces[\s\S]*?proches autorisés[\s\S]*?coordonnées ne leur sont pas transmises/);
+  const guide = pro.slice(pro.indexOf('id="pro-workspace-information"'), pro.indexOf('id="pro-shortcuts"'));
+  for (const label of [
+    'Accueil et informations du jour', 'Listes de courses partagées', 'Annuaire intérieur et extérieur',
+    'Demandes et propositions de rendez-vous', 'Agenda et planning des visites', 'Mes tâches confiées',
+    'Arrivée par QR', 'Journal du quotidien', 'Agenda des services du quotidien',
+    'Contacts, messages et appels vidéo', 'Réglages et notifications',
+    'Vérification du compte professionnel', 'Liens complémentaires'
+  ]) assert.ok(guide.includes(`<strong>${label}</strong>`), `Missing workspace description: ${label}`);
+  assert.match(guide, /adresse complète.*après confirmation.*consentement/);
+  assert.match(guide, /geo\.api\.gouv\.fr/);
   assert.match(pro, /<details class="senior-disclosure senior-tab-disclosure" id="pro-intervention-tasks-details">[\s\S]*?Mes tâches confiées[\s\S]*?ne remplace pas votre accord[\s\S]*?id="pro-intervention-tasks-list"/);
 });
 
