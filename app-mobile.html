@@ -4584,8 +4584,8 @@
         <input id="directory-search-city" type="text" maxlength="120" autocomplete="address-level2">
         <label for="directory-search-postcode">Code postal</label>
         <input id="directory-search-postcode" type="text" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" autocomplete="postal-code">
-        <label for="directory-search-radius">Rayon de recherche (km)</label>
-        <input id="directory-search-radius" type="number" min="1" max="500" step="1" value="30" required>
+        <label for="directory-search-radius">Rayon local (km)</label>
+        <input id="directory-search-radius" type="number" min="1" max="500" step="1" value="30">
         <label for="directory-city-select" id="directory-city-label" hidden>Choisissez une commune</label>
         <select id="directory-city-select" hidden></select>
         <label class="checkbox-line"><input id="directory-location-button" type="checkbox"> Utiliser ma position GPS pour la recherche</label>
@@ -13183,7 +13183,7 @@
                     ? await choisirCommune('directory', 'directory-search-city', 'directory-search-postcode', 'directory-city-select', 'directory-city-label')
                     : directoryLocation;
                 if (loadId !== directoryLoadId) return;
-                if (!Number.isInteger(radiusKm) || radiusKm < 1 || radiusKm > 500) {
+                if (location && (!Number.isInteger(radiusKm) || radiusKm < 1 || radiusKm > 500)) {
                     throw new Error('Choisissez un rayon entier compris entre 1 et 500 km.');
                 }
                 params = {

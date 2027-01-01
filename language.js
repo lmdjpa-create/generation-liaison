@@ -5154,6 +5154,7 @@
     'Annuaire des professionnels': 'Professional directory',
     'Les professionnels dont le dossier est vérifié apparaissent en priorité. Cette vérification du compte ne certifie pas les qualifications, les assurances ni la qualité des prestations.':
       'Professionals whose account file has been reviewed appear first. This review does not certify qualifications, insurance, or service quality.',
+    'Rayon local (km)': 'Local search radius (km)',
     'Nom, activité ou service': 'Name, profession, or service',
     'Date souhaitée': 'Preferred date',
     'Trier par proximité (position utilisée uniquement pour ce tri)': 'Sort by distance (location used for sorting only)',

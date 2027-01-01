@@ -73,6 +73,7 @@ test('senior and caregiver homes expose the professional search with its form op
   assert.match(source, /<div id="aidant-shortcuts"[\s\S]*?id="aidant-directory-shortcut"[^>]*onclick="switchScreen\('directory'\)"[^>]*>[\s\S]*?Trouver un professionnel/);
   assert.match(source, /<details class="senior-tab-disclosure" id="directory-search-details" open>[\s\S]*?id="directory-search-form"/);
   assert.match(source, /Cette vérification du compte ne certifie pas les qualifications, les assurances ni la qualité des prestations/);
+  assert.match(source, /<label for="directory-search-radius">Rayon local \(km\)<\/label>\s*<input id="directory-search-radius" type="number" min="1" max="500" step="1" value="30">/);
 });
 
 test('professional directory verification limits are translated into English', () => {
@@ -82,6 +83,7 @@ test('professional directory verification limits are translated into English', (
   assert.equal(window.generationLiaisonTranslate(
     'Les professionnels dont le dossier est vérifié apparaissent en priorité. Cette vérification du compte ne certifie pas les qualifications, les assurances ni la qualité des prestations.'
   ), 'Professionals whose account file has been reviewed appear first. This review does not certify qualifications, insurance, or service quality.');
+  assert.equal(window.generationLiaisonTranslate('Rayon local (km)'), 'Local search radius (km)');
 });
 
 test('verified directory cards show public profile, service area and appointment details', () => {
@@ -216,6 +218,27 @@ test('city searches distinguish a typed postcode from the commune default', asyn
   assert.equal(calls[0].postalCodeProvided, false);
   assert.equal(calls[1].postalCode, '75015');
   assert.equal(calls[1].postalCodeProvided, true);
+});
+
+test('national directory search does not require a radius, but local search does', async () => {
+  const { context, elements, results } = setup();
+  const calls = [];
+  context.planningRequest = async (_path, options) => {
+    calls.push(options.body);
+    return { professionals: [], hasMore: false };
+  };
+  elements.get('directory-search-radius').value = '';
+  await context.search();
+  assert.equal(calls.length, 1);
+  assert.equal(Object.hasOwn(calls[0], 'radiusKm'), false);
+
+  elements.get('directory-search-city').value = 'Paris';
+  context.choisirCommune = async () => ({
+    latitude: 48.86, longitude: 2.35, name: 'Paris', communeCode: '75056'
+  });
+  await context.search();
+  assert.equal(calls.length, 1);
+  assert.match(results.children[0].textContent, /Choisissez un rayon entier compris entre 1 et 500 km/);
 });
 
 test('search separates unverified results, preserves them across pages, and reports public failure', async () => {
